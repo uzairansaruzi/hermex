@@ -1,3 +1,4 @@
+import AVFoundation
 import UIKit
 
 actor TranscriptImageCache {
@@ -75,5 +76,43 @@ actor TranscriptImageCache {
             return cgImage.bytesPerRow * cgImage.height
         }
         return Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+    }
+}
+
+/// A still frame for a transcript video's card, so the card shows the clip instead of a bare play icon.
+enum TranscriptVideoPoster {
+    /// How far into the clip the frame is taken; the very first frame of a generated clip is often black.
+    static let frameTime = CMTime(value: 1, timescale: 2)
+    static let maximumPixelSize = CGSize(width: 640, height: 640)
+
+    /// The `TranscriptImageCache` key of a video's poster, kept apart from the key of the media itself.
+    static func cacheKey(forMediaKey mediaKey: String) -> String {
+        "poster|\(mediaKey)"
+    }
+
+    /// JPEG bytes of one frame of the clip, or nil when the bytes are not a video AVFoundation can read.
+    static func posterData(fromVideoData data: Data, fileExtension: String) async -> Data? {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("transcript-poster-\(UUID().uuidString).\(fileExtension)")
+        do {
+            try data.write(to: url, options: [.atomic])
+        } catch {
+            return nil
+        }
+        defer { try? FileManager.default.removeItem(at: url) }
+        return await posterData(fromVideoFileAt: url)
+    }
+
+    static func posterData(fromVideoFileAt url: URL) async -> Data? {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = maximumPixelSize
+        // A clip shorter than `frameTime` still gets a poster from its first frame.
+        for time in [frameTime, .zero] {
+            if let frame = try? await generator.image(at: time) {
+                return UIImage(cgImage: frame.image).jpegData(compressionQuality: 0.8)
+            }
+        }
+        return nil
     }
 }

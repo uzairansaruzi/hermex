@@ -1,3 +1,4 @@
+import AVFoundation
 import UIKit
 import XCTest
 @testable import HermesMobile
@@ -135,5 +136,129 @@ private actor LoadRecorder {
     func recordCall() -> Int {
         callCount += 1
         return callCount
+    }
+}
+
+final class TranscriptVideoPosterTests: XCTestCase {
+    func testPosterIsAFrameOfTheClip() async throws {
+        let video = try await Self.videoData(frames: 30, red: true)
+
+        let poster = await TranscriptVideoPoster.posterData(fromVideoData: video, fileExtension: "mp4")
+
+        let image = try XCTUnwrap(poster.flatMap(UIImage.init(data:)), "the card gets a frame of the clip")
+        XCTAssertEqual(image.cgImage?.width, 128)
+        XCTAssertEqual(image.cgImage?.height, 72)
+        let (r, g, b) = try XCTUnwrap(Self.centerPixel(of: image))
+        XCTAssertGreaterThan(r, 180, "the frame shows the clip's red picture")
+        XCTAssertLessThan(g, 80)
+        XCTAssertLessThan(b, 80)
+    }
+
+    func testClipShorterThanTheFrameTimeStillGetsAPoster() async throws {
+        let video = try await Self.videoData(frames: 3, red: false)
+
+        let poster = await TranscriptVideoPoster.posterData(fromVideoData: video, fileExtension: "mp4")
+
+        XCTAssertNotNil(poster.flatMap(UIImage.init(data:)))
+    }
+
+    func testBytesThatAreNotAVideoGetNoPosterSoTheCardKeepsItsPlayIcon() async {
+        let poster = await TranscriptVideoPoster.posterData(fromVideoData: Data("not a video".utf8), fileExtension: "mp4")
+
+        XCTAssertNil(poster)
+    }
+
+    func testPosterAndMediaOfOneReferenceDoNotShareACacheEntry() async {
+        let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
+        let mediaKey = "media|4|chat|clip.mp4"
+        let photo = Self.solidImageData(width: 8, height: 8)
+        let frame = Self.solidImageData(width: 16, height: 9)
+
+        _ = await cache.image(forKey: mediaKey) { photo }
+        let poster = await cache.image(forKey: TranscriptVideoPoster.cacheKey(forMediaKey: mediaKey)) { frame }
+
+        XCTAssertEqual(poster?.cgImage?.width, 16)
+    }
+
+    // MARK: Fixtures
+
+    /// An H.264 .mp4 of `frames` frames at 30 fps, 128x72, solid red or solid blue.
+    private static func videoData(frames: Int, red: Bool) async throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-test-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: 128,
+            AVVideoHeightKey: 72,
+        ])
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 128,
+            kCVPixelBufferHeightKey as String: 72,
+        ])
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for index in 0..<frames {
+            while !input.isReadyForMoreMediaData {
+                await Task.yield()
+            }
+            let buffer = try XCTUnwrap(solidPixelBuffer(pool: adaptor.pixelBufferPool, red: red))
+            XCTAssertTrue(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: 30)))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed)
+        return try Data(contentsOf: url)
+    }
+
+    private static func solidPixelBuffer(pool: CVPixelBufferPool?, red: Bool) -> CVPixelBuffer? {
+        guard let pool else { return nil }
+        var buffer: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+        guard let buffer else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
+        for row in 0..<CVPixelBufferGetHeight(buffer) {
+            for column in 0..<CVPixelBufferGetWidth(buffer) {
+                let pixel = base + row * bytesPerRow + column * 4
+                pixel[0] = red ? 0 : 255 // B
+                pixel[1] = 0 // G
+                pixel[2] = red ? 255 : 0 // R
+                pixel[3] = 255 // A
+            }
+        }
+        return buffer
+    }
+
+    private static func centerPixel(of image: UIImage) -> (Int, Int, Int)? {
+        guard let cgImage = image.cgImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        guard let context = CGContext(
+            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(
+            cgImage,
+            in: CGRect(x: -CGFloat(cgImage.width / 2), y: -CGFloat(cgImage.height / 2),
+                       width: CGFloat(cgImage.width), height: CGFloat(cgImage.height))
+        )
+        return (Int(pixel[0]), Int(pixel[1]), Int(pixel[2]))
+    }
+
+    private static func solidImageData(width: Int, height: Int) -> Data {
+        UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return format
+        }()).pngData { context in
+            UIColor.green.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
     }
 }

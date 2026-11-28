@@ -165,7 +165,11 @@ private struct TranscriptMediaThumbnailView: View {
             Button {
                 onPreviewMedia?(reference)
             } label: {
-                TranscriptMediaVideoTile(reference: reference)
+                TranscriptMediaVideoPosterTile(
+                    reference: reference,
+                    cacheNamespace: cacheNamespace,
+                    loadMediaData: loadMediaData
+                )
             }
             .buttonStyle(.chatTactile(.thumbnail))
             .accessibilityLabel(String(localized: "Open media video \(reference.displayName)"))
@@ -272,11 +276,15 @@ private struct TranscriptMediaResolvedRemoteView: View {
                     loadMediaData: { data }
                 )
 
-            case .video:
+            case let .video(data):
                 Button {
                     onPreviewMedia?(reference)
                 } label: {
-                    TranscriptMediaVideoTile(reference: reference)
+                    TranscriptMediaVideoPosterTile(
+                        reference: reference,
+                        cacheNamespace: "resolved-remote",
+                        loadMediaData: { _ in data }
+                    )
                 }
                 .buttonStyle(.chatTactile(.thumbnail))
                 .accessibilityLabel(String(localized: "Open media video \(reference.displayName)"))
@@ -331,13 +339,13 @@ private struct TranscriptMediaResolvedRemoteView: View {
             return .audio(data)
         }
 
-        return .video
+        return .video(data)
     }
 
     private enum ResolvedMedia {
         case image(UIImage)
         case audio(Data)
-        case video
+        case video(Data)
         case unavailable
     }
 }
@@ -620,6 +628,71 @@ private struct TranscriptMediaVideoTile: View {
             .padding(.horizontal, 14)
         }
     }
+}
+
+/// The video card with a frame of the clip under a play icon. Until the frame is ready, or when the clip
+/// cannot be read, it shows the plain `TranscriptMediaVideoTile`.
+private struct TranscriptMediaVideoPosterTile: View {
+    let reference: TranscriptMediaReference
+    let cacheNamespace: String
+    let loadMediaData: ((TranscriptMediaReference) async -> Data?)?
+    @Environment(\.transcriptHTMLReportLoader) private var htmlReportLoader
+
+    @State private var poster: UIImage?
+    @State private var admittedKey: String?
+
+    var body: some View {
+        Group {
+            if let poster {
+                ZStack {
+                    Image(uiImage: poster)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 210, height: 132)
+                        .clipped()
+
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 40, weight: .semibold))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Color.white, Color.black.opacity(0.45))
+                        .shadow(color: .black.opacity(0.3), radius: 4)
+                }
+                .frame(width: 210, height: 132)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color(.appSeparator).opacity(0.35), lineWidth: 0.5)
+                )
+            } else {
+                TranscriptMediaVideoTile(reference: reference)
+            }
+        }
+        .loadsOnceVisible(id: posterKey) { admittedKey = $0 }
+        // Like the image thumbnail, a Hermes host load needs an attached chat: key the load to the
+        // attach generation so a card shown before the chat attaches gets its frame once it does.
+        .task(id: TranscriptMediaPosterLoadID(key: admittedKey, attach: htmlReportLoader?.loadKey)) {
+            guard let loadMediaData, admittedKey == posterKey, poster == nil else { return }
+            let reference = reference
+            let fileExtension = reference.videoFileExtension
+            let image = await TranscriptImageCache.shared.image(forKey: posterKey) {
+                guard let data = await loadMediaData(reference) else { return nil }
+                return await TranscriptVideoPoster.posterData(fromVideoData: data, fileExtension: fileExtension)
+            }
+            guard !Task.isCancelled else { return }
+            poster = image
+        }
+    }
+
+    private var posterKey: String {
+        TranscriptVideoPoster.cacheKey(
+            forMediaKey: TranscriptMediaImageCacheKey(namespace: cacheNamespace, reference: reference).cacheKey
+        )
+    }
+}
+
+private struct TranscriptMediaPosterLoadID: Hashable {
+    let key: String?
+    let attach: Int?
 }
 
 private struct TranscriptMediaUnavailableChip: View {
