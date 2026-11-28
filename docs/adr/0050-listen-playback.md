@@ -28,6 +28,6 @@ Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`
 
 ## End the on-device render on didFinish, not on an empty buffer
 
-`AVSpeechSynthesizer.write` delivers a zero-length buffer at each internal chunk boundary of a long utterance and keeps delivering audio afterwards; only `speechSynthesizer(_:didFinish:)` marks the end. A 4,210-character Spanish reply produced 21 empty buffers and 307.9 s of audio on macOS, and `didFinish` arrived right after the last buffer. Treating the first empty buffer as the end cut a long reply after its first sentence. `OnDeviceSpeechRender` ignores empty buffers and completes on `didFinish`.
+`AVSpeechSynthesizer.write` delivers a zero-length buffer at each internal chunk boundary of a long utterance and keeps delivering audio afterwards; only `speechSynthesizer(_:didFinish:)` marks the end. A 4,210-character Spanish reply produced 21 empty buffers and 307.9 s of audio on macOS with `didFinish` right after the last buffer, and a 40-sentence English reply on iOS 27.2 Simulator was cut to 13.1 s on the first empty buffer before the fix. `OnDeviceSpeechRender` ignores empty buffers and completes on `didFinish`.
 
 Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`
