@@ -83,6 +83,61 @@ final class TranscriptImageCacheTests: XCTestCase {
         }
     }
 
+    func testANewGenerationDoesNotJoinAnEarlierGenerationsLoad() async {
+        let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
+        let recorder = LoadRecorder()
+        let staleLoadStarted = expectation(description: "stale load started")
+        let (gate, openGate) = AsyncStream<Void>.makeStream()
+        let data = Self.pngData(width: 64, height: 64)
+        let staleLoad: () async -> Data? = {
+            _ = await recorder.recordCall()
+            staleLoadStarted.fulfill()
+            for await _ in gate {}
+            return nil
+        }
+        let freshLoad: () async -> Data? = {
+            _ = await recorder.recordCall()
+            return data
+        }
+
+        let stale = Task { await cache.image(forKey: "row", generation: nil, load: staleLoad) }
+        await fulfillment(of: [staleLoadStarted])
+        let fresh = await cache.image(forKey: "row", generation: 1, load: freshLoad)
+        openGate.finish()
+        let staleImage = await stale.value
+
+        let callCount = await recorder.callCount
+        XCTAssertEqual(callCount, 2, "the attached generation makes its own request")
+        XCTAssertEqual(fresh?.cgImage?.width, 64)
+        XCTAssertNil(staleImage)
+    }
+
+    func testOneGenerationStillSharesItsInFlightLoad() async {
+        let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
+        let recorder = LoadRecorder()
+        let firstLoadStarted = expectation(description: "first load started")
+        let (gate, openGate) = AsyncStream<Void>.makeStream()
+        let data = Self.pngData(width: 64, height: 64)
+        let load: () async -> Data? = {
+            if await recorder.recordCall() == 1 {
+                firstLoadStarted.fulfill()
+                for await _ in gate {}
+            }
+            return data
+        }
+
+        let first = Task { await cache.image(forKey: "row", generation: 2, load: load) }
+        await fulfillment(of: [firstLoadStarted])
+        let second = Task { await cache.image(forKey: "row", generation: 2, load: load) }
+        openGate.finish()
+        _ = await first.value
+        _ = await second.value
+
+        let callCount = await recorder.callCount
+        XCTAssertEqual(callCount, 1)
+    }
+
+
     func testBytesThatAreNotAnImageReturnNilAndAreNotCached() async {
         let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
         let recorder = LoadRecorder()
@@ -180,9 +235,6 @@ final class TranscriptVideoPosterTests: XCTestCase {
         XCTAssertEqual(poster?.cgImage?.width, 16)
     }
 
-    // MARK: Fixtures
-
-    /// An H.264 .mp4 of `frames` frames at 30 fps, 128x72, solid red or solid blue.
     private static func videoData(frames: Int, red: Bool) async throws -> Data {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-test-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -201,14 +253,21 @@ final class TranscriptVideoPosterTests: XCTestCase {
         writer.add(input)
         XCTAssertTrue(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
-        for index in 0..<frames {
-            while !input.isReadyForMoreMediaData {
-                await Task.yield()
+        let feed = FrameFeed(frames: frames)
+        let appended = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            input.requestMediaDataWhenReady(on: DispatchQueue(label: "poster-test-writer")) {
+                while input.isReadyForMoreMediaData, let index = feed.nextIndex() {
+                    let buffer = solidPixelBuffer(pool: adaptor.pixelBufferPool, red: red)
+                    let time = CMTime(value: CMTimeValue(index), timescale: 30)
+                    feed.record(buffer.map { adaptor.append($0, withPresentationTime: time) } ?? false)
+                }
+                if feed.claimFinish() {
+                    input.markAsFinished()
+                    continuation.resume(returning: feed.allAppended)
+                }
             }
-            let buffer = try XCTUnwrap(solidPixelBuffer(pool: adaptor.pixelBufferPool, red: red))
-            XCTAssertTrue(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: 30)))
         }
-        input.markAsFinished()
+        XCTAssertTrue(appended, "every frame of the fixture clip was written")
         await writer.finishWriting()
         XCTAssertEqual(writer.status, .completed)
         return try Data(contentsOf: url)
@@ -226,10 +285,10 @@ final class TranscriptVideoPosterTests: XCTestCase {
         for row in 0..<CVPixelBufferGetHeight(buffer) {
             for column in 0..<CVPixelBufferGetWidth(buffer) {
                 let pixel = base + row * bytesPerRow + column * 4
-                pixel[0] = red ? 0 : 255 // B
-                pixel[1] = 0 // G
-                pixel[2] = red ? 255 : 0 // R
-                pixel[3] = 255 // A
+                pixel[0] = red ? 0 : 255
+                pixel[1] = 0
+                pixel[2] = red ? 255 : 0
+                pixel[3] = 255
             }
         }
         return buffer
@@ -259,6 +318,42 @@ final class TranscriptVideoPosterTests: XCTestCase {
         }()).pngData { context in
             UIColor.green.setFill()
             context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+}
+
+private final class FrameFeed: @unchecked Sendable {
+    private let lock = NSLock()
+    private let frames: Int
+    private var written = 0
+    private var finished = false
+    private var failed = false
+
+    init(frames: Int) {
+        self.frames = frames
+    }
+
+    var allAppended: Bool {
+        lock.withLock { !failed }
+    }
+
+    func nextIndex() -> Int? {
+        lock.withLock {
+            guard written < frames else { return nil }
+            written += 1
+            return written - 1
+        }
+    }
+
+    func record(_ appended: Bool) {
+        lock.withLock { if !appended { failed = true } }
+    }
+
+    func claimFinish() -> Bool {
+        lock.withLock {
+            guard written == frames, !finished else { return false }
+            finished = true
+            return true
         }
     }
 }

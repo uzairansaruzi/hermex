@@ -31,11 +31,12 @@ actor TranscriptImageCache {
         notificationCenter.removeObserver(memoryWarningObserver)
     }
 
-    func image(forKey key: String, load: @escaping () async -> Data?) async -> UIImage? {
+    func image(forKey key: String, generation: Int? = nil, load: @escaping () async -> Data?) async -> UIImage? {
         if let cached = storage.object(forKey: key as NSString) {
             return cached
         }
-        if let task = inFlight[key] {
+        let flightKey = generation.map { "\(key)|generation:\($0)" } ?? key
+        if let task = inFlight[flightKey] {
             return await task.value
         }
 
@@ -43,9 +44,9 @@ actor TranscriptImageCache {
             guard let data = await load() else { return nil }
             return Self.thumbnail(from: data)
         }
-        inFlight[key] = task
+        inFlight[flightKey] = task
         let image = await task.value
-        inFlight[key] = nil
+        inFlight[flightKey] = nil
 
         if let image {
             storage.setObject(image, forKey: key as NSString, cost: Self.decodedByteCount(of: image))
@@ -79,18 +80,14 @@ actor TranscriptImageCache {
     }
 }
 
-/// A still frame for a transcript video's card, so the card shows the clip instead of a bare play icon.
 enum TranscriptVideoPoster {
-    /// How far into the clip the frame is taken; the very first frame of a generated clip is often black.
     static let frameTime = CMTime(value: 1, timescale: 2)
     static let maximumPixelSize = CGSize(width: 640, height: 640)
 
-    /// The `TranscriptImageCache` key of a video's poster, kept apart from the key of the media itself.
     static func cacheKey(forMediaKey mediaKey: String) -> String {
         "poster|\(mediaKey)"
     }
 
-    /// JPEG bytes of one frame of the clip, or nil when the bytes are not a video AVFoundation can read.
     static func posterData(fromVideoData data: Data, fileExtension: String) async -> Data? {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("transcript-poster-\(UUID().uuidString).\(fileExtension)")
@@ -107,8 +104,7 @@ enum TranscriptVideoPoster {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = maximumPixelSize
-        // A clip shorter than `frameTime` still gets a poster from its first frame.
-        for time in [frameTime, .zero] {
+        for time in [frameTime, CMTime.zero] {
             if let frame = try? await generator.image(at: time) {
                 return UIImage(cgImage: frame.image).jpegData(compressionQuality: 0.8)
             }

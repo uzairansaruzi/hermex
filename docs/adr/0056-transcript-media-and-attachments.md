@@ -43,3 +43,16 @@ Lives in: `HermesMobile/Features/Chat/MessageBubbleView.swift`
 A bubble hands its `InlineAudioPlayerView` the attachment source's load key unchanged. A detached Hermes chat's key is `nil`, which makes the player wait for the attach; a stand-in key would load now and show the failure.
 
 Lives in: `HermesMobile/Features/Chat/MessageBubbleView.swift`, `HermesMobile/Features/Chat/InlineAudioPlayerView.swift`, `HermesMobileTests/HermesChatAttachmentTests.swift`
+
+## Show a frame of the clip on a video card
+
+`TranscriptMediaVideoPosterTile` loads the clip through the same media loader the preview uses, once the card is visible, and keeps only a JPEG frame in `TranscriptImageCache`; the clip's bytes are dropped after the frame is taken. Until the frame is ready, or when AVFoundation cannot read the bytes, the card shows the plain play-icon tile, so a failure never shows a spinner or an error. The frame is taken half a second in, because the first frame of a generated clip is often black, and from the first frame when the clip is shorter than that.
+
+Lives in: `HermesMobile/Features/Chat/TranscriptMediaView.swift`, `HermesMobile/Features/Chat/TranscriptImageCache.swift`, `HermesMobileTests/TranscriptImageCacheTests.swift`
+
+## Key a video poster's load to the chat's attach generation
+
+A Hermes host serves media only to an attached chat, so the poster's load task is keyed to the attach generation: a card shown before the chat attaches gets its frame once it does. `TranscriptImageCache` shares an in-flight load only within one generation, so a task restarted by an attach makes its own request instead of receiving the earlier generation's nil. Finished frames are cached by key alone.
+
+Lives in: `HermesMobile/Features/Chat/TranscriptMediaView.swift`, `HermesMobile/Features/Chat/TranscriptImageCache.swift`
+

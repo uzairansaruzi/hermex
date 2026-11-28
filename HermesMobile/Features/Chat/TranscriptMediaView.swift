@@ -630,8 +630,6 @@ private struct TranscriptMediaVideoTile: View {
     }
 }
 
-/// The video card with a frame of the clip under a play icon. Until the frame is ready, or when the clip
-/// cannot be read, it shows the plain `TranscriptMediaVideoTile`.
 private struct TranscriptMediaVideoPosterTile: View {
     let reference: TranscriptMediaReference
     let cacheNamespace: String
@@ -668,13 +666,12 @@ private struct TranscriptMediaVideoPosterTile: View {
             }
         }
         .loadsOnceVisible(id: posterKey) { admittedKey = $0 }
-        // Like the image thumbnail, a Hermes host load needs an attached chat: key the load to the
-        // attach generation so a card shown before the chat attaches gets its frame once it does.
         .task(id: TranscriptMediaPosterLoadID(key: admittedKey, attach: htmlReportLoader?.loadKey)) {
             guard let loadMediaData, admittedKey == posterKey, poster == nil else { return }
             let reference = reference
             let fileExtension = reference.videoFileExtension
-            let image = await TranscriptImageCache.shared.image(forKey: posterKey) {
+            let attach = htmlReportLoader?.loadKey
+            let image = await TranscriptImageCache.shared.image(forKey: posterKey, generation: attach) {
                 guard let data = await loadMediaData(reference) else { return nil }
                 return await TranscriptVideoPoster.posterData(fromVideoData: data, fileExtension: fileExtension)
             }
