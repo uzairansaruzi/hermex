@@ -247,8 +247,10 @@ final class TranscriptVideoPosterTests: XCTestCase {
         let firstRef = TranscriptMediaReference(rawReference: "/tmp/clip-a-\(UUID().uuidString).mp4")
         let secondRef = TranscriptMediaReference(rawReference: "/tmp/clip-b-\(UUID().uuidString).mp4")
         let firstLoaded = expectation(description: "first poster loaded")
-        let secondLoaded = expectation(description: "second poster loaded")
-        let posterBytes = Self.solidImageData(width: 32, height: 18)
+        let secondStarted = expectation(description: "second poster load started")
+        let (secondGate, releaseSecond) = AsyncStream<Void>.makeStream()
+        let firstPosterBytes = Self.solidImageData(width: 32, height: 18, color: UIColor(red: 1, green: 0, blue: 0, alpha: 1))
+        let secondPosterBytes = Self.solidImageData(width: 32, height: 18, color: UIColor(red: 0, green: 0, blue: 1, alpha: 1))
         let hostState = VideoPosterSlotState(reference: firstRef)
         let controller = UIHostingController(rootView: VideoPosterSlotHostView(
             state: hostState,
@@ -256,10 +258,14 @@ final class TranscriptVideoPosterTests: XCTestCase {
             loadMediaImage: { reference in
                 if reference == firstRef {
                     firstLoaded.fulfill()
-                } else if reference == secondRef {
-                    secondLoaded.fulfill()
+                    return firstPosterBytes
                 }
-                return posterBytes
+                if reference == secondRef {
+                    secondStarted.fulfill()
+                    for await _ in secondGate {}
+                    return secondPosterBytes
+                }
+                return nil
             }
         ))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -268,22 +274,37 @@ final class TranscriptVideoPosterTests: XCTestCase {
         window.rootViewController = controller
         window.makeKeyAndVisible()
         defer {
+            releaseSecond.finish()
             window.isHidden = true
             window.rootViewController = nil
         }
 
-        await Self.flushLayout(in: window)
+        _ = await Self.flushLayout(in: window)
         await fulfillment(of: [firstLoaded], timeout: 5)
         let firstPosterKey = TranscriptVideoPoster.cacheKey(
             forMediaKey: TranscriptMediaImageCacheKey(namespace: namespace, reference: firstRef).cacheKey
         )
         let cachedFirst = await TranscriptImageCache.shared.image(forKey: firstPosterKey) { nil }
         XCTAssertNotNil(cachedFirst)
-        await Self.flushLayout(in: window)
+        let firstSnapshot = await Self.flushLayout(in: window)
+        XCTAssertTrue(Self.containsPixel(in: firstSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
+        XCTAssertFalse(Self.containsPixel(in: firstSnapshot) { r, g, b in b > 180 && r < 80 && g < 80 })
 
         hostState.reference = secondRef
-        await Self.flushLayout(in: window)
-        await fulfillment(of: [secondLoaded], timeout: 5)
+        _ = await Self.flushLayout(in: window)
+        await fulfillment(of: [secondStarted], timeout: 5)
+        let pendingSnapshot = await Self.flushLayout(in: window)
+        XCTAssertFalse(Self.containsPixel(in: pendingSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
+
+        releaseSecond.finish()
+        let secondPosterKey = TranscriptVideoPoster.cacheKey(
+            forMediaKey: TranscriptMediaImageCacheKey(namespace: namespace, reference: secondRef).cacheKey
+        )
+        let cachedSecond = await TranscriptImageCache.shared.image(forKey: secondPosterKey) { nil }
+        XCTAssertNotNil(cachedSecond)
+        let secondSnapshot = await Self.flushLayout(in: window)
+        XCTAssertTrue(Self.containsPixel(in: secondSnapshot) { r, g, b in b > 180 && r < 80 && g < 80 })
+        XCTAssertFalse(Self.containsPixel(in: secondSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
     }
 
     func testResolvedRemoteVideoPosterScopesCacheToSessionNamespace() async throws {
@@ -319,12 +340,15 @@ final class TranscriptVideoPosterTests: XCTestCase {
     }
 
     @MainActor
-    private static func flushLayout(in window: UIWindow) async {
+    private static func flushLayout(in window: UIWindow) async -> UIImage {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
         }
         window.layoutIfNeeded()
-        _ = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+        return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
     }
@@ -407,13 +431,39 @@ final class TranscriptVideoPosterTests: XCTestCase {
         return (Int(pixel[0]), Int(pixel[1]), Int(pixel[2]))
     }
 
-    private static func solidImageData(width: Int, height: Int) -> Data {
+    private static func containsPixel(
+        in image: UIImage,
+        matching predicate: (Int, Int, Int) -> Bool
+    ) -> Bool {
+        guard let cgImage = image.cgImage else { return false }
+        let width = cgImage.width
+        let height = cgImage.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &bytes,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return false }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        for offset in stride(from: 0, to: bytes.count, by: 4) {
+            if predicate(Int(bytes[offset]), Int(bytes[offset + 1]), Int(bytes[offset + 2])) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func solidImageData(width: Int, height: Int, color: UIColor = .green) -> Data {
         UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
             return format
         }()).pngData { context in
-            UIColor.green.setFill()
+            color.setFill()
             context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         }
     }
