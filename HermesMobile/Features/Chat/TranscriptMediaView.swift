@@ -27,6 +27,8 @@ extension EnvironmentValues {
         get { self[HermesDocumentPreviewKey.self] }
         set { self[HermesDocumentPreviewKey.self] = newValue }
     }
+
+    @Entry var transcriptPosterShown: (@MainActor (String) -> Void)? = nil
 }
 
 private struct ChatWorkspaceRootKey: EnvironmentKey {
@@ -703,6 +705,7 @@ private struct TranscriptMediaVideoPosterTile: View {
     let cacheNamespace: String
     let loadPosterData: ((TranscriptMediaReference) async -> Data?)?
     @Environment(\.transcriptHTMLReportLoader) private var htmlReportLoader
+    @Environment(\.transcriptPosterShown) private var posterShown
 
     @State private var poster: (key: String, image: UIImage)?
     @State private var admittedKey: String?
@@ -712,6 +715,9 @@ private struct TranscriptMediaVideoPosterTile: View {
             reference: reference,
             poster: poster?.key == posterKey ? poster?.image : nil
         )
+        .onChange(of: poster?.key) { _, key in
+            if let key { posterShown?(key) }
+        }
         .loadsOnceVisible(id: posterKey) { admittedKey = $0 }
         .task(id: TranscriptMediaPosterLoadID(key: admittedKey, attach: htmlReportLoader?.loadKey)) {
             let key = posterKey
