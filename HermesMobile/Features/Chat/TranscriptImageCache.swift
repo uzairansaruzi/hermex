@@ -82,7 +82,11 @@ actor TranscriptImageCache {
 
 enum TranscriptVideoPoster {
     static let frameTime = CMTime(value: 1, timescale: 2)
-    static let maximumPixelSize = CGSize(width: 640, height: 640)
+    static let maximumPixelSize = CGSize(
+        width: ImagePreviewDownsampler.attachmentMaxPixelSize,
+        height: ImagePreviewDownsampler.attachmentMaxPixelSize
+    )
+    static let maximumDownloadBytes = BotArtifactBuffer.maximumBytes
 
     static func cacheKey(forMediaKey mediaKey: String) -> String {
         "poster|\(mediaKey)"
@@ -104,10 +108,15 @@ enum TranscriptVideoPoster {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = maximumPixelSize
-        for time in [frameTime, CMTime.zero] {
-            if let frame = try? await generator.image(at: time) {
-                return UIImage(cgImage: frame.image).jpegData(compressionQuality: 0.8)
-            }
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        if let frame = try? await generator.image(at: frameTime) {
+            return UIImage(cgImage: frame.image).jpegData(compressionQuality: 0.8)
+        }
+        generator.requestedTimeToleranceBefore = .positiveInfinity
+        generator.requestedTimeToleranceAfter = .positiveInfinity
+        if let frame = try? await generator.image(at: .zero) {
+            return UIImage(cgImage: frame.image).jpegData(compressionQuality: 0.8)
         }
         return nil
     }

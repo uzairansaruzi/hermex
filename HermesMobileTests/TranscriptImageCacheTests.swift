@@ -1,4 +1,5 @@
 import AVFoundation
+import SwiftUI
 import UIKit
 import XCTest
 @testable import HermesMobile
@@ -195,8 +196,10 @@ private actor LoadRecorder {
 }
 
 final class TranscriptVideoPosterTests: XCTestCase {
-    func testPosterIsAFrameOfTheClip() async throws {
-        let video = try await Self.videoData(frames: 30, red: true)
+    func testPosterExtractsHalfSecondFrameRatherThanSnappingToBlackStartKeyframe() async throws {
+        let video = try await Self.videoData(frames: 30) { index in
+            index < 15 ? (0, 0, 0) : (255, 0, 0)
+        }
 
         let poster = await TranscriptVideoPoster.posterData(fromVideoData: video, fileExtension: "mp4")
 
@@ -204,17 +207,21 @@ final class TranscriptVideoPosterTests: XCTestCase {
         XCTAssertEqual(image.cgImage?.width, 128)
         XCTAssertEqual(image.cgImage?.height, 72)
         let (r, g, b) = try XCTUnwrap(Self.centerPixel(of: image))
-        XCTAssertGreaterThan(r, 180, "the frame shows the clip's red picture")
+        XCTAssertGreaterThan(r, 180, "the frame shows the 0.5 s red picture instead of the 0.0 s black keyframe")
         XCTAssertLessThan(g, 80)
         XCTAssertLessThan(b, 80)
     }
 
     func testClipShorterThanTheFrameTimeStillGetsAPoster() async throws {
-        let video = try await Self.videoData(frames: 3, red: false)
+        let video = try await Self.videoData(frames: 3) { _ in (0, 0, 255) }
 
         let poster = await TranscriptVideoPoster.posterData(fromVideoData: video, fileExtension: "mp4")
 
-        XCTAssertNotNil(poster.flatMap(UIImage.init(data:)))
+        let image = try XCTUnwrap(poster.flatMap(UIImage.init(data:)))
+        let (r, g, b) = try XCTUnwrap(Self.centerPixel(of: image))
+        XCTAssertLessThan(r, 80)
+        XCTAssertLessThan(g, 80)
+        XCTAssertGreaterThan(b, 180)
     }
 
     func testBytesThatAreNotAVideoGetNoPosterSoTheCardKeepsItsPlayIcon() async {
@@ -235,7 +242,95 @@ final class TranscriptVideoPosterTests: XCTestCase {
         XCTAssertEqual(poster?.cgImage?.width, 16)
     }
 
-    private static func videoData(frames: Int, red: Bool) async throws -> Data {
+    @MainActor
+    func testReplacingVideoAtSameSegmentSlotLoadsTheReplacementPoster() async throws {
+        let namespace = "https://example.test|poster-reuse-\(UUID().uuidString)"
+        let firstRef = TranscriptMediaReference(rawReference: "/tmp/clip-a-\(UUID().uuidString).mp4")
+        let secondRef = TranscriptMediaReference(rawReference: "/tmp/clip-b-\(UUID().uuidString).mp4")
+        let firstLoaded = expectation(description: "first poster loaded")
+        let secondLoaded = expectation(description: "second poster loaded")
+        let posterBytes = Self.solidImageData(width: 32, height: 18)
+        let hostState = VideoPosterSlotState(reference: firstRef)
+        let controller = UIHostingController(rootView: VideoPosterSlotHostView(
+            state: hostState,
+            cacheNamespace: namespace,
+            loadMediaImage: { reference in
+                if reference == firstRef {
+                    firstLoaded.fulfill()
+                } else if reference == secondRef {
+                    secondLoaded.fulfill()
+                }
+                return posterBytes
+            }
+        ))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 240)
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        await Self.flushLayout(in: window)
+        await fulfillment(of: [firstLoaded], timeout: 5)
+        let firstPosterKey = TranscriptVideoPoster.cacheKey(
+            forMediaKey: TranscriptMediaImageCacheKey(namespace: namespace, reference: firstRef).cacheKey
+        )
+        let cachedFirst = await TranscriptImageCache.shared.image(forKey: firstPosterKey) { nil }
+        XCTAssertNotNil(cachedFirst)
+        await Self.flushLayout(in: window)
+
+        hostState.reference = secondRef
+        await Self.flushLayout(in: window)
+        await fulfillment(of: [secondLoaded], timeout: 5)
+    }
+
+    func testResolvedRemoteVideoPosterScopesCacheToSessionNamespace() async throws {
+        let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
+        let sharedURL = "https://cdn.example.test/media/\(UUID().uuidString)"
+        let reference = TranscriptMediaReference(rawReference: sharedURL)
+        let namespaceA = "https://server-a.test|session-1"
+        let namespaceB = "https://server-b.test|session-2"
+        let redVideo = try await Self.videoData(frames: 3) { _ in (255, 0, 0) }
+        let blueVideo = try await Self.videoData(frames: 3) { _ in (0, 0, 255) }
+
+        let posterA = await TranscriptMediaRemoteVideoPoster.loadPoster(
+            from: redVideo,
+            reference: reference,
+            cacheNamespace: namespaceA,
+            generation: nil,
+            cache: cache
+        )
+        let posterB = await TranscriptMediaRemoteVideoPoster.loadPoster(
+            from: blueVideo,
+            reference: reference,
+            cacheNamespace: namespaceB,
+            generation: nil,
+            cache: cache
+        )
+
+        let pixelA = try XCTUnwrap(posterA.flatMap(Self.centerPixel(of:)))
+        let pixelB = try XCTUnwrap(posterB.flatMap(Self.centerPixel(of:)))
+        XCTAssertGreaterThan(pixelA.0, 180)
+        XCTAssertLessThan(pixelA.2, 80)
+        XCTAssertLessThan(pixelB.0, 80)
+        XCTAssertGreaterThan(pixelB.2, 180)
+    }
+
+    @MainActor
+    private static func flushLayout(in window: UIWindow) async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        window.layoutIfNeeded()
+        _ = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+    }
+
+    private static func videoData(frames: Int, rgbAtIndex: @escaping @Sendable (Int) -> (UInt8, UInt8, UInt8)) async throws -> Data {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-test-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: url) }
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
@@ -243,6 +338,9 @@ final class TranscriptVideoPosterTests: XCTestCase {
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: 128,
             AVVideoHeightKey: 72,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoMaxKeyFrameIntervalKey: 60
+            ],
         ])
         input.expectsMediaDataInRealTime = false
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
@@ -257,7 +355,7 @@ final class TranscriptVideoPosterTests: XCTestCase {
         let appended = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             input.requestMediaDataWhenReady(on: DispatchQueue(label: "poster-test-writer")) {
                 while input.isReadyForMoreMediaData, let index = feed.nextIndex() {
-                    let buffer = solidPixelBuffer(pool: adaptor.pixelBufferPool, red: red)
+                    let buffer = solidPixelBuffer(pool: adaptor.pixelBufferPool, rgb: rgbAtIndex(index))
                     let time = CMTime(value: CMTimeValue(index), timescale: 30)
                     feed.record(buffer.map { adaptor.append($0, withPresentationTime: time) } ?? false)
                 }
@@ -273,7 +371,7 @@ final class TranscriptVideoPosterTests: XCTestCase {
         return try Data(contentsOf: url)
     }
 
-    private static func solidPixelBuffer(pool: CVPixelBufferPool?, red: Bool) -> CVPixelBuffer? {
+    private static func solidPixelBuffer(pool: CVPixelBufferPool?, rgb: (UInt8, UInt8, UInt8)) -> CVPixelBuffer? {
         guard let pool else { return nil }
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
@@ -285,9 +383,9 @@ final class TranscriptVideoPosterTests: XCTestCase {
         for row in 0..<CVPixelBufferGetHeight(buffer) {
             for column in 0..<CVPixelBufferGetWidth(buffer) {
                 let pixel = base + row * bytesPerRow + column * 4
-                pixel[0] = red ? 0 : 255
-                pixel[1] = 0
-                pixel[2] = red ? 255 : 0
+                pixel[0] = rgb.2
+                pixel[1] = rgb.1
+                pixel[2] = rgb.0
                 pixel[3] = 255
             }
         }
@@ -354,6 +452,33 @@ private final class FrameFeed: @unchecked Sendable {
             guard written == frames, !finished else { return false }
             finished = true
             return true
+        }
+    }
+}
+
+@MainActor @Observable
+private final class VideoPosterSlotState {
+    var reference: TranscriptMediaReference
+
+    init(reference: TranscriptMediaReference) {
+        self.reference = reference
+    }
+}
+
+private struct VideoPosterSlotHostView: View {
+    let state: VideoPosterSlotState
+    let cacheNamespace: String
+    let loadMediaImage: (TranscriptMediaReference) async -> Data?
+
+    var body: some View {
+        ScrollView {
+            TranscriptMediaContentView(
+                segments: [.media(state.reference)],
+                cacheNamespace: cacheNamespace,
+                loadMediaImage: loadMediaImage,
+                loadMediaData: nil,
+                onPreviewMedia: nil
+            )
         }
     }
 }

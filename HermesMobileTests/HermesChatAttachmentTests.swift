@@ -832,14 +832,16 @@ import UIKit
 
         let export = await chat.model.transcriptMediaData(for: TranscriptMediaReference(rawReference: "/tmp/archive.zip"))
         let thumbnail = await chat.model.transcriptMediaThumbnailData(for: TranscriptMediaReference(rawReference: "/tmp/huge.png"))
+        let videoPoster = await chat.model.transcriptMediaThumbnailData(for: TranscriptMediaReference(rawReference: "/tmp/huge.mp4"))
 
         XCTAssertEqual(export?.count, cap + 2, "the cap and the JSON string's quotes")
         XCTAssertNil(thumbnail)
+        XCTAssertNil(videoPoster)
         let downloads = HermesHostFixture.requests.filter { $0.url?.path == "/api/fs/download" }
         XCTAssertEqual(downloads.first.flatMap { $0.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } },
                        [URLQueryItem(name: "path", value: "/tmp/archive.zip"), URLQueryItem(name: "profile", value: "default"),
                         URLQueryItem(name: "session_id", value: "tip")])
-        XCTAssertEqual(downloads.count, 2)
+        XCTAssertEqual(downloads.count, 3)
     }
 
     func testACanonicalSendCarriesItsPhotoAsAnAttachment() async throws {

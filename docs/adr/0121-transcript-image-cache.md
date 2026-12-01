@@ -20,9 +20,9 @@ Lives in: `HermesMobile/Features/Chat/TranscriptMediaView.swift`
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`
 
-## Keep video poster keys apart from media keys
+## Keep video poster keys apart from media keys and scoped per session
 
-`TranscriptVideoPoster.cacheKey(forMediaKey:)` prefixes the media key with `poster|`, so a video's poster frame and an image cached for the same reference never share an entry.
+`TranscriptVideoPoster.cacheKey(forMediaKey:)` prefixes the server- and session-scoped `TranscriptMediaImageCacheKey.cacheKey` with `poster|`, so a video's poster frame never collides with an image cached for the same reference or leaks across servers or sessions — including extensionless remote URLs resolved to video by `TranscriptMediaResolvedRemoteView`.
 
-Lives in: `HermesMobile/Features/Chat/TranscriptImageCache.swift`
+Lives in: `HermesMobile/Features/Chat/TranscriptImageCache.swift`, `HermesMobile/Features/Chat/TranscriptMediaView.swift`
 

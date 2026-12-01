@@ -46,9 +46,9 @@ Lives in: `HermesMobile/Features/Chat/MessageBubbleView.swift`, `HermesMobile/Fe
 
 ## Show a frame of the clip on a video card
 
-`TranscriptMediaVideoPosterTile` loads the clip through the same media loader the preview uses, once the card is visible, and keeps only a JPEG frame in `TranscriptImageCache`; the clip's bytes are dropped after the frame is taken. Until the frame is ready, or when AVFoundation cannot read the bytes, the card shows the plain play-icon tile, so a failure never shows a spinner or an error. The frame is taken half a second in, because the first frame of a generated clip is often black, and from the first frame when the clip is shorter than that.
+`TranscriptMediaVideoPosterTile` loads the poster through the bounded thumbnail path (`transcriptMediaThumbnailData`, capped at `TranscriptVideoPoster.maximumDownloadBytes` / `BotArtifactBuffer.maximumBytes`), once the card is visible, and keeps only a JPEG frame capped at `ImagePreviewDownsampler.attachmentMaxPixelSize` in `TranscriptImageCache`; the clip's bytes are dropped after the frame is taken (including when `TranscriptMediaResolvedRemoteView` classifies an extensionless remote URL as video). Until the frame is ready, when the clip exceeds the automatic poster byte cap, or when AVFoundation cannot read the bytes, the card shows the plain play-icon tile with no spinner or error, and tapping still opens the full preview. The frame is requested at 0.5 s with zero time tolerances so it does not snap back to a black 0.0 s keyframe, falling back to `CMTime.zero` with unconstrained tolerances when a clip is shorter. Stored poster state is keyed to `posterKey` so segment-slot reuse never keeps an earlier video's frame.
 
-Lives in: `HermesMobile/Features/Chat/TranscriptMediaView.swift`, `HermesMobile/Features/Chat/TranscriptImageCache.swift`, `HermesMobileTests/TranscriptImageCacheTests.swift`
+Lives in: `HermesMobile/Features/Chat/TranscriptMediaView.swift`, `HermesMobile/Features/Chat/TranscriptImageCache.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobile/Features/Chat/ChatAttachmentCoordinator.swift`, `HermesMobileTests/TranscriptImageCacheTests.swift`
 
 ## Key a video poster's load to the chat's attach generation
 

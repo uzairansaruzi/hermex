@@ -136,6 +136,22 @@ actor APIClient {
         let redirectGuard = applyCustomHeaders(to: &request)
         request.setValue("*/*", forHTTPHeaderField: "Accept")
 
+        return try await sendBoundedRequest(
+            request,
+            using: session,
+            redirectGuard: redirectGuard,
+            mapsUnauthorized: true,
+            limit: limit
+        )
+    }
+
+    private func sendBoundedRequest(
+        _ request: URLRequest,
+        using session: URLSession,
+        redirectGuard: CrossOriginHeaderStripper,
+        mapsUnauthorized: Bool,
+        limit: Int
+    ) async throws -> Data {
         let bytes: URLSession.AsyncBytes
         let response: URLResponse
         do {
@@ -145,10 +161,14 @@ actor APIClient {
         }
         defer { bytes.task.cancel() }
 
-        if let httpResponse = response as? HTTPURLResponse,
-           (200..<300).contains(httpResponse.statusCode),
-           httpResponse.expectedContentLength > Int64(limit) {
-            throw BotArtifactFailure.tooLarge
+        if let httpResponse = response as? HTTPURLResponse {
+            if mapsUnauthorized && httpResponse.statusCode == 401 {
+                throw APIError.unauthorized
+            }
+            if (200..<300).contains(httpResponse.statusCode),
+               httpResponse.expectedContentLength > Int64(limit) {
+                throw BotArtifactFailure.tooLarge
+            }
         }
 
         var buffer = BotArtifactBuffer(limit: limit)
@@ -168,7 +188,19 @@ actor APIClient {
         }
         try buffer.append(chunk)
 
-        return try Self.mappedHTTPResponse(data: buffer.data, response: response, requireSuccess: true).0
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw APIError.http(statusCode: -1, body: nil)
+        }
+        if mapsUnauthorized && httpResponse.statusCode == 401 {
+            throw APIError.unauthorized
+        }
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            throw APIError.http(
+                statusCode: httpResponse.statusCode,
+                body: String(data: buffer.data, encoding: .utf8)
+            )
+        }
+        return buffer.data
     }
 
     func sendMultipart(
@@ -240,7 +272,8 @@ actor APIClient {
     func downloadData(
         from url: URL,
         using session: URLSession,
-        mapsUnauthorized: Bool
+        mapsUnauthorized: Bool,
+        limit: Int? = nil
     ) async throws -> Data {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
@@ -249,6 +282,16 @@ actor APIClient {
             ? applyCustomHeaders(to: &request)
             : CrossOriginHeaderStripper(baseURL: baseURL, sentHeaders: [])
         request.setValue("*/*", forHTTPHeaderField: "Accept")
+
+        if let limit {
+            return try await sendBoundedRequest(
+                request,
+                using: session,
+                redirectGuard: redirectGuard,
+                mapsUnauthorized: mapsUnauthorized,
+                limit: limit
+            )
+        }
 
         let data: Data
         let response: URLResponse

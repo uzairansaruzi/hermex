@@ -133,16 +133,19 @@ extension APIClient {
         )
     }
 
-    func mediaData(sessionID: String, path: String) async throws -> Data {
-        try await sendData(endpoint: .media(sessionID: sessionID, path: path), method: "GET")
+    func mediaData(sessionID: String, path: String, limit: Int? = nil) async throws -> Data {
+        if let limit {
+            return try await sendBoundedData(endpoint: .media(sessionID: sessionID, path: path), limit: limit)
+        }
+        return try await sendData(endpoint: .media(sessionID: sessionID, path: path), method: "GET")
     }
 
-    func remoteTranscriptMediaData(from url: URL) async throws -> Data {
+    func remoteTranscriptMediaData(from url: URL, limit: Int? = nil) async throws -> Data {
         if Self.isSameOrigin(url, as: baseURL) {
-            return try await downloadData(from: url, using: session, mapsUnauthorized: true)
+            return try await downloadData(from: url, using: session, mapsUnauthorized: true, limit: limit)
         }
 
-        return try await downloadData(from: url, using: publicMediaSession, mapsUnauthorized: false)
+        return try await downloadData(from: url, using: publicMediaSession, mapsUnauthorized: false, limit: limit)
     }
 }
 
