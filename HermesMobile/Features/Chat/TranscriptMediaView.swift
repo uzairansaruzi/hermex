@@ -704,6 +704,7 @@ private struct TranscriptMediaVideoPosterTile: View {
 
     @State private var poster: (key: String, image: UIImage)?
     @State private var admittedKey: String?
+    @State private var finishedLoad: TranscriptMediaPosterLoadID?
 
     var body: some View {
         TranscriptMediaVideoPosterFrame(
@@ -713,13 +714,15 @@ private struct TranscriptMediaVideoPosterTile: View {
         .loadsWhileNear(id: posterKey) { admittedKey = $0 }
         .task(id: TranscriptMediaPosterLoadID(key: admittedKey, attach: htmlReportLoader?.loadKey)) {
             let key = posterKey
-            guard let loadPosterData, admittedKey == key, poster?.key != key else { return }
-            let reference = reference
             let attach = htmlReportLoader?.loadKey
+            let load = TranscriptMediaPosterLoadID(key: key, attach: attach)
+            guard let loadPosterData, admittedKey == key, poster?.key != key, finishedLoad != load else { return }
+            let reference = reference
             let image = await TranscriptImageCache.shared.image(forKey: key, generation: attach) {
                 await loadPosterData(reference)
             }
             guard !Task.isCancelled else { return }
+            finishedLoad = load
             poster = image.map { (key: key, image: $0) }
         }
     }

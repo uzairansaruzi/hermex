@@ -332,6 +332,24 @@ final class TranscriptMediaVisibilityTests: XCTestCase {
         XCTAssertEqual(log.cancelled[clip], 1, "A poster scrolled far past must stop downloading its clip")
     }
 
+    func testAFailedPosterIsNotDownloadedAgainWhenScrolledBack() async throws {
+        let clip = "/tmp/media/failed-clip.mp4"
+        let log = MediaLoadLog()
+        let transcript = MediaTranscript(log: log, top: [Self.videoReply("failed")], bottom: Self.fillers("after"))
+        let first = log.expect(clip)
+        let (window, scroll) = try await show(transcript)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await fulfillment(of: [first], timeout: 5)
+        await render(window)
+
+        scrollToBottom(scroll)
+        await renderVisibleRows(window)
+        scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
+        await renderVisibleRows(window)
+        await renderVisibleRows(window)
+        XCTAssertEqual(log.calls[clip], 1, "A clip whose poster failed is not downloaded again")
+    }
+
     private static func videoReply(_ name: String) -> ChatMessage {
         ChatMessage(role: "assistant", content: "Clip: MEDIA:/tmp/media/\(name)-clip.mp4", timestamp: 1, messageId: "\(name)-video")
     }
