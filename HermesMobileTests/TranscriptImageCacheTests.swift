@@ -138,7 +138,6 @@ final class TranscriptImageCacheTests: XCTestCase {
         XCTAssertEqual(callCount, 1)
     }
 
-
     func testBytesThatAreNotAnImageReturnNilAndAreNotCached() async {
         let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
         let recorder = LoadRecorder()
