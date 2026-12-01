@@ -876,6 +876,7 @@ private struct LoadsWhileNearModifier: ViewModifier {
     @Environment(\.responseSelectionScope) private var selectionScope
     @State private var placement = Placement.unmeasured
     @State private var isAdmitted = false
+    @State private var occurrenceFrameKey = UUID().uuidString
 
     func body(content: Content) -> some View {
         content
@@ -887,13 +888,13 @@ private struct LoadsWhileNearModifier: ViewModifier {
                 return .inScrollView(ScrollNearness.of(frame: frame, viewport: viewport))
             } action: { placement in
                 self.placement = placement
-                if case let .outsideScrollView(frame) = placement { selectionScope?.nearnessFrames?.set(frame, for: id) }
+                if case let .outsideScrollView(frame) = placement { selectionScope?.nearnessFrames?.set(frame, for: occurrenceFrameKey) }
             }
-            .onDisappear { selectionScope?.nearnessFrames?.set(nil, for: id) }
+            .onDisappear { selectionScope?.nearnessFrames?.set(nil, for: occurrenceFrameKey) }
             .onChange(of: Admission(
                 placement: placement,
                 collects: selectionScope?.collectsGlyphs ?? true,
-                hostNearness: selectionScope?.nearness(for: id),
+                hostNearness: selectionScope?.nearness(for: occurrenceFrameKey),
                 awaitsHost: selectionScope?.awaitsNearnessMeasure ?? false
             ), initial: true) { _, admission in
                 switch admission.decision {

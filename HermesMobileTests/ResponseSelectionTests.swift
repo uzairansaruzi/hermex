@@ -345,13 +345,44 @@ final class TranscriptMediaVisibilityTests: XCTestCase {
         XCTAssertEqual(log.calls[clip, default: 0], 0, "A poster more than two screens down a visible reply must not load yet")
 
         let started = log.expect(clip)
-        for _ in 0..<40 where log.calls[clip, default: 0] == 0 {
-            let offset = min(scroll.contentOffset.y + 400, scroll.contentSize.height - scroll.bounds.height)
-            scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
-            await renderVisibleRows(window)
-        }
+        let replyView = try XCTUnwrap(tallestHostedReply(in: scroll))
+        let replyBottom = replyView.convert(replyView.bounds, to: scroll).maxY
+        scroll.setContentOffset(CGPoint(x: 0, y: replyBottom - scroll.bounds.height), animated: false)
+        await renderVisibleRows(window)
         await fulfillment(of: [started], timeout: 5)
         XCTAssertEqual(log.calls[clip], 1)
+    }
+
+    func testTheVisibleCopyOfAClipMentionedTwiceKeepsItsPosterLoading() async throws {
+        let clip = "/tmp/media/twice-clip.mp4"
+        let log = MediaLoadLog()
+        log.heldPath = clip
+        let text = String(repeating: "A long reply paragraph that wraps onto several lines of the bubble.\n\n", count: 90)
+        let reply = ChatMessage(
+            role: "assistant",
+            content: "Clip: MEDIA:\(clip)\n\n" + text + "Again: MEDIA:\(clip)",
+            timestamp: 1,
+            messageId: "twice-video"
+        )
+        let transcript = MediaTranscript(log: log, top: [reply], bottom: [])
+        let started = log.expect(clip)
+        let (window, scroll) = try await show(transcript)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await fulfillment(of: [started], timeout: 5)
+
+        let replyView = try XCTUnwrap(tallestHostedReply(in: scroll))
+        let replyBottom = replyView.convert(replyView.bounds, to: scroll).maxY
+        scroll.setContentOffset(CGPoint(x: 0, y: replyBottom - scroll.bounds.height), animated: false)
+        await renderVisibleRows(window)
+        await renderVisibleRows(window)
+
+        let finished = log.expectFinish(clip)
+        log.releaseHeldLoads()
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertGreaterThan(
+            log.calls[clip, default: 0], log.cancelled[clip, default: 0],
+            "The copy now on screen keeps a load going although the first copy of the same clip is far above"
+        )
     }
 
     func testAFailedPosterIsNotDownloadedAgainWhenScrolledBack() async throws {
@@ -412,6 +443,16 @@ final class TranscriptMediaVisibilityTests: XCTestCase {
     private func scrollToBottom(_ scroll: UIScrollView) {
         let bottom = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
         scroll.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
+    }
+
+    private func tallestHostedReply(in scroll: UIScrollView) -> UIView? {
+        allSubviews(of: scroll)
+            .filter { $0.next is UIViewController }
+            .max { $0.bounds.height < $1.bounds.height }
+    }
+
+    private func allSubviews(of view: UIView) -> [UIView] {
+        view.subviews + view.subviews.flatMap { allSubviews(of: $0) }
     }
 
     private func descendants<T: UIView>(_ view: UIView, of type: T.Type) -> [T] {
