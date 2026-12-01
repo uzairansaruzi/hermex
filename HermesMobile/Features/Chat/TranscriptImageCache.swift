@@ -2,17 +2,22 @@ import AVFoundation
 import UIKit
 
 actor TranscriptImageCache {
-    static let shared = TranscriptImageCache()
+    static let shared = TranscriptImageCache(retryDelays: TranscriptImageCache.defaultRetryDelays)
+
+    static let defaultRetryDelays: [Duration] = [.milliseconds(500), .seconds(2), .seconds(5)]
 
     private let storage: NSCache<NSString, UIImage>
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
     private let notificationCenter: NotificationCenter
     private let memoryWarningObserver: NSObjectProtocol
+    private let retryDelays: [Duration]
 
     init(
         notificationCenter: NotificationCenter = .default,
-        storage: NSCache<NSString, UIImage> = NSCache()
+        storage: NSCache<NSString, UIImage> = NSCache(),
+        retryDelays: [Duration] = []
     ) {
+        self.retryDelays = retryDelays
         storage.totalCostLimit = 48 * 1024 * 1024
         storage.countLimit = 150
         self.storage = storage
@@ -31,7 +36,12 @@ actor TranscriptImageCache {
         notificationCenter.removeObserver(memoryWarningObserver)
     }
 
-    func image(forKey key: String, generation: Int? = nil, load: @escaping () async -> Data?) async -> UIImage? {
+    func image(
+        forKey key: String,
+        generation: Int? = nil,
+        retries: Bool = true,
+        load: @escaping () async -> Data?
+    ) async -> UIImage? {
         if let cached = storage.object(forKey: key as NSString) {
             return cached
         }
@@ -40,8 +50,9 @@ actor TranscriptImageCache {
             return await task.value
         }
 
+        let delays = retries ? retryDelays : []
         let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
-            guard let data = await load() else { return nil }
+            guard let data = await Self.load(load, retryDelays: delays) else { return nil }
             return Self.thumbnail(from: data)
         }
         inFlight[flightKey] = task
@@ -52,6 +63,15 @@ actor TranscriptImageCache {
             storage.setObject(image, forKey: key as NSString, cost: Self.decodedByteCount(of: image))
         }
         return image
+    }
+
+    private nonisolated static func load(_ load: () async -> Data?, retryDelays: [Duration]) async -> Data? {
+        var delays = retryDelays[...]
+        while true {
+            if let data = await load() { return data }
+            guard let delay = delays.popFirst() else { return nil }
+            do { try await Task.sleep(for: delay) } catch { return nil }
+        }
     }
 
     nonisolated static func thumbnail(from data: Data) -> UIImage? {

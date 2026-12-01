@@ -149,7 +149,9 @@ private struct TranscriptMediaThumbnailView: View {
                 didAttemptLoad = false
                 let reference = reference
                 let key = imageCacheKey
-                let loadedImage = await TranscriptImageCache.shared.image(forKey: key.cacheKey, generation: attach) {
+                let loadedImage = await TranscriptImageCache.shared.image(
+                    forKey: key.cacheKey, generation: attach, retries: !waitsForAttach
+                ) {
                     await loadMediaImage(reference)
                 }
                 guard !Task.isCancelled else { return }
@@ -716,7 +718,7 @@ private struct TranscriptMediaVideoPosterTile: View {
             guard let loadPosterData, admittedKey == key, poster?.key != key else { return }
             let reference = reference
             let attach = htmlReportLoader?.loadKey
-            let image = await TranscriptImageCache.shared.image(forKey: key, generation: attach) {
+            let image = await TranscriptImageCache.shared.image(forKey: key, generation: attach, retries: false) {
                 await loadPosterData(reference)
             }
             guard !Task.isCancelled else { return }
@@ -747,7 +749,7 @@ enum TranscriptMediaRemoteVideoPoster {
         let mediaKey = TranscriptMediaImageCacheKey(namespace: cacheNamespace, reference: reference).cacheKey
         let posterKey = TranscriptVideoPoster.cacheKey(forMediaKey: mediaKey)
         let fileExtension = reference.videoFileExtension
-        return await cache.image(forKey: posterKey, generation: generation) {
+        return await cache.image(forKey: posterKey, generation: generation, retries: false) {
             await TranscriptVideoPoster.posterData(fromVideoData: data, fileExtension: fileExtension)
         }
     }

@@ -84,6 +84,52 @@ final class TranscriptImageCacheTests: XCTestCase {
         }
     }
 
+    func testTheSharedCacheTriesAnEmptyLoadAgainAfterHalfASecondTwoAndFiveSeconds() {
+        XCTAssertEqual(TranscriptImageCache.defaultRetryDelays, [.milliseconds(500), .seconds(2), .seconds(5)])
+    }
+
+    func testAnEmptyLoadIsTriedAgainAfterEachRetryDelayBeforeGivingUp() async {
+        let cache = TranscriptImageCache(
+            notificationCenter: NotificationCenter(), retryDelays: [.milliseconds(1), .milliseconds(1)]
+        )
+        let recorder = LoadRecorder()
+        let image = await cache.image(forKey: "gone") {
+            _ = await recorder.recordCall()
+            return nil
+        }
+        let calls = await recorder.callCount
+        XCTAssertEqual(calls, 3)
+        XCTAssertNil(image)
+    }
+
+    func testAnEmptyLoadThatAnswersOnARetryShowsThePicture() async {
+        let cache = TranscriptImageCache(
+            notificationCenter: NotificationCenter(), retryDelays: [.milliseconds(1), .milliseconds(1)]
+        )
+        let recorder = LoadRecorder()
+        let data = Self.pngData(width: 8, height: 8)
+        let image = await cache.image(forKey: "row") {
+            await recorder.recordCall() < 2 ? nil : data
+        }
+        let calls = await recorder.callCount
+        XCTAssertEqual(calls, 2)
+        XCTAssertNotNil(image)
+    }
+
+    func testALoadWithoutRetriesAsksOnce() async {
+        let cache = TranscriptImageCache(
+            notificationCenter: NotificationCenter(), retryDelays: [.milliseconds(1), .milliseconds(1)]
+        )
+        let recorder = LoadRecorder()
+        let image = await cache.image(forKey: "poster", retries: false) {
+            _ = await recorder.recordCall()
+            return nil
+        }
+        let calls = await recorder.callCount
+        XCTAssertEqual(calls, 1)
+        XCTAssertNil(image)
+    }
+
     func testANewGenerationDoesNotJoinAnEarlierGenerationsLoad() async {
         let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
         let recorder = LoadRecorder()
