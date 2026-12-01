@@ -19,3 +19,10 @@ Lives in: `HermesMobile/Features/Chat/TranscriptMediaView.swift`
 `HermesChatTurnCoordinator.attachmentCacheNamespace` keys a Hermes session's thumbnails in the process-wide `TranscriptImageCache` as `hermes|<connection id>|<Profile>|<stored key>`, so no other connection, Profile or session ever shows them.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`
+
+## Keep video poster keys apart from media keys and scoped per session
+
+`TranscriptVideoPoster.cacheKey(forMediaKey:)` prefixes the server- and session-scoped `TranscriptMediaImageCacheKey.cacheKey` with `poster|`, so a video's poster frame never collides with an image cached for the same reference or leaks across servers or sessions — including extensionless remote URLs resolved to video by `TranscriptMediaResolvedRemoteView`.
+
+Lives in: `HermesMobile/Features/Chat/TranscriptImageCache.swift`, `HermesMobile/Features/Chat/TranscriptMediaView.swift`
+

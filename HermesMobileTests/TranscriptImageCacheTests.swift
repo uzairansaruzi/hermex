@@ -1,3 +1,5 @@
+import AVFoundation
+import SwiftUI
 import UIKit
 import XCTest
 @testable import HermesMobile
@@ -189,5 +191,343 @@ private actor LoadRecorder {
     func recordCall() -> Int {
         callCount += 1
         return callCount
+    }
+}
+
+final class TranscriptVideoPosterTests: XCTestCase {
+    func testPosterExtractsHalfSecondFrameRatherThanSnappingToBlackStartKeyframe() async throws {
+        let video = try await Self.videoData(frames: 30) { index in
+            index < 15 ? (0, 0, 0) : (255, 0, 0)
+        }
+
+        let poster = await TranscriptVideoPoster.posterData(fromVideoData: video, fileExtension: "mp4")
+
+        let image = try XCTUnwrap(poster.flatMap(UIImage.init(data:)), "the card gets a frame of the clip")
+        XCTAssertEqual(image.cgImage?.width, 128)
+        XCTAssertEqual(image.cgImage?.height, 72)
+        let (r, g, b) = try XCTUnwrap(Self.centerPixel(of: image))
+        XCTAssertGreaterThan(r, 180, "the frame shows the 0.5 s red picture instead of the 0.0 s black keyframe")
+        XCTAssertLessThan(g, 80)
+        XCTAssertLessThan(b, 80)
+    }
+
+    func testClipShorterThanTheFrameTimeStillGetsAPoster() async throws {
+        let video = try await Self.videoData(frames: 3) { _ in (0, 0, 255) }
+
+        let poster = await TranscriptVideoPoster.posterData(fromVideoData: video, fileExtension: "mp4")
+
+        let image = try XCTUnwrap(poster.flatMap(UIImage.init(data:)))
+        let (r, g, b) = try XCTUnwrap(Self.centerPixel(of: image))
+        XCTAssertLessThan(r, 80)
+        XCTAssertLessThan(g, 80)
+        XCTAssertGreaterThan(b, 180)
+    }
+
+    func testBytesThatAreNotAVideoGetNoPosterSoTheCardKeepsItsPlayIcon() async {
+        let poster = await TranscriptVideoPoster.posterData(fromVideoData: Data("not a video".utf8), fileExtension: "mp4")
+
+        XCTAssertNil(poster)
+    }
+
+    func testPosterAndMediaOfOneReferenceDoNotShareACacheEntry() async {
+        let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
+        let mediaKey = "media|4|chat|clip.mp4"
+        let photo = Self.solidImageData(width: 8, height: 8)
+        let frame = Self.solidImageData(width: 16, height: 9)
+
+        _ = await cache.image(forKey: mediaKey) { photo }
+        let poster = await cache.image(forKey: TranscriptVideoPoster.cacheKey(forMediaKey: mediaKey)) { frame }
+
+        XCTAssertEqual(poster?.cgImage?.width, 16)
+    }
+
+    @MainActor
+    func testReplacingVideoAtSameSegmentSlotLoadsTheReplacementPoster() async throws {
+        let namespace = "https://example.test|poster-reuse-\(UUID().uuidString)"
+        let firstRef = TranscriptMediaReference(rawReference: "/tmp/clip-a-\(UUID().uuidString).mp4")
+        let secondRef = TranscriptMediaReference(rawReference: "/tmp/clip-b-\(UUID().uuidString).mp4")
+        let firstLoaded = expectation(description: "first poster loaded")
+        let secondStarted = expectation(description: "second poster load started")
+        let (secondGate, releaseSecond) = AsyncStream<Void>.makeStream()
+        let firstPosterBytes = Self.solidImageData(width: 32, height: 18, color: UIColor(red: 1, green: 0, blue: 0, alpha: 1))
+        let secondPosterBytes = Self.solidImageData(width: 32, height: 18, color: UIColor(red: 0, green: 0, blue: 1, alpha: 1))
+        let hostState = VideoPosterSlotState(reference: firstRef)
+        let controller = UIHostingController(rootView: VideoPosterSlotHostView(
+            state: hostState,
+            cacheNamespace: namespace,
+            loadMediaImage: { reference in
+                if reference == firstRef {
+                    firstLoaded.fulfill()
+                    return firstPosterBytes
+                }
+                if reference == secondRef {
+                    secondStarted.fulfill()
+                    for await _ in secondGate {}
+                    return secondPosterBytes
+                }
+                return nil
+            }
+        ))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 240)
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer {
+            releaseSecond.finish()
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        _ = await Self.flushLayout(in: window)
+        await fulfillment(of: [firstLoaded], timeout: 5)
+        let firstPosterKey = TranscriptVideoPoster.cacheKey(
+            forMediaKey: TranscriptMediaImageCacheKey(namespace: namespace, reference: firstRef).cacheKey
+        )
+        let cachedFirst = await TranscriptImageCache.shared.image(forKey: firstPosterKey) { nil }
+        XCTAssertNotNil(cachedFirst)
+        let firstSnapshot = await Self.flushLayout(in: window)
+        XCTAssertTrue(Self.containsPixel(in: firstSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
+        XCTAssertFalse(Self.containsPixel(in: firstSnapshot) { r, g, b in b > 180 && r < 80 && g < 80 })
+
+        hostState.reference = secondRef
+        _ = await Self.flushLayout(in: window)
+        await fulfillment(of: [secondStarted], timeout: 5)
+        let pendingSnapshot = await Self.flushLayout(in: window)
+        XCTAssertFalse(Self.containsPixel(in: pendingSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
+
+        releaseSecond.finish()
+        let secondPosterKey = TranscriptVideoPoster.cacheKey(
+            forMediaKey: TranscriptMediaImageCacheKey(namespace: namespace, reference: secondRef).cacheKey
+        )
+        let cachedSecond = await TranscriptImageCache.shared.image(forKey: secondPosterKey) { nil }
+        XCTAssertNotNil(cachedSecond)
+        let secondSnapshot = await Self.flushLayout(in: window)
+        XCTAssertTrue(Self.containsPixel(in: secondSnapshot) { r, g, b in b > 180 && r < 80 && g < 80 })
+        XCTAssertFalse(Self.containsPixel(in: secondSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
+    }
+
+    func testResolvedRemoteVideoPosterScopesCacheToSessionNamespace() async throws {
+        let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
+        let sharedURL = "https://cdn.example.test/media/\(UUID().uuidString)"
+        let reference = TranscriptMediaReference(rawReference: sharedURL)
+        let namespaceA = "https://server-a.test|session-1"
+        let namespaceB = "https://server-b.test|session-2"
+        let redVideo = try await Self.videoData(frames: 3) { _ in (255, 0, 0) }
+        let blueVideo = try await Self.videoData(frames: 3) { _ in (0, 0, 255) }
+
+        let posterA = await TranscriptMediaRemoteVideoPoster.loadPoster(
+            from: redVideo,
+            reference: reference,
+            cacheNamespace: namespaceA,
+            generation: nil,
+            cache: cache
+        )
+        let posterB = await TranscriptMediaRemoteVideoPoster.loadPoster(
+            from: blueVideo,
+            reference: reference,
+            cacheNamespace: namespaceB,
+            generation: nil,
+            cache: cache
+        )
+
+        let pixelA = try XCTUnwrap(posterA.flatMap(Self.centerPixel(of:)))
+        let pixelB = try XCTUnwrap(posterB.flatMap(Self.centerPixel(of:)))
+        XCTAssertGreaterThan(pixelA.0, 180)
+        XCTAssertLessThan(pixelA.2, 80)
+        XCTAssertLessThan(pixelB.0, 80)
+        XCTAssertGreaterThan(pixelB.2, 180)
+    }
+
+    @MainActor
+    private static func flushLayout(in window: UIWindow) async -> UIImage {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        window.layoutIfNeeded()
+        return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+    }
+
+    static func videoData(frames: Int, rgbAtIndex: @escaping @Sendable (Int) -> (UInt8, UInt8, UInt8)) async throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-test-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: 128,
+            AVVideoHeightKey: 72,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoMaxKeyFrameIntervalKey: 60
+            ],
+        ])
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 128,
+            kCVPixelBufferHeightKey as String: 72,
+        ])
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        let feed = FrameFeed(frames: frames)
+        let appended = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            input.requestMediaDataWhenReady(on: DispatchQueue(label: "poster-test-writer")) {
+                while input.isReadyForMoreMediaData, let index = feed.nextIndex() {
+                    let buffer = solidPixelBuffer(pool: adaptor.pixelBufferPool, rgb: rgbAtIndex(index))
+                    let time = CMTime(value: CMTimeValue(index), timescale: 30)
+                    feed.record(buffer.map { adaptor.append($0, withPresentationTime: time) } ?? false)
+                }
+                if feed.claimFinish() {
+                    input.markAsFinished()
+                    continuation.resume(returning: feed.allAppended)
+                }
+            }
+        }
+        XCTAssertTrue(appended, "every frame of the fixture clip was written")
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed)
+        return try Data(contentsOf: url)
+    }
+
+    private static func solidPixelBuffer(pool: CVPixelBufferPool?, rgb: (UInt8, UInt8, UInt8)) -> CVPixelBuffer? {
+        guard let pool else { return nil }
+        var buffer: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+        guard let buffer else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
+        for row in 0..<CVPixelBufferGetHeight(buffer) {
+            for column in 0..<CVPixelBufferGetWidth(buffer) {
+                let pixel = base + row * bytesPerRow + column * 4
+                pixel[0] = rgb.2
+                pixel[1] = rgb.1
+                pixel[2] = rgb.0
+                pixel[3] = 255
+            }
+        }
+        return buffer
+    }
+
+    private static func centerPixel(of image: UIImage) -> (Int, Int, Int)? {
+        guard let cgImage = image.cgImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        guard let context = CGContext(
+            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(
+            cgImage,
+            in: CGRect(x: -CGFloat(cgImage.width / 2), y: -CGFloat(cgImage.height / 2),
+                       width: CGFloat(cgImage.width), height: CGFloat(cgImage.height))
+        )
+        return (Int(pixel[0]), Int(pixel[1]), Int(pixel[2]))
+    }
+
+    private static func containsPixel(
+        in image: UIImage,
+        matching predicate: (Int, Int, Int) -> Bool
+    ) -> Bool {
+        guard let cgImage = image.cgImage else { return false }
+        let width = cgImage.width
+        let height = cgImage.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &bytes,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return false }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        for offset in stride(from: 0, to: bytes.count, by: 4) {
+            if predicate(Int(bytes[offset]), Int(bytes[offset + 1]), Int(bytes[offset + 2])) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func solidImageData(width: Int, height: Int, color: UIColor = .green) -> Data {
+        UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return format
+        }()).pngData { context in
+            color.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+}
+
+private final class FrameFeed: @unchecked Sendable {
+    private let lock = NSLock()
+    private let frames: Int
+    private var written = 0
+    private var finished = false
+    private var failed = false
+
+    init(frames: Int) {
+        self.frames = frames
+    }
+
+    var allAppended: Bool {
+        lock.withLock { !failed }
+    }
+
+    func nextIndex() -> Int? {
+        lock.withLock {
+            guard written < frames else { return nil }
+            written += 1
+            return written - 1
+        }
+    }
+
+    func record(_ appended: Bool) {
+        lock.withLock { if !appended { failed = true } }
+    }
+
+    func claimFinish() -> Bool {
+        lock.withLock {
+            guard written == frames, !finished else { return false }
+            finished = true
+            return true
+        }
+    }
+}
+
+@MainActor @Observable
+private final class VideoPosterSlotState {
+    var reference: TranscriptMediaReference
+
+    init(reference: TranscriptMediaReference) {
+        self.reference = reference
+    }
+}
+
+private struct VideoPosterSlotHostView: View {
+    let state: VideoPosterSlotState
+    let cacheNamespace: String
+    let loadMediaImage: (TranscriptMediaReference) async -> Data?
+
+    var body: some View {
+        ScrollView {
+            TranscriptMediaContentView(
+                segments: [.media(state.reference)],
+                cacheNamespace: cacheNamespace,
+                loadMediaImage: loadMediaImage,
+                loadMediaData: nil,
+                onPreviewMedia: nil
+            )
+        }
     }
 }

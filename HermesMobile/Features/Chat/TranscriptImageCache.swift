@@ -1,3 +1,4 @@
+import AVFoundation
 import UIKit
 
 actor TranscriptImageCache {
@@ -76,5 +77,47 @@ actor TranscriptImageCache {
             return cgImage.bytesPerRow * cgImage.height
         }
         return Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+    }
+}
+
+enum TranscriptVideoPoster {
+    static let frameTime = CMTime(value: 1, timescale: 2)
+    static let maximumPixelSize = CGSize(
+        width: ImagePreviewDownsampler.attachmentMaxPixelSize,
+        height: ImagePreviewDownsampler.attachmentMaxPixelSize
+    )
+    static let maximumDownloadBytes = BotArtifactBuffer.maximumBytes
+
+    static func cacheKey(forMediaKey mediaKey: String) -> String {
+        "poster|\(mediaKey)"
+    }
+
+    static func posterData(fromVideoData data: Data, fileExtension: String) async -> Data? {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("transcript-poster-\(UUID().uuidString).\(fileExtension)")
+        do {
+            try data.write(to: url, options: [.atomic])
+        } catch {
+            return nil
+        }
+        defer { try? FileManager.default.removeItem(at: url) }
+        return await posterData(fromVideoFileAt: url)
+    }
+
+    static func posterData(fromVideoFileAt url: URL) async -> Data? {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = maximumPixelSize
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        if let frame = try? await generator.image(at: frameTime) {
+            return UIImage(cgImage: frame.image).jpegData(compressionQuality: 0.8)
+        }
+        generator.requestedTimeToleranceBefore = .positiveInfinity
+        generator.requestedTimeToleranceAfter = .positiveInfinity
+        if let frame = try? await generator.image(at: .zero) {
+            return UIImage(cgImage: frame.image).jpegData(compressionQuality: 0.8)
+        }
+        return nil
     }
 }

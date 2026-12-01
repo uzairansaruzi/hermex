@@ -265,6 +265,36 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(data, mediaData)
     }
 
+    func testTranscriptVideoPosterRejectsOversizedRemoteVideoWhileFullDataStillLoads() async throws {
+        let clip = try await TranscriptVideoPosterTests.videoData(frames: 3) { _ in (0, 255, 0) }
+        let remoteURL = try XCTUnwrap(URL(string: "https://cdn.example.test/generated/huge.mp4"))
+        var advertiseOversized = true
+        let client = makeAuthenticatedMediaClient { request in
+            var headers = ["Content-Type": "video/mp4"]
+            if advertiseOversized {
+                headers["Content-Length"] = String(TranscriptVideoPoster.maximumDownloadBytes + 1)
+            }
+            let response = HTTPURLResponse(
+                url: try XCTUnwrap(request.url),
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: headers
+            )!
+            return (response, clip)
+        }
+        let coordinator = makeCoordinator(client: client)
+        let reference = TranscriptMediaReference(rawReference: remoteURL.absoluteString)
+
+        let oversizedPoster = await coordinator.transcriptMediaThumbnailData(for: reference)
+        let fullData = await coordinator.transcriptMediaData(for: reference)
+        advertiseOversized = false
+        let allowedPoster = await coordinator.transcriptMediaThumbnailData(for: reference)
+
+        XCTAssertNil(oversizedPoster)
+        XCTAssertEqual(fullData, clip)
+        XCTAssertNotNil(allowedPoster.flatMap(UIImage.init(data:)))
+    }
+
     func testTranscriptLocalAudioWithoutSessionDoesNotRequestMediaEndpoint() async {
         var requestCount = 0
         let client = makeAuthenticatedMediaClient { request in

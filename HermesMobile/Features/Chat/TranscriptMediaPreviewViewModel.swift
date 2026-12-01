@@ -211,7 +211,7 @@ enum TranscriptMediaPreviewError: LocalizedError {
     }
 }
 
-private extension TranscriptMediaReference {
+extension TranscriptMediaReference {
     var videoFileExtension: String {
         switch source {
         case let .remoteURL(url):

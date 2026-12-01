@@ -496,11 +496,26 @@ final class ChatAttachmentCoordinator {
     }
 
     func transcriptMediaThumbnailData(for reference: TranscriptMediaReference) async -> Data? {
-        guard reference.isRasterImageCandidate else { return nil }
+        guard reference.isRasterImageCandidate || reference.isVideoCandidate else { return nil }
         guard let sessionID = delegate?.attachmentSessionID else { return nil }
 
         do {
-            let data = try await client.transcriptMediaData(for: reference, sessionID: sessionID)
+            if reference.isVideoCandidate {
+                let data = try await client.transcriptMediaData(
+                    for: reference,
+                    sessionID: sessionID,
+                    limit: TranscriptVideoPoster.maximumDownloadBytes
+                )
+                return await TranscriptVideoPoster.posterData(
+                    fromVideoData: data,
+                    fileExtension: reference.videoFileExtension
+                )
+            }
+            let data = try await client.transcriptMediaData(
+                for: reference,
+                sessionID: sessionID,
+                limit: BotArtifactBuffer.maximumBytes
+            )
             return await ImagePreviewDownsampler.previewDataAsync(
                 from: data,
                 maxPixelSize: ImagePreviewDownsampler.attachmentMaxPixelSize

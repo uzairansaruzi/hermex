@@ -1661,17 +1661,34 @@ final class ChatViewModel {
 
     func transcriptMediaThumbnailData(for reference: TranscriptMediaReference) async -> Data? {
         guard let hermesTurn else { return await attachmentCoordinator.transcriptMediaThumbnailData(for: reference) }
-        guard reference.isRasterImageCandidate,
-              let data = await hermesTranscriptMediaData(for: reference, from: hermesTurn, whole: false) else { return nil }
-        return await ImagePreviewDownsampler.previewDataAsync(
-            from: data,
-            maxPixelSize: ImagePreviewDownsampler.attachmentMaxPixelSize
-        ) ?? data
+        if reference.isRasterImageCandidate {
+            guard let data = await hermesTranscriptMediaData(
+                for: reference,
+                from: hermesTurn,
+                limit: BotArtifactBuffer.maximumBytes
+            ) else { return nil }
+            return await ImagePreviewDownsampler.previewDataAsync(
+                from: data,
+                maxPixelSize: ImagePreviewDownsampler.attachmentMaxPixelSize
+            ) ?? data
+        }
+        if reference.isVideoCandidate {
+            guard let data = await hermesTranscriptMediaData(
+                for: reference,
+                from: hermesTurn,
+                limit: TranscriptVideoPoster.maximumDownloadBytes
+            ) else { return nil }
+            return await TranscriptVideoPoster.posterData(
+                fromVideoData: data,
+                fileExtension: reference.videoFileExtension
+            )
+        }
+        return nil
     }
 
     func transcriptMediaData(for reference: TranscriptMediaReference) async -> Data? {
         guard let hermesTurn else { return await attachmentCoordinator.transcriptMediaData(for: reference) }
-        return await hermesTranscriptMediaData(for: reference, from: hermesTurn, whole: true)
+        return await hermesTranscriptMediaData(for: reference, from: hermesTurn, limit: nil)
     }
 
     func transcriptHTMLReportData(for reference: TranscriptMediaReference) async throws -> Data {
@@ -1686,10 +1703,10 @@ final class ChatViewModel {
     }
 
     private func hermesTranscriptMediaData(for reference: TranscriptMediaReference, from turn: HermesChatTurnCoordinator,
-                                           whole: Bool) async -> Data? {
+                                           limit: Int?) async -> Data? {
         switch reference.source {
-        case let .localPath(path): return try? await turn.attachmentData(path: path, whole: whole)
-        case let .remoteURL(url): return try? await client.remoteTranscriptMediaData(from: url)
+        case let .localPath(path): return try? await turn.attachmentData(path: path, whole: limit == nil, limit: limit)
+        case let .remoteURL(url): return try? await client.remoteTranscriptMediaData(from: url, limit: limit)
         }
     }
 

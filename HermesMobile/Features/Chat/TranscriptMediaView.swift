@@ -120,6 +120,7 @@ private struct TranscriptMediaThumbnailView: View {
             if let loadMediaData {
                 TranscriptMediaResolvedRemoteView(
                     reference: reference,
+                    cacheNamespace: cacheNamespace,
                     loadMediaData: loadMediaData,
                     onPreviewMedia: onPreviewMedia
                 )
@@ -174,7 +175,11 @@ private struct TranscriptMediaThumbnailView: View {
             Button {
                 onPreviewMedia?(reference)
             } label: {
-                TranscriptMediaVideoTile(reference: reference)
+                TranscriptMediaVideoPosterTile(
+                    reference: reference,
+                    cacheNamespace: cacheNamespace,
+                    loadPosterData: loadMediaImage
+                )
             }
             .buttonStyle(.chatTactile(.thumbnail))
             .accessibilityLabel(String(localized: "Open media video \(reference.displayName)"))
@@ -256,15 +261,17 @@ private struct TranscriptMediaThumbnailView: View {
 
 private struct TranscriptMediaResolvedRemoteView: View {
     let reference: TranscriptMediaReference
+    let cacheNamespace: String
     let loadMediaData: (TranscriptMediaReference) async -> Data?
     let onPreviewMedia: ((TranscriptMediaReference) -> Void)?
+    @Environment(\.transcriptHTMLReportLoader) private var htmlReportLoader
 
-    @State private var resolvedMedia: ResolvedMedia?
-    @State private var admittedReferenceID: String?
+    @State private var resolved: (key: TranscriptMediaImageCacheKey, media: ResolvedMedia)?
+    @State private var admittedCacheKey: TranscriptMediaImageCacheKey?
 
     var body: some View {
         Group {
-            switch resolvedMedia {
+            switch resolved?.key == imageCacheKey ? resolved?.media : nil {
             case let .image(image):
                 Button {
                     onPreviewMedia?(reference)
@@ -281,14 +288,11 @@ private struct TranscriptMediaResolvedRemoteView: View {
                     loadMediaData: { data }
                 )
 
-            case .video:
-                Button {
-                    onPreviewMedia?(reference)
-                } label: {
-                    TranscriptMediaVideoTile(reference: reference)
-                }
-                .buttonStyle(.chatTactile(.thumbnail))
-                .accessibilityLabel(String(localized: "Open media video \(reference.displayName)"))
+            case .videoPending:
+                videoButton(poster: nil)
+
+            case let .video(poster):
+                videoButton(poster: poster)
 
             case .unavailable:
                 TranscriptMediaUnavailableChip(reference: reference)
@@ -303,19 +307,55 @@ private struct TranscriptMediaResolvedRemoteView: View {
                     }
             }
         }
-        .loadsOnceVisible(id: reference.id) { admittedReferenceID = $0 }
-        .task(id: admittedReferenceID) {
-            guard admittedReferenceID == reference.id else { return }
-            resolvedMedia = nil
+        .loadsOnceVisible(id: imageCacheKey) { admittedCacheKey = $0 }
+        .task(id: admittedCacheKey) {
+            let key = imageCacheKey
+            guard admittedCacheKey == key, !(resolved?.key == key && resolved?.media.isFinal == true) else { return }
             guard let data = await loadMediaData(reference) else {
                 guard !Task.isCancelled else { return }
-                resolvedMedia = .unavailable
+                resolved = (key, .unavailable)
                 return
             }
 
             guard !Task.isCancelled else { return }
-            resolvedMedia = Self.resolve(data)
+            if let image = UIImage(data: data) {
+                resolved = (key, .image(image))
+                return
+            }
+
+            if (try? AVAudioPlayer(data: data)) != nil {
+                resolved = (key, .audio(data))
+                return
+            }
+
+            guard data.count <= TranscriptVideoPoster.maximumDownloadBytes else {
+                resolved = (key, .video(nil))
+                return
+            }
+            resolved = (key, .videoPending)
+            let poster = await TranscriptMediaRemoteVideoPoster.loadPoster(
+                from: data,
+                reference: reference,
+                cacheNamespace: cacheNamespace,
+                generation: htmlReportLoader?.loadKey
+            )
+            guard !Task.isCancelled else { return }
+            resolved = (key, .video(poster))
         }
+    }
+
+    private var imageCacheKey: TranscriptMediaImageCacheKey {
+        TranscriptMediaImageCacheKey(namespace: cacheNamespace, reference: reference)
+    }
+
+    private func videoButton(poster: UIImage?) -> some View {
+        Button {
+            onPreviewMedia?(reference)
+        } label: {
+            TranscriptMediaVideoPosterFrame(reference: reference, poster: poster)
+        }
+        .buttonStyle(.chatTactile(.thumbnail))
+        .accessibilityLabel(String(localized: "Open media video \(reference.displayName)"))
     }
 
     private func thumbnailContent(_ image: UIImage) -> some View {
@@ -331,23 +371,17 @@ private struct TranscriptMediaResolvedRemoteView: View {
             )
     }
 
-    private static func resolve(_ data: Data) -> ResolvedMedia {
-        if let image = UIImage(data: data) {
-            return .image(image)
-        }
-
-        if (try? AVAudioPlayer(data: data)) != nil {
-            return .audio(data)
-        }
-
-        return .video
-    }
-
     private enum ResolvedMedia {
         case image(UIImage)
         case audio(Data)
-        case video
+        case videoPending
+        case video(UIImage?)
         case unavailable
+
+        var isFinal: Bool {
+            if case .videoPending = self { return false }
+            return true
+        }
     }
 }
 
@@ -627,6 +661,94 @@ private struct TranscriptMediaVideoTile: View {
                     .foregroundStyle(Color(.appTextSecondary))
             }
             .padding(.horizontal, 14)
+        }
+    }
+}
+
+private struct TranscriptMediaVideoPosterFrame: View {
+    let reference: TranscriptMediaReference
+    let poster: UIImage?
+
+    var body: some View {
+        if let poster {
+            ZStack {
+                Image(uiImage: poster)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 210, height: 132)
+                    .clipped()
+
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 40, weight: .semibold))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(Color.white, Color.black.opacity(0.45))
+                    .shadow(color: .black.opacity(0.3), radius: 4)
+            }
+            .frame(width: 210, height: 132)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Color(.appSeparator).opacity(0.35), lineWidth: 0.5)
+            )
+        } else {
+            TranscriptMediaVideoTile(reference: reference)
+        }
+    }
+}
+
+private struct TranscriptMediaVideoPosterTile: View {
+    let reference: TranscriptMediaReference
+    let cacheNamespace: String
+    let loadPosterData: ((TranscriptMediaReference) async -> Data?)?
+    @Environment(\.transcriptHTMLReportLoader) private var htmlReportLoader
+
+    @State private var poster: (key: String, image: UIImage)?
+    @State private var admittedKey: String?
+
+    var body: some View {
+        TranscriptMediaVideoPosterFrame(
+            reference: reference,
+            poster: poster?.key == posterKey ? poster?.image : nil
+        )
+        .loadsOnceVisible(id: posterKey) { admittedKey = $0 }
+        .task(id: TranscriptMediaPosterLoadID(key: admittedKey, attach: htmlReportLoader?.loadKey)) {
+            let key = posterKey
+            guard let loadPosterData, admittedKey == key, poster?.key != key else { return }
+            let reference = reference
+            let attach = htmlReportLoader?.loadKey
+            let image = await TranscriptImageCache.shared.image(forKey: key, generation: attach) {
+                await loadPosterData(reference)
+            }
+            guard !Task.isCancelled else { return }
+            poster = image.map { (key: key, image: $0) }
+        }
+    }
+
+    private var posterKey: String {
+        TranscriptVideoPoster.cacheKey(
+            forMediaKey: TranscriptMediaImageCacheKey(namespace: cacheNamespace, reference: reference).cacheKey
+        )
+    }
+}
+
+private struct TranscriptMediaPosterLoadID: Hashable {
+    let key: String?
+    let attach: Int?
+}
+
+enum TranscriptMediaRemoteVideoPoster {
+    static func loadPoster(
+        from data: Data,
+        reference: TranscriptMediaReference,
+        cacheNamespace: String,
+        generation: Int?,
+        cache: TranscriptImageCache = .shared
+    ) async -> UIImage? {
+        let mediaKey = TranscriptMediaImageCacheKey(namespace: cacheNamespace, reference: reference).cacheKey
+        let posterKey = TranscriptVideoPoster.cacheKey(forMediaKey: mediaKey)
+        let fileExtension = reference.videoFileExtension
+        return await cache.image(forKey: posterKey, generation: generation) {
+            await TranscriptVideoPoster.posterData(fromVideoData: data, fileExtension: fileExtension)
         }
     }
 }

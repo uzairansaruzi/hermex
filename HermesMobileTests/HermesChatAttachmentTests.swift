@@ -842,6 +842,27 @@ import UIKit
         XCTAssertEqual(downloads.count, 2)
     }
 
+    func testHermesVideoPosterRespectsPreviewCapWhileFullDataStillLoads() async throws {
+        let clip = try await TranscriptVideoPosterTests.videoData(frames: 3) { _ in (0, 255, 0) }
+        let reference = TranscriptMediaReference(rawReference: "/tmp/clip.mp4")
+
+        let capped = await openChat(previewLimit: clip.count - 1)
+        _ = HermesHostFixture.configuration { request in
+            request.url?.path == "/api/fs/download" ? .body(200, clip) : nil
+        }
+        let rejectedPoster = await capped.model.transcriptMediaThumbnailData(for: reference)
+        let fullData = await capped.model.transcriptMediaData(for: reference)
+        XCTAssertNil(rejectedPoster)
+        XCTAssertEqual(fullData, clip)
+
+        let allowed = await openChat(previewLimit: clip.count)
+        _ = HermesHostFixture.configuration { request in
+            request.url?.path == "/api/fs/download" ? .body(200, clip) : nil
+        }
+        let poster = await allowed.model.transcriptMediaThumbnailData(for: reference)
+        XCTAssertNotNil(poster.flatMap(UIImage.init(data:)))
+    }
+
     func testACanonicalSendCarriesItsPhotoAsAnAttachment() async throws {
         let chat = await openChat(canonical: true)
         _ = HermesHostFixture.configuration { request in
