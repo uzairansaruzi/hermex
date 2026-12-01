@@ -332,8 +332,7 @@ final class TranscriptVideoPosterTests: XCTestCase {
         )
         let cachedFirst = await TranscriptImageCache.shared.image(forKey: firstPosterKey) { nil }
         XCTAssertNotNil(cachedFirst)
-        let firstSnapshot = await Self.flushLayout(in: window)
-        XCTAssertTrue(Self.containsPixel(in: firstSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
+        let firstSnapshot = await waitForPixel(in: window, "first poster drawn") { r, g, b in r > 180 && g < 80 && b < 80 }
         XCTAssertFalse(Self.containsPixel(in: firstSnapshot) { r, g, b in b > 180 && r < 80 && g < 80 })
 
         hostState.reference = secondRef
@@ -348,8 +347,7 @@ final class TranscriptVideoPosterTests: XCTestCase {
         )
         let cachedSecond = await TranscriptImageCache.shared.image(forKey: secondPosterKey) { nil }
         XCTAssertNotNil(cachedSecond)
-        let secondSnapshot = await Self.flushLayout(in: window)
-        XCTAssertTrue(Self.containsPixel(in: secondSnapshot) { r, g, b in b > 180 && r < 80 && g < 80 })
+        let secondSnapshot = await waitForPixel(in: window, "replacement poster drawn") { r, g, b in b > 180 && r < 80 && g < 80 }
         XCTAssertFalse(Self.containsPixel(in: secondSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
     }
 
@@ -393,10 +391,34 @@ final class TranscriptVideoPosterTests: XCTestCase {
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
         }
+        return render(window)
+    }
+
+    @MainActor
+    private static func render(_ window: UIWindow) -> UIImage {
         window.layoutIfNeeded()
         return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
+    }
+
+    @MainActor
+    private func waitForPixel(
+        in window: UIWindow,
+        _ description: String,
+        matching predicate: @escaping (Int, Int, Int) -> Bool
+    ) async -> UIImage {
+        var snapshot = await Self.flushLayout(in: window)
+        if Self.containsPixel(in: snapshot, matching: predicate) { return snapshot }
+        let drawn = expectation(for: NSPredicate { _, _ in
+            MainActor.assumeIsolated {
+                snapshot = Self.render(window)
+                return Self.containsPixel(in: snapshot, matching: predicate)
+            }
+        }, evaluatedWith: nil)
+        drawn.expectationDescription = description
+        await fulfillment(of: [drawn], timeout: 5)
+        return snapshot
     }
 
     static func videoData(frames: Int, rgbAtIndex: @escaping @Sendable (Int) -> (UInt8, UInt8, UInt8)) async throws -> Data {
