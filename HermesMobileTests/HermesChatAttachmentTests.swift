@@ -832,16 +832,35 @@ import UIKit
 
         let export = await chat.model.transcriptMediaData(for: TranscriptMediaReference(rawReference: "/tmp/archive.zip"))
         let thumbnail = await chat.model.transcriptMediaThumbnailData(for: TranscriptMediaReference(rawReference: "/tmp/huge.png"))
-        let videoPoster = await chat.model.transcriptMediaThumbnailData(for: TranscriptMediaReference(rawReference: "/tmp/huge.mp4"))
 
         XCTAssertEqual(export?.count, cap + 2, "the cap and the JSON string's quotes")
         XCTAssertNil(thumbnail)
-        XCTAssertNil(videoPoster)
         let downloads = HermesHostFixture.requests.filter { $0.url?.path == "/api/fs/download" }
         XCTAssertEqual(downloads.first.flatMap { $0.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } },
                        [URLQueryItem(name: "path", value: "/tmp/archive.zip"), URLQueryItem(name: "profile", value: "default"),
                         URLQueryItem(name: "session_id", value: "tip")])
-        XCTAssertEqual(downloads.count, 3)
+        XCTAssertEqual(downloads.count, 2)
+    }
+
+    func testHermesVideoPosterRespectsPreviewCapWhileFullDataStillLoads() async throws {
+        let clip = try await TranscriptVideoPosterTests.videoData(frames: 3) { _ in (0, 255, 0) }
+        let reference = TranscriptMediaReference(rawReference: "/tmp/clip.mp4")
+
+        let capped = await openChat(previewLimit: clip.count - 1)
+        _ = HermesHostFixture.configuration { request in
+            request.url?.path == "/api/fs/download" ? .body(200, clip) : nil
+        }
+        let rejectedPoster = await capped.model.transcriptMediaThumbnailData(for: reference)
+        let fullData = await capped.model.transcriptMediaData(for: reference)
+        XCTAssertNil(rejectedPoster)
+        XCTAssertEqual(fullData, clip)
+
+        let allowed = await openChat(previewLimit: clip.count)
+        _ = HermesHostFixture.configuration { request in
+            request.url?.path == "/api/fs/download" ? .body(200, clip) : nil
+        }
+        let poster = await allowed.model.transcriptMediaThumbnailData(for: reference)
+        XCTAssertNotNil(poster.flatMap(UIImage.init(data:)))
     }
 
     func testACanonicalSendCarriesItsPhotoAsAnAttachment() async throws {
