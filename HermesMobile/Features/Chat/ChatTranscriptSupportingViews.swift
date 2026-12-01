@@ -831,8 +831,29 @@ private struct LoadsOnceVisibleModifier<ID: Equatable>: ViewModifier {
 }
 
 extension View {
-    func loadsWhileNear<ID: Equatable>(id: ID, admit: @escaping (ID?) -> Void) -> some View {
+    func loadsWhileNear(id: String, admit: @escaping (String?) -> Void) -> some View {
         modifier(LoadsWhileNearModifier(id: id, admit: admit))
+    }
+}
+
+final class HostedNearnessFrames: @unchecked Sendable {
+    static let coordinateSpace = "hostedNearnessFrames"
+    private var frames: [String: CGRect] = [:]
+    private var viewport: CGRect?
+
+    func set(_ frame: CGRect?, for id: String) {
+        frames[id] = frame
+    }
+
+    func nearness(for id: String) -> ScrollNearness? {
+        guard let viewport, let frame = frames[id] else { return nil }
+        return ScrollNearness.of(frame: frame, viewport: viewport)
+    }
+
+    func measure(viewport: CGRect?) -> [String: ScrollNearness] {
+        self.viewport = viewport
+        guard let viewport else { return [:] }
+        return frames.mapValues { ScrollNearness.of(frame: $0, viewport: viewport) }
     }
 }
 
@@ -849,9 +870,9 @@ enum ScrollNearness: Equatable {
     }
 }
 
-private struct LoadsWhileNearModifier<ID: Equatable>: ViewModifier {
-    let id: ID
-    let admit: (ID?) -> Void
+private struct LoadsWhileNearModifier: ViewModifier {
+    let id: String
+    let admit: (String?) -> Void
     @Environment(\.responseSelectionScope) private var selectionScope
     @State private var placement = Placement.unmeasured
     @State private var isAdmitted = false
@@ -860,15 +881,20 @@ private struct LoadsWhileNearModifier<ID: Equatable>: ViewModifier {
         content
             .onGeometryChange(for: Placement.self) { geometry in
                 guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else {
-                    return .outsideScrollView
+                    return .outsideScrollView(geometry.frame(in: .named(HostedNearnessFrames.coordinateSpace)))
                 }
                 let frame = CGRect(origin: .zero, size: geometry.size)
                 return .inScrollView(ScrollNearness.of(frame: frame, viewport: viewport))
-            } action: { placement = $0 }
+            } action: { placement in
+                self.placement = placement
+                if case let .outsideScrollView(frame) = placement { selectionScope?.nearnessFrames?.set(frame, for: id) }
+            }
+            .onDisappear { selectionScope?.nearnessFrames?.set(nil, for: id) }
             .onChange(of: Admission(
                 placement: placement,
                 collects: selectionScope?.collectsGlyphs ?? true,
-                hostNearness: selectionScope?.nearness
+                hostNearness: selectionScope?.nearness(for: id),
+                awaitsHost: selectionScope?.awaitsNearnessMeasure ?? false
             ), initial: true) { _, admission in
                 switch admission.decision {
                 case .admit: isAdmitted = true
@@ -885,6 +911,7 @@ private struct LoadsWhileNearModifier<ID: Equatable>: ViewModifier {
         let placement: Placement
         let collects: Bool
         let hostNearness: ScrollNearness?
+        let awaitsHost: Bool
 
         enum Decision { case admit, withdraw, keep }
 
@@ -892,7 +919,7 @@ private struct LoadsWhileNearModifier<ID: Equatable>: ViewModifier {
             switch placement {
             case .unmeasured: .keep
             case .outsideScrollView:
-                if let hostNearness { Self.decision(for: hostNearness) } else { collects ? .admit : .keep }
+                if let hostNearness { Self.decision(for: hostNearness) } else if awaitsHost { .keep } else { collects ? .admit : .keep }
             case let .inScrollView(nearness): Self.decision(for: nearness)
             }
         }
@@ -908,7 +935,7 @@ private struct LoadsWhileNearModifier<ID: Equatable>: ViewModifier {
 
     private enum Placement: Equatable {
         case unmeasured
-        case outsideScrollView
+        case outsideScrollView(CGRect)
         case inScrollView(ScrollNearness)
     }
 }

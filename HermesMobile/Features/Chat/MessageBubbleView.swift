@@ -3,6 +3,8 @@ import SwiftUI
 struct MessageBubbleView: View {
     @State private var responseIsVisible = false
     @State private var responseNearness: ScrollNearness?
+    @State private var responseNearnessByID: [String: ScrollNearness]?
+    @State private var responseNearnessFrames = HostedNearnessFrames()
     @State private var userBubbleFold: UserBubbleFold?
     @State private var userBubbleIsExpanded = false
     @State private var settledReplyMedia = SettledReplyMedia()
@@ -226,6 +228,8 @@ struct MessageBubbleView: View {
                     ),
                     collectsGlyphs: responseIsVisible,
                     nearness: responseNearness,
+                    nearnessByID: responseNearnessByID,
+                    nearnessFrames: responseNearnessFrames,
                     onAskHermex: onAskHermex
                 ) {
                     assistantContent(
@@ -237,16 +241,19 @@ struct MessageBubbleView: View {
                 }
                 .onGeometryChange(for: SettledReplyPlacement.self) { geometry in
                     guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else {
-                        return SettledReplyPlacement(isVisible: true, nearness: nil)
+                        return SettledReplyPlacement(isVisible: true, nearness: nil, viewport: nil)
                     }
                     let frame = CGRect(origin: .zero, size: geometry.size)
                     return SettledReplyPlacement(
                         isVisible: viewport.intersects(frame),
-                        nearness: ScrollNearness.of(frame: frame, viewport: viewport)
+                        nearness: ScrollNearness.of(frame: frame, viewport: viewport),
+                        viewport: viewport
                     )
                 } action: { placement in
-                    responseIsVisible = placement.isVisible
-                    responseNearness = placement.nearness
+                    if responseIsVisible != placement.isVisible { responseIsVisible = placement.isVisible }
+                    if responseNearness != placement.nearness { responseNearness = placement.nearness }
+                    let nearnessByID = responseNearnessFrames.measure(viewport: placement.viewport)
+                    if responseNearnessByID != nearnessByID { responseNearnessByID = nearnessByID }
                 }
             }
 
@@ -975,4 +982,5 @@ private final class SettledReplyMedia {
 private struct SettledReplyPlacement: Equatable {
     let isVisible: Bool
     let nearness: ScrollNearness?
+    let viewport: CGRect?
 }

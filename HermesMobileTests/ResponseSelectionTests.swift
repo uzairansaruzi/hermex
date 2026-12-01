@@ -332,6 +332,28 @@ final class TranscriptMediaVisibilityTests: XCTestCase {
         XCTAssertEqual(log.cancelled[clip], 1, "A poster scrolled far past must stop downloading its clip")
     }
 
+    func testAPosterFarDownALongSettledReplyWaitsUntilItIsNear() async throws {
+        let clip = "/tmp/media/tall-clip.mp4"
+        let log = MediaLoadLog()
+        let text = String(repeating: "A long reply paragraph that wraps onto several lines of the bubble.\n\n", count: 90)
+        let reply = ChatMessage(role: "assistant", content: text + "Clip: MEDIA:\(clip)", timestamp: 1, messageId: "tall-video")
+        let transcript = MediaTranscript(log: log, top: [reply], bottom: [])
+        let (window, scroll) = try await show(transcript)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await renderVisibleRows(window)
+        await renderVisibleRows(window)
+        XCTAssertEqual(log.calls[clip, default: 0], 0, "A poster more than two screens down a visible reply must not load yet")
+
+        let started = log.expect(clip)
+        for _ in 0..<40 where log.calls[clip, default: 0] == 0 {
+            let offset = min(scroll.contentOffset.y + 400, scroll.contentSize.height - scroll.bounds.height)
+            scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+            await renderVisibleRows(window)
+        }
+        await fulfillment(of: [started], timeout: 5)
+        XCTAssertEqual(log.calls[clip], 1)
+    }
+
     func testAFailedPosterIsNotDownloadedAgainWhenScrolledBack() async throws {
         let clip = "/tmp/media/failed-clip.mp4"
         let log = MediaLoadLog()
