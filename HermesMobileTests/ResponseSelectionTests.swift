@@ -392,7 +392,12 @@ private final class MediaLoadLog {
             if Task.isCancelled { cancelled[path, default: 0] += 1 }
         }
         finished.removeValue(forKey: path)?.fulfill()
-        return nil
+        return path.hasSuffix(".png") ? Self.pictureBytes : nil
+    }
+
+    private static let pictureBytes = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { context in
+        UIColor.gray.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
     }
 }
 
