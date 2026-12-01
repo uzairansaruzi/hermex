@@ -26,3 +26,8 @@ Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`
 
 Lives in: `HermesMobile/Features/Chat/TranscriptImageCache.swift`, `HermesMobile/Features/Chat/TranscriptMediaView.swift`
 
+## Load video posters near the screen and cancel the ones a fling passed
+
+A video poster in the transcript downloads the whole clip to take its frame. It is admitted with `loadsWhileNear`: within one screen height of the visible area it loads, between one and two it keeps what it started, and beyond two it is withdrawn, which cancels its task. `TranscriptImageCache` counts the callers waiting for each load and cancels the load once the last of them is cancelled, so a fling through a chat of clips stops downloading the clips it passed. A load still wanted by another row keeps running, and a poster scrolled back to starts a fresh load.
+
+Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`, `HermesMobile/Features/Chat/TranscriptImageCache.swift`, `HermesMobile/Features/Chat/TranscriptMediaView.swift`

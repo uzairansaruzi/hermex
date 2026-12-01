@@ -84,6 +84,61 @@ final class TranscriptImageCacheTests: XCTestCase {
         }
     }
 
+    func testARunningLoadWhoseLastCallerWasCancelledIsCancelled() async {
+        let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
+        let started = expectation(description: "load started")
+        let wasCancelled = expectation(description: "the running load saw its cancellation")
+        let (never, keepOpen) = AsyncStream<Void>.makeStream()
+        let flungPast = Task {
+            await cache.image(forKey: "flung-past") {
+                started.fulfill()
+                for await _ in never {}
+                if Task.isCancelled { wasCancelled.fulfill() }
+                return nil
+            }
+        }
+        await fulfillment(of: [started])
+        flungPast.cancel()
+        await fulfillment(of: [wasCancelled])
+        let image = await flungPast.value
+        XCTAssertNil(image)
+        keepOpen.finish()
+    }
+
+    func testAKeyAskedAgainAfterItsCancelledLoadStartsAFreshLoad() async {
+        let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
+        let started = expectation(description: "first load started")
+        let (never, keepOpen) = AsyncStream<Void>.makeStream()
+        let first = Task {
+            await cache.image(forKey: "poster") {
+                started.fulfill()
+                for await _ in never {}
+                return nil
+            }
+        }
+        await fulfillment(of: [started])
+        first.cancel()
+        _ = await first.value
+        let again = await cache.image(forKey: "poster") { Self.pngData(width: 8, height: 8) }
+        XCTAssertNotNil(again, "scrolling back loads the poster again")
+        keepOpen.finish()
+    }
+
+    func testNearnessCountsOneScreenAsNearAndTwoAsTheMargin() {
+        let viewport = CGRect(x: 0, y: 1_000, width: 400, height: 800)
+        let tile = CGSize(width: 210, height: 132)
+        func at(_ y: CGFloat) -> ScrollNearness {
+            ScrollNearness.of(frame: CGRect(origin: CGPoint(x: 0, y: y), size: tile), viewport: viewport)
+        }
+        XCTAssertEqual(at(1_200), .near)
+        XCTAssertEqual(at(1_000 + 800 + 700), .near)
+        XCTAssertEqual(at(1_000 - 700), .near)
+        XCTAssertEqual(at(1_000 + 800 + 1_200), .margin)
+        XCTAssertEqual(at(1_000 - 1_200), .margin)
+        XCTAssertEqual(at(1_000 + 800 + 1_700), .far)
+        XCTAssertEqual(at(1_000 - 1_900), .far)
+    }
+
     func testANewGenerationDoesNotJoinAnEarlierGenerationsLoad() async {
         let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
         let recorder = LoadRecorder()

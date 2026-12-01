@@ -710,7 +710,7 @@ private struct TranscriptMediaVideoPosterTile: View {
             reference: reference,
             poster: poster?.key == posterKey ? poster?.image : nil
         )
-        .loadsOnceVisible(id: posterKey) { admittedKey = $0 }
+        .loadsWhileNear(id: posterKey) { admittedKey = $0 }
         .task(id: TranscriptMediaPosterLoadID(key: admittedKey, attach: htmlReportLoader?.loadKey)) {
             let key = posterKey
             guard let loadPosterData, admittedKey == key, poster?.key != key else { return }

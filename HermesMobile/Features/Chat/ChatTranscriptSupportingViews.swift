@@ -830,6 +830,78 @@ private struct LoadsOnceVisibleModifier<ID: Equatable>: ViewModifier {
     }
 }
 
+extension View {
+    func loadsWhileNear<ID: Equatable>(id: ID, admit: @escaping (ID?) -> Void) -> some View {
+        modifier(LoadsWhileNearModifier(id: id, admit: admit))
+    }
+}
+
+enum ScrollNearness: Equatable {
+    case near
+    case margin
+    case far
+
+    static func of(frame: CGRect, viewport: CGRect) -> ScrollNearness {
+        let reach = max(viewport.height, 1)
+        if viewport.insetBy(dx: 0, dy: -reach).intersects(frame) { return .near }
+        if viewport.insetBy(dx: 0, dy: -2 * reach).intersects(frame) { return .margin }
+        return .far
+    }
+}
+
+private struct LoadsWhileNearModifier<ID: Equatable>: ViewModifier {
+    let id: ID
+    let admit: (ID?) -> Void
+    @Environment(\.responseSelectionScope) private var selectionScope
+    @State private var placement = Placement.unmeasured
+    @State private var isAdmitted = false
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: Placement.self) { geometry in
+                guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else {
+                    return .outsideScrollView
+                }
+                let frame = CGRect(origin: .zero, size: geometry.size)
+                return .inScrollView(ScrollNearness.of(frame: frame, viewport: viewport))
+            } action: { placement = $0 }
+            .onChange(of: Admission(placement: placement, collects: selectionScope?.collectsGlyphs ?? true),
+                      initial: true) { _, admission in
+                switch admission.decision {
+                case .admit: isAdmitted = true
+                case .withdraw: isAdmitted = false
+                case .keep: break
+                }
+            }
+            .onChange(of: isAdmitted ? Optional(id) : nil, initial: true) { _, admittedID in
+                admit(admittedID)
+            }
+    }
+
+    private struct Admission: Equatable {
+        let placement: Placement
+        let collects: Bool
+
+        enum Decision { case admit, withdraw, keep }
+
+        var decision: Decision {
+            switch placement {
+            case .unmeasured: .keep
+            case .outsideScrollView: collects ? .admit : .keep
+            case .inScrollView(.near): .admit
+            case .inScrollView(.margin): .keep
+            case .inScrollView(.far): .withdraw
+            }
+        }
+    }
+
+    private enum Placement: Equatable {
+        case unmeasured
+        case outsideScrollView
+        case inScrollView(ScrollNearness)
+    }
+}
+
 struct ChatVerticalScrollAxisGuard: UIViewRepresentable {
     func makeUIView(context: Context) -> ChatVerticalScrollAxisGuardView {
         ChatVerticalScrollAxisGuardView()
