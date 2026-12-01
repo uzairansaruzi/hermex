@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MessageBubbleView: View {
     @State private var responseIsVisible = false
+    @State private var responseNearness: ScrollNearness?
     @State private var userBubbleFold: UserBubbleFold?
     @State private var userBubbleIsExpanded = false
     @State private var settledReplyMedia = SettledReplyMedia()
@@ -224,6 +225,7 @@ struct MessageBubbleView: View {
                         previewsMedia: onPreviewTranscriptMedia != nil
                     ),
                     collectsGlyphs: responseIsVisible,
+                    nearness: responseNearness,
                     onAskHermex: onAskHermex
                 ) {
                     assistantContent(
@@ -233,10 +235,19 @@ struct MessageBubbleView: View {
                         onPreviewMedia: media.preview
                     )
                 }
-                .onGeometryChange(for: Bool.self) { geometry in
-                    guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else { return true }
-                    return viewport.intersects(CGRect(origin: .zero, size: geometry.size))
-                } action: { responseIsVisible = $0 }
+                .onGeometryChange(for: SettledReplyPlacement.self) { geometry in
+                    guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else {
+                        return SettledReplyPlacement(isVisible: true, nearness: nil)
+                    }
+                    let frame = CGRect(origin: .zero, size: geometry.size)
+                    return SettledReplyPlacement(
+                        isVisible: viewport.intersects(frame),
+                        nearness: ScrollNearness.of(frame: frame, viewport: viewport)
+                    )
+                } action: { placement in
+                    responseIsVisible = placement.isVisible
+                    responseNearness = placement.nearness
+                }
             }
 
             linkPreview(linkPreviewURL)
@@ -959,4 +970,9 @@ private final class SettledReplyMedia {
             preview.map { _ in { self.preview?($0) } }
         )
     }
+}
+
+private struct SettledReplyPlacement: Equatable {
+    let isVisible: Bool
+    let nearness: ScrollNearness?
 }

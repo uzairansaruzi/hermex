@@ -865,8 +865,11 @@ private struct LoadsWhileNearModifier<ID: Equatable>: ViewModifier {
                 let frame = CGRect(origin: .zero, size: geometry.size)
                 return .inScrollView(ScrollNearness.of(frame: frame, viewport: viewport))
             } action: { placement = $0 }
-            .onChange(of: Admission(placement: placement, collects: selectionScope?.collectsGlyphs ?? true),
-                      initial: true) { _, admission in
+            .onChange(of: Admission(
+                placement: placement,
+                collects: selectionScope?.collectsGlyphs ?? true,
+                hostNearness: selectionScope?.nearness
+            ), initial: true) { _, admission in
                 switch admission.decision {
                 case .admit: isAdmitted = true
                 case .withdraw: isAdmitted = false
@@ -881,16 +884,24 @@ private struct LoadsWhileNearModifier<ID: Equatable>: ViewModifier {
     private struct Admission: Equatable {
         let placement: Placement
         let collects: Bool
+        let hostNearness: ScrollNearness?
 
         enum Decision { case admit, withdraw, keep }
 
         var decision: Decision {
             switch placement {
             case .unmeasured: .keep
-            case .outsideScrollView: collects ? .admit : .keep
-            case .inScrollView(.near): .admit
-            case .inScrollView(.margin): .keep
-            case .inScrollView(.far): .withdraw
+            case .outsideScrollView:
+                if let hostNearness { Self.decision(for: hostNearness) } else { collects ? .admit : .keep }
+            case let .inScrollView(nearness): Self.decision(for: nearness)
+            }
+        }
+
+        private static func decision(for nearness: ScrollNearness) -> Decision {
+            switch nearness {
+            case .near: .admit
+            case .margin: .keep
+            case .far: .withdraw
             }
         }
     }
