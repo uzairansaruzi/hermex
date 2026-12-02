@@ -365,9 +365,11 @@ import Observation
         XCTAssertEqual(chat.model.toolCallAnchorMessageID, reply)
 
         chat.receive(event(7, "tool.start", ["tool_id": .string("call_4"), "name": .string("terminal")]))
-        chat.receive(event(8, "tool.complete", ["tool_id": .string("call_4"), "name": .string("terminal")]))
-        XCTAssertEqual(chat.model.liveToolCalls.map(\.id), ["call_4"])
-        XCTAssertEqual(chat.model.liveToolCalls.map(\.isCompleted), [true])
+        chat.receive(event(8, "tool.complete", ["tool_id": .string("call_3"), "name": .string("terminal")]))
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.isCompleted), [false, true], "another call's result leaves it running")
+        chat.receive(event(9, "tool.complete", ["tool_id": .string("call_4"), "name": .string("terminal")]))
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.id), ["call_4", "call_3"])
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.isCompleted), [true, true])
     }
 
     func testAGapInANewTurnLeavesAnEarlierTurnsUnansweredCallOut() async {

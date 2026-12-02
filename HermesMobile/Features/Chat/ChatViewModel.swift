@@ -6707,8 +6707,10 @@ final class ChatViewModel {
             return stableIndex
         }
 
+        let framed = payload.stableID?.nonEmptyStableToolID != nil
         return liveToolCalls.lastIndex { toolCall in
             !toolCall.isCompleted && (payload.name == nil || toolCall.name == payload.name)
+                && !(framed && toolCall.id.nonEmptyStableToolID != nil)
         }
     }
 
