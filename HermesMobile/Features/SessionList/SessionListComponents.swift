@@ -1160,9 +1160,7 @@ struct ScheduledSessionsView: View {
                     title: searchText.isEmpty
                         ? String(localized: "No sessions yet")
                         : String(localized: "No matching sessions"),
-                    description: searchText.isEmpty
-                        ? nil
-                        : String(localized: "Try another search or project filter."),
+                    description: nil,
                     systemImage: "calendar.badge.clock"
                 )
                 .padding(.horizontal, 24)

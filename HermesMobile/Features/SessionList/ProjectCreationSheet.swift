@@ -235,8 +235,6 @@ private struct ProjectFormSheet: View {
             }
         } header: {
             Text("Folder")
-        } appFooter: {
-            Text("Sessions working in this folder belong to the project.")
         }
         .task(id: folderPath) {
             guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }

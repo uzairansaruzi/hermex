@@ -121,8 +121,6 @@ struct CronJobEditorSheet: View {
                     )
                 } header: {
                     Text("Configuration")
-                } appFooter: {
-                    Text("Leaving the model on Server default lets the server use the selected profile's model.")
                 }
 
                 if let formMessage {

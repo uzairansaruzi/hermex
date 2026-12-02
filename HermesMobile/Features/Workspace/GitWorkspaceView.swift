@@ -130,11 +130,7 @@ struct GitWorkspaceView: View {
     }
 
     private var notARepository: some View {
-        ContentUnavailableView(
-            "Not a Git Repository",
-            systemImage: "folder.badge.questionmark",
-            description: Text("Git actions are unavailable for this workspace.")
-        )
+        ContentUnavailableView("Not a Git Repository", systemImage: "folder.badge.questionmark")
     }
 
     private func statusContent(_ status: GitStatus) -> some View {
@@ -146,13 +142,9 @@ struct GitWorkspaceView: View {
                 }
 
                 if status.trackedFiles.isEmpty {
-                    ContentUnavailableView(
-                        "No Changes",
-                        systemImage: "checkmark.circle",
-                        description: Text("Your working tree is clean.")
-                    )
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 36)
+                    ContentUnavailableView("No Changes", systemImage: "checkmark.circle")
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 36)
                 } else {
                     fileCards(status.trackedFiles, scope: .uncommitted, base: nil)
                 }
@@ -174,8 +166,7 @@ struct GitWorkspaceView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 summaryHeader(changed: review.files.count, additions: review.totalAdditions,
-                              deletions: review.totalDeletions, branch: review.branch,
-                              note: review.base == nil ? nil : "Compared with branch base") {
+                              deletions: review.totalDeletions, branch: review.branch) {
                     if review.detached { GitDetachedChip() }
                 }
 
@@ -184,11 +175,7 @@ struct GitWorkspaceView: View {
                         if review.base == nil {
                             ContentUnavailableView("No base branch found", systemImage: "arrow.triangle.branch")
                         } else {
-                            ContentUnavailableView(
-                                "No Changes",
-                                systemImage: "checkmark.circle",
-                                description: Text("No committed changes against the branch base.")
-                            )
+                            ContentUnavailableView("No Changes", systemImage: "checkmark.circle")
                         }
                     }
                     .frame(maxWidth: .infinity)

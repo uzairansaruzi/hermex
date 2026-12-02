@@ -133,8 +133,6 @@ struct TasksView: View {
         } else if viewModel.jobs.isEmpty {
             ContentUnavailableView {
                 Label("No Tasks", systemImage: "calendar.badge.clock")
-            } description: {
-                Text("Scheduled jobs from the Hermes server will appear here.")
             }
         } else {
             agenda
@@ -183,8 +181,6 @@ struct TasksView: View {
     private var noMatchingTasks: some View {
         ContentUnavailableView {
             Label("No Matching Tasks", systemImage: "line.3.horizontal.decrease.circle")
-        } description: {
-            Text("No tasks match this filter.")
         }
     }
 

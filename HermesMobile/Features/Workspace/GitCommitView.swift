@@ -86,17 +86,10 @@ struct GitCommitView: View {
             ContentUnavailableView {
                 Label("No Changes", systemImage: "checkmark.circle")
             } description: {
-                VStack {
-                    Text("Your working tree is clean.")
-                    Text("Commit \(sha)")
-                }
+                Text("Commit \(sha)")
             }
         } else {
-            ContentUnavailableView(
-                "No Changes",
-                systemImage: "checkmark.circle",
-                description: Text("Your working tree is clean.")
-            )
+            ContentUnavailableView("No Changes", systemImage: "checkmark.circle")
         }
     }
 

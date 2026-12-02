@@ -50,14 +50,10 @@ struct WorkspaceManagerView: View {
                             guard let index = offsets.first, viewModel.rows.indices.contains(index) else { return }
                             viewModel.requestRemoval(of: viewModel.rows[index])
                         }
-                    } appFooter: {
-                        Text("Removing a workspace only unregisters its path from the server's list. No files are deleted.")
                     }
                 } else if !viewModel.isLoading {
                     ContentUnavailableView {
                         Label("No Workspaces", systemImage: "folder")
-                    } description: {
-                        Text("Add a workspace to make it available when starting sessions.")
                     }
                 }
             }
@@ -215,8 +211,6 @@ private struct WorkspaceAddSheet: View {
                     TextField("Name (optional)", text: $name)
 
                     Toggle("Create the folder if it doesn't exist", isOn: $createIfMissing)
-                } appFooter: {
-                    Text("Suggestions are limited to trusted workspace roots from the server.")
                 }
 
                 if let errorMessage = viewModel.errorMessage {

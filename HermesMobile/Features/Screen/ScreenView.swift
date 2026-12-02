@@ -38,8 +38,6 @@ struct ScreenView: View {
                 .toolbar { toolbar }
                 .confirmationDialog("Remove the plugin from this host?", isPresented: $isConfirmingRemove, titleVisibility: .visible) {
                     Button("Remove", role: .destructive) { session.removePlugin() }
-                } message: {
-                    Text("This computer's screen stops being available in Hermex. You can install it again from here.")
                 }
         }
         .onAppear { session.open() }
@@ -115,7 +113,7 @@ struct ScreenView: View {
                     .buttonStyle(.appProminent)
             }
         case .starting:
-            ScreenNotice(title: "Starting the screen", message: "This takes a few seconds. You can leave and come back.") { EmptyView() }
+            ScreenNotice(title: "Starting the screen") { EmptyView() }
         case .blocked(let reason):
             ScreenNotice(title: "This screen can't start", detail: reason) { checkAgain }
         case .needsPackages(let command):
@@ -146,7 +144,7 @@ struct ScreenView: View {
                 noticeLine
             }
         case .pluginBusy:
-            ScreenNotice(title: "Setting up this host", message: "This can take a moment. You can leave and come back.") { EmptyView() }
+            ScreenNotice(title: "Setting up this host") { EmptyView() }
         case .pluginNeedsRestart(let canRestart):
             ScreenNotice(title: "Restart Hermes to finish",
                          message: canRestart ? "The plugin is installed. Restarting stops any running work on this host."
@@ -198,7 +196,7 @@ struct ScreenView: View {
                 noticeLine
             }
         case .failed:
-            ScreenNotice(title: "Couldn't show the screen", message: "The connection to the screen was refused or broke.") { checkAgain }
+            ScreenNotice(title: "Couldn't show the screen") { checkAgain }
         }
     }
 
@@ -282,10 +280,6 @@ struct ScreenView: View {
             }
             if session.phase == .reconnecting, isMine {
                 Text("You still have control. The bot stays paused.")
-                    .font(AppFont.footnote()).foregroundStyle(.appSecondary).multilineTextAlignment(.center)
-            }
-            if session.control == .other {
-                Text("The bot is blocked until someone hands back.")
                     .font(AppFont.footnote()).foregroundStyle(.appSecondary).multilineTextAlignment(.center)
             }
             if session.isHostLocked {
