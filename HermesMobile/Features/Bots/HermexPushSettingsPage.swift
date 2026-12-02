@@ -93,8 +93,6 @@ import SwiftUI
                 preferenceToggle(String(localized: "Subagent Notifications"), keyPath: \.muteSubagents, inverted: true)
                 preferenceToggle(String(localized: "Show Previews"), keyPath: \.previews)
                 preferenceToggle(String(localized: "Quiet the Open Chat"), keyPath: \.presenceSuppression)
-                Text("Previews include message text.")
-                    .font(AppFont.caption()).foregroundStyle(.appSecondary)
             }
             if provisioner.phase == .savingPreferences {
                 Text("Saving…").font(AppFont.caption()).foregroundStyle(.appSecondary)
@@ -122,8 +120,6 @@ import SwiftUI
             if provisioner.showsSteps {
                 ForEach(HermexPushProvisioner.Step.allCases) { step in stepRow(step) }
             }
-            Text("The relay only ever sees encrypted text.")
-                .font(AppFont.caption()).foregroundStyle(.appSecondary)
         }
         NavigationLink(provisioner.connection == nil ? String(localized: "Connect Hermes…") : String(localized: "Hermes connection")) {
             BotConnectionView(server: server)
@@ -160,8 +156,6 @@ import SwiftUI
         }
         .disabled(!provisioner.canSendTest)
         .frame(minHeight: 44)
-        Text("Reaches every paired iPhone; doesn’t test your host.")
-            .font(AppFont.caption()).foregroundStyle(.appSecondary)
         if !pairing.effectivePreferences.replies {
             Text("Turn on Reply Notifications to send a test.")
                 .font(AppFont.caption()).foregroundStyle(.appSecondary)
@@ -227,7 +221,6 @@ import SwiftUI
             callout("circle.dashed", tint: Color(.appTextSecondary), title: Text("Updating the plugin…"), message: Text(step.progress))
         case .status(.restartNeeded(let loaded)) where provisioner.canRestart(loaded):
             callout("arrow.clockwise.circle.fill", tint: .orange, title: Text("Restart Hermes to finish"),
-                    message: Text("Hermes loads the new plugin when it restarts."),
                     action: String(localized: "Restart Hermes…")) { isConfirmingRestart = true }
         case .status(.restartNeeded), .status(.setupNeedsRestart):
             callout("arrow.clockwise.circle.fill", tint: .orange, title: Text("Restart Hermes to finish"),
@@ -237,17 +230,15 @@ import SwiftUI
                 Task { await provisioner.checkPluginAgain() }
             }
         case .restarting:
-            callout("circle.dashed", tint: Color(.appTextSecondary), title: Text("Restarting Hermes…"),
-                    message: Text("Waiting for Hermes to come back"))
+            callout("circle.dashed", tint: Color(.appTextSecondary), title: Text("Restarting Hermes…"))
         case .status(.restartTimedOut):
             callout("exclamationmark.triangle.fill", tint: .red, title: Text("Hermes didn’t come back"),
                     message: Text("If it stopped, start `hermes dashboard` on your host."),
                     action: provisioner.phase == .checkingPlugin ? String(localized: "Checking…") : String(localized: "Check again")) {
                 Task { await provisioner.checkPluginAgain() }
             }
-        case .status(.upToDate(let version)):
-            callout("checkmark.circle.fill", tint: .green, title: Text("Plugin up to date"),
-                    message: Text("hermex-push \(version.description) is loaded on your host."))
+        case .status(.upToDate):
+            callout("checkmark.circle.fill", tint: .green, title: Text("Plugin up to date"))
         case .status(.checkFailed(let failure)):
             callout("exclamationmark.triangle.fill", tint: .red, title: Text(failure.title), message: Text(failure.message),
                     action: provisioner.phase == .checkingPlugin ? String(localized: "Checking…") : String(localized: "Check again")) {
@@ -265,13 +256,13 @@ import SwiftUI
         }
     }
 
-    @ViewBuilder private func callout(_ symbol: String, tint: Color, title: Text, message: Text,
+    @ViewBuilder private func callout(_ symbol: String, tint: Color, title: Text, message: Text? = nil,
                                       action: String? = nil, perform: @escaping () -> Void = {}) -> some View {
         let card = HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 title.fontWeight(.semibold).foregroundStyle(Color(.appText))
-                message.foregroundStyle(.appSecondary)
+                if let message { message.foregroundStyle(.appSecondary) }
                 if let action { Text(action).foregroundStyle(.tint).padding(.top, 2) }
             }
             Spacer(minLength: 0)
