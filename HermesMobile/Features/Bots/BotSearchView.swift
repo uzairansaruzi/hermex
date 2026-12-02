@@ -108,10 +108,12 @@ import SwiftUI
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(20)
                         }
                     }
-                    Text("Messages saved on this iPhone")
-                        .font(AppFont.footnote()).foregroundStyle(.appSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20).padding(.top, 16)
+                    if !request.query.isEmpty, !visibleHits.isEmpty {
+                        Text("Messages saved on this iPhone")
+                            .font(AppFont.footnote()).foregroundStyle(.appSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20).padding(.top, 16)
+                    }
                     if !request.query.isEmpty {
                         ForEach(visibleHits) { hit in
                             if let room = inbox.roomForSearch(hit) {

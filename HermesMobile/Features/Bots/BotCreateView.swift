@@ -56,10 +56,10 @@ import SwiftUI
                         .padding(16)
                     }
                     .disabled(creator.hasStarted)
-                    Text(creator.draft.sharesCredentials
-                         ? "The bot signs in with the keys already saved on the host. Nothing is copied to this phone."
-                         : "The bot starts with no API keys. Add them in Hermes Desktop before it can answer.")
-                        .font(AppFont.caption2()).foregroundStyle(.appTertiary).padding(.horizontal, 12).padding(.top, 7)
+                    if !creator.draft.sharesCredentials {
+                        Text("The bot starts with no API keys. Add them in Hermes Desktop before it can answer.")
+                            .font(AppFont.caption2()).foregroundStyle(.appTertiary).padding(.horizontal, 12).padding(.top, 7)
+                    }
 
                     if !creator.isDuplicate { startingPoint.disabled(creator.hasStarted) }
                 }
@@ -127,7 +127,6 @@ import SwiftUI
                 .accessibilityLabel("Instructions")
                 .padding(12)
         }
-        caption("Leave empty to use the host’s default instructions.")
 
         sectionLabel("Skills")
         card {
@@ -136,15 +135,6 @@ import SwiftUI
             }
             .padding(16)
         }
-        caption(creator.draft.skipsBundledSkills
-                ? "Only the host’s essential skills. Add more later from the bot’s settings."
-                : "The bot starts with every skill that ships with Hermes.")
-    }
-
-    private func caption(_ text: LocalizedStringKey) -> some View {
-        Text(text).font(AppFont.caption2()).foregroundStyle(.appTertiary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12).padding(.top, 7)
     }
 
     private var lookCard: some View {

@@ -589,12 +589,12 @@ private struct TranscriptMediaFileExportView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
 
-                Text(isExporting
-                     ? String(localized: "Loading…")
-                     : onPreview == nil ? String(localized: "Tap to download") : String(localized: "Tap to preview"))
-                    .font(AppFont.caption2())
-                    .foregroundStyle(Color(.appTextSecondary))
-                    .lineLimit(1)
+                if isExporting {
+                    Text("Loading…")
+                        .font(AppFont.caption2())
+                        .foregroundStyle(Color(.appTextSecondary))
+                        .lineLimit(1)
+                }
             }
 
             Spacer(minLength: 8)
@@ -655,10 +655,6 @@ private struct TranscriptMediaVideoTile: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: 172)
-
-                Text("Video")
-                    .font(AppFont.caption2())
-                    .foregroundStyle(Color(.appTextSecondary))
             }
             .padding(.horizontal, 14)
         }
@@ -888,7 +884,7 @@ struct TranscriptMediaPreviewView: View {
                 } else if let videoURL = viewModel.videoFileURL {
                     videoContent(videoURL)
                 } else {
-                    unavailableContent(String(localized: "Preview is not available for this media."))
+                    unavailableContent()
                 }
             }
             .themedPageBackground()
@@ -1028,12 +1024,14 @@ struct TranscriptMediaPreviewView: View {
         .background(Color(.appCanvas))
     }
 
-    private func unavailableContent(_ message: String) -> some View {
+    private func unavailableContent(_ message: String? = nil) -> some View {
         ContentUnavailableView {
             Label("No Preview", systemImage: unavailableIconName)
         } description: {
             VStack(spacing: 8) {
-                Text(message)
+                if let message {
+                    Text(message)
+                }
                 Text(item.reference.rawReference)
                     .font(AppFont.footnote())
                     .fontDesign(.monospaced)

@@ -152,14 +152,8 @@ struct ApprovalRequestCard: View {
                 .foregroundStyle(.yellow)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Approval required")
-                    .font(AppFont.headline())
-
-                Text("Pending approvals: \(content.pendingCount)")
-                    .font(AppFont.caption())
-                    .foregroundStyle(.appSecondary)
-            }
+            Text("Approval required")
+                .font(AppFont.headline())
 
             Spacer(minLength: 8)
 

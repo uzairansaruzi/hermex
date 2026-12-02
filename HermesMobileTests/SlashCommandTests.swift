@@ -112,7 +112,7 @@ final class SlashCommandTests: XCTestCase {
         ], excluding: ["status"])
 
         XCTAssertEqual(suggestions.map(\.name), ["session"])
-        XCTAssertEqual(suggestions.first?.description, "Agent command")
+        XCTAssertNil(suggestions.first?.description)
     }
 
     private func fields(

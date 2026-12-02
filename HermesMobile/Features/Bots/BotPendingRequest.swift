@@ -253,15 +253,6 @@ struct BotDesktopTaskRequest: Equatable {
             case (.tour, .hermes): return String(localized: "Hermes is running a tour in Hermes Desktop.")
             }
         }
-
-        func detail(_ subject: HermesRequestSubject) -> String {
-            switch subject {
-            case .bot:
-                return String(localized: "Hermes Desktop answers this by itself, and the bot carries on without it if it cannot. There is nothing to do here or at the Mac.")
-            case .hermes:
-                return String(localized: "Hermes Desktop answers this by itself, and Hermes carries on without it if it cannot. There is nothing to do here or at the Mac.")
-            }
-        }
     }
 
     let kind: Kind
