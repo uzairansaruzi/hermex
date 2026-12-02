@@ -396,13 +396,13 @@ import Observation
     func testAGapMidTurnStreamsOnlyTheTextTheSavedRepliesDoNotHold() async {
         let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
         await rebuildInterimTurn(chat, resume(running: true, inflight: [
-            "user": .string("Next"), "assistant": .string("Checking first.\n\nThen the logs.\n\n    echo ok")
+            "user": .string("Next"), "assistant": .string("Checking first.\n\nThen the logs.\n\n    ")
         ], startedAt: 1_790_000_003))
-        XCTAssertEqual(chat.model.messages.map(\.content), ["Hi", "Hello.", "Next", "Checking first.", "Then the logs.", "    echo ok"])
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Hi", "Hello.", "Next", "Checking first.", "Then the logs.", "    "])
 
-        chat.receive(event(7, "message.delta", ["text": .string("\nDone.")]))
+        chat.receive(event(7, "message.delta", ["text": .string("echo ok")]))
         chat.model.flushPendingStreamingContent()
-        XCTAssertEqual(chat.model.messages.last?.content, "    echo ok\nDone.")
+        XCTAssertEqual(chat.model.messages.last?.content, "    echo ok")
     }
 
     func testARebuildKeepsTheWholeReplyWhenItSkipsASavedReply() async {

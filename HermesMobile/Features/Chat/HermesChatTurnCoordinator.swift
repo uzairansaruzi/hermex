@@ -1258,7 +1258,7 @@ struct HermesLostTurn: Equatable {
         let reply = inflight["assistant"].text ?? ""
         let unsaved = promptIsSaved ? Self.unsavedReply(reply, after: transcript.messages) : reply
         let row = ChatMessage(role: "assistant", content: unsaved, timestamp: nil, messageId: "\(root)/live-\(UUID().uuidString)")
-        if running { transcript.streamingReply = row } else if !unsaved.isEmpty { transcript.live.append(row) }
+        if running { transcript.streamingReply = row } else if !unsaved.allSatisfy(\.isWhitespace) { transcript.live.append(row) }
         if !reply.isEmpty {
             deltasInRebuild = Self.heldDeltas(heldFrames, after: engine.sequence, alreadyIn: reply, following: replayedReply)
         }
@@ -1535,7 +1535,7 @@ struct HermesLostTurn: Equatable {
         guard consumed else { return reply }
         let text = rest.drop(while: \.isWhitespace)
         let line = rest[..<text.startIndex].lastIndex(where: \.isNewline).map(rest.index(after:)) ?? text.startIndex
-        return text.isEmpty ? "" : String(rest[line...])
+        return String(rest[line...])
     }
 
     private static func holdsPrompt(_ prompt: ChatMessage, in messages: [ChatMessage], startedAt: Double?) -> Bool {
