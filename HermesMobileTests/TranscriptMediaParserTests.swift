@@ -101,8 +101,18 @@ final class TranscriptMediaParserTests: XCTestCase {
         )
 
         XCTAssertEqual(
-            mediaReferences(in: segments).map(\.rawReference),
-            ["/tmp/Delivery Notes.pdf", "/tmp/a.png", "/tmp/build", "/tmp/q report.txt", "/tmp/c.txt"]
+            segments,
+            [
+                .text("See "),
+                .media(.init(rawReference: "/tmp/Delivery Notes.pdf")),
+                .text(" for later, "),
+                .media(.init(rawReference: "/tmp/a.png")),
+                .text(" then "),
+                .media(.init(rawReference: "/tmp/build")),
+                .text(" see `example.txt`\n"),
+                .media(.init(rawReference: "/tmp/q report.txt")),
+                .media(.init(rawReference: "/tmp/c.txt"))
+            ]
         )
     }
 
