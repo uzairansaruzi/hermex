@@ -319,13 +319,25 @@ private struct HermexPushAutomationPage: View {
             switch model.state {
             case .loading:
                 Color.clear.themedPageBackground()
-            case .loaded:
-                PluginDetailView(key: HermexPushPlugin.name, model: model)
+            case .loaded(let plugins):
+                if let plugin = plugins.first(where: { $0.key == HermexPushPlugin.name }),
+                   !plugin.settings.contains(where: { $0.key == "notify_cron" }) {
+                    ContentUnavailableView {
+                        Label("Update hermex-push", systemImage: "arrow.down.circle")
+                    } description: {
+                        Text("Update hermex-push on the host to choose which Tasks and Kanban runs notify you.")
+                    }
+                    .themedPageBackground()
+                } else {
+                    PluginDetailView(key: HermexPushPlugin.name, model: model)
+                }
             case .failed(let message):
                 ContentUnavailableView {
                     Label("Couldn't Load Plugins", systemImage: "exclamationmark.triangle")
                 } description: {
                     Text(verbatim: message)
+                } actions: {
+                    Button("Try Again") { Task { await model.load() } }
                 }
                 .themedPageBackground()
             }
