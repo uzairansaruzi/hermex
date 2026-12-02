@@ -526,8 +526,7 @@ enum TranscriptMediaParser {
         else { return nil }
 
         let rest = line[bare.upperBound...]
-        let limit = [rest.range(of: "MEDIA:")?.lowerBound, rest.firstIndex(of: "`"), rest.firstIndex(of: "[")]
-            .compactMap { $0 }.min() ?? line.endIndex
+        let limit = ["MEDIA:", "`", "![", "]("].compactMap { rest.range(of: $0)?.lowerBound }.min() ?? line.endIndex
         var index = bare.upperBound
         while index < limit {
             if line[index] == ".", !line[line.index(before: index)].isWhitespace {

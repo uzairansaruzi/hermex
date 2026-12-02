@@ -98,7 +98,7 @@ final class TranscriptMediaParserTests: XCTestCase {
         let segments = TranscriptMediaParser.segments(
             in: "See MEDIA:/tmp/Delivery Notes.pdf for later, MEDIA:/tmp/a.png then "
                 + "MEDIA:/tmp/build see `example.txt`\nMEDIA:/tmp/build.log See [notes](https://example.com/notes.txt)\n"
-                + "MEDIA:/tmp/q report.txtMEDIA:/tmp/c.txt"
+                + "MEDIA:/tmp/Quarterly [final].pdf\nMEDIA:/tmp/q report.txtMEDIA:/tmp/c.txt"
         )
 
         XCTAssertEqual(
@@ -113,6 +113,8 @@ final class TranscriptMediaParserTests: XCTestCase {
                 .text(" see `example.txt`\n"),
                 .media(.init(rawReference: "/tmp/build.log")),
                 .text(" See [notes](https://example.com/notes.txt)\n"),
+                .media(.init(rawReference: "/tmp/Quarterly [final].pdf")),
+                .text("\n"),
                 .media(.init(rawReference: "/tmp/q report.txt")),
                 .media(.init(rawReference: "/tmp/c.txt"))
             ]
