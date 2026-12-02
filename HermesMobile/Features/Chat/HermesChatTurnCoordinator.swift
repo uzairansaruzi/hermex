@@ -1532,7 +1532,10 @@ struct HermesLostTurn: Equatable {
             rest = remaining.dropFirst(saved.count)
             consumed = true
         }
-        return consumed ? String(rest.drop(while: \.isWhitespace)) : reply
+        guard consumed else { return reply }
+        let text = rest.drop(while: \.isWhitespace)
+        let line = rest[..<text.startIndex].lastIndex(where: \.isNewline).map(rest.index(after:)) ?? text.startIndex
+        return text.isEmpty ? "" : String(rest[line...])
     }
 
     private static func holdsPrompt(_ prompt: ChatMessage, in messages: [ChatMessage], startedAt: Double?) -> Bool {

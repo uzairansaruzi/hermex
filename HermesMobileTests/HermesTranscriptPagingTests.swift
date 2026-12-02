@@ -396,13 +396,21 @@ import Observation
     func testAGapMidTurnStreamsOnlyTheTextTheSavedRepliesDoNotHold() async {
         let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
         await rebuildInterimTurn(chat, resume(running: true, inflight: [
-            "user": .string("Next"), "assistant": .string("Checking first.\n\nThen the logs.\n\nNow")
+            "user": .string("Next"), "assistant": .string("Checking first.\n\nThen the logs.\n\n    echo ok")
         ], startedAt: 1_790_000_003))
-        XCTAssertEqual(chat.model.messages.map(\.content), ["Hi", "Hello.", "Next", "Checking first.", "Then the logs.", "Now"])
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Hi", "Hello.", "Next", "Checking first.", "Then the logs.", "    echo ok"])
 
-        chat.receive(event(7, "message.delta", ["text": .string(" done.")]))
+        chat.receive(event(7, "message.delta", ["text": .string("\nDone.")]))
         chat.model.flushPendingStreamingContent()
-        XCTAssertEqual(chat.model.messages.last?.content, "Now done.")
+        XCTAssertEqual(chat.model.messages.last?.content, "    echo ok\nDone.")
+    }
+
+    func testARebuildKeepsTheWholeReplyWhenItSkipsASavedReply() async {
+        let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
+        await rebuildInterimTurn(chat, resume(running: true, inflight: [
+            "user": .string("Next"), "assistant": .string("Then the logs.\n\nNow")
+        ], startedAt: 1_790_000_003))
+        XCTAssertEqual(chat.model.messages.last?.content, "Then the logs.\n\nNow")
     }
 
     func testAFailedTurnRebuiltAfterAGapShowsItsSavedRepliesOnce() async {
