@@ -289,6 +289,18 @@ enum TranscriptMediaParser {
                 continue
             }
 
+            if line[cursor...].hasPrefix(previewDirectiveMarker),
+               isBareFileURLStart(cursor, in: line),
+               !inlineCodeRanges.contains(where: { $0.contains(cursor) }),
+               let directive = previewDirective(in: line, from: cursor, workspaceRoot: workspaceRoot) {
+                segments.appendText(line[textStart..<cursor])
+                segments.appendMedia(TranscriptMediaReference(rawReference: directive.path))
+
+                cursor = directive.end
+                textStart = cursor
+                continue
+            }
+
             if line[cursor...].hasPrefix(fileURLMarker),
                isBareFileURLStart(cursor, in: line),
                !inlineCodeRanges.contains(where: { $0.contains(cursor) }),
@@ -463,6 +475,7 @@ enum TranscriptMediaParser {
         return markdown.withUTF8 { bytes in
             let mediaToken = Array("MEDIA:".utf8)
             let fileURL = Array(fileURLMarker.utf8)
+            let previewDirective = Array(previewDirectiveMarker.utf8)
 
             func hasPrefix(_ marker: [UInt8], at offset: Int) -> Bool {
                 guard bytes.count - offset >= marker.count else { return false }
@@ -479,6 +492,8 @@ enum TranscriptMediaParser {
                     if hasPrefix(mediaToken, at: offset) { return true }
                 case UInt8(ascii: "f"):
                     if hasPrefix(fileURL, at: offset) { return true }
+                case UInt8(ascii: ":"):
+                    if hasPrefix(previewDirective, at: offset) { return true }
                 default:
                     break
                 }
@@ -490,6 +505,25 @@ enum TranscriptMediaParser {
     private struct MediaToken {
         let path: Range<String.Index>
         let end: String.Index
+    }
+
+    private static func previewDirective(
+        in line: String,
+        from start: String.Index,
+        workspaceRoot: String?
+    ) -> (path: String, end: String.Index)? {
+        let bodyStart = line.index(start, offsetBy: previewDirectiveMarker.count)
+        guard let close = line[bodyStart...].firstIndex(where: { $0 == "{" || $0 == "}" || $0.isNewline }),
+              line[close] == "}",
+              let match = line[bodyStart..<close].firstMatch(of: previewFileAttribute),
+              let file = match.output.double ?? match.output.single
+        else { return nil }
+
+        let path = isLocalPathAnchored(file)
+            ? String(file)
+            : FileReference.absoluteMediaPath(String(file), workspaceRoot: workspaceRoot, resolvesBarePaths: true)
+        guard let path else { return nil }
+        return (path, line.index(after: close))
     }
 
     private static func mediaToken(
@@ -527,7 +561,7 @@ enum TranscriptMediaParser {
 
         let rest = line[bare.upperBound...]
         let linkLabel = rest.range(of: "](").map { rest[..<$0.lowerBound].lastIndex(of: "[") ?? $0.lowerBound }
-        let limit = (["MEDIA:", "`", "!["].compactMap { rest.range(of: $0)?.lowerBound } + [linkLabel].compactMap { $0 })
+        let limit = (["MEDIA:", "`", "![", previewDirectiveMarker].compactMap { rest.range(of: $0)?.lowerBound } + [linkLabel].compactMap { $0 })
             .min() ?? line.endIndex
         var index = bare.upperBound
         while index < limit {
@@ -747,6 +781,8 @@ enum TranscriptMediaParser {
     ]
     private static let fileURLMarker = "file://"
     private static let markdownImageMarker = "!["
+    private static let previewDirectiveMarker = "::preview{"
+    private static let previewFileAttribute = #/(?:^|\s)file=(?:"(?<double>[^"]+)"|'(?<single>[^']+)')/#.ignoresCase()
 
     private enum ReferenceSyntax {
         case mediaToken
