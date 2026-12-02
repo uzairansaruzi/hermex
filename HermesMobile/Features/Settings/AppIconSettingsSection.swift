@@ -141,9 +141,16 @@ private struct AppIconChoiceRow: View {
         .frame(minHeight: 58)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(icon.title)
+        .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(isSelected ? "Selected" : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var accessibilityLabel: String {
+        if icon == .system {
+            return "\(icon.title). \(String(localized: "Matches device appearance"))"
+        }
+        return icon.title
     }
 }
 

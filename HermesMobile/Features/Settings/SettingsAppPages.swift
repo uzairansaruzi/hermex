@@ -110,7 +110,8 @@ struct SettingsChatPage: View {
                 Toggle(isOn: $hidesAttachmentPaths) {
                     SettingsLabel(
                         title: String(localized: "Hide Attachment Paths"),
-                        systemImage: "eye.slash"
+                        systemImage: "eye.slash",
+                        note: String(localized: "The server still receives them.")
                     )
                 }
             }
