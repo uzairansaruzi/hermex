@@ -94,6 +94,28 @@ final class TranscriptMediaParserTests: XCTestCase {
         )
     }
 
+    func testKeepsSpacesInsideALocalPathUpToItsExtension() {
+        let segments = TranscriptMediaParser.segments(
+            in: "MEDIA:/tmp/quarterly report.txt\nSee MEDIA:/tmp/Delivery Notes.pdf for later, "
+                + "MEDIA:/tmp/a.png then MEDIA:/tmp/build output"
+        )
+
+        XCTAssertEqual(
+            mediaReferences(in: segments).map(\.rawReference),
+            ["/tmp/quarterly report.txt", "/tmp/Delivery Notes.pdf", "/tmp/a.png", "/tmp/build"]
+        )
+        XCTAssertEqual(textSegments(in: segments).last, " output")
+    }
+
+    func testQuotedMediaPathKeepsItsSpacesAndDropsTheQuotes() {
+        let segments = TranscriptMediaParser.segments(in: "MEDIA:\"/tmp/quarterly report.txt\" is ready")
+
+        XCTAssertEqual(
+            segments,
+            [.media(.init(rawReference: "/tmp/quarterly report.txt")), .text(" is ready")]
+        )
+    }
+
     func testParsesBareFileURLsAtLineStartOrAfterWhitespace() {
         let segments = TranscriptMediaParser.segments(
             in: "file:///tmp/report.csv ready\nImage file:///tmp/chart.png."

@@ -14,6 +14,12 @@ Lives in: `HermesMobile/Features/Chat/MessageBubbleView.swift`, `HermesMobile/Fe
 
 Lives in: `HermesMobile/Features/Chat/TranscriptMedia.swift`, `HermesMobileTests/TranscriptMarkdownImageTests.swift`
 
+## Read spaced `MEDIA:` paths the way the host does
+
+A bare `MEDIA:` path ends at the first whitespace unless it starts with `/`, `~/` or a drive letter and does not already end in a deliverable extension; then it extends across spaces to the first deliverable extension followed by a boundary, never past the next `MEDIA:` on the line. A quoted or backticked path (`MEDIA:"/a b.txt"`) is taken whole. This mirrors `MEDIA_TAG_CLEANUP_RE` and `MEDIA_DELIVERY_EXTS` in hermes-agent's `gateway/platforms/base.py`, so a card names the file the host delivers (#1821). The host recovers a spaced path with an unknown extension by checking its disk, which the phone can't, so those keep the whitespace boundary.
+
+Lives in: `HermesMobile/Features/Chat/TranscriptMedia.swift`, `HermesMobileTests/TranscriptMediaParserTests.swift`
+
 ## Sniff audio before image decode for extensionless media
 
 `TranscriptMediaPreviewViewModel` checks extensionless remote media for audio (`isAudioData`) before the image decode, because a WAV header is a RIFF container, which sends ImageIO looking for a WebP codec.
