@@ -278,18 +278,13 @@ enum TranscriptMediaParser {
 
             if line[cursor...].hasPrefix("MEDIA:"),
                !inlineCodeRanges.contains(where: { $0.contains(cursor) }),
-               let referenceRange = referenceRange(
-                   in: line,
-                   markerStart: cursor,
-                   from: line.index(cursor, offsetBy: 6),
-                   syntax: .mediaToken
-               ) {
+               let token = mediaToken(in: line, markerStart: cursor, from: line.index(cursor, offsetBy: 6)) {
                 segments.appendText(line[textStart..<cursor])
 
-                let reference = TranscriptMediaReference(rawReference: String(line[referenceRange]))
+                let reference = TranscriptMediaReference(rawReference: String(line[token.path]))
                 segments.appendMedia(reference)
 
-                cursor = referenceRange.upperBound
+                cursor = token.end
                 textStart = cursor
                 continue
             }
@@ -492,6 +487,90 @@ enum TranscriptMediaParser {
         }
     }
 
+    private struct MediaToken {
+        let path: Range<String.Index>
+        let end: String.Index
+    }
+
+    private static func mediaToken(
+        in line: String,
+        markerStart: String.Index,
+        from start: String.Index
+    ) -> MediaToken? {
+        if let quoted = quotedMediaToken(in: line, from: start) {
+            return quoted
+        }
+        guard let bare = referenceRange(in: line, markerStart: markerStart, from: start, syntax: .mediaToken)
+        else { return nil }
+        let path = spacedLocalPath(in: line, extending: bare) ?? bare
+        return MediaToken(path: path, end: path.upperBound)
+    }
+
+    private static func quotedMediaToken(in line: String, from start: String.Index) -> MediaToken? {
+        guard start < line.endIndex, mediaPathQuotes.contains(line[start]) else { return nil }
+        let pathStart = line.index(after: start)
+        guard let close = line[pathStart...].firstIndex(of: line[start]),
+              close > pathStart
+        else { return nil }
+        return MediaToken(path: pathStart..<close, end: line.index(after: close))
+    }
+
+    private static func spacedLocalPath(
+        in line: String,
+        extending bare: Range<String.Index>
+    ) -> Range<String.Index>? {
+        guard bare.upperBound < line.endIndex,
+              line[bare.upperBound].isWhitespace,
+              isLocalPathAnchored(line[bare]),
+              !hasDeliverableExtension(line[bare])
+        else { return nil }
+
+        let rest = line[bare.upperBound...]
+        let linkLabel = rest.range(of: "](").map { rest[..<$0.lowerBound].lastIndex(of: "[") ?? $0.lowerBound }
+        let limit = (["MEDIA:", "`", "!["].compactMap { rest.range(of: $0)?.lowerBound } + [linkLabel].compactMap { $0 })
+            .min() ?? line.endIndex
+        var index = bare.upperBound
+        while index < limit {
+            if line[index] == ".", !line[line.index(before: index)].isWhitespace {
+                let extensionStart = line.index(after: index)
+                let extensionEnd = line[extensionStart..<limit]
+                    .firstIndex { !($0.isASCII && ($0.isLetter || $0.isNumber)) } ?? limit
+                if deliverableExtensions.contains(line[extensionStart..<extensionEnd].lowercased()),
+                   extensionEnd == limit || endsSpacedPath(in: line, at: extensionEnd) {
+                    return bare.lowerBound..<extensionEnd
+                }
+            }
+            index = line.index(after: index)
+        }
+        return nil
+    }
+
+    private static func endsSpacedPath(in line: String, at index: String.Index) -> Bool {
+        guard index < line.endIndex else { return true }
+        let character = line[index]
+        if character.isWhitespace || spacedPathTerminators.contains(character) {
+            return true
+        }
+        guard trailingPunctuation.contains(character) else { return false }
+        let next = line.index(after: index)
+        return next == line.endIndex || line[next].isWhitespace
+    }
+
+    private static func hasDeliverableExtension(_ path: Substring) -> Bool {
+        guard let dot = path.lastIndex(of: ".") else { return false }
+        return deliverableExtensions.contains(path[path.index(after: dot)...].lowercased())
+    }
+
+    private static func isLocalPathAnchored(_ path: Substring) -> Bool {
+        let isWindowsPath = path.first?.isLetter == true
+            && (path.dropFirst().hasPrefix(":/") || path.dropFirst().hasPrefix(":\\"))
+        return isWindowsPath || path.hasPrefix("/") || path.hasPrefix("~/")
+    }
+
+    private static func isMediaPathAnchored(_ path: Substring) -> Bool {
+        isLocalPathAnchored(path) || path.hasPrefix("http://") || path.hasPrefix("https://")
+    }
+
     private static func referenceRange(
         in line: String,
         markerStart: String.Index,
@@ -616,13 +695,7 @@ enum TranscriptMediaParser {
         guard content.hasPrefix("MEDIA:") else { return nil }
 
         let reference = content.dropFirst("MEDIA:".count)
-        guard !reference.contains(where: \.isWhitespace) else { return nil }
-
-        let isWindowsPath = reference.first?.isLetter == true
-            && (reference.dropFirst().hasPrefix(":/") || reference.dropFirst().hasPrefix(":\\"))
-        guard isWindowsPath || ["/", "~/", "http://", "https://"].contains(where: reference.hasPrefix)
-        else { return nil }
-
+        guard !reference.contains(where: \.isWhitespace), isMediaPathAnchored(reference) else { return nil }
         return String(reference)
     }
 
@@ -655,6 +728,23 @@ enum TranscriptMediaParser {
 
     private static let trailingPunctuation: Set<Character> = [".", ",", ";", ":", "!", "?"]
     private static let fileURLTerminators: Set<Character> = ["<", ">", "\"", "'"]
+    private static let mediaPathQuotes: Set<Character> = ["\"", "'", "`"]
+    private static let spacedPathTerminators: Set<Character> = [
+        "`", "\"", "'", "*", "_", ",", ";", ":", ")", "]", "}", "[",
+        "（", "）", "〈", "〉", "《", "》", "：", "，", "。", "；", "！", "？", "、",
+        "\u{201C}", "\u{201D}", "\u{2018}", "\u{2019}", "【", "】"
+    ]
+    private static let deliverableExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "svg",
+        "mp4", "mov", "avi", "mkv", "webm", "3gp",
+        "mp3", "m2a", "wav", "ogg", "opus", "m4a", "flac",
+        "pdf", "docx", "doc", "odt", "rtf", "txt", "md", "epub",
+        "xlsx", "xls", "ods", "csv", "tsv", "json", "xml", "yaml", "yml",
+        "kmz", "kml", "geojson", "gpx",
+        "pptx", "ppt", "odp", "key",
+        "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "apk", "ipa",
+        "html", "htm"
+    ]
     private static let fileURLMarker = "file://"
     private static let markdownImageMarker = "!["
 
