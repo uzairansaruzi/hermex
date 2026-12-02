@@ -1249,13 +1249,16 @@ struct HermesLostTurn: Equatable {
         var transcript = historyTranscript()
         let inflight = snapshot["inflight"]
         let startedAt = inflight["started_at"].number ?? snapshot["turn_started_at"].number
+        var promptIsSaved = false
         if let text = inflight["user"].text, !text.isEmpty {
             let prompt = Self.displayed(ChatMessage(role: "user", content: text, timestamp: startedAt, messageId: "\(root)/live-user"))
-            if !Self.holdsPrompt(prompt, in: transcript.messages, startedAt: startedAt) { transcript.live.append(prompt) }
+            promptIsSaved = Self.holdsPrompt(prompt, in: transcript.messages, startedAt: startedAt)
+            if !promptIsSaved { transcript.live.append(prompt) }
         }
         let reply = inflight["assistant"].text ?? ""
-        let row = ChatMessage(role: "assistant", content: reply, timestamp: nil, messageId: "\(root)/live-\(UUID().uuidString)")
-        if running { transcript.streamingReply = row } else if !reply.isEmpty { transcript.live.append(row) }
+        let unsaved = promptIsSaved ? Self.unsavedReply(reply, after: transcript.messages) : reply
+        let row = ChatMessage(role: "assistant", content: unsaved, timestamp: nil, messageId: "\(root)/live-\(UUID().uuidString)")
+        if running { transcript.streamingReply = row } else if !unsaved.isEmpty { transcript.live.append(row) }
         if !reply.isEmpty {
             deltasInRebuild = Self.heldDeltas(heldFrames, after: engine.sequence, alreadyIn: reply, following: replayedReply)
         }
@@ -1516,6 +1519,20 @@ struct HermesLostTurn: Equatable {
         return frames[start...].reduce(into: "") { text, frame in
             if frame["type"].text == "message.delta" { text += frame["payload"]["text"].text ?? "" }
         }
+    }
+
+    private static func unsavedReply(_ reply: String, after messages: [ChatMessage]) -> String {
+        guard let boundary = messages.lastIndex(where: TranscriptTurnClassifier.isTurnBoundary) else { return reply }
+        var rest = Substring(reply)
+        var consumed = false
+        for message in messages[(boundary + 1)...] where message.role == "assistant" {
+            let saved = (message.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let remaining = rest.drop(while: \.isWhitespace)
+            guard !saved.isEmpty, remaining.hasPrefix(saved) else { break }
+            rest = remaining.dropFirst(saved.count)
+            consumed = true
+        }
+        return consumed ? String(rest.drop(while: \.isWhitespace)) : reply
     }
 
     private static func holdsPrompt(_ prompt: ChatMessage, in messages: [ChatMessage], startedAt: Double?) -> Bool {
