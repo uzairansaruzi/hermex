@@ -7,6 +7,117 @@ Security sections per release.
 
 ## [Unreleased]
 
+## [2.3.0] - Unreleased
+
+Keep up with what your agents are doing. The session list shows a chat as
+working while its subagents or background commands still run, filters to
+Working, Unread or Draft chats, and marks them all read in one tap. ([#1766],
+[#1767])
+
+### Added
+- Thinking and Fast are remembered for each model, so switching models brings
+  back its settings, even when you pick one while a reply is running.
+  ([#1770], [#1775])
+- The host's notices show in the chat: credits, a slow agent start, a dropped
+  model switch, and the sign-in link from `/login`. ([#1769])
+- "Compacting context" shows while the host compacts a long chat, instead of a
+  run that looks stalled. ([#1761])
+- HTML code blocks get a View button, HTML files in Files open rendered, and a
+  report the agent links to opens as a page. ([#1768], [#1714])
+- A Hermes Desktop `::preview` widget shows inline in the chat. ([#1836])
+- A video reply's card shows a frame of the clip. ([#1822])
+- Choose which Tasks and Kanban notifications reach your phone (Off, Failures
+  or All) in Settings › Notifications, with hermex-push 0.8 or later. ([#1837])
+- The session list offers a hermex-push update as soon as one is released.
+  ([#1807])
+- Send with Return works with the on-screen keyboard too, so VoiceOver users
+  can send without leaving the keyboard. ([#1799])
+- Ukrainian (Українська). ([#1818])
+
+### Changed
+- **+ → Photos** opens Apple's photo picker with no permission prompt; Hermex
+  receives only the photos you pick. ([#1811])
+- Calmer screens: helper text that repeated what a control already says is gone
+  across Settings, Notifications, Sessions, Chat, Tasks, Kanban and more.
+  ([#1838], [#1839], [#1840], [#1841])
+- Usage reports say whether a Hermes server is a Webapp or a dashboard.
+  ([#1725])
+
+### Fixed
+- Reopening a Hermes chat mid-turn shows a running tool's card right away, and
+  each reply once. ([#1835], [#1833])
+- A Live Activity ends when its run finishes, even when the last push was lost
+  or the app slept overnight. ([#1800], [#1802])
+- When the host won't open or create a session, the chat says why instead of
+  "Connection lost", and asks only once. ([#1809], [#1832])
+- Asking the agent to change the theme no longer stalls the turn. ([#1759])
+- `/rollback` undoes the agent's file changes on a gateway's Webapp, and
+  `/resume <id>` opens that session. ([#1760], [#1798])
+- Picking a model right after changing Thinking goes through. ([#1796])
+- Host dictation into an empty draft keeps the transcript. ([#1812])
+- Listen reads the whole reply with the on-device voice. ([#1820])
+- A picture reply loads after you reopen the chat. ([#1817])
+- A `MEDIA:` file whose path has spaces opens. ([#1831])
+- Tasks › Ran Recently shows a stopped run as Stopped, not Completed. ([#1779])
+- Files opens a file whose name starts or ends with a space. ([#1780])
+- Pulling to refresh while the session list connects keeps the list. ([#1719])
+- Zero-byte `MEDIA:` files save and share. ([#1720])
+- A deleted Profile's Bot Chat and a deleted archived Bot Chat leave the
+  offline cache. ([#1721], [#1722])
+- No empty button in a chat's top-right corner. ([#1718])
+- The iPad composer opens smoothly with a trackpad. ([#1813])
+- Custom headers survive an upgrade even when moving them in the Keychain
+  fails. ([#1791])
+
+### Security
+- A webui server's custom headers never follow a request to another origin.
+  ([#1787])
+
+[#1714]: https://github.com/uzairansaruzi/hermex/pull/1714
+[#1718]: https://github.com/uzairansaruzi/hermex/pull/1718
+[#1719]: https://github.com/uzairansaruzi/hermex/pull/1719
+[#1720]: https://github.com/uzairansaruzi/hermex/pull/1720
+[#1721]: https://github.com/uzairansaruzi/hermex/pull/1721
+[#1722]: https://github.com/uzairansaruzi/hermex/pull/1722
+[#1725]: https://github.com/uzairansaruzi/hermex/pull/1725
+[#1759]: https://github.com/uzairansaruzi/hermex/pull/1759
+[#1760]: https://github.com/uzairansaruzi/hermex/pull/1760
+[#1761]: https://github.com/uzairansaruzi/hermex/pull/1761
+[#1766]: https://github.com/uzairansaruzi/hermex/pull/1766
+[#1767]: https://github.com/uzairansaruzi/hermex/pull/1767
+[#1768]: https://github.com/uzairansaruzi/hermex/pull/1768
+[#1769]: https://github.com/uzairansaruzi/hermex/pull/1769
+[#1770]: https://github.com/uzairansaruzi/hermex/pull/1770
+[#1775]: https://github.com/uzairansaruzi/hermex/pull/1775
+[#1779]: https://github.com/uzairansaruzi/hermex/pull/1779
+[#1780]: https://github.com/uzairansaruzi/hermex/pull/1780
+[#1787]: https://github.com/uzairansaruzi/hermex/pull/1787
+[#1791]: https://github.com/uzairansaruzi/hermex/pull/1791
+[#1796]: https://github.com/uzairansaruzi/hermex/pull/1796
+[#1798]: https://github.com/uzairansaruzi/hermex/pull/1798
+[#1799]: https://github.com/uzairansaruzi/hermex/pull/1799
+[#1800]: https://github.com/uzairansaruzi/hermex/pull/1800
+[#1802]: https://github.com/uzairansaruzi/hermex/pull/1802
+[#1807]: https://github.com/uzairansaruzi/hermex/pull/1807
+[#1809]: https://github.com/uzairansaruzi/hermex/pull/1809
+[#1811]: https://github.com/uzairansaruzi/hermex/pull/1811
+[#1812]: https://github.com/uzairansaruzi/hermex/pull/1812
+[#1813]: https://github.com/uzairansaruzi/hermex/pull/1813
+[#1817]: https://github.com/uzairansaruzi/hermex/pull/1817
+[#1818]: https://github.com/uzairansaruzi/hermex/pull/1818
+[#1820]: https://github.com/uzairansaruzi/hermex/pull/1820
+[#1822]: https://github.com/uzairansaruzi/hermex/pull/1822
+[#1831]: https://github.com/uzairansaruzi/hermex/pull/1831
+[#1832]: https://github.com/uzairansaruzi/hermex/pull/1832
+[#1833]: https://github.com/uzairansaruzi/hermex/pull/1833
+[#1835]: https://github.com/uzairansaruzi/hermex/pull/1835
+[#1836]: https://github.com/uzairansaruzi/hermex/pull/1836
+[#1837]: https://github.com/uzairansaruzi/hermex/pull/1837
+[#1838]: https://github.com/uzairansaruzi/hermex/pull/1838
+[#1839]: https://github.com/uzairansaruzi/hermex/pull/1839
+[#1840]: https://github.com/uzairansaruzi/hermex/pull/1840
+[#1841]: https://github.com/uzairansaruzi/hermex/pull/1841
+
 ## [2.2.0] - 2026-11-17
 
 Agents can now show you what they made. An HTML report renders right in a
