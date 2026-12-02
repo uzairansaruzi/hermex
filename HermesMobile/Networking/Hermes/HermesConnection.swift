@@ -702,6 +702,7 @@ enum HermesConnectionLog {
         switch error {
         case BotFailure.profileNotServed: return "profileNotServed"
         case BotFailure.resumeRefused: return "resumeRefused"
+        case BotFailure.createRefused: return "createRefused"
         case let failure as BotFailure: return "\(failure)"
         case let error as URLError: return "URLError \(error.code.rawValue)"
         case is DecodingError: return "DecodingError"
