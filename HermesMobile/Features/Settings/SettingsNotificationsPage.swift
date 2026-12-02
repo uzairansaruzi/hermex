@@ -17,28 +17,28 @@ struct SettingsNotificationsPage: View {
                 Toggle(isOn: responseCompletionNotificationBinding) {
                     SettingsLabel(
                         title: String(localized: "Response Complete Alerts"),
-                        systemImage: "bell",
-                        note: String(localized: "For servers without push.")
+                        systemImage: "bell"
                     )
                 }
 
                 Toggle(isOn: $showsLiveActivityResponseExcerpts) {
                     SettingsLabel(
                         title: String(localized: "Live Activity Excerpts"),
-                        systemImage: "lock",
-                        note: String(localized: "Reply text on the Lock Screen and Dynamic Island.")
+                        systemImage: "lock"
                     )
                 }
             } header: {
                 Text("On this iPhone · All servers")
             } appFooter: {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let notificationStatusText {
-                        Text(notificationStatusText)
-                    }
-                    if notificationPermissionStatus == .denied,
-                       let settingsURL = URL(string: UIApplication.openNotificationSettingsURLString) {
-                        Link("Open Settings", destination: settingsURL)
+                if notificationStatusText != nil || notificationPermissionStatus == .denied {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let notificationStatusText {
+                            Text(notificationStatusText)
+                        }
+                        if notificationPermissionStatus == .denied,
+                           let settingsURL = URL(string: UIApplication.openNotificationSettingsURLString) {
+                            Link("Open Settings", destination: settingsURL)
+                        }
                     }
                 }
             }
@@ -49,7 +49,9 @@ struct SettingsNotificationsPage: View {
     }
 
     private var notificationStatusText: String? {
-        notificationStatusMessage ?? notificationPermissionStatus.map(ResponseCompletionNotificationService.permissionLabel)
+        if let notificationStatusMessage { return notificationStatusMessage }
+        guard notificationPermissionStatus == .denied else { return nil }
+        return ResponseCompletionNotificationService.permissionLabel(.denied)
     }
 
     private var responseCompletionNotificationBinding: Binding<Bool> {

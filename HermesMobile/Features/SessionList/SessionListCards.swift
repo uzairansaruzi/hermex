@@ -127,7 +127,7 @@ struct HermexPushUpdateCard: View {
         offer.kind == .restart ? "Restart Hermes to finish" : "Plugin update available"
     }
 
-    private var message: Text {
+    private var message: Text? {
         let minimum = HermexPushPlugin.minimumVersion.description
         switch offer.kind {
         case .required(let loaded?):
@@ -137,7 +137,7 @@ struct HermexPushUpdateCard: View {
         case .newer(let loaded):
             return Text("Your Hermes host found a newer hermex-push than the \(loaded.description) it runs.")
         case .restart:
-            return Text("Hermes loads the new plugin when it restarts.")
+            return nil
         }
     }
 }
@@ -242,14 +242,14 @@ private struct SessionListCardShell<Actions: View>: View {
 
     let card: SessionListCard
     let title: LocalizedStringKey
-    let message: Text
+    let message: Text?
     let faceShape: String
     let eyeLayout: BotAvatarEyeLayout?
     let hasCloseButton: Bool
     let dismiss: (() -> Void)?
     let actions: Actions
 
-    init(card: SessionListCard, title: LocalizedStringKey, message: Text, faceShape: String,
+    init(card: SessionListCard, title: LocalizedStringKey, message: Text?, faceShape: String,
          eyeLayout: BotAvatarEyeLayout? = nil, hasCloseButton: Bool = true, dismiss: (() -> Void)? = nil,
          @ViewBuilder actions: () -> Actions) {
         self.card = card
@@ -280,10 +280,12 @@ private struct SessionListCardShell<Actions: View>: View {
                     .frame(maxWidth: .infinity, minHeight: faceSize, alignment: .leading)
                 if hasCloseButton { closeButton }
             }
-            message
-                .font(AppFont.subheadline())
-                .foregroundStyle(.appSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if let message {
+                message
+                    .font(AppFont.subheadline())
+                    .foregroundStyle(.appSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             actions
                 .environment(\.openURL, OpenURLAction { url in
                     state.openLinkFromCard()
