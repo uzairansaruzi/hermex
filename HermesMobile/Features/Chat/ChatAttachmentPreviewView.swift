@@ -113,7 +113,7 @@ struct ChatAttachmentPreviewView: View {
                 } else if let preview = viewModel.preview {
                     previewContent(preview)
                 } else {
-                    unavailableContent(String(localized: "Preview is not available for this attachment."))
+                    unavailableContent()
                 }
             }
             .themedPageBackground()
@@ -203,12 +203,14 @@ struct ChatAttachmentPreviewView: View {
         }
     }
 
-    private func unavailableContent(_ message: String) -> some View {
+    private func unavailableContent(_ message: String? = nil) -> some View {
         ContentUnavailableView {
             Label("No Preview", systemImage: item.inferredIsImage ? "photo" : "doc.questionmark")
         } description: {
             VStack(spacing: 8) {
-                Text(message)
+                if let message {
+                    Text(message)
+                }
                 Text(item.displayPath)
                     .font(AppFont.footnote())
                     .fontDesign(.monospaced)

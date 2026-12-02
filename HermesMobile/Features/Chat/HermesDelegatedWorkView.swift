@@ -131,9 +131,9 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                         ContentUnavailableView {
                             Label("No active workers", systemImage: "person.2")
                         } description: {
-                            Text(work.isRefreshing
-                                 ? "Refreshing delegated work…"
-                                 : "Workers appear here while the agent has delegated work in progress.")
+                            if work.isRefreshing {
+                                Text("Refreshing delegated work…")
+                            }
                         }
                     }
                 } else {
@@ -146,8 +146,6 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                     } appFooter: {
                         if work.omittedWorkerCount > 0 {
                             Text("Showing the first \(HermesDelegatedWork.maximumWorkers) workers. \(work.omittedWorkerCount) more are active.")
-                        } else {
-                            Text("Tails load only when requested and are limited to 16 KB.")
                         }
                     }
                 }
@@ -423,8 +421,6 @@ struct HermesDelegationResultsSheet: View {
                     if completion.report.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         ContentUnavailableView {
                             Label("No report", systemImage: "doc.text")
-                        } description: {
-                            Text("Hermes recorded this completion without a result body.")
                         }
                         .frame(maxWidth: .infinity)
                     } else {

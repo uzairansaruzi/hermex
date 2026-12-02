@@ -190,7 +190,7 @@ struct SlashCommandAutocompleteView: View {
             rowContent(
                 name: "/\(skill.slashName)",
                 hint: skill.category,
-                detail: skill.description ?? String(localized: "Skill"),
+                detail: skill.description,
                 style: .skill,
                 icon: "bolt.fill"
             )
@@ -205,7 +205,7 @@ struct SlashCommandAutocompleteView: View {
             rowContent(
                 name: skill.name,
                 hint: skill.category,
-                detail: skill.description ?? String(localized: "Skill"),
+                detail: skill.description,
                 style: .skillName
             )
         }
@@ -239,7 +239,7 @@ struct SlashCommandAutocompleteView: View {
     private func rowContent(
         name: String,
         hint: String?,
-        detail: String,
+        detail: String?,
         style: RowStyle,
         icon: String? = nil
     ) -> some View {
@@ -267,11 +267,13 @@ struct SlashCommandAutocompleteView: View {
 
             Spacer(minLength: 8)
 
-            Text(detail)
-                .font(AppFont.caption())
-                .foregroundStyle(.appSecondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            if let detail {
+                Text(detail)
+                    .font(AppFont.caption())
+                    .foregroundStyle(.appSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

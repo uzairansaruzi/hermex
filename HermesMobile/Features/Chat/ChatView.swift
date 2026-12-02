@@ -1716,9 +1716,9 @@ struct ChatView: View {
         }
     }
 
-    private var pushConfirmationMessage: String {
+    private var pushConfirmationMessage: String? {
         guard gitAvailabilityViewModel.git?.isHermes == true else {
-            return String(localized: "Push the current branch to its configured upstream remote?")
+            return nil
         }
         let branch = gitAvailabilityViewModel.currentBranchName
         return String(localized: "Push \(branch) to its upstream remote, or to origin as a new upstream branch if it has none?")
@@ -1727,11 +1727,12 @@ struct ChatView: View {
     private func gitAlertPresentation(_ alert: GitChatAlert) -> Alert {
         switch alert {
         case .confirmRemote(let action):
+            let message: String? = action == .pull
+                ? String(localized: "Pull uses fast-forward only and will not create a merge commit.")
+                : pushConfirmationMessage
             return Alert(
                 title: Text(action == .pull ? "Pull Remote Changes?" : "Push Local Commits?"),
-                message: Text(action == .pull
-                    ? String(localized: "Pull uses fast-forward only and will not create a merge commit.")
-                    : pushConfirmationMessage),
+                message: message.map(Text.init),
                 primaryButton: .default(Text(action == .pull ? "Pull" : "Push")) {
                     Task { await performGitRemoteAction(action) }
                 },

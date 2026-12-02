@@ -21,10 +21,6 @@ struct HermesDesktopTaskRequestBody: View {
             .font(AppFont.subheadline())
             .foregroundStyle(.appPrimary)
             .fixedSize(horizontal: false, vertical: true)
-        Text(task.kind.detail(subject))
-            .font(AppFont.caption())
-            .foregroundStyle(.appSecondary)
-            .fixedSize(horizontal: false, vertical: true)
         Button(role: .destructive, action: onStop) {
             Label("Stop current work", systemImage: "stop.fill").frame(maxWidth: .infinity)
         }
@@ -43,17 +39,11 @@ struct HermesConnectionRequestBody: View {
 
     var body: some View {
         HermesRequestHeader(systemImage: "link", tint: Color(.appTextSecondary), title: String(localized: "Connect apps"), identity: identity)
-        VStack(alignment: .leading, spacing: 4) {
-            TimelineView(.everyMinute) { context in
-                let minutes = BotConnectionOperation.minutesLeft(until: operation.deadline, now: context.date)
-                let left = Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes], width: .abbreviated))
-                Text("Waiting · \(left) left")
-                    .font(AppFont.subheadline(weight: .semibold))
-            }
-            Text(pausedLine)
-                .font(AppFont.subheadline())
-                .foregroundStyle(.appSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+        TimelineView(.everyMinute) { context in
+            let minutes = BotConnectionOperation.minutesLeft(until: operation.deadline, now: context.date)
+            let left = Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes], width: .abbreviated))
+            Text("Waiting · \(left) left")
+                .font(AppFont.subheadline(weight: .semibold))
         }
         ForEach(operation.targets) { target in
             HermesConnectionTargetRow(target: target, subject: subject, isEnabled: isEnabled, isAnswering: isAnswering,
@@ -64,24 +54,6 @@ struct HermesConnectionRequestBody: View {
         }
         .buttonStyle(.chatDecision(.secondary))
         .disabled(!isEnabled || isAnswering)
-        Text(releaseLine)
-            .font(AppFont.caption())
-            .foregroundStyle(.appSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var pausedLine: String {
-        switch subject {
-        case .bot: return String(localized: "The bot is paused until each app is connected or skipped.")
-        case .hermes: return String(localized: "Hermes is paused until each app is connected or skipped.")
-        }
-    }
-
-    private var releaseLine: String {
-        switch subject {
-        case .bot: return String(localized: "Releases the bot now. Apps not connected stay off for this reply.")
-        case .hermes: return String(localized: "Releases Hermes now. Apps not connected stay off for this reply.")
-        }
     }
 }
 
@@ -168,19 +140,8 @@ private struct HermesConnectionTargetRow: View {
 
     @ViewBuilder private var guidance: some View {
         if target.finishesOnTheMac {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Finish on the Mac.").font(AppFont.caption(weight: .semibold))
-                Text("This sign-in returns to a browser on the Mac, so it can’t complete on iPhone.")
-                    .font(AppFont.caption())
-                    .foregroundStyle(.appSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        } else if target.linkToOpen != nil {
-            Text("Opens in your browser. Hermes notices when you finish.")
-                .font(AppFont.caption())
-                .foregroundStyle(.appSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        } else if target.canSkip, !target.canConnect, target.state == .failed || target.state == .expired {
+            Text("Finish on the Mac.").font(AppFont.caption(weight: .semibold))
+        } else if target.linkToOpen == nil, target.canSkip, !target.canConnect, target.state == .failed || target.state == .expired {
             Text(retryLine)
                 .font(AppFont.caption())
                 .foregroundStyle(.appSecondary)

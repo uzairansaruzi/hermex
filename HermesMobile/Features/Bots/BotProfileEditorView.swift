@@ -99,7 +99,6 @@ import SwiftUI
                 sectionLabel("Appearance")
                 characterCard
 
-                sectionLabel("Description")
                 card {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Description").font(AppFont.caption()).foregroundStyle(.appSecondary)
@@ -115,8 +114,7 @@ import SwiftUI
                     }
                     .padding(16)
                 }
-                Text("Saving replaces this Profile’s complete instructions.")
-                    .font(AppFont.caption2()).foregroundStyle(.appTertiary).padding(.horizontal, 12).padding(.top, 7)
+                .padding(.top, 16)
 
                 sectionLabel("Model")
                 card { navigationRow(String(localized: "Default Model"), subtitle: editor.draft.model?.providerID,

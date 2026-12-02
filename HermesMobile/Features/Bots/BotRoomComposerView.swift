@@ -130,8 +130,6 @@ struct BotRoomActionCard: View {
                             titleVisibility: .visible, presenting: confirmingDiscard) { confirmed in
                             Button("Discard", role: .destructive) { Task { await reader.act(confirmed) } }
                             Button("Cancel", role: .cancel) {}
-                        } message: { _ in
-                            Text("The bot won’t finish it, and it isn’t retried. The group carries on.")
                         }
                 } else {
                     Label("Needs attention. Answer the request in Hermes Desktop on this same connection.", systemImage: "desktopcomputer")
