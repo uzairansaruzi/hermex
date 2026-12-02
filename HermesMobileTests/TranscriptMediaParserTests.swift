@@ -60,6 +60,29 @@ final class TranscriptMediaParserTests: XCTestCase {
         )
     }
 
+    func testPreviewDirectiveBecomesMediaLikeAMEDIAToken() {
+        let segments = TranscriptMediaParser.segments(
+            in: "Here it is:\n::preview{file=\"/work/widget.html\" height=\"480\"}\nand ::preview{FILE='charts/a b.htm'}",
+            workspaceRoot: "/work"
+        )
+
+        XCTAssertEqual(segments, [
+            .text("Here it is:\n"),
+            .media(.init(rawReference: "/work/widget.html")),
+            .text("\nand "),
+            .media(.init(rawReference: "/work/charts/a b.htm"))
+        ])
+    }
+
+    func testPreviewDirectiveStaysTextWhenUnquotedOrInCode() {
+        let markdown = "::preview{file=/work/a.html}\n`example ::preview{file=\"/work/a.html\"}`\n"
+            + "std::preview{file=\"/work/a.html\"}"
+
+        XCTAssertEqual(TranscriptMediaParser.segments(in: markdown, workspaceRoot: "/work"), [.text(markdown)])
+        XCTAssertEqual(TranscriptMediaParser.segments(in: "::preview{file=\"a.html\"}"),
+                       [.text("::preview{file=\"a.html\"}")], "a relative path with no workspace stays text")
+    }
+
     func testStopsAtMarkdownLinkAndParenBoundaries() {
         let segments = TranscriptMediaParser.segments(
             in: "[view](MEDIA:/tmp/result.png) and [MEDIA:/tmp/other.jpg]"
