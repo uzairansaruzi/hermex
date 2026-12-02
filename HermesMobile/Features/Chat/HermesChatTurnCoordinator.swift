@@ -1261,7 +1261,7 @@ struct HermesLostTurn: Equatable {
         let row = ChatMessage(role: "assistant", content: unsaved, timestamp: nil, messageId: "\(root)/live-\(UUID().uuidString)")
         if running {
             transcript.streamingReply = row
-            transcript.runningTools = HermesTranscriptProjection.unansweredCalls(history.rows)
+            transcript.runningTools = HermesTranscriptProjection.unansweredCalls(history.rows, since: startedAt)
         } else if !unsaved.allSatisfy(\.isWhitespace) { transcript.live.append(row) }
         if !reply.isEmpty {
             deltasInRebuild = Self.heldDeltas(heldFrames, after: engine.sequence, alreadyIn: reply, following: replayedReply)

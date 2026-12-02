@@ -198,9 +198,10 @@ enum HermesTranscriptProjection {
         return result
     }
 
-    static func unansweredCalls(_ rows: [BotJSON]) -> [ToolCall] {
+    static func unansweredCalls(_ rows: [BotJSON], since startedAt: Double?) -> [ToolCall] {
         var open: [ToolCall] = []
         for row in rows where HermesTranscriptHistory.id(row) != nil {
+            if let startedAt, let stamp = row["timestamp"].number, stamp < startedAt { continue }
             switch row["role"].text {
             case "user":
                 open = []
