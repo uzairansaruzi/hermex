@@ -192,8 +192,6 @@ struct ServeEveryProfileView: View {
         .onDisappear { model.leave() }
         .confirmationDialog(removalTitle, isPresented: $isConfirmingRemoval, titleVisibility: .visible) {
             Button(removalTitle, role: .destructive) { model.removeDuplicates() }
-        } message: {
-            Text("The tokens stay on the host in the Profiles that keep them. Hermex never reads their values.")
         }
         .alert("Restart the gateway?", isPresented: $isConfirmingMigration) {
             Button("Cancel", role: .cancel) {}
@@ -268,7 +266,6 @@ struct ServeEveryProfileView: View {
             }
             Section {
                 Text("The gateway restarts. Running work on every Profile stops.")
-                Text("Bots reconnect once it’s back.")
                 ForEach(plan.movedListeners, id: \.self) { Text($0).font(.footnote) }
             } header: {
                 Text("Before you start")

@@ -29,8 +29,6 @@ struct ThinkingSliderPickerView: View {
                         .accessibilityAddTraits(level == sharedLevel ? .isSelected : [])
                     }
                 }
-            } appFooter: {
-                Text("How the Thinking control looks in Model settings.")
             }
 
             Section {

@@ -34,12 +34,7 @@ struct SettingsAppearancePage: View {
             }
 
             Section("Text") {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("The quick brown fox jumps over the lazy dog.")
-                    Text("Messages, labels, and headings scale with this size.")
-                        .font(AppFont.footnote())
-                        .foregroundStyle(.appSecondary)
-                }
+                Text("The quick brown fox jumps over the lazy dog.")
 
                 textSizeRow
 

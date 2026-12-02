@@ -112,8 +112,6 @@ struct UsageReportPreview: View {
             }
         } header: {
             Text("Servers")
-        } appFooter: {
-            Text("Kinds, gateways and release numbers only. A custom version string shows as other.")
         }
 
         Section {

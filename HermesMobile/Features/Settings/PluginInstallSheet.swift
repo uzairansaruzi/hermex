@@ -70,8 +70,6 @@ struct PluginInstallSheet: View {
         } message: {
             if case .some(.repo) = source {
                 Text("This overwrites the installed plugin. Replacing also lets through anything Hermes's security scan marks as caution, without showing it to you. A dangerous result is still blocked.")
-            } else {
-                Text("This overwrites the installed plugin with the commit shown here.")
             }
         }
     }
@@ -129,8 +127,6 @@ struct PluginInstallSheet: View {
         Section {
             Toggle("Enable after install", isOn: $enablesAfterInstall)
                 .disabled(isInstalling)
-        } appFooter: {
-            Text("Makes it available to new sessions on \(profile).")
         }
     }
 
@@ -155,11 +151,6 @@ struct PluginInstallSheet: View {
             .buttonStyle(.appProminent)
             .controlSize(.large)
             .disabled(source == nil || isInstalling)
-            if isInstalling {
-                Text("The host is downloading it, which can take a few minutes.")
-                    .font(AppFont.footnote())
-                    .foregroundStyle(.appSecondary)
-            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
