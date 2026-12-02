@@ -111,7 +111,7 @@ enum UsageChartSegment: String, Identifiable, CaseIterable {
 struct UsageHeroFigure: Equatable {
     let label: String
     let value: String
-    let caption: String
+    let caption: String?
 }
 
 enum UsageBuckets {

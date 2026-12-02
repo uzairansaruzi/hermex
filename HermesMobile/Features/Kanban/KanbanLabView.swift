@@ -59,11 +59,9 @@ private struct KanbanCompletionPrompt: ViewModifier {
                 Button("Complete") { onComplete(card, note) }
                     .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } message: { card in
-                let running = card.status?.rawValue == "running"
-                Text(verbatim: [
-                    String(localized: "Hermes saves this as the Card's result."),
-                    running ? String(localized: "Leaving Running may clear the Card's claim and worker state.") : nil
-                ].compactMap { $0 }.joined(separator: " "))
+                if card.status?.rawValue == "running" {
+                    Text("Leaving Running may clear the Card's claim and worker state.")
+                }
             }
             .onChange(of: card?.cardID) { _, cardID in
                 if cardID != nil { note = "" }
@@ -208,7 +206,7 @@ struct KanbanStatusFocusView: View {
             case .incompatibleContract:
                 unavailableContent(
                     title: String(localized: "This server's Kanban response is incompatible with Hermex."),
-                    detail: String(localized: "No Kanban changes were made."),
+                    detail: nil,
                     systemImage: "exclamationmark.triangle"
                 )
             case .unavailable:
@@ -332,8 +330,6 @@ struct KanbanStatusFocusView: View {
                     bulkSummaryIsFocused = true
                 }
             }
-        } message: {
-            Text("The selected Cards will be moved to the archive.")
         }
     }
 
@@ -441,10 +437,6 @@ struct KanbanStatusFocusView: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-
-            Text("Preview is advisory and may become stale. It never starts workers.")
-                .font(AppFont.footnote())
-                .foregroundStyle(.appSecondary)
 
             if let dispatcherUnavailableReason,
                model.dispatchState?.phase.isInFlight != true {
@@ -1398,10 +1390,6 @@ struct KanbanStatusFocusView: View {
                 model.hasActiveFilters ? String(localized: "No matching Cards") : String(localized: "No Cards in this Status"),
                 systemImage: model.hasActiveFilters ? "line.3.horizontal.decrease.circle" : "rectangle.stack"
             )
-        } description: {
-            Text(model.hasActiveFilters
-                 ? String(localized: "Change or clear the filters to see more Cards.")
-                 : String(localized: "Choose another Status or refresh the Board."))
         } actions: {
             if model.hasActiveFilters {
                 Button("Clear Filters") { Task { await model.clearFilters() } }
@@ -1526,11 +1514,13 @@ struct KanbanStatusFocusView: View {
         }
     }
 
-    private func unavailableContent(title: String, detail: String, systemImage: String) -> some View {
+    private func unavailableContent(title: String, detail: String?, systemImage: String) -> some View {
         ContentUnavailableView {
             Label(title, systemImage: systemImage)
         } description: {
-            Text(detail)
+            if let detail {
+                Text(detail)
+            }
         } actions: {
             Button("Try Again") { Task { await model.retry() } }
                 .frame(minHeight: 44)
@@ -1579,8 +1569,6 @@ private struct KanbanBoardManagementView: View {
                 ForEach(model.boards, id: \.slug) { board in
                     boardRow(board)
                 }
-            } appFooter: {
-                Text("Browsing a Board stays local to Hermex. Making a Board active changes shared server state.")
             }
         }
         .themedPageBackground()
@@ -1900,8 +1888,6 @@ private struct KanbanBoardEditorView: View {
                 TextField("Color", text: $color)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-            } appFooter: {
-                Text("Creating a Board does not make it active.")
             }
 
             if let mutation = model.boardMutationState,
@@ -1914,8 +1900,10 @@ private struct KanbanBoardEditorView: View {
                         Text(verbatim: message)
                             .font(AppFont.footnote())
                     }
-                    Text("Refresh the Board before trying again.")
-                        .font(AppFont.footnote())
+                    if mutation.phase == .outcomeUncertain {
+                        Text("Refresh the Board before trying again.")
+                            .font(AppFont.footnote())
+                    }
                 }
             }
         }

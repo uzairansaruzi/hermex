@@ -506,8 +506,6 @@ struct HermesSessionListView: View {
         } else {
             ContentUnavailableView {
                 Label("Select a Chat", systemImage: "bubble.left.and.bubble.right")
-            } description: {
-                Text("Choose a session from the sidebar or start a new chat.")
             } actions: {
                 Button("New Chat", action: openNewSession)
                     .buttonStyle(.appProminent)
@@ -644,7 +642,7 @@ struct HermesSessionListView: View {
     }
 
     private var emptyDescription: String? {
-        if isSearching { return String(localized: "Try another search or project filter.") }
+        if isSearching { return nil }
         return statusFilter == .all ? nil : String(localized: "Only chats already loaded are filtered.")
     }
 

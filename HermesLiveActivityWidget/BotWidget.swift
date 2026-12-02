@@ -170,8 +170,7 @@ private struct BotWidgetSlotView: View {
 
     private var subtitle: String? {
         switch slot {
-        case .bot: nil
-        case .unavailable: String(localized: "Opens Hermex")
+        case .bot, .unavailable: nil
         case .empty: String(localized: "Touch and hold to edit")
         }
     }

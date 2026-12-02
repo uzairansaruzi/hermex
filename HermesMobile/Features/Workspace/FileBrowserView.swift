@@ -87,12 +87,6 @@ struct FileBrowserView: View {
         } else if visibleNodes.isEmpty, !showsWorkspaceSection {
             ContentUnavailableView {
                 Label(searchText.isEmpty ? "No Files" : "No Matches", systemImage: searchText.isEmpty ? "folder" : "magnifyingglass")
-            } description: {
-                if !searchText.isEmpty {
-                    Text("Try a different file name or path.")
-                        .font(AppFont.footnote())
-                        .foregroundStyle(.appSecondary)
-                }
             }
         } else {
             AppList(rows: .plain) {

@@ -42,8 +42,6 @@ struct TaskRunOutputSheet: View {
                 } else {
                     ContentUnavailableView {
                         Label("Empty Output", systemImage: "doc.text")
-                    } description: {
-                        Text("No output for this run.")
                     }
                 }
             }

@@ -122,10 +122,6 @@ struct KanbanCardEditorView: View {
             }
         } header: {
             Text("Assignment")
-        } appFooter: {
-            if !state.canEditTenant {
-                Text("Tenant is set when the Card is created and cannot be edited here.")
-            }
         }
     }
 
@@ -178,10 +174,6 @@ struct KanbanCardEditorView: View {
             }
         } header: {
             Text("Execution")
-        } appFooter: {
-            if state.isEditing {
-                Text("Workspace, Skills, Maximum Runtime, and Prerequisite are set when the Card is created and cannot be edited here.")
-            }
         }
     }
 
