@@ -97,22 +97,27 @@ final class TranscriptMediaParserTests: XCTestCase {
     func testKeepsSpacesInsideALocalPathUpToItsExtension() {
         let segments = TranscriptMediaParser.segments(
             in: "MEDIA:/tmp/quarterly report.txt\nSee MEDIA:/tmp/Delivery Notes.pdf for later, "
-                + "MEDIA:/tmp/a.png then MEDIA:/tmp/build output"
+                + "MEDIA:/tmp/a.png then MEDIA:/tmp/build see `example.txt`\n"
+                + "MEDIA:/tmp/q report.txtMEDIA:/tmp/c.txt"
         )
 
         XCTAssertEqual(
             mediaReferences(in: segments).map(\.rawReference),
-            ["/tmp/quarterly report.txt", "/tmp/Delivery Notes.pdf", "/tmp/a.png", "/tmp/build"]
+            ["/tmp/quarterly report.txt", "/tmp/Delivery Notes.pdf", "/tmp/a.png", "/tmp/build",
+             "/tmp/q report.txt", "/tmp/c.txt"]
         )
-        XCTAssertEqual(textSegments(in: segments).last, " output")
+        XCTAssertTrue(textSegments(in: segments).contains(" see `example.txt`\n"))
     }
 
     func testQuotedMediaPathKeepsItsSpacesAndDropsTheQuotes() {
-        let segments = TranscriptMediaParser.segments(in: "MEDIA:\"/tmp/quarterly report.txt\" is ready")
+        let segments = TranscriptMediaParser.segments(
+            in: "MEDIA:\"/tmp/quarterly report.txt\" and MEDIA:'reports/annual report.pdf' are ready"
+        )
 
         XCTAssertEqual(
             segments,
-            [.media(.init(rawReference: "/tmp/quarterly report.txt")), .text(" is ready")]
+            [.media(.init(rawReference: "/tmp/quarterly report.txt")), .text(" and "),
+             .media(.init(rawReference: "reports/annual report.pdf")), .text(" are ready")]
         )
     }
 

@@ -510,7 +510,7 @@ enum TranscriptMediaParser {
         guard start < line.endIndex, mediaPathQuotes.contains(line[start]) else { return nil }
         let pathStart = line.index(after: start)
         guard let close = line[pathStart...].firstIndex(of: line[start]),
-              isMediaPathAnchored(line[pathStart..<close])
+              close > pathStart
         else { return nil }
         return MediaToken(path: pathStart..<close, end: line.index(after: close))
     }
@@ -525,7 +525,9 @@ enum TranscriptMediaParser {
               !hasDeliverableExtension(line[bare])
         else { return nil }
 
-        let limit = line[bare.upperBound...].range(of: "MEDIA:")?.lowerBound ?? line.endIndex
+        let rest = line[bare.upperBound...]
+        let limit = [rest.range(of: "MEDIA:")?.lowerBound, rest.firstIndex(of: "`"), rest.range(of: "![")?.lowerBound]
+            .compactMap { $0 }.min() ?? line.endIndex
         var index = bare.upperBound
         while index < limit {
             if line[index] == ".", !line[line.index(before: index)].isWhitespace {
@@ -533,7 +535,7 @@ enum TranscriptMediaParser {
                 let extensionEnd = line[extensionStart..<limit]
                     .firstIndex { !($0.isASCII && ($0.isLetter || $0.isNumber)) } ?? limit
                 if deliverableExtensions.contains(line[extensionStart..<extensionEnd].lowercased()),
-                   endsSpacedPath(in: line, at: extensionEnd) {
+                   extensionEnd == limit || endsSpacedPath(in: line, at: extensionEnd) {
                     return bare.lowerBound..<extensionEnd
                 }
             }
