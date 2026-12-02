@@ -154,8 +154,6 @@ struct AddServerView: View {
             }
             .font(AppFont.footnote(weight: .medium))
             .frame(maxWidth: .infinity, alignment: .leading)
-        } else if form.showsPasswordField {
-            SettingsFootnote(String(localized: "This server requires a password."))
         }
     }
 
@@ -378,8 +376,6 @@ private struct ConnectionOptionsPage: View {
                         autocapitalization: .never,
                         isSecure: true
                     )
-
-                    SettingsFootnote(String(localized: "Cloudflare Access: paste your service token’s Client ID and Client Secret as the values. Leave both empty if Access is off."))
                 }
                 .disabled(form.isConnectionLocked)
 
@@ -441,14 +437,8 @@ struct ServerIdentityEditor: View {
             HStack(spacing: 12) {
                 ServerAvatarBadge(initials: previewInitials, colorHex: colorHex, size: 36)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Server Avatar")
-                        .font(AppFont.subheadline(weight: .medium))
-
-                    Text("Stored on this device only.")
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
-                }
+                Text("Server Avatar")
+                    .font(AppFont.subheadline(weight: .medium))
             }
 
             SettingsTextFieldRow(

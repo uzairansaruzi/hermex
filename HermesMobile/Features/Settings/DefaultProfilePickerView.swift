@@ -337,8 +337,6 @@ private struct CreateProfileSheet: View {
 
                 Section {
                     modelPicker
-                } appFooter: {
-                    Text("Choose from configured providers and models for this new profile.")
                 }
 
                 Section {
@@ -352,8 +350,6 @@ private struct CreateProfileSheet: View {
                     if hasInvalidBaseURL {
                         Text("Base URL must start with http:// or https://.")
                             .foregroundStyle(.red)
-                    } else {
-                        Text("Optional. Base URL example: http://localhost:11434")
                     }
                 }
 

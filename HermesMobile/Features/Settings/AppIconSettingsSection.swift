@@ -121,15 +121,9 @@ private struct AppIconChoiceRow: View {
         HStack(spacing: 12) {
             AppIconChoicePreview(icon: icon)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(icon.title)
-                    .font(AppFont.body(weight: .semibold))
-                    .foregroundStyle(.appPrimary)
-
-                Text(icon.subtitle)
-                    .font(AppFont.footnote())
-                    .foregroundStyle(.appSecondary)
-            }
+            Text(icon.title)
+                .font(AppFont.body(weight: .semibold))
+                .foregroundStyle(.appPrimary)
 
             Spacer(minLength: 8)
 
@@ -147,13 +141,9 @@ private struct AppIconChoiceRow: View {
         .frame(minHeight: 58)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(icon.title)
         .accessibilityValue(isSelected ? "Selected" : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private var accessibilityLabel: String {
-        "\(icon.title). \(icon.subtitle)"
     }
 }
 

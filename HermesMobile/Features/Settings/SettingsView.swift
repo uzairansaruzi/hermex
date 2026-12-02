@@ -92,8 +92,6 @@ struct SettingsView: View {
                 }
             } header: {
                 Text(verbatim: "Hermex")
-            } appFooter: {
-                Text("Applies on this iPhone to every server.")
             }
 
             Section {
