@@ -93,6 +93,13 @@ import SwiftUI
                 preferenceToggle(String(localized: "Subagent Notifications"), keyPath: \.muteSubagents, inverted: true)
                 preferenceToggle(String(localized: "Show Previews"), keyPath: \.previews)
                 preferenceToggle(String(localized: "Quiet the Open Chat"), keyPath: \.presenceSuppression)
+                if let connection = provisioner.connection {
+                    NavigationLink(String(localized: "Tasks and Kanban")) {
+                        HermexPushAutomationPage(connection: connection, server: server)
+                    }
+                    .font(AppFont.subheadline(weight: .medium))
+                    .frame(minHeight: 44)
+                }
             }
             if provisioner.phase == .savingPreferences {
                 Text("Saving…").font(AppFont.caption()).foregroundStyle(.appSecondary)
@@ -286,5 +293,44 @@ import SwiftUI
         }
         .foregroundStyle(.red)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct HermexPushAutomationPage: View {
+    @State private var model: PluginsModel
+
+    init(connection: BotConnection, server: URL) {
+        _model = State(initialValue: PluginsModel(client: HermesPluginsClient(saved: connection, server: server)))
+    }
+
+    var body: some View {
+        Group {
+            switch model.state {
+            case .loading:
+                Color.clear.themedPageBackground()
+            case .loaded(let plugins):
+                if let plugin = plugins.first(where: { $0.key == HermexPushPlugin.name }),
+                   !plugin.settings.contains(where: { $0.key == "notify_cron" }) {
+                    ContentUnavailableView {
+                        Label("Update hermex-push", systemImage: "arrow.down.circle")
+                    } description: {
+                        Text("Update hermex-push on the host to choose which Tasks and Kanban runs notify you.")
+                    }
+                    .themedPageBackground()
+                } else {
+                    PluginDetailView(key: HermexPushPlugin.name, model: model)
+                }
+            case .failed(let message):
+                ContentUnavailableView {
+                    Label("Couldn't Load Plugins", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(verbatim: message)
+                } actions: {
+                    Button("Try Again") { Task { await model.load() } }
+                }
+                .themedPageBackground()
+            }
+        }
+        .task { await model.load() }
     }
 }
