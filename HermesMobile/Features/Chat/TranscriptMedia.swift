@@ -561,7 +561,7 @@ enum TranscriptMediaParser {
 
         let rest = line[bare.upperBound...]
         let linkLabel = rest.range(of: "](").map { rest[..<$0.lowerBound].lastIndex(of: "[") ?? $0.lowerBound }
-        let limit = (["MEDIA:", "`", "!["].compactMap { rest.range(of: $0)?.lowerBound } + [linkLabel].compactMap { $0 })
+        let limit = (["MEDIA:", "`", "![", previewDirectiveMarker].compactMap { rest.range(of: $0)?.lowerBound } + [linkLabel].compactMap { $0 })
             .min() ?? line.endIndex
         var index = bare.upperBound
         while index < limit {

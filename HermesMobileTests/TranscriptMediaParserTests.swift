@@ -72,6 +72,9 @@ final class TranscriptMediaParserTests: XCTestCase {
             .text("\nand "),
             .media(.init(rawReference: "/work/charts/a b.htm"))
         ])
+        XCTAssertEqual(mediaReferences(in: TranscriptMediaParser.segments(
+            in: "MEDIA:/work/build ::preview{file=\"/work/widget.html\"}"
+        )).map(\.rawReference), ["/work/build", "/work/widget.html"], "a spaced MEDIA path stops at the directive")
     }
 
     func testPreviewDirectiveStaysTextWhenUnquotedOrInCode() {
