@@ -2842,7 +2842,7 @@ final class ChatViewModel {
 
     private func loadHermesSession(_ hermes: HermesChatTurnCoordinator, unasked: Bool) async {
         isLoading = messages.isEmpty
-        if !(unasked && hermes.resumeWasRefused) { errorMessage = nil }
+        if !(unasked && hermes.attachWasRefused) { errorMessage = nil }
         defer { isLoading = false }
         let retriesHistory = hermes.hasHistoryFailure
         if unasked { await hermes.reconnectIfNeeded(modelContext: nil) } else { await hermes.activate() }

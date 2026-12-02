@@ -138,7 +138,7 @@ struct HermesLostTurn: Equatable {
     private let opensNew: Bool
     @ObservationIgnored private var attaching: Task<Void, Never>?
     @ObservationIgnored private var attachGeneration = 0
-    @ObservationIgnored private(set) var resumeWasRefused = false
+    @ObservationIgnored private(set) var attachWasRefused = false
     private(set) var needsSignIn = false
     @ObservationIgnored private var history = HermesTranscriptHistory()
     @ObservationIgnored private var historyFailure: Error?
@@ -255,7 +255,7 @@ struct HermesLostTurn: Equatable {
     @discardableResult
     private func startAttach() -> Task<Void, Never> {
         guard !needsSignIn else { return Task {} }
-        resumeWasRefused = false
+        attachWasRefused = false
         attachGeneration += 1
         let generation = attachGeneration
         let task = Task { [weak self, engine] in
@@ -1614,7 +1614,7 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
     func prepareForNewResponse() {}
 
     func suspendActiveStreamConnection() {
-        resumeWasRefused = false
+        attachWasRefused = false
         drivenLiveActivity?.markStale()
         requests.willLeave()
         cancelAttach()
@@ -1622,7 +1622,7 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
     }
 
     func reconnectIfNeeded(modelContext: ModelContext?) async {
-        guard !needsSignIn, !resumeWasRefused else { return }
+        guard !needsSignIn, !attachWasRefused else { return }
         await activate()
     }
 
@@ -1755,7 +1755,10 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         endScreenUse()
         drivenLiveActivity?.markStale()
         if failure == .rejected(401) { needsSignIn = true }
-        if case .resumeRefused = failure { resumeWasRefused = true }
+        switch failure {
+        case .resumeRefused, .createRefused: attachWasRefused = true
+        default: break
+        }
         guard !retrying else { return }
         var unserved: HermesUnservedProfile?
         if case .profileNotServed(let profile, let reason) = failure {
