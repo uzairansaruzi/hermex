@@ -6528,6 +6528,11 @@ final class ChatViewModel {
             return false
         }
 
+        if let stableID = payload.stableID?.nonEmptyReplayMatchText,
+           liveToolCalls.contains(where: { $0.matchesStableToolID(stableID) }) {
+            return false
+        }
+
         liveToolCalls.append(
             ToolCall(
                 id: payload.stableID ?? "live-tool-\(UUID().uuidString)",
@@ -6702,8 +6707,10 @@ final class ChatViewModel {
             return stableIndex
         }
 
+        let framed = payload.stableID?.nonEmptyStableToolID != nil
         return liveToolCalls.lastIndex { toolCall in
             !toolCall.isCompleted && (payload.name == nil || toolCall.name == payload.name)
+                && !(framed && toolCall.id.nonEmptyStableToolID != nil)
         }
     }
 
@@ -7639,9 +7646,9 @@ extension ChatViewModel: HermesChatTurnDelegate {
         hermesHistoryGroupIDs = Set(transcript.toolCallGroups.map(\.id) + transcript.reasoningGroups.map(\.id))
         hermesCompaction = transcript.compaction
         recomputeCompressionReferenceCard()
-        liveToolCalls = []
+        liveToolCalls = transcript.runningTools
         liveReasoningText = ""
-        toolCallAnchorMessageID = nil
+        toolCallAnchorMessageID = transcript.runningTools.isEmpty ? nil : transcript.streamingReply?.messageId
         reasoningAnchorMessageID = nil
         streamingAssistantMessageID = transcript.streamingReply?.messageId
         if let title = transcript.title { applyLiveActivitySessionTitle(title) }

@@ -61,6 +61,7 @@ struct HermesChatTranscript: Equatable {
     var hasOlder = false
     var live: [ChatMessage] = []
     var streamingReply: ChatMessage?
+    var runningTools: [ToolCall] = []
     var title: String?
     var newestCoverage: HermesNewestCoverage?
 
@@ -1258,7 +1259,10 @@ struct HermesLostTurn: Equatable {
         let reply = inflight["assistant"].text ?? ""
         let unsaved = promptIsSaved ? Self.unsavedReply(reply, after: transcript.messages) : reply
         let row = ChatMessage(role: "assistant", content: unsaved, timestamp: nil, messageId: "\(root)/live-\(UUID().uuidString)")
-        if running { transcript.streamingReply = row } else if !unsaved.allSatisfy(\.isWhitespace) { transcript.live.append(row) }
+        if running {
+            transcript.streamingReply = row
+            transcript.runningTools = HermesTranscriptProjection.unansweredCalls(history.rows, since: startedAt)
+        } else if !unsaved.allSatisfy(\.isWhitespace) { transcript.live.append(row) }
         if !reply.isEmpty {
             deltasInRebuild = Self.heldDeltas(heldFrames, after: engine.sequence, alreadyIn: reply, following: replayedReply)
         }
