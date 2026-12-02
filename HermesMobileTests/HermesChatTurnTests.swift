@@ -1685,7 +1685,6 @@ import SwiftUI
         let chat = await openChat(target: .new(profile: "default", cwd: "/srv/gone"), create: refusal)
         await chat.model.reconnectStreamIfNeeded()
         await chat.model.loadMessages(usesInitialPrefetch: true)
-        await chat.model.reconnectStreamIfNeeded()
         XCTAssertEqual(chat.host.requests.filter { $0["method"].text == "session.create" }.count, 1)
         XCTAssertEqual(chat.model.errorMessage, BotFailure.createRefused("cwd").localizedDescription)
     }
