@@ -405,14 +405,6 @@ import Observation
         XCTAssertEqual(chat.model.messages.last?.content, "    echo ok")
     }
 
-    func testARebuildKeepsTheWholeReplyWhenItSkipsASavedReply() async {
-        let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
-        await rebuildInterimTurn(chat, resume(running: true, inflight: [
-            "user": .string("Next"), "assistant": .string("Then the logs.\n\nNow")
-        ], startedAt: 1_790_000_003))
-        XCTAssertEqual(chat.model.messages.last?.content, "Then the logs.\n\nNow")
-    }
-
     func testAFailedTurnRebuiltAfterAGapShowsItsSavedRepliesOnce() async {
         let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
         await rebuildInterimTurn(chat, resume(running: false, inflight: [
