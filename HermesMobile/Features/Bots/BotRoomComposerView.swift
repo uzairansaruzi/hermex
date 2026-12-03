@@ -55,8 +55,7 @@ struct BotRoomComposerView: View {
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
-        .onChange(of: reader.reply) { _, reply in
-            guard reply != nil else { return }
+        .onChange(of: reader.replyRequest) {
             selection = selection.moved(to: NSRange(location: (reader.draft as NSString).length, length: 0))
             focused = true
         }
@@ -97,21 +96,25 @@ private struct BotRoomReplyChip: View {
     let onCancel: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Capsule().fill(.tint).frame(width: 3)
-            Text("Replying to \(reply.name)").font(AppFont.footnote(weight: .semibold)).lineLimit(1).layoutPriority(1)
-            Text(reply.quote).font(AppFont.footnote()).foregroundStyle(.appSecondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Replying to \(reply.name)").font(AppFont.footnote(weight: .semibold))
+                Text(reply.quote).font(AppFont.footnote()).foregroundStyle(.appSecondary)
+            }
+            .lineLimit(1)
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             Button(action: onCancel) {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
-                    .frame(width: 24, height: 24).chatMinimumHitTarget(in: Rectangle())
+                    .frame(width: 28, height: 28).chatMinimumHitTarget(in: Rectangle())
             }
             .buttonStyle(.plain).foregroundStyle(.appSecondary).disabled(!canCancel)
             .accessibilityLabel(Text("Cancel reply"))
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 8)
+        .chatTimelineAccessorySurface(fallbackMaterial: .regularMaterial, cornerRadius: 14)
         .accessibilityElement(children: .contain)
     }
 }

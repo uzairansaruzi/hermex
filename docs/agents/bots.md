@@ -2236,9 +2236,9 @@ While visible and foregrounded, state reads run every two seconds when working
 or blocked and every ten seconds when idle. Log reads happen only after sequence
 advancement. Unchanged polls do not assign the transcript. Backgrounding, closing,
 and socket loss stop polling and invalidate late replies. Reconnect closes the
-old client before opening and re-reading state/history. Navigating to the room's
-profile and back keeps the loaded log with the room reader so a search target outside the bounded
-recent cache survives the transition. Bounded cached messages remain after the
+old client before opening and re-reading state/history. The room view suspends
+its reader with the loaded log kept, so a search target outside the bounded
+recent cache survives backgrounding. Bounded cached messages remain after the
 reader is discarded.
 
 The transcript renders `message.user` and `message.member` with the existing
@@ -2276,14 +2276,15 @@ remain room-wide.
 The text-only composer uses room member handles and display names for mention
 completion, plus `all` and `everyone`. Text is sent as typed, without the Bot Chat
 identification annotation. Each explicit send mints an `event_id`. A plain send
-starts a fresh `thread_id`. Reply, as on Desktop, is offered on a member message and on a
-user message with a valid `thread_id`: user messages carry it in the long-press
-menu, member messages as a button under the bubble (their long-press selects text),
-and both as a VoiceOver action. It sets `BotRoomReader.reply`: a "Replying to"
+starts a fresh `thread_id`. Reply, as on Desktop, is offered on a message with a valid
+`thread_id` or from a member with a handle: user messages carry it in the long-press
+menu, member messages in the text-selection menu their long-press opens, and both as
+a VoiceOver action. Whether it is offered never depends on a command in flight, so
+rows don't change while one runs. It sets `BotRoomReader.reply`: a "Replying to"
 chip above the composer with the message's first non-empty line, the message's
-`thread_id` (none for an unthreaded member message, which then starts a fresh
-one), and `@handle` before the draft for a member. Cancelling the chip or an
-accepted send clears it. A reply becomes that thread's current discussion instead
+`thread_id` (an unthreaded member message starts a fresh one), and `@handle` before
+the draft for a member unless the draft's first word already is that mention.
+Cancelling the chip or an accepted send clears it. A reply becomes that thread's current discussion instead
 of queuing an independent thread. It does not promise immediate cancellation of already running work.
 `groups.send` acknowledges a durable append and admission, not a bot response.
 The result inserts one bubble by sequence without advancing the log read cursor;

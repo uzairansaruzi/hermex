@@ -554,28 +554,63 @@ import XCTest
         let subject = makeReader(wire, cache: cache)
         await subject.open()
         let event = try XCTUnwrap(subject.events.first)
-        subject.draft = "ship it"
+        subject.draft = "@chief-east ship it"
         subject.reply(to: event); subject.reply(to: event)
-        XCTAssertEqual(subject.draft, "@chief ship it")
+        XCTAssertEqual(subject.draft, "@chief @chief-east ship it", "Only the whole first mention counts as addressed")
         XCTAssertEqual(subject.reply, .init(threadID: "ops", name: "Chief", quote: "Deploy is green."))
         subject.cancelReply(); await subject.send()
         XCTAssertNotEqual(wire.writes[0].1["payload"]?["thread_id"].text, "ops")
         subject.close()
     }
 
+    func testReplyIsOfferedOnlyWhenItCanContinueAThreadOrAddressABot() async throws {
+        let wire = RoomWire(), subject = makeReader(wire)
+        await subject.open()
+        func event(_ kind: String, thread: BotJSON, member: String) -> BotRoomEvent {
+            var value = RoomFixture.event(1, kind: kind).fields!
+            value["actor"] = .object(["id": .string(member)])
+            value["payload"] = .object(["text": .string("hello"), "thread_id": thread])
+            return BotRoomEvent(.object(value))!
+        }
+        XCTAssertFalse(subject.offersReply(to: event("message.member", thread: .null, member: "gone")))
+        XCTAssertFalse(subject.offersReply(to: event("message.user", thread: .null, member: "chief")))
+        XCTAssertTrue(subject.offersReply(to: event("message.member", thread: .string("t"), member: "gone")))
+        subject.close()
+    }
+
+    func testLostReplyKeepsItsChipAndRetryReusesItsThread() async throws {
+        let wire = RoomWire(), cache = BotHistoryCache()
+        wire.latest = 1
+        var root = RoomFixture.event(1).fields!
+        root["payload"] = .object(["text": .string("Desktop root"), "thread_id": .string("desktop-thread")])
+        try await cache.appendRoom(key: key(), room: BotGroupRoom(RoomFixture.room(latest: 1))!,
+                                   page: RoomFixture.page([.object(root)], cursor: 1), since: 0)
+        let subject = makeReader(wire, cache: cache)
+        await subject.open()
+        subject.reply(to: try XCTUnwrap(subject.events.first)); subject.draft = "Phone reply"
+        wire.loseWrite = true; await subject.send()
+        subject.cancelReply()
+        XCTAssertNotNil(subject.reply, "An unknown outcome keeps the reply it was sent with")
+        wire.loseWrite = false; await subject.open()
+        await subject.send(retry: true)
+        XCTAssertEqual(wire.writes[1].1["payload"]?["thread_id"].text, "desktop-thread")
+        XCTAssertNil(subject.reply)
+        subject.close()
+    }
+
     func testReopeningKeepsLocallyLoadedSearchTargetsBeyondRecentCacheLimit() async throws {
         let wire = RoomWire(), subject = makeReader(wire)
         wire.latest = 600
-        let overview = UUID(), detail = UUID()
-        await subject.open(owner: overview)
+        let first = UUID(), second = UUID()
+        await subject.open(owner: first)
         await subject.loadEarlier(); await subject.loadEarlier()
         XCTAssertEqual(subject.events.first?.seq, 1)
-        subject.leave(owner: overview, preservingLoadedHistory: true)
-        await subject.open(owner: detail, preservingLoadedHistory: true)
-        subject.leave(owner: overview)
+        subject.leave(owner: first, preservingLoadedHistory: true)
+        await subject.open(owner: second, preservingLoadedHistory: true)
+        subject.leave(owner: first)
         XCTAssertEqual(subject.events.first?.seq, 1, "Navigation must not trim an already materialized search target")
         XCTAssertEqual(subject.events.count, 600)
-        XCTAssertEqual(subject.link, .live, "The outgoing overview cannot close the detail's reader")
+        XCTAssertEqual(subject.link, .live, "An earlier owner cannot close the current reader")
         subject.close()
     }
 

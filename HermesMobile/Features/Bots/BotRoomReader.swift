@@ -20,6 +20,7 @@ import Observation
     private(set) var foreignAuthority = false
     var draft = ""
     private(set) var reply: Reply?
+    private(set) var replyRequest = 0
     private(set) var uncertainSend: Send?
     private(set) var commandMessage: String?
     private(set) var uncertainDisband = false
@@ -220,22 +221,27 @@ import Observation
     var mayEditDraft: Bool { !busy && uncertainSend == nil }
     var maySend: Bool { allows("groups.send") && mayEditDraft && BotRoomRPC.validText(draft) }
     var mayResend: Bool { allows("groups.send") && !busy && uncertainSend != nil }
-    func mayReply(to event: BotRoomEvent) -> Bool {
-        allows("groups.send") && mayEditDraft && event.replyQuote != nil
-            && (event.kind == "message.member" || event.threadID != nil)
+    func offersReply(to event: BotRoomEvent) -> Bool {
+        allows("groups.send") && event.replyQuote != nil && (event.threadID != nil || replyHandle(for: event) != nil)
     }
 
     func reply(to event: BotRoomEvent) {
-        guard mayReply(to: event), let quote = event.replyQuote else { return }
-        let member = event.kind == "message.member" ? event.member(in: room) : nil
+        guard mayEditDraft, offersReply(to: event), let quote = event.replyQuote else { return }
         reply = Reply(threadID: event.threadID,
                       name: event.kind == "message.user" ? String(localized: "You") : event.sender(in: room),
                       quote: quote)
-        if let handle = member?.handle, !handle.isEmpty {
-            let tag = "@" + handle
-            let trimmed = draft.drop { $0.isWhitespace }
-            if !trimmed.hasPrefix(tag) { draft = "\(tag) \(trimmed)" }
+        replyRequest += 1
+        if let handle = replyHandle(for: event) {
+            let first = draft.split(whereSeparator: \.isWhitespace).first.map(String.init)
+            if first?.caseInsensitiveCompare("@" + handle) != .orderedSame {
+                draft = draft.isEmpty ? "@\(handle) " : "@\(handle) \(draft)"
+            }
         }
+    }
+
+    private func replyHandle(for event: BotRoomEvent) -> String? {
+        guard event.kind == "message.member", let handle = event.member(in: room)?.handle, !handle.isEmpty else { return nil }
+        return handle
     }
 
     func cancelReply() {

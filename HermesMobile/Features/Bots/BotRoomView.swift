@@ -48,7 +48,8 @@ import SwiftUI
                                 roster: roster,
                                 avatars: avatars,
                                 transcriptMediaCacheNamespace: "\(reader.key.server.absoluteString)|bot-room:\(reader.room.id)",
-                                onReply: reader.mayReply(to: event) ? { reader.reply(to: event) } : nil
+                                reader: reader,
+                                offersReply: reader.offersReply(to: event)
                             )
                         }
                         if showsWelcome {
@@ -246,7 +247,8 @@ private struct BotRoomEventView: View {
     let roster: [BotProfile]
     let avatars: [String: UIImage]
     let transcriptMediaCacheNamespace: String
-    let onReply: (() -> Void)?
+    let reader: BotRoomReader
+    let offersReply: Bool
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(ChatTranscriptDisplaySettings.showsAssistantTurnTimestampsKey)
     private var showsTimestamps = ChatTranscriptDisplaySettings.defaultShowsTimestamps
@@ -270,7 +272,8 @@ private struct BotRoomEventView: View {
                     BotRoomMemberAvatar(member: event.member(in: room), roster: roster, avatars: avatars, size: 26)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(event.sender(in: room)).font(AppFont.caption()).foregroundStyle(.appSecondary)
-                        ResponseTextSelection(identity: messageText, collectsGlyphs: responseIsVisible) {
+                        ResponseTextSelection(identity: messageText, collectsGlyphs: responseIsVisible,
+                                              onReply: offersReply ? reply : nil) {
                             MarkdownRenderer(content: messageText)
                                 .environment(\.markdownTableEdgeFadeColor, nil)
                         }
@@ -284,7 +287,7 @@ private struct BotRoomEventView: View {
                     Spacer(minLength: 20)
                 }
                 .accessibilityElement(children: .combine)
-                memberFooter.padding(.leading, 34)
+                footer.padding(.leading, 34)
             }
         } else {
             Text(event.systemText).font(AppFont.caption()).foregroundStyle(.appSecondary)
@@ -302,34 +305,15 @@ private struct BotRoomEventView: View {
     @ViewBuilder
     private var footer: some View {
         if let timeText {
-            ChatMessageMetaRow(isUserMessage: true, timeText: timeText, onCopy: nil)
+            ChatMessageMetaRow(isUserMessage: event.kind == "message.user", timeText: timeText, onCopy: nil)
         }
     }
 
-    @ViewBuilder
-    private var memberFooter: some View {
-        if timeText != nil || onReply != nil {
-            ChatMessageMetaRow(isUserMessage: false, timeText: timeText, onCopy: nil) {
-                if let onReply {
-                    Button(action: onReply) {
-                        Image(systemName: "arrowshape.turn.up.left")
-                            .font(.system(size: 13, weight: .medium))
-                            .frame(width: 28, height: 28)
-                            .chatMinimumHitTarget(in: Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.appSecondary)
-                    .accessibilityLabel(Text("Reply to \(event.sender(in: room))"))
-                }
-            }
-        }
-    }
+    private func reply() { reader.reply(to: event) }
 
     private var actions: [ChatMessageActionItem] {
-        let reply = onReply.map { perform in
-            ChatMessageActionItem(kind: .reply, title: String(localized: "Reply"),
-                                  systemImage: "arrowshape.turn.up.left", isEnabled: true, perform: perform)
-        }
+        let reply = offersReply ? ChatMessageActionItem(kind: .reply, title: String(localized: "Reply"),
+            systemImage: "arrowshape.turn.up.left", isEnabled: true, perform: reply) : nil
         return [reply].compactMap { $0 } + BotMessageActions.items(copyText: messageText, isHapticsEnabled: isHapticsEnabled)
     }
 }
