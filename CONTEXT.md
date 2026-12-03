@@ -9,7 +9,7 @@ A configured `hermes-webui` server, shown as **Legacy**. It keeps working and ge
 _Avoid_: server (alone, when the kind matters), WebUI
 
 **Hermes server**:
-A configured Hermes dashboard that Hermex reaches directly, and the default kind when adding a server. Its sign-in is its own Hermes connection, and it opens on the Bots inbox.
+A configured Hermes dashboard that Hermex reaches directly, and the default kind when adding a server. Its sign-in is its own Hermes connection. It has both Sessions and Bots views, starts on Sessions, and restores the last side.
 _Avoid_: Hermes connection (that is the sign-in), bot server
 
 **Connection Options**:
