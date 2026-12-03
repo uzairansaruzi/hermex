@@ -503,8 +503,9 @@ struct HermexScreenRelease: Equatable, Sendable {
         }
         guard owner == generation else { throw CancellationError() }
         if state != .live { settleBlockedControl(stock.lease) }
+        offerUpdate(over: state == .live ? loaded : nil)
         switch state {
-        case .live: offerUpdate(over: loaded)
+        case .live: break
         case .notInstalled:
             throw ScreenStreamEnd.settled(.pluginNotInstalled)
         case .notMounted:
