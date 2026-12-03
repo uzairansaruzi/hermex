@@ -876,9 +876,11 @@ struct HermexScreenRelease: Equatable, Sendable {
             notice = .handBackFailed
             return
         }
-        guard restartAfterHandBack == generation else { return }
+        let owner = generation
+        guard restartAfterHandBack == owner else { return }
         restartAfterHandBack = nil
-        await awaitRestart(generation)
+        updateCheck?.cancel()
+        updateCheck = Task { [weak self] in await self?.awaitRestart(owner) }
     }
 
     private func forgetHold(notice: Notice?, control: Control) {
