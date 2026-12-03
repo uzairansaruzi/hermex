@@ -129,7 +129,7 @@ enum HermexPushRouteMissing: Error, Equatable { case pluginOff, notMounted }
 
     private let download: @Sendable (URL) async -> Data?
     private let now: @MainActor () -> ContinuousClock.Instant
-    private var checked: (version: HermexPushPluginVersion?, at: ContinuousClock.Instant)?
+    private var checked: (version: HermexPushPluginVersion, at: ContinuousClock.Instant)?
 
     init(download: (@Sendable (URL) async -> Data?)? = nil,
          now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }) {
@@ -143,10 +143,10 @@ enum HermexPushRouteMissing: Error, Equatable { case pluginOff, notMounted }
 
     func version() async -> HermexPushPluginVersion? {
         if let checked, now() - checked.at < HermexPushUpdateOffers.recheckInterval { return checked.version }
-        let read = await download(HermexPushPlugin.releaseManifestURL).flatMap(HermexPushPlugin.releasedVersion(manifest:))
-        let version = read ?? checked?.version
-        checked = (version, now())
-        return version
+        guard let read = await download(HermexPushPlugin.releaseManifestURL).flatMap(HermexPushPlugin.releasedVersion(manifest:))
+        else { return checked?.version }
+        checked = (read, now())
+        return read
     }
 }
 

@@ -890,6 +890,8 @@ import XCTest
         let afterFailure = await release.version()
         XCTAssertEqual(downloads.urls.count, 2)
         XCTAssertEqual(afterFailure?.description, "0.9.1", "A failed refresh keeps the last release it read")
+        _ = await release.version()
+        XCTAssertEqual(downloads.urls.count, 3, "A failed or cancelled read doesn't hold off the next check")
     }
 
     func testAnUnpairedServerNeverAsksGitHub() async throws {
