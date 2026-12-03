@@ -47,13 +47,15 @@ struct TurnFileChangeSummary: Equatable {
 
 enum TurnFileChangeAggregator {
     static func summarize(toolCalls: [ToolCall], files: [GitFile], scope: GitReviewScope? = nil,
-                          rowPath: (String) -> String = { $0 }) -> TurnFileChangeSummary {
+                          rowPath: (String) -> String? = { $0 }) -> TurnFileChangeSummary {
         var orderedPaths: [String] = []
         var actionByPath: [String: TurnFileChange.Action] = [:]
 
         for toolCall in toolCalls {
-            for candidate in candidates(from: toolCall) {
-                guard let path = normalize(candidate.path).map(rowPath) else { continue }
+            let found = candidates(from: toolCall)
+            let resolved = found.count == 1 ? resolvedPath(of: toolCall) : nil
+            for candidate in found {
+                guard let path = normalize(resolved ?? candidate.path).flatMap(rowPath) else { continue }
 
                 if let existing = actionByPath[path] {
                     if existing == .edited, candidate.action != .edited {
@@ -139,6 +141,12 @@ enum TurnFileChangeAggregator {
         }
 
         return results
+    }
+
+    private static func resolvedPath(of toolCall: ToolCall) -> String? {
+        guard let data = toolCall.preview?.data(using: .utf8),
+              let result = try? JSONDecoder().decode([String: JSONValue].self, from: data) else { return nil }
+        return string(result["resolved_path"])
     }
 
     private static func normalizedToolName(_ name: String?) -> String? {

@@ -9,7 +9,7 @@ protocol GitDataClient: Sendable {
     func changes(since base: String) async throws -> [GitFile]?
     func diff(for file: GitFile, in scope: GitReviewScope) async throws -> GitDiff?
     var reviewScope: String { get }
-    @MainActor func rowPath(forToolPath path: String) -> String
+    @MainActor func rowPath(forToolPath path: String) -> String?
     var isHermes: Bool { get }
     @MainActor var writeLock: GitWriteLock? { get }
 
@@ -30,7 +30,7 @@ protocol GitDataClient: Sendable {
 }
 
 extension GitDataClient {
-    @MainActor func rowPath(forToolPath path: String) -> String { path }
+    @MainActor func rowPath(forToolPath path: String) -> String? { path }
 
     var isHermes: Bool { false }
 

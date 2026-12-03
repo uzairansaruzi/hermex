@@ -137,12 +137,12 @@ import Foundation
                        diff: binary || tooLarge ? nil : diff)
     }
 
-    func rowPath(forToolPath path: String) -> String {
+    func rowPath(forToolPath path: String) -> String? {
         guard let root else { return path }
         return Self.rowPath(path, folder: context.cwd, root: root)
     }
 
-    nonisolated static func rowPath(_ path: String, folder: String, root: String) -> String {
+    nonisolated static func rowPath(_ path: String, folder: String, root: String) -> String? {
         let target = components(path.hasPrefix("/") ? path : folder + "/" + path)
         let rootParts = components(root)
         let folderParts = components(folder)
@@ -152,7 +152,7 @@ import Foundation
         for base in [rootParts, folderSpelling].compactMap({ $0 }) where target.count > base.count && target.starts(with: base) {
             return target.dropFirst(base.count).joined(separator: "/")
         }
-        return path
+        return nil
     }
 
     private nonisolated static func components(_ path: String) -> [String] {
