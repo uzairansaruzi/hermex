@@ -53,7 +53,12 @@ def prune_runs(runs, keep=KEEP_RUNS, current=None):
         kept.add(entry)
     for entry in entries:
         if entry not in kept:
-            shutil.rmtree(entry, ignore_errors=True)
+            try:
+                shutil.rmtree(entry)
+            except FileNotFoundError:
+                pass
+            except OSError as error:
+                print(f"Warning: could not prune {entry}: {error}", file=sys.stderr)
 
 
 def host_memory():
