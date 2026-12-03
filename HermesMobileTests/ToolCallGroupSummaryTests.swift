@@ -43,11 +43,22 @@ final class ToolCallGroupSummaryTests: XCTestCase {
                 preview: "Refusing to overwrite /workspace/a.txt: /workspace/a.txt exists but this task has not seen its full current content (never read, only patched, or only a redacted/partial view). Read the file — every page of it, if it needs offset/limit — or use patch for a targeted edit; a stale conversation copy must not overwrite the current disk content. The file was NOT modified. Reload the current contents with read_file (every page, for a file that needs offset/limit), merge the requested change, then call write_file again. For small edits, prefer patch so existing unrelated changes are preserved.",
                 args: ["path": .string("/workspace/a.txt"), "content": .string("replacement\n")],
                 isError: false
-            )
+            ),
+            call(
+                "patch",
+                preview: String(String.UnicodeScalarView(
+                    ("Found 400 matches for old_string. Matches:\n" + String(repeating: "  L1: foo\n", count: 400)).unicodeScalars.prefix(4_000)
+                )),
+                args: ["path": .string("F.swift"), "old_string": .string("foo"), "new_string": .string("bar")],
+                isError: false
+            ),
+            call("patch", preview: "old_string and new_string required", args: ["path": .string("G.swift")], isError: false),
+            call("patch", preview: "Unknown mode: x", args: ["path": .string("H.swift"), "mode": .string("x")], isError: false),
+            call("mcp__filesystem__edit_file", preview: "Error: ENOENT: no such file", args: ["path": .string("/tmp/I.md")], isError: false)
         ])
 
         XCTAssertEqual(summary.parts, [])
-        XCTAssertEqual(summary.otherActionCount, 7)
+        XCTAssertEqual(summary.otherActionCount, 11)
         XCTAssertEqual(summary.failedCount, 1)
     }
 
