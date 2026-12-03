@@ -76,7 +76,7 @@ Lives in: `HermesMobile/Networking/Hermes/HermesPluginCatalog.swift`
 
 ## Hide Update for app-pinned companion plugins
 
-`HermesPlugin` never offers Update for hermex-push or hermex-screen, even when the host reports `update_available`, because the app installs those plugins and their own pages or the app update them. hermex-push's own update reads that signal instead, and falls back to the version on hermex-push `main` on GitHub, since the host never reports one for Hermex's subdirectory install (ADR 0122, #1803, #1842).
+`HermesPlugin` never offers Update for hermex-push or hermex-screen, even when the host reports `update_available`, because the app installs those plugins and their own pages or the app update them. hermex-push's own update reads that signal instead, and falls back to the version on hermex-push `main` on GitHub, since the host never reports one for Hermex's subdirectory install (ADR 0122, #1803, #1842). hermex-screen is pinned, so its Screen page reads the release pointer on hermex-screen `main` instead (ADR 0128).
 
 Lives in: `HermesMobile/Networking/Hermes/HermesPluginsClient.swift`
 

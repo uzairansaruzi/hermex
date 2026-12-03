@@ -12,6 +12,7 @@ struct ScreenView: View {
     @State private var isConfirmingStop = false
     @State private var isConfirmingRemove = false
     @State private var isConfirmingRestart = false
+    @State private var isConfirmingUpdate = false
     @AppStorage private var usesTrackpad: Bool
     private let onUnavailable: () -> Void
 
@@ -27,6 +28,7 @@ struct ScreenView: View {
     }
 
     private var isMine: Bool { session.control == .mine }
+    private var offersUpdate: Bool { session.canManagePlugin && session.pluginUpdate != nil }
     private var movesHandBackToBottom: Bool { dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
@@ -38,6 +40,10 @@ struct ScreenView: View {
                 .toolbar { toolbar }
                 .confirmationDialog("Remove the plugin from this host?", isPresented: $isConfirmingRemove, titleVisibility: .visible) {
                     Button("Remove", role: .destructive) { session.removePlugin() }
+                }
+                .confirmationDialog("Update hermex-screen to \(session.pluginUpdate?.version.description ?? "")?",
+                                    isPresented: $isConfirmingUpdate, titleVisibility: .visible) {
+                    Button("Update") { session.updatePlugin() }
                 }
         }
         .onAppear { session.open() }
@@ -52,6 +58,7 @@ struct ScreenView: View {
         .onChange(of: NetworkPathMonitor.shared.changeCount) { session.networkDidChange() }
         .onChange(of: session.phase) { if session.phase == .unavailable { onUnavailable() } }
         .onChange(of: isMine) { if !isMine { isTyping = false } }
+        .onChange(of: offersUpdate) { if !offersUpdate { isConfirmingUpdate = false } }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -85,16 +92,26 @@ struct ScreenView: View {
                           systemImage: isTyping ? "keyboard.chevron.compact.down" : "keyboard")
                 }
             }
-        } else if session.canRemovePlugin || (session.phase == .live && session.source == .botDesktop) {
+        } else if session.canManagePlugin || (session.phase == .live && session.source == .botDesktop) {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     if session.source == .hostDesktop {
+                        if offersUpdate {
+                            Button("Update plugin…", systemImage: "arrow.down.circle") { isConfirmingUpdate = true }
+                        }
                         Button("Remove from This Host", systemImage: "trash", role: .destructive) { isConfirmingRemove = true }
                     } else {
                         Button("Stop Screen", systemImage: "stop", role: .destructive) { isConfirmingStop = true }
                     }
                 } label: {
-                    Label("More", systemImage: "ellipsis")
+                    Image(systemName: "ellipsis")
+                        .overlay(alignment: .topTrailing) {
+                            if offersUpdate {
+                                Circle().fill(.tint).frame(width: 7, height: 7).offset(x: 6, y: -6)
+                            }
+                        }
+                        .accessibilityLabel("More")
+                        .accessibilityValue(offersUpdate ? Text("Update available") : Text(verbatim: ""))
                 }
             }
         }

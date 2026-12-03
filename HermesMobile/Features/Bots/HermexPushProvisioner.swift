@@ -43,12 +43,12 @@ import UserNotifications
     }
 
     enum PluginUpdate: Equatable {
-        case available(loaded: HermexPushPluginVersion?)
-        case newer(loaded: HermexPushPluginVersion, target: String)
-        case restartNeeded(loaded: HermexPushPluginVersion?)
+        case available(loaded: HermexPluginVersion?)
+        case newer(loaded: HermexPluginVersion, target: String)
+        case restartNeeded(loaded: HermexPluginVersion?)
         case setupNeedsRestart
         case restartTimedOut
-        case upToDate(HermexPushPluginVersion)
+        case upToDate(HermexPluginVersion)
         case checkFailed(Failure)
     }
 
@@ -79,9 +79,9 @@ import UserNotifications
     private let testSender: @MainActor (PushPairing) async -> PushRelayTestOutcome
     private let retryDelays: [Duration]
     private let restartDelays: [Duration]
-    private let minimumPlugin: HermexPushPluginVersion
+    private let minimumPlugin: HermexPluginVersion
     private let hostListing: @MainActor (BotDashboardClient) async -> HermexPushHostListing?
-    private let latestRelease: @MainActor () async -> HermexPushPluginVersion?
+    private let latestRelease: @MainActor () async -> HermexPluginVersion?
     private let offers: HermexPushUpdateOffers
     private let sleep: @Sendable (Duration) async throws -> Void
 
@@ -94,9 +94,9 @@ import UserNotifications
          retryDelays: [Duration] = [.seconds(2), .seconds(3), .seconds(5), .seconds(5), .seconds(5), .seconds(10)],
          restartDelays: [Duration] = [.seconds(2), .seconds(2), .seconds(3), .seconds(3), .seconds(5), .seconds(5),
                                       .seconds(10), .seconds(10), .seconds(10), .seconds(10)],
-         minimumPlugin: HermexPushPluginVersion = HermexPushPlugin.minimumVersion,
+         minimumPlugin: HermexPluginVersion = HermexPushPlugin.minimumVersion,
          hostListing: (@MainActor (BotDashboardClient) async -> HermexPushHostListing?)? = nil,
-         latestRelease: (@MainActor () async -> HermexPushPluginVersion?)? = nil,
+         latestRelease: (@MainActor () async -> HermexPluginVersion?)? = nil,
          offers: HermexPushUpdateOffers? = nil,
          sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.server = server
@@ -110,7 +110,7 @@ import UserNotifications
         self.restartDelays = restartDelays
         self.minimumPlugin = minimumPlugin
         self.hostListing = hostListing ?? { try? await $0.hostListing() }
-        self.latestRelease = latestRelease ?? { await HermexPushLatestRelease.shared.version() }
+        self.latestRelease = latestRelease ?? { await HermexPushPlugin.latestRelease.latest() }
         self.offers = offers ?? .shared
         self.sleep = sleep
         pairing = self.registrar?.pairing(for: server)
@@ -400,7 +400,7 @@ import UserNotifications
         servesWebapp = client.servesWebapp
     }
 
-    func canRestart(_ loaded: HermexPushPluginVersion?) -> Bool {
+    func canRestart(_ loaded: HermexPluginVersion?) -> Bool {
         HermexPushPlugin.canRestart(loaded) && !servesWebapp
     }
 
@@ -468,7 +468,7 @@ import UserNotifications
     }
 
     private func pluginStanding(_ client: BotDashboardClient) async throws -> PluginUpdate {
-        let loaded: HermexPushPluginVersion?
+        let loaded: HermexPluginVersion?
         do { loaded = try await client.loadedPluginVersion() } catch HermexPushRouteMissing.notMounted { loaded = nil }
         servesWebapp = client.servesWebapp
         if let loaded, loaded >= minimumPlugin {

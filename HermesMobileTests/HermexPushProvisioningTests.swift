@@ -743,7 +743,7 @@ import XCTest
     private let newest = HermexPushPlugin.minimumVersion.description
 
     func testThePairingRouteAndTheHubReportPluginVersionsTolerantly() throws {
-        let version = try XCTUnwrap(HermexPushPluginVersion("0.3.0"))
+        let version = try XCTUnwrap(HermexPluginVersion("0.3.0"))
         XCTAssertEqual(HermexPushPlugin.loadedVersion(PushHTTPFixture.pairingBody(version: "0.3.0")), version)
         for body in [PushHTTPFixture.pairingBody(version: nil), .object(["plugin_version": .number(3)]),
                      PushHTTPFixture.pairingBody(version: "0.3.x"), PushHTTPFixture.pairingBody(version: "")] {
@@ -760,8 +760,8 @@ import XCTest
         XCTAssertNil(HermexPushPlugin.installedVersion(hub: .object(["plugins": .array([])])))
         XCTAssertNil(HermexPushPlugin.installedVersion(hub: .null))
 
-        XCTAssertLessThan(try XCTUnwrap(HermexPushPluginVersion("0.9.0")), try XCTUnwrap(HermexPushPluginVersion("0.10.0")))
-        XCTAssertEqual(HermexPushPluginVersion("0.3"), version)
+        XCTAssertLessThan(try XCTUnwrap(HermexPluginVersion("0.9.0")), try XCTUnwrap(HermexPluginVersion("0.10.0")))
+        XCTAssertEqual(HermexPluginVersion("0.3"), version)
 
         let listed = HermexPushPlugin.hostListing(.object(["plugins": .array([
             .object(["key": .string("other"), "update_available": .bool(true), "update_target": .string("fff")]),
@@ -828,7 +828,7 @@ import XCTest
     func testAHostReportedUpdateIsOfferedForThatServerUntilTheNewPluginIsLoaded() async throws {
         let registrar = try await pairedRegistrar(serverA)
         let minimum = HermexPushPlugin.minimumVersion
-        let next = try XCTUnwrap(HermexPushPluginVersion("99.0.0"))
+        let next = try XCTUnwrap(HermexPluginVersion("99.0.0"))
         var loaded = minimum.description
         PushHTTPFixture.handler = { request in
             request.url?.path == "/api/plugins/hermex-push/pairing" ? (200, PushHTTPFixture.pairingBody(version: loaded)) : nil
@@ -856,7 +856,7 @@ import XCTest
     func testANewerReleaseOnGitHubIsOfferedUntilTheHostLoadsIt() async throws {
         let registrar = try await pairedRegistrar(serverA)
         let minimum = HermexPushPlugin.minimumVersion
-        let next = try XCTUnwrap(HermexPushPluginVersion("99.0.0"))
+        let next = try XCTUnwrap(HermexPluginVersion("99.0.0"))
         var loaded = minimum.description
         PushHTTPFixture.handler = { request in
             request.url?.path == "/api/plugins/hermex-push/pairing" ? (200, PushHTTPFixture.pairingBody(version: loaded)) : nil
@@ -878,19 +878,20 @@ import XCTest
         let downloads = ManifestDownloads()
         var now = ContinuousClock.now
         downloads.manifest = Data("name: hermex-push\nversion: 0.9.1\ndescription: Push\n".utf8)
-        let release = HermexPushLatestRelease(download: { await downloads.record($0) }, now: { now })
+        let release = HermexLatestRelease(url: HermexPushPlugin.releaseManifestURL, parse: HermexPushPlugin.releasedVersion(manifest:),
+                                          download: { await downloads.record($0) }, now: { now })
 
-        let first = await release.version()
+        let first = await release.latest()
         XCTAssertEqual(first?.description, "0.9.1")
-        _ = await release.version()
+        _ = await release.latest()
         XCTAssertEqual(downloads.urls, [HermexPushPlugin.releaseManifestURL])
 
         now = now.advanced(by: HermexPushUpdateOffers.recheckInterval)
         downloads.manifest = nil
-        let afterFailure = await release.version()
+        let afterFailure = await release.latest()
         XCTAssertEqual(downloads.urls.count, 2)
         XCTAssertEqual(afterFailure?.description, "0.9.1", "A failed refresh keeps the last release it read")
-        _ = await release.version()
+        _ = await release.latest()
         XCTAssertEqual(downloads.urls.count, 3, "A failed or cancelled read doesn't hold off the next check")
     }
 
@@ -902,7 +903,7 @@ import XCTest
         }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar, released: {
             XCTFail("Only a paired server reads the release from GitHub")
-            return HermexPushPluginVersion("99.0.0")
+            return HermexPluginVersion("99.0.0")
         })
 
         await provisioner.updatePlugin()
@@ -959,7 +960,7 @@ import XCTest
 
         await provisioner.updatePlugin()
 
-        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPushPluginVersion("0.1.0"))))
+        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.1.0"))))
         XCTAssertNil(offers.offer(for: serverA), "Only a paired server gets a Sessions card or badge")
     }
 
@@ -988,7 +989,7 @@ import XCTest
         pairing = (200, PushHTTPFixture.pairingBody(version: "0.4.0"))
         onDisk = "0.4.0"
         await provisioner.checkPluginAgain()
-        XCTAssertEqual(provisioner.pluginCard, .status(.available(loaded: HermexPushPluginVersion("0.4.0"))))
+        XCTAssertEqual(provisioner.pluginCard, .status(.available(loaded: HermexPluginVersion("0.4.0"))))
     }
 
     func testCompanionRoutesListWhatTheDashboardMountedAndA404ClosesTheGate() async throws {
@@ -1005,7 +1006,7 @@ import XCTest
         let client = BotDashboardClient(http: HermesConnection(connection: connection, configuration: PushHTTPFixture.configuration()))
 
         let routes = try await client.companionRoutes()
-        XCTAssertEqual(routes.pluginVersion, HermexPushPluginVersion("0.5.0"))
+        XCTAssertEqual(routes.pluginVersion, HermexPluginVersion("0.5.0"))
         XCTAssertTrue(routes.supports("POST /restart"))
         XCTAssertFalse(routes.supports("POST /git/pull"))
         XCTAssertEqual(routes.routes.count, 3, "An entry that isn't a string is skipped")
@@ -1036,7 +1037,7 @@ import XCTest
         }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
         await provisioner.checkPlugin()
-        XCTAssertEqual(provisioner.pluginCard, .status(.available(loaded: HermexPushPluginVersion("0.2.0"))))
+        XCTAssertEqual(provisioner.pluginCard, .status(.available(loaded: HermexPluginVersion("0.2.0"))))
         PushHTTPFixture.clearCalls()
 
         await provisioner.updatePlugin()
@@ -1313,7 +1314,7 @@ import XCTest
         XCTAssertNil(provisioner.pluginCard, "Its install would enable the plugin Disable just turned off")
     }
 
-    private let future = HermexPushPluginVersion("0.5.0")!
+    private let future = HermexPluginVersion("0.5.0")!
 
     func testARestartIsNeverResentToAHostThatTurnedOutToBeAWebapp() async throws {
         let registrar = try await pairedRegistrar(serverA)
@@ -1363,7 +1364,7 @@ import XCTest
             }
             let provisioner = makeProvisioner(server: serverA, registrar: registrar, newest: future)
             await provisioner.checkPlugin()
-            let version = loaded.flatMap(HermexPushPluginVersion.init)
+            let version = loaded.flatMap(HermexPluginVersion.init)
             XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: version)))
             XCTAssertEqual(provisioner.canRestart(version), offered, loaded ?? "no version")
 
@@ -1455,7 +1456,7 @@ import XCTest
 
         back = "0.4.0"
         await provisioner.checkPluginAgain()
-        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPushPluginVersion("0.4.0"))),
+        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.4.0"))),
                        "Back with the old plugin: the restart is offered again")
     }
 
@@ -1560,7 +1561,7 @@ import XCTest
             }
             let provisioner = makeProvisioner(server: serverA, registrar: registrar, newest: future)
             await provisioner.checkPlugin()
-            XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPushPluginVersion("0.4.0"))))
+            XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.4.0"))))
             let originalPairing = provisioner.pairing
             let held = expectation(description: "Passive pairing read held")
             var pending: PushHTTPFixture?
@@ -1607,9 +1608,9 @@ import XCTest
                                  notifications: FakeNotificationPermission = FakeNotificationPermission(status: .authorized),
                                  testSender: @escaping @MainActor (PushPairing) async -> PushRelayTestOutcome = { _ in .delivered },
                                  stillConnected: @escaping @MainActor () -> Bool = { true },
-                                 newest: HermexPushPluginVersion = HermexPushPlugin.minimumVersion,
+                                 newest: HermexPluginVersion = HermexPushPlugin.minimumVersion,
                                  listing: @escaping @MainActor () -> HermexPushHostListing? = { nil },
-                                 released: @escaping @MainActor () -> HermexPushPluginVersion? = { nil },
+                                 released: @escaping @MainActor () -> HermexPluginVersion? = { nil },
                                  offers: HermexPushUpdateOffers? = nil,
                                  onSleep: @escaping @MainActor () -> Void = {}) -> HermexPushProvisioner {
         let connection = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://a.example.com")!,
