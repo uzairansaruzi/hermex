@@ -540,6 +540,31 @@ final class PushRegistrationTests: XCTestCase {
         XCTAssertEqual(harness.relay.deletions, [], "The device the enabled entry holds stays registered")
     }
 
+    func testRemovingTheLastPairingKeepsAPNsForAnEnableQueuedBehindIt() async throws {
+        let harness = Harness()
+        harness.store.pairings[serverA] = harness.pairing(install: installA, registeredToken: "0a1b")
+        let held = expectation(description: "last pairing's relay delete in flight")
+        var release: CheckedContinuation<Void, Never>?
+        harness.relay.duringDelete = { await withCheckedContinuation { release = $0; held.fulfill() } }
+        let disabling = Task { try await harness.registrar.disable(for: serverA) }
+        await fulfillment(of: [held], timeout: 2)
+
+        let captured = expectation(description: "enable captured the token")
+        harness.remoteNotifications.onRegister = {
+            harness.registrar.didRegisterForRemoteNotifications(deviceToken: Data(hex: "0c0d"))
+            captured.fulfill()
+        }
+        let enabling = Task { try await harness.registrar.enable(harness.pairing(install: installB), for: serverB) }
+        await fulfillment(of: [captured], timeout: 2)
+        release?.resume()
+        try await disabling.value
+        try await enabling.value
+
+        XCTAssertNil(harness.store.pairings[serverA])
+        XCTAssertEqual(harness.store.pairings[serverB]?.registeredToken, "0c0d")
+        XCTAssertEqual(harness.remoteNotifications.unregisterCount, 0)
+    }
+
     func testRemovingAnUnpairedEntryDoesNotWaitForAnotherServersRefresh() async {
         let harness = Harness()
         harness.store.pairings[serverB] = harness.pairing(install: installB, registeredToken: "0dd0")
@@ -1328,7 +1353,13 @@ private final class RecordingPushRelay: PushRelayRegistering {
                                           preferences: pairing.effectivePreferences))
     }
 
+    var duringDelete: (() async -> Void)?
+
     func deleteDevice(token: String, pairing: PushPairing) async throws {
+        if let duringDelete {
+            self.duringDelete = nil
+            await duringDelete()
+        }
         if let deleteError { throw deleteError }
         deletions.append(Deletion(token: token, installKey: pairing.installKey))
     }

@@ -142,7 +142,7 @@ enum PushRegistrarError: Error, Equatable {
     }
 
     private func unregisterIfUnpaired() {
-        guard (try? store.allPairings())?.isEmpty == true else { return }
+        guard enablesInFlight.isEmpty, (try? store.allPairings())?.isEmpty == true else { return }
         remoteNotifications.unregisterForRemoteNotifications()
         currentToken = nil
     }
