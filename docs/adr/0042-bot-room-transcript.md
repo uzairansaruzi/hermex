@@ -10,6 +10,6 @@ Lives in: `HermesMobile/Features/Bots/BotRoomView.swift`
 
 ## Offer member replies in the text-selection menu
 
-A member reply is a hosted selection document whose long-press selects text and outranks the scroll view's context menu, so Reply cannot live in a long-press context menu there as it does on user messages. `ResponseSelectionInput` adds Reply to the selection's edit menu when its `onReply` is set, which keeps long-press → Reply on every room message without chrome under each bubble (#1861).
+A member reply is a hosted selection document, and the scroll view's long-press context menu would outrank its text selection, so the bubble carries no context menu and Reply cannot live there as it does on user messages. `ResponseSelectionInput` always registers Reply in the selection's edit menu and shows it only when `onReply` is set, which keeps long-press → Reply on every room message without chrome under each bubble. A message with no selectable text reaches the same Reply and Copy through a long-press menu on the sender name (#1861).
 
 Lives in: `HermesMobile/Features/Chat/ResponseSelectionInput.swift`

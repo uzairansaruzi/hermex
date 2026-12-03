@@ -230,7 +230,7 @@ import Observation
     func reply(to event: BotRoomEvent) {
         guard mayEditDraft, offersReply(to: event), let quote = event.replyQuote else { return }
         reply = Reply(threadID: event.threadID,
-                      name: event.kind == "message.user" ? String(localized: "You") : event.sender(in: room),
+                      name: event.kind == "message.user" ? event.actor["display_name"].text ?? String(localized: "You") : event.sender(in: room),
                       quote: quote)
         replyRequest += 1
         if let handle = replyHandle(for: event) {

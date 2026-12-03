@@ -2281,12 +2281,14 @@ starts a fresh `thread_id`. Reply, as on Desktop, is offered on a message with a
 menu, member messages in the text-selection menu their long-press opens (and in a
 long-press menu on the sender name, for a message with no selectable text), and both
 as a VoiceOver action. It is withheld while a send's outcome is unknown and never
-depends on a command in flight, so rows don't change while one runs. It sets `BotRoomReader.reply`: a "Replying to"
-chip above the composer with the message's first non-empty line, the message's
-`thread_id` (an unthreaded member message starts a fresh one), and `@handle` before
-the draft for a member unless the draft's first word already is that mention.
-Cancelling the chip or an accepted send clears it. A reply becomes that thread's current discussion instead
-of queuing an independent thread. It does not promise immediate cancellation of already running work.
+depends on a command in flight, so rows don't change while one runs. It sets
+`BotRoomReader.reply`: a "Replying to" chip above the composer (named for the author,
+a scheduled post's task included) with the message's first non-empty line, the
+message's `thread_id` (an unthreaded member message starts a fresh one), and
+`@handle` before the draft for a member unless the draft's first word already is
+that mention. Cancelling the chip or an accepted send clears it. A reply becomes that
+thread's current discussion instead of queuing an independent thread. It does not
+promise immediate cancellation of already running work.
 `groups.send` acknowledges a durable append and admission, not a bot response.
 The result inserts one bubble by sequence without advancing the log read cursor;
 polling cannot duplicate that bubble or skip earlier events. The server may trim
