@@ -8,6 +8,20 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class TranscriptMessageTests: XCTestCase {
+    @MainActor
+    func testOnlyTheTrailingThinkingSegmentIsLive() {
+        let first = LiveActivitySegment(id: "first", kind: .reasoning, range: 0..<3)
+        let tools = LiveActivitySegment(id: "tools", kind: .tools, range: 0..<1)
+        let second = LiveActivitySegment(id: "second", kind: .reasoning, range: 3..<6)
+        func cards(_ segments: [LiveActivitySegment], stream: String? = "stream") -> LiveTranscriptActivityCards {
+            LiveTranscriptActivityCards(segments: segments, reasoning: "onetwo", tools: [], streamID: stream, isReplaying: false)
+        }
+        XCTAssertEqual(cards([first]).liveReasoningID, "first")
+        XCTAssertNil(cards([first, tools]).liveReasoningID, "a tool closes thinking immediately")
+        XCTAssertEqual(cards([first, tools, second]).liveReasoningID, "second")
+        XCTAssertNil(cards([first, tools, second], stream: nil).liveReasoningID, "completion settles all thinking")
+    }
+
     func testExplicitlyOrderedReasoningPreservesRepeatedRoundsAndTheirIdentity() {
         let groups = [ReasoningGroup(id: "round-1", anchorMessageID: "reply", text: "Check again", activityOrder: 0),
                       ReasoningGroup(id: "round-2", anchorMessageID: "reply", text: "Check again", activityOrder: 2)]

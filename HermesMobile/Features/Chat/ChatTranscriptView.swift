@@ -840,19 +840,23 @@ private struct TranscriptActivityCards: View {
     }
 }
 
-private struct LiveTranscriptActivityCards: View {
+struct LiveTranscriptActivityCards: View {
     let segments: [LiveActivitySegment]
     let reasoning: String
     let tools: [ToolCall]
     let streamID: String?
     let isReplaying: Bool
 
+    var liveReasoningID: String? {
+        streamID != nil && segments.last?.kind == .reasoning ? segments.last?.id : nil
+    }
+
     var body: some View {
         TranscriptActivityCards(
             activities: segments.enumerated().map { index, segment in
                 segment.activity(reasoning: reasoning, tools: tools, anchor: nil, order: index)
             },
-            liveReasoningID: segments.last?.kind == .reasoning ? segments.last?.id : nil,
+            liveReasoningID: liveReasoningID,
             streamID: streamID, isLive: streamID != nil, isReplaying: isReplaying
         )
     }

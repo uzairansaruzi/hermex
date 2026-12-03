@@ -5433,6 +5433,9 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(reconnectQueryItems.first(where: { $0.name == "after_seq" })?.value, "4")
         XCTAssertEqual(reopenedViewModel.activeStreamID, "stream-123")
         XCTAssertEqual(reopenedViewModel.liveReasoningText, "Planning the tiger story.")
+        XCTAssertEqual(reopenedViewModel.liveActivitySegments, originalViewModel.liveActivitySegments,
+                       "snapshot restoration preserves the activity ranges and their stable identities")
+        XCTAssertEqual(reopenedViewModel.liveActivitySegments.map(\.kind), [.reasoning, .tools])
         XCTAssertEqual(reopenedViewModel.liveToolCalls.count, 1)
         XCTAssertEqual(reopenedViewModel.liveToolCalls.first?.name, "read_file")
         XCTAssertEqual(reopenedViewModel.liveToolCalls.first?.isCompleted, true)
