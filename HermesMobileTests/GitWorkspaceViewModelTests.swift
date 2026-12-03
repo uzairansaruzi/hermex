@@ -617,6 +617,26 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     }
 
     @MainActor
+    func testAHermesTurnCardKeepsEditsUnderIgnoredParentFoldersAndTmpAliases() async throws {
+        XCTAssertEqual(HermesGitClient.rowPath("/tmp/app/App.swift", folder: "/private/tmp/app", root: "/private/tmp/app"), "App.swift")
+        let root = "/Users/me/build/app"
+        let git = HermesGitHost.client(cwd: root) { request in
+            HermesGitHost.repositoryReply(request, root: root,
+                                          rows: [("Sources/Model.swift", 2, 0, "M", false)],
+                                          flags: [("Sources/Model.swift", false, true, false, false)])
+        }
+        let availability = GitWorkspaceAvailabilityViewModel(git: git)
+        await availability.load()
+
+        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
+            ToolCall(name: "patch", preview: #"{"success": true, "resolved_path": "\#(root)/Sources/Model.swift"}"#,
+                     args: ["path": .string("Sources/Model.swift")])
+        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
+
+        XCTAssertEqual(summary.changes.map(\.path), ["Sources/Model.swift"])
+    }
+
+    @MainActor
     func testAHermesFolderOutsideARepositoryHidesGitUntilOneAppears() async throws {
         var root: String?
         let git = HermesGitHost.client { request in

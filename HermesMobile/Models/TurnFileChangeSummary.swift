@@ -55,7 +55,9 @@ enum TurnFileChangeAggregator {
             let found = candidates(from: toolCall)
             let resolved = found.count == 1 ? resolvedPath(of: toolCall) : nil
             for candidate in found {
-                guard let path = normalize(resolved ?? candidate.path).flatMap(rowPath) else { continue }
+                guard let trimmed = trimRawPath(resolved ?? candidate.path),
+                      let anchored = rowPath(trimmed),
+                      let path = normalize(anchored) else { continue }
 
                 if let existing = actionByPath[path] {
                     if existing == .edited, candidate.action != .edited {
@@ -176,12 +178,16 @@ enum TurnFileChangeAggregator {
         "__pycache__", "dist", "build", ".next", ".cache"
     ]
 
-    static func normalize(_ raw: String) -> String? {
+    private static func trimRawPath(_ raw: String) -> String? {
         var path = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         path = path.trimmingCharacters(in: trimCharacters)
         path = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty, !path.contains("://") else { return nil }
+        return path
+    }
 
-        guard !path.isEmpty, path.count <= 240, !path.contains("://") else { return nil }
+    static func normalize(_ raw: String) -> String? {
+        guard var path = trimRawPath(raw), path.count <= 240 else { return nil }
 
         if path.hasPrefix("~/") { path.removeFirst(2) }
         while path.hasPrefix("./") { path.removeFirst(2) }
