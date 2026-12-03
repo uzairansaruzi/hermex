@@ -222,7 +222,7 @@ import SwiftUI
                     action: String(localized: "Update plugin…")) { isConfirmingUpdate = true }
         case .status(.newer(let loaded, _)):
             callout("arrow.up.circle", tint: .blue, title: Text("Plugin update available"),
-                    message: Text("Your Hermes host found a newer hermex-push than the \(loaded.description) it runs."),
+                    message: Text("A newer hermex-push is available. Your Hermes host runs \(loaded.description)."),
                     action: String(localized: "Update plugin…")) { isConfirmingUpdate = true }
         case .updating(let step):
             callout("circle.dashed", tint: Color(.appTextSecondary), title: Text("Updating the plugin…"), message: Text(step.progress))

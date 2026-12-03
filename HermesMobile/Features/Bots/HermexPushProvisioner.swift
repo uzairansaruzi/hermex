@@ -81,6 +81,7 @@ import UserNotifications
     private let restartDelays: [Duration]
     private let minimumPlugin: HermexPushPluginVersion
     private let hostListing: @MainActor (BotDashboardClient) async -> HermexPushHostListing?
+    private let latestRelease: @MainActor () async -> HermexPushPluginVersion?
     private let offers: HermexPushUpdateOffers
     private let sleep: @Sendable (Duration) async throws -> Void
 
@@ -95,6 +96,7 @@ import UserNotifications
                                       .seconds(10), .seconds(10), .seconds(10), .seconds(10)],
          minimumPlugin: HermexPushPluginVersion = HermexPushPlugin.minimumVersion,
          hostListing: (@MainActor (BotDashboardClient) async -> HermexPushHostListing?)? = nil,
+         latestRelease: (@MainActor () async -> HermexPushPluginVersion?)? = nil,
          offers: HermexPushUpdateOffers? = nil,
          sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.server = server
@@ -108,6 +110,7 @@ import UserNotifications
         self.restartDelays = restartDelays
         self.minimumPlugin = minimumPlugin
         self.hostListing = hostListing ?? { try? await $0.hostListing() }
+        self.latestRelease = latestRelease ?? { await HermexPushLatestRelease.shared.version() }
         self.offers = offers ?? .shared
         self.sleep = sleep
         pairing = self.registrar?.pairing(for: server)
@@ -469,9 +472,13 @@ import UserNotifications
         do { loaded = try await client.loadedPluginVersion() } catch HermexPushRouteMissing.notMounted { loaded = nil }
         servesWebapp = client.servesWebapp
         if let loaded, loaded >= minimumPlugin {
-            guard let listing = await hostListing(client) else { return .upToDate(loaded) }
-            if let installed = listing.installed, installed > loaded { return .restartNeeded(loaded: loaded) }
-            return listing.updateTarget.map { .newer(loaded: loaded, target: $0) } ?? .upToDate(loaded)
+            let listing = await hostListing(client)
+            if let installed = listing?.installed, installed > loaded { return .restartNeeded(loaded: loaded) }
+            if let target = listing?.updateTarget { return .newer(loaded: loaded, target: target) }
+            if registrar?.pairing(for: server) != nil, let released = await latestRelease(), released > loaded {
+                return .newer(loaded: loaded, target: released.description)
+            }
+            return .upToDate(loaded)
         }
         if let installed = try? await client.installedPluginVersion(), installed >= minimumPlugin {
             return .restartNeeded(loaded: loaded)
