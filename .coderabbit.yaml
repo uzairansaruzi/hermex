@@ -6,7 +6,7 @@ reviews:
   auto_review:
     # Stacked PRs target their parent branch, not master.
     base_branches: [".*"]
-    # The merge gate waits for CodeRabbit on every push, so never pause.
+    # The merge gate waits for CodeRabbit on every push (unless rate-limited), so never pause.
     auto_pause_after_reviewed_commits: 0
   path_instructions:
     - path: "HermesMobile/**/*.swift"
@@ -18,6 +18,6 @@ reviews:
         for non-obvious consequences (destructive actions, privacy limits,
         billing, or error/blocked states).
   pre_merge_checks:
-    # Comments document how code is used, not every function (AGENTS.md § Taste).
+    # Swift source carries no comments; ci/check_comments.py enforces zero additions (AGENTS.md § Taste).
     docstrings:
       mode: "off"

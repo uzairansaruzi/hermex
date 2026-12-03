@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Records real hermes-agent responses as the JSON fixtures in
 # HermesMobileTests/Fixtures/HermesAgent/, which HermesAgentFixtureTests reads.
-# Run it when advancing HERMES_AGENT_TESTED_SHA (AGENTS.md, Working with the server):
+# Run it when advancing HERMES_AGENT_TESTED_SHA (docs/agents/hermes-server.md § Pin and minimum release):
 # edit the pin to the host's commit and release first, because the capture refuses a
 # host on another release.
 #

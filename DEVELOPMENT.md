@@ -1,20 +1,26 @@
 # Development
 
-This app is developed against a self-hosted Hermes host, the default server kind, and keeps legacy support for `hermes-webui` servers, both exposed over real HTTPS. See [`README.md`](README.md) for the product overview and [`AGENTS.md`](AGENTS.md) for the working rules.
+This app is developed against a self-hosted Hermes host, the default server kind, and keeps legacy support for `hermes-webui` servers (over HTTPS, or local/tailnet HTTP). See [`README.md`](README.md) for the product overview and [`AGENTS.md`](AGENTS.md) for the working rules.
 
 > Sections covering TestFlight and App Store Connect are **maintainer-only ops** — they require the maintainer's Apple Developer account and App Store Connect access. Contributors never need them to build, test, or run the app.
 
 ## Primary Test Target
 
-Use:
+Use a self-hosted **Hermes host** (default) over HTTPS (or local/tailnet HTTP):
 
 ```text
-https://<your-server>
+https://<your-host>
 ```
 
-Point this at your own `hermes-webui` server exposed through an HTTPS tunnel or reverse proxy (e.g. Cloudflare Tunnel). Real HTTPS works from both the iOS simulator and physical devices without an App Transport Security exception. If the server sets `HERMES_WEBUI_PASSWORD`, you need that password to sign in.
+Before debugging the app, verify the host is reachable:
 
-Before debugging the app, verify the server is reachable:
+```zsh
+curl https://<your-host>/api/status
+```
+
+For local simulator testing without a live host, run `scripts/local-hermes` (or `scripts/local-hermes --gateway`); see [Local Hermes test server](#local-hermes-test-server).
+
+For **legacy `hermes-webui`** testing, point at your `hermes-webui` server over HTTPS (if `HERMES_WEBUI_PASSWORD` is set, use it to sign in) and verify reachability with:
 
 ```zsh
 curl https://<your-server>/health
@@ -46,7 +52,20 @@ check leaving the parent during recovery and a destination with an existing draf
 
 ## Upstream Contract Pin
 
-The app is tested against the `hermes-webui` commit in the root [`UPSTREAM_TESTED_SHA`](UPSTREAM_TESTED_SHA) file — the only copy of the pin, so it cannot drift. To see its release tag: `git -C .codex-tmp/hermes-webui describe --tags --exact-match $(cat UPSTREAM_TESTED_SHA)`. The advance procedure lives in `AGENTS.md` § Working with the server.
+The legacy `hermes-webui` integration is tested against the commit in the root [`UPSTREAM_TESTED_SHA`](UPSTREAM_TESTED_SHA) file — the only copy of the pin, so it cannot drift. Keep a read-only local checkout at `.codex-tmp/hermes-webui` (gitignored; never edit or import from it):
+
+```zsh
+git clone https://github.com/nesquena/hermes-webui .codex-tmp/hermes-webui
+```
+
+Refresh with `git -C .codex-tmp/hermes-webui pull` when advancing the pin, and inspect the pinned revision directly (e.g. `git -C .codex-tmp/hermes-webui show $(cat UPSTREAM_TESTED_SHA):api/routes.py` or `git -C .codex-tmp/hermes-webui describe --tags --exact-match $(cat UPSTREAM_TESTED_SHA)`).
+
+To advance `UPSTREAM_TESTED_SHA`:
+
+1. `curl` the read-only endpoints in `Endpoints.swift` against a live `hermes-webui` server and exercise only session-scoped mutating endpoints against one disposable session (then clean up that session and anything it branched; never run host-wide mutations such as server updates or cron deletion against a live host).
+2. Update `UPSTREAM_TESTED_SHA` to the validated commit and record the commit (plus any changed handler or JSON shape) in the issue or PR.
+
+For direct **Hermes** hosts, the pin is [`HERMES_AGENT_TESTED_SHA`](HERMES_AGENT_TESTED_SHA); its advance and fixture-capture runbook lives in [`docs/agents/hermes-server.md`](docs/agents/hermes-server.md#pin-and-minimum-release).
 
 ## SSE and Cloudflare Stream Verification
 
@@ -314,9 +333,11 @@ suites and the TestFlight build-number selector test on every PR and master
 push, including docs- and scripts-only PRs that skip the macOS runner. CI Gate
 fails when it fails.
 
-## Build and Launch With XcodeBuildMCP
+## Build and Launch on a Simulator
 
-Defaults and the verification flow live in `AGENTS.md` § Verifying. Human/CLI equivalents:
+Defaults and verification policy live in `AGENTS.md` § Verifying. Always install a normally signed Debug build (ad-hoc signed by Xcode) on simulators — `CODE_SIGNING_ALLOWED=NO` is compile/CI-only and strips entitlements, causing Keychain writes to fail with `errSecMissingEntitlement` and silently breaking sign-in. Never hand-sign a simulator app.
+
+Use your harness's simulator tools when available; for XcodeBuildMCP or CLI directly:
 
 ```zsh
 xcodebuildmcp simulator list --enabled

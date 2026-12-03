@@ -1,6 +1,6 @@
 # Performance — agent notes
 
-"Performance without compromise" is a product pillar (`AGENTS.md`). This page
+Performance is a core product requirement (`AGENTS.md`). This page
 lists the rules the code keeps today and what catches a change that breaks
 each one. Numbers live in the code: the table names the symbol that holds a
 limit, so read the value there.
