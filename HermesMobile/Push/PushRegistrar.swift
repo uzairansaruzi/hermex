@@ -93,10 +93,14 @@ enum PushRegistrarError: Error, Equatable {
         guard await authorization.requestAuthorization() else { throw PushRegistrarError.permissionDenied }
 
         let token = try await deviceToken()
+        var didComplete = false
         enablesInFlight.append((server, pairing))
         defer {
             if let index = enablesInFlight.firstIndex(where: { $0.server == server && $0.pairing == pairing }) {
                 enablesInFlight.remove(at: index)
+            }
+            if !didComplete {
+                unregisterIfUnpaired()
             }
         }
         try await enqueueRegistrationWork { [self] in
@@ -111,6 +115,7 @@ enum PushRegistrarError: Error, Equatable {
                 throw error
             }
         }
+        didComplete = true
     }
 
     func forget(for server: URL) async {

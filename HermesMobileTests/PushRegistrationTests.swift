@@ -565,6 +565,34 @@ final class PushRegistrationTests: XCTestCase {
         XCTAssertEqual(harness.remoteNotifications.unregisterCount, 0)
     }
 
+    func testFailedQueuedEnableAfterLastRemovalUnregistersAPNs() async throws {
+        let harness = Harness()
+        harness.store.pairings[serverA] = harness.pairing(install: installA, registeredToken: "0a1b")
+        let held = expectation(description: "last pairing's relay delete in flight")
+        var release: CheckedContinuation<Void, Never>?
+        harness.relay.duringDelete = { await withCheckedContinuation { release = $0; held.fulfill() } }
+        let disabling = Task { try await harness.registrar.disable(for: serverA) }
+        await fulfillment(of: [held], timeout: 2)
+
+        let captured = expectation(description: "enable captured the token")
+        harness.remoteNotifications.onRegister = {
+            harness.registrar.didRegisterForRemoteNotifications(deviceToken: Data(hex: "0c0d"))
+            captured.fulfill()
+        }
+        harness.relay.registerError = PushRelayError.transport
+        let enabling = Task { try await harness.registrar.enable(harness.pairing(install: installB), for: serverB) }
+        await fulfillment(of: [captured], timeout: 2)
+        release?.resume()
+        try await disabling.value
+        do {
+            try await enabling.value
+            XCTFail("Expected queued enable to fail")
+        } catch {}
+
+        XCTAssertTrue(harness.store.pairings.isEmpty)
+        XCTAssertEqual(harness.remoteNotifications.unregisterCount, 1)
+    }
+
     func testRemovingAnUnpairedEntryDoesNotWaitForAnotherServersRefresh() async {
         let harness = Harness()
         harness.store.pairings[serverB] = harness.pairing(install: installB, registeredToken: "0dd0")
