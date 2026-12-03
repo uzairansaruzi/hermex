@@ -137,22 +137,27 @@ import Foundation
                        diff: binary || tooLarge ? nil : diff)
     }
 
-    func rowPath(forToolPath path: String) -> String {
+    func rowPath(forToolPath path: String) -> String? {
         guard let root else { return path }
         return Self.rowPath(path, folder: context.cwd, root: root)
     }
 
-    nonisolated static func rowPath(_ path: String, folder: String, root: String) -> String {
-        let target = components(path.hasPrefix("/") ? path : folder + "/" + path)
-        let rootParts = components(root)
-        let folderParts = components(folder)
+    nonisolated static func rowPath(_ path: String, folder: String, root: String) -> String? {
+        let target = canonicalAlias(components(path.hasPrefix("/") ? path : folder + "/" + path))
+        let rootParts = canonicalAlias(components(root))
+        let folderParts = canonicalAlias(components(folder))
         let folderSpelling = (0...min(rootParts.count, folderParts.count)).reversed().lazy
             .map { Array(folderParts.prefix($0)) }
             .first { !$0.isEmpty && rootParts.suffix($0.count).elementsEqual($0) }
         for base in [rootParts, folderSpelling].compactMap({ $0 }) where target.count > base.count && target.starts(with: base) {
             return target.dropFirst(base.count).joined(separator: "/")
         }
-        return path
+        return nil
+    }
+
+    private nonisolated static func canonicalAlias(_ parts: [String]) -> [String] {
+        guard parts.count >= 2, parts[0] == "private", parts[1] == "tmp" || parts[1] == "var" else { return parts }
+        return Array(parts.dropFirst())
     }
 
     private nonisolated static func components(_ path: String) -> [String] {

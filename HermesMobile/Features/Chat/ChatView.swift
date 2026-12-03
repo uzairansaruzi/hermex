@@ -1616,7 +1616,7 @@ struct ChatView: View {
             toolCalls: viewModel.latestTurnToolCalls,
             files: rows.files,
             scope: git?.isHermes == true ? rows.scope : nil,
-            rowPath: { git?.rowPath(forToolPath: $0) ?? $0 }
+            rowPath: { path in git.map { $0.rowPath(forToolPath: path) } ?? path }
         )
         return summary.hasChanges ? summary : nil
     }

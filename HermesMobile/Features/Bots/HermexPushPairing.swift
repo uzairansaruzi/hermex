@@ -36,8 +36,8 @@ enum HermexPushPlugin {
         body["plugins"].list?.first { $0["name"].text == name }?["version"].text.flatMap(HermexPluginVersion.init)
     }
 
-    static func hostListing(_ body: BotJSON) -> HermexPushHostListing? {
-        guard let row = body["plugins"].list?.first(where: { ($0["key"].text ?? $0["name"].text) == name }) else { return nil }
+    static func hostListing(_ body: BotJSON, named plugin: String = name) -> HermexPushHostListing? {
+        guard let row = body["plugins"].list?.first(where: { ($0["key"].text ?? $0["name"].text) == plugin }) else { return nil }
         let target = row["update_available"].flag == true ? row["update_target"].text.flatMap { $0.isEmpty ? nil : $0 } : nil
         return HermexPushHostListing(installed: row["version"].text.flatMap(HermexPluginVersion.init), updateTarget: target)
     }

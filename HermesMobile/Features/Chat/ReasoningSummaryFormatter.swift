@@ -44,8 +44,22 @@ enum ReasoningSummaryFormatter {
         let trimmed = line.drop(while: \.isWhitespace)
         guard trimmed.hasPrefix("**") else { return nil }
         let content = trimmed.dropFirst(2)
-        guard let close = content.range(of: "**"), close.lowerBound > content.startIndex else { return nil }
-        return content[..<close.lowerBound]
+        let characters = Array(content)
+        var index = 0
+        while index + 1 < characters.count {
+            switch characters[index] {
+            case "`":
+                let runEnd = characters[index...].firstIndex { $0 != "`" } ?? characters.count
+                let runLength = runEnd - index
+                let close = closingBackticks(in: characters, from: runEnd, length: runLength, limit: characters.count)
+                index = close.map { $0 + runLength } ?? runEnd
+            case "*" where characters[index + 1] == "*":
+                return index > 0 ? content.prefix(index) : nil
+            default:
+                index += 1
+            }
+        }
+        return nil
     }
 
     private static func sentenceEnd(in text: Substring) -> Substring.Index? {
