@@ -712,6 +712,10 @@ struct HermexScreenRelease: Equatable, Sendable {
         let hold = hold
         runPluginAction { [self] dashboard in
             try await handBackBeforeChangingPlugin(hold)
+            guard let loaded = try await pluginState().loaded, release.version > loaded else {
+                pluginUpdate = nil
+                return nil
+            }
             try await dashboard.installPlugin(identifier: HermexScreenPlugin.installIdentifier, ref: release.commit)
             pluginUpdate = nil
             return await restartPhase()

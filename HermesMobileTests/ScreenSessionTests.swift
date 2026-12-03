@@ -761,6 +761,32 @@ import XCTest
         session.leave()
     }
 
+    func testAnUpdateSkipsTheInstallWhenTheHostAlreadyLoadsThatRelease() async {
+        var loaded = "0.1.0"
+        var installed = false
+        let session = makeHostSession(released: release("0.1.1")) { [unowned self] request in
+            if request.url?.path == "/api/dashboard/agent-plugins/install" {
+                installed = true
+                return .json(200, .object([:]))
+            }
+            return livePlugin({ route in
+                route == "/capabilities" ? .json(200, .object(["plugin_version": .string(loaded), "routes": .array([])])) : nil
+            })(request)
+        }
+        session.open()
+        await socket(0).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        await waitUntil("the update offer") { session.pluginUpdate != nil }
+
+        loaded = "0.1.1"
+        session.updatePlugin()
+        await socket(1).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        XCTAssertFalse(installed)
+        XCTAssertNil(session.pluginUpdate)
+        session.leave()
+    }
+
     func testRemovingOrUpdatingRechecksForATakeoverFirst() async {
         for change in [ScreenSession.removePlugin, ScreenSession.updatePlugin] {
             var changed = false
