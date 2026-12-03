@@ -31,6 +31,24 @@ final class ResponseSelectionTests: XCTestCase {
         XCTAssertNil(input.selectedTextRange)
     }
 
+    func testReplyIsOfferedOnlyWithAHandlerAndClearsTheSelection() {
+        let input = ResponseSelectionInput()
+        let leaf = ResponseSelectionLeafView()
+        leaf.text = "Deploy is green."
+        input.addSubview(leaf)
+        input.leaves.add(leaf)
+        input.selectedTextRange = ResponseTextRange(NSRange(location: 0, length: 6))
+        XCTAssertFalse(input.canPerformAction(#selector(input.reply(_:)), withSender: nil))
+        var replies = 0
+        input.onReply = { replies += 1 }
+
+        XCTAssertTrue(input.canPerformAction(#selector(input.reply(_:)), withSender: nil))
+        input.reply(nil)
+
+        XCTAssertEqual(replies, 1)
+        XCTAssertNil(input.selectedTextRange)
+    }
+
     func testSwiftUIResponseBoundaryRegistersItsHostedText() async throws {
         let controller = UIHostingController(rootView: ResponseTextSelection(identity: "response") {
             Text("A completed response").responseSelectableText("A completed response")

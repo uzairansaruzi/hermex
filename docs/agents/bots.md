@@ -2236,9 +2236,9 @@ While visible and foregrounded, state reads run every two seconds when working
 or blocked and every ten seconds when idle. Log reads happen only after sequence
 advancement. Unchanged polls do not assign the transcript. Backgrounding, closing,
 and socket loss stop polling and invalidate late replies. Reconnect closes the
-old client before opening and re-reading state/history. Overview/thread navigation
-keeps the loaded log with the room reader so a search target outside the bounded
-recent cache survives the transition. Bounded cached messages remain after the
+old client before opening and re-reading state/history. The room view suspends
+its reader with the loaded log kept, so a search target outside the bounded
+recent cache survives backgrounding. Bounded cached messages remain after the
 reader is discarded.
 
 The transcript renders `message.user` and `message.member` with the existing
@@ -2265,23 +2265,30 @@ Contract: `tui_gateway/methods_groups.py` and `gateway/hosted_rooms.py` at
 capabilities, the “Comms” list/state, and its empty log on 0.21.2. The checked-in
 fixture replaces the installation identity. Synthetic pages cover non-empty replay.
 
-The overview shows compact root previews ordered by latest activity; opening one
-shows chronological thread history. Partial logs use an earlier-root placeholder
-and loaded reply counts. Missing or invalid thread IDs stay readable as unthreaded
-history with no reply target. Disk snapshots persist optional thread and event IDs;
-older snapshots remain readable without inventing either. Search opens the owning
-thread and materializes its sequence target. Both surfaces retain the bounded
-render window and reveal local rows before fetching earlier history. Stop and
-pending actions remain room-wide.
+The room is one flat timeline in `seq` order, as on Desktop (#1861); threads show
+only through Reply. Disk snapshots persist optional thread and event IDs; older
+snapshots remain readable without inventing either. Search scrolls the timeline to
+its sequence target within the bounded render window. Stop and pending actions
+remain room-wide.
 
 ### Room participation
 
 The text-only composer uses room member handles and display names for mention
 completion, plus `all` and `everyone`. Text is sent as typed, without the Bot Chat
-identification annotation. Each explicit send mints an `event_id`. The room overview
-starts a fresh `thread_id`; thread detail uses the selected existing `thread_id`.
-A reply becomes that thread's current discussion instead of queuing an independent
-thread. It does not promise immediate cancellation of already running work.
+identification annotation. Each explicit send mints an `event_id`. A plain send
+starts a fresh `thread_id`. Reply, as on Desktop, is offered on a message with a valid
+`thread_id` or from a member with a handle: user messages carry it in the long-press
+menu, member messages in the text-selection menu their long-press opens (and in a
+long-press menu on the sender name, for a message with no selectable text), and both
+as a VoiceOver action. It is withheld while a send's outcome is unknown and never
+depends on a command in flight, so rows don't change while one runs. It sets
+`BotRoomReader.reply`: a "Replying to" chip above the composer (named for the author,
+a scheduled post's task included) with the message's first non-empty line, the
+message's `thread_id` (an unthreaded member message starts a fresh one), and
+`@handle` before the draft for a member unless the draft's first word already is
+that mention. Cancelling the chip or an accepted send clears it. A reply becomes that
+thread's current discussion instead of queuing an independent thread. It does not
+promise immediate cancellation of already running work.
 `groups.send` acknowledges a durable append and admission, not a bot response.
 The result inserts one bubble by sequence without advancing the log read cursor;
 polling cannot duplicate that bubble or skip earlier events. The server may trim
@@ -2290,7 +2297,7 @@ surrounding whitespace in its acknowledged text.
 A lost reply preserves the draft and reports an unknown outcome. Reconnect only
 reads state/history. Only the explicit Retry send button reuses the original id,
 thread and text; ordinary Send in that composer stays disabled while its outcome
-is unresolved. Overview and each thread keep separate drafts and uncertain sends.
+is unresolved, and the reply chip cannot be cancelled. The room keeps one draft and one uncertain send.
 Pending log suppression matches the exact server event identity, not the thread,
 so earlier user messages in a continued thread remain visible.
 Pending commands are invalidated before a room closes or backgrounds. Drafts and

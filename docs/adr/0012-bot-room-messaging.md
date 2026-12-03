@@ -22,7 +22,7 @@ Lives in: `HermesMobile/Features/Bots/BotRoomReader.swift`
 
 ## Never resend room commands automatically
 
-`BotRoomReader.send` starts a new thread from the overview and continues the current discussion from detail; only the dedicated retry button reuses an uncertain send's event id and payload. `BotRoomReader.command` checks ownership and the pending tuple inside `BotClient`'s actual socket write closure, and a lost reply never starts another command. A dispatched command with no reply stays in `uncertainSends`, and a rejected retry does not erase the uncertainty of the original send.
+`BotRoomReader.send` starts a new thread unless a reply target is set, and then continues that message's `thread_id`; only the dedicated retry button reuses an uncertain send's event id and payload. `BotRoomReader.command` checks ownership and the pending tuple inside `BotClient`'s actual socket write closure, and a lost reply never starts another command. A dispatched command with no reply stays in `uncertainSend`, and a rejected retry does not erase the uncertainty of the original send.
 
 Lives in: `HermesMobile/Features/Bots/BotRoomReader.swift`
 

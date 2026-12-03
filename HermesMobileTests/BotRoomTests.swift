@@ -513,7 +513,7 @@ import XCTest
         reader.close()
     }
 
-    func testContinuedThreadKeepsOldMessagesVisibleUntilExactReplyAcknowledgment() async throws {
+    func testReplyContinuesItsThreadAndKeepsEarlierMessagesVisibleUntilAcknowledged() async throws {
         let wire = RoomWire(), cache = BotHistoryCache()
         wire.latest = 1
         var root = RoomFixture.event(1).fields!
@@ -522,11 +522,11 @@ import XCTest
                                    page: RoomFixture.page([.object(root)], cursor: 1), since: 0)
         let subject = makeReader(wire, cache: cache)
         await subject.open()
-        let thread = "desktop-thread"
-        subject.setDraft("Phone reply", in: thread)
+        subject.reply(to: try XCTUnwrap(subject.events.first))
+        subject.draft = "Phone reply"
         let parked = expectation(description: "reply awaiting acknowledgment")
         wire.holdWrite = true; wire.onWriteHeld = { parked.fulfill() }
-        let reply = Task { await subject.send(threadID: thread) }
+        let reply = Task { await subject.send() }
         await fulfillment(of: [parked], timeout: 2)
         await subject.poll()
         XCTAssertEqual(subject.events.map { $0.payload["text"].text }, ["Desktop root"],
@@ -534,74 +534,86 @@ import XCTest
         XCTAssertEqual(wire.writes[0].1["payload"]?["thread_id"].text, "desktop-thread")
         wire.releaseWrite(); await reply.value
         XCTAssertEqual(subject.events.map { $0.payload["text"].text }, ["Desktop root", "Phone reply"])
-        XCTAssertEqual(subject.threads.count, 1)
-        XCTAssertEqual(subject.threads.first?.replyCount, 1)
+        XCTAssertNil(subject.reply)
         subject.close()
     }
 
-    func testThreadDraftsAndUncertainRetriesStayWithTheirOriginalContext() async throws {
-        let wire = RoomWire()
-        let subject = makeReader(wire)
-        await subject.open(); subject.draft = "root"; await subject.send()
-        let thread = try XCTUnwrap(subject.events.first?.threadID)
-        subject.draft = "separate overview draft"
-        subject.setDraft("uncertain reply", in: thread)
-        wire.loseWrite = true; await subject.send(threadID: thread)
-        let original = wire.writes[1].1
-        XCTAssertEqual(subject.draft, "separate overview draft")
-        XCTAssertEqual(subject.draft(in: thread), "uncertain reply")
-        XCTAssertNil(subject.uncertainSend)
-        XCTAssertEqual(subject.uncertainSend(in: thread)?.threadID, thread)
-        wire.loseWrite = false; await subject.open()
-        XCTAssertEqual(subject.events.count, 1, "Replay cannot turn an uncertain reply into an acknowledged bubble")
-        await subject.send()
-        XCTAssertNotEqual(wire.writes[2].1["payload"]?["thread_id"].text, thread)
-        XCTAssertEqual(subject.draft(in: thread), "uncertain reply")
-        await subject.send(retry: true, threadID: thread)
-        XCTAssertEqual(wire.writes[3].1, original, "Retry freezes both event and thread identity")
-        XCTAssertEqual(subject.draft(in: thread), "")
-        XCTAssertEqual(subject.events.count, 3)
-        XCTAssertEqual(subject.threads.count, 2)
+    func testReplyToABotAddressesItAndCancelStartsAFreshThread() async throws {
+        let wire = RoomWire(), cache = BotHistoryCache()
+        wire.latest = 1
+        wire.members = [.object(["member_id": .string("chief"), "handle": .string("chief"), "display_name": .string("Chief")])]
+        var room = RoomFixture.room(latest: 1).fields!
+        room["members"] = .array(wire.members!)
+        var answer = RoomFixture.event(1, kind: "message.member").fields!
+        answer["payload"] = .object(["text": .string("\n  Deploy is green.\nDetails follow"), "thread_id": .string("ops")])
+        try await cache.appendRoom(key: key(), room: BotGroupRoom(.object(room))!,
+                                   page: RoomFixture.page([.object(answer)], cursor: 1), since: 0)
+        let subject = makeReader(wire, cache: cache)
+        await subject.open()
+        let event = try XCTUnwrap(subject.events.first)
+        subject.draft = "@chief-east ship it"
+        subject.reply(to: event); subject.reply(to: event)
+        XCTAssertEqual(subject.draft, "@chief @chief-east ship it", "Only the whole first mention counts as addressed")
+        XCTAssertEqual(subject.reply, .init(threadID: "ops", name: "Chief", quote: "Deploy is green."))
+        subject.cancelReply(); await subject.send()
+        XCTAssertNotEqual(wire.writes[0].1["payload"]?["thread_id"].text, "ops")
         subject.close()
     }
 
-    func testThreadNavigationKeepsLocallyLoadedSearchTargetsBeyondRecentCacheLimit() async throws {
+    func testReplyIsOfferedOnlyWhenItCanContinueAThreadOrAddressABot() async throws {
         let wire = RoomWire(), subject = makeReader(wire)
-        wire.latest = 600
-        let overview = UUID(), detail = UUID()
-        await subject.open(owner: overview)
-        await subject.loadEarlier(); await subject.loadEarlier()
-        XCTAssertEqual(subject.events.first?.seq, 1)
-        subject.leave(owner: overview, preservingLoadedHistory: true)
-        await subject.open(owner: detail, preservingLoadedHistory: true)
-        subject.leave(owner: overview)
-        XCTAssertEqual(subject.events.first?.seq, 1, "Navigation must not trim an already materialized search target")
-        XCTAssertEqual(subject.events.count, 600)
-        XCTAssertEqual(subject.link, .live, "The outgoing overview cannot close the detail's reader")
-        subject.close()
-    }
-
-    func testThreadProjectionOrdersActivityWithoutInventingPartialRootsOrReplyTargets() throws {
-        func event(_ seq: Int, _ kind: String, _ thread: BotJSON) -> BotRoomEvent {
-            var value = RoomFixture.event(seq, kind: kind).fields!
-            value["payload"] = .object(["text": .string("row \(seq)"), "thread_id": thread])
+        wire.members = [.object(["member_id": .string("chief"), "handle": .string("chief")])]
+        await subject.open()
+        func event(_ kind: String, thread: BotJSON, member: String) -> BotRoomEvent {
+            var value = RoomFixture.event(1, kind: kind).fields!
+            value["actor"] = .object(["id": .string(member)])
+            value["payload"] = .object(["text": .string("hello"), "thread_id": thread])
             return BotRoomEvent(.object(value))!
         }
-        let events = [event(1, "message.user", .string("desktop")),
-                      event(2, "message.user", .string("other")),
-                      event(3, "message.member", .string("desktop")),
-                      event(4, "message.user", .string("desktop")),
-                      event(5, "message.member", .null),
-                      event(6, "message.user", .string("invalid thread"))]
-        let complete = BotRoomThread.group(events, hasEarlier: false)
-        XCTAssertEqual(complete.map(\.id), ["desktop", "other"])
-        XCTAssertEqual(complete[0].events.map(\.seq), [1, 3, 4])
-        XCTAssertEqual(complete[0].root?.seq, 1)
-        XCTAssertEqual(complete[0].replyCount, 2)
-        XCTAssertEqual(events.filter { $0.threadID == nil }.map(\.seq), [5, 6])
-        let partial = BotRoomThread.group(Array(events.dropFirst(2)), hasEarlier: true)
-        XCTAssertNil(partial.first?.root)
-        XCTAssertEqual(partial.first?.replyCount, 2, "Only loaded replies can be counted")
+        XCTAssertFalse(subject.offersReply(to: event("message.member", thread: .null, member: "gone")))
+        XCTAssertFalse(subject.offersReply(to: event("message.user", thread: .null, member: "chief")))
+        XCTAssertTrue(subject.offersReply(to: event("message.member", thread: .string("t"), member: "gone")))
+        XCTAssertTrue(subject.offersReply(to: event("message.member", thread: .null, member: "chief")))
+        subject.close()
+    }
+
+    func testLostReplyKeepsItsChipAndRetryReusesItsThread() async throws {
+        let wire = RoomWire(), cache = BotHistoryCache()
+        wire.latest = 1
+        var root = RoomFixture.event(1).fields!
+        root["payload"] = .object(["text": .string("Desktop root"), "thread_id": .string("desktop-thread")])
+        try await cache.appendRoom(key: key(), room: BotGroupRoom(RoomFixture.room(latest: 1))!,
+                                   page: RoomFixture.page([.object(root)], cursor: 1), since: 0)
+        let subject = makeReader(wire, cache: cache)
+        await subject.open()
+        subject.reply(to: try XCTUnwrap(subject.events.first)); subject.draft = "Phone reply"
+        wire.loseWrite = true; await subject.send()
+        subject.cancelReply()
+        XCTAssertNotNil(subject.reply, "An unknown outcome keeps the reply it was sent with")
+        wire.loseWrite = false; await subject.open()
+        let desktopRoot = try XCTUnwrap(subject.events.first)
+        XCTAssertFalse(subject.offersReply(to: desktopRoot), "Reply waits until the unknown send is retried")
+        await subject.send(retry: true)
+        XCTAssertEqual(wire.writes[1].1["payload"]?["thread_id"].text, "desktop-thread")
+        XCTAssertNil(subject.reply)
+        XCTAssertTrue(subject.offersReply(to: desktopRoot))
+        subject.close()
+    }
+
+    func testReopeningKeepsLocallyLoadedSearchTargetsBeyondRecentCacheLimit() async throws {
+        let wire = RoomWire(), subject = makeReader(wire)
+        wire.latest = 600
+        let first = UUID(), second = UUID()
+        await subject.open(owner: first)
+        await subject.loadEarlier(); await subject.loadEarlier()
+        XCTAssertEqual(subject.events.first?.seq, 1)
+        subject.leave(owner: first, preservingLoadedHistory: true)
+        await subject.open(owner: second, preservingLoadedHistory: true)
+        subject.leave(owner: first)
+        XCTAssertEqual(subject.events.first?.seq, 1, "Navigation must not trim an already materialized search target")
+        XCTAssertEqual(subject.events.count, 600)
+        XCTAssertEqual(subject.link, .live, "An earlier owner cannot close the current reader")
+        subject.close()
     }
 
     func testAcknowledgmentDoesNotSkipEarlierUnreadEvents() {
@@ -855,32 +867,6 @@ import XCTest
 }
 
 final class BotRoomTranscriptWindowTests: XCTestCase {
-    func testExpandedOverviewSurvivesOldestThreadReceivingAReply() {
-        var window = BotRoomTranscriptWindow()
-        let original = Self.events(1...100)
-        window.seed(original, live: true, overview: true)
-        XCTAssertTrue(window.showEarlier(in: original, overview: true))
-        XCTAssertEqual(window.start(in: original, overview: true), 0)
-
-        let reordered = Self.events(2...101)
-        XCTAssertEqual(window.start(in: reordered, overview: true), 0,
-                       "Incoming activity must not hide the 50 previously revealed threads")
-        window.seed(reordered, live: true, overview: true)
-        XCTAssertEqual(window.start(in: reordered, overview: true), 0)
-    }
-
-    func testOverviewRowIdentitySurvivesThreadActivityWhileDetailTargetsStayDistinct() throws {
-        func event(_ seq: Int) -> BotRoomEvent {
-            var value = RoomFixture.event(seq).fields!
-            value["payload"] = .object(["text": .string("reply"), "thread_id": .string("desktop-thread")])
-            return BotRoomEvent(.object(value))!
-        }
-        XCTAssertEqual(BotRoomTranscriptRow(event: event(1), isOverview: true).id,
-                       BotRoomTranscriptRow(event: event(9), isOverview: true).id)
-        XCTAssertEqual(BotRoomTranscriptRow(event: event(1), isOverview: false).id, .event(1))
-        XCTAssertEqual(BotRoomTranscriptRow(event: event(9), isOverview: false).id, .event(9))
-    }
-
     func testOpensOnTheNewestPageBeforeAndAfterSeeding() {
         let events = Self.events(1...300)
         var window = BotRoomTranscriptWindow()
@@ -927,6 +913,15 @@ final class BotRoomTranscriptWindowTests: XCTestCase {
         window.seed(appended, live: true)
         XCTAssertEqual(appended[window.start(in: appended)].seq, firstShown)
         XCTAssertEqual(appended.count - window.start(in: appended), 60)
+    }
+
+    func testFollowingTheBottomKeepsOnlyTheNewestPageAsEventsArrive() {
+        var window = BotRoomTranscriptWindow()
+        window.seed(Self.events(1...300), live: true)
+
+        let appended = Self.events(1...310)
+        window.seed(appended, live: true, following: true)
+        XCTAssertEqual(appended.count - window.start(in: appended), BotRoomTranscriptWindow.pageSize)
     }
 
     func testLoadEarlierRevealsHiddenPagesBeforeAskingTheRoom() {

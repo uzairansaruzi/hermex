@@ -6,9 +6,6 @@ import SwiftUI
     @State private var reader: BotRoomReader
     @State private var revision = UUID()
     @State private var showingProfile = false
-    @State private var selectedThread: String?
-    @State private var threadSequence: Int?
-    let threadID: String?
     @State private var visible = false
     @State private var owner = UUID()
     @State private var followLatch = ChatScrollPolicy.FollowLatch()
@@ -22,55 +19,38 @@ import SwiftUI
     let avatars: [String: UIImage]
     let onUpdateSignIn: () -> Void
 
-    init(reader: BotRoomReader, roster: [BotProfile], avatars: [String: UIImage], threadID: String? = nil, sequence: Int? = nil, onUpdateSignIn: @escaping () -> Void = {}) {
+    init(reader: BotRoomReader, roster: [BotProfile], avatars: [String: UIImage], onUpdateSignIn: @escaping () -> Void = {}) {
         _reader = State(initialValue: reader); self.roster = roster; self.avatars = avatars
-        self.onUpdateSignIn = onUpdateSignIn; self.threadID = threadID
-        _pendingSequence = State(initialValue: sequence ?? (threadID == nil ? reader.initialSequence : nil))
+        self.onUpdateSignIn = onUpdateSignIn
+        _pendingSequence = State(initialValue: reader.initialSequence)
     }
 
     var body: some View {
         ScrollViewReader { proxy in
-            let start = window.start(in: transcriptEvents, keeping: pendingSequence, overview: showsThreadOverview)
+            let start = window.start(in: reader.events, keeping: pendingSequence)
             let hasHiddenEvents = start > 0
-            let showsWelcome = threadID == nil && reader.showsWelcome
+            let showsWelcome = reader.showsWelcome
             ScrollView {
                 ZStack {
                     if showsWelcome { Color.clear.containerRelativeFrame(.vertical) }
                     VStack(spacing: 16) {
-                        if !showsThreadOverview && (hasHiddenEvents || reader.hasEarlier) {
+                        if hasHiddenEvents || reader.hasEarlier {
                             Button("Load earlier") { loadEarlier(proxy: proxy) }
                                 .disabled(!hasHiddenEvents && (reader.loadingEarlier || reader.link != .live))
                         }
                         if reader.foreignAuthority {
                             Text("Managed by another Hermes").font(AppFont.caption()).foregroundStyle(.appSecondary)
                         }
-                        if threadID != nil, reader.threads.first(where: { $0.id == threadID })?.root == nil {
-                            Text("Earlier messages not loaded").font(AppFont.caption()).foregroundStyle(.appSecondary)
-                        }
-                        let rows = Array(transcriptEvents[start...])
-                        ForEach((showsThreadOverview ? Array(rows.reversed()) : rows).map {
-                            BotRoomTranscriptRow(event: $0, isOverview: threadID == nil)
-                        }) { row in
-                            let event = row.event
-                            if threadID == nil, let thread = reader.threads.first(where: { $0.latest.seq == event.seq }) {
-                                Button { selectedThread = thread.id } label: {
-                                    BotRoomThreadPreview(thread: thread, room: reader.room)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("room-thread-\(thread.id)")
-                            } else {
-                                BotRoomEventView(
-                                    event: event,
-                                    room: reader.room,
-                                    roster: roster,
-                                    avatars: avatars,
-                                    transcriptMediaCacheNamespace: "\(reader.key.server.absoluteString)|bot-room:\(reader.room.id)"
-                                )
-                            }
-                        }
-                        if showsThreadOverview && (hasHiddenEvents || reader.hasEarlier) {
-                            Button("Load earlier") { loadEarlier(proxy: proxy) }
-                                .disabled(!hasHiddenEvents && (reader.loadingEarlier || reader.link != .live))
+                        ForEach(reader.events[start...]) { event in
+                            BotRoomEventView(
+                                event: event,
+                                room: reader.room,
+                                roster: roster,
+                                avatars: avatars,
+                                transcriptMediaCacheNamespace: "\(reader.key.server.absoluteString)|bot-room:\(reader.room.id)",
+                                reader: reader,
+                                offersReply: reader.offersReply(to: event)
+                            )
                         }
                         if showsWelcome {
                             BotRoomWelcomeView(room: reader.room, roster: roster, avatars: avatars,
@@ -94,34 +74,22 @@ import SwiftUI
             .scrollDismissesKeyboard(.interactively)
             .contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded { dismissKeyboard() })
-            .defaultScrollAnchor(showsThreadOverview ? .top : .bottom, for: .initialOffset)
-            .defaultScrollAnchor(showsThreadOverview ? nil : ChatScrollPolicy.sizeChangeAnchor(shouldFollowLatestMessage: followsLatest), for: .sizeChanges)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(ChatScrollPolicy.sizeChangeAnchor(shouldFollowLatestMessage: followsLatest), for: .sizeChanges)
             .onChange(of: availableSearchSequence, initial: true) { _, sequence in
-                guard threadID == nil, let sequence else { return }
-                if let target = reader.events.first(where: { $0.seq == sequence })?.threadID {
-                    threadSequence = sequence; selectedThread = target; pendingSequence = nil
-                    return
-                }
+                guard let sequence else { return }
                 handleFollowEvent(.userScrollBegin)
-                window.reveal(sequence, in: transcriptEvents, overview: showsThreadOverview)
-                proxy.scrollTo(BotRoomTranscriptRow.ID.event(sequence), anchor: .center); pendingSequence = nil
+                window.reveal(sequence, in: reader.events)
+                proxy.scrollTo(sequence, anchor: .center); pendingSequence = nil
             }
-            .task(id: threadID == nil ? nil : availableSearchSequence) {
-                guard threadID != nil, let sequence = availableSearchSequence else { return }
-                window.reveal(sequence, in: transcriptEvents, overview: showsThreadOverview)
-                await Task.yield()
-                guard !Task.isCancelled else { return }
-                handleFollowEvent(.userScrollBegin)
-                proxy.scrollTo(BotRoomTranscriptRow.ID.event(sequence), anchor: .center); pendingSequence = nil
-            }
-            .onChange(of: transcriptEvents.last?.seq, initial: true) { seedWindow() }
+            .onChange(of: reader.events.last?.seq, initial: true) { seedWindow() }
             .onChange(of: reader.link) { seedWindow() }
-            .onChange(of: transcriptEvents.last?.seq) {
-                if !showsThreadOverview && pendingSequence == nil && followsLatest { proxy.scrollTo("room-bottom", anchor: .bottom) }
+            .onChange(of: reader.events.last?.seq) {
+                if pendingSequence == nil && followsLatest { proxy.scrollTo("room-bottom", anchor: .bottom) }
             }
             .onChange(of: showRequestID) { proxy.scrollTo("room-actions", anchor: .top) }
             .overlay(alignment: .bottom) {
-                if !showsThreadOverview && !isNearBottom && !transcriptEvents.isEmpty {
+                if !isNearBottom && !reader.events.isEmpty {
                     ChatScrollToBottomButton(bottomPadding: 12) {
                         handleFollowEvent(.reset); proxy.scrollTo("room-bottom", anchor: .bottom)
                     }
@@ -134,9 +102,9 @@ import SwiftUI
                     BotComposerPillView(pill: pill, onReconnect: { revision = UUID() }, onUpdateSignIn: onUpdateSignIn,
                         onShowRequest: { showRequestID = UUID() },
                         onDismissError: { if let text = pill.errorText { dismissedErrors.insert(text) } },
-                        onRetrySend: { Task { await reader.send(retry: true, threadID: threadID) } })
+                        onRetrySend: { Task { await reader.send(retry: true) } })
                 }
-                if reader.showsComposer { BotRoomComposerView(reader: reader, threadID: threadID, roster: roster, avatars: avatars) }
+                if reader.showsComposer { BotRoomComposerView(reader: reader, roster: roster, avatars: avatars) }
             }
             .frame(maxWidth: ChatReadingWidth.maximumWidth(horizontalPadding: 16))
         }
@@ -154,10 +122,7 @@ import SwiftUI
                 Button { showingProfile = true } label: {
                     HStack(spacing: 8) {
                         BotRoomAvatars(room: reader.room, roster: roster, avatars: avatars, size: 30)
-                        VStack(alignment: .leading, spacing: 0) {
-                            if threadID != nil { Text("Thread").font(AppFont.headline()) }
-                            Text(reader.room.name).font(threadID == nil ? AppFont.headline() : AppFont.caption()).lineLimit(1)
-                        }
+                        Text(reader.room.name).font(AppFont.headline()).lineLimit(1)
                     }
                     .modifier(BotChatTitlePillFallback())
                 }
@@ -167,13 +132,6 @@ import SwiftUI
         }
         .navigationDestination(isPresented: $showingProfile) {
             BotRoomProfileView(reader: reader, roster: roster, avatars: avatars, onUpdateSignIn: onUpdateSignIn)
-        }
-        .navigationDestination(item: $selectedThread) { selected in
-            BotRoomView(reader: reader, roster: roster, avatars: avatars, threadID: selected,
-                        sequence: threadSequence, onUpdateSignIn: onUpdateSignIn)
-        }
-        .onChange(of: selectedThread) { _, selected in
-            if selected == nil { threadSequence = nil }
         }
         .task(id: revision) {
             visible = true
@@ -199,29 +157,19 @@ import SwiftUI
         pendingSequence.flatMap { sequence in reader.events.contains { $0.seq == sequence } ? sequence : nil }
     }
 
-    private var showsThreadOverview: Bool { threadID == nil && !reader.threads.isEmpty }
-
-    private var transcriptEvents: [BotRoomEvent] {
-        if let threadID { return reader.threads.first { $0.id == threadID }?.events ?? [] }
-        return (reader.events.filter { $0.threadID == nil } + reader.threads.map(\.latest))
-            .sorted { $0.seq < $1.seq }
-    }
-
     func dismissKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    private func seedWindow() { window.seed(transcriptEvents, live: reader.link == .live, overview: showsThreadOverview) }
+    private func seedWindow() { window.seed(reader.events, live: reader.link == .live, following: followsLatest) }
 
     private func loadEarlier(proxy: ScrollViewProxy) {
         handleFollowEvent(.userScrollBegin)
-        let firstEvent = showsThreadOverview ? nil
-            : (transcriptEvents.isEmpty ? nil : transcriptEvents[window.start(in: transcriptEvents, overview: showsThreadOverview)])
-        let firstShown = firstEvent.map { BotRoomTranscriptRow(event: $0, isOverview: threadID == nil).id }
+        let firstShown = reader.events.isEmpty ? nil : reader.events[window.start(in: reader.events)].seq
         Task {
-            if !window.showEarlier(in: transcriptEvents, overview: showsThreadOverview) {
+            if !window.showEarlier(in: reader.events) {
                 await reader.loadEarlier()
-                guard window.showEarlier(in: transcriptEvents, overview: showsThreadOverview) else { return }
+                guard window.showEarlier(in: reader.events) else { return }
             }
             guard let firstShown else { return }
             await Task.yield()
@@ -249,81 +197,28 @@ import SwiftUI
 
     private var pill: BotComposerPill? {
         BotComposerPill.room(link: reader.link, blocked: reader.status.blocked,
-            hasActions: !reader.status.actions.isEmpty, mayRetry: reader.mayResend(in: threadID), needsSignIn: reader.needsSignIn,
+            hasActions: !reader.status.actions.isEmpty, mayRetry: reader.mayResend, needsSignIn: reader.needsSignIn,
             errorText: errorTexts.first { !dismissedErrors.contains($0) })
-    }
-}
-
-struct BotRoomTranscriptRow: Identifiable {
-    enum ID: Hashable { case thread(String), event(Int) }
-    let event: BotRoomEvent
-    let isOverview: Bool
-    var id: ID {
-        if isOverview, let thread = event.threadID { return .thread(thread) }
-        return .event(event.seq)
-    }
-}
-
-private struct BotRoomThreadPreview: View {
-    let thread: BotRoomThread
-    let room: BotGroupRoom
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                HStack { author; Spacer(); activity }
-                VStack(alignment: .leading) { author; activity }
-            }
-            .font(AppFont.caption()).foregroundStyle(.appSecondary)
-            if let root = thread.root {
-                Text(root.payload["text"].text ?? "").lineLimit(2)
-            } else {
-                Text("Earlier messages not loaded").foregroundStyle(.appSecondary)
-            }
-            HStack {
-                if thread.root == nil {
-                    Text("Loaded replies: \(thread.replyCount)")
-                } else {
-                    Text("Replies: \(thread.replyCount)")
-                }
-                Spacer()
-                Image(systemName: "chevron.forward").accessibilityHidden(true)
-            }
-            .font(AppFont.caption()).foregroundStyle(.appSecondary)
-        }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 12))
-        .contentShape(Rectangle()).accessibilityElement(children: .combine)
-    }
-    @ViewBuilder private var author: some View {
-        if let root = thread.root { Text(root.kind == "message.user" ? String(localized: "You") : root.sender(in: room)) }
-        else { Text("Thread") }
-    }
-    @ViewBuilder private var activity: some View {
-        if let time = thread.latest.timestamp, time.isFinite, time > 0 {
-            Text(Date(timeIntervalSince1970: time), style: .relative)
-        }
     }
 }
 
 struct BotRoomTranscriptWindow: Equatable {
     static let pageSize = 50
     private var oldestShown: Int?
-    private var overviewCount = Self.pageSize
 
-    func start(in events: [BotRoomEvent], keeping sequence: Int? = nil, overview: Bool = false) -> Int {
+    func start(in events: [BotRoomEvent], keeping sequence: Int? = nil) -> Int {
         let newestPage = max(0, events.count - Self.pageSize)
-        let start = overview ? max(0, events.count - overviewCount) : oldestShown.flatMap { oldest in
+        let start = oldestShown.flatMap { oldest in
             Self.contains(oldest, in: events) ? events.firstIndex { $0.seq >= oldest } : nil
         } ?? newestPage
         guard let sequence, let hit = events.firstIndex(where: { $0.seq == sequence }) else { return start }
         return min(start, hit)
     }
 
-    mutating func seed(_ events: [BotRoomEvent], live: Bool, overview: Bool = false) {
-        guard !events.isEmpty else { oldestShown = nil; overviewCount = Self.pageSize; return }
-        guard !overview else { return }
+    mutating func seed(_ events: [BotRoomEvent], live: Bool, following: Bool = false) {
+        guard !events.isEmpty else { oldestShown = nil; return }
         guard live else { return }
-        if !(oldestShown.map { Self.contains($0, in: events) } ?? false) {
+        if following || !(oldestShown.map { Self.contains($0, in: events) } ?? false) {
             oldestShown = events[max(0, events.count - Self.pageSize)].seq
         }
     }
@@ -333,23 +228,15 @@ struct BotRoomTranscriptWindow: Equatable {
         return (first.seq...last.seq).contains(sequence)
     }
 
-    mutating func reveal(_ sequence: Int, in events: [BotRoomEvent], overview: Bool = false) {
+    mutating func reveal(_ sequence: Int, in events: [BotRoomEvent]) {
         guard !events.isEmpty else { return }
-        if overview {
-            overviewCount = events.count - start(in: events, keeping: sequence, overview: true)
-        } else {
-            oldestShown = min(events[start(in: events)].seq, sequence)
-        }
+        oldestShown = min(events[start(in: events)].seq, sequence)
     }
 
-    mutating func showEarlier(in events: [BotRoomEvent], overview: Bool = false) -> Bool {
-        let start = start(in: events, overview: overview)
+    mutating func showEarlier(in events: [BotRoomEvent]) -> Bool {
+        let start = start(in: events)
         guard start > 0 else { return false }
-        if overview {
-            overviewCount = events.count - max(0, start - Self.pageSize)
-        } else {
-            oldestShown = events[max(0, start - Self.pageSize)].seq
-        }
+        oldestShown = events[max(0, start - Self.pageSize)].seq
         return true
     }
 }
@@ -360,6 +247,8 @@ private struct BotRoomEventView: View {
     let roster: [BotProfile]
     let avatars: [String: UIImage]
     let transcriptMediaCacheNamespace: String
+    let reader: BotRoomReader
+    let offersReply: Bool
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(ChatTranscriptDisplaySettings.showsAssistantTurnTimestampsKey)
     private var showsTimestamps = ChatTranscriptDisplaySettings.defaultShowsTimestamps
@@ -383,7 +272,9 @@ private struct BotRoomEventView: View {
                     BotRoomMemberAvatar(member: event.member(in: room), roster: roster, avatars: avatars, size: 26)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(event.sender(in: room)).font(AppFont.caption()).foregroundStyle(.appSecondary)
-                        ResponseTextSelection(identity: messageText, collectsGlyphs: responseIsVisible) {
+                            .chatMessageContextMenu(actions)
+                        ResponseTextSelection(identity: messageText, collectsGlyphs: responseIsVisible,
+                                              onReply: offersReply ? reply : nil) {
                             MarkdownRenderer(content: messageText)
                                 .environment(\.markdownTableEdgeFadeColor, nil)
                         }
@@ -392,7 +283,6 @@ private struct BotRoomEventView: View {
                             return viewport.intersects(CGRect(origin: .zero, size: geometry.size))
                         } action: { responseIsVisible = $0 }
                             .padding(12).background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 20))
-                            .chatMessageContextMenu(actions, longPress: false)
                     }
                     Spacer(minLength: 20)
                 }
@@ -407,16 +297,24 @@ private struct BotRoomEventView: View {
 
     private var messageText: String { event.payload["text"].text ?? "" }
 
+    private var timeText: String? {
+        guard showsTimestamps, let timestamp = event.timestamp, timestamp > 0 else { return nil }
+        return ChatMessageTimestampFormatter.shortTime(forUnixTimestamp: timestamp)
+    }
+
     @ViewBuilder
     private var footer: some View {
-        if showsTimestamps, let timestamp = event.timestamp, timestamp > 0,
-           let time = ChatMessageTimestampFormatter.shortTime(forUnixTimestamp: timestamp) {
-            ChatMessageMetaRow(isUserMessage: event.kind == "message.user", timeText: time, onCopy: nil)
+        if let timeText {
+            ChatMessageMetaRow(isUserMessage: event.kind == "message.user", timeText: timeText, onCopy: nil)
         }
     }
 
+    private func reply() { reader.reply(to: event) }
+
     private var actions: [ChatMessageActionItem] {
-        BotMessageActions.items(copyText: messageText, isHapticsEnabled: isHapticsEnabled)
+        let reply = offersReply ? ChatMessageActionItem(kind: .reply, title: String(localized: "Reply"),
+            systemImage: "arrowshape.turn.up.left", isEnabled: true, perform: reply) : nil
+        return [reply].compactMap { $0 } + BotMessageActions.items(copyText: messageText, isHapticsEnabled: isHapticsEnabled)
     }
 }
 

@@ -19,6 +19,7 @@ struct ChatMessageActionItem: Identifiable {
         case edit
         case fork
         case copy
+        case reply
     }
 
     let kind: Kind
