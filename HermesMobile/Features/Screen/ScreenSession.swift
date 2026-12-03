@@ -702,6 +702,7 @@ struct HermexScreenRelease: Equatable, Sendable {
         let latest = options.latestRelease
         runPluginAction { dashboard in
             let commit = await latest()?.commit ?? HermexScreenPlugin.pinnedCommit
+            try Task.checkCancellation()
             try await dashboard.installPlugin(identifier: HermexScreenPlugin.installIdentifier, ref: commit)
             return nil
         }
@@ -752,6 +753,7 @@ struct HermexScreenRelease: Equatable, Sendable {
 
     private func runPluginAction(_ action: @escaping (BotDashboardClient) async throws -> Phase?) {
         stopStream()
+        updateCheck?.cancel()
         set(.pluginBusy)
         notice = nil
         let owner = generation

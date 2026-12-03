@@ -58,6 +58,7 @@ struct ScreenView: View {
         .onChange(of: NetworkPathMonitor.shared.changeCount) { session.networkDidChange() }
         .onChange(of: session.phase) { if session.phase == .unavailable { onUnavailable() } }
         .onChange(of: isMine) { if !isMine { isTyping = false } }
+        .onChange(of: offersUpdate) { if !offersUpdate { isConfirmingUpdate = false } }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
