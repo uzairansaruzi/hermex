@@ -8,14 +8,8 @@ Member replies in a bot room are hosted selection documents, and a lazy stack pl
 
 Lives in: `HermesMobile/Features/Bots/BotRoomView.swift`
 
-## Keep room thread rows on stable identity
+## Offer room replies as a visible button on member messages
 
-`BotRoomTranscriptRow` uses a stable thread identity for rows in the overview, and exact sequence identities in thread detail and unthreaded history. A reply changes its thread's latest event, and it must not replace its overview row's identity; thread identity also survives activity reordering.
-
-Lives in: `HermesMobile/Features/Bots/BotRoomView.swift`
-
-## Yield before jumping to a room search hit
-
-A pushed thread destination in `BotRoomView` lays out after the overview's synchronous search callback. The jump awaits `Task.yield` so those materialized rows exist before `proxy.scrollTo` runs.
+A member reply is a hosted selection document whose long-press selects text and outranks the scroll view's context menu, so Reply cannot live in a long-press menu there as it does on user messages. `BotRoomView` shows a reply button in the member message's meta row instead, the phone counterpart of Desktop's hover Reply, and keeps Reply in the row's VoiceOver actions (#1861).
 
 Lives in: `HermesMobile/Features/Bots/BotRoomView.swift`

@@ -2,7 +2,6 @@ import SwiftUI
 
 struct BotRoomComposerView: View {
     @Bindable var reader: BotRoomReader
-    var threadID: String? = nil
     let roster: [BotProfile]
     let avatars: [String: UIImage]
     @Environment(\.colorScheme) private var colorScheme
@@ -20,31 +19,34 @@ struct BotRoomComposerView: View {
     var body: some View {
         AdaptiveGlassContainer(spacing: 6) {
             VStack(spacing: 8) {
-                if focused, reader.mayEditDraft(in: threadID),
-                   let trigger = BotMentionTrigger.detect(in: reader.draft(in: threadID), selection: selection.range) {
+                if focused, reader.mayEditDraft,
+                   let trigger = BotMentionTrigger.detect(in: reader.draft, selection: selection.range) {
                     let completions = BotRoomMentions.completions(room: reader.room, query: trigger.query)
                     if !completions.isEmpty {
                         BotMentionAutocompleteView(completions: completions, avatars: avatars, room: reader.room, roster: roster) { item in
-                            let result = trigger.applying(tag: item.tag, to: reader.draft(in: threadID))
-                            reader.setDraft(result.draft, in: threadID)
+                            let result = trigger.applying(tag: item.tag, to: reader.draft)
+                            reader.draft = result.draft
                             selection = selection.moved(to: result.selection)
                             ChatHaptics.autocompleteAccepted(isEnabled: isHapticsEnabled)
                         }
                         .layoutPriority(-1)
                     }
                 }
+                if let reply = reader.reply {
+                    BotRoomReplyChip(reply: reply, canCancel: reader.mayEditDraft) { reader.cancelReply() }
+                }
                 HStack(spacing: 4) {
                     ComposerTextInputView(
-                        text: Binding(get: { reader.draft(in: threadID) }, set: { reader.setDraft($0, in: threadID) }), selection: $selection, isFocused: $focused,
+                        text: $reader.draft, selection: $selection, isFocused: $focused,
                         inputHeight: $inputHeight, measuredHeight: $measuredHeight,
-                        isDisabled: !reader.mayEditDraft(in: threadID), isCollapsed: !focused,
-                        keyboardCommands: ComposerKeyboardCommands(send: reader.maySend(in: threadID)
+                        isDisabled: !reader.mayEditDraft, isCollapsed: !focused,
+                        keyboardCommands: ComposerKeyboardCommands(send: reader.maySend
                             ? .init(title: String(localized: "Send Message"), perform: send) : nil),
                         verticalPadding: 12, chipSkills: [], chipFilePaths: [], quotes: [],
                         onPasteFileProviders: { _ in }, onPasteFileURLs: { _ in },
                         onPasteImageProviders: { _ in }, onPasteImages: { _ in },
                         onTapChip: { _ in }, onTapQuote: { _ in }, onRemoveQuote: { _ in },
-                        placeholder: threadID == nil ? String(localized: "Message \(reader.room.name)") : String(localized: "Reply in thread"), acceptsAttachments: false
+                        placeholder: String(localized: "Message \(reader.room.name)"), acceptsAttachments: false
                     )
                     actionButton
                 }
@@ -53,11 +55,16 @@ struct BotRoomComposerView: View {
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
+        .onChange(of: reader.reply) { _, reply in
+            guard reply != nil else { return }
+            selection = selection.moved(to: NSRange(location: (reader.draft as NSString).length, length: 0))
+            focused = true
+        }
     }
 
     private var actionButton: some View {
         let stop = reader.showsStop
-        let enabled = stop ? reader.mayStop : reader.maySend(in: threadID)
+        let enabled = stop ? reader.mayStop : reader.maySend
         let appearance = ChatComposerActionAppearance(isStop: stop, isDisabled: !enabled,
             colorScheme: colorScheme, tintsPrimaryActions: tintsPrimaryActions,
             tint: PrimaryActionTintSettings.colors(accentHex: accentHex, serverHex: themeHex))
@@ -81,7 +88,32 @@ struct BotRoomComposerView: View {
         .accessibilityLabel(stop ? Text("Stop every bot in this room") : Text("Send"))
     }
 
-    private func send() { Task { await reader.send(threadID: threadID) } }
+    private func send() { Task { await reader.send() } }
+}
+
+private struct BotRoomReplyChip: View {
+    let reply: BotRoomReader.Reply
+    let canCancel: Bool
+    let onCancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Capsule().fill(.tint).frame(width: 3)
+            Text("Replying to \(reply.name)").font(AppFont.footnote(weight: .semibold)).lineLimit(1).layoutPriority(1)
+            Text(reply.quote).font(AppFont.footnote()).foregroundStyle(.appSecondary).lineLimit(1)
+            Spacer(minLength: 0)
+            Button(action: onCancel) {
+                Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
+                    .frame(width: 24, height: 24).chatMinimumHitTarget(in: Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(.appSecondary).disabled(!canCancel)
+            .accessibilityLabel(Text("Cancel reply"))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .contain)
+    }
 }
 
 enum BotRoomMentions {

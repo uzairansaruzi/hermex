@@ -32,7 +32,6 @@ final class BotHistoryCacheTests: XCTestCase {
         let event = try XCTUnwrap(message.roomEvent.flatMap(BotRoomEvent.init))
         XCTAssertEqual(event.payload["text"].text, "Old message")
         XCTAssertNil(event.threadID)
-        XCTAssertTrue(BotRoomThread.group([event], hasEarlier: false).isEmpty)
     }
 
     func testRoomThreadIdentitySurvivesDiskReplay() async throws {
