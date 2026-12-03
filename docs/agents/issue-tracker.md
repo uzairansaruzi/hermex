@@ -57,17 +57,27 @@ GitHub Issues are the work queue; pull requests are the review and merge record.
 ## Release Milestones
 
 - One open milestone per release, named for the marketing version (`1.9`). A serious bug found after a release ships gets a patch milestone (`1.9.1`).
+- Cap an active release milestone at roughly 6–10 issues, with at most 2–3 labeled `needs-manual-validation` so phone testing does not bottleneck the release. Fold 2–3 small `ready-for-agent` CI flakes or review follow-ups into each release (or clear them in a cleanup sweep) so micro-issues do not pile up.
 - Everything in the milestone is intended for that release. The release ships when the milestone has no open issues, no open issue is labeled `release-blocker`, and the gates in `TESTFLIGHT.md` pass.
+- Close the previous `Release X.Y` issue and its empty milestone as part of release close-out once day-7 checks finish (or once superseded by the next release).
 - To ship sooner, the owner moves what is left to the next milestone. Agents never add an issue to a milestone or take one out without the owner saying so.
 - An issue with no milestone is backlog. Backlog is unranked.
 
+## Triage Routine
+
+Work from two saved GitHub filters instead of browsing the full open issue list:
+
+- **Weekly inbox (10 minutes):** `is:open -label:ready-for-agent -label:ready-for-human -label:icebox -label:needs-info` plus `is:open label:needs-triage`. Empty each item into `ready-for-agent`, `ready-for-human`, `icebox`, `needs-info`, or close it.
+- **Daily work:** `is:open milestone:"<current>"`. When browsing backlog outside the milestone, filter `-label:icebox`.
+
 ## Choosing the Next Release
 
-The owner picks what goes into a milestone. An agent asked what to work on next offers a shortlist of about 10 candidates, each shown by its plain header and the evidence for it (who asked, reactions, what it unblocks). It does not rank the whole backlog.
+The owner picks what goes into a milestone. An agent asked what to work on next offers a shortlist of about 10 candidates, each shown by its plain header and the evidence for it (who asked, reactions, what it unblocks), excluding `icebox` unless asked. It does not rank the whole backlog.
 
-## Bulk Findings
+## Bulk Findings and Epics
 
-When an agent produces many findings at once (an audit, a review sweep), it gives the owner one list of plain one-liners, and only the ones the owner accepts become issues. Children of an epic the owner already approved are exempt.
+- When an agent produces many findings at once (an audit, a review sweep), it gives the owner one list of plain one-liners, and only the ones the owner accepts become issues.
+- Keep large comparisons and multi-part epics as a markdown checklist inside one umbrella issue. Promote a checklist item into a standalone GitHub issue only when it is pulled into the next milestone or explicitly selected by the owner — do not pre-file dozens of unscheduled child issues at once.
 
 ## Upstream Parity Tracking
 

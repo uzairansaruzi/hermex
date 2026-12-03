@@ -7,14 +7,15 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 | `needs-triage` | `needs-triage` | Maintainer needs to evaluate this issue |
 | `needs-info` | `needs-info` | Waiting on reporter for more information |
 | `ready-for-agent` | `ready-for-agent` | Fully specified, ready for an AFK agent |
-| `ready-for-human` | `ready-for-human` | Requires human implementation |
+| `ready-for-human` | `ready-for-human` | Needs a human decision, mock pick, or hands-on implementation soon |
+| `icebox` | `icebox` | Valid idea, not planned for the next couple of releases |
 | `wontfix` | `wontfix` | Will not be actioned |
 
 When a skill mentions a role, use the corresponding label string from this table.
 
 Every open issue carries exactly one triage role. Agents apply and correct labels without asking; closing an issue or posting a public comment still needs the owner's approval.
 
-`needs-info` means a question was asked publicly on the issue and the reporter has not answered it. An issue that is waiting on the owner is `ready-for-human`.
+`needs-info` means a question was asked publicly on the issue and the reporter has not answered it. An issue that is waiting on the owner soon is `ready-for-human`; long-horizon bets (new platforms, multi-week features not scheduled for the next couple of releases) take `icebox` instead so `ready-for-human` stays an actionable queue while community threads stay open.
 
 ## Routing flags
 
