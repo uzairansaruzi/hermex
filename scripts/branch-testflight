@@ -56,3 +56,11 @@ run_step "Uploading to App Store Connect" \
 version="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$archive_path/Info.plist")"
 echo "Uploaded Hermex Branch $version ($build_number) from $branch @ $commit."
 echo "TestFlight shows it after App Store Connect finishes processing."
+
+# Keep only the newest 2 successful build dirs so recent dSYMs stay available.
+# Failed runs exit inside run_step before reaching here, leaving their dir for debugging.
+typeset -a old_dirs
+old_dirs=(build/branch-testflight/*(N/On))
+if (( ${#old_dirs} > 2 )); then
+  rm -rf -- "${old_dirs[@]:2}"
+fi
