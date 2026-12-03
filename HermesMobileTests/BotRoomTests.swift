@@ -918,6 +918,15 @@ final class BotRoomTranscriptWindowTests: XCTestCase {
         XCTAssertEqual(appended.count - window.start(in: appended), 60)
     }
 
+    func testFollowingTheBottomKeepsOnlyTheNewestPageAsEventsArrive() {
+        var window = BotRoomTranscriptWindow()
+        window.seed(Self.events(1...300), live: true)
+
+        let appended = Self.events(1...310)
+        window.seed(appended, live: true, following: true)
+        XCTAssertEqual(appended.count - window.start(in: appended), BotRoomTranscriptWindow.pageSize)
+    }
+
     func testLoadEarlierRevealsHiddenPagesBeforeAskingTheRoom() {
         let events = Self.events(1...120)
         var window = BotRoomTranscriptWindow()

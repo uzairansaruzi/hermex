@@ -161,7 +161,9 @@ import SwiftUI
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    private func seedWindow() { window.seed(reader.events, live: reader.link == .live) }
+    private func seedWindow() {
+        window.seed(reader.events, live: reader.link == .live, following: followsLatest && pendingSequence == nil)
+    }
 
     private func loadEarlier(proxy: ScrollViewProxy) {
         handleFollowEvent(.userScrollBegin)
@@ -215,10 +217,10 @@ struct BotRoomTranscriptWindow: Equatable {
         return min(start, hit)
     }
 
-    mutating func seed(_ events: [BotRoomEvent], live: Bool) {
+    mutating func seed(_ events: [BotRoomEvent], live: Bool, following: Bool = false) {
         guard !events.isEmpty else { oldestShown = nil; return }
         guard live else { return }
-        if !(oldestShown.map { Self.contains($0, in: events) } ?? false) {
+        if following || !(oldestShown.map { Self.contains($0, in: events) } ?? false) {
             oldestShown = events[max(0, events.count - Self.pageSize)].seq
         }
     }
