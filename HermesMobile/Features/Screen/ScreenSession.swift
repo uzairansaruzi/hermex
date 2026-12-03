@@ -293,6 +293,7 @@ struct HermexScreenRelease: Equatable, Sendable {
         var idleRetry: Duration = .seconds(15)
         var holds: ScreenHoldStore = .shared
         var now: () -> Date = { Date() }
+        var idleSleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
         var socketFactory: ((URLRequest) -> any RFBSocket)?
         var pluginRecheck: Duration = .seconds(1)
         var removesFromItsProfile = false
@@ -887,13 +888,13 @@ struct HermexScreenRelease: Equatable, Sendable {
                         self.isAskingStillThere = false
                         return
                     }
-                    do { try await Task.sleep(for: self.options.idleRetry) } catch { return }
+                    do { try await self.options.idleSleep(self.options.idleRetry) } catch { return }
                     continue
                 }
                 let isPast = elapsed >= self.options.idlePrompt
                 if isPast != self.isAskingStillThere { self.isAskingStillThere = isPast }
                 let next = isPast ? self.options.idleLimit : self.options.idlePrompt
-                do { try await Task.sleep(for: next - elapsed) } catch { return }
+                do { try await self.options.idleSleep(next - elapsed) } catch { return }
             }
         }
     }

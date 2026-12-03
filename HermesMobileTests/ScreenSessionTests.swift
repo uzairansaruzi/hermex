@@ -1074,15 +1074,27 @@ import XCTest
     }
 
     func testIdleAsksThenHandsBackAndInputPutsItOff() async {
+        let idleClock = ScreenIdleClock(startingAt: clock)
         let session = await holding { options in
-            options.idlePrompt = .milliseconds(20)
-            options.idleLimit = .milliseconds(60)
-            options.now = { Date() }
+            options.idlePrompt = .seconds(10)
+            options.idleLimit = .seconds(30)
+            options.now = { idleClock.now }
+            options.idleSleep = idleClock.sleep
         }
         host.always("display.lease.release", .init(result: .object(["lease": lease()])))
-        await waitUntil("Still there?") { session.isAskingStillThere }
+        await waitUntil("idle timer waiting for prompt") { idleClock.waitingDuration == .seconds(10) }
+
+        idleClock.advance(by: .seconds(10))
+        await waitUntil("Still there?") { session.isAskingStillThere && idleClock.waitingDuration == .seconds(20) }
+
         session.noteActivity()
         XCTAssertFalse(session.isAskingStillThere)
+
+        idleClock.advance(by: .seconds(20))
+        await waitUntil("activity delayed hand-back") { session.isAskingStillThere && idleClock.waitingDuration == .seconds(10) }
+        XCTAssertEqual(session.control, .mine)
+
+        idleClock.advance(by: .seconds(10))
         await reach(.bot, on: session)
         XCTAssertEqual(session.notice, .handedBackAutomatically)
         XCTAssertNil(holds.hold(server: server, profile: "work"))
@@ -1090,14 +1102,23 @@ import XCTest
     }
 
     func testAHandBackAtTheLimitThatFailsTriesAgain() async {
+        let idleClock = ScreenIdleClock(startingAt: clock)
         let session = await holding { options in
-            options.idlePrompt = .milliseconds(1)
-            options.idleLimit = .milliseconds(2)
-            options.idleRetry = .milliseconds(1)
-            options.now = { Date() }
+            options.idlePrompt = .seconds(10)
+            options.idleLimit = .seconds(30)
+            options.idleRetry = .seconds(5)
+            options.now = { idleClock.now }
+            options.idleSleep = idleClock.sleep
         }
         host.next("display.lease.release", .init(error: 5300))
         host.always("display.lease.release", .init(result: .object(["lease": lease()])))
+        await waitUntil("idle timer waiting") { idleClock.waitingDuration == .seconds(10) }
+
+        idleClock.advance(by: .seconds(30))
+        await waitUntil("idle retry waiting") { idleClock.waitingDuration == .seconds(5) }
+        XCTAssertEqual(session.control, .mine)
+
+        idleClock.advance(by: .seconds(5))
         await reach(.bot, on: session)
         XCTAssertEqual(session.notice, .handedBackAutomatically)
         XCTAssertGreaterThanOrEqual(requests("display.lease.release").count, 2)
@@ -1311,6 +1332,49 @@ import XCTest
 
         shortcut.withdraw(list)
         XCTAssertFalse(shortcut.hasChat)
+    }
+}
+
+@MainActor @Observable private final class ScreenIdleClock {
+    private(set) var now: Date
+    private var parked: (id: Int, duration: Duration, continuation: CheckedContinuation<Void, Error>)?
+    private var nextID = 0
+
+    var waitingDuration: Duration? { parked?.duration }
+
+    init(startingAt start: Date) {
+        self.now = start
+    }
+
+    var sleep: @MainActor (Duration) async throws -> Void {
+        { [self] duration in try await self.wait(duration) }
+    }
+
+    func advance(by duration: Duration) {
+        let components = duration.components
+        now.addTimeInterval(TimeInterval(components.seconds) + TimeInterval(components.attoseconds) / 1e18)
+        guard let waiter = parked else { return }
+        parked = nil
+        waiter.continuation.resume()
+    }
+
+    private func wait(_ duration: Duration) async throws {
+        try Task.checkCancellation()
+        nextID += 1
+        let id = nextID
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                parked = (id, duration, continuation)
+            }
+        } onCancel: {
+            Task { @MainActor in self.cancel(id) }
+        }
+    }
+
+    private func cancel(_ id: Int) {
+        guard let waiter = parked, waiter.id == id else { return }
+        parked = nil
+        waiter.continuation.resume(throwing: CancellationError())
     }
 }
 
