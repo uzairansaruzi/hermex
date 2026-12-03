@@ -183,6 +183,8 @@ enum HermexScreenPlugin {
     static let name = "hermex-screen"
     static let installIdentifier = "uzairansaruzi/hermex-screen"
     static let pinnedCommit = "463935999b5bfa11e7a25585869a387f804625e7"
+    static let releaseURL = URL(string: "https://raw.githubusercontent.com/uzairansaruzi/hermex-screen/main/release.json")!
+    @MainActor static let latestRelease = HermexLatestRelease(url: releaseURL, parse: HermexScreenRelease.init(pointer:))
 
     enum State: Equatable {
         case live
@@ -204,6 +206,19 @@ enum HermexScreenPlugin {
             default: return nil
             }
         }
+    }
+}
+
+struct HermexScreenRelease: Equatable, Sendable {
+    let version: HermexPluginVersion
+    let commit: String
+
+    init?(pointer: Data) {
+        let body = (try? JSONDecoder().decode(BotJSON.self, from: pointer)) ?? .null
+        guard let version = body["version"].text.flatMap(HermexPluginVersion.init),
+              let commit = body["commit"].text, commit.count == 40, commit.allSatisfy(\.isHexDigit) else { return nil }
+        self.version = version
+        self.commit = commit
     }
 }
 
@@ -283,6 +298,7 @@ enum HermexScreenPlugin {
         var removesFromItsProfile = false
         var lockPoll: Duration = .seconds(20)
         var takesOverWhenLive = false
+        var latestRelease: @MainActor () async -> HermexScreenRelease? = { await HermexScreenPlugin.latestRelease.latest() }
     }
 
     let profile: String
@@ -295,6 +311,7 @@ enum HermexScreenPlugin {
     var notice: Notice?
     private(set) var isAskingStillThere = false
     private(set) var latchedModifiers: Set<ScreenKey> = []
+    private(set) var pluginUpdate: HermexScreenRelease?
     @ObservationIgnored let frames = ScreenFrameStore()
 
     @ObservationIgnored private let server: URL
@@ -313,6 +330,7 @@ enum HermexScreenPlugin {
     @ObservationIgnored private var input = ScreenInputQueue()
     @ObservationIgnored private var inputPump: Task<Void, Never>?
     @ObservationIgnored private var lockWatch: Task<Void, Never>?
+    @ObservationIgnored private var updateCheck: Task<Void, Never>?
     @ObservationIgnored private var idleTimer: Task<Void, Never>?
     @ObservationIgnored private var lastInput: Date?
     @ObservationIgnored private var isReleasing = false
@@ -365,6 +383,7 @@ enum HermexScreenPlugin {
 
     func leave() {
         stopStream()
+        updateCheck?.cancel()
         idleTimer?.cancel()
         guard let hold else {
             client.close()
@@ -477,21 +496,19 @@ enum HermexScreenPlugin {
 
     private func settleHost(stock: ScreenStatus, _ owner: Int) async throws {
         source = .hostDesktop
-        var state = try await pluginState()
+        var (state, loaded) = try await pluginState()
         if state == .notMounted {
             try await Task.sleep(for: options.pluginRecheck)
-            state = try await pluginState()
+            (state, loaded) = try await pluginState()
         }
         guard owner == generation else { throw CancellationError() }
         if state != .live { settleBlockedControl(stock.lease) }
         switch state {
-        case .live: break
+        case .live: offerUpdate(over: loaded)
         case .notInstalled:
             throw ScreenStreamEnd.settled(.pluginNotInstalled)
         case .notMounted:
-            let routes = try? await BotDashboardClient(http: client.http).companionRoutes()
-            throw ScreenStreamEnd.settled(.pluginNeedsRestart(
-                canRestart: routes?.routes.contains("POST /restart") == true && !client.http.servesWebapp))
+            throw ScreenStreamEnd.settled(await restartPhase())
         case .failedToLoad:
             throw ScreenStreamEnd.settled(.pluginFailed)
         }
@@ -527,13 +544,30 @@ enum HermexScreenPlugin {
         }
     }
 
-    private func pluginState() async throws -> HermexScreenPlugin.State {
+    private func pluginState() async throws -> (HermexScreenPlugin.State, loaded: HermexPluginVersion?) {
         let reply = try await client.http.reply(.screenCapabilities)
         let body = (try? JSONDecoder().decode(BotJSON.self, from: reply.body)) ?? .null
         guard let state = HermexScreenPlugin.State(status: reply.status, body: body) else {
             throw BotFailure.rejected(reply.status)
         }
-        return state
+        return (state, HermexPushPlugin.loadedVersion(body))
+    }
+
+    private func restartPhase() async -> Phase {
+        let routes = try? await BotDashboardClient(http: client.http).companionRoutes()
+        return .pluginNeedsRestart(canRestart: routes?.routes.contains("POST /restart") == true && !client.http.servesWebapp)
+    }
+
+    private func offerUpdate(over loaded: HermexPluginVersion?) {
+        updateCheck?.cancel()
+        guard let loaded else { return }
+        let latest = options.latestRelease
+        updateCheck = Task { [weak self] in
+            let release = await latest()
+            guard !Task.isCancelled, let self else { return }
+            let offer = release.flatMap { $0.version > loaded ? $0 : nil }
+            if pluginUpdate != offer { pluginUpdate = offer }
+        }
     }
 
     private func streamFrom(_ source: ScreenSource, _ owner: Int) async throws {
@@ -664,34 +698,54 @@ enum HermexScreenPlugin {
     }
 
     func installPlugin() {
+        let latest = options.latestRelease
+        runPluginAction { dashboard in
+            let commit = await latest()?.commit ?? HermexScreenPlugin.pinnedCommit
+            try await dashboard.installPlugin(identifier: HermexScreenPlugin.installIdentifier, ref: commit)
+            return nil
+        }
+    }
+
+    func updatePlugin() {
+        guard let release = pluginUpdate else { return }
+        let hold = hold
         runPluginAction { [self] dashboard in
-            try await dashboard.installPlugin(identifier: HermexScreenPlugin.installIdentifier, ref: HermexScreenPlugin.pinnedCommit)
+            try await handBackBeforeChangingPlugin(hold)
+            try await dashboard.installPlugin(identifier: HermexScreenPlugin.installIdentifier, ref: release.commit)
+            pluginUpdate = nil
+            return await restartPhase()
         }
     }
 
     func restartForPlugin() {
         runPluginAction { dashboard in
             try await dashboard.restartHermes()
+            return nil
         }
     }
 
     func removePlugin() {
         let hold = hold
         runPluginAction { [self] dashboard in
-            if let hold { _ = try await hold.source.release(hold, profile: profile, client: client) }
-            guard try await ScreenSource.hostDesktop.status(profile: profile, client: client).lease.holder != .human else {
-                throw BotFailure.unsupported
-            }
-            options.holds.save(nil, server: server, profile: profile)
+            try await handBackBeforeChangingPlugin(hold)
             if options.removesFromItsProfile {
                 _ = try await HermesPluginsClient(http: client.http).remove(key: HermexScreenPlugin.name, profile: profile)
             } else {
                 try await dashboard.removePlugin(HermexScreenPlugin.name)
             }
+            return nil
         }
     }
 
-    private func runPluginAction(_ action: @escaping (BotDashboardClient) async throws -> Void) {
+    private func handBackBeforeChangingPlugin(_ hold: ScreenHold?) async throws {
+        if let hold { _ = try await hold.source.release(hold, profile: profile, client: client) }
+        guard try await ScreenSource.hostDesktop.status(profile: profile, client: client).lease.holder != .human else {
+            throw BotFailure.unsupported
+        }
+        options.holds.save(nil, server: server, profile: profile)
+    }
+
+    private func runPluginAction(_ action: @escaping (BotDashboardClient) async throws -> Phase?) {
         stopStream()
         set(.pluginBusy)
         notice = nil
@@ -699,9 +753,9 @@ enum HermexScreenPlugin {
         stream = Task { [weak self] in
             guard let self else { return }
             do {
-                try await action(BotDashboardClient(http: self.client.http))
+                let settled = try await action(BotDashboardClient(http: self.client.http))
                 guard owner == self.generation else { return }
-                self.open()
+                if let settled { self.set(settled) } else { self.open() }
             } catch {
                 guard owner == self.generation else { return }
                 self.notice = .pluginActionFailed
@@ -841,7 +895,7 @@ enum HermexScreenPlugin {
         if source == .hostDesktop { movePointer(byX: 0, y: 0) }
     }
 
-    var canRemovePlugin: Bool {
+    var canManagePlugin: Bool {
         guard source == .hostDesktop, control == .bot, hold == nil else { return false }
         switch phase {
         case .live, .reconnecting, .pluginNeedsRestart, .pluginFailed, .hostRefused, .driverProblem, .permissionsMissing:

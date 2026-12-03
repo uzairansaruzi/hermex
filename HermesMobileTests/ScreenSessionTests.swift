@@ -460,11 +460,17 @@ import XCTest
 
     private let plugin = "/api/plugins/hermex-screen"
 
-    private func makeHostSession(removesFromItsProfile: Bool = false, rest: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> ScreenSession {
+    private func release(_ version: String, commit: String = String(repeating: "a1", count: 20)) -> HermexScreenRelease {
+        HermexScreenRelease(pointer: Data(#"{"version": "\#(version)", "commit": "\#(commit)"}"#.utf8))!
+    }
+
+    private func makeHostSession(removesFromItsProfile: Bool = false, released: HermexScreenRelease? = nil,
+                                 rest: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> ScreenSession {
         host.always("display.status", .init(result: screen(supported: false)))
         let record = BotConnection(id: UUID(), name: "Host", address: server, username: "u", password: "p")
         var options = ScreenSession.Options()
         options.removesFromItsProfile = removesFromItsProfile
+        options.latestRelease = { released }
         options.backoff = [.zero]
         options.pluginRecheck = .zero
         options.holds = holds
@@ -553,10 +559,22 @@ import XCTest
         session.leave()
     }
 
+    func testTheReleasePointerNeedsAVersionAndAFullCommit() {
+        XCTAssertEqual(release("0.1.1").version.description, "0.1.1")
+        XCTAssertNil(HermexScreenRelease(pointer: Data(#"{"version": "0.1.1", "commit": "1a2b3c4"}"#.utf8)))
+        XCTAssertNil(HermexScreenRelease(pointer: Data(#"{"commit": "\#(String(repeating: "a1", count: 20))"}"#.utf8)))
+    }
+
     func testInstallingThePluginIsPinnedAndWaitsForTheTap() async throws {
+        for published in [nil, release("0.1.1", commit: String(repeating: "b2", count: 20))] {
+            try await installsPinned(to: published?.commit ?? HermexScreenPlugin.pinnedCommit, published: published)
+        }
+    }
+
+    private func installsPinned(to commit: String, published: HermexScreenRelease?) async throws {
         var installed: BotJSON?
         var mounted = false
-        let session = makeHostSession { [plugin, unowned self] request in
+        let session = makeHostSession(released: published) { [plugin, unowned self] request in
             if request.url?.path == "/api/dashboard/agent-plugins/install" {
                 installed = requestBody(request)
                 mounted = true
@@ -575,12 +593,41 @@ import XCTest
         await reach(.pluginNotInstalled, on: session)
         XCTAssertNil(installed, "Check Again never installs")
 
+        let stream = sockets.count
         session.installPlugin()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
+        await socket(stream).serve(ScriptedRFBSocket.oneFrame)
         await reach(.live, on: session)
         XCTAssertEqual(installed?["identifier"].text, HermexScreenPlugin.installIdentifier)
-        XCTAssertEqual(installed?["ref"].text?.count, 40)
+        XCTAssertEqual(installed?["ref"].text, commit)
         XCTAssertEqual(installed?["enable"].flag, true)
+        session.leave()
+    }
+
+    func testANewerReleaseIsOfferedAndInstallsItsCommitBeforeAskingForTheRestart() async throws {
+        let newer = release("0.1.1", commit: String(repeating: "c3", count: 20))
+        var installed: BotJSON?
+        let session = makeHostSession(released: newer) { [unowned self] request in
+            switch request.url?.path {
+            case "/api/dashboard/agent-plugins/install"?:
+                installed = requestBody(request)
+                return .json(200, .object(["ok": .bool(true)]))
+            case "/api/plugins/hermex-push/capabilities"?:
+                return .json(200, .object(["routes": .array([.string("POST /restart")])]))
+            default:
+                return livePlugin({ route in
+                    route == "/capabilities" ? .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])])) : nil
+                })(request)
+            }
+        }
+        session.open()
+        await socket(0).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        await waitUntil("the update offer") { session.pluginUpdate == newer }
+
+        session.updatePlugin()
+        await reach(.pluginNeedsRestart(canRestart: true), on: session)
+        XCTAssertEqual(installed?["ref"].text, newer.commit)
+        XCTAssertNil(session.pluginUpdate)
         session.leave()
     }
 
@@ -705,32 +752,43 @@ import XCTest
         session.open()
         await socket(0).serve(ScriptedRFBSocket.oneFrame)
         await reach(.live, on: session)
-        XCTAssertTrue(session.canRemovePlugin)
+        XCTAssertTrue(session.canManagePlugin)
 
         lease = self.lease(holder: "human", viewer: "someone-else")
         await socket(0).end(code: 4401)
         await reach(.other, on: session)
-        XCTAssertFalse(session.canRemovePlugin)
+        XCTAssertFalse(session.canManagePlugin)
         session.leave()
     }
 
-    func testRemovingRechecksForATakeoverBeforeDeleting() async {
-        var deleted = false
-        var held = false
-        let session = makeHostSession { [unowned self] request in
-            if request.httpMethod == "DELETE" { deleted = true; return .json(200, .object([:])) }
-            return livePlugin({ [unowned self] route in
-                route == "/status" && held ? .json(200, pluginStatus(["lease": lease(holder: "human", viewer: "someone-else")])) : nil
-            })(request)
+    func testRemovingOrUpdatingRechecksForATakeoverFirst() async {
+        for change in [ScreenSession.removePlugin, ScreenSession.updatePlugin] {
+            var changed = false
+            var held = false
+            let session = makeHostSession(released: release("0.2.0")) { [unowned self] request in
+                if request.httpMethod == "DELETE" || request.url?.path == "/api/dashboard/agent-plugins/install" {
+                    changed = true
+                    return .json(200, .object([:]))
+                }
+                return livePlugin({ [unowned self] route in
+                    switch route {
+                    case "/capabilities": return .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])]))
+                    case "/status" where held: return .json(200, pluginStatus(["lease": lease(holder: "human", viewer: "someone-else")]))
+                    default: return nil
+                    }
+                })(request)
+            }
+            let stream = sockets.count
+            session.open()
+            await socket(stream).serve(ScriptedRFBSocket.oneFrame)
+            await reach(.live, on: session)
+            await waitUntil("the update offer") { session.pluginUpdate != nil }
+            held = true
+            change(session)()
+            await waitUntil("the failure's notice") { session.notice == .pluginActionFailed }
+            XCTAssertFalse(changed)
+            session.leave()
         }
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
-        held = true
-        session.removePlugin()
-        await waitUntil("the failure's notice") { session.notice == .pluginActionFailed }
-        XCTAssertFalse(deleted)
-        session.leave()
     }
 
     func testClosingOnAHostWaitsForATakeOverStillOnItsWay() async {

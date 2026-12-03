@@ -50,7 +50,7 @@ import Foundation
         try HermexPushPlugin.pairing(try await readPluginRoute(.pushPairing))
     }
 
-    func loadedPluginVersion() async throws -> HermexPushPluginVersion? {
+    func loadedPluginVersion() async throws -> HermexPluginVersion? {
         HermexPushPlugin.loadedVersion(try await readPluginRoute(.pushPairing))
     }
 
@@ -65,7 +65,7 @@ import Foundation
         HermexPushPlugin.isOnDisk(hub: try await send(.pluginsHub))
     }
 
-    func installedPluginVersion() async throws -> HermexPushPluginVersion? {
+    func installedPluginVersion() async throws -> HermexPluginVersion? {
         HermexPushPlugin.installedVersion(hub: try await send(.pluginsHub))
     }
 
