@@ -8,6 +8,33 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class TranscriptMessageTests: XCTestCase {
+    func testExplicitlyOrderedReasoningPreservesRepeatedRoundsAndTheirIdentity() {
+        let groups = [ReasoningGroup(id: "round-1", anchorMessageID: "reply", text: "Check again", activityOrder: 0),
+                      ReasoningGroup(id: "round-2", anchorMessageID: "reply", text: "Check again", activityOrder: 2)]
+        let displayed = ChatViewModel.reasoningDisplayGroups(
+            messages: [ChatMessage(role: "assistant", content: "Done", timestamp: nil, messageId: "reply")], archivedGroups: groups
+        )
+        XCTAssertEqual(displayed, groups)
+        let tools = [ToolCallGroup(id: "tools-1", anchorMessageID: "reply", toolCalls: [], activityOrder: 1),
+                     ToolCallGroup(id: "tools-2", anchorMessageID: "reply", toolCalls: [], activityOrder: 3)]
+        XCTAssertEqual(TranscriptActivity.ordered(reasoning: displayed, tools: tools).map(\.id),
+                       ["round-1", "tools-1", "round-2", "tools-2"])
+    }
+
+    func testReasoningSegmentsPreserveUTF8AcrossCombiningCharacterChunks() {
+        var segments: [LiveActivitySegment] = []
+        var text = ""
+        for chunk in ["cafe", "\u{301}", " 👩‍💻"] {
+            let start = text.utf8.count
+            text += chunk
+            LiveActivitySegment.append(.reasoning, range: start..<text.utf8.count, to: &segments)
+        }
+        XCTAssertEqual(segments.count, 1)
+        let activity = segments[0].activity(reasoning: text, tools: [], anchor: "reply", order: 0)
+        guard case .reasoning(let group) = activity else { return XCTFail("missing reasoning") }
+        XCTAssertEqual(Array(group.text.utf8), Array("cafe\u{301} 👩‍💻".utf8))
+    }
+
     func testTranscriptMessagesHideToolRowsAndPreserveLoadedIndices() {
         let messages = [
             ChatMessage(role: "user", content: "Plan it", timestamp: 1, messageId: "u1"),

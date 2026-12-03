@@ -129,17 +129,38 @@ enum HermesTranscriptProjection {
         var reasoning: [String] = []
         var pendingStart: Int?
         var calls: [String: (name: String?, args: [String: JSONValue]?)] = [:]
+        var unanchoredTools = 0
+        var unanchoredReasoning = 0
 
-        func flush(anchor: String?) {
+        func flushRound() {
             guard let start = pendingStart else { return }
-            if !tools.isEmpty {
-                result.toolCallGroups.append(ToolCallGroup(id: "\(root)/row-\(start)/tools", anchorMessageID: anchor, toolCalls: tools))
-            }
+            var order = result.reasoningGroups.count + result.toolCallGroups.count
             if !reasoning.isEmpty {
-                result.reasoningGroups.append(ReasoningGroup(id: "\(root)/row-\(start)/reasoning", anchorMessageID: anchor,
-                                                             text: reasoning.joined(separator: "\n\n")))
+                result.reasoningGroups.append(ReasoningGroup(id: "\(root)/row-\(start)/reasoning", anchorMessageID: nil,
+                                                             text: reasoning.joined(separator: "\n\n"), activityOrder: order))
+                order += 1
+            }
+            if !tools.isEmpty {
+                result.toolCallGroups.append(ToolCallGroup(id: "\(root)/row-\(start)/tools", anchorMessageID: nil,
+                                                         toolCalls: tools, activityOrder: order))
             }
             tools = []; reasoning = []; pendingStart = nil
+        }
+
+        func flush(anchor: String?) {
+            flushRound()
+            for index in unanchoredTools..<result.toolCallGroups.count {
+                let group = result.toolCallGroups[index]
+                result.toolCallGroups[index] = ToolCallGroup(id: group.id, anchorMessageID: anchor,
+                                                            toolCalls: group.toolCalls, activityOrder: group.activityOrder)
+            }
+            for index in unanchoredReasoning..<result.reasoningGroups.count {
+                let group = result.reasoningGroups[index]
+                result.reasoningGroups[index] = ReasoningGroup(id: group.id, anchorMessageID: anchor,
+                                                              text: group.text, activityOrder: group.activityOrder)
+            }
+            unanchoredTools = result.toolCallGroups.count
+            unanchoredReasoning = result.reasoningGroups.count
         }
 
         for row in rows {
@@ -161,6 +182,7 @@ enum HermesTranscriptProjection {
                     startedAt: row["timestamp"].number ?? 0
                 ))
             case "assistant", "user":
+                flushRound()
                 if role == "assistant" {
                     for call in row["tool_calls"].list ?? [] {
                         guard let id = call["id"].text ?? call["call_id"].text else { continue }

@@ -117,15 +117,18 @@ struct ToolCallGroup: Identifiable, Equatable {
     let id: String
     let anchorMessageID: String?
     let toolCalls: [ToolCall]
+    let activityOrder: Int?
 
     init(
         id: String = UUID().uuidString,
         anchorMessageID: String?,
-        toolCalls: [ToolCall]
+        toolCalls: [ToolCall],
+        activityOrder: Int? = nil
     ) {
         self.id = id
         self.anchorMessageID = anchorMessageID
         self.toolCalls = toolCalls
+        self.activityOrder = activityOrder
     }
 
     var activityTitle: String {
