@@ -1,6 +1,6 @@
 # Triage Labels
 
-The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker.
+The skills speak in terms of five canonical triage roles, and this repo adds `icebox` for long-horizon ideas. This file maps the six roles to the label strings used in this repo's issue tracker.
 
 | Label in mattpocock/skills | Label in our tracker | Meaning |
 | --- | --- | --- |

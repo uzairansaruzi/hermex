@@ -59,7 +59,7 @@ GitHub Issues are the work queue; pull requests are the review and merge record.
 - One open milestone per release, named for the marketing version (`1.9`). A serious bug found after a release ships gets a patch milestone (`1.9.1`).
 - Cap an active release milestone at roughly 6–10 issues, with at most 2–3 labeled `needs-manual-validation` so phone testing does not bottleneck the release. Fold 2–3 small `ready-for-agent` CI flakes or review follow-ups into each release (or clear them in a cleanup sweep) so micro-issues do not pile up.
 - Everything in the milestone is intended for that release. The release ships when the milestone has no open issues, no open issue is labeled `release-blocker`, and the gates in `TESTFLIGHT.md` pass.
-- Close the previous `Release X.Y` issue and its empty milestone as part of release close-out once day-7 checks finish (or once superseded by the next release).
+- Close the milestone right after release (`TESTFLIGHT.md`), and close the `Release X.Y` issue once day-7 checks finish (or once superseded by the next release).
 - To ship sooner, the owner moves what is left to the next milestone. Agents never add an issue to a milestone or take one out without the owner saying so.
 - An issue with no milestone is backlog. Backlog is unranked.
 
