@@ -19,6 +19,7 @@ final class BotSocketHost: @unchecked Sendable {
     ]
     private var queued: [String: [Reply]] = [:]
     private var withheld: Set<String> = []
+    private var heldReplies: [String: [(socket: BotScriptedSocket, message: URLSessionWebSocketTask.Message)]] = [:]
     private var stalledOpen: XCTestExpectation?
     private var log: [BotJSON] = []
     private var waiters: [(method: String, expectation: XCTestExpectation)] = []
@@ -29,6 +30,10 @@ final class BotSocketHost: @unchecked Sendable {
     func next(_ method: String, _ reply: Reply) { lock.withLock { queued[method, default: []].append(reply) } }
     func withhold(_ method: String) { lock.withLock { _ = withheld.insert(method) } }
     func allow(_ method: String) { lock.withLock { _ = withheld.remove(method) } }
+    func releaseWithheld(_ method: String) {
+        let pending = lock.withLock { heldReplies.removeValue(forKey: method) ?? [] }
+        for item in pending { item.socket.enqueue(item.message) }
+    }
     func stallReady(_ opened: XCTestExpectation) { lock.withLock { stalledOpen = opened } }
     func expect(_ expectation: XCTestExpectation, onNext method: String) {
         lock.withLock { waiters.append((method, expectation)) }
@@ -48,9 +53,16 @@ final class BotSocketHost: @unchecked Sendable {
                              stalled?.fulfill()
                              let socket = BotScriptedSocket(ready: stalled == nil ? ready : nil)
                              socket.reply = { [weak socket, self] request in answer(request, on: socket) }
-                             socket.withholdReply = { [self] request in
-                                 guard lock.withLock({ withheld.contains(request["method"].text ?? "") }) else { return false }
-                                 _ = answer(request, on: nil)
+                             socket.withholdReply = { [weak socket, self] request in
+                                 let method = request["method"].text ?? ""
+                                 guard lock.withLock({ withheld.contains(method) }) else { return false }
+                                 let response = answer(request, on: nil)
+                                 if let socket {
+                                     let encoded = URLSessionWebSocketTask.Message.string(
+                                         String(decoding: (try? JSONEncoder().encode(response)) ?? Data(), as: UTF8.self)
+                                     )
+                                     lock.withLock { heldReplies[method, default: []].append((socket, encoded)) }
+                                 }
                                  return true
                              }
                              return socket

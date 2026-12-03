@@ -267,10 +267,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
     private func finishRecording(_ controller: ComposerVoiceInputController) async {
         controller.stopKeepingTranscript()
         XCTAssertEqual(controller.state, .transcribing)
-        let settled = expectation(description: "Transcription settles")
-        withObservationTracking { _ = controller.state } onChange: { settled.fulfill() }
-        await fulfillment(of: [settled], timeout: 2)
-        XCTAssertEqual(controller.state, .idle)
+        await waitUntil("Transcription settles") { controller.state == .idle }
     }
 
     func testRecordingLeaseRestoresExistingPolicyAndIgnoresDuplicateExits() {
