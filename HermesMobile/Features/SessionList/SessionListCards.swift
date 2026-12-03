@@ -135,7 +135,7 @@ struct HermexPushUpdateCard: View {
         case .required(nil):
             return Text("Your Hermes host has an older hermex-push. This version of Hermex needs \(minimum) or newer.")
         case .newer(let loaded):
-            return Text("Your Hermes host found a newer hermex-push than the \(loaded.description) it runs.")
+            return Text("A newer hermex-push is available. Your Hermes host runs \(loaded.description).")
         case .restart:
             return nil
         }

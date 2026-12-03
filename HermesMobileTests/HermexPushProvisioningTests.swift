@@ -853,6 +853,46 @@ import XCTest
         XCTAssertNil(offers.offer(for: serverA))
     }
 
+    func testANewerReleaseOnGitHubIsOfferedUntilTheHostLoadsIt() async throws {
+        let registrar = try await pairedRegistrar(serverA)
+        let minimum = HermexPushPlugin.minimumVersion
+        let next = try XCTUnwrap(HermexPushPluginVersion("99.0.0"))
+        var loaded = minimum.description
+        PushHTTPFixture.handler = { request in
+            request.url?.path == "/api/plugins/hermex-push/pairing" ? (200, PushHTTPFixture.pairingBody(version: loaded)) : nil
+        }
+        let offers = HermexPushUpdateOffers(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)))
+        let provisioner = makeProvisioner(server: serverA, registrar: registrar, released: { next }, offers: offers)
+
+        await provisioner.checkPlugin()
+        XCTAssertEqual(provisioner.pluginCard, .status(.newer(loaded: minimum, target: next.description)))
+        XCTAssertEqual(offers.offer(for: serverA)?.kind, .newer(loaded: minimum))
+
+        loaded = next.description
+        await provisioner.checkPluginAgain()
+        XCTAssertEqual(provisioner.pluginCard, .status(.upToDate(next)))
+        XCTAssertNil(offers.offer(for: serverA))
+    }
+
+    func testTheLatestReleaseIsReadFromThePluginManifestOncePerHour() async throws {
+        let downloads = ManifestDownloads()
+        var now = ContinuousClock.now
+        let manifest = Data("name: hermex-push\nversion: 0.9.1\ndescription: Push\n".utf8)
+        let release = HermexPushLatestRelease(download: { url in
+            await downloads.record(url)
+            return manifest
+        }, now: { now })
+
+        let first = await release.version()
+        XCTAssertEqual(first?.description, "0.9.1")
+        _ = await release.version()
+        XCTAssertEqual(downloads.urls, [HermexPushPlugin.releaseManifestURL])
+
+        now = now.advanced(by: HermexPushUpdateOffers.recheckInterval)
+        _ = await release.version()
+        XCTAssertEqual(downloads.urls.count, 2)
+    }
+
     func testASessionsReadThatLandsAfterSettingsCheckedCannotRestoreItsOffer() async throws {
         let registrar = try await pairedRegistrar(serverA)
         var loaded = "0.1.0"
@@ -1552,6 +1592,7 @@ import XCTest
                                  stillConnected: @escaping @MainActor () -> Bool = { true },
                                  newest: HermexPushPluginVersion = HermexPushPlugin.minimumVersion,
                                  listing: @escaping @MainActor () -> HermexPushHostListing? = { nil },
+                                 released: @escaping @MainActor () -> HermexPushPluginVersion? = { nil },
                                  offers: HermexPushUpdateOffers? = nil,
                                  onSleep: @escaping @MainActor () -> Void = {}) -> HermexPushProvisioner {
         let connection = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://a.example.com")!,
@@ -1567,10 +1608,16 @@ import XCTest
             restartDelays: [.zero, .zero, .zero],
             minimumPlugin: newest,
             hostListing: { _ in listing() },
+            latestRelease: { released() },
             offers: offers ?? HermexPushUpdateOffers(defaults: UserDefaults(suiteName: UUID().uuidString)!),
             sleep: { _ in await onSleep() }
         )
     }
+}
+
+@MainActor private final class ManifestDownloads {
+    private(set) var urls: [URL] = []
+    func record(_ url: URL) { urls.append(url) }
 }
 
 @MainActor private final class FakePushRegistrar: PushPairingEnabling {

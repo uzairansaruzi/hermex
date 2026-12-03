@@ -5,6 +5,7 @@ enum HermexPushPlugin {
     static let name = "hermex-push"
     static let installIdentifier = "https://github.com/uzairansaruzi/hermex-push.git/plugin"
     static let defaultRelayURL = URL(string: "https://hermex-relay.hermex-relay.workers.dev")!
+    static let releaseManifestURL = URL(string: "https://raw.githubusercontent.com/uzairansaruzi/hermex-push/main/plugin/plugin.yaml")!
     static let minimumVersion = HermexPushPluginVersion("0.8.2")!
     static let restartVersion = HermexPushPluginVersion("0.4.0")!
 
@@ -14,6 +15,16 @@ enum HermexPushPlugin {
 
     static func loadedVersion(_ body: BotJSON) -> HermexPushPluginVersion? {
         body["plugin_version"].text.flatMap(HermexPushPluginVersion.init)
+    }
+
+    static func releasedVersion(manifest: Data) -> HermexPushPluginVersion? {
+        String(decoding: manifest, as: UTF8.self).split(whereSeparator: \.isNewline).lazy
+            .compactMap { line -> HermexPushPluginVersion? in
+                guard line.hasPrefix("version:") else { return nil }
+                let value = line.dropFirst("version:".count).trimmingCharacters(in: .whitespaces)
+                return HermexPushPluginVersion(value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'")))
+            }
+            .first
     }
 
     static func isOnDisk(hub body: BotJSON) -> Bool? {
@@ -104,6 +115,45 @@ struct HermexPushHostListing: Equatable, Sendable {
 }
 
 enum HermexPushRouteMissing: Error, Equatable { case pluginOff, notMounted }
+
+@MainActor final class HermexPushLatestRelease {
+    static let shared = HermexPushLatestRelease()
+
+    private nonisolated static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
+
+    private let download: @Sendable (URL) async -> Data?
+    private let now: @MainActor () -> ContinuousClock.Instant
+    private var checked: (version: HermexPushPluginVersion?, at: ContinuousClock.Instant)?
+    private var reading: Task<HermexPushPluginVersion?, Never>?
+
+    init(download: (@Sendable (URL) async -> Data?)? = nil,
+         now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }) {
+        self.download = download ?? { url in
+            guard let (data, response) = try? await HermexPushLatestRelease.session.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return data
+        }
+        self.now = now
+    }
+
+    func version() async -> HermexPushPluginVersion? {
+        if let checked, now() - checked.at < HermexPushUpdateOffers.recheckInterval { return checked.version }
+        if let reading { return await reading.value }
+        let read = Task { [download] in
+            await download(HermexPushPlugin.releaseManifestURL).flatMap(HermexPushPlugin.releasedVersion(manifest:))
+        }
+        reading = read
+        let version = await read.value
+        reading = nil
+        checked = (version, now())
+        return version
+    }
+}
 
 struct HermexPushPluginVersion: Comparable, Sendable, CustomStringConvertible {
     let description: String
