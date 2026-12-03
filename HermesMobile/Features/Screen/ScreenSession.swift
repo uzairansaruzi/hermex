@@ -331,6 +331,7 @@ struct HermexScreenRelease: Equatable, Sendable {
     @ObservationIgnored private var inputPump: Task<Void, Never>?
     @ObservationIgnored private var lockWatch: Task<Void, Never>?
     @ObservationIgnored private var updateCheck: Task<Void, Never>?
+    @ObservationIgnored private var restartAfterHandBack: Int?
     @ObservationIgnored private var idleTimer: Task<Void, Never>?
     @ObservationIgnored private var lastInput: Date?
     @ObservationIgnored private var isReleasing = false
@@ -503,7 +504,7 @@ struct HermexScreenRelease: Equatable, Sendable {
         }
         guard owner == generation else { throw CancellationError() }
         if state != .live { settleBlockedControl(stock.lease) }
-        offerUpdate(over: state == .live ? loaded : nil)
+        offerUpdate(over: state == .live ? loaded : nil, owner)
         switch state {
         case .live: break
         case .notInstalled:
@@ -559,7 +560,7 @@ struct HermexScreenRelease: Equatable, Sendable {
         return .pluginNeedsRestart(canRestart: routes?.routes.contains("POST /restart") == true && !client.http.servesWebapp)
     }
 
-    private func offerUpdate(over loaded: HermexPluginVersion?) {
+    private func offerUpdate(over loaded: HermexPluginVersion?, _ owner: Int) {
         updateCheck?.cancel()
         if let offer = pluginUpdate, loaded.map({ offer.version > $0 }) != true { pluginUpdate = nil }
         guard let loaded else { return }
@@ -568,8 +569,37 @@ struct HermexScreenRelease: Equatable, Sendable {
             let release = await latest()
             guard !Task.isCancelled, let self else { return }
             let offer = release.flatMap { $0.version > loaded ? $0 : nil }
+            let installed = offer == nil ? nil : await installedPluginVersion()
+            guard !Task.isCancelled, owner == generation else { return }
+            if installed.map({ $0 > loaded }) == true {
+                pluginUpdate = nil
+                await awaitRestart(owner)
+                return
+            }
             if pluginUpdate != offer { pluginUpdate = offer }
         }
+    }
+
+    private func installedPluginVersion() async -> HermexPluginVersion? {
+        guard let body = try? await client.call(.pluginsList(profile: nil)) else { return nil }
+        return HermexPushPlugin.hostListing(body, named: HermexScreenPlugin.name)?.installed
+    }
+
+    private func awaitRestart(_ owner: Int) async {
+        guard control == .bot, hold == nil else {
+            restartAfterHandBack = owner
+            return
+        }
+        let phase = await restartPhase()
+        guard let status = try? await ScreenSource.hostDesktop.status(profile: profile, client: client),
+              status.lease.holder != .human,
+              !Task.isCancelled, owner == generation else { return }
+        guard control == .bot, hold == nil else {
+            restartAfterHandBack = owner
+            return
+        }
+        stopStream()
+        set(phase)
     }
 
     private func streamFrom(_ source: ScreenSource, _ owner: Int) async throws {
@@ -718,7 +748,9 @@ struct HermexScreenRelease: Equatable, Sendable {
                 pluginUpdate = nil
                 return nil
             }
-            try await dashboard.installPlugin(identifier: HermexScreenPlugin.installIdentifier, ref: release.commit)
+            if await installedPluginVersion().map({ $0 > loaded }) != true {
+                try await dashboard.installPlugin(identifier: HermexScreenPlugin.installIdentifier, ref: release.commit)
+            }
             pluginUpdate = nil
             return await restartPhase()
         }
@@ -842,7 +874,13 @@ struct HermexScreenRelease: Equatable, Sendable {
         } catch {
             guard owner == generation else { return }
             notice = .handBackFailed
+            return
         }
+        let owner = generation
+        guard restartAfterHandBack == owner else { return }
+        restartAfterHandBack = nil
+        updateCheck?.cancel()
+        updateCheck = Task { [weak self] in await self?.awaitRestart(owner) }
     }
 
     private func forgetHold(notice: Notice?, control: Control) {

@@ -465,6 +465,7 @@ import XCTest
     }
 
     private func makeHostSession(removesFromItsProfile: Bool = false, released: HermexScreenRelease? = nil,
+                                 configure: (inout ScreenSession.Options) -> Void = { _ in },
                                  rest: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> ScreenSession {
         host.always("display.status", .init(result: screen(supported: false)))
         let record = BotConnection(id: UUID(), name: "Host", address: server, username: "u", password: "p")
@@ -480,6 +481,7 @@ import XCTest
             opened.add(socket, upgrade)
             return socket
         }
+        configure(&options)
         return ScreenSession(profile: "work", title: "Work", server: server,
                              client: BotClient(http: host.connection(record, rest: rest)), options: options)
     }
@@ -758,6 +760,107 @@ import XCTest
         await socket(0).end(code: 4401)
         await reach(.other, on: session)
         XCTAssertFalse(session.canManagePlugin)
+        session.leave()
+    }
+
+    func testAnUpdateWaitingOnARestartAsksForTheRestartInsteadOfOfferingItAgain() async {
+        host.always("plugins.manage", .init(result: .object(["plugins": .array([
+            .object(["key": .string(HermexScreenPlugin.name), "version": .string("0.1.1")])
+        ])])))
+        let session = makeHostSession(released: release("0.1.1")) { request in
+            if request.url?.path == "/api/plugins/hermex-push/capabilities" {
+                return .json(200, .object(["routes": .array([.string("POST /restart")])]))
+            }
+            return self.livePlugin({ route in
+                route == "/capabilities" ? .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])])) : nil
+            })(request)
+        }
+        session.open()
+        await reach(.pluginNeedsRestart(canRestart: true), on: session)
+        XCTAssertNil(session.pluginUpdate)
+        session.leave()
+    }
+
+    func testATakeoverDefersTheRestartPromptUntilHandBack() async {
+        await deferRestart { $0.handBack() }
+    }
+
+    func testAnIdleHandBackStillAsksForTheDeferredRestart() async {
+        await deferRestart(idle: true) { [unowned self] _ in clock.addTimeInterval(2) }
+    }
+
+    private func deferRestart(idle: Bool = false, handBack: (ScreenSession) -> Void) async {
+        var lease = self.lease()
+        let session = makeHostSession(released: release("0.1.1"), configure: { options in
+            guard idle else { return }
+            options.idlePrompt = .milliseconds(50)
+            options.idleLimit = .seconds(1)
+        }) { [unowned self] request in
+            if request.url?.path == "/api/plugins/hermex-push/capabilities" {
+                return .json(200, .object(["routes": .array([.string("POST /restart")])]))
+            }
+            return livePlugin({ route in
+                switch route {
+                case "/capabilities": return .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])]))
+                case "/observe": return .json(200, .object(["viewer_id": .string("viewer-1"), "stream_ticket": .string("t"), "lease": lease]))
+                case "/status": return .json(200, self.pluginStatus(["lease": lease]))
+                case "/lease/release":
+                    lease = self.lease()
+                    return nil
+                default: return nil
+                }
+            })(request)
+        }
+        session.open()
+        await socket(0).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        session.takeOver()
+        await reach(.mine, on: session)
+
+        lease = self.lease(holder: "human", viewer: "viewer-1")
+        host.always("plugins.manage", .init(result: .object(["plugins": .array([
+            .object(["key": .string(HermexScreenPlugin.name), "version": .string("0.1.1")])
+        ])])))
+        let calls = host.requests.count
+        await socket(0).end(code: 4401)
+        await socket(1).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        await waitUntil("the installed read") { [host] in
+            host.requests.dropFirst(calls).contains { $0["method"].text == "plugins.manage" }
+        }
+        XCTAssertEqual(session.control, .mine)
+
+        handBack(session)
+        await reach(.pluginNeedsRestart(canRestart: true), on: session)
+        session.leave()
+    }
+
+    func testAnUpdateNeverInstallsOverANewerReleaseWaitingOnARestart() async {
+        func listInstalled(_ version: String) {
+            host.always("plugins.manage", .init(result: .object(["plugins": .array([
+                .object(["key": .string(HermexScreenPlugin.name), "version": .string(version)])
+            ])])))
+        }
+        var installed = false
+        listInstalled("0.1.0")
+        let session = makeHostSession(released: release("0.1.1")) { [unowned self] request in
+            if request.url?.path == "/api/dashboard/agent-plugins/install" {
+                installed = true
+                return .json(200, .object([:]))
+            }
+            return livePlugin({ route in
+                route == "/capabilities" ? .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])])) : nil
+            })(request)
+        }
+        session.open()
+        await socket(0).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        await waitUntil("the update offer") { session.pluginUpdate != nil }
+
+        listInstalled("0.1.2")
+        session.updatePlugin()
+        await reach(.pluginNeedsRestart(canRestart: false), on: session)
+        XCTAssertFalse(installed)
         session.leave()
     }
 
