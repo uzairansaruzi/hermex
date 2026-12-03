@@ -779,6 +779,35 @@ import XCTest
         session.leave()
     }
 
+    func testAnUpdateNeverInstallsOverANewerReleaseWaitingOnARestart() async {
+        func listInstalled(_ version: String) {
+            host.always("plugins.manage", .init(result: .object(["plugins": .array([
+                .object(["key": .string(HermexScreenPlugin.name), "version": .string(version)])
+            ])])))
+        }
+        var installed = false
+        listInstalled("0.1.0")
+        let session = makeHostSession(released: release("0.1.1")) { [unowned self] request in
+            if request.url?.path == "/api/dashboard/agent-plugins/install" {
+                installed = true
+                return .json(200, .object([:]))
+            }
+            return livePlugin({ route in
+                route == "/capabilities" ? .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])])) : nil
+            })(request)
+        }
+        session.open()
+        await socket(0).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        await waitUntil("the update offer") { session.pluginUpdate != nil }
+
+        listInstalled("0.1.2")
+        session.updatePlugin()
+        await reach(.pluginNeedsRestart(canRestart: false), on: session)
+        XCTAssertFalse(installed)
+        session.leave()
+    }
+
     func testAnUpdateSkipsTheInstallWhenTheHostAlreadyLoadsThatRelease() async {
         var loaded = "0.1.0"
         var installed = false

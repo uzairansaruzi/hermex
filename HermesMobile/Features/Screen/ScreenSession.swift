@@ -740,7 +740,9 @@ struct HermexScreenRelease: Equatable, Sendable {
                 pluginUpdate = nil
                 return nil
             }
-            try await dashboard.installPlugin(identifier: HermexScreenPlugin.installIdentifier, ref: release.commit)
+            if await installedPluginVersion().map({ $0 > loaded }) != true {
+                try await dashboard.installPlugin(identifier: HermexScreenPlugin.installIdentifier, ref: release.commit)
+            }
             pluginUpdate = nil
             return await restartPhase()
         }
