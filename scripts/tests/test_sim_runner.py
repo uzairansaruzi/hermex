@@ -475,6 +475,22 @@ while True:
     def test_interruption_stops_descendants_and_releases_their_lock(self):
         self.check_descendant_cleanup(KeyboardInterrupt())
 
+    def test_prunes_old_run_directories_keeping_newest_ten(self):
+        root = (self.home / "one/hermex").resolve()
+        key = runner.hashlib.sha256(str(root).encode()).hexdigest()[:16]
+        runs = self.home / "Library/Developer/Xcode/DerivedData" / ("hermex-tests-" + key) / "runs"
+        runs.mkdir(parents=True)
+        existing = [f"202601{day:02d}-120000-old" for day in range(1, 13)]
+        for name in existing:
+            (runs / name).mkdir()
+        self.assertEqual(self.invoke(), 0)
+        remaining = sorted(entry.name for entry in runs.iterdir() if entry.is_dir())
+        self.assertEqual(len(remaining), runner.KEEP_RUNS)
+        for dropped in existing[:3]:
+            self.assertNotIn(dropped, remaining)
+        for kept in existing[3:]:
+            self.assertIn(kept, remaining)
+
 
 if __name__ == "__main__":
     unittest.main()

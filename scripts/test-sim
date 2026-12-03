@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -39,6 +40,25 @@ TEST_ACTION_MARKER = "IDESchemeActionSDKRecord"
 # Per-test cap, so a deadlocked test fails in minutes instead of spending the
 # whole --test-timeout. XCTest rounds allowances up to whole minutes.
 TEST_ALLOWANCE = 180
+KEEP_RUNS = 10
+
+
+def prune_runs(runs, keep=KEEP_RUNS, current=None):
+    entries = sorted((entry for entry in runs.iterdir() if entry.is_dir()),
+                     key=lambda entry: entry.name, reverse=True)
+    kept = {current} if current and current in entries else set()
+    for entry in entries:
+        if len(kept) >= keep:
+            break
+        kept.add(entry)
+    for entry in entries:
+        if entry not in kept:
+            try:
+                shutil.rmtree(entry)
+            except FileNotFoundError:
+                pass
+            except OSError as error:
+                print(f"Warning: could not prune {entry}: {error}", file=sys.stderr)
 
 
 def host_memory():
@@ -330,6 +350,7 @@ def main():
     try:
         with ExitStack() as stack:
             work_fd = stack.enter_context(lock(locks_dir / (key + ".lock"), owner))
+            stack.callback(prune_runs, runs, KEEP_RUNS, run_dir)
             device = select_device(devices(run_dir, (work_fd,)), args.device)
             sim_fd = stack.enter_context(lock(locks_dir / (device["udid"] + ".lock"), owner))
             lock_fds = (work_fd, sim_fd)
