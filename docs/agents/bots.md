@@ -2278,9 +2278,10 @@ completion, plus `all` and `everyone`. Text is sent as typed, without the Bot Ch
 identification annotation. Each explicit send mints an `event_id`. A plain send
 starts a fresh `thread_id`. Reply, as on Desktop, is offered on a message with a valid
 `thread_id` or from a member with a handle: user messages carry it in the long-press
-menu, member messages in the text-selection menu their long-press opens, and both as
-a VoiceOver action. Whether it is offered never depends on a command in flight, so
-rows don't change while one runs. It sets `BotRoomReader.reply`: a "Replying to"
+menu, member messages in the text-selection menu their long-press opens (and in a
+long-press menu on the sender name, for a message with no selectable text), and both
+as a VoiceOver action. It is withheld while a send's outcome is unknown and never
+depends on a command in flight, so rows don't change while one runs. It sets `BotRoomReader.reply`: a "Replying to"
 chip above the composer with the message's first non-empty line, the message's
 `thread_id` (an unthreaded member message starts a fresh one), and `@handle` before
 the draft for a member unless the draft's first word already is that mention.

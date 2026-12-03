@@ -272,6 +272,7 @@ private struct BotRoomEventView: View {
                     BotRoomMemberAvatar(member: event.member(in: room), roster: roster, avatars: avatars, size: 26)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(event.sender(in: room)).font(AppFont.caption()).foregroundStyle(.appSecondary)
+                            .chatMessageContextMenu(actions)
                         ResponseTextSelection(identity: messageText, collectsGlyphs: responseIsVisible,
                                               onReply: offersReply ? reply : nil) {
                             MarkdownRenderer(content: messageText)
@@ -282,7 +283,6 @@ private struct BotRoomEventView: View {
                             return viewport.intersects(CGRect(origin: .zero, size: geometry.size))
                         } action: { responseIsVisible = $0 }
                             .padding(12).background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 20))
-                            .chatMessageContextMenu(actions, longPress: false)
                     }
                     Spacer(minLength: 20)
                 }

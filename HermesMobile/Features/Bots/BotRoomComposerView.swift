@@ -94,6 +94,7 @@ private struct BotRoomReplyChip: View {
     let reply: BotRoomReader.Reply
     let canCancel: Bool
     let onCancel: () -> Void
+    @ScaledMetric(relativeTo: .footnote) private var glyphSize: CGFloat = 12
 
     var body: some View {
         HStack(spacing: 10) {
@@ -106,7 +107,7 @@ private struct BotRoomReplyChip: View {
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             Button(action: onCancel) {
-                Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
+                Image(systemName: "xmark").font(.system(size: glyphSize, weight: .semibold))
                     .frame(width: 28, height: 28).chatMinimumHitTarget(in: Rectangle())
             }
             .buttonStyle(.plain).foregroundStyle(.appSecondary).disabled(!canCancel)

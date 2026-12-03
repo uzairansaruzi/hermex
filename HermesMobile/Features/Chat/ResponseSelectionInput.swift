@@ -255,14 +255,12 @@ final class ResponseSelectionInput: UIView, UITextInput, UITextInteractionDelega
             image: UIImage(systemName: "quote.opening"),
             action: #selector(askHermex(_:))
         )
-        builder.replaceChildren(ofMenu: .standardEdit) { $0 + [ask] }
-        guard onReply != nil else { return }
         let reply = UICommand(
             title: String(localized: "Reply"),
             image: UIImage(systemName: "arrowshape.turn.up.left"),
             action: #selector(reply(_:))
         )
-        builder.insertSibling(UIMenu(options: .displayInline, children: [reply]), beforeMenu: .standardEdit)
+        builder.replaceChildren(ofMenu: .standardEdit) { [reply] + $0 + [ask] }
     }
 
     override func copy(_ sender: Any?) {

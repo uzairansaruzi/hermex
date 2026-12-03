@@ -222,7 +222,9 @@ import Observation
     var maySend: Bool { allows("groups.send") && mayEditDraft && BotRoomRPC.validText(draft) }
     var mayResend: Bool { allows("groups.send") && !busy && uncertainSend != nil }
     func offersReply(to event: BotRoomEvent) -> Bool {
-        allows("groups.send") && event.replyQuote != nil && (event.threadID != nil || replyHandle(for: event) != nil)
+        allows("groups.send") && uncertainSend == nil && event.isMessage
+            && event.payload["text"].text?.contains(where: { !$0.isWhitespace }) == true
+            && (event.threadID != nil || replyHandle(for: event) != nil)
     }
 
     func reply(to event: BotRoomEvent) {

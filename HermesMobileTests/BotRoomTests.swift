@@ -565,6 +565,7 @@ import XCTest
 
     func testReplyIsOfferedOnlyWhenItCanContinueAThreadOrAddressABot() async throws {
         let wire = RoomWire(), subject = makeReader(wire)
+        wire.members = [.object(["member_id": .string("chief"), "handle": .string("chief")])]
         await subject.open()
         func event(_ kind: String, thread: BotJSON, member: String) -> BotRoomEvent {
             var value = RoomFixture.event(1, kind: kind).fields!
@@ -575,6 +576,7 @@ import XCTest
         XCTAssertFalse(subject.offersReply(to: event("message.member", thread: .null, member: "gone")))
         XCTAssertFalse(subject.offersReply(to: event("message.user", thread: .null, member: "chief")))
         XCTAssertTrue(subject.offersReply(to: event("message.member", thread: .string("t"), member: "gone")))
+        XCTAssertTrue(subject.offersReply(to: event("message.member", thread: .null, member: "chief")))
         subject.close()
     }
 
@@ -592,9 +594,12 @@ import XCTest
         subject.cancelReply()
         XCTAssertNotNil(subject.reply, "An unknown outcome keeps the reply it was sent with")
         wire.loseWrite = false; await subject.open()
+        let desktopRoot = try XCTUnwrap(subject.events.first)
+        XCTAssertFalse(subject.offersReply(to: desktopRoot), "Reply waits until the unknown send is retried")
         await subject.send(retry: true)
         XCTAssertEqual(wire.writes[1].1["payload"]?["thread_id"].text, "desktop-thread")
         XCTAssertNil(subject.reply)
+        XCTAssertTrue(subject.offersReply(to: desktopRoot))
         subject.close()
     }
 
