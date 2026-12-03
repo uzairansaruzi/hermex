@@ -103,12 +103,13 @@ struct ScreenView: View {
                         Button("Stop Screen", systemImage: "stop", role: .destructive) { isConfirmingStop = true }
                     }
                 } label: {
-                    Label("More", systemImage: "ellipsis")
+                    Image(systemName: "ellipsis")
                         .overlay(alignment: .topTrailing) {
                             if offersUpdate {
-                                Circle().fill(.tint).frame(width: 7, height: 7).offset(x: 4, y: -4)
+                                Circle().fill(.tint).frame(width: 7, height: 7).offset(x: 6, y: -6)
                             }
                         }
+                        .accessibilityLabel("More")
                         .accessibilityValue(offersUpdate ? Text("Update available") : Text(verbatim: ""))
                 }
             }
