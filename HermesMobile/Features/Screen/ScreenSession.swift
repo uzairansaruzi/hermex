@@ -560,6 +560,7 @@ struct HermexScreenRelease: Equatable, Sendable {
 
     private func offerUpdate(over loaded: HermexPluginVersion?) {
         updateCheck?.cancel()
+        if let offer = pluginUpdate, loaded.map({ offer.version > $0 }) != true { pluginUpdate = nil }
         guard let loaded else { return }
         let latest = options.latestRelease
         updateCheck = Task { [weak self] in
