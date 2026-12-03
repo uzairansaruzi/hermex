@@ -705,7 +705,8 @@ struct ChatTranscriptMessageBlock: View, Equatable {
     var body: some View {
         let _ = RenderProbe.hit(.transcriptMessageBlock, renderID: transcriptMessage.renderID)
         let foldedQuestions = Self.foldedQuestionLines(
-            in: toolCallGroups,
+            in: toolCallGroups + (liveToolCalls.isEmpty ? [] : [ToolCallGroup.live(anchorMessageID: toolCallAnchorMessageID,
+                                                                                 toolCalls: liveToolCalls)]),
             foldState: foldState,
             showsThinkingAndToolCards: showsThinkingAndToolCards
         )

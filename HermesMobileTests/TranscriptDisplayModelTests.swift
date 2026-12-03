@@ -35,6 +35,18 @@ final class TranscriptMessageTests: XCTestCase {
                        ["round-1", "tools-1", "round-2", "tools-2"])
     }
 
+    func testOrderedReasoningStillStripsVisibleAssistantEchoes() {
+        let answer = "This is the final answer, not a separate thought."
+        let groups = [ReasoningGroup(id: "round", anchorMessageID: "reply", text: "Inspect.\n\n" + answer, activityOrder: 0)]
+        let displayed = ChatViewModel.reasoningDisplayGroups(
+            messages: [ChatMessage(role: "assistant", content: answer, timestamp: nil, messageId: "reply")],
+            archivedGroups: groups
+        )
+        XCTAssertEqual(displayed.map(\.text), ["Inspect."])
+        XCTAssertEqual(displayed.map(\.id), ["round"])
+        XCTAssertEqual(displayed.map(\.activityOrder), [0])
+    }
+
     func testReasoningSegmentsPreserveUTF8AcrossCombiningCharacterChunks() {
         var segments: [LiveActivitySegment] = []
         var text = ""

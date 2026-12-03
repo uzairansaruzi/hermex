@@ -6446,8 +6446,8 @@ final class ChatViewModel {
             case .tools(let group): tools.append(group)
             }
         }
-        completedReasoningGroups += reasoning
-        setCompletedToolCallGroups(completedToolCallGroups + tools)
+        if !reasoning.isEmpty { completedReasoningGroups += reasoning }
+        if !tools.isEmpty { setCompletedToolCallGroups(completedToolCallGroups + tools) }
         liveReasoningText = ""
         liveToolCalls = []
         reasoningAnchorMessageID = nil
@@ -8163,8 +8163,19 @@ extension ChatViewModel {
         }
         var candidates: [ReasoningDisplayCandidate] = []
         var order = 0
-        let segmentedGroups = archivedGroups.filter { $0.activityOrder != nil }
-        let segmentedAnchors = Set(segmentedGroups.compactMap(\.anchorMessageID))
+        let segmented = archivedGroups.filter { $0.activityOrder != nil }
+        let segmentedAnchors = Set(segmented.compactMap(\.anchorMessageID))
+        let segmentedGroups = segmented.compactMap { group -> ReasoningGroup? in
+            let visibleText = group.anchorMessageID.flatMap { assistantMessagesByID[$0]?.content }
+            let derived = cache.derived(id: "archived:\(group.id)", reasoning: group.text, visibleText: visibleText) {
+                strippedVisibleAssistantEcho(fromReasoning: group.text, visibleText: visibleText).map {
+                    ReasoningCandidateCache.Derived(text: $0, dedupeKey: normalizedReasoningKey($0))
+                }
+            }
+            guard let derived else { return nil }
+            return ReasoningGroup(id: group.id, anchorMessageID: group.anchorMessageID,
+                                  text: derived.text, activityOrder: group.activityOrder)
+        }
 
         for group in archivedGroups where group.activityOrder == nil {
             let visibleText = group.anchorMessageID.flatMap { assistantMessagesByID[$0]?.content }

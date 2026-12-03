@@ -256,8 +256,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
     @MainActor
     func testInterleavedActivityClosesPendingThinkingAtEachToolStartAndArchivesInOrder() async throws {
         let streamClient = PacingSpySSEStreamingClient()
-        let ticks = ManualRevealTicks()
-        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: ticks.tick)
+        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
         let started = await viewModel.sendMessage("Inspect both")
         XCTAssertTrue(started)
         let first = activityTool("first")
@@ -298,8 +297,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
     @MainActor
     func testCompletionWithoutAStartDoesNotMoveExistingConcurrentTools() async throws {
         let streamClient = PacingSpySSEStreamingClient()
-        let ticks = ManualRevealTicks()
-        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: ticks.tick)
+        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
         _ = await viewModel.sendMessage("Inspect")
         streamClient.emit(.reasoning(""))
         streamClient.emit(.toolStarted(activityTool("first")))
@@ -318,8 +316,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
     @MainActor
     func testReplayedWebUIRoundsKeepTheirSegmentsAndAppendOnlyNewActivity() async throws {
         let streamClient = PacingSpySSEStreamingClient()
-        let ticks = ManualRevealTicks()
-        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: ticks.tick)
+        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
         _ = await viewModel.sendMessage("Inspect")
         for (text, id) in [("First.", "first"), ("Second.", "second")] {
             streamClient.emit(.reasoning(text))
