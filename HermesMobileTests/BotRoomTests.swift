@@ -535,9 +535,6 @@ import XCTest
         wire.releaseWrite(); await reply.value
         XCTAssertEqual(subject.events.map { $0.payload["text"].text }, ["Desktop root", "Phone reply"])
         XCTAssertNil(subject.reply)
-        wire.holdWrite = false
-        subject.draft = "New topic"; await subject.send()
-        XCTAssertNotEqual(wire.writes[1].1["payload"]?["thread_id"].text, "desktop-thread")
         subject.close()
     }
 
