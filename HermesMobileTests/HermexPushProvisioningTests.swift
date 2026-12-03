@@ -877,11 +877,8 @@ import XCTest
     func testTheLatestReleaseIsReadFromThePluginManifestOncePerHour() async throws {
         let downloads = ManifestDownloads()
         var now = ContinuousClock.now
-        let manifest = Data("name: hermex-push\nversion: 0.9.1\ndescription: Push\n".utf8)
-        let release = HermexPushLatestRelease(download: { url in
-            await downloads.record(url)
-            return manifest
-        }, now: { now })
+        downloads.manifest = Data("name: hermex-push\nversion: 0.9.1\ndescription: Push\n".utf8)
+        let release = HermexPushLatestRelease(download: { await downloads.record($0) }, now: { now })
 
         let first = await release.version()
         XCTAssertEqual(first?.description, "0.9.1")
@@ -889,8 +886,26 @@ import XCTest
         XCTAssertEqual(downloads.urls, [HermexPushPlugin.releaseManifestURL])
 
         now = now.advanced(by: HermexPushUpdateOffers.recheckInterval)
-        _ = await release.version()
+        downloads.manifest = nil
+        let afterFailure = await release.version()
         XCTAssertEqual(downloads.urls.count, 2)
+        XCTAssertEqual(afterFailure?.description, "0.9.1", "A failed refresh keeps the last release it read")
+    }
+
+    func testAnUnpairedServerNeverAsksGitHub() async throws {
+        let registrar = FakePushRegistrar()
+        let minimum = HermexPushPlugin.minimumVersion
+        PushHTTPFixture.handler = { request in
+            request.url?.path == "/api/plugins/hermex-push/pairing" ? (200, PushHTTPFixture.pairingBody(version: minimum.description)) : nil
+        }
+        let provisioner = makeProvisioner(server: serverA, registrar: registrar, released: {
+            XCTFail("Only a paired server reads the release from GitHub")
+            return HermexPushPluginVersion("99.0.0")
+        })
+
+        await provisioner.updatePlugin()
+
+        XCTAssertEqual(provisioner.pluginCard, .status(.upToDate(minimum)))
     }
 
     func testASessionsReadThatLandsAfterSettingsCheckedCannotRestoreItsOffer() async throws {
@@ -1616,8 +1631,13 @@ import XCTest
 }
 
 @MainActor private final class ManifestDownloads {
+    var manifest: Data?
     private(set) var urls: [URL] = []
-    func record(_ url: URL) { urls.append(url) }
+
+    func record(_ url: URL) -> Data? {
+        urls.append(url)
+        return manifest
+    }
 }
 
 @MainActor private final class FakePushRegistrar: PushPairingEnabling {

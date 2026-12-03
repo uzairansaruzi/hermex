@@ -475,7 +475,9 @@ import UserNotifications
             let listing = await hostListing(client)
             if let installed = listing?.installed, installed > loaded { return .restartNeeded(loaded: loaded) }
             if let target = listing?.updateTarget { return .newer(loaded: loaded, target: target) }
-            if let released = await latestRelease(), released > loaded { return .newer(loaded: loaded, target: released.description) }
+            if registrar?.pairing(for: server) != nil, let released = await latestRelease(), released > loaded {
+                return .newer(loaded: loaded, target: released.description)
+            }
             return .upToDate(loaded)
         }
         if let installed = try? await client.installedPluginVersion(), installed >= minimumPlugin {

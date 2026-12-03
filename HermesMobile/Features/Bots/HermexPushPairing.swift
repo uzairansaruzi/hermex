@@ -123,13 +123,13 @@ enum HermexPushRouteMissing: Error, Equatable { case pluginOff, notMounted }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.urlCache = nil
+        configuration.timeoutIntervalForResource = 10
         return URLSession(configuration: configuration)
     }()
 
     private let download: @Sendable (URL) async -> Data?
     private let now: @MainActor () -> ContinuousClock.Instant
     private var checked: (version: HermexPushPluginVersion?, at: ContinuousClock.Instant)?
-    private var reading: Task<HermexPushPluginVersion?, Never>?
 
     init(download: (@Sendable (URL) async -> Data?)? = nil,
          now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }) {
@@ -143,13 +143,8 @@ enum HermexPushRouteMissing: Error, Equatable { case pluginOff, notMounted }
 
     func version() async -> HermexPushPluginVersion? {
         if let checked, now() - checked.at < HermexPushUpdateOffers.recheckInterval { return checked.version }
-        if let reading { return await reading.value }
-        let read = Task { [download] in
-            await download(HermexPushPlugin.releaseManifestURL).flatMap(HermexPushPlugin.releasedVersion(manifest:))
-        }
-        reading = read
-        let version = await read.value
-        reading = nil
+        let read = await download(HermexPushPlugin.releaseManifestURL).flatMap(HermexPushPlugin.releasedVersion(manifest:))
+        let version = read ?? checked?.version
         checked = (version, now())
         return version
     }
