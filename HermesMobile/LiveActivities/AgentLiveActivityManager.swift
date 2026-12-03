@@ -204,6 +204,15 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         pushKeys.record(drivenPushSessionID, for: identity)
     }
 
+    private func releasePushKey(_ identity: LiveActivityPushKeys.Identity?) {
+        guard let identity, currentState?.isFinal != false || drivenPushIdentity != identity,
+              !Activity<AgentRunActivityAttributes>.activities.contains(where: {
+                  $0.activityState != .ended && $0.activityState != .dismissed
+                      && LiveActivityPushKeys.Identity(of: $0.attributes) == identity
+              }) else { return }
+        pushKeys.forget(identity)
+    }
+
     private func drives(_ attributes: AgentRunActivityAttributes) -> Bool {
         drivenSessionID == attributes.sessionID
             && currentStreamID == AgentLiveActivityReusePolicy.normalizedStreamID(attributes.streamID)
@@ -246,6 +255,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             return
         }
 
+        let replacedPushIdentity = activity == nil ? drivenPushIdentity : nil
         activity = nil
         pushTokenTask?.cancel()
         pushStateTask?.cancel()
@@ -259,6 +269,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         currentServer = server
         drivenPushSessionID = pushSessionID ?? bot?.pushSessionID
         drivenPushServer = server ?? bot.flatMap { HermesDeepLink.botDestination(from: $0.destinationURL)?.server }
+        releasePushKey(replacedPushIdentity)
         rememberPushKey()
         let state = AgentRunActivityStateReducer.initialState(
             sessionID: normalizedSessionID,
@@ -444,6 +455,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         let lifecycle = nextLifecycleGeneration()
         _ = nextUpdateGeneration()
         activity = nil
+        if endingActivity == nil { releasePushKey(drivenPushIdentity) }
 
         Task { [weak self, endingActivity, lifecycle] in
             await self?.endActivity(
@@ -752,6 +764,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             )
             guard lifecycle == lifecycleGeneration else {
                 await requestedActivity.end(nil, dismissalPolicy: .immediate)
+                releasePushKey(LiveActivityPushKeys.Identity(of: attributes))
                 return
             }
             activity = requestedActivity
@@ -1227,6 +1240,10 @@ final class LiveActivityPushKeys {
 
     func forget(_ attributes: AgentRunActivityAttributes) {
         guard let identity = Identity(of: attributes) else { return }
+        forget(identity)
+    }
+
+    func forget(_ identity: Identity) {
         record(nil, for: identity)
     }
 
