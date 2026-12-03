@@ -585,11 +585,11 @@ struct HermexScreenRelease: Equatable, Sendable {
     }
 
     private func awaitRestart(_ owner: Int) async {
-        guard control == .bot, hold == nil,
-              let status = try? await ScreenSource.hostDesktop.status(profile: profile, client: client),
-              status.lease.holder != .human else { return }
+        guard control == .bot, hold == nil else { return }
         let phase = await restartPhase()
-        guard !Task.isCancelled, owner == generation, control == .bot, hold == nil else { return }
+        guard let status = try? await ScreenSource.hostDesktop.status(profile: profile, client: client),
+              status.lease.holder != .human,
+              !Task.isCancelled, owner == generation, control == .bot, hold == nil else { return }
         stopStream()
         set(phase)
     }
