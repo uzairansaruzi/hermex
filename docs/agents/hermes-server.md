@@ -4,8 +4,8 @@ How Hermex reaches a Hermes host: the sign-in, the one shared connection and its
 socket, the reconnect contract, feature detection and the compatibility pin. Every Hermes
 surface goes through this, a webui server's optional Bots connection included.
 `bots.md` owns what the screens do on top of it (chats, the inbox, rooms, Tasks,
-Workspace, push provisioning). AGENTS.md (Working with the server) owns the
-contract-verification order and how to advance the pin.
+Workspace, push provisioning). `AGENTS.md` § Working with the server owns the
+contract-verification order; this file owns how to advance the pin.
 
 ## Sign-in and host identity
 
@@ -483,9 +483,19 @@ always reports one, so its absence means a proxy or a fork. At or above the
 minimum, sign-in saves and dismisses whatever the release; no version warning is
 shown (#626).
 
-Each RPC validates the contract just in time. Advancing the pin is described in AGENTS.md
-(Working with the server); update the file and the constant together, then run
-`scripts/capture-hermes-fixtures`. It records what the host really sends for
+Each RPC validates the contract just in time. `HermesCompatibility.testedVersion`
+mirrors line 2 of `HERMES_AGENT_TESTED_SHA` (verified by `BotConnectionVersionTests`),
+and `HermesCompatibility.minimumVersion` is raised only when the app begins depending on
+something older hosts lack (name that dependency in the PR).
+
+To advance `HERMES_AGENT_TESTED_SHA`:
+
+1. Edit both lines of `HERMES_AGENT_TESTED_SHA` and `HermesCompatibility.testedVersion` to the live host's commit and release.
+2. Run `scripts/capture-hermes-fixtures` against the live host, `scripts/capture-hermes-fixtures --local` against `scripts/local-hermes` (for `turn-tool-approval-frames.json` and `analytics.json`), and `scripts/capture-hermes-fixtures --local --gateway` against `scripts/local-hermes --gateway` (for `canonical-*.json`).
+3. Diff upstream `apps/shared/src/gateway-contract.openrpc.json` between the old and new commits for methods in `HermesCall`, and diff live `/openapi.json` for routes in `HermesREST`. If server requests changed, answer one `clarify` and one approval in a disposable session.
+4. Run `HermesAgentFixtureTests`, `BotConnectionVersionTests`, `HermesInsightsClientTests`, and the canonical-fixture suites (`HermesChatTurnTests`, `HermesChatSettingsTests`, `HermesChatRequestTests`, `HermesHistoryRewindTests`, `HermesSessionActionsTests`), and name the validating commit in the PR.
+
+`scripts/capture-hermes-fixtures` records what the host really sends for
 `/api/status`, `profiles.list`, `session.resume` and one plain turn's event
 frames into `HermesMobileTests/Fixtures/HermesAgent/`, and
 `HermesAgentFixtureTests` feeds them through the real parsers, so a renamed or
