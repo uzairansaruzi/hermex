@@ -568,8 +568,9 @@ struct HermexScreenRelease: Equatable, Sendable {
             let release = await latest()
             guard !Task.isCancelled, let self else { return }
             let offer = release.flatMap { $0.version > loaded ? $0 : nil }
-            if offer != nil, await installedPluginVersion().map({ $0 > loaded }) == true {
-                guard !Task.isCancelled, owner == generation else { return }
+            let installed = offer == nil ? nil : await installedPluginVersion()
+            guard !Task.isCancelled, owner == generation else { return }
+            if installed.map({ $0 > loaded }) == true {
                 pluginUpdate = nil
                 await awaitRestart(owner)
                 return
@@ -584,7 +585,9 @@ struct HermexScreenRelease: Equatable, Sendable {
     }
 
     private func awaitRestart(_ owner: Int) async {
-        guard control == .bot, hold == nil else { return }
+        guard control == .bot, hold == nil,
+              let status = try? await ScreenSource.hostDesktop.status(profile: profile, client: client),
+              status.lease.holder != .human else { return }
         let phase = await restartPhase()
         guard !Task.isCancelled, owner == generation, control == .bot, hold == nil else { return }
         stopStream()
