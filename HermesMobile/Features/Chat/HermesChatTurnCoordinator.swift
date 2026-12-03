@@ -20,6 +20,7 @@ struct HermesUnservedProfile: Equatable {
     func hermesApplyModel(_ model: String)
     func hermesConnectionDidChange(failure: String?, unserved: HermesUnservedProfile?, mayRetry: Bool)
     func hermesDraftKeyDidChange(from: ChatDraftKey, to: ChatDraftKey)
+    func hermesChainTipDidResolve()
     func hermesRequestDidFail(_ message: String)
     func hermesBackgroundDidChange(_ task: HermesBackgroundTask)
     func hermesGoalDidChange(_ goal: SubmittedGoal?)
@@ -242,6 +243,15 @@ struct HermesLostTurn: Equatable {
     }
 
     var currentDraftKey: ChatDraftKey { draftKey }
+
+    var legacyDraftKeys: [ChatDraftKey] {
+        var keys = segmentDraftKey.map { [$0] } ?? []
+        if case .session(let profile, _) = engine.target, let tip = engine.storedKey {
+            let tipKey = ChatDraftKey.hermesSession(server: engine.server, connectionID: engine.connection.id, profile: profile, key: tip)
+            if tipKey != draftKey, !keys.contains(tipKey) { keys.append(tipKey) }
+        }
+        return keys
+    }
 
     var stopNeedsConfirmation: Bool { !queuedPrompts.isEmpty || requests.stopWithdrawsAnswers }
 
@@ -1705,6 +1715,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         heldFrames = []; deltasInRebuild = []; replayedReply = ""
         needsSignIn = false
         delegate?.hermesConnectionDidChange(failure: nil, unserved: nil, mayRetry: true)
+        delegate?.hermesChainTipDidResolve()
         if let historyFailure {
             reportHistoryFailure(historyFailure)
         }

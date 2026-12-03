@@ -1044,6 +1044,14 @@ struct ChatView: View {
             .onChange(of: viewModel.transcriptRelayoutScrollToken) {
                 cacheFirstSnapUntil = Date().addingTimeInterval(0.35)
             }
+            .task(id: viewModel.adoptedHermesDraftCount) {
+                guard viewModel.adoptedHermesDraftCount > 0, didHydrateDraft,
+                      draftMessage.isEmpty, draftQuotes.isEmpty,
+                      viewModel.pendingAttachments.isEmpty else { return }
+                didHydrateDraft = false
+                await hydrateDraftIfNeeded()
+                await restoreDraftAttachmentsIfNeeded()
+            }
             .onChange(of: viewModel.isUploadingAttachment) { _, isUploading in
                 if !isUploading {
                     applyInitialComposerFocusPolicyIfNeeded()

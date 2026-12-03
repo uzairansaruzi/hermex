@@ -2756,6 +2756,7 @@ final class ChatViewModel {
 
     var hermesDraftKey: ChatDraftKey? { hermesTurn?.currentDraftKey }
     @ObservationIgnored var onHermesDraftKeyChange: ((ChatDraftKey) -> Void)?
+    private(set) var adoptedHermesDraftCount = 0
 
     var stopNeedsConfirmation: Bool { hermesTurn?.stopNeedsConfirmation == true }
 
@@ -2829,11 +2830,17 @@ final class ChatViewModel {
         drafts.moveDraft(from: key, to: target)
     }
 
-    func adoptHermesSegmentDraft() async {
-        guard let hermesTurn, let segment = hermesTurn.segmentDraftKey else { return }
+    @discardableResult
+    func adoptHermesSegmentDraft() async -> Bool {
+        guard let hermesTurn else { return false }
         let key = hermesTurn.currentDraftKey
-        guard await drafts.draft(for: key) == nil, await drafts.draft(for: segment) != nil else { return }
-        drafts.moveDraft(from: segment, to: key)
+        for legacy in hermesTurn.legacyDraftKeys {
+            guard await drafts.draft(for: legacy) != nil else { continue }
+            guard await drafts.draft(for: key) == nil, hermesTurn.currentDraftKey == key else { return false }
+            drafts.moveDraft(from: legacy, to: key)
+            return true
+        }
+        return false
     }
 
     var hermesRequestIdentity: String? {
@@ -7873,6 +7880,13 @@ extension ChatViewModel: HermesChatTurnDelegate {
     func hermesDraftKeyDidChange(from: ChatDraftKey, to: ChatDraftKey) {
         drafts.moveDraft(from: from, to: to)
         onHermesDraftKeyChange?(to)
+    }
+
+    func hermesChainTipDidResolve() {
+        Task { [weak self] in
+            guard let self, await self.adoptHermesSegmentDraft() else { return }
+            self.adoptedHermesDraftCount += 1
+        }
     }
 
     func hermesRequestDidFail(_ message: String) {

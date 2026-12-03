@@ -631,6 +631,43 @@ import SwiftUI
         XCTAssertNil(tip, "moved, not copied")
     }
 
+    func testOpeningAnEarlierSegmentFirstAdoptsTheDraftSavedUnderTheResolvedTip() async {
+        let server = URL(string: "https://hermes.example")!
+        func draftKey(_ key: String) -> ChatDraftKey {
+            .hermesSession(server: server, connectionID: Self.connection.id, profile: "default", key: key)
+        }
+        for segment in ["root", "middle"] {
+            let drafts = ChatDraftStore(persistence: InMemoryDraftPersistence(), debounceDuration: .seconds(60))
+            drafts.setDraft("Ship the notes", for: draftKey("tip"))
+            let chat = await openChat(key: segment, drafts: drafts, lineageRoot: "root",
+                                      snapshot: resume(running: false, key: "tip"))
+            defer { chat.model.suspendStreamForNavigation() }
+            await chat.model.adoptHermesSegmentDraft()
+            let restored = await drafts.draft(for: draftKey("root"))
+            XCTAssertEqual(restored?.text, "Ship the notes", segment)
+            let tip = await drafts.draft(for: draftKey("tip"))
+            XCTAssertNil(tip, segment)
+        }
+    }
+
+    func testAnExistingChainDraftIsNeverReplacedByTheResolvedTipDraft() async {
+        let drafts = ChatDraftStore(persistence: InMemoryDraftPersistence(), debounceDuration: .seconds(60))
+        let server = URL(string: "https://hermes.example")!
+        func draftKey(_ key: String) -> ChatDraftKey {
+            .hermesSession(server: server, connectionID: Self.connection.id, profile: "default", key: key)
+        }
+        drafts.setDraft("Newer root draft", for: draftKey("root"))
+        drafts.setDraft("Ship the notes", for: draftKey("tip"))
+        let chat = await openChat(key: "root", drafts: drafts, lineageRoot: "root", snapshot: resume(running: false, key: "tip"))
+        defer { chat.model.suspendStreamForNavigation() }
+        let adopted = await chat.model.adoptHermesSegmentDraft()
+        XCTAssertFalse(adopted)
+        let root = await drafts.draft(for: draftKey("root"))
+        XCTAssertEqual(root?.text, "Newer root draft")
+        let tip = await drafts.draft(for: draftKey("tip"))
+        XCTAssertEqual(tip?.text, "Ship the notes")
+    }
+
     func testAcceptedSteerShowsItsEchoAndARefusedOneKeepsTheDraftAndTheRun() async {
         let chat = await openChat()
         chat.receive(event(1, "message.start"))
