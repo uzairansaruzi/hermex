@@ -779,6 +779,46 @@ import XCTest
         session.leave()
     }
 
+    func testATakeoverDefersTheRestartPromptUntilHandBack() async {
+        var lease = self.lease()
+        let session = makeHostSession(released: release("0.1.1")) { [unowned self] request in
+            if request.url?.path == "/api/plugins/hermex-push/capabilities" {
+                return .json(200, .object(["routes": .array([.string("POST /restart")])]))
+            }
+            return livePlugin({ route in
+                switch route {
+                case "/capabilities": return .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])]))
+                case "/observe": return .json(200, .object(["viewer_id": .string("viewer-1"), "stream_ticket": .string("t"), "lease": lease]))
+                case "/status": return .json(200, self.pluginStatus(["lease": lease]))
+                default: return nil
+                }
+            })(request)
+        }
+        session.open()
+        await socket(0).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        session.takeOver()
+        await reach(.mine, on: session)
+
+        lease = self.lease(holder: "human", viewer: "viewer-1")
+        host.always("plugins.manage", .init(result: .object(["plugins": .array([
+            .object(["key": .string(HermexScreenPlugin.name), "version": .string("0.1.1")])
+        ])])))
+        let calls = host.requests.count
+        await socket(0).end(code: 4401)
+        await socket(1).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        await waitUntil("the installed read") { [host] in
+            host.requests.dropFirst(calls).contains { $0["method"].text == "plugins.manage" }
+        }
+        XCTAssertEqual(session.control, .mine)
+
+        lease = self.lease()
+        session.handBack()
+        await reach(.pluginNeedsRestart(canRestart: true), on: session)
+        session.leave()
+    }
+
     func testAnUpdateNeverInstallsOverANewerReleaseWaitingOnARestart() async {
         func listInstalled(_ version: String) {
             host.always("plugins.manage", .init(result: .object(["plugins": .array([

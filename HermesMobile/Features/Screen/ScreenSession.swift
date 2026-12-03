@@ -331,6 +331,7 @@ struct HermexScreenRelease: Equatable, Sendable {
     @ObservationIgnored private var inputPump: Task<Void, Never>?
     @ObservationIgnored private var lockWatch: Task<Void, Never>?
     @ObservationIgnored private var updateCheck: Task<Void, Never>?
+    @ObservationIgnored private var restartAfterHandBack: Int?
     @ObservationIgnored private var idleTimer: Task<Void, Never>?
     @ObservationIgnored private var lastInput: Date?
     @ObservationIgnored private var isReleasing = false
@@ -585,11 +586,18 @@ struct HermexScreenRelease: Equatable, Sendable {
     }
 
     private func awaitRestart(_ owner: Int) async {
-        guard control == .bot, hold == nil else { return }
+        guard control == .bot, hold == nil else {
+            restartAfterHandBack = owner
+            return
+        }
         let phase = await restartPhase()
         guard let status = try? await ScreenSource.hostDesktop.status(profile: profile, client: client),
               status.lease.holder != .human,
-              !Task.isCancelled, owner == generation, control == .bot, hold == nil else { return }
+              !Task.isCancelled, owner == generation else { return }
+        guard control == .bot, hold == nil else {
+            restartAfterHandBack = owner
+            return
+        }
         stopStream()
         set(phase)
     }
@@ -866,7 +874,11 @@ struct HermexScreenRelease: Equatable, Sendable {
         } catch {
             guard owner == generation else { return }
             notice = .handBackFailed
+            return
         }
+        guard restartAfterHandBack == generation else { return }
+        restartAfterHandBack = nil
+        await awaitRestart(generation)
     }
 
     private func forgetHold(notice: Notice?, control: Control) {
