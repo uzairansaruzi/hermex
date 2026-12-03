@@ -161,9 +161,7 @@ import SwiftUI
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    private func seedWindow() {
-        window.seed(reader.events, live: reader.link == .live, following: followsLatest && pendingSequence == nil)
-    }
+    private func seedWindow() { window.seed(reader.events, live: reader.link == .live, following: followsLatest) }
 
     private func loadEarlier(proxy: ScrollViewProxy) {
         handleFollowEvent(.userScrollBegin)
