@@ -761,6 +761,24 @@ import XCTest
         session.leave()
     }
 
+    func testAnUpdateWaitingOnARestartAsksForTheRestartInsteadOfOfferingItAgain() async {
+        host.always("plugins.manage", .init(result: .object(["plugins": .array([
+            .object(["key": .string(HermexScreenPlugin.name), "version": .string("0.1.1")])
+        ])])))
+        let session = makeHostSession(released: release("0.1.1")) { request in
+            if request.url?.path == "/api/plugins/hermex-push/capabilities" {
+                return .json(200, .object(["routes": .array([.string("POST /restart")])]))
+            }
+            return self.livePlugin({ route in
+                route == "/capabilities" ? .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])])) : nil
+            })(request)
+        }
+        session.open()
+        await reach(.pluginNeedsRestart(canRestart: true), on: session)
+        XCTAssertNil(session.pluginUpdate)
+        session.leave()
+    }
+
     func testAnUpdateSkipsTheInstallWhenTheHostAlreadyLoadsThatRelease() async {
         var loaded = "0.1.0"
         var installed = false

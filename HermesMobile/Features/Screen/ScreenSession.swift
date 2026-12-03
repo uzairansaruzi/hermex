@@ -503,7 +503,7 @@ struct HermexScreenRelease: Equatable, Sendable {
         }
         guard owner == generation else { throw CancellationError() }
         if state != .live { settleBlockedControl(stock.lease) }
-        offerUpdate(over: state == .live ? loaded : nil)
+        offerUpdate(over: state == .live ? loaded : nil, owner)
         switch state {
         case .live: break
         case .notInstalled:
@@ -559,7 +559,7 @@ struct HermexScreenRelease: Equatable, Sendable {
         return .pluginNeedsRestart(canRestart: routes?.routes.contains("POST /restart") == true && !client.http.servesWebapp)
     }
 
-    private func offerUpdate(over loaded: HermexPluginVersion?) {
+    private func offerUpdate(over loaded: HermexPluginVersion?, _ owner: Int) {
         updateCheck?.cancel()
         if let offer = pluginUpdate, loaded.map({ offer.version > $0 }) != true { pluginUpdate = nil }
         guard let loaded else { return }
@@ -568,8 +568,27 @@ struct HermexScreenRelease: Equatable, Sendable {
             let release = await latest()
             guard !Task.isCancelled, let self else { return }
             let offer = release.flatMap { $0.version > loaded ? $0 : nil }
+            if offer != nil, await installedPluginVersion().map({ $0 > loaded }) == true {
+                guard !Task.isCancelled, owner == generation else { return }
+                pluginUpdate = nil
+                await awaitRestart(owner)
+                return
+            }
             if pluginUpdate != offer { pluginUpdate = offer }
         }
+    }
+
+    private func installedPluginVersion() async -> HermexPluginVersion? {
+        guard let body = try? await client.call(.pluginsList(profile: nil)) else { return nil }
+        return HermexPushPlugin.hostListing(body, named: HermexScreenPlugin.name)?.installed
+    }
+
+    private func awaitRestart(_ owner: Int) async {
+        guard control == .bot, hold == nil else { return }
+        let phase = await restartPhase()
+        guard !Task.isCancelled, owner == generation, control == .bot, hold == nil else { return }
+        stopStream()
+        set(phase)
     }
 
     private func streamFrom(_ source: ScreenSource, _ owner: Int) async throws {
