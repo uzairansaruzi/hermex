@@ -39,6 +39,7 @@ struct CronRunHistoryItem: Decodable, Equatable, Identifiable {
     var startedAt: Date?
     var isRunning = false
     var scriptOutput: String?
+    var recordedOutcome: CronRunOutcome?
     let usage: CronRunUsage
 
     var date: Date? { startedAt ?? modified }
@@ -170,5 +171,25 @@ private struct LossyCronRun: Decodable {
 
     init(from decoder: Decoder) throws {
         run = try? CronRunHistoryItem(from: decoder)
+    }
+}
+
+enum CronRunOutcome: Equatable {
+    case running, completed
+    case failed(String?)
+    case stopped(String?)
+    case missed(String?)
+
+    init?(hostTitle: String?) {
+        guard let hostTitle, let separator = hostTitle.range(of: " · ") else { return nil }
+        let reason = String(hostTitle[separator.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let given = reason.isEmpty ? nil : reason
+        switch hostTitle[..<separator.lowerBound] {
+        case "COMPLETED": self = .completed
+        case "FAILED": self = .failed(given)
+        case "CANCELLED": self = .stopped(given)
+        case "MISSED": self = .missed(given)
+        default: return nil
+        }
     }
 }

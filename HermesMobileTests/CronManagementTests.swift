@@ -482,6 +482,44 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertEqual(clock.begun, 0, "No list reads follow it")
     }
 
+    func testACancelledRunReadsAsStoppedNotFailed() throws {
+        let job = try decodeCronJob("""
+        {"id": "a1", "name": "Digest", "schedule": {"kind": "cron", "expr": "0 9 * * *"}, "enabled": true,
+         "state": "scheduled", "last_status": "cancelled", "last_error": null,
+         "latest_execution": {"status": "cancelled", "error": "cancelled on request (Stop)"}, "live_execution": null}
+        """)
+
+        XCTAssertEqual(job.lastRunStop, CronRunStop(reason: "cancelled on request (Stop)"))
+        XCTAssertFalse(job.hasFailedRun)
+        XCTAssertNil(job.failureSummary)
+        XCTAssertEqual(job.status, .active)
+        XCTAssertFalse(TaskAgenda.matches(job, filter: .errors, isRunning: false))
+    }
+
+    @MainActor
+    func testAnEditSendsMissedRunsOnlyWhenChangedAndNullForTheDefault() async throws {
+        let client = HermesCronFixture.client { request in
+            request.httpMethod == "PUT"
+                ? .json(200, HermesCronFixture.job("a1", profile: "research", ["catch_up": .bool(false)])) : nil
+        }
+        let job = try XCTUnwrap(HermesCronFixture.decode([
+            HermesCronFixture.job("a1", profile: "research", ["catch_up": .bool(false)])
+        ]).first)
+        let viewModel = TaskDetailViewModel(job: job, runningElapsed: nil, tracksLiveRuns: true,
+                                            server: try XCTUnwrap(URL(string: "https://hermes.example")), client: client)
+        let unchanged = CronJobEditorDraft(job: job)
+        XCTAssertEqual(unchanged.missedRuns, .skip)
+        var reset = unchanged
+        reset.missedRuns = .serverDefault
+
+        let keptUnchanged = await viewModel.update(from: unchanged)
+        let didReset = await viewModel.update(from: reset)
+
+        XCTAssertTrue(keptUnchanged && didReset)
+        let edits = HermesHostFixture.requests.filter { $0.httpMethod == "PUT" }.suffix(2).map { HermesCronFixture.body($0)["updates"] }
+        XCTAssertEqual(edits.map { $0.fields?["catch_up"] }, [nil, .null])
+    }
+
     @MainActor
     func testTaskDetailViewModelDeletePublishesDeleteMutation() async throws {
         let client = makeClient { request in

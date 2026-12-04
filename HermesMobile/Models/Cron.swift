@@ -66,6 +66,9 @@ struct CronJob: Decodable, Equatable, Identifiable {
     let toastNotifications: Bool?
     let fireClaim: CronFireClaim?
     let latestExecutionStatus: String?
+    let latestExecutionError: String?
+    let liveExecution: CronLiveExecution
+    let catchUp: Bool?
     let schedulerHeartbeatAge: Double?
 
     enum CodingKeys: String, CodingKey {
@@ -91,6 +94,8 @@ struct CronJob: Decodable, Equatable, Identifiable {
         case toastNotifications
         case fireClaim
         case latestExecution
+        case liveExecution
+        case catchUp
         case schedulerHeartbeatAge = "schedulerHeartbeatAgeS"
     }
 
@@ -117,7 +122,15 @@ struct CronJob: Decodable, Equatable, Identifiable {
         profile = container.decodeLossyStringIfPresent(forKey: .profile)
         toastNotifications = container.decodeLossyBoolIfPresent(forKey: .toastNotifications)
         fireClaim = (try? container.decodeIfPresent(CronFireClaim.self, forKey: .fireClaim)) ?? nil
-        latestExecutionStatus = ((try? container.decodeIfPresent(CronExecution.self, forKey: .latestExecution)) ?? nil)?.status
+        let latestExecution = (try? container.decodeIfPresent(CronExecution.self, forKey: .latestExecution)) ?? nil
+        latestExecutionStatus = latestExecution?.status
+        latestExecutionError = latestExecution?.error
+        if !container.contains(.liveExecution) {
+            liveExecution = .unreported
+        } else {
+            liveExecution = (try? container.decodeNil(forKey: .liveExecution)) == false ? .inFlight : .idle
+        }
+        catchUp = container.decodeLossyBoolIfPresent(forKey: .catchUp)
         schedulerHeartbeatAge = (try? container.decodeFlexibleDoubleIfPresent(forKey: .schedulerHeartbeatAge)) ?? nil
     }
 
@@ -236,13 +249,69 @@ struct CronFireClaim: Decodable, Equatable {
     }
 }
 
-private struct CronExecution: Decodable {
-    let status: String?
+enum CronLiveExecution: Equatable {
+    case unreported, idle, inFlight
+}
 
-    enum CodingKeys: String, CodingKey { case status }
+enum CronMissedRuns: Hashable, CaseIterable, Identifiable {
+    case serverDefault, runOnce, skip
+
+    var id: Self { self }
+
+    init(catchUp: Bool?) {
+        switch catchUp {
+        case true?: self = .runOnce
+        case false?: self = .skip
+        case nil: self = .serverDefault
+        }
+    }
+
+    var catchUp: Bool? {
+        switch self {
+        case .serverDefault: nil
+        case .runOnce: true
+        case .skip: false
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .serverDefault: String(localized: "Server default")
+        case .runOnce: String(localized: "Run once when back")
+        case .skip: String(localized: "Skip")
+        }
+    }
+}
+
+struct CronCancelResponse: Decodable, Equatable {
+    let cancelled: Bool
+    let detail: String?
+
+    enum CodingKeys: String, CodingKey { case cancelled, detail }
+
+    init(cancelled: Bool, detail: String?) {
+        self.cancelled = cancelled
+        self.detail = detail
+    }
 
     init(from decoder: Decoder) throws {
-        status = try decoder.container(keyedBy: CodingKeys.self).decodeLossyStringIfPresent(forKey: .status)
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cancelled = container.decodeLossyBoolIfPresent(forKey: .cancelled) ?? false
+        detail = container.decodeLossyStringIfPresent(forKey: .detail)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+private struct CronExecution: Decodable {
+    let status: String?
+    let error: String?
+
+    enum CodingKeys: String, CodingKey { case status, error }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        status = container.decodeLossyStringIfPresent(forKey: .status)
+        error = container.decodeLossyStringIfPresent(forKey: .error)
     }
 }
 
@@ -410,6 +479,7 @@ struct CronJobEditorDraft: Equatable {
     var provider: String
     var profile: String
     var toastNotifications: Bool
+    var missedRuns: CronMissedRuns
 
     init(
         name: String = "",
@@ -420,7 +490,8 @@ struct CronJobEditorDraft: Equatable {
         model: String = "",
         provider: String = "",
         profile: String = "",
-        toastNotifications: Bool = true
+        toastNotifications: Bool = true,
+        missedRuns: CronMissedRuns = .serverDefault
     ) {
         self.name = name
         self.prompt = prompt
@@ -431,6 +502,7 @@ struct CronJobEditorDraft: Equatable {
         self.provider = provider
         self.profile = profile
         self.toastNotifications = toastNotifications
+        self.missedRuns = missedRuns
     }
 
     init(job: CronJob) {
@@ -443,7 +515,8 @@ struct CronJobEditorDraft: Equatable {
             model: job.model ?? "",
             provider: job.provider ?? "",
             profile: job.profile ?? "",
-            toastNotifications: job.toastNotifications ?? true
+            toastNotifications: job.toastNotifications ?? true,
+            missedRuns: CronMissedRuns(catchUp: job.catchUp)
         )
     }
 

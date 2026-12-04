@@ -11,6 +11,8 @@ enum CronJobListMutation: Equatable {
 final class TasksViewModel {
     private(set) var jobs: [CronJob] = []
     private(set) var runningJobs: [String: Double] = [:]
+    private(set) var tracksLiveRuns = false
+    private var observedLiveRunSupport: Bool?
     private(set) var deliveryOptions: [CronDeliveryOption]?
     private(set) var recentRuns: [CronRecentCompletion] = []
     private(set) var recentRunsTask: Task<Void, Never>?
@@ -18,12 +20,15 @@ final class TasksViewModel {
     private(set) var isMutating = false
     private(set) var errorMessage: String?
     private(set) var actionErrorMessage: String?
+    private(set) var actionNotice: String?
     private(set) var saveWarning: String?
     private(set) var lastError: Error?
 
     var filter: TaskFilter = .all
 
     private(set) var pendingActionJobIDs: Set<String> = []
+    private(set) var stoppingJobIDs: Set<String> = []
+    private var runNowFollowers: [String: TaskDetailViewModel] = [:]
     private var rowChanges = 0
     private var readsSent = 0
     private var newestReadShown = 0
@@ -75,14 +80,20 @@ final class TasksViewModel {
         return ListRead(number: readsSent, rowChanges: rowChanges)
     }
 
-    private func show(_ list: CronJobList, from read: ListRead) {
-        guard read.rowChanges == rowChanges, read.number > newestReadShown else { return }
+    @discardableResult
+    private func show(_ list: CronJobList, from read: ListRead) -> Bool {
+        guard read.rowChanges == rowChanges, read.number > newestReadShown else { return false }
         newestReadShown = read.number
         runningJobs = list.runningJobs
+        if !list.jobs.isEmpty {
+            observedLiveRunSupport = list.tracksLiveRuns
+            tracksLiveRuns = list.tracksLiveRuns
+        }
         jobs = list.jobs
         if let recent = list.recentRuns {
             recentRuns = CronRecentCompletion.newestFirst(recent)
         }
+        return true
     }
 
     private func listDeliveryOptions() async -> [CronDeliveryOption]? {
@@ -150,6 +161,23 @@ final class TasksViewModel {
         actionErrorMessage = nil
     }
 
+    func clearActionNotice() {
+        actionNotice = nil
+    }
+
+    func offersStop(for job: CronJob) -> Bool {
+        client.cronFeatures.stopsRuns && tracksLiveRuns && runningElapsed(for: job) != nil
+    }
+
+    var offersMissedRuns: Bool {
+        client.cronFeatures.stopsRuns && (observedLiveRunSupport ?? true)
+    }
+
+    func isStopping(_ job: CronJob) -> Bool {
+        guard let jobID = job.jobId else { return false }
+        return stoppingJobIDs.contains(jobID)
+    }
+
     func create(from draft: CronJobEditorDraft) async -> Bool {
         guard draft.validationMessage == nil else {
             actionErrorMessage = draft.validationMessage
@@ -171,7 +199,8 @@ final class TasksViewModel {
                 model: draft.trimmedModel,
                 provider: draft.trimmedProvider,
                 profile: draft.trimmedProfile,
-                toastNotifications: draft.toastNotifications
+                toastNotifications: draft.toastNotifications,
+                missedRuns: draft.missedRuns
             )
 
             guard response.ok != false else {
@@ -197,6 +226,10 @@ final class TasksViewModel {
         rowChanges += 1
         switch mutation {
         case .upsert(let job):
+            if job.liveExecution != .unreported {
+                observedLiveRunSupport = true
+                tracksLiveRuns = true
+            }
             upsert(job)
         case .delete(let jobID):
             jobs.removeAll { $0.jobId == jobID }
@@ -206,18 +239,66 @@ final class TasksViewModel {
 
     func runNow(_ job: CronJob) async {
         var elapsed: Double?
+        var notice: String?
         guard let jobID = await perform(job, action: { detail in
-            detail.readList = { [weak self, client] in
-                let read = self?.beginListRead()
-                let list = try await client.cronJobs()
-                if let self, let read, !Task.isCancelled { show(list, from: read) }
-                return list
+            follow(detail)
+            let jobID = detail.job.jobId ?? ""
+            runNowFollowers[jobID] = detail
+            defer {
+                runNowFollowers[jobID] = nil
+                stoppingJobIDs.remove(jobID)
             }
             let didRun = await detail.runNow()
             elapsed = detail.runningElapsed
+            notice = detail.actionNotice
             return didRun
         }) else { return }
         runningJobs[jobID] = elapsed
+        if let notice { actionNotice = notice }
+    }
+
+    func stop(_ job: CronJob) async {
+        guard let jobID = job.jobId, !stoppingJobIDs.contains(jobID) else { return }
+        actionNotice = nil
+        stoppingJobIDs.insert(jobID)
+        if let follower = runNowFollowers[jobID] {
+            let accepted = await follower.stop()
+            if !follower.isStopping { stoppingJobIDs.remove(jobID) }
+            lastError = follower.lastError
+            if !accepted {
+                if !Task.isCancelled { actionErrorMessage = follower.actionErrorMessage }
+            } else if let notice = follower.actionNotice {
+                actionNotice = notice
+            }
+            return
+        }
+
+        defer { stoppingJobIDs.remove(jobID) }
+        var elapsed: Double?
+        var notice: String?
+        guard await perform(job, action: { detail in
+            follow(detail)
+            let didStop = await detail.stop()
+            elapsed = detail.runningElapsed
+            notice = detail.actionNotice
+            return didStop
+        }) != nil else { return }
+        runningJobs[jobID] = elapsed
+        actionNotice = notice
+    }
+
+    var listReader: @MainActor () async throws -> CronJobList? {
+        { [weak self, client] in
+            let read = self?.beginListRead()
+            let list = try await client.cronJobs()
+            guard let self, let read else { return list }
+            guard !Task.isCancelled, self.show(list, from: read) else { return nil }
+            return list
+        }
+    }
+
+    private func follow(_ detail: TaskDetailViewModel) {
+        detail.readList = listReader
     }
 
     func pause(_ job: CronJob) async {
@@ -248,6 +329,7 @@ final class TasksViewModel {
         let detail = TaskDetailViewModel(
             job: job,
             runningElapsed: runningElapsed(for: job),
+            tracksLiveRuns: tracksLiveRuns,
             server: server,
             client: client,
             sleep: sleep

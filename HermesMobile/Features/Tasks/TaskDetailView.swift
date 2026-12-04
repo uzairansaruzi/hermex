@@ -9,7 +9,9 @@ struct TaskDetailView: View {
     @State private var isPresentingEditTask = false
     @State private var isConfirmingDelete = false
     @State private var isConfirmingRunNow = false
+    @State private var isConfirmingStop = false
     @State private var runNowTask: Task<Void, Never>?
+    @State private var stopTask: Task<Void, Never>?
     @State private var selectedRun: CronRunHistoryItem?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -17,17 +19,21 @@ struct TaskDetailView: View {
     init(
         job: CronJob,
         runningElapsed: Double?,
+        tracksLiveRuns: Bool = false,
         server: URL,
         client: (any CronDataClient)? = nil,
+        readList: (@MainActor () async throws -> CronJobList?)? = nil,
         onAPIError: @escaping (Error) -> Void,
         onMutation: @escaping (CronJobListMutation) -> Void = { _ in }
     ) {
         self.server = server
         self.onAPIError = onAPIError
         self.onMutation = onMutation
-        _viewModel = State(initialValue: TaskDetailViewModel(
-            job: job, runningElapsed: runningElapsed, server: server, client: client
-        ))
+        let viewModel = TaskDetailViewModel(
+            job: job, runningElapsed: runningElapsed, tracksLiveRuns: tracksLiveRuns, server: server, client: client
+        )
+        viewModel.readList = readList
+        _viewModel = State(initialValue: viewModel)
     }
 
     private var features: CronFeatures { viewModel.client.cronFeatures }
@@ -42,7 +48,10 @@ struct TaskDetailView: View {
                     canSeeFullOutput: viewModel.latestRun != nil,
                     showsRunNow: features.offersRunNow(for: viewModel.job),
                     runNowState: viewModel.runNowState,
+                    showsStop: viewModel.offersStop,
+                    isStopping: viewModel.isStopping,
                     runNow: requestRunNow,
+                    stop: { isConfirmingStop = true },
                     togglePauseResume: { Task { await togglePauseResume() } },
                     seeFullOutput: {
                         if let latest = viewModel.latestRun { open(latest) }
@@ -87,7 +96,8 @@ struct TaskDetailView: View {
                 errorMessage: viewModel.actionErrorMessage,
                 deliveryOptions: viewModel.deliveryOptions,
                 client: viewModel.client,
-                locksProfile: features.isProfileScoped
+                locksProfile: features.isProfileScoped,
+                offersMissedRuns: viewModel.offersMissedRuns
             ) { draft in
                 let didUpdate = await viewModel.update(from: draft)
                 handleActionResult(didUpdate)
@@ -117,12 +127,20 @@ struct TaskDetailView: View {
         } message: {
             Text("This also resumes the Task.")
         }
+        .alert("Stop this run?", isPresented: $isConfirmingStop) {
+            Button("Stop", role: .destructive, action: startStop)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The Task keeps its schedule.")
+        }
         .task {
             await loadDetail()
         }
         .onDisappear {
             runNowTask?.cancel()
             runNowTask = nil
+            stopTask?.cancel()
+            stopTask = nil
         }
     }
 
@@ -139,6 +157,10 @@ struct TaskDetailView: View {
             Text(actionErrorMessage)
                 .font(AppFont.footnote())
                 .foregroundStyle(.red)
+        } else if let actionNotice = viewModel.actionNotice {
+            Text(actionNotice)
+                .font(AppFont.footnote())
+                .foregroundStyle(.appSecondary)
         }
     }
 
@@ -240,7 +262,15 @@ struct TaskDetailView: View {
             .disabled(viewModel.isLoading)
 
             Menu {
-                if features.offersRunNow(for: viewModel.job) {
+                if viewModel.offersStop {
+                    Button {
+                        isConfirmingStop = true
+                    } label: {
+                        Label(viewModel.isStopping ? String(localized: "Stopping…") : String(localized: "Stop"),
+                              systemImage: "stop.fill")
+                    }
+                    .disabled(isActionDisabled || viewModel.isStopping)
+                } else if features.offersRunNow(for: viewModel.job) {
                     Button(action: requestRunNow) {
                         Label("Run Now", systemImage: "play.fill")
                     }
@@ -315,6 +345,16 @@ struct TaskDetailView: View {
         }
         if features.runNowWaitsForRun {
             runNowTask = run
+        }
+    }
+
+    private func startStop() {
+        guard stopTask == nil else { return }
+        stopTask = Task {
+            let didStop = await viewModel.stop()
+            guard !Task.isCancelled else { return }
+            stopTask = nil
+            handleActionResult(didStop)
         }
     }
 
