@@ -43,9 +43,12 @@ Every issue opens with a plain header written for the owner, above the spec:
 
 GitHub Issues are the work queue; pull requests are the review and merge record.
 
-- Pick implementation work from issues in the open release milestone (see Release Milestones) that are labeled `ready-for-agent`, unless the human selects another issue. The triage label says whether and how an agent runs an issue; the milestone says when.
+- Pick implementation work from issues in the open release milestone (see Release Milestones) that are labeled `ready-for-agent`, unless the human selects another issue. The triage label says whether an issue is technically ready for an agent; the milestone says when.
+- **Two-lane start gate:** `ready-for-agent` means technically specified, not standing permission to build features:
+  - **Maintenance & clear bugs** (CI flakes, crashes, objective regressions, review follow-ups): agents may run autonomously in an owner-approved batch.
+  - **Features & UX changes** (`enhancement`, parity items, new surfaces): never start coding just because an issue is in a milestone or labeled `ready-for-agent`. First present a short Keep / Icebox / Close pitch (what it adds, real evidence, and complexity) and get the owner's go-ahead; for non-trivial UI/flow changes, publish static mocks and wait for a pick before implementing.
 - Skip an issue assigned to someone other than the owner: that contributor has the go-ahead to build it (`CONTRIBUTING.md` § PR workflow).
-- `ready-for-agent` issues default to express mode (autonomous from approved plan to review-addressed PR). An issue also labeled `needs-manual-validation` forces staged mode, where the owner manually tests before the PR publishes. See `docs/agents/triage-labels.md`.
+- Once approved to start, `ready-for-agent` issues default to express mode (autonomous from approved plan to review-addressed PR). An issue also labeled `needs-manual-validation` forces staged mode, where the owner manually tests before the PR publishes. See `docs/agents/triage-labels.md`.
 - Create a short `issue/<n>-slug` branch for one issue or narrow slice (no-issue branches use `chore/`/`fix/`).
 - Commit completed, validated work locally with the matching handoff updates.
 - Push feature branches and open PRs only when the human asks to publish/open a PR. Open them ready for review, not as drafts: the review bots only run on ready PRs.
