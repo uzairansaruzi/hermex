@@ -200,6 +200,134 @@ import Observation
         XCTAssertEqual(wire.calls.map(\.method), ["subagent.list", "subagent.list", "subagent.interrupt", "subagent.list"])
     }
 
+    func testSteerSendsTheTrimmedTextToTheWorkerOnce() async throws {
+        let wire = HermesDelegatedWorkWire()
+        let dispatched = expectation(description: "steer dispatched")
+        var release: CheckedContinuation<Void, Never>?
+        wire.handler = { method, _ in
+            switch method {
+            case "subagent.list": return .object(["subagents": .array([self.worker(id: "child", startedAt: 1)])])
+            case "subagent.steer":
+                await withCheckedContinuation { continuation in
+                    release = continuation
+                    dispatched.fulfill()
+                }
+                return .object(["status": .string("queued"), "subagent_id": .string("child"), "text": .string("Use tabs")])
+            default: throw BotFailure.unsupported
+            }
+        }
+        let work = HermesDelegatedWork(wire: wire)
+        await work.connect(context())
+        let action = try XCTUnwrap(work.prepareSteer(try XCTUnwrap(work.workers.first)))
+        let first = Task { await work.steer(action, text: "  Use tabs\n") }
+        await fulfillment(of: [dispatched], timeout: 2)
+
+        let second = await work.steer(action, text: "Use tabs")
+        release?.resume()
+        let sent = await first.value
+
+        XCTAssertTrue(sent)
+        XCTAssertFalse(second)
+
+        let steers = wire.calls.filter { $0.method == "subagent.steer" }
+        XCTAssertEqual(steers.count, 1)
+        XCTAssertEqual(steers.first?.params["session_id"], .string("runtime"))
+        XCTAssertEqual(steers.first?.params["subagent_id"], .string("child"))
+        XCTAssertEqual(steers.first?.params["text"], .string("Use tabs"))
+        XCTAssertEqual(work.steeredWorker?.subagentID, "child")
+    }
+
+    func testRejectedSteerNeverShowsSent() async throws {
+        let wire = HermesDelegatedWorkWire()
+        wire.handler = { method, _ in
+            switch method {
+            case "subagent.list": return .object(["subagents": .array([self.worker(id: "child", startedAt: 1)])])
+            case "subagent.steer":
+                return .object(["status": .string("rejected"), "subagent_id": .string("child"), "text": .string("Stop")])
+            default: throw BotFailure.unsupported
+            }
+        }
+        let work = HermesDelegatedWork(wire: wire)
+        await work.connect(context())
+        let action = try XCTUnwrap(work.prepareSteer(try XCTUnwrap(work.workers.first)))
+
+        let sent = await work.steer(action, text: "Stop")
+
+        XCTAssertFalse(sent)
+        XCTAssertNil(work.steeredWorker)
+        XCTAssertNil(work.steeringWorker)
+        XCTAssertEqual(work.errorMessage, "This worker is no longer taking steering.")
+    }
+
+    func testSteerToAWorkerThatLeftTheRosterSendsNothing() async throws {
+        let wire = HermesDelegatedWorkWire()
+        var listCount = 0
+        wire.handler = { method, _ in
+            switch method {
+            case "subagent.list":
+                defer { listCount += 1 }
+                return .object(["subagents": .array(listCount == 0 ? [self.worker(id: "child", startedAt: 1)] : [])])
+            default:
+                XCTFail("No steer may be sent: \(method)")
+                throw BotFailure.unsupported
+            }
+        }
+        let work = HermesDelegatedWork(wire: wire)
+        await work.connect(context())
+        let action = try XCTUnwrap(work.prepareSteer(try XCTUnwrap(work.workers.first)))
+        await work.refresh()
+
+        let sent = await work.steer(action, text: "Left")
+
+        XCTAssertFalse(sent)
+        XCTAssertEqual(wire.calls.filter { $0.method == "subagent.steer" }.count, 0)
+        XCTAssertEqual(work.errorMessage, "This worker is no longer active.")
+    }
+
+    func testSteerDispatchIsDroppedWhenTheAttachChangesBeforeSending() async throws {
+        let wire = HermesDelegatedWorkWire()
+        let work = HermesDelegatedWork(wire: wire)
+        wire.handler = { method, _ in
+            switch method {
+            case "subagent.list": return .object(["subagents": .array([self.worker(id: "child", startedAt: 1)])])
+            default:
+                XCTFail("No steer may be sent: \(method)")
+                throw BotFailure.unsupported
+            }
+        }
+        await work.connect(context())
+        let action = try XCTUnwrap(work.prepareSteer(try XCTUnwrap(work.workers.first)))
+        wire.beforeDispatch = { work.disconnect() }
+
+        let sent = await work.steer(action, text: "Too late")
+
+        XCTAssertFalse(sent)
+        XCTAssertEqual(wire.calls.filter { $0.method == "subagent.steer" }.count, 0)
+        XCTAssertNil(work.steeringWorker)
+        XCTAssertNil(work.errorMessage)
+    }
+
+    func testSteerPreparedBeforeDisconnectDoesNotDispatchAfterReattach() async throws {
+        let wire = HermesDelegatedWorkWire()
+        let work = HermesDelegatedWork(wire: wire)
+        wire.handler = { method, _ in
+            switch method {
+            case "subagent.list": return .object(["subagents": .array([self.worker(id: "child", startedAt: 1)])])
+            default:
+                XCTFail("No steer may be sent: \(method)")
+                throw BotFailure.unsupported
+            }
+        }
+        await work.connect(context(connectionID: firstConnection))
+        let action = try XCTUnwrap(work.prepareSteer(try XCTUnwrap(work.workers.first)))
+        await work.connect(context(connectionID: UUID()))
+
+        let sent = await work.steer(action, text: "Wrong attach")
+
+        XCTAssertFalse(sent)
+        XCTAssertEqual(wire.calls.filter { $0.method == "subagent.steer" }.count, 0)
+    }
+
     func testARosterReadWithTheSameCountLeavesTheCountUntouched() async {
         let wire = HermesDelegatedWorkWire()
         var tools = 0
@@ -285,6 +413,7 @@ import Observation
     var onEvent: ((BotJSON) -> Void)?
     var onDisconnect: ((Error) -> Void)?
     var handler: ((String, [String: BotJSON]) async throws -> BotJSON)?
+    var beforeDispatch: (() -> Void)?
     private(set) var calls: [Call] = []
 
     func connect() async throws {}
@@ -292,6 +421,7 @@ import Observation
 
     func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
         let method = call.method, params = try call.params()
+        beforeDispatch?()
         try validateDispatch?()
         calls.append(Call(method: method, params: params))
         guard let handler else { throw BotFailure.unsupported }
