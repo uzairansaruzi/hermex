@@ -373,7 +373,8 @@ struct ChatTranscriptView: View {
                     toolCallGroups: completedToolCallGroupsForAnchor(transcriptMessage.anchorID),
                     liveReasoningText: isReasoningAnchor ? liveReasoningText : "",
                     reasoningAnchorMessageID: isReasoningAnchor ? reasoningAnchorMessageID : nil,
-                    liveReasoningStreamID: isReasoningAnchor || isToolCallAnchor ? activeStreamID : nil,
+                    liveReasoningStreamID: liveActivitySegments.last?.kind == .reasoning && isReasoningAnchor
+                        ? activeStreamID : nil,
                     liveToolCalls: isToolCallAnchor ? liveToolCalls : [],
                     isReplayingLiveToolCalls: isToolCallAnchor && isReplayingLiveToolCalls,
                     toolCallAnchorMessageID: isToolCallAnchor ? toolCallAnchorMessageID : nil,

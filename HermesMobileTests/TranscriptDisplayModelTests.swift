@@ -73,9 +73,23 @@ final class TranscriptMessageTests: XCTestCase {
 
         XCTAssertEqual(oldAnchor.map(\.id), ["tool"])
         XCTAssertEqual(newAnchor.map(\.id), ["reasoning"])
-        XCTAssertEqual(oldAnchor[0].activity(reasoning: "new", tools: [ToolCall(id: "tool", name: "terminal", preview: nil, args: nil)],
-                                             anchor: "old-reply", order: 0).id, "tool")
-        XCTAssertEqual(newAnchor[0].activity(reasoning: "new", tools: [], anchor: "new-reply", order: 0).id, "reasoning")
+        if let oldTool = oldAnchor.first {
+            XCTAssertEqual(oldTool.activity(reasoning: "new", tools: [ToolCall(id: "tool", name: "terminal", preview: nil, args: nil)],
+                                            anchor: "old-reply", order: 0).id, "tool")
+        } else {
+            XCTFail("tool activity must stay on its original anchor")
+        }
+        if let newReasoning = newAnchor.first {
+            XCTAssertEqual(newReasoning.activity(reasoning: "new", tools: [], anchor: "new-reply", order: 0).id, "reasoning")
+        } else {
+            XCTFail("reasoning activity must stay on its own anchor")
+        }
+
+        let reasoningThenTool = LiveTranscriptActivityCards(
+            segments: [reasoning, tool], reasoning: "new", tools: [ToolCall(id: "tool", name: "terminal", preview: nil, args: nil)],
+            streamID: "stream", isReplaying: false
+        )
+        XCTAssertNil(reasoningThenTool.liveReasoningID, "a later tool on another anchor must settle the earlier reasoning")
     }
 
     func testMessageReasoningSurvivesColdReattachWhenNextTurnArchivesOnlyNewSuffix() {
