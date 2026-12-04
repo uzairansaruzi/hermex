@@ -39,7 +39,7 @@ final class TaskDetailViewModel {
 
     private(set) var isRunNowPending = false
     private(set) var isStopping = false
-    @ObservationIgnored var readList: (@MainActor () async throws -> CronJobList)?
+    @ObservationIgnored var readList: (@MainActor () async throws -> CronJobList?)?
     private let sleep: @MainActor @Sendable (Duration) async throws -> Void
     static let runNowReadInterval = Duration.seconds(5)
     static let runNowReadAttempts = 3
@@ -108,17 +108,24 @@ final class TaskDetailViewModel {
         }
     }
 
-    private func readJob(_ jobID: String) async throws -> CronJob? {
+    private enum JobReadResult {
+        case updated(CronJob)
+        case superseded
+        case missing
+    }
+
+    private func readJob(_ jobID: String) async throws -> JobReadResult {
         let mutationsBefore = mutationCount
         let read = readList ?? { [client] in try await client.cronJobs() }
-        let list = try await read()
-        guard !Task.isCancelled, mutationCount == mutationsBefore,
-              let fresh = list.jobs.first(where: { $0.jobId == jobID }) else { return nil }
+        guard let list = try await read(), !Task.isCancelled, mutationCount == mutationsBefore else {
+            return .superseded
+        }
+        guard let fresh = list.jobs.first(where: { $0.jobId == jobID }) else { return .missing }
         job = fresh
         runningElapsed = list.runningJobs[jobID]
         tracksLiveRuns = list.tracksLiveRuns
         lastMutation = .upsert(fresh)
-        return fresh
+        return .updated(fresh)
     }
 
     var offersStop: Bool {
@@ -387,8 +394,15 @@ final class TaskDetailViewModel {
         while runningElapsed != nil {
             guard (try? await sleep(Self.runNowReadInterval)) != nil, !Task.isCancelled else { return false }
             do {
-                _ = try await readJob(jobID)
-                failedReads = 0
+                switch try await readJob(jobID) {
+                case .updated, .superseded:
+                    failedReads = 0
+                case .missing:
+                    runningElapsed = nil
+                    lastMutation = .delete(jobID: jobID)
+                    actionErrorMessage = String(localized: "This task is no longer available.")
+                    return false
+                }
             } catch {
                 guard !Task.isCancelled else { return false }
                 failedReads += 1
@@ -494,7 +508,7 @@ final class TaskDetailViewModel {
     }
 
     private func readRunNow(_ jobID: String, since lastRun: Date?) async throws -> RunNowReading {
-        guard let fresh = try await readJob(jobID) else { return .notYet }
+        guard case .updated(let fresh) = try await readJob(jobID) else { return .notYet }
         if runningElapsed != nil { return .running }
         guard let ran = fresh.lastRunAt?.date, ran > lastRun ?? .distantPast else { return .notYet }
         return .finished

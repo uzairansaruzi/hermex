@@ -22,7 +22,7 @@ struct TaskDetailView: View {
         tracksLiveRuns: Bool = false,
         server: URL,
         client: (any CronDataClient)? = nil,
-        readList: (@MainActor () async throws -> CronJobList)? = nil,
+        readList: (@MainActor () async throws -> CronJobList?)? = nil,
         onAPIError: @escaping (Error) -> Void,
         onMutation: @escaping (CronJobListMutation) -> Void = { _ in }
     ) {

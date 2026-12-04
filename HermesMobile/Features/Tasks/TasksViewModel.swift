@@ -12,6 +12,7 @@ final class TasksViewModel {
     private(set) var jobs: [CronJob] = []
     private(set) var runningJobs: [String: Double] = [:]
     private(set) var tracksLiveRuns = false
+    private var observedLiveRunSupport: Bool?
     private(set) var deliveryOptions: [CronDeliveryOption]?
     private(set) var recentRuns: [CronRecentCompletion] = []
     private(set) var recentRunsTask: Task<Void, Never>?
@@ -79,15 +80,20 @@ final class TasksViewModel {
         return ListRead(number: readsSent, rowChanges: rowChanges)
     }
 
-    private func show(_ list: CronJobList, from read: ListRead) {
-        guard read.rowChanges == rowChanges, read.number > newestReadShown else { return }
+    @discardableResult
+    private func show(_ list: CronJobList, from read: ListRead) -> Bool {
+        guard read.rowChanges == rowChanges, read.number > newestReadShown else { return false }
         newestReadShown = read.number
         runningJobs = list.runningJobs
-        tracksLiveRuns = list.tracksLiveRuns
+        if !list.jobs.isEmpty {
+            observedLiveRunSupport = list.tracksLiveRuns
+            tracksLiveRuns = list.tracksLiveRuns
+        }
         jobs = list.jobs
         if let recent = list.recentRuns {
             recentRuns = CronRecentCompletion.newestFirst(recent)
         }
+        return true
     }
 
     private func listDeliveryOptions() async -> [CronDeliveryOption]? {
@@ -164,7 +170,7 @@ final class TasksViewModel {
     }
 
     var offersMissedRuns: Bool {
-        client.cronFeatures.stopsRuns && tracksLiveRuns
+        client.cronFeatures.stopsRuns && (observedLiveRunSupport ?? true)
     }
 
     func isStopping(_ job: CronJob) -> Bool {
@@ -220,6 +226,10 @@ final class TasksViewModel {
         rowChanges += 1
         switch mutation {
         case .upsert(let job):
+            if job.liveExecution != .unreported {
+                observedLiveRunSupport = true
+                tracksLiveRuns = true
+            }
             upsert(job)
         case .delete(let jobID):
             jobs.removeAll { $0.jobId == jobID }
@@ -277,11 +287,12 @@ final class TasksViewModel {
         actionNotice = notice
     }
 
-    var listReader: @MainActor () async throws -> CronJobList {
+    var listReader: @MainActor () async throws -> CronJobList? {
         { [weak self, client] in
             let read = self?.beginListRead()
             let list = try await client.cronJobs()
-            if let self, let read, !Task.isCancelled { show(list, from: read) }
+            guard let self, let read else { return list }
+            guard !Task.isCancelled, self.show(list, from: read) else { return nil }
             return list
         }
     }

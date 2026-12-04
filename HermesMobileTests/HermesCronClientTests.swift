@@ -827,6 +827,59 @@ extension CronManagementViewModelTests {
         XCTAssertEqual(host.cancels, ["a1?profile=research"])
     }
 
+    func testStopEndsWithErrorWhenTaskIsDeletedElsewhere() async throws {
+        let host = RunNowHost(lists: [[Self.liveRun], []])
+        let viewModel = TasksViewModel(server: server, client: host, sleep: clock.sleep)
+        await viewModel.load()
+        let job = try XCTUnwrap(viewModel.jobs.first)
+
+        let stop = Task { await viewModel.stop(job) }
+        await clock.waitUntilSleeping(1)
+        clock.advance()
+        await stop.value
+
+        XCTAssertFalse(viewModel.isStopping(job))
+        XCTAssertNil(viewModel.actionNotice)
+        XCTAssertEqual(viewModel.actionErrorMessage, "This task is no longer available.")
+        XCTAssertEqual(host.listReads, 2)
+    }
+
+    func testAnEmptyListStillOffersMissedRunsWhileOldHostsHideIt() async throws {
+        let emptyHost = RunNowHost(lists: [[]])
+        let emptyModel = TasksViewModel(server: server, client: emptyHost, sleep: clock.sleep)
+        await emptyModel.load()
+        XCTAssertTrue(emptyModel.offersMissedRuns)
+
+        let oldHost = RunNowHost(lists: [[HermesCronFixture.job("old", profile: "default")]])
+        let oldModel = TasksViewModel(server: server, client: oldHost, sleep: clock.sleep)
+        await oldModel.load()
+        XCTAssertFalse(oldModel.offersMissedRuns)
+    }
+
+    func testAStaleListReadDoesNotEndStop() async throws {
+        let host = RunNowHost(lists: [[Self.liveRun], [Self.stopped], [Self.liveRun], [Self.stopped]])
+        let viewModel = TasksViewModel(server: server, client: host, sleep: clock.sleep)
+        await viewModel.load()
+        let job = try XCTUnwrap(viewModel.jobs.first)
+        var didOverlap = false
+        host.duringListRead = {
+            guard !didOverlap else { return }
+            didOverlap = true
+            await viewModel.load()
+        }
+
+        let stop = Task { await viewModel.stop(job) }
+        await clock.waitUntilSleeping(1)
+        clock.advance()
+        await clock.waitUntilSleeping(2)
+        XCTAssertEqual(viewModel.runningJobIDs, ["a1"])
+        clock.advance()
+        await stop.value
+
+        XCTAssertEqual(viewModel.runningJobIDs, [])
+        XCTAssertEqual(viewModel.actionNotice, "Stopped")
+    }
+
     private static let liveRun = HermesCronFixture.job("a1", profile: "research", [
         "live_execution": .object(["id": .string("exec-1"), "status": .string("running")]),
         "latest_execution": .object(["status": .string("running")])
