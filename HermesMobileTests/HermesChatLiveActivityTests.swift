@@ -322,6 +322,42 @@ import Observation
         XCTAssertEqual(session.spy.summaries, [], "a session's activity keeps its own chips")
     }
 
+    func testABotChatsActivityCountsTheTurnsTools() async {
+        let chat = await openChat(target: .canonicalChat(profile: "default"))
+        chat.receive(event(1, "session.info", ["running": .bool(true), "turn_started_at": .number(Self.startedAt)]))
+        chat.receive(event(2, "message.start"))
+        chat.receive(event(3, "tool.start", ["name": .string("terminal"), "tool_id": .string("t1")]))
+        chat.receive(event(4, "tool.complete", ["name": .string("terminal"), "tool_id": .string("t1")]))
+        chat.receive(event(5, "tool.start", ["name": .string("read_file"), "tool_id": .string("t2")]))
+        XCTAssertEqual(chat.spy.summaries.last, ["2 tools"])
+
+        _ = HermesHostFixture.configuration { request in
+            guard request.url?.path == "/api/sessions/tip/messages" else { return nil }
+            return .json(200, .object(["session_id": .string("tip"), "messages": .array([
+                .object(["id": .number(1), "role": .string("assistant"), "timestamp": .number(Self.startedAt - 60),
+                         "tool_calls": .array([.object(["id": .string("earlier")])])]),
+                .object(["id": .number(2), "role": .string("user"), "content": .string("Ship it"),
+                         "timestamp": .number(Self.startedAt)]),
+                .object(["id": .number(3), "role": .string("assistant"), "timestamp": .number(Self.startedAt + 1),
+                         "tool_calls": .array([.object(["id": .string("t1")]), .object(["id": .string("t2")])])]),
+                .object(["id": .number(4), "role": .string("assistant"), "timestamp": .number(Self.startedAt + 2),
+                         "tool_calls": .array([.object(["id": .string("t3")])])])
+            ])]))
+        }
+        chat.model.suspendStreamForBackground()
+        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 40, truncated: true)))
+        chat.host.always("session.resume", .init(result: resume(running: true)))
+        await chat.model.reconnectStreamIfNeeded()
+        XCTAssertEqual(chat.spy.summaries.last, ["3 tools"], "rebuilt from the turn's saved calls")
+        chat.receive(event(41, "tool.start", ["name": .string("terminal"), "tool_id": .string("t3")]))
+        XCTAssertEqual(chat.spy.summaries.last, ["3 tools"], "a call already counted")
+
+        chat.receive(event(42, "session.info", ["running": .bool(false)]))
+        chat.receive(event(43, "message.start"))
+        chat.receive(event(44, "tool.start", ["name": .string("terminal"), "tool_id": .string("t9")]))
+        XCTAssertEqual(chat.spy.summaries.last, ["1 tools"], "the next turn counts from zero")
+    }
+
     func testAnArchivedBotChatsActivityTapsBackToItsKey() async throws {
         let row = HermesSessionRow(id: "tip", title: "Bot Chat", archived: true, hidden: true, profile: "inbox-triage",
                                    lineageRootID: "root").summary(in: "default")

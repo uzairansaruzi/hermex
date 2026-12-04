@@ -165,6 +165,7 @@ struct HermesLostTurn: Equatable {
     @ObservationIgnored private var shownBotPhoto: ObjectIdentifier?
     @ObservationIgnored private var showsLiveActivityExcerpts = false
     @ObservationIgnored private var shownWaiting: AgentLiveActivityEvent?
+    @ObservationIgnored private var turnToolIDs: Set<String> = []
 
     init(engine: HermesConversation, botChatRoot: String? = nil, lineageRoot: String? = nil,
          openedBot: BotProfile? = nil,
@@ -879,7 +880,7 @@ struct HermesLostTurn: Equatable {
         pendingBase = nil
         latestRunEnding = nil; successfulResponseCompletion = nil
         pendingEnding = nil; endSeenAt = nil; awaitingStart = false; stopRequested = false
-        savedTurn = nil; completedFailed = false
+        savedTurn = nil; completedFailed = false; turnToolIDs = []
         hostRunning = true
         turnStartedAt = startedAt
         activeRunStartedAt = Self.date(startedAt) ?? Date()
@@ -1003,6 +1004,7 @@ struct HermesLostTurn: Equatable {
             ensureTurn()
             let tool = Self.toolEvent(payload, completed: false)
             if live, tool.name == BotScreenUse.toolName, screenUse != .active { screenUse = .active }
+            if let id = tool.stableID, !id.isEmpty, turnToolIDs.insert(id).inserted { syncBotWorkSummary() }
             drivenLiveActivity?.update(.toolStarted(name: tool.name))
             delegate?.streamCoordinatorAppendToolCall(tool)
         case "tool.complete":
@@ -1207,6 +1209,9 @@ struct HermesLostTurn: Equatable {
         if lostFrames, !continuing || followedStart == nil || startedAt == nil { turnBase = nil }
         if running, activeStreamID == nil { beginTurn(startedAt: startedAt, prompt: nil) }
         if running, let startedAt, turnStartedAt == nil { adoptStart(startedAt) }
+        if running, let turnStartedAt {
+            turnToolIDs.formUnion(HermesTranscriptProjection.callIDs(history.rows, since: turnStartedAt))
+        }
         if continuing { startLiveActivity() }
         readOutcome(snapshot, in: history, followsTurn: continuing, endedTurnStartedAt: running ? nil : followedStart)
         if lostFrames { rebuild(from: snapshot, running: running) }
@@ -1496,8 +1501,8 @@ struct HermesLostTurn: Equatable {
 
     private func syncBotWorkSummary() {
         guard liveActivity?.bot != nil, let driven = drivenLiveActivity else { return }
-        driven.update(.workSummary(BotLiveActivity.countChips(plan: activity.plan,
-                                                                      workers: activity.delegatedWork.activeCount)))
+        driven.update(.workSummary(BotLiveActivity.countChips(plan: activity.plan, workers: activity.delegatedWork.activeCount,
+                                                              tools: turnToolIDs.count)))
     }
 
     private func endLiveActivity(_ ending: TranscriptTurnRunOutcome.Ending) {
