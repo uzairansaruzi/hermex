@@ -8580,8 +8580,8 @@ private extension ToolCall {
             name: payload.name ?? name,
             preview: payload.preview ?? preview,
             args: payload.args ?? args,
-            duration: payload.duration,
-            isError: payload.isError,
+            duration: payload.duration ?? duration,
+            isError: payload.isError ?? isError,
             isCompleted: true,
             startedAt: startedAt
         )
