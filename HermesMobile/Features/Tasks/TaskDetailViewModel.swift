@@ -481,7 +481,7 @@ final class TaskDetailViewModel {
             }
             guard !Task.isCancelled else { return false }
             if reading == .finished { return true }
-            if let refusal, reading != .running { return failRunNow(refusal) }
+            if let refusal, reading == .notYet { return failRunNow(refusal) }
             timer = startRunNowTimer(continuation)
         }
         return false
@@ -498,7 +498,7 @@ final class TaskDetailViewModel {
         case tick
     }
 
-    private enum RunNowReading { case notYet, running, finished }
+    private enum RunNowReading { case notYet, superseded, running, finished }
 
     private func startRunNowTimer(_ continuation: AsyncStream<RunNowEvent>.Continuation) -> Task<Void, Never> {
         Task { [sleep] in
@@ -508,10 +508,16 @@ final class TaskDetailViewModel {
     }
 
     private func readRunNow(_ jobID: String, since lastRun: Date?) async throws -> RunNowReading {
-        guard case .updated(let fresh) = try await readJob(jobID) else { return .notYet }
-        if runningElapsed != nil { return .running }
-        guard let ran = fresh.lastRunAt?.date, ran > lastRun ?? .distantPast else { return .notYet }
-        return .finished
+        switch try await readJob(jobID) {
+        case .superseded:
+            return .superseded
+        case .missing:
+            return .notYet
+        case .updated(let fresh):
+            if runningElapsed != nil { return .running }
+            guard let ran = fresh.lastRunAt?.date, ran > lastRun ?? .distantPast else { return .notYet }
+            return .finished
+        }
     }
 
     private func showRunNowReply(_ response: CronMutationResponse, jobID: String) {
