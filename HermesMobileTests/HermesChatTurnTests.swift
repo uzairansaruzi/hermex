@@ -1099,7 +1099,7 @@ import SwiftUI
     }
 
     func testAnUnansweredCompletionFailsOnlyItself() async throws {
-        let chat = await openChat(rpcDeadline: .milliseconds(50))
+        let chat = await openChat(completionDeadline: .milliseconds(50))
         chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("local")]))
         let resumes = chat.writes("session.resume").count
         chat.host.withhold("complete.path")
@@ -1753,7 +1753,7 @@ import SwiftUI
     private func openChat(runtime: String = "runtime", key: String = "tip", profile: String = "default",
                           target: ConversationTarget? = nil, drafts: ChatDraftStore? = nil, lineageRoot: String? = nil,
                           history: [BotJSON] = [], snapshot: BotJSON? = nil, subagents: [BotJSON] = [],
-                          rpcDeadline: Duration = .seconds(30), canonical: Bool = false,
+                          rpcDeadline: Duration = .seconds(30), completionDeadline: Duration? = nil, canonical: Bool = false,
                           botChatRoot: String? = nil, ratingPromptState: RatingPromptState? = nil,
                           replay: BotJSON? = nil, noticeTimer: HermesHostNotices.Timer? = nil,
                           create: BotSocketHost.Reply? = nil) async -> Chat {
@@ -1768,9 +1768,12 @@ import SwiftUI
         ])))
         if let create { host.always("session.create", create) }
         let client = BotClient(http: host.connection(Self.connection, rpcDeadline: rpcDeadline, canonical: canonical))
+        let wire: any BotTransport = completionDeadline.map {
+            CompletionDeadlineRouter(chat: client, completions: BotClient(http: host.connection(Self.connection, rpcDeadline: $0)))
+        } ?? client
         serveHistory(history, key: key)
         let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
-                                        target: target ?? .session(profile: profile, key: key), wire: client)
+                                        target: target ?? .session(profile: profile, key: key), wire: wire)
         let turn = HermesChatTurnCoordinator(engine: engine, botChatRoot: botChatRoot, lineageRoot: lineageRoot,
                                              isNetworkAvailable: { true },
                                              ratingPromptState: ratingPromptState ?? isolatedRatingState(),
@@ -2033,5 +2036,47 @@ private extension BotJSON {
         var fields = self.fields ?? [:]
         fields[key] = value
         return .object(fields)
+    }
+}
+
+
+@MainActor private final class CompletionDeadlineRouter: BotTransport {
+    let chat: BotClient
+    let completions: BotClient
+
+    init(chat: BotClient, completions: BotClient) {
+        self.chat = chat
+        self.completions = completions
+    }
+
+    var replayEpoch: String? { chat.replayEpoch }
+    var speaksCanonicalProtocol: Bool { chat.speaksCanonicalProtocol }
+    var unavailableMethods: Set<String> { chat.unavailableMethods }
+    var onEvent: ((BotJSON) -> Void)? {
+        get { chat.onEvent }
+        set { chat.onEvent = newValue }
+    }
+    var onDisconnect: ((Error) -> Void)? {
+        get { chat.onDisconnect }
+        set { chat.onDisconnect = newValue; completions.onDisconnect = newValue }
+    }
+
+    func connect() async throws {
+        try await chat.connect()
+        try await completions.connect()
+    }
+
+    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
+        guard case .completePath = call else { return try await chat.call(call, validateDispatch: validateDispatch) }
+        return try await completions.call(call, validateDispatch: validateDispatch)
+    }
+
+    func sessionMessages(_ key: String, profile: String, offset: Int?) async throws -> [BotJSON]? {
+        try await chat.sessionMessages(key, profile: profile, offset: offset)
+    }
+
+    func close() {
+        chat.close()
+        completions.close()
     }
 }
