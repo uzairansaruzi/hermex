@@ -626,7 +626,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         coordinator.appendPendingAttachments([first, second])
         coordinator.removePendingAttachment(id: first.id)
         await coordinator.deleteDraftCopy(named: file, attachmentID: first.id)
-        let afterFirst = await persistence.load()
+        let afterFirst = try await persistence.load()
         XCTAssertEqual(afterFirst[a]?.attachments.map(\.id), [second.id])
         XCTAssertEqual(afterFirst[b]?.attachments.map(\.id), [second.id])
         coordinator.removePendingAttachment(id: second.id)
