@@ -1102,6 +1102,82 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
         XCTAssertEqual(HermesHostFixture.count("/api/git/review/ship-info"), 2)
     }
 
+    @MainActor
+    func testCreatePullRequestIsOfferedOnlyOnAnAttachedFeatureBranchWithGitHubReadyAndNoPullRequest() async throws {
+        let cases: [(branch: String, detached: Bool, shipInfo: HermesHostFixture.Reply, offered: Bool)] = [
+            ("dev", false, Self.noPullRequest(ghReady: true), true),
+            ("dev", false, Self.noPullRequest(ghReady: false), false),
+            ("dev", false, Self.pullRequest(42, "OPEN"), false),
+            ("main", false, Self.noPullRequest(ghReady: true), false),
+            ("dev", true, Self.noPullRequest(ghReady: true), false),
+        ]
+        for testCase in cases {
+            HermesHostFixture.reset()
+            let git = HermesGitHost.client { request in
+                request.url?.path == "/api/git/review/ship-info" ? testCase.shipInfo
+                    : HermesGitHost.repositoryReply(request, branch: testCase.branch, detached: testCase.detached,
+                                                    branches: [("main", false), ("dev", false)])
+            }
+            let availability = GitWorkspaceAvailabilityViewModel(git: git)
+            await availability.load()
+            await availability.refreshPullRequest()?.value
+
+            XCTAssertEqual(availability.canCreatePullRequest, testCase.offered, "\(testCase)")
+        }
+    }
+
+    @MainActor
+    func testCreatingAPullRequestShowsItInTheMenu() async throws {
+        nonisolated(unsafe) var created = false
+        let git = HermesGitHost.client { request in
+            switch request.url?.path {
+            case "/api/git/review/create-pr":
+                created = true
+                return .json(200, .object(["url": .string("https://github.com/o/r/pull/12")]))
+            case "/api/git/review/ship-info":
+                return created ? Self.pullRequest(12, "OPEN") : Self.noPullRequest(ghReady: true)
+            default:
+                return HermesGitHost.repositoryReply(request, branch: "dev", branches: [("main", false), ("dev", false)])
+            }
+        }
+        let availability = GitWorkspaceAvailabilityViewModel(git: git)
+        await availability.load()
+        await availability.refreshPullRequest()?.value
+
+        let opened = await availability.performRemoteAction(.createPullRequest)
+
+        XCTAssertTrue(opened)
+        XCTAssertEqual(availability.pullRequest?.number, 12)
+        XCTAssertFalse(availability.canCreatePullRequest)
+    }
+
+    @MainActor
+    func testCreatePullRequestFailsWhenHostReturnsNoPullRequest() async throws {
+        let git = HermesGitHost.client { request in
+            switch request.url?.path {
+            case "/api/git/review/create-pr":
+                return .json(200, .object([:]))
+            case "/api/git/review/ship-info":
+                return Self.noPullRequest(ghReady: true)
+            default:
+                return HermesGitHost.repositoryReply(request, branch: "dev", branches: [("main", false), ("dev", false)])
+            }
+        }
+        let availability = GitWorkspaceAvailabilityViewModel(git: git)
+        await availability.load()
+        await availability.refreshPullRequest()?.value
+
+        let opened = await availability.performRemoteAction(.createPullRequest, expectedBranch: "dev")
+
+        XCTAssertFalse(opened)
+        XCTAssertNil(availability.pullRequest)
+        XCTAssertNotNil(availability.actionErrorMessage)
+    }
+
+    private static func noPullRequest(ghReady: Bool) -> HermesHostFixture.Reply {
+        .json(200, .object(["ghReady": .bool(ghReady), "pr": .null]))
+    }
+
     private static func pullRequest(_ number: Int, _ state: String) -> HermesHostFixture.Reply {
         HermesGitHost.shipInfo(["url": .string("https://github.com/o/r/pull/\(number)"), "state": .string(state),
                                 "number": .number(Double(number))])
