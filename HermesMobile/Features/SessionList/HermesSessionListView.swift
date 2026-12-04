@@ -343,7 +343,7 @@ struct HermesSessionListView: View {
             if let old, new?.id != old.id { shortcutReview.end(old.id) }
             ratingRequestID = nil
             if old != nil, new == nil { requestRating(at: .returnedToSessionList) }
-            if let new, viewModel.hermesCoveringChat != nil { viewModel.coverHermes(byChat: new.listedKeys) }
+            if let new, viewModel.hermesCoveringChat != nil { viewModel.coverHermes(byChat: covers.building(new).listedKeys) }
         }
         .onChange(of: viewModel.sessions.count, initial: true) { LaunchSignpost.end(rows: viewModel.sessions.count) }
         .onChange(of: scenePhase) {
@@ -360,7 +360,7 @@ struct HermesSessionListView: View {
                 Task { await viewModel.openHermes(modelContext: modelContext) }
             case .active where !usesSplit && !viewModel.isHermesConnected:
                 if let chat = covers.chat {
-                    Task { await viewModel.resumeCoveredHermes(byChat: chat.listedKeys) }
+                    Task { await viewModel.resumeCoveredHermes(byChat: covers.building(chat).listedKeys) }
                 }
             default: break
             }
@@ -480,7 +480,12 @@ struct HermesSessionListView: View {
     }
 
     private func identifyChat(_ chat: HermesSessionChat) -> (ChatDraftKey) -> Void {
-        { [weak navigation, id = chat.id] in navigation?.covers.identifyChat(id, draftKey: $0) }
+        { [weak navigation, viewModel, id = chat.id] draftKey in
+            navigation?.covers.identifyChat(id, draftKey: draftKey)
+            if let navigation, let active = navigation.covers.chat, active.id == id, viewModel.hermesCoveringChat != nil {
+                viewModel.coverHermes(byChat: navigation.covers.building(active).listedKeys)
+            }
+        }
     }
 
     @ViewBuilder private var regularWidthDetail: some View {
@@ -497,7 +502,7 @@ struct HermesSessionListView: View {
             .modifier(SessionScreenModifier(chat: chat))
             .id(chat.id)
             .overlay(alignment: .top) {
-                SessionNeedsYouBanner(session: viewModel.sessionNeedingYou(excluding: chat.listedKeys), open: actions.open)
+                SessionNeedsYouBanner(session: viewModel.sessionNeedingYou(excluding: covers.building(chat).listedKeys), open: actions.open)
             }
         } else if let entry = covers.tasks {
             TasksView(server: entry.server, onAPIError: { _ in }, client: entry.client, newTaskProfile: entry.newTaskProfile).id(entry.id)
@@ -1305,11 +1310,11 @@ struct HermesSessionListCovers {
     }
 
     @MainActor func listDisappeared(_ list: SessionListViewModel) {
-        if let chat { list.coverHermes(byChat: chat.listedKeys) } else if !showingScheduled { list.closeHermes() }
+        if let chat { list.coverHermes(byChat: building(chat).listedKeys) } else if !showingScheduled { list.closeHermes() }
     }
 
     @MainActor func scheduledDisappeared(_ list: SessionListViewModel) {
-        if let chat { list.coverHermes(byChat: chat.listedKeys) } else if showingScheduled { list.pauseHermes() }
+        if let chat { list.coverHermes(byChat: building(chat).listedKeys) } else if showingScheduled { list.pauseHermes() }
     }
 
     var detailIdentity: String {
