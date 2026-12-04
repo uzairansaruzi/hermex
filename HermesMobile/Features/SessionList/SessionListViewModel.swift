@@ -113,6 +113,7 @@ final class SessionListViewModel {
     private(set) var attentionStatesAreStale = false
     private(set) var isHermesReconnecting = false
     private(set) var hermesCoveringChat: Set<String>?
+    @ObservationIgnored private var hermesResumesCoveredRead = false
     private(set) var seenMessageTimes: [String: Double]
 
     private(set) var remoteContentSearchSessionIDs: [String] = []
@@ -1631,6 +1632,7 @@ final class SessionListViewModel {
         if let modelContext { hermesCache = modelContext }
         hermesIsListening = true
         hermesCoveringChat = nil
+        hermesResumesCoveredRead = false
         let followed = followSavedHermesProfile()
         if let wire = hermesWire {
             guard wire !== hermesConnectingWire else { return }
@@ -1696,26 +1698,30 @@ final class SessionListViewModel {
     func pauseHermes() {
         stopListeningToHermes()
         hermesCoveringChat = nil
+        hermesResumesCoveredRead = false
         hermesStatusTask?.cancel(); hermesStatusTask = nil
     }
 
     func coverHermes(byChat keys: Set<String>) {
         if hermesCoveringChat == nil { stopListeningToHermes() }
         hermesCoveringChat = keys
+        hermesResumesCoveredRead = false
         if hermesStatusTask == nil, hermesKeepsReadingStatus, let wire = hermesWire { startHermesStatusRead(wire) }
     }
 
     func resumeCoveredHermes(byChat keys: Set<String>, forceRead: Bool = false) async {
         guard hermes != nil else { return }
+        let needsRead = forceRead || hermesResumesCoveredRead
         stopListeningToHermes()
         hermesCoveringChat = keys
-        guard hermesKeepsReadingStatus || forceRead else { return }
+        hermesResumesCoveredRead = false
+        guard hermesKeepsReadingStatus || needsRead else { return }
         if let wire = hermesWire {
             guard wire !== hermesConnectingWire else { return }
             if hermesStatusTask == nil { startHermesStatusRead(wire) }
             return
         }
-        await connectHermesWire(forceCoveredRead: forceRead)
+        await connectHermesWire(forceCoveredRead: needsRead)
     }
 
     var sessionNeedingYou: SessionSummary? {
@@ -1749,7 +1755,9 @@ final class SessionListViewModel {
     }
 
     func closeHermes() {
+        let shouldResumeCovered = hermesCoveringChat != nil && (hermesKeepsReadingStatus || hermesStatusTask != nil || hermesResumesCoveredRead)
         teardownHermes()
+        hermesResumesCoveredRead = shouldResumeCovered
         setHermesReconnecting(false)
         if attentionStatesAreStale { setHermesStates([:]) }
     }

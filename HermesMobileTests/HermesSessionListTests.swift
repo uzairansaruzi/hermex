@@ -591,6 +591,16 @@ import Observation
         await list.resumeCoveredHermes(byChat: ["open"])
         await waitUntil("foreground return restores covered banner") { list.sessionNeedingYou?.sessionId == "other" }
         XCTAssertEqual(listReads(), initialListReads)
+
+        wire.onDisconnect?(BotFailure.transport)
+        list.closeHermes()
+        XCTAssertTrue(list.attentionStatesBySessionID.isEmpty)
+        wire.active = [live("open", "working"), live("other", "waiting")]
+        await list.resumeCoveredHermes(byChat: ["open"])
+        await waitUntil("foreground return after stale disconnect restores covered banner") {
+            list.sessionNeedingYou?.sessionId == "other"
+        }
+        XCTAssertEqual(listReads(), initialListReads)
         XCTAssertEqual(list.sessionNeedingYou(excluding: ["open"])?.sessionId, "other")
         XCTAssertNil(list.sessionNeedingYou(excluding: ["other"]))
     }
