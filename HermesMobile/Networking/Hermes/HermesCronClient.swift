@@ -23,7 +23,8 @@ import Foundation
 
     func createCron(
         prompt: String, schedule: String, name: String?, deliver: String?, skills: [String],
-        model: String?, provider: String?, profile: String?, toastNotifications _: Bool
+        model: String?, provider: String?, profile: String?, toastNotifications _: Bool,
+        missedRuns: CronMissedRuns? = nil
     ) async throws -> CronMutationResponse {
         var fields: [String: BotJSON] = [
             "schedule": .string(schedule), "prompt": .string(prompt), "name": .string(name ?? ""),
@@ -31,6 +32,7 @@ import Foundation
         ]
         if let model { fields["model"] = .string(model) }
         if let provider { fields["provider"] = .string(provider) }
+        if let catchUp = missedRuns?.catchUp { fields["catch_up"] = .bool(catchUp) }
         let answer = try await reply(.cronCreate(profile: profile, fields: fields))
         if answer.status == 424 {
             let warning = (try? Self.json(answer.body))?["detail"]["error"].text
@@ -41,7 +43,8 @@ import Foundation
 
     func updateCron(
         jobID: String, prompt: String?, schedule: String?, name: String?, deliver: String?, skills: [String]?,
-        model: String?, provider: String?, profile: String?, toastNotifications _: Bool?
+        model: String?, provider: String?, profile: String?, toastNotifications _: Bool?,
+        missedRuns: CronMissedRuns? = nil
     ) async throws -> CronMutationResponse {
         var updates: [String: BotJSON] = [:]
         for (key, value) in [("prompt", prompt), ("schedule", schedule), ("name", name), ("deliver", deliver),
@@ -49,6 +52,7 @@ import Foundation
             if let value { updates[key] = .string(value) }
         }
         if let skills { updates["skills"] = .array(skills.map(BotJSON.string)) }
+        if let missedRuns { updates["catch_up"] = missedRuns.catchUp.map(BotJSON.bool) ?? .null }
         return try Self.job(try await send(.cronUpdate(id: jobID, profile: profile, updates: updates)))
     }
 
@@ -67,6 +71,13 @@ import Foundation
 
     func runCron(jobID: String, profile: String?) async throws -> CronMutationResponse {
         try Self.job(try Self.accepted(try await reply(.cronTrigger(id: jobID, profile: profile), deadline: .provisioning)))
+    }
+
+    func cancelCronRun(jobID: String, profile: String?) async throws -> CronCancelResponse {
+        let body = try await send(.cronCancel(id: jobID, profile: profile))
+        do { return try Self.decoder.decode(CronCancelResponse.self, from: body) } catch {
+            throw APIError.decoding(underlying: error)
+        }
     }
 
     func cronModelGroups(profile: String?) async throws -> [ModelCatalogGroup] {
@@ -180,7 +191,7 @@ private struct HermesCronRuns: Decodable {
         let item: CronRunHistoryItem?
 
         enum CodingKeys: String, CodingKey {
-            case id, source, preview, startedAt, endedAt, isActive, model, inputTokens, outputTokens, estimatedCostUsd,
+            case id, source, title, preview, startedAt, endedAt, isActive, model, inputTokens, outputTokens, estimatedCostUsd,
                  actualCostUsd
         }
 
@@ -208,6 +219,7 @@ private struct HermesCronRuns: Decodable {
             ))
             run.startedAt = started
             run.isRunning = row.decodeLossyBoolIfPresent(forKey: .isActive) ?? false
+            run.recordedOutcome = CronRunOutcome(hostTitle: row.decodeLossyStringIfPresent(forKey: .title))
             if row.decodeLossyStringIfPresent(forKey: .source) == "cron_output" {
                 run.scriptOutput = row.decodeLossyStringIfPresent(forKey: .preview) ?? ""
             }
@@ -221,11 +233,12 @@ extension CronJobList {
         self.jobs = jobs
         runningJobs = jobs.reduce(into: [:]) { running, job in
             let executing = job.latestExecutionStatus.map { ["claimed", "running"].contains($0) } ?? false
-            guard let id = job.jobId, job.fireClaim != nil || executing else { return }
+            guard let id = job.jobId, job.fireClaim != nil || executing || job.liveExecution == .inFlight else { return }
             running[id] = job.fireClaim?.at.map { max(0, now.timeIntervalSince($0)) } ?? 0
         }
         recentRuns = jobs.compactMap { job in
             job.lastRunAt.map { CronRecentCompletion(jobId: job.jobId, name: job.name, status: job.lastStatus, completedAt: $0.date) }
         }
+        tracksLiveRuns = jobs.contains { $0.liveExecution != .unreported }
     }
 }

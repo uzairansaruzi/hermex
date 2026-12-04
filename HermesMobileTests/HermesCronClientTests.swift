@@ -38,6 +38,22 @@ import XCTest
         XCTAssertEqual(list.runningJobs, ["claim": 42, "claimed": 0, "running": 0])
     }
 
+    func testALiveExecutionRunsEvenBehindARefusedNewerAttempt() throws {
+        let live = BotJSON.object(["id": .string("exec-1"), "status": .string("running")])
+        let jobs = try HermesCronFixture.decode([
+            HermesCronFixture.job("hidden", profile: "default", ["live_execution": live,
+                                                                 "latest_execution": .object(["status": .string("refused")])]),
+            HermesCronFixture.job("idle", profile: "default", ["live_execution": .null])
+        ])
+
+        let list = CronJobList(hermesJobs: jobs)
+
+        XCTAssertEqual(list.runningJobs, ["hidden": 0])
+        XCTAssertTrue(list.tracksLiveRuns)
+        XCTAssertFalse(CronJobList(hermesJobs: try HermesCronFixture.decode([HermesCronFixture.job("old", profile: "default")]))
+            .tracksLiveRuns, "A host without live_execution offers neither Stop nor Missed runs")
+    }
+
     func testRecentRunsAreEachJobsLastRun() throws {
         let jobs = try HermesCronFixture.decode([
             HermesCronFixture.job("ok", profile: "default", ["last_run_at": .string("2026-10-05T09:00:00-04:00"),
@@ -175,6 +191,52 @@ import XCTest
         XCTAssertEqual(failures, ["rejected 524", "network \(URLError.timedOut.rawValue)",
                                   "network \(URLError.networkConnectionLost.rawValue)",
                                   "refused: Job is already running or was claimed by another scheduler"])
+    }
+
+    func testStopCancelsOnlyTheLiveRunInTheTasksProfile() async throws {
+        let client = HermesCronFixture.client { request in
+            switch request.url?.path {
+            case "/api/cron/jobs/a1/cancel":
+                return .json(200, .object(["success": .bool(true), "cancelled": .bool(true), "execution_id": .string("exec-1"),
+                                           "detail": .string("Cancel requested; the run stops at its next cancel check.")]))
+            case "/api/cron/jobs/b2/cancel":
+                return .json(200, .object(["success": .bool(true), "cancelled": .bool(false), "execution_id": .null,
+                                           "detail": .string("No run of this job is in flight — nothing to cancel.")]))
+            default: return nil
+            }
+        }
+
+        let accepted = try await client.cancelCronRun(jobID: "a1", profile: "research")
+        let idle = try await client.cancelCronRun(jobID: "b2", profile: "research")
+
+        XCTAssertTrue(accepted.cancelled)
+        XCTAssertEqual(idle, CronCancelResponse(cancelled: false, detail: "No run of this job is in flight — nothing to cancel."))
+        let sent = HermesHostFixture.requests.suffix(2)
+        XCTAssertEqual(sent.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "")?\($0.url?.query ?? "")" }, [
+            "POST /api/cron/jobs/a1/cancel?profile=research", "POST /api/cron/jobs/b2/cancel?profile=research"
+        ])
+    }
+
+    func testMissedRunsSendCatchUpOnlyWhenChosenAndNullForTheDefault() async throws {
+        let client = HermesCronFixture.client { request in
+            request.url?.path.hasPrefix("/api/cron/jobs") == true
+                ? .json(200, HermesCronFixture.job("a1", profile: "research")) : nil
+        }
+
+        for choice in [CronMissedRuns.serverDefault, .skip] {
+            _ = try await client.createCron(prompt: "p", schedule: "every 1h", name: nil, deliver: "local", skills: [],
+                                            model: nil, provider: nil, profile: "research", toastNotifications: true,
+                                            missedRuns: choice)
+        }
+        for choice in [CronMissedRuns.runOnce, .serverDefault] {
+            _ = try await client.updateCron(jobID: "a1", prompt: nil, schedule: nil, name: nil, deliver: nil, skills: nil,
+                                            model: nil, provider: nil, profile: "research", toastNotifications: nil,
+                                            missedRuns: choice)
+        }
+
+        let bodies = HermesHostFixture.requests.suffix(4).map { HermesCronFixture.body($0) }
+        XCTAssertEqual(bodies.map { $0.fields?["catch_up"] }, [nil, .bool(false), nil, nil])
+        XCTAssertEqual(bodies.map { $0["updates"].fields?["catch_up"] }, [nil, nil, .bool(true), .null])
     }
 
     func testTheEditorsDeliveryTargetsAndSkillsFollowTheProfile() async throws {
@@ -656,6 +718,124 @@ extension CronManagementViewModelTests {
         XCTAssertEqual(host.triggers, ["a1?profile=research"])
     }
 
+    func testStopFollowsTheRunUntilItEndsAndKeepsTheSchedule() async throws {
+        let host = RunNowHost(lists: [[Self.liveRun], [Self.stopped]])
+        let viewModel = TaskDetailViewModel(job: try Self.job(), runningElapsed: 12, tracksLiveRuns: true, server: server,
+                                            client: host, sleep: clock.sleep)
+        XCTAssertTrue(viewModel.offersStop)
+
+        let stop = Task { await viewModel.stop() }
+        await clock.waitUntilSleeping(1)
+        XCTAssertTrue(viewModel.isStopping)
+        clock.advance()
+        await clock.waitUntilSleeping(2)
+        XCTAssertTrue(viewModel.isStopping, "Still running after the first read")
+        clock.advance()
+        let didStop = await stop.value
+
+        XCTAssertTrue(didStop)
+        XCTAssertFalse(viewModel.isStopping)
+        XCTAssertFalse(viewModel.offersStop)
+        XCTAssertNil(viewModel.runningElapsed)
+        XCTAssertEqual(viewModel.actionNotice, "Stopped")
+        XCTAssertEqual(viewModel.job.lastRunStop, CronRunStop(reason: "cancelled on request (Stop)"))
+        XCTAssertNil(viewModel.job.failureSummary)
+        XCTAssertEqual([viewModel.job.state, viewModel.job.nextRunAt.map { _ in "next" }], ["scheduled", "next"])
+        XCTAssertEqual(host.cancels, ["a1?profile=research"])
+        XCTAssertEqual(host.triggers, [])
+        XCTAssertEqual(viewModel.lastMutation, .upsert(viewModel.job))
+    }
+
+    func testARunThatEndsBeforeTheStopLandsSaysSo() async throws {
+        let host = RunNowHost(lists: [[Self.finished]])
+        let viewModel = TaskDetailViewModel(job: try Self.job(), runningElapsed: 12, tracksLiveRuns: true, server: server,
+                                            client: host, sleep: clock.sleep)
+
+        let stop = Task { await viewModel.stop() }
+        await clock.waitUntilSleeping(1)
+        clock.advance()
+        let didStop = await stop.value
+
+        XCTAssertTrue(didStop)
+        XCTAssertEqual(viewModel.actionNotice, "Finished before it could stop")
+    }
+
+    func testAStopWithNothingInFlightShowsTheHostsDetailAndReloads() async throws {
+        let host = RunNowHost(lists: [[Self.stopped]])
+        host.cancelAnswer = CronCancelResponse(cancelled: false, detail: "No run of this job is in flight — nothing to cancel.")
+        let viewModel = TaskDetailViewModel(job: try Self.job(), runningElapsed: 12, tracksLiveRuns: true, server: server,
+                                            client: host, sleep: clock.sleep)
+
+        let didStop = await viewModel.stop()
+
+        XCTAssertTrue(didStop)
+        XCTAssertEqual(viewModel.actionNotice, "No run of this job is in flight — nothing to cancel.")
+        XCTAssertNil(viewModel.actionErrorMessage)
+        XCTAssertFalse(viewModel.isStopping)
+        XCTAssertNil(viewModel.runningElapsed)
+        XCTAssertEqual(host.listReads, 1)
+        XCTAssertEqual(clock.begun, 0)
+    }
+
+    func testAStopDuringRunNowLetsRunNowSettleIt() async throws {
+        let host = RunNowHost(lists: [[Self.liveRun], [Self.stopped]])
+        let viewModel = TaskDetailViewModel(job: try Self.job(), runningElapsed: nil, tracksLiveRuns: true, server: server,
+                                            client: host, sleep: clock.sleep)
+        let run = Task { await viewModel.runNow() }
+        await clock.waitUntilSleeping(1)
+        host.answerTrigger(0, .failure(BotFailure.rejected(524)))
+        clock.advance()
+        await clock.waitUntilSleeping(2)
+        XCTAssertTrue(viewModel.offersStop)
+
+        let didStop = await viewModel.stop()
+        XCTAssertTrue(didStop)
+        XCTAssertTrue(viewModel.isStopping)
+        XCTAssertEqual(clock.begun, 2, "Run Now's reads follow the stop")
+
+        clock.advance()
+        let didRun = await run.value
+
+        XCTAssertTrue(didRun)
+        XCTAssertFalse(viewModel.isStopping)
+        XCTAssertEqual(viewModel.actionNotice, "Stopped")
+        XCTAssertEqual(host.listReads, 2)
+        XCTAssertEqual(host.cancels, ["a1?profile=research"])
+    }
+
+    func testARowsStopShowsTheStopOnTheList() async throws {
+        let host = RunNowHost(lists: [[Self.liveRun], [Self.liveRun], [Self.stopped]])
+        let viewModel = TasksViewModel(server: server, client: host, sleep: clock.sleep)
+        await viewModel.load()
+        let job = try XCTUnwrap(viewModel.jobs.first)
+        XCTAssertTrue(viewModel.offersStop(for: job))
+        XCTAssertTrue(viewModel.offersMissedRuns)
+
+        let stop = Task { await viewModel.stop(job) }
+        await clock.waitUntilSleeping(1)
+        XCTAssertTrue(viewModel.isStopping(job))
+        clock.advance()
+        await clock.waitUntilSleeping(2)
+        XCTAssertEqual(viewModel.runningJobIDs, ["a1"])
+        clock.advance()
+        await stop.value
+
+        XCTAssertEqual(viewModel.runningJobIDs, [])
+        XCTAssertFalse(viewModel.isStopping(job))
+        XCTAssertEqual(viewModel.actionNotice, "Stopped")
+        XCTAssertEqual(viewModel.jobs.first?.lastStatus, "cancelled")
+        XCTAssertEqual(host.cancels, ["a1?profile=research"])
+    }
+
+    private static let liveRun = HermesCronFixture.job("a1", profile: "research", [
+        "live_execution": .object(["id": .string("exec-1"), "status": .string("running")]),
+        "latest_execution": .object(["status": .string("running")])
+    ])
+    private static let stopped = HermesCronFixture.job("a1", profile: "research", [
+        "last_run_at": .string("2026-10-05T23:34:44.738586-04:00"), "last_status": .string("cancelled"),
+        "live_execution": .null,
+        "latest_execution": .object(["status": .string("cancelled"), "error": .string("cancelled on request (Stop)")])
+    ])
     private static let running = HermesCronFixture.job("a1", profile: "research", [
         "fire_claim": .object(["by": .string("host:1")]), "latest_execution": .object(["status": .string("running")])
     ])
@@ -710,7 +890,9 @@ extension CronManagementViewModelTests {
 @MainActor final class RunNowHost: CronDataClient {
     nonisolated var cronFeatures: CronFeatures { .hermes }
     private(set) var triggers: [String] = []
+    private(set) var cancels: [String] = []
     private(set) var listReads = 0
+    var cancelAnswer = CronCancelResponse(cancelled: true, detail: "Cancel requested; the run stops at its next cancel check.")
     var duringListRead: (@MainActor () async -> Void)?
     private let lists: [[BotJSON]]
     private var answers: [Int: CheckedContinuation<CronMutationResponse, Error>] = [:]
@@ -727,6 +909,11 @@ extension CronManagementViewModelTests {
         return try await withCheckedThrowingContinuation { answers[index] = $0 }
     }
 
+    func cancelCronRun(jobID: String, profile: String?) async throws -> CronCancelResponse {
+        cancels.append("\(jobID)?profile=\(profile ?? "")")
+        return cancelAnswer
+    }
+
     func cronJobs() async throws -> CronJobList {
         listReads += 1
         let read = listReads
@@ -741,11 +928,13 @@ extension CronManagementViewModelTests {
     func cronRecent() async throws -> CronRecentCompletionsResponse { throw BotFailure.unsupported }
     func cronDeliveryOptions(profile _: String?) async throws -> CronDeliveryOptionsResponse { throw BotFailure.unsupported }
     func createCron(prompt _: String, schedule _: String, name _: String?, deliver _: String?, skills _: [String],
-                    model _: String?, provider _: String?, profile _: String?,
-                    toastNotifications _: Bool) async throws -> CronMutationResponse { throw BotFailure.unsupported }
+                    model _: String?, provider _: String?, profile _: String?, toastNotifications _: Bool,
+                    missedRuns _: CronMissedRuns?) async throws -> CronMutationResponse { throw BotFailure.unsupported }
     func updateCron(jobID _: String, prompt _: String?, schedule _: String?, name _: String?, deliver _: String?,
                     skills _: [String]?, model _: String?, provider _: String?, profile _: String?,
-                    toastNotifications _: Bool?) async throws -> CronMutationResponse { throw BotFailure.unsupported }
+                    toastNotifications _: Bool?, missedRuns _: CronMissedRuns?) async throws -> CronMutationResponse {
+        throw BotFailure.unsupported
+    }
     func pauseCron(jobID _: String, profile _: String?, reason _: String?) async throws -> CronMutationResponse {
         throw BotFailure.unsupported
     }

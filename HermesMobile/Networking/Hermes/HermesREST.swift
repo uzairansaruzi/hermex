@@ -64,6 +64,7 @@ enum HermesREST: Equatable, Sendable {
     case cronResume(id: String, profile: String?)
     case cronDelete(id: String, profile: String?)
     case cronTrigger(id: String, profile: String?)
+    case cronCancel(id: String, profile: String?)
     case cronRuns(id: String, profile: String?, limit: Int)
     case cronDeliveryTargets(profile: String?)
     case skills(profile: String?)
@@ -323,6 +324,8 @@ enum HermesREST: Equatable, Sendable {
         case .cronDelete(let id, let profile): return Self.bare("DELETE", try Self.cronJob(base, id, profile: profile))
         case .cronTrigger(let id, let profile):
             return Self.bare("POST", try Self.cronJob(base, id, "trigger", profile: profile))
+        case .cronCancel(let id, let profile):
+            return Self.bare("POST", try Self.cronJob(base, id, "cancel", profile: profile))
         case .cronRuns(let id, let profile, let limit):
             guard var parts = URLComponents(url: try Self.cronJob(base, id, "runs", profile: profile),
                                             resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }

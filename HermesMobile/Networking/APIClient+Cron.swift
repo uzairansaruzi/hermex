@@ -7,13 +7,14 @@ protocol CronDataClient: Sendable {
     func cronDeliveryOptions(profile: String?) async throws -> CronDeliveryOptionsResponse
     func createCron(
         prompt: String, schedule: String, name: String?, deliver: String?, skills: [String],
-        model: String?, provider: String?, profile: String?, toastNotifications: Bool
+        model: String?, provider: String?, profile: String?, toastNotifications: Bool, missedRuns: CronMissedRuns?
     ) async throws -> CronMutationResponse
     func updateCron(
         jobID: String, prompt: String?, schedule: String?, name: String?, deliver: String?, skills: [String]?,
-        model: String?, provider: String?, profile: String?, toastNotifications: Bool?
+        model: String?, provider: String?, profile: String?, toastNotifications: Bool?, missedRuns: CronMissedRuns?
     ) async throws -> CronMutationResponse
     func runCron(jobID: String, profile: String?) async throws -> CronMutationResponse
+    func cancelCronRun(jobID: String, profile: String?) async throws -> CronCancelResponse
     func pauseCron(jobID: String, profile: String?, reason: String?) async throws -> CronMutationResponse
     func resumeCron(jobID: String, profile: String?) async throws -> CronMutationResponse
     func deleteCron(jobID: String, profile: String?) async throws -> CronMutationResponse
@@ -31,11 +32,12 @@ struct CronFeatures: Equatable, Sendable {
     let hasRecentRunsFeed: Bool
     let runNowWaitsForRun: Bool
     let runsAreSessions: Bool
+    let stopsRuns: Bool
 
     static let webui = CronFeatures(isProfileScoped: false, hasToastNotifications: true, hasRecentRunsFeed: true,
-                                    runNowWaitsForRun: false, runsAreSessions: false)
+                                    runNowWaitsForRun: false, runsAreSessions: false, stopsRuns: false)
     static let hermes = CronFeatures(isProfileScoped: true, hasToastNotifications: false, hasRecentRunsFeed: false,
-                                     runNowWaitsForRun: true, runsAreSessions: true)
+                                     runNowWaitsForRun: true, runsAreSessions: true, stopsRuns: true)
 
     func offersRunNow(for job: CronJob) -> Bool {
         !(runNowWaitsForRun && job.state == "completed")
@@ -50,6 +52,7 @@ struct CronJobList: Equatable {
     var jobs: [CronJob]
     var runningJobs: [String: Double]
     var recentRuns: [CronRecentCompletion]?
+    var tracksLiveRuns = false
 }
 
 extension APIClient: CronDataClient {
@@ -68,6 +71,27 @@ extension APIClient: CronDataClient {
 
     func runCron(jobID: String, profile _: String?) async throws -> CronMutationResponse {
         try await runCron(jobID: jobID)
+    }
+
+    func cancelCronRun(jobID _: String, profile _: String?) async throws -> CronCancelResponse {
+        throw BotFailure.unsupported
+    }
+
+    func createCron(
+        prompt: String, schedule: String, name: String?, deliver: String?, skills: [String],
+        model: String?, provider: String?, profile: String?, toastNotifications: Bool, missedRuns _: CronMissedRuns?
+    ) async throws -> CronMutationResponse {
+        try await createCron(prompt: prompt, schedule: schedule, name: name, deliver: deliver, skills: skills,
+                             model: model, provider: provider, profile: profile, toastNotifications: toastNotifications)
+    }
+
+    func updateCron(
+        jobID: String, prompt: String?, schedule: String?, name: String?, deliver: String?, skills: [String]?,
+        model: String?, provider: String?, profile: String?, toastNotifications: Bool?, missedRuns _: CronMissedRuns?
+    ) async throws -> CronMutationResponse {
+        try await updateCron(jobID: jobID, prompt: prompt, schedule: schedule, name: name, deliver: deliver,
+                             skills: skills, model: model, provider: provider, profile: profile,
+                             toastNotifications: toastNotifications)
     }
 
     func pauseCron(jobID: String, profile _: String?, reason: String?) async throws -> CronMutationResponse {

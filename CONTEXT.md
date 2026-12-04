@@ -147,6 +147,10 @@ _Avoid_: Multi-select, bulk mode
 One execution of a Task. On a Hermes server it is a session `cron_<task>_<time>`, and its output is that session's final reply; on a webui server it is an output file.
 _Avoid_: job run, execution
 
+**Stop (Task Run)**:
+Ending a Task's live Task Run from the phone. The Task keeps its schedule; it is not Pause or Delete.
+_Avoid_: cancel, kill, abort
+
 ## Sessions
 
 **Project**:

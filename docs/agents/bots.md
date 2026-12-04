@@ -1204,11 +1204,27 @@ resumes it; a completed one has no Run Now, because the host refuses it. The lis
 action runs the same machine and shows each list it reads, unless a change or a refresh
 landed on the list while that read was out.
 
+Stop (#1729) is `POST …/{id}/cancel?profile=`, which ends only the live run and leaves the
+schedule, pause state and next run alone. The list carries that run as `live_execution`
+beside `latest_execution`, so a non-null one also counts as running (it covers a scheduler
+run behind a refused Run Now's newer row). A host whose list lacks the `live_execution` key
+offers neither Stop nor the editor's Missed runs. Stop replaces Run Now while the Task runs,
+asks first, then reads the list every 5 s, with Run Now's three-failure limit, until the
+Task no longer runs: "Stopped" when `last_status` is `cancelled`, otherwise "Finished before
+it could stop". `cancelled: false` shows the host's `detail` and reloads. A Run Now already
+following the run settles the Stop instead of a second read loop. A stopped run clears
+`last_error`, so the header shows "Last run stopped" with `latest_execution.error` instead
+of the failure box. Missed runs is `catch_up`: `true` runs one catch-up, `false` skips,
+`null` is the host default (`cron.catch_up_missed`). Create sends it only when not the
+default; an edit sends it only when changed, `null` for Server default.
+
 Run history (#1042) is `GET …/{id}/runs?profile=&limit=100`: the Task's newest 100 run
 sessions (`cron_<job>_<YYYYmmdd_HHMMSS>`), newest first, as one page with no offset or
 total, so there is no "Load more". A row decodes only its id, start and end, `is_active`,
 model, tokens and cost; never `system_prompt`, and not `preview`, which is the Task's prompt
-behind the scheduler's cron preamble on every run. A run's output is its session's final
+behind the scheduler's cron preamble on every run. Its `title` is the session's own unless the host
+labels the run `"<STATUS> · <reason>"` (a stopped session run, a script-only run): a leading
+`CANCELLED`, `FAILED`, `MISSED` or `COMPLETED` is that run's own outcome. A run's output is its session's final
 reply, the last assistant message without tool calls, from `GET /api/sessions/{id}/messages?profile=`;
 a 404 shows the run as unavailable. The host keeps one outcome per Task and stamps
 `last_run_at` once the run's session has ended, so the detail reads the job before its runs,

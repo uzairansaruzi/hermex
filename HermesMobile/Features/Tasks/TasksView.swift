@@ -10,7 +10,9 @@ struct TasksView: View {
     @State private var toast = ActionToastState()
     @State private var jobPendingDeletion: CronJob?
     @State private var jobPendingRunConfirmation: CronJob?
+    @State private var jobPendingStop: CronJob?
     @State private var runNowTasks: [String: Task<Void, Never>] = [:]
+    @State private var stopTasks: [String: Task<Void, Never>] = [:]
     @State private var isShowingAllRecentRuns = false
 
     private static let compactRecentRunCount = 3
@@ -67,7 +69,8 @@ struct TasksView: View {
                     isSaving: viewModel.isMutating,
                     errorMessage: viewModel.actionErrorMessage,
                     deliveryOptions: viewModel.deliveryOptions,
-                    client: viewModel.client
+                    client: viewModel.client,
+                    offersMissedRuns: viewModel.offersMissedRuns
                 ) { draft in
                     let didCreate = await viewModel.create(from: draft)
                     if let lastError = viewModel.lastError {
@@ -90,6 +93,12 @@ struct TasksView: View {
             } message: { _ in
                 Text("This also resumes the Task.")
             }
+            .alert("Stop this run?", isPresented: stopConfirmationBinding, presenting: jobPendingStop) { job in
+                Button("Stop", role: .destructive) { startStop(job) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("The Task keeps its schedule.")
+            }
             .overlay(alignment: .bottom) {
                 ActionToastView(state: toast)
                     .frame(maxWidth: 420)
@@ -100,6 +109,11 @@ struct TasksView: View {
                 guard let message, !isPresentingCreateTask else { return }
                 toast.show(.failure(message))
                 viewModel.clearActionError()
+            }
+            .onChange(of: viewModel.actionNotice) { _, notice in
+                guard let notice else { return }
+                toast.show(ActionToast(message: notice, systemImage: "stop.circle", accessibilityLabel: notice))
+                viewModel.clearActionNotice()
             }
             .alert("Saved", isPresented: saveWarningBinding) {
                 Button("OK", role: .cancel) { viewModel.clearSaveWarning() }
@@ -113,6 +127,8 @@ struct TasksView: View {
                 toast.dismiss()
                 runNowTasks.values.forEach { $0.cancel() }
                 runNowTasks = [:]
+                stopTasks.values.forEach { $0.cancel() }
+                stopTasks = [:]
             }
     }
 
@@ -249,8 +265,10 @@ struct TasksView: View {
         TaskDetailView(
             job: job,
             runningElapsed: viewModel.runningElapsed(for: job),
+            tracksLiveRuns: viewModel.tracksLiveRuns,
             server: server,
             client: viewModel.client,
+            readList: viewModel.listReader,
             onAPIError: onAPIError,
             onMutation: { mutation in
                 viewModel.apply(mutation)
@@ -271,10 +289,10 @@ struct TasksView: View {
         }
         .swipeActions(edge: .trailing) {
             pauseResumeButton(for: job)
-            runNowButton(for: job)
+            runOrStopButton(for: job)
         }
         .contextMenu {
-            runNowButton(for: job)
+            runOrStopButton(for: job)
             pauseResumeButton(for: job)
 
             Divider()
@@ -289,8 +307,17 @@ struct TasksView: View {
     }
 
     @ViewBuilder
-    private func runNowButton(for job: CronJob) -> some View {
-        if features.offersRunNow(for: job) {
+    private func runOrStopButton(for job: CronJob) -> some View {
+        if viewModel.offersStop(for: job) {
+            let isStopping = viewModel.isStopping(job)
+            Button {
+                jobPendingStop = job
+            } label: {
+                Label(isStopping ? String(localized: "Stopping…") : String(localized: "Stop"), systemImage: "stop.fill")
+            }
+            .tint(.red)
+            .disabled(isStopping)
+        } else if features.offersRunNow(for: job) {
             Button {
                 if features.runNowResumes(job) {
                     jobPendingRunConfirmation = job
@@ -335,6 +362,21 @@ struct TasksView: View {
         if features.runNowWaitsForRun {
             runNowTasks[jobID] = run
         }
+    }
+
+    private func startStop(_ job: CronJob) {
+        guard let jobID = job.jobId, stopTasks[jobID] == nil else { return }
+        stopTasks[jobID] = Task {
+            await performAction { await viewModel.stop(job) }
+            if !Task.isCancelled { stopTasks[jobID] = nil }
+        }
+    }
+
+    private var stopConfirmationBinding: Binding<Bool> {
+        Binding(
+            get: { jobPendingStop != nil },
+            set: { if !$0 { jobPendingStop = nil } }
+        )
     }
 
     private var deletionConfirmationBinding: Binding<Bool> {

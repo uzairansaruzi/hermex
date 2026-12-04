@@ -357,6 +357,30 @@ final class TaskRunHistoryTests: APIClientTestCase {
     }
 
     @MainActor
+    func testHermesRunTitlesTheHostLabelledReadAsTheirOutcome() async throws {
+        let titled = { (id: String, started: Double, title: String) in
+            HermesRunFixture.run(id, started: started, ended: started + 30, ["title": .string(title)])
+        }
+        let viewModel = try hermesViewModel(["last_status": .string("ok")]) { request in
+            request.url?.path == "/api/cron/jobs/a1/runs" ? .json(200, HermesRunFixture.runs([
+                titled("s5", 1_791_400_000, "Morning digest · Oct 07 09:00"),
+                titled("s4", 1_791_378_000, "CANCELLED · cancelled on request (Stop)"),
+                titled("s3", 1_791_291_600, "FAILED · RuntimeError: disk full"),
+                titled("s2", 1_791_205_200, "MISSED · missed ×3 (host was asleep)"),
+                titled("s1", 1_791_118_800, "COMPLETED · Script-only run"),
+                titled("s0", 1_791_032_400, "Morning digest · Oct 03 09:00")
+            ])) : nil
+        }
+
+        await viewModel.loadHistory()
+
+        XCTAssertEqual(viewModel.runs.dropFirst().map(viewModel.outcome), [
+            .stopped("cancelled on request (Stop)"), .failed("RuntimeError: disk full"),
+            .missed("missed ×3 (host was asleep)"), .completed, nil
+        ])
+    }
+
+    @MainActor
     func testHermesDetailReadsItsRunsOnlyAfterTheJob() async throws {
         let failed: [String: BotJSON] = ["last_run_at": .string("2026-10-06T09:00:42-04:00"),
                                          "last_status": .string("error"), "last_error": .string("exit code 1")]
