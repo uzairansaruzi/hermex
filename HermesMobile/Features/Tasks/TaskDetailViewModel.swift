@@ -444,13 +444,13 @@ final class TaskDetailViewModel {
         }
         var timer = startRunNowTimer(continuation)
         var failedReads = 0
+        var refusal: Error?
         defer {
             timer.cancel()
             continuation.finish()
         }
 
         for await event in events {
-            var refusal: Error?
             switch event {
             case .replied(.success(let response)):
                 showRunNowReply(response, jobID: jobID)
@@ -481,6 +481,7 @@ final class TaskDetailViewModel {
             }
             guard !Task.isCancelled else { return false }
             if reading == .finished { return true }
+            if reading == .running { refusal = nil }
             if let refusal, reading == .notYet { return failRunNow(refusal) }
             timer = startRunNowTimer(continuation)
         }
