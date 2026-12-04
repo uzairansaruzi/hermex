@@ -402,7 +402,11 @@ struct ChatTranscriptView: View {
                     onFork: onFork,
                     onCopy: onCopy,
                     isCronRun: isCronRun,
-                    liveActivitySegments: isReasoningAnchor || isToolCallAnchor ? liveActivitySegments : [],
+                    liveActivitySegments: liveActivitySegments.filter {
+                        $0.belongs(to: transcriptMessage.anchorID,
+                                   reasoningAnchorMessageID: reasoningAnchorMessageID,
+                                   toolCallAnchorMessageID: toolCallAnchorMessageID)
+                    },
                     archivedActivity: activitiesByAnchorID[transcriptMessage.anchorID] ?? []
                 )
                 .equatable()

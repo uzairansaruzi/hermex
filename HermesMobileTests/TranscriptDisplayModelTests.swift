@@ -61,6 +61,44 @@ final class TranscriptMessageTests: XCTestCase {
         XCTAssertEqual(Array(group.text.utf8), Array("cafe\u{301} 👩‍💻".utf8))
     }
 
+    func testLiveSegmentsStayWithTheirOwnAnchorAfterInterruptSeparatesThem() {
+        let tool = LiveActivitySegment(id: "tool", kind: .tools, range: 0..<1)
+        let reasoning = LiveActivitySegment(id: "reasoning", kind: .reasoning, range: 0..<3)
+        let oldAnchor = [tool, reasoning].filter {
+            $0.belongs(to: "old-reply", reasoningAnchorMessageID: "new-reply", toolCallAnchorMessageID: "old-reply")
+        }
+        let newAnchor = [tool, reasoning].filter {
+            $0.belongs(to: "new-reply", reasoningAnchorMessageID: "new-reply", toolCallAnchorMessageID: "old-reply")
+        }
+
+        XCTAssertEqual(oldAnchor.map(\.id), ["tool"])
+        XCTAssertEqual(newAnchor.map(\.id), ["reasoning"])
+        XCTAssertEqual(oldAnchor[0].activity(reasoning: "new", tools: [ToolCall(id: "tool", name: "terminal", preview: nil, args: nil)],
+                                             anchor: "old-reply", order: 0).id, "tool")
+        XCTAssertEqual(newAnchor[0].activity(reasoning: "new", tools: [], anchor: "new-reply", order: 0).id, "reasoning")
+    }
+
+    func testMessageReasoningSurvivesColdReattachWhenNextTurnArchivesOnlyNewSuffix() {
+        let message = ChatMessage(role: "assistant", content: "Done", timestamp: nil, messageId: "reply", reasoning: "Loaded reasoning")
+        let archived = [ReasoningGroup(id: "next", anchorMessageID: "reply", text: "New suffix", activityOrder: 0)]
+
+        let displayed = ChatViewModel.reasoningDisplayGroups(messages: [message], archivedGroups: archived)
+
+        XCTAssertEqual(displayed.map(\.text), ["New suffix", "Loaded reasoning"])
+        XCTAssertEqual(TranscriptActivity.ordered(reasoning: displayed, tools: []).map(\.id),
+                       ["reasoning-reply-0", "next"], "legacy reasoning remains before the later archived suffix")
+    }
+
+    func testMessageReasoningIsSuppressedWhenArchivedSegmentContainsTheFullText() {
+        let message = ChatMessage(role: "assistant", content: "Done", timestamp: nil, messageId: "reply", reasoning: "Complete reasoning")
+        let archived = [ReasoningGroup(id: "complete", anchorMessageID: "reply", text: "Complete reasoning", activityOrder: 0)]
+
+        let displayed = ChatViewModel.reasoningDisplayGroups(messages: [message], archivedGroups: archived)
+
+        XCTAssertEqual(displayed.map(\.text), ["Complete reasoning"])
+        XCTAssertEqual(displayed.map(\.id), ["complete"])
+    }
+
     func testTranscriptMessagesHideToolRowsAndPreserveLoadedIndices() {
         let messages = [
             ChatMessage(role: "user", content: "Plan it", timestamp: 1, messageId: "u1"),

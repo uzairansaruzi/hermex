@@ -8057,6 +8057,13 @@ struct LiveActivitySegment: Identifiable, Equatable {
         }
     }
 
+    func belongs(to anchorMessageID: String?, reasoningAnchorMessageID: String?, toolCallAnchorMessageID: String?) -> Bool {
+        switch kind {
+        case .reasoning: return anchorMessageID == reasoningAnchorMessageID
+        case .tools: return anchorMessageID == toolCallAnchorMessageID
+        }
+    }
+
     func activity(reasoning: String, tools: [ToolCall], anchor: String?, order: Int) -> TranscriptActivity {
         switch kind {
         case .reasoning:
@@ -8164,7 +8171,6 @@ extension ChatViewModel {
         var candidates: [ReasoningDisplayCandidate] = []
         var order = 0
         let segmented = archivedGroups.filter { $0.activityOrder != nil }
-        let segmentedAnchors = Set(segmented.compactMap(\.anchorMessageID))
         let segmentedGroups = segmented.compactMap { group -> ReasoningGroup? in
             let visibleText = group.anchorMessageID.flatMap { assistantMessagesByID[$0]?.content }
             let derived = cache.derived(id: "archived:\(group.id)", reasoning: group.text, visibleText: visibleText) {
@@ -8176,6 +8182,8 @@ extension ChatViewModel {
             return ReasoningGroup(id: group.id, anchorMessageID: group.anchorMessageID,
                                   text: derived.text, activityOrder: group.activityOrder)
         }
+        let segmentedReasoningKeysByAnchor = Dictionary(grouping: segmentedGroups, by: \.anchorMessageID)
+            .mapValues { Set($0.map { normalizedReasoningKey($0.text) }) }
 
         for group in archivedGroups where group.activityOrder == nil {
             let visibleText = group.anchorMessageID.flatMap { assistantMessagesByID[$0]?.content }
@@ -8198,8 +8206,10 @@ extension ChatViewModel {
                 messageOffset: messageOffset
             )
             let turnKey = turnKeysByMessageID[anchorID] ?? "message:\(anchorID)"
-            guard !segmentedAnchors.contains(anchorID) else { continue }
             for text in reasoningTexts(from: message) {
+                let visibleReasoning = strippedVisibleAssistantEcho(fromReasoning: text, visibleText: message.content) ?? text
+                guard !segmentedReasoningKeysByAnchor[anchorID, default: []]
+                    .contains(normalizedReasoningKey(visibleReasoning)) else { continue }
                 appendReasoningCandidate(
                     cacheID: "message:\(anchorID)",
                     text: text,
