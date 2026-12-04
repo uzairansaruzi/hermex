@@ -7,7 +7,65 @@ Security sections per release.
 
 ## [Unreleased]
 
-## [2.3.0] - Unreleased
+## [2.4.0] - Unreleased
+
+Stay in control while agents work across chats, Tasks, and branches. Answer
+vault sign-in prompts directly in chat with a cross-chat "needs you" banner,
+stop a running Task mid-flight, create a GitHub pull request from the Git menu,
+steer an active delegated worker, and read group Bot Rooms in one flat
+timeline. ([#1874], [#1872], [#1873], [#1871], [#1870])
+
+### Added
+- Answer the host's sign-in prompts directly in chat — one-time verification
+  codes (with Messages AutoFill on the number pad), saving logins, and vault
+  unlocks — plus a compact "<chat> needs you" banner on iPhone and iPad when
+  another chat needs input or approval. ([#1874])
+- Stop a running Hermes Task in flight while keeping its schedule, choose how
+  missed runs are handled in the Task editor, and see why a stopped run ended
+  in the Task header and run history. ([#1872])
+- Create a GitHub pull request straight from the Git menu on any non-default
+  branch when the host has `gh` ready. ([#1873])
+- Send a mid-flight steering instruction to an individual active delegated worker
+  from the Delegated Work sheet. ([#1871])
+- `hermex-push` and `hermex-screen` now check GitHub for plugin updates without
+  waiting for an app release, including `hermex-push` 0.8.2. ([#1850], [#1853],
+  [#1848])
+
+### Changed
+- Group Bot Rooms now open as one chronological timeline with inline Reply
+  instead of nested thread screens. ([#1870])
+
+### Fixed
+- Opening an earlier session in a compacted chain preserves any unsent draft
+  from the latest session in that chain. ([#1869])
+- Re-enabling push notifications right after removing the last server keeps
+  APNs registered. ([#1867])
+- Saved Live Activity push keys are cleaned up even when a turn ends without an
+  active ActivityKit activity. ([#1866])
+- Inline code spans stay intact in live reasoning headings. ([#1864])
+- Cut-off or unlisted write errors no longer appear as changed files in the
+  turn recap, and tapping an unmatched recap path no longer opens a root file's
+  diff. ([#1865], [#1868])
+- The restart prompt stays visible after updating `hermex-screen` until the
+  host restarts. ([#1855])
+
+[#1848]: https://github.com/uzairansaruzi/hermex/pull/1848
+[#1850]: https://github.com/uzairansaruzi/hermex/pull/1850
+[#1853]: https://github.com/uzairansaruzi/hermex/pull/1853
+[#1855]: https://github.com/uzairansaruzi/hermex/pull/1855
+[#1864]: https://github.com/uzairansaruzi/hermex/pull/1864
+[#1865]: https://github.com/uzairansaruzi/hermex/pull/1865
+[#1866]: https://github.com/uzairansaruzi/hermex/pull/1866
+[#1867]: https://github.com/uzairansaruzi/hermex/pull/1867
+[#1868]: https://github.com/uzairansaruzi/hermex/pull/1868
+[#1869]: https://github.com/uzairansaruzi/hermex/pull/1869
+[#1870]: https://github.com/uzairansaruzi/hermex/pull/1870
+[#1871]: https://github.com/uzairansaruzi/hermex/pull/1871
+[#1872]: https://github.com/uzairansaruzi/hermex/pull/1872
+[#1873]: https://github.com/uzairansaruzi/hermex/pull/1873
+[#1874]: https://github.com/uzairansaruzi/hermex/pull/1874
+
+## [2.3.0] - 2026-12-04
 
 Keep up with what your agents are doing. The session list shows a chat as
 working while its subagents or background commands still run, filters to
