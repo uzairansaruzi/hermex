@@ -343,6 +343,7 @@ struct HermesSessionListView: View {
             if let old, new?.id != old.id { shortcutReview.end(old.id) }
             ratingRequestID = nil
             if old != nil, new == nil { requestRating(at: .returnedToSessionList) }
+            if let new, viewModel.hermesCoveringChat != nil { viewModel.coverHermes(byChat: covers.building(new).listedKeys) }
         }
         .onChange(of: viewModel.sessions.count, initial: true) { LaunchSignpost.end(rows: viewModel.sessions.count) }
         .onChange(of: scenePhase) {
@@ -357,6 +358,10 @@ struct HermesSessionListView: View {
             case .background: viewModel.closeHermes()
             case .active where covers.reopensOnForeground(usesSplit: usesSplit) && !viewModel.isHermesConnected:
                 Task { await viewModel.openHermes(modelContext: modelContext) }
+            case .active where !usesSplit && !viewModel.isHermesConnected:
+                if let chat = covers.chat {
+                    Task { await viewModel.resumeCoveredHermes(byChat: covers.building(chat).listedKeys) }
+                }
             default: break
             }
         }
@@ -438,6 +443,9 @@ struct HermesSessionListView: View {
             continuity: covers.chatContinuity)
             .modifier(SessionScreenModifier(chat: chat))
             .id(chat.id)
+            .overlay(alignment: .top) {
+                SessionNeedsYouBanner(session: viewModel.sessionNeedingYou, open: actions.open)
+            }
         }
         .navigationDestination(isPresented: $navigation.covers.showingScheduled) {
             scheduledSessions
@@ -472,7 +480,12 @@ struct HermesSessionListView: View {
     }
 
     private func identifyChat(_ chat: HermesSessionChat) -> (ChatDraftKey) -> Void {
-        { [weak navigation, id = chat.id] in navigation?.covers.identifyChat(id, draftKey: $0) }
+        { [weak navigation, viewModel, id = chat.id] draftKey in
+            navigation?.covers.identifyChat(id, draftKey: draftKey)
+            if let navigation, let active = navigation.covers.chat, active.id == id, viewModel.hermesCoveringChat != nil {
+                viewModel.coverHermes(byChat: navigation.covers.building(active).listedKeys)
+            }
+        }
     }
 
     @ViewBuilder private var regularWidthDetail: some View {
@@ -485,7 +498,12 @@ struct HermesSessionListView: View {
                 searchText = opened.query
                 if !opened.query.isEmpty { isSearchExpanded = true }
             }, onDraftKeyChange: identifyChat(chat), waitingShortcut: shortcutReview.waiting(in: chat.id),
-            continuity: covers.chatContinuity).modifier(SessionScreenModifier(chat: chat)).id(chat.id)
+            continuity: covers.chatContinuity)
+            .modifier(SessionScreenModifier(chat: chat))
+            .id(chat.id)
+            .overlay(alignment: .top) {
+                SessionNeedsYouBanner(session: viewModel.sessionNeedingYou(excluding: covers.building(chat).listedKeys), open: actions.open)
+            }
         } else if let entry = covers.tasks {
             TasksView(server: entry.server, onAPIError: { _ in }, client: entry.client, newTaskProfile: entry.newTaskProfile).id(entry.id)
         } else if let entry = covers.skills {
@@ -1292,11 +1310,11 @@ struct HermesSessionListCovers {
     }
 
     @MainActor func listDisappeared(_ list: SessionListViewModel) {
-        if chat != nil { list.pauseHermes() } else if !showingScheduled { list.closeHermes() }
+        if let chat { list.coverHermes(byChat: building(chat).listedKeys) } else if !showingScheduled { list.closeHermes() }
     }
 
     @MainActor func scheduledDisappeared(_ list: SessionListViewModel) {
-        if chat != nil || showingScheduled { list.pauseHermes() }
+        if let chat { list.coverHermes(byChat: building(chat).listedKeys) } else if showingScheduled { list.pauseHermes() }
     }
 
     var detailIdentity: String {
@@ -1435,6 +1453,45 @@ struct HermesProjectMove: Identifiable {
         isBusy
             ? String(localized: "Hermes will work in \(folder) from now on, including the reply that's running now. Files aren't moved.")
             : String(localized: "Hermes will work in \(folder) from now on. Files aren't moved.")
+    }
+}
+
+private struct SessionNeedsYouBanner: View {
+    let session: SessionSummary?
+    let open: (SessionSummary) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if let session {
+                let message = String(localized: "\(SessionRowView.displayTitle(for: session)) needs you")
+                Button { open(session) } label: {
+                    Label(message, systemImage: "bell.badge.fill")
+                        .font(AppFont.subheadline(weight: .semibold))
+                        .foregroundStyle(.appPrimary)
+                        .lineLimit(2)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .adaptiveGlass(isInteractive: true, in: Capsule())
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .transition(ActionToastState.transition(reduceMotion: reduceMotion, edge: .top))
+                .onAppear { AccessibilityNotification.Announcement(message).post() }
+            }
+        }
+        .animation(ActionToastState.animation(reduceMotion: reduceMotion), value: session?.id)
+    }
+}
+
+private extension HermesSessionChat {
+    var listedKeys: Set<String> {
+        var keys = Set([lineageRoot, linkedRoot, botChatRoot].compactMap { $0 })
+        if case .session(_, let key) = target { keys.insert(key) }
+        return keys
     }
 }
 

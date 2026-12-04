@@ -408,6 +408,44 @@ import XCTest
         XCTAssertNil(chat.requests.onScreen)
     }
 
+    func testVaultPromptsAreAnsweredWithTheirValueAndSkippedEmpty() async throws {
+        let chat = await openChat()
+        chat.host.always("request.answer", .init(result: .object(["status": .string("ok")])))
+        chat.receive(request("vault.code", id: "srq-c1", ["site": .string("github.com"), "hint": .string("")]))
+        let coded = await chat.requests.answerCredential(try action(chat), value: "123 456")
+        XCTAssertTrue(coded)
+
+        chat.receive(request("vault.save_login", id: "srq-l1", ["origin": .string("https://github.com"), "site": .string("github.com")]))
+        let login = try XCTUnwrap(BotCredentialRequest.saveLoginValue(identifier: "tomsmith", password: "hunter2"))
+        let saved = await chat.requests.answerCredential(try action(chat), value: login)
+        XCTAssertTrue(saved)
+
+        chat.receive(request("vault.unlock_prompt", id: "srq-u1", ["backend": .string("onepassword"), "display_name": .string("1Password")]))
+        let skipped = await chat.requests.answerCredential(try action(chat), value: "")
+        XCTAssertTrue(skipped)
+
+        let writes = chat.writes("request.answer")
+        XCTAssertEqual(writes.map { $0["id"] }, [.string("srq-c1"), .string("srq-l1"), .string("srq-u1")])
+        XCTAssertEqual(writes[0]["result"], .object(["value": .string("123 456")]))
+        XCTAssertEqual(writes[2]["result"], .object(["value": .string("")]))
+        let sentLogin = try XCTUnwrap(writes[1]["result"]?["value"].text, "a login is one JSON string")
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(sentLogin.utf8)) as? [String: String],
+                       ["identifier": "tomsmith", "password": "hunter2"])
+        var kept = ""
+        dump(chat.requests, to: &kept, maxDepth: 4)
+        XCTAssertFalse(kept.contains("hunter2"), kept)
+    }
+
+    func testAHostCancelRemovesAVaultCard() async {
+        let chat = await openChat()
+        chat.receive(request("vault.code", id: "srq-c1", ["site": .string("github.com")]))
+        guard case .credential(let code)? = chat.requests.onScreen else { return XCTFail("Expected the code card") }
+        XCTAssertEqual(code.kind, .vaultCode)
+        chat.receive(event(1, "request.cancel", ["id": .string("srq-c1"), "method": .string("vault.code"), "reason": .string("timeout")]))
+        XCTAssertNil(chat.requests.onScreen)
+        XCTAssertFalse(chat.model.isWaitingForUser)
+    }
+
     func testACanonicalSudoValueGoesAsTheResponseFrame() async throws {
         let chat = await openChat(canonical: [])
         chat.receive(request("sudo", id: "srq-s1", runtime: "tip"))
@@ -433,7 +471,6 @@ import XCTest
 
     func testRequestsThisChatMustNotAnswerGetNoCardButStillWait() async {
         let chat = await openChat()
-        chat.receive(request("vault.unlock_prompt", id: "srq-v1", ["display_name": .string("1Password")]))
         chat.receive(request("display.install.sudo", id: "srq-d1"))
         XCTAssertNil(chat.requests.onScreen)
         XCTAssertNil(chat.requests.prepareAnswer())

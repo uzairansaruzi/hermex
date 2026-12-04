@@ -328,6 +328,8 @@ private struct BotQuestionRequestBody: View {
 }
 
 private struct BotCredentialRequestBody: View {
+    private enum Field { case identifier, value }
+
     let credential: BotCredentialRequest
     let identity: String
     let isEnabled: Bool
@@ -335,42 +337,71 @@ private struct BotCredentialRequestBody: View {
     let onCredential: (String) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var focus: Field?
     @State private var value = ""
+    @State private var identifier = ""
 
-    private var canSubmit: Bool { isEnabled && !isAnswering && !value.isEmpty }
+    private var isSaveLogin: Bool { credential.kind == .vaultSaveLogin }
+
+    private var outgoing: String? {
+        guard !value.isEmpty else { return nil }
+        return isSaveLogin ? BotCredentialRequest.saveLoginValue(identifier: identifier, password: value) : value
+    }
+
+    private var canSubmit: Bool { isEnabled && !isAnswering && outgoing != nil }
 
     private var canEdit: Bool { isEnabled && !isAnswering }
 
+    private var fieldTint: Color { PendingRequestSubmitButton.fill(canSubmit: canSubmit, colorScheme: colorScheme) }
+
     var body: some View {
         HermesRequestHeader(systemImage: symbol, tint: Color(.appTextSecondary), title: credential.title, identity: identity)
-        Text(credential.detail)
-            .font(AppFont.subheadline())
-            .foregroundStyle(.appPrimary)
-            .fixedSize(horizontal: false, vertical: true)
-        if let envVar = credential.envVar {
-            Text(verbatim: envVar)
+        if let detail = credential.detail {
+            Text(detail)
+                .font(AppFont.subheadline())
+                .foregroundStyle(.appPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let block = isSaveLogin ? credential.origin : credential.envVar {
+            Text(verbatim: block)
                 .font(.system(.footnote, design: .monospaced))
                 .textSelection(.enabled)
                 .pendingRequestBlockSurface()
         }
-        HStack(alignment: .bottom, spacing: 10) {
-            SecureField(fieldPrompt, text: $value)
-                .textContentType(.password)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.send)
-                .onSubmit(submit)
-                .tint(PendingRequestSubmitButton.fill(canSubmit: canSubmit, colorScheme: colorScheme))
-                .pendingRequestFieldSurface()
-                .disabled(!canEdit)
+        VStack(alignment: .leading, spacing: 8) {
+            if isSaveLogin {
+                TextField("Email or username", text: $identifier)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.next)
+                    .focused($focus, equals: .identifier)
+                    .onSubmit { focus = .value }
+                    .tint(fieldTint)
+                    .pendingRequestFieldSurface()
+                    .disabled(!canEdit)
+            }
+            HStack(alignment: .bottom, spacing: 10) {
+                valueField
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.send)
+                    .focused($focus, equals: .value)
+                    .onSubmit(submit)
+                    .tint(fieldTint)
+                    .pendingRequestFieldSurface()
+                    .disabled(!canEdit)
 
-            PendingRequestSubmitButton(isBusy: isAnswering, canSubmit: canSubmit, action: submit)
-                .accessibilityLabel(sendLabel)
+                PendingRequestSubmitButton(isBusy: isAnswering, canSubmit: canSubmit, action: submit)
+                    .accessibilityLabel(sendLabel)
+            }
         }
-        Text(credential.handling)
-            .font(AppFont.caption())
-            .foregroundStyle(.appSecondary)
-            .fixedSize(horizontal: false, vertical: true)
+        if let handling = credential.handling {
+            Text(handling)
+                .font(AppFont.caption())
+                .foregroundStyle(.appSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         Button { onCredential("") } label: {
             Text("Skip").frame(maxWidth: .infinity)
         }
@@ -379,10 +410,25 @@ private struct BotCredentialRequestBody: View {
         .accessibilityHint(Text(credential.kind.skipConsequence))
     }
 
+    @ViewBuilder private var valueField: some View {
+        if credential.kind == .vaultCode {
+            TextField(fieldPrompt, text: $value)
+                .textContentType(.oneTimeCode)
+                .keyboardType(.numberPad)
+                .font(.system(.body, design: .monospaced))
+        } else {
+            SecureField(fieldPrompt, text: $value)
+                .textContentType(.password)
+        }
+    }
+
     private var symbol: String {
         switch credential.kind {
         case .sudo: return "lock.shield.fill"
         case .secret: return "key.fill"
+        case .vaultUnlock: return "lock.fill"
+        case .vaultSaveLogin: return "person.badge.key.fill"
+        case .vaultCode: return "123.rectangle.fill"
         }
     }
 
@@ -390,20 +436,25 @@ private struct BotCredentialRequestBody: View {
         switch credential.kind {
         case .sudo: return "Administrator password"
         case .secret: return "Secret value"
+        case .vaultUnlock: return "Master password"
+        case .vaultSaveLogin: return "Password"
+        case .vaultCode: return "Verification code"
         }
     }
 
     private var sendLabel: LocalizedStringKey {
         switch credential.kind {
-        case .sudo: return "Send password"
+        case .sudo, .vaultUnlock: return "Send password"
         case .secret: return "Send secret"
+        case .vaultSaveLogin: return "Save login"
+        case .vaultCode: return "Send code"
         }
     }
 
     private func submit() {
-        guard canSubmit else { return }
-        let outgoing = value
+        guard canSubmit, let outgoing else { return }
         value = ""
+        identifier = ""
         onCredential(outgoing)
     }
 }
