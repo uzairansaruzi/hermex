@@ -6,6 +6,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
     var inputs: AnyHashable?
     var collectsGlyphs = true
     var onAskHermex: ((String) -> Void)?
+    var onReply: (() -> Void)?
     @ViewBuilder let content: () -> Content
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.layoutDirection) private var layoutDirection
@@ -27,6 +28,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
         RenderProbe.hit(.responseSelectionUpdate)
         controller.scope.collectsGlyphs = collectsGlyphs
         controller.input.onAskHermex = onAskHermex
+        controller.input.onReply = onReply
         controller.openURL = openURL
         if controller.identity != identity {
             controller.input.selectedTextRange = nil

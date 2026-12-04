@@ -39,8 +39,7 @@ struct WebuiServerSections: View {
             } label: {
                 SettingsLabel(
                     title: String(localized: "Hermes connection"),
-                    systemImage: "bell.badge",
-                    note: String(localized: "Needed for notifications and Bots.")
+                    systemImage: "bell.badge"
                 )
             }
         }
@@ -128,9 +127,6 @@ struct WebuiServerSections: View {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
             }
-        } else if model.cliSessionsSync.serverSyncsCliSessions
-            || model.cliSessionsSync.serverSyncsClaudeCodeSessions {
-            Text("Synced with this server's WebUI.")
         }
     }
 
@@ -316,7 +312,9 @@ private struct WebuiServerPresentations: ViewModifier {
                     Button("OK", role: .cancel) {}
                 }
             } message: {
-                Text(forcedCheckAlertMessage)
+                if let forcedCheckAlertMessage {
+                    Text(forcedCheckAlertMessage)
+                }
             }
             .sheet(isPresented: $model.showsDefaultModelPicker) {
                 DefaultModelPickerView(
@@ -356,14 +354,12 @@ private struct WebuiServerPresentations: ViewModifier {
         }
     }
 
-    private var forcedCheckAlertMessage: String {
+    private var forcedCheckAlertMessage: String? {
         switch model.forcedCheckOutcome {
         case .updateAvailable:
             return String(localized: "This pulls the latest Hermes server version and restarts it. Active chats may be interrupted briefly; the app reconnects when the server is back.")
-        case .upToDate:
-            return String(localized: "The Hermes server is running the latest version.")
-        case .disabled:
-            return String(localized: "Update checks are turned off on this server.")
+        case .upToDate, .disabled:
+            return nil
         case .error, .none:
             return String(localized: "Something went wrong reaching the server. Try again in a moment.")
         }

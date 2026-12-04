@@ -142,8 +142,9 @@ reconnecting forever.
   on that host.
 - The plugin's timer hands back at 15 minutes with no phone connected, and survives a dashboard
   restart. The app's timer still runs while the view is open, for "Still there?".
-- Install sends `ref`, a full commit (`HermexScreenPlugin.pinnedCommit`), so a fix reaches normal
-  users through an app update. Testers can install a newer commit from the command line.
+- Install sends `ref`, the full commit `release.json` on hermex-screen `main` names, or
+  `HermexScreenPlugin.pinnedCommit` when GitHub can't be read. A newer release there shows as
+  Update plugin… in the Screen page's More menu, with a dot on the button (ADR 0128).
 - "Check Again" only reads. Install, restart and remove each come from a confirmed tap.
 - Hermes runs no plugin code on removal, so the app hands back first. On 0.22.5 the routes answer
   "Plugin not found" at once, and a reinstall hot-mounts again. If someone removes it another way,

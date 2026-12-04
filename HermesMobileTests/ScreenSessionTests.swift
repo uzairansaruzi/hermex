@@ -460,11 +460,18 @@ import XCTest
 
     private let plugin = "/api/plugins/hermex-screen"
 
-    private func makeHostSession(removesFromItsProfile: Bool = false, rest: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> ScreenSession {
+    private func release(_ version: String, commit: String = String(repeating: "a1", count: 20)) -> HermexScreenRelease {
+        HermexScreenRelease(pointer: Data(#"{"version": "\#(version)", "commit": "\#(commit)"}"#.utf8))!
+    }
+
+    private func makeHostSession(removesFromItsProfile: Bool = false, released: HermexScreenRelease? = nil,
+                                 configure: (inout ScreenSession.Options) -> Void = { _ in },
+                                 rest: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> ScreenSession {
         host.always("display.status", .init(result: screen(supported: false)))
         let record = BotConnection(id: UUID(), name: "Host", address: server, username: "u", password: "p")
         var options = ScreenSession.Options()
         options.removesFromItsProfile = removesFromItsProfile
+        options.latestRelease = { released }
         options.backoff = [.zero]
         options.pluginRecheck = .zero
         options.holds = holds
@@ -474,6 +481,7 @@ import XCTest
             opened.add(socket, upgrade)
             return socket
         }
+        configure(&options)
         return ScreenSession(profile: "work", title: "Work", server: server,
                              client: BotClient(http: host.connection(record, rest: rest)), options: options)
     }
@@ -553,10 +561,22 @@ import XCTest
         session.leave()
     }
 
+    func testTheReleasePointerNeedsAVersionAndAFullCommit() {
+        XCTAssertEqual(release("0.1.1").version.description, "0.1.1")
+        XCTAssertNil(HermexScreenRelease(pointer: Data(#"{"version": "0.1.1", "commit": "1a2b3c4"}"#.utf8)))
+        XCTAssertNil(HermexScreenRelease(pointer: Data(#"{"commit": "\#(String(repeating: "a1", count: 20))"}"#.utf8)))
+    }
+
     func testInstallingThePluginIsPinnedAndWaitsForTheTap() async throws {
+        for published in [nil, release("0.1.1", commit: String(repeating: "b2", count: 20))] {
+            try await installsPinned(to: published?.commit ?? HermexScreenPlugin.pinnedCommit, published: published)
+        }
+    }
+
+    private func installsPinned(to commit: String, published: HermexScreenRelease?) async throws {
         var installed: BotJSON?
         var mounted = false
-        let session = makeHostSession { [plugin, unowned self] request in
+        let session = makeHostSession(released: published) { [plugin, unowned self] request in
             if request.url?.path == "/api/dashboard/agent-plugins/install" {
                 installed = requestBody(request)
                 mounted = true
@@ -575,12 +595,41 @@ import XCTest
         await reach(.pluginNotInstalled, on: session)
         XCTAssertNil(installed, "Check Again never installs")
 
+        let stream = sockets.count
         session.installPlugin()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
+        await socket(stream).serve(ScriptedRFBSocket.oneFrame)
         await reach(.live, on: session)
         XCTAssertEqual(installed?["identifier"].text, HermexScreenPlugin.installIdentifier)
-        XCTAssertEqual(installed?["ref"].text?.count, 40)
+        XCTAssertEqual(installed?["ref"].text, commit)
         XCTAssertEqual(installed?["enable"].flag, true)
+        session.leave()
+    }
+
+    func testANewerReleaseIsOfferedAndInstallsItsCommitBeforeAskingForTheRestart() async throws {
+        let newer = release("0.1.1", commit: String(repeating: "c3", count: 20))
+        var installed: BotJSON?
+        let session = makeHostSession(released: newer) { [unowned self] request in
+            switch request.url?.path {
+            case "/api/dashboard/agent-plugins/install"?:
+                installed = requestBody(request)
+                return .json(200, .object(["ok": .bool(true)]))
+            case "/api/plugins/hermex-push/capabilities"?:
+                return .json(200, .object(["routes": .array([.string("POST /restart")])]))
+            default:
+                return livePlugin({ route in
+                    route == "/capabilities" ? .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])])) : nil
+                })(request)
+            }
+        }
+        session.open()
+        await socket(0).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        await waitUntil("the update offer") { session.pluginUpdate == newer }
+
+        session.updatePlugin()
+        await reach(.pluginNeedsRestart(canRestart: true), on: session)
+        XCTAssertEqual(installed?["ref"].text, newer.commit)
+        XCTAssertNil(session.pluginUpdate)
         session.leave()
     }
 
@@ -705,32 +754,170 @@ import XCTest
         session.open()
         await socket(0).serve(ScriptedRFBSocket.oneFrame)
         await reach(.live, on: session)
-        XCTAssertTrue(session.canRemovePlugin)
+        XCTAssertTrue(session.canManagePlugin)
 
         lease = self.lease(holder: "human", viewer: "someone-else")
         await socket(0).end(code: 4401)
         await reach(.other, on: session)
-        XCTAssertFalse(session.canRemovePlugin)
+        XCTAssertFalse(session.canManagePlugin)
         session.leave()
     }
 
-    func testRemovingRechecksForATakeoverBeforeDeleting() async {
-        var deleted = false
-        var held = false
-        let session = makeHostSession { [unowned self] request in
-            if request.httpMethod == "DELETE" { deleted = true; return .json(200, .object([:])) }
-            return livePlugin({ [unowned self] route in
-                route == "/status" && held ? .json(200, pluginStatus(["lease": lease(holder: "human", viewer: "someone-else")])) : nil
+    func testAnUpdateWaitingOnARestartAsksForTheRestartInsteadOfOfferingItAgain() async {
+        host.always("plugins.manage", .init(result: .object(["plugins": .array([
+            .object(["key": .string(HermexScreenPlugin.name), "version": .string("0.1.1")])
+        ])])))
+        let session = makeHostSession(released: release("0.1.1")) { request in
+            if request.url?.path == "/api/plugins/hermex-push/capabilities" {
+                return .json(200, .object(["routes": .array([.string("POST /restart")])]))
+            }
+            return self.livePlugin({ route in
+                route == "/capabilities" ? .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])])) : nil
+            })(request)
+        }
+        session.open()
+        await reach(.pluginNeedsRestart(canRestart: true), on: session)
+        XCTAssertNil(session.pluginUpdate)
+        session.leave()
+    }
+
+    func testATakeoverDefersTheRestartPromptUntilHandBack() async {
+        await deferRestart { $0.handBack() }
+    }
+
+    func testAnIdleHandBackStillAsksForTheDeferredRestart() async {
+        await deferRestart(idle: true) { [unowned self] _ in clock.addTimeInterval(2) }
+    }
+
+    private func deferRestart(idle: Bool = false, handBack: (ScreenSession) -> Void) async {
+        var lease = self.lease()
+        let session = makeHostSession(released: release("0.1.1"), configure: { options in
+            guard idle else { return }
+            options.idlePrompt = .milliseconds(50)
+            options.idleLimit = .seconds(1)
+        }) { [unowned self] request in
+            if request.url?.path == "/api/plugins/hermex-push/capabilities" {
+                return .json(200, .object(["routes": .array([.string("POST /restart")])]))
+            }
+            return livePlugin({ route in
+                switch route {
+                case "/capabilities": return .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])]))
+                case "/observe": return .json(200, .object(["viewer_id": .string("viewer-1"), "stream_ticket": .string("t"), "lease": lease]))
+                case "/status": return .json(200, self.pluginStatus(["lease": lease]))
+                case "/lease/release":
+                    lease = self.lease()
+                    return nil
+                default: return nil
+                }
             })(request)
         }
         session.open()
         await socket(0).serve(ScriptedRFBSocket.oneFrame)
         await reach(.live, on: session)
-        held = true
-        session.removePlugin()
-        await waitUntil("the failure's notice") { session.notice == .pluginActionFailed }
-        XCTAssertFalse(deleted)
+        session.takeOver()
+        await reach(.mine, on: session)
+
+        lease = self.lease(holder: "human", viewer: "viewer-1")
+        host.always("plugins.manage", .init(result: .object(["plugins": .array([
+            .object(["key": .string(HermexScreenPlugin.name), "version": .string("0.1.1")])
+        ])])))
+        let calls = host.requests.count
+        await socket(0).end(code: 4401)
+        await socket(1).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        await waitUntil("the installed read") { [host] in
+            host.requests.dropFirst(calls).contains { $0["method"].text == "plugins.manage" }
+        }
+        XCTAssertEqual(session.control, .mine)
+
+        handBack(session)
+        await reach(.pluginNeedsRestart(canRestart: true), on: session)
         session.leave()
+    }
+
+    func testAnUpdateNeverInstallsOverANewerReleaseWaitingOnARestart() async {
+        func listInstalled(_ version: String) {
+            host.always("plugins.manage", .init(result: .object(["plugins": .array([
+                .object(["key": .string(HermexScreenPlugin.name), "version": .string(version)])
+            ])])))
+        }
+        var installed = false
+        listInstalled("0.1.0")
+        let session = makeHostSession(released: release("0.1.1")) { [unowned self] request in
+            if request.url?.path == "/api/dashboard/agent-plugins/install" {
+                installed = true
+                return .json(200, .object([:]))
+            }
+            return livePlugin({ route in
+                route == "/capabilities" ? .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])])) : nil
+            })(request)
+        }
+        session.open()
+        await socket(0).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        await waitUntil("the update offer") { session.pluginUpdate != nil }
+
+        listInstalled("0.1.2")
+        session.updatePlugin()
+        await reach(.pluginNeedsRestart(canRestart: false), on: session)
+        XCTAssertFalse(installed)
+        session.leave()
+    }
+
+    func testAnUpdateSkipsTheInstallWhenTheHostAlreadyLoadsThatRelease() async {
+        var loaded = "0.1.0"
+        var installed = false
+        let session = makeHostSession(released: release("0.1.1")) { [unowned self] request in
+            if request.url?.path == "/api/dashboard/agent-plugins/install" {
+                installed = true
+                return .json(200, .object([:]))
+            }
+            return livePlugin({ route in
+                route == "/capabilities" ? .json(200, .object(["plugin_version": .string(loaded), "routes": .array([])])) : nil
+            })(request)
+        }
+        session.open()
+        await socket(0).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        await waitUntil("the update offer") { session.pluginUpdate != nil }
+
+        loaded = "0.1.1"
+        session.updatePlugin()
+        await socket(1).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+        XCTAssertFalse(installed)
+        XCTAssertNil(session.pluginUpdate)
+        session.leave()
+    }
+
+    func testRemovingOrUpdatingRechecksForATakeoverFirst() async {
+        for change in [ScreenSession.removePlugin, ScreenSession.updatePlugin] {
+            var changed = false
+            var held = false
+            let session = makeHostSession(released: release("0.2.0")) { [unowned self] request in
+                if request.httpMethod == "DELETE" || request.url?.path == "/api/dashboard/agent-plugins/install" {
+                    changed = true
+                    return .json(200, .object([:]))
+                }
+                return livePlugin({ [unowned self] route in
+                    switch route {
+                    case "/capabilities": return .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])]))
+                    case "/status" where held: return .json(200, pluginStatus(["lease": lease(holder: "human", viewer: "someone-else")]))
+                    default: return nil
+                    }
+                })(request)
+            }
+            let stream = sockets.count
+            session.open()
+            await socket(stream).serve(ScriptedRFBSocket.oneFrame)
+            await reach(.live, on: session)
+            await waitUntil("the update offer") { session.pluginUpdate != nil }
+            held = true
+            change(session)()
+            await waitUntil("the failure's notice") { session.notice == .pluginActionFailed }
+            XCTAssertFalse(changed)
+            session.leave()
+        }
     }
 
     func testClosingOnAHostWaitsForATakeOverStillOnItsWay() async {
@@ -990,15 +1177,27 @@ import XCTest
     }
 
     func testIdleAsksThenHandsBackAndInputPutsItOff() async {
+        let idleClock = ScreenIdleClock(startingAt: clock)
         let session = await holding { options in
-            options.idlePrompt = .milliseconds(20)
-            options.idleLimit = .milliseconds(60)
-            options.now = { Date() }
+            options.idlePrompt = .seconds(10)
+            options.idleLimit = .seconds(30)
+            options.now = { idleClock.now }
+            options.idleSleep = idleClock.sleep
         }
         host.always("display.lease.release", .init(result: .object(["lease": lease()])))
-        await waitUntil("Still there?") { session.isAskingStillThere }
+        await waitUntil("idle timer waiting for prompt") { idleClock.waitingDuration == .seconds(10) }
+
+        idleClock.advance(by: .seconds(10))
+        await waitUntil("Still there?") { session.isAskingStillThere && idleClock.waitingDuration == .seconds(20) }
+
         session.noteActivity()
         XCTAssertFalse(session.isAskingStillThere)
+
+        idleClock.advance(by: .seconds(20))
+        await waitUntil("activity delayed hand-back") { session.isAskingStillThere && idleClock.waitingDuration == .seconds(10) }
+        XCTAssertEqual(session.control, .mine)
+
+        idleClock.advance(by: .seconds(10))
         await reach(.bot, on: session)
         XCTAssertEqual(session.notice, .handedBackAutomatically)
         XCTAssertNil(holds.hold(server: server, profile: "work"))
@@ -1006,14 +1205,23 @@ import XCTest
     }
 
     func testAHandBackAtTheLimitThatFailsTriesAgain() async {
+        let idleClock = ScreenIdleClock(startingAt: clock)
         let session = await holding { options in
-            options.idlePrompt = .milliseconds(1)
-            options.idleLimit = .milliseconds(2)
-            options.idleRetry = .milliseconds(1)
-            options.now = { Date() }
+            options.idlePrompt = .seconds(10)
+            options.idleLimit = .seconds(30)
+            options.idleRetry = .seconds(5)
+            options.now = { idleClock.now }
+            options.idleSleep = idleClock.sleep
         }
         host.next("display.lease.release", .init(error: 5300))
         host.always("display.lease.release", .init(result: .object(["lease": lease()])))
+        await waitUntil("idle timer waiting") { idleClock.waitingDuration == .seconds(10) }
+
+        idleClock.advance(by: .seconds(30))
+        await waitUntil("idle retry waiting") { idleClock.waitingDuration == .seconds(5) }
+        XCTAssertEqual(session.control, .mine)
+
+        idleClock.advance(by: .seconds(5))
         await reach(.bot, on: session)
         XCTAssertEqual(session.notice, .handedBackAutomatically)
         XCTAssertGreaterThanOrEqual(requests("display.lease.release").count, 2)
@@ -1227,6 +1435,49 @@ import XCTest
 
         shortcut.withdraw(list)
         XCTAssertFalse(shortcut.hasChat)
+    }
+}
+
+@MainActor @Observable private final class ScreenIdleClock {
+    private(set) var now: Date
+    private var parked: (id: Int, duration: Duration, continuation: CheckedContinuation<Void, Error>)?
+    private var nextID = 0
+
+    var waitingDuration: Duration? { parked?.duration }
+
+    init(startingAt start: Date) {
+        self.now = start
+    }
+
+    var sleep: @MainActor (Duration) async throws -> Void {
+        { [self] duration in try await self.wait(duration) }
+    }
+
+    func advance(by duration: Duration) {
+        let components = duration.components
+        now.addTimeInterval(TimeInterval(components.seconds) + TimeInterval(components.attoseconds) / 1e18)
+        guard let waiter = parked else { return }
+        parked = nil
+        waiter.continuation.resume()
+    }
+
+    private func wait(_ duration: Duration) async throws {
+        try Task.checkCancellation()
+        nextID += 1
+        let id = nextID
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                parked = (id, duration, continuation)
+            }
+        } onCancel: {
+            Task { @MainActor in self.cancel(id) }
+        }
+    }
+
+    private func cancel(_ id: Int) {
+        guard let waiter = parked, waiter.id == id else { return }
+        parked = nil
+        waiter.continuation.resume(throwing: CancellationError())
     }
 }
 

@@ -7,7 +7,10 @@ struct TaskDetailHeaderCard: View {
     let canSeeFullOutput: Bool
     var showsRunNow = true
     var runNowState: TaskDetailViewModel.RunNowState = .idle
+    var showsStop = false
+    var isStopping = false
     let runNow: () -> Void
+    var stop: () -> Void = {}
     let togglePauseResume: () -> Void
     let seeFullOutput: () -> Void
 
@@ -21,6 +24,8 @@ struct TaskDetailHeaderCard: View {
 
                 if let failure = job.failureSummary {
                     failureBlock(failure)
+                } else if runningElapsed == nil, let stop = job.lastRunStop {
+                    stoppedLine(stop)
                 }
             }
         } footer: {
@@ -109,15 +114,49 @@ struct TaskDetailHeaderCard: View {
         .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
+    private func stoppedLine(_ stop: CronRunStop) -> some View {
+        Label {
+            Group {
+                if let reason = stop.reason {
+                    Text("Last run stopped: \(reason)")
+                } else {
+                    Text("Last run stopped")
+                }
+            }
+            .font(AppFont.footnote())
+            .foregroundStyle(.appSecondary)
+            .lineLimit(3)
+        } icon: {
+            Image(systemName: "stop.circle")
+                .foregroundStyle(.appSecondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var primaryButton: some View {
+        if showsStop {
+            footerButton(
+                title: isStopping ? String(localized: "Stopping…") : String(localized: "Stop"),
+                systemImage: "stop.fill",
+                isWaiting: isStopping,
+                action: stop
+            )
+            .disabled(isStopping)
+        } else {
+            footerButton(
+                title: String(localized: "Run now"),
+                systemImage: "play.fill",
+                isWaiting: runNowState == .requested,
+                action: runNow
+            )
+            .disabled(runNowState != .idle)
+        }
+    }
+
     @ViewBuilder
     private var actionFooter: some View {
-        let runButton = footerButton(
-            title: String(localized: "Run now"),
-            systemImage: "play.fill",
-            isWaiting: runNowState == .requested,
-            action: runNow
-        )
-        .disabled(runNowState != .idle)
+        let runButton = primaryButton
         let pauseButton = footerButton(
             title: job.pauseResumeTitle,
             systemImage: job.pauseResumeSystemImage,
@@ -125,7 +164,7 @@ struct TaskDetailHeaderCard: View {
         )
 
         Group {
-            if !showsRunNow {
+            if !showsRunNow && !showsStop {
                 pauseButton
             } else if dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: 0) {

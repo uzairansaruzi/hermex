@@ -21,9 +21,11 @@ struct ProfileServingSection: View {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Profiles served: 1 of \(serving.profileCount)")
-                            Text(reason.summary ?? String(localized: "The host serves only one Profile right now."))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                            if let summary = reason.summary {
+                                Text(summary)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)

@@ -1360,6 +1360,30 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertTrue(relaunched.restoreOwnership(attributes: attributes(on: server), state: running))
         XCTAssertEqual(relaunched.drivenPushSessionIDForTesting, "tip-2")
     }
+
+    func testATurnEndingWithoutAnActivityForgetsItsMovedKey() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "LiveActivityTests-\(UUID())"))
+        let manager = AgentLiveActivityManager(pushKeys: LiveActivityPushKeys(defaults: defaults))
+        func savedKey(turn: String) -> String? {
+            LiveActivityPushKeys(defaults: defaults).pushTarget(for: AgentRunActivityAttributes(
+                sessionID: "hermes:default:root", sessionTitle: "Run", streamID: turn, startedAt: .now,
+                server: server, pushSessionID: "tip"))?.sessionID
+        }
+        func drive(turn: String, movingTo key: String) {
+            manager.startSession(sessionID: "hermes:default:root", server: server, destinationURL: nil,
+                                 pushSessionID: "tip", sessionTitle: "Run", turn: turn, startedAt: .now)
+            manager.movePushSession(to: key)
+        }
+
+        drive(turn: "1000.0", movingTo: "tip-2")
+        manager.end(status: .complete, activity: "Response complete")
+        XCTAssertEqual(savedKey(turn: "1000.0"), "tip")
+
+        drive(turn: "2000.0", movingTo: "tip-3")
+        drive(turn: "3000.0", movingTo: "tip-4")
+        XCTAssertEqual(savedKey(turn: "2000.0"), "tip", "a superseded turn releases its key")
+        XCTAssertEqual(savedKey(turn: "3000.0"), "tip-4", "the newer driven turn keeps its key")
+    }
 }
 
 @MainActor

@@ -434,7 +434,7 @@ final class InsightsViewModel {
             return UsageHeroFigure(
                 label: String(localized: "Sessions"),
                 value: sessionCount.formatted(.number),
-                caption: String(localized: "Started or updated today.")
+                caption: nil
             )
         }
 
@@ -443,7 +443,7 @@ final class InsightsViewModel {
             return UsageHeroFigure(
                 label: String(localized: "Estimated cost"),
                 value: usageFormattedCost(estimatedCost),
-                caption: String(localized: "Estimated by the server from session metadata.")
+                caption: nil
             )
         case .tokens:
             return UsageHeroFigure(
@@ -468,8 +468,7 @@ final class InsightsViewModel {
     }
 
     var hourlyChartNote: String? {
-        guard loadedTimeframe.isHourly else { return nil }
-        return String(localized: "Sessions per hour — the server does not report hourly tokens or cost.")
+        nil
     }
 
     var totalsCells: [UsageTotalsCell] {
@@ -496,7 +495,7 @@ final class InsightsViewModel {
                 id: "cacheHitRate",
                 label: String(localized: "Cache hit rate"),
                 value: insightsFormattedPercent(cacheHitPercent),
-                detail: String(localized: "reported by the server")
+                detail: nil
             ))
         }
 

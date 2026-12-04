@@ -77,8 +77,6 @@ struct InsightsView: View {
         } else {
             ContentUnavailableView {
                 Label("No Data", systemImage: "chart.bar")
-            } description: {
-                Text("Session usage data will appear here once you have conversations.")
             }
         }
     }
@@ -140,11 +138,6 @@ struct InsightsView: View {
                 if !viewModel.topSessions.isEmpty {
                     UsageTopSessionsCard(sessions: viewModel.topSessions)
                 }
-
-                Text(viewModel.sourceDescription)
-                    .font(AppFont.caption())
-                    .foregroundStyle(.appSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)

@@ -117,7 +117,7 @@ import SwiftUI
                     .focused($focused, equals: .name).disabled(creator.locked)
                     .submitLabel(.done)
                     .onSubmit { if creator.mayCreate { Task { await creator.create() } } }
-                if !BotRoomRPC.validName(creator.name) {
+                if !creator.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !BotRoomRPC.validName(creator.name) {
                     Text("Enter a name of up to 200 characters.").font(AppFont.caption()).foregroundStyle(.appSecondary)
                 }
                 if let message = creator.message { Text(message).font(AppFont.callout()) }

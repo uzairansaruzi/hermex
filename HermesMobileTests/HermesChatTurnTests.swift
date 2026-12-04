@@ -631,6 +631,43 @@ import SwiftUI
         XCTAssertNil(tip, "moved, not copied")
     }
 
+    func testOpeningAnEarlierSegmentFirstAdoptsTheDraftSavedUnderTheResolvedTip() async {
+        let server = URL(string: "https://hermes.example")!
+        func draftKey(_ key: String) -> ChatDraftKey {
+            .hermesSession(server: server, connectionID: Self.connection.id, profile: "default", key: key)
+        }
+        for segment in ["root", "middle"] {
+            let drafts = ChatDraftStore(persistence: InMemoryDraftPersistence(), debounceDuration: .seconds(60))
+            drafts.setDraft("Ship the notes", for: draftKey("tip"))
+            let chat = await openChat(key: segment, drafts: drafts, lineageRoot: "root",
+                                      snapshot: resume(running: false, key: "tip"))
+            defer { chat.model.suspendStreamForNavigation() }
+            await chat.model.adoptHermesSegmentDraft()
+            let restored = await drafts.draft(for: draftKey("root"))
+            XCTAssertEqual(restored?.text, "Ship the notes", segment)
+            let tip = await drafts.draft(for: draftKey("tip"))
+            XCTAssertNil(tip, segment)
+        }
+    }
+
+    func testAnExistingChainDraftIsNeverReplacedByTheResolvedTipDraft() async {
+        let drafts = ChatDraftStore(persistence: InMemoryDraftPersistence(), debounceDuration: .seconds(60))
+        let server = URL(string: "https://hermes.example")!
+        func draftKey(_ key: String) -> ChatDraftKey {
+            .hermesSession(server: server, connectionID: Self.connection.id, profile: "default", key: key)
+        }
+        drafts.setDraft("Newer root draft", for: draftKey("root"))
+        drafts.setDraft("Ship the notes", for: draftKey("tip"))
+        let chat = await openChat(key: "root", drafts: drafts, lineageRoot: "root", snapshot: resume(running: false, key: "tip"))
+        defer { chat.model.suspendStreamForNavigation() }
+        let adopted = await chat.model.adoptHermesSegmentDraft()
+        XCTAssertFalse(adopted)
+        let root = await drafts.draft(for: draftKey("root"))
+        XCTAssertEqual(root?.text, "Newer root draft")
+        let tip = await drafts.draft(for: draftKey("tip"))
+        XCTAssertEqual(tip?.text, "Ship the notes")
+    }
+
     func testAcceptedSteerShowsItsEchoAndARefusedOneKeepsTheDraftAndTheRun() async {
         let chat = await openChat()
         chat.receive(event(1, "message.start"))
@@ -1677,6 +1714,18 @@ import SwiftUI
         XCTAssertFalse(BotConnectionAdvice.isRetryable(BotFailure.rejected(4001)))
     }
 
+    func testARefusedNewSessionFolderSaysSoAndIsNotCreatedAgainUnasked() async {
+        let refusal = BotSocketHost.Reply(error: 4001, message: "invalid_params", data: .object([
+            "reason": .string("invalid_params"), "field": .string("cwd"),
+            "detail": .string("must be an absolute path to an existing directory")
+        ]))
+        let chat = await openChat(target: .new(profile: "default", cwd: "/srv/gone"), create: refusal)
+        await chat.model.reconnectStreamIfNeeded()
+        await chat.model.loadMessages(usesInitialPrefetch: true)
+        XCTAssertEqual(chat.host.requests.filter { $0["method"].text == "session.create" }.count, 1)
+        XCTAssertEqual(chat.model.errorMessage, BotFailure.createRefused("cwd").localizedDescription)
+    }
+
     private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
                                                   username: "user", password: "fixture")
     private static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -1706,7 +1755,8 @@ import SwiftUI
                           history: [BotJSON] = [], snapshot: BotJSON? = nil, subagents: [BotJSON] = [],
                           rpcDeadline: Duration = .seconds(30), canonical: Bool = false,
                           botChatRoot: String? = nil, ratingPromptState: RatingPromptState? = nil,
-                          replay: BotJSON? = nil, noticeTimer: HermesHostNotices.Timer? = nil) async -> Chat {
+                          replay: BotJSON? = nil, noticeTimer: HermesHostNotices.Timer? = nil,
+                          create: BotSocketHost.Reply? = nil) async -> Chat {
         addTeardownBlock { HermesHostFixture.reset() }
         let host = BotSocketHost()
         host.always("subagent.list", .init(result: .object(["subagents": .array(subagents), "delegations": .array([])])))
@@ -1716,6 +1766,7 @@ import SwiftUI
             "session_id": .string(runtime), "stored_session_id": .string(key), "message_count": .number(0),
             "messages": .array([]), "info": .object(["profile_name": .string(profile)])
         ])))
+        if let create { host.always("session.create", create) }
         let client = BotClient(http: host.connection(Self.connection, rpcDeadline: rpcDeadline, canonical: canonical))
         serveHistory(history, key: key)
         let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
@@ -1732,7 +1783,7 @@ import SwiftUI
             backend: .hermes(turn)
         )
         await model.loadMessages()
-        XCTAssertEqual(engine.connectionState, .connected)
+        if create == nil { XCTAssertEqual(engine.connectionState, .connected) }
         return Chat(model: model, turn: turn, host: host, client: client, liveActivity: liveActivity)
     }
 

@@ -83,8 +83,6 @@ struct ProviderGlyphGalleryView: View {
                 } label: {
                     Text(verbatim: "Open Model Picker with Every Provider")
                 }
-            } appFooter: {
-                Text(verbatim: "Same picker as the composer, fed a synthetic catalog with one group per documented provider ID. OpenRouter carries 400 models to exercise Show all models.")
             }
 
             Section {

@@ -165,7 +165,7 @@ Hermex is funded by its members. Thank you.
 
 **Patrons:** Robin Edwards
 
-**Members:** Aaron Kaufer · @smkelly · @theseanmckenna · Lindsay Leeds · Adam Hilliker
+**Members:** Aaron Kaufer · @smkelly · Bill R · @theseanmckenna · Lindsay Leeds · Adam Hilliker · Jeff · Austin
 
 **Founding members:** Alexey
 

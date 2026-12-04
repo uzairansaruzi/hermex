@@ -9,6 +9,7 @@ struct CronJobEditorSheet: View {
     private let server: URL
     private let client: any CronDataClient
     private let locksProfile: Bool
+    private let offersMissedRuns: Bool
 
     @State private var draft: CronJobEditorDraft
     @State private var configuration: CronJobEditorConfigurationLoader
@@ -39,6 +40,7 @@ struct CronJobEditorSheet: View {
         deliveryOptions: [CronDeliveryOption]? = nil,
         client: (any CronDataClient)? = nil,
         locksProfile: Bool = false,
+        offersMissedRuns: Bool = false,
         onSave: @escaping (CronJobEditorDraft) async -> Bool
     ) {
         let client = client ?? APIClient(baseURL: server)
@@ -50,6 +52,7 @@ struct CronJobEditorSheet: View {
         self.server = server
         self.client = client
         self.locksProfile = locksProfile
+        self.offersMissedRuns = offersMissedRuns
         self.serverDeliveryOptions = deliveryOptions
         self.initialDeliver = draft.deliver
         _draft = State(initialValue: draft)
@@ -95,6 +98,14 @@ struct CronJobEditorSheet: View {
                     if client.cronFeatures.hasToastNotifications {
                         Toggle("Toast Notifications", isOn: $draft.toastNotifications)
                     }
+
+                    if offersMissedRuns {
+                        Picker("Missed runs", selection: $draft.missedRuns) {
+                            ForEach(CronMissedRuns.allCases) { choice in
+                                Text(choice.label).tag(choice)
+                            }
+                        }
+                    }
                 }
 
                 Section {
@@ -121,8 +132,6 @@ struct CronJobEditorSheet: View {
                     )
                 } header: {
                     Text("Configuration")
-                } appFooter: {
-                    Text("Leaving the model on Server default lets the server use the selected profile's model.")
                 }
 
                 if let formMessage {

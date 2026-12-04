@@ -139,7 +139,7 @@ struct MoveToHermesSheet: View {
                 }
                 Button { isSigningIn = true } label: {
                     MoveToHermesRow(title: String(localized: "Sign in to a Hermes host"),
-                                    detail: String(localized: "Password or browser sign-in"), chevron: true)
+                                    detail: nil, chevron: true)
                 }
             }
         }
@@ -166,8 +166,6 @@ struct MoveToHermesSheet: View {
                 MoveToHermesStep(state: state.chats == nil || failed ? .waiting : .current(3),
                                  title: String(localized: "Checking which are in \(destination)"),
                                  detail: state.chats.map { String(localized: "Checked \(state.located) of \($0)") })
-            } appFooter: {
-                Text("Nothing has been changed yet. Cancel leaves both servers as they are.")
             }
             if failed {
                 Section { Button("Try Again") { model.scan() } }
@@ -466,7 +464,7 @@ struct MoveToHermesSheet: View {
         case .commit: String(localized: "This move can’t start right now.")
         }
         return MoveToHermesNoticeScreen(tint: .red, title: String(localized: "Couldn’t start the move"),
-                                        message: reason + " " + String(localized: "Nothing was changed.")) {
+                                        message: reason) {
             Button("OK") { dismiss() }.buttonStyle(.appProminent)
         }
     }
@@ -595,11 +593,6 @@ private struct MoveToHermesReportView: View {
             if let remove {
                 Button(role: .destructive, action: remove) { Text("Remove \(source)…").frame(maxWidth: .infinity) }
                     .buttonStyle(.bordered)
-                Text("\(source)’s chats stay on its host. Only Hermex’s copy of the server is removed.")
-                    .font(AppFont.footnote())
-                    .fontWeight(.regular)
-                    .foregroundStyle(.appSecondary)
-                    .multilineTextAlignment(.center)
             }
         }
         .controlSize(.large)
@@ -718,14 +711,16 @@ struct MoveToHermesStep: View {
 
 private struct MoveToHermesRow: View {
     let title: String
-    let detail: String
+    var detail: String?
     var chevron = false
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundStyle(.appPrimary)
-                Text(detail).font(AppFont.caption()).foregroundStyle(.appSecondary)
+                if let detail {
+                    Text(detail).font(AppFont.caption()).foregroundStyle(.appSecondary)
+                }
             }
             Spacer()
             if chevron {
@@ -809,12 +804,8 @@ struct MoveToHermesBanner: View {
                 .font(AppFont.body(weight: .semibold))
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Move \(source) to Hermes").fontWeight(.semibold)
-                Text("Bring your chats to Hermes.").foregroundStyle(.appSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
+            Text("Move \(source) to Hermes").fontWeight(.semibold)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Button("Move") { request = Request(sourceID: serverID, notice: nil, entry: .start) }
                 .buttonStyle(.appProminent)
                 .buttonBorderShape(.capsule)
@@ -847,7 +838,6 @@ struct MoveToHermesBanner: View {
                     }
                 case .finished:
                     Text("Move finished.").fontWeight(.semibold)
-                    Text("See what moved to \(destination) and what stayed on \(sourceName(notice.sourceID)).")
                 case .moved, .running:
                     Text("Moved to \(destination).").fontWeight(.semibold)
                     Text("Continue your chats there. Sending here too can split a conversation.")
@@ -1097,11 +1087,6 @@ private struct MoveToHermesOfferSheet: View {
                 }
                 .controlSize(.large)
                 .padding(.top, 8)
-                Text("You can do this later in Settings › \(source).")
-                    .font(AppFont.footnote())
-                    .foregroundStyle(.appSecondary)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)

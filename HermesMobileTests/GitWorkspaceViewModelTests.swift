@@ -593,6 +593,50 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     }
 
     @MainActor
+    func testAHermesTurnCardSkipsAPathItCannotPlaceThroughARenamedSymlink() async throws {
+        let root = "/Users/me/projects/app"
+        let git = HermesGitHost.client(cwd: "/Users/me/current") { request in
+            HermesGitHost.repositoryReply(request, root: root,
+                                          rows: [("App.swift", 9, 9, "M", false), ("Sources/App.swift", 3, 1, "M", false),
+                                                 ("Sources/Model.swift", 2, 0, "M", false)],
+                                          flags: [("App.swift", false, true, false, false),
+                                                  ("Sources/App.swift", false, true, false, false),
+                                                  ("Sources/Model.swift", false, true, false, false)])
+        }
+        let availability = GitWorkspaceAvailabilityViewModel(git: git)
+        await availability.load()
+
+        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
+            ToolCall(name: "write_file", preview: nil, args: ["path": .string("App.swift")]),
+            ToolCall(name: "patch", preview: #"{"success": true, "resolved_path": "\#(root)/Sources/Model.swift"}"#,
+                     args: ["path": .string("Model.swift")])
+        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
+
+        XCTAssertEqual(summary.changes.map(\.path), ["Sources/Model.swift"])
+        XCTAssertEqual(summary.diffFiles.map(\.displayPath), ["Sources/Model.swift"])
+    }
+
+    @MainActor
+    func testAHermesTurnCardKeepsEditsUnderIgnoredParentFoldersAndTmpAliases() async throws {
+        XCTAssertEqual(HermesGitClient.rowPath("/tmp/app/App.swift", folder: "/private/tmp/app", root: "/private/tmp/app"), "App.swift")
+        let root = "/Users/me/build/app"
+        let git = HermesGitHost.client(cwd: root) { request in
+            HermesGitHost.repositoryReply(request, root: root,
+                                          rows: [("Sources/Model.swift", 2, 0, "M", false)],
+                                          flags: [("Sources/Model.swift", false, true, false, false)])
+        }
+        let availability = GitWorkspaceAvailabilityViewModel(git: git)
+        await availability.load()
+
+        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
+            ToolCall(name: "patch", preview: #"{"success": true, "resolved_path": "\#(root)/Sources/Model.swift"}"#,
+                     args: ["path": .string("Sources/Model.swift")])
+        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
+
+        XCTAssertEqual(summary.changes.map(\.path), ["Sources/Model.swift"])
+    }
+
+    @MainActor
     func testAHermesFolderOutsideARepositoryHidesGitUntilOneAppears() async throws {
         var root: String?
         let git = HermesGitHost.client { request in
@@ -1056,6 +1100,82 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
         XCTAssertNil(availability.pullRequest)
         XCTAssertEqual(HermesHostFixture.count("/api/git/review/ship-info"), 2)
+    }
+
+    @MainActor
+    func testCreatePullRequestIsOfferedOnlyOnAnAttachedFeatureBranchWithGitHubReadyAndNoPullRequest() async throws {
+        let cases: [(branch: String, detached: Bool, shipInfo: HermesHostFixture.Reply, offered: Bool)] = [
+            ("dev", false, Self.noPullRequest(ghReady: true), true),
+            ("dev", false, Self.noPullRequest(ghReady: false), false),
+            ("dev", false, Self.pullRequest(42, "OPEN"), false),
+            ("main", false, Self.noPullRequest(ghReady: true), false),
+            ("dev", true, Self.noPullRequest(ghReady: true), false),
+        ]
+        for testCase in cases {
+            HermesHostFixture.reset()
+            let git = HermesGitHost.client { request in
+                request.url?.path == "/api/git/review/ship-info" ? testCase.shipInfo
+                    : HermesGitHost.repositoryReply(request, branch: testCase.branch, detached: testCase.detached,
+                                                    branches: [("main", false), ("dev", false)])
+            }
+            let availability = GitWorkspaceAvailabilityViewModel(git: git)
+            await availability.load()
+            await availability.refreshPullRequest()?.value
+
+            XCTAssertEqual(availability.canCreatePullRequest, testCase.offered, "\(testCase)")
+        }
+    }
+
+    @MainActor
+    func testCreatingAPullRequestShowsItInTheMenu() async throws {
+        nonisolated(unsafe) var created = false
+        let git = HermesGitHost.client { request in
+            switch request.url?.path {
+            case "/api/git/review/create-pr":
+                created = true
+                return .json(200, .object(["url": .string("https://github.com/o/r/pull/12")]))
+            case "/api/git/review/ship-info":
+                return created ? Self.pullRequest(12, "OPEN") : Self.noPullRequest(ghReady: true)
+            default:
+                return HermesGitHost.repositoryReply(request, branch: "dev", branches: [("main", false), ("dev", false)])
+            }
+        }
+        let availability = GitWorkspaceAvailabilityViewModel(git: git)
+        await availability.load()
+        await availability.refreshPullRequest()?.value
+
+        let opened = await availability.performRemoteAction(.createPullRequest)
+
+        XCTAssertTrue(opened)
+        XCTAssertEqual(availability.pullRequest?.number, 12)
+        XCTAssertFalse(availability.canCreatePullRequest)
+    }
+
+    @MainActor
+    func testCreatePullRequestFailsWhenHostReturnsNoPullRequest() async throws {
+        let git = HermesGitHost.client { request in
+            switch request.url?.path {
+            case "/api/git/review/create-pr":
+                return .json(200, .object([:]))
+            case "/api/git/review/ship-info":
+                return Self.noPullRequest(ghReady: true)
+            default:
+                return HermesGitHost.repositoryReply(request, branch: "dev", branches: [("main", false), ("dev", false)])
+            }
+        }
+        let availability = GitWorkspaceAvailabilityViewModel(git: git)
+        await availability.load()
+        await availability.refreshPullRequest()?.value
+
+        let opened = await availability.performRemoteAction(.createPullRequest, expectedBranch: "dev")
+
+        XCTAssertFalse(opened)
+        XCTAssertNil(availability.pullRequest)
+        XCTAssertNotNil(availability.actionErrorMessage)
+    }
+
+    private static func noPullRequest(ghReady: Bool) -> HermesHostFixture.Reply {
+        .json(200, .object(["ghReady": .bool(ghReady), "pr": .null]))
     }
 
     private static func pullRequest(_ number: Int, _ state: String) -> HermesHostFixture.Reply {

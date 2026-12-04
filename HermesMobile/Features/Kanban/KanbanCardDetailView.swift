@@ -273,8 +273,6 @@ private struct KanbanCardDetailContent: View {
             VStack(alignment: .leading) {
                 Label("Outcome Uncertain", systemImage: "questionmark.circle")
                     .foregroundStyle(.orange)
-                Text("Refresh to check the Card before trying again.")
-                    .font(AppFont.footnote())
                 Button("Refresh") { Task { await state.refresh() } }
             }
         }
@@ -376,8 +374,6 @@ private struct KanbanCardDetailContent: View {
                 case .outcomeUncertain:
                     Label("Outcome Uncertain", systemImage: "questionmark.circle")
                         .foregroundStyle(.orange)
-                    Text("Refresh the Card to check the server result before trying again.")
-                        .font(AppFont.footnote())
                     if case .undoArchive = mutation.kind {
                         EmptyView()
                     } else {

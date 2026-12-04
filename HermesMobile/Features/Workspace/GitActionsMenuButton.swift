@@ -20,6 +20,7 @@ struct GitActionsMenuButton: View {
     let onFetch: () -> Void
     let onPull: () -> Void
     let onPush: () -> Void
+    var onCreatePullRequest: (() -> Void)?
 
     private var hasChanges: Bool {
         (presentation.status?.changedCount ?? 0) > 0
@@ -39,6 +40,13 @@ struct GitActionsMenuButton: View {
                     HapticButton { onCopyPullRequestLink(pullRequest.url) } label: {
                         Label("Copy Link", systemImage: "link")
                     }
+                }
+            } else if let onCreatePullRequest {
+                Section {
+                    HapticButton(feedbackStyle: .medium, action: onCreatePullRequest) {
+                        Label("Create Pull Request", systemImage: "arrow.triangle.pull")
+                    }
+                    .disabled(writesDisabled || isRunningAction)
                 }
             }
 

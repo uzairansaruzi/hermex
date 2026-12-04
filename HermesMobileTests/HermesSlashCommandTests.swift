@@ -407,12 +407,20 @@ import Observation
     func testOnlyTheNewestCompletionApplies() async throws {
         let chat = await openChat()
         let slash = chat.turn.slashCommands
-        slash.completionDelay = .milliseconds(1)
+        slash.completionDelay = .zero
         chat.host.always("complete.slash", .init(result: try Self.fixture("complete.slash /approvals ")))
 
-        let newer = Task { await slash.complete("/approvals ") }
-        await slash.complete("/approvals x")
-        await newer.value
+        chat.host.withhold("complete.slash")
+        let olderSent = expectation(description: "older completion sent")
+        chat.host.expect(olderSent, onNext: "complete.slash")
+        let older = Task { await slash.complete("/approvals x") }
+        await fulfillment(of: [olderSent], timeout: 5)
+
+        chat.host.allow("complete.slash")
+        await slash.complete("/approvals ")
+        chat.host.releaseWithheld("complete.slash")
+        await older.value
+
         XCTAssertEqual(chat.writes("complete.slash").count, 2)
         XCTAssertEqual(slash.completion?.text, "/approvals ", "the older reply is dropped, whichever lands last")
         XCTAssertEqual(slash.completion?.items.map(\.text), ["manual", "smart", "off"])

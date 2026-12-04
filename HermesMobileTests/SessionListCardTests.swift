@@ -86,7 +86,7 @@ final class SessionListCardTests: XCTestCase {
         let defaults = try makeDefaults()
         let serverA = URL(string: "https://a.example.com")!
         let serverB = URL(string: "https://b.example.com")!
-        let loaded = try XCTUnwrap(HermexPushPluginVersion("0.7.2"))
+        let loaded = try XCTUnwrap(HermexPluginVersion("0.7.2"))
         let offers = HermexPushUpdateOffers(defaults: defaults)
         offers.record(.newer(loaded: loaded, target: "aaa111"), for: serverA)
         offers.record(.newer(loaded: loaded, target: "aaa111"), for: serverB)

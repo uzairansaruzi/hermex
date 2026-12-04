@@ -77,7 +77,7 @@ struct SlashAutocompleteRanking: Equatable, Sendable {
 
 struct AgentSlashCommandSuggestion: Identifiable, Equatable, Sendable {
     let name: String
-    let description: String
+    let description: String?
     let argHint: String?
     let aliases: [String]
 
@@ -95,7 +95,7 @@ struct AgentSlashCommandSuggestion: Identifiable, Equatable, Sendable {
 
         self.name = name
         serverDescription = Self.nonEmpty(command.description)
-        description = serverDescription ?? String(localized: "Agent command")
+        description = serverDescription
         argHint = Self.nonEmpty(command.argsHint)
         aliases = command.aliases ?? []
     }

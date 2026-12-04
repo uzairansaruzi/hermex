@@ -4,8 +4,8 @@ How Hermex reaches a Hermes host: the sign-in, the one shared connection and its
 socket, the reconnect contract, feature detection and the compatibility pin. Every Hermes
 surface goes through this, a webui server's optional Bots connection included.
 `bots.md` owns what the screens do on top of it (chats, the inbox, rooms, Tasks,
-Workspace, push provisioning). AGENTS.md (Working with the server) owns the
-contract-verification order and how to advance the pin.
+Workspace, push provisioning). `AGENTS.md` § Working with the server owns the
+contract-verification order; this file owns how to advance the pin.
 
 ## Sign-in and host identity
 
@@ -483,9 +483,19 @@ always reports one, so its absence means a proxy or a fork. At or above the
 minimum, sign-in saves and dismisses whatever the release; no version warning is
 shown (#626).
 
-Each RPC validates the contract just in time. Advancing the pin is described in AGENTS.md
-(Working with the server); update the file and the constant together, then run
-`scripts/capture-hermes-fixtures`. It records what the host really sends for
+Each RPC validates the contract just in time. `HermesCompatibility.testedVersion`
+mirrors line 2 of `HERMES_AGENT_TESTED_SHA` (verified by `BotConnectionVersionTests`),
+and `HermesCompatibility.minimumVersion` is raised only when the app begins depending on
+something older hosts lack (name that dependency in the PR).
+
+To advance `HERMES_AGENT_TESTED_SHA`:
+
+1. Edit both lines of `HERMES_AGENT_TESTED_SHA` and `HermesCompatibility.testedVersion` to the live host's commit and release.
+2. Run `scripts/capture-hermes-fixtures` against the live host, `scripts/capture-hermes-fixtures --local` against `scripts/local-hermes` (for `turn-tool-approval-frames.json` and `analytics.json`), and `scripts/capture-hermes-fixtures --local --gateway` against `scripts/local-hermes --gateway` (for `canonical-*.json`).
+3. Diff upstream `apps/shared/src/gateway-contract.openrpc.json` between the old and new commits for methods in `HermesCall`, and diff live `/openapi.json` for routes in `HermesREST`. If server requests changed, answer one `clarify` and one approval in a disposable session.
+4. Run `HermesAgentFixtureTests`, `BotConnectionVersionTests`, `HermesInsightsClientTests`, and the canonical-fixture suites (`HermesChatTurnTests`, `HermesChatSettingsTests`, `HermesChatRequestTests`, `HermesHistoryRewindTests`, `HermesSessionActionsTests`), and name the validating commit in the PR.
+
+`scripts/capture-hermes-fixtures` records what the host really sends for
 `/api/status`, `profiles.list`, `session.resume` and one plain turn's event
 frames into `HermesMobileTests/Fixtures/HermesAgent/`, and
 `HermesAgentFixtureTests` feeds them through the real parsers, so a renamed or
@@ -621,11 +631,13 @@ nothing reads yet.
 | Any RPC with `{"__hermex_probe": true}` | 4000 / -32601 | The method exists / is absent, without running it. Unused so far. |
 | A session-scoped RPC | 4001 | The runtime was reaped: reattach to the stored key. |
 | `session.resume` | 4001 with `data.reason` (or, on a dashboard, only `message`) | The host won't open this session: `BotFailure.resumeRefused` carries the reason to the screen, and nothing retries it unasked. |
+| `session.create` (new chat) | 4001 with `data.reason`, `data.field` and `data.detail` | The host won't start this session: `BotFailure.createRefused` carries the field (`cwd` for a missing folder) to the screen, and nothing retries it unasked. |
 | `groups.capabilities` | a capability missing | Rooms hide, or their writes turn off (`bots.md` § Group rooms). |
 | `GET /api/plugins/<name>/…` | 404 `{"detail": "Plugin not found"}` | The plugin is off or not installed (`HermexPushPlugin.missingRoute`, Kanban). |
 | `GET /api/plugins/<name>/…` | 404 `{"detail": "No such API endpoint: …"}` | The dashboard never mounted the plugin's routes: it is new on disk and the host needs a restart, or the host lacks it (`kanban.md`, Absent plugin). |
 | `GET /api/plugins/hermex-screen/capabilities` | 200 / 404 `Plugin not found` / a catch-all 404 / 404 `Not Found` | Whether a host with no stock Bot Screen can show its real desktop, and what to offer if not (`HermexScreenPlugin.State`, `docs/agents/screen.md`). |
 | `GET /api/plugins/hermex-push/capabilities` | `{plugin_version, routes}` / any 404 | The companion routes the loaded plugin mounts / none, so the feature doesn't show (`bots.md` § Push provisioning). |
+| `GET /api/cron/jobs` | each job carries the `live_execution` key (null or not) / no job does | The host can stop a Task's live run and takes `catch_up`: Stop and Missed runs show / neither shows (`bots.md` § Tasks on a Hermes host). |
 | `GET /api/sessions/{id}/mutation-snapshot` | 200 / a catch-all 404 (`No such API endpoint`, or `serve`'s `Headless backend`) | The host fences session writes / it is older and takes them bare (§ Session write fence). |
 
 ## Session write fence

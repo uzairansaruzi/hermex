@@ -37,11 +37,6 @@ struct ProvidersView: View {
                     )
                     .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 12))
                 }
-
-                Text("Provider keys are managed on the server. This screen is read-only.")
-                    .font(AppFont.footnote())
-                    .foregroundStyle(.appSecondary)
-                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 24, trailing: 16))
             }
         }
         .listStyle(.plain)

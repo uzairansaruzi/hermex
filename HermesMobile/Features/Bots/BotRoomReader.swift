@@ -18,32 +18,29 @@ import Observation
     private(set) var hasEarlier = false
     private(set) var loadingEarlier = false
     private(set) var foreignAuthority = false
-    private var drafts: [String: String] = [:]
-    private var uncertainSends: [String: Send] = [:]
-    private(set) var threads: [BotRoomThread] = []
-    var draft: String {
-        get { draft(in: nil) }
-        set { setDraft(newValue, in: nil) }
-    }
-    func draft(in threadID: String?) -> String { drafts[threadID ?? ""] ?? "" }
-    func setDraft(_ text: String, in threadID: String?) { drafts[threadID ?? ""] = text }
-    func uncertainSend(in threadID: String?) -> Send? { uncertainSends[threadID ?? ""] }
+    var draft = ""
+    private(set) var reply: Reply?
+    private(set) var replyRequest = 0
+    private(set) var uncertainSend: Send?
     private(set) var commandMessage: String?
-    var uncertainSend: Send? { uncertainSend(in: nil) }
     private(set) var uncertainDisband = false
     private var renaming = false
     private(set) var busy = false
     private(set) var awaitingStop = false
     private(set) var inactiveActions = Set<BotRoomAction.Identity>()
     private(set) var feedback: BotFeedback?
+    struct Reply: Equatable {
+        let threadID: String?
+        let name: String
+        let quote: String
+    }
     struct Send: Equatable {
         let text: String
         let eventID: String
         let threadID: String
-        let contextThreadID: String?
-        init(text: String, threadID: String? = nil) {
+        init(text: String, threadID: String?) {
             self.text = text; eventID = UUID().uuidString
-            self.threadID = threadID ?? UUID().uuidString; contextThreadID = threadID
+            self.threadID = threadID ?? UUID().uuidString
         }
         var serverEventID: String {
             "user:" + SHA256.hash(data: Data(eventID.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -97,7 +94,7 @@ import Observation
             log = recent; publishLog()
             hasRecentLog = true
         } else {
-            log = BotRoomLog(); events = []; threads = []; hasEarlier = false; hasRecentLog = false
+            log = BotRoomLog(); events = []; hasEarlier = false; hasRecentLog = false
         }
         recentOwner = cache.recent.begin(.init(key))
         if needsSignIn {
@@ -198,7 +195,7 @@ import Observation
         ApprovalSummaries.shared.leave(summaryScope)
         saveRecentTranscript()
         if busy && dispatched {
-            if let sending { uncertainSends[sending.contextThreadID ?? ""] = sending }
+            if let sending { uncertainSend = sending }
             commandMessage = String(localized: "Outcome unknown. Reconnect to check the room. Commands are never resent automatically.")
         }
         commandID = nil; busy = false; sending = nil; dispatched = false; renaming = false
@@ -209,7 +206,7 @@ import Observation
     }
 
     func close() {
-        suspend(); log = BotRoomLog(); events = []; threads = []; hasEarlier = false
+        suspend(); log = BotRoomLog(); events = []; hasEarlier = false
         hasRecentLog = false
         status = BotRoomStatus(.null); lastAuthority = nil
     }
@@ -221,14 +218,37 @@ import Observation
     var showsWelcome: Bool { link == .live && !hasEarlier && !BotRoomEvent.hasConversation(in: events) }
     var showsStop: Bool { status.working || status.stopping > 0 || awaitingStop }
     var mayStop: Bool { allows("groups.stop") && !busy && !awaitingStop && status.stopping == 0 && status.stoppable > 0 }
-    var maySend: Bool { maySend(in: nil) }
-    func mayEditDraft(in threadID: String?) -> Bool { !busy && uncertainSend(in: threadID) == nil }
-    func maySend(in threadID: String?) -> Bool {
-        allows("groups.send") && mayEditDraft(in: threadID) && BotRoomRPC.validText(draft(in: threadID))
-            && (threadID == nil || threads.contains { $0.id == threadID })
+    var mayEditDraft: Bool { !busy && uncertainSend == nil }
+    var maySend: Bool { allows("groups.send") && mayEditDraft && BotRoomRPC.validText(draft) }
+    var mayResend: Bool { allows("groups.send") && !busy && uncertainSend != nil }
+    func offersReply(to event: BotRoomEvent) -> Bool {
+        allows("groups.send") && uncertainSend == nil && event.isMessage
+            && event.payload["text"].text?.contains(where: { !$0.isWhitespace }) == true
+            && (event.threadID != nil || replyHandle(for: event) != nil)
     }
-    func mayResend(in threadID: String?) -> Bool {
-        allows("groups.send") && !busy && uncertainSend(in: threadID) != nil
+
+    func reply(to event: BotRoomEvent) {
+        guard mayEditDraft, offersReply(to: event), let quote = event.replyQuote else { return }
+        reply = Reply(threadID: event.threadID,
+                      name: event.kind == "message.user" ? event.actor["display_name"].text ?? String(localized: "You") : event.sender(in: room),
+                      quote: quote)
+        replyRequest += 1
+        if let handle = replyHandle(for: event) {
+            let first = draft.split(whereSeparator: \.isWhitespace).first.map(String.init)
+            if first?.caseInsensitiveCompare("@" + handle) != .orderedSame {
+                draft = draft.isEmpty ? "@\(handle) " : "@\(handle) \(draft)"
+            }
+        }
+    }
+
+    private func replyHandle(for event: BotRoomEvent) -> String? {
+        guard event.kind == "message.member", let handle = event.member(in: room)?.handle, !handle.isEmpty else { return nil }
+        return handle
+    }
+
+    func cancelReply() {
+        guard mayEditDraft else { return }
+        reply = nil
     }
     private func allows(_ method: String) -> Bool { canParticipate && capabilities.methods.contains(method) }
     func mayAct(_ action: BotRoomAction) -> Bool { !busy && isPendingAndAnswerable(action) }
@@ -281,9 +301,9 @@ import Observation
         return false
     }
 
-    func send(retry: Bool = false, threadID: String? = nil) async {
-        guard retry ? mayResend(in: threadID) : maySend(in: threadID) else { return }
-        let request = retry ? uncertainSend(in: threadID)! : Send(text: draft(in: threadID), threadID: threadID)
+    func send(retry: Bool = false) async {
+        guard retry ? mayResend : maySend else { return }
+        let request = retry ? uncertainSend! : Send(text: draft, threadID: reply?.threadID)
         sending = request
         let send = HermesCall.groupsSend(roomID: key.roomID, eventID: request.eventID, text: request.text, threadID: request.threadID)
         await command(send, validate: {}, accept: { result in
@@ -294,8 +314,8 @@ import Observation
                   result["event"]["payload"]["text"].text != nil,
                   BotRoomEvent(result["event"]) != nil else { throw BotFailure.unsupported }
             self.log.acknowledge(result["event"])
-            self.uncertainSends[request.contextThreadID ?? ""] = nil; self.sending = nil
-            if self.draft(in: request.contextThreadID) == request.text { self.setDraft("", in: request.contextThreadID) }
+            self.uncertainSend = nil; self.sending = nil
+            if self.draft == request.text { self.draft = ""; self.reply = nil }
             self.publishLog()
             self.feedback = BotFeedback(.sent, after: self.feedback)
         })
@@ -371,7 +391,7 @@ import Observation
                 if rejection.reason == "authority_conflict" { foreignAuthority = true }
                 if rejection.expired { discardHistory(); close(); onExpired(); return }
             } else if dispatched {
-                if let sending { uncertainSends[sending.contextThreadID ?? ""] = sending }
+                if let sending { uncertainSend = sending }
                 commandMessage = String(localized: "Outcome unknown. Reconnect to check the room. Commands are never resent automatically.")
             } else { commandMessage = error.localizedDescription }
         }
@@ -457,14 +477,12 @@ import Observation
     }
 
     private func publishLog() {
-        let pendingIDs = Set((Array(uncertainSends.values) + [sending].compactMap { $0 }).map(\.serverEventID))
+        let pendingIDs = Set([uncertainSend, sending].compactMap { $0?.serverEventID })
         let visible = log.events.filter { event in
             event.kind != "message.user" || !pendingIDs.contains(event.eventID ?? "")
         }
         if events != visible { events = visible }
         hasEarlier = log.earlierBoundary > 0
-        let grouped = BotRoomThread.group(visible, hasEarlier: hasEarlier)
-        if threads != grouped { threads = grouped }
     }
 
     private func saveRecentTranscript() {

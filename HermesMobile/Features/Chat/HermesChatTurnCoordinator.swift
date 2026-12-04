@@ -20,6 +20,7 @@ struct HermesUnservedProfile: Equatable {
     func hermesApplyModel(_ model: String)
     func hermesConnectionDidChange(failure: String?, unserved: HermesUnservedProfile?, mayRetry: Bool)
     func hermesDraftKeyDidChange(from: ChatDraftKey, to: ChatDraftKey)
+    func hermesChainTipDidResolve()
     func hermesRequestDidFail(_ message: String)
     func hermesBackgroundDidChange(_ task: HermesBackgroundTask)
     func hermesGoalDidChange(_ goal: SubmittedGoal?)
@@ -61,6 +62,7 @@ struct HermesChatTranscript: Equatable {
     var hasOlder = false
     var live: [ChatMessage] = []
     var streamingReply: ChatMessage?
+    var runningTools: [ToolCall] = []
     var title: String?
     var newestCoverage: HermesNewestCoverage?
 
@@ -138,7 +140,7 @@ struct HermesLostTurn: Equatable {
     private let opensNew: Bool
     @ObservationIgnored private var attaching: Task<Void, Never>?
     @ObservationIgnored private var attachGeneration = 0
-    @ObservationIgnored private(set) var resumeWasRefused = false
+    @ObservationIgnored private(set) var attachWasRefused = false
     private(set) var needsSignIn = false
     @ObservationIgnored private var history = HermesTranscriptHistory()
     @ObservationIgnored private var historyFailure: Error?
@@ -242,6 +244,15 @@ struct HermesLostTurn: Equatable {
 
     var currentDraftKey: ChatDraftKey { draftKey }
 
+    var legacyDraftKeys: [ChatDraftKey] {
+        var keys = segmentDraftKey.map { [$0] } ?? []
+        if case .session(let profile, _) = engine.target, let tip = engine.storedKey {
+            let tipKey = ChatDraftKey.hermesSession(server: engine.server, connectionID: engine.connection.id, profile: profile, key: tip)
+            if tipKey != draftKey, !keys.contains(tipKey) { keys.append(tipKey) }
+        }
+        return keys
+    }
+
     var stopNeedsConfirmation: Bool { !queuedPrompts.isEmpty || requests.stopWithdrawsAnswers }
 
     private var isCanonical: Bool { engine.wire.speaksCanonicalProtocol }
@@ -255,7 +266,7 @@ struct HermesLostTurn: Equatable {
     @discardableResult
     private func startAttach() -> Task<Void, Never> {
         guard !needsSignIn else { return Task {} }
-        resumeWasRefused = false
+        attachWasRefused = false
         attachGeneration += 1
         let generation = attachGeneration
         let task = Task { [weak self, engine] in
@@ -1249,13 +1260,19 @@ struct HermesLostTurn: Equatable {
         var transcript = historyTranscript()
         let inflight = snapshot["inflight"]
         let startedAt = inflight["started_at"].number ?? snapshot["turn_started_at"].number
+        var promptIsSaved = false
         if let text = inflight["user"].text, !text.isEmpty {
             let prompt = Self.displayed(ChatMessage(role: "user", content: text, timestamp: startedAt, messageId: "\(root)/live-user"))
-            if !Self.holdsPrompt(prompt, in: transcript.messages, startedAt: startedAt) { transcript.live.append(prompt) }
+            promptIsSaved = Self.holdsPrompt(prompt, in: transcript.messages, startedAt: startedAt)
+            if !promptIsSaved { transcript.live.append(prompt) }
         }
         let reply = inflight["assistant"].text ?? ""
-        let row = ChatMessage(role: "assistant", content: reply, timestamp: nil, messageId: "\(root)/live-\(UUID().uuidString)")
-        if running { transcript.streamingReply = row } else if !reply.isEmpty { transcript.live.append(row) }
+        let unsaved = promptIsSaved ? Self.unsavedReply(reply, after: transcript.messages) : reply
+        let row = ChatMessage(role: "assistant", content: unsaved, timestamp: nil, messageId: "\(root)/live-\(UUID().uuidString)")
+        if running {
+            transcript.streamingReply = row
+            transcript.runningTools = HermesTranscriptProjection.unansweredCalls(history.rows, since: startedAt)
+        } else if !unsaved.allSatisfy(\.isWhitespace) { transcript.live.append(row) }
         if !reply.isEmpty {
             deltasInRebuild = Self.heldDeltas(heldFrames, after: engine.sequence, alreadyIn: reply, following: replayedReply)
         }
@@ -1518,6 +1535,23 @@ struct HermesLostTurn: Equatable {
         }
     }
 
+    private static func unsavedReply(_ reply: String, after messages: [ChatMessage]) -> String {
+        guard let boundary = messages.lastIndex(where: TranscriptTurnClassifier.isTurnBoundary) else { return reply }
+        var rest = Substring(reply)
+        var consumed = false
+        for message in messages[(boundary + 1)...] where message.role == "assistant" {
+            let saved = (message.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let remaining = rest.drop(while: \.isWhitespace)
+            guard !saved.isEmpty, remaining.hasPrefix(saved) else { break }
+            rest = remaining.dropFirst(saved.count)
+            consumed = true
+        }
+        guard consumed else { return reply }
+        let text = rest.drop(while: \.isWhitespace)
+        let line = rest[..<text.startIndex].lastIndex(where: \.isNewline).map(rest.index(after:)) ?? text.startIndex
+        return String(rest[line...])
+    }
+
     private static func holdsPrompt(_ prompt: ChatMessage, in messages: [ChatMessage], startedAt: Double?) -> Bool {
         guard let settled = messages.last(where: TranscriptTurnClassifier.isTurnBoundary) else { return false }
         guard let startedAt, let stamp = settled.timestamp else {
@@ -1594,7 +1628,7 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
     func prepareForNewResponse() {}
 
     func suspendActiveStreamConnection() {
-        resumeWasRefused = false
+        attachWasRefused = false
         drivenLiveActivity?.markStale()
         requests.willLeave()
         cancelAttach()
@@ -1602,7 +1636,7 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
     }
 
     func reconnectIfNeeded(modelContext: ModelContext?) async {
-        guard !needsSignIn, !resumeWasRefused else { return }
+        guard !needsSignIn, !attachWasRefused else { return }
         await activate()
     }
 
@@ -1681,6 +1715,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         heldFrames = []; deltasInRebuild = []; replayedReply = ""
         needsSignIn = false
         delegate?.hermesConnectionDidChange(failure: nil, unserved: nil, mayRetry: true)
+        delegate?.hermesChainTipDidResolve()
         if let historyFailure {
             reportHistoryFailure(historyFailure)
         }
@@ -1735,7 +1770,10 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         endScreenUse()
         drivenLiveActivity?.markStale()
         if failure == .rejected(401) { needsSignIn = true }
-        if case .resumeRefused = failure { resumeWasRefused = true }
+        switch failure {
+        case .resumeRefused, .createRefused: attachWasRefused = true
+        default: break
+        }
         guard !retrying else { return }
         var unserved: HermesUnservedProfile?
         if case .profileNotServed(let profile, let reason) = failure {

@@ -9,7 +9,7 @@ protocol GitDataClient: Sendable {
     func changes(since base: String) async throws -> [GitFile]?
     func diff(for file: GitFile, in scope: GitReviewScope) async throws -> GitDiff?
     var reviewScope: String { get }
-    @MainActor func rowPath(forToolPath path: String) -> String
+    @MainActor func rowPath(forToolPath path: String) -> String?
     var isHermes: Bool { get }
     @MainActor var writeLock: GitWriteLock? { get }
 
@@ -26,11 +26,12 @@ protocol GitDataClient: Sendable {
     func branches() async throws -> GitBranches?
     func checkout(_ target: GitCheckoutTarget, stashingChanges: Bool) async throws -> GitCheckoutResponse
 
-    func pullRequest() async throws -> GitPullRequest?
+    func shipInfo() async throws -> GitShipInfo
+    func createPullRequest(expectedBranch: String?) async throws -> GitPullRequest?
 }
 
 extension GitDataClient {
-    @MainActor func rowPath(forToolPath path: String) -> String { path }
+    @MainActor func rowPath(forToolPath path: String) -> String? { path }
 
     var isHermes: Bool { false }
 
@@ -53,10 +54,18 @@ extension GitDataClient {
         }
     }
 
-    func pullRequest() async throws -> GitPullRequest? { nil }
+    func shipInfo() async throws -> GitShipInfo { .unavailable }
+
+    func createPullRequest(expectedBranch: String?) async throws -> GitPullRequest? { throw GitPullRequestUnsupported() }
+
+    func createPullRequest() async throws -> GitPullRequest? {
+        try await createPullRequest(expectedBranch: nil)
+    }
 }
 
 struct GitReviewScopeUnsupported: Error {}
+
+struct GitPullRequestUnsupported: Error {}
 
 @MainActor @Observable final class GitWriteLock {
     private(set) var isHeld = false

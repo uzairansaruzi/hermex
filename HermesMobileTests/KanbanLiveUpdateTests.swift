@@ -784,13 +784,16 @@ final class KanbanLiveUpdateTests: XCTestCase {
         host.script.pong(0)
         await until("open") { events.frames == [.opened] }
 
+        await until("keepalive sleep before second ping") { clock.parkedCount(.seconds(25)) == 1 }
         clock.resume(.seconds(25))
         await until("the second ping") { host.script.pingCount(0) == 2 }
         host.script.deliver(#"{"events":[{"id":12,"task_id":"t_1","kind":"status","future":1}],"cursor":12,"future":true}"#, on: 0)
         await until("the frame") { events.frames.count == 2 }
+        await until("keepalive sleep before third ping") { clock.parkedCount(.seconds(25)) == 1 }
         clock.resume(.seconds(25))
         await until("the third ping") { host.script.pingCount(0) == 3 }
         XCTAssertEqual(events.failures, 0, "a frame since the last ping keeps the socket")
+        await until("keepalive sleep before timeout") { clock.parkedCount(.seconds(25)) == 1 }
         clock.resume(.seconds(25))
         await until("the failure") { events.failures == 1 }
 

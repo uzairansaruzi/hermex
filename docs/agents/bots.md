@@ -277,7 +277,7 @@ never answered: its card keeps the chat's Stop, which asks first only when somet
 would be lost. A connection operation follows the rules below, answered
 with `connection.respond` from the card; 4004 leaves the card inert and reattaches, and a lost
 reply warns on the card and reconnects. Account operations' global `connection.update` never
-reaches a session. Password-vault prompts and unknown methods get no card and are never answered (#1148). A batch question never
+reaches a session. Password-vault prompts are credential cards (#1735); unknown methods get no card and are never answered. A batch question never
 gets a bare answer: Skip locks each outstanding `qid` empty. Skip all is `config.set {key:
 "yolo", value: "on", scope: "session"}`, then `approval.respond once` for the card on
 screen. Model settings' Approvals row reads `session.info`'s `yolo`, which the host also sets for its own
@@ -412,8 +412,8 @@ A worker tail is loaded only when tapped through
 `subagent.tail({session_id, subagent_id})`. Both host and client cap it at the
 latest 16 KiB and say when earlier output was cut. Cancelling or timing out a
 list/tail read fails only that optional inspection request; it never closes an
-otherwise usable chat. Interrupt is the only worker write in this
-slice. The phone re-lists immediately before
+otherwise usable chat. Interrupt and Steer are the worker writes. Before
+Interrupt, the phone re-lists immediately before
 `subagent.interrupt({session_id, subagent_id})` and compares the row's
 `started_at` and `delegation_id`, so a worker that finished during confirmation
 or an id replaced between snapshots is not dispatched. Current hosts generate
@@ -423,8 +423,18 @@ The confirmation states that Hermex cannot resume the worker and that its parent
 and siblings continue. An interrupt is never retried; a lost reply has an
 unknown outcome. Ownership rejection asks for a reconnect, and hosts without
 the methods simply show no worker control.
-Steering and every wider delegation, process, spawn-tree and verification RPC
-remain outside the BotClient allowlist.
+
+Steer sends `subagent.steer({session_id, subagent_id, text})` with trimmed,
+non-empty text from a system alert. It does not re-list first: the host checks
+ownership and `accepting_steer` at dispatch and answers `queued` or `rejected`.
+`queued` is not delivered. A worker past its last tool batch reports the text as
+`missed_steer`, and the parent agent sees that note, so the alert says the worker
+may not see it and Hermex parses no extra state. `rejected` reads as no longer
+taking steering and never shows "Steer sent". Steer is sent once, never retried,
+and only while the worker is still in the roster for the same attach; a lost
+reply has an unknown outcome. Pausing new spawns is host-wide and has no
+control here. Every wider delegation, process, spawn-tree and verification RPC
+remains outside the BotClient allowlist.
 
 Completed async delegation is durable transcript history, not user authorship.
 The gateway projects its delivery row with
@@ -454,8 +464,7 @@ envelopes separately from sequenced events and integer-id RPC replies. Both
 Replay always includes the array; resume omits it when empty, so an empty or
 omitted array clears the requests. A newer live request or cancellation cannot be
 overwritten by an older in-flight snapshot. Unknown request methods remain
-needs-attention without an answerable card, and so are the password-vault prompts,
-which the phone no longer answers (#1148). Apart from the theme requests below, the
+needs-attention without an answerable card. Apart from the theme requests below, the
 phone never replies to a request frame without a tap, not even with -32601 for a kind it cannot handle: the host treats
 that reply as the answer and would withdraw the request before Desktop could
 answer it. Request payloads and credential values are never cached. A Hermes session in
@@ -557,8 +566,25 @@ directly to dispatch without storing the value. The field offers Password AutoFi
 (`.password`) and is keyed by request id, so a replacement request never inherits a
 half-typed value. With no associated domain, iOS offers no "Save Password?" afterward.
 
-Bot Chat answered the password-vault prompts (#943); with its screen gone they are
-not read (#1148), and a Hermes chat never answered them.
+The password-vault prompts are `BotCredentialRequest`s too (#1735), with params
+`vault.unlock_prompt {backend, display_name}`, `vault.save_login {origin, site}` and
+`vault.code {site?, hint?}` (`tui_gateway/contracts/server_requests.py`, host
+deadlines 120/180/180 s in `gateway/session_vault_prompt.py`). Unlock is a masked
+field sent once. Save login is "Email or username" (`.username`, Return moves on)
+plus a masked password, sent as one JSON string `{"identifier", "password"}` built by
+`BotCredentialRequest.saveLoginValue`; Save needs both, because the host reads a login
+missing either as declined. The code is a visible `.oneTimeCode` number-pad field so
+iOS offers the code from Messages, sent as typed (the host strips spaces and dashes).
+Skip sends `""` for all three. Both gateways replay an unanswered vault prompt in
+`open_requests`, so reopening the app inside the deadline shows the same card.
+
+While a chat covers the compact session list, the list keeps its busy-only
+`session.active_list` read (5 s) running only while another listed row has a state
+(`SessionListViewModel.coverHermes(byChat:)`). When one turns Input or Approval, a
+glass capsule under the nav bar reads "<chat> needs you" and opens that chat. The read
+is the active server's own list, so nothing shows for another server, and it doesn't say
+which prompt is open. Backgrounding closes the list, which ends the watch until the list
+shows again.
 The old per-kind answer methods (`sudo.respond`, `secret.respond`,
 `mcp.setup.respond`) no longer exist at the pin and are off the allowlist.
 `clarify.respond` is the canonical protocol's clarify answer on a gateway Webapp
@@ -1204,11 +1230,27 @@ resumes it; a completed one has no Run Now, because the host refuses it. The lis
 action runs the same machine and shows each list it reads, unless a change or a refresh
 landed on the list while that read was out.
 
+Stop (#1729) is `POST …/{id}/cancel?profile=`, which ends only the live run and leaves the
+schedule, pause state and next run alone. The list carries that run as `live_execution`
+beside `latest_execution`, so a non-null one also counts as running (it covers a scheduler
+run behind a refused Run Now's newer row). A host whose list lacks the `live_execution` key
+offers neither Stop nor the editor's Missed runs. Stop replaces Run Now while the Task runs,
+asks first, then reads the list every 5 s, with Run Now's three-failure limit, until the
+Task no longer runs: "Stopped" when `last_status` is `cancelled`, otherwise "Finished before
+it could stop". `cancelled: false` shows the host's `detail` and reloads. A Run Now already
+following the run settles the Stop instead of a second read loop. A stopped run clears
+`last_error`, so the header shows "Last run stopped" with `latest_execution.error` instead
+of the failure box. Missed runs is `catch_up`: `true` runs one catch-up, `false` skips,
+`null` is the host default (`cron.catch_up_missed`). Create sends it only when not the
+default; an edit sends it only when changed, `null` for Server default.
+
 Run history (#1042) is `GET …/{id}/runs?profile=&limit=100`: the Task's newest 100 run
 sessions (`cron_<job>_<YYYYmmdd_HHMMSS>`), newest first, as one page with no offset or
 total, so there is no "Load more". A row decodes only its id, start and end, `is_active`,
 model, tokens and cost; never `system_prompt`, and not `preview`, which is the Task's prompt
-behind the scheduler's cron preamble on every run. A run's output is its session's final
+behind the scheduler's cron preamble on every run. Its `title` is the session's own unless the host
+labels the run `"<STATUS> · <reason>"` (a stopped session run, a script-only run): a leading
+`CANCELLED`, `FAILED`, `MISSED` or `COMPLETED` is that run's own outcome. A run's output is its session's final
 reply, the last assistant message without tool calls, from `GET /api/sessions/{id}/messages?profile=`;
 a 404 shows the run as unavailable. The host keeps one outcome per Task and stamps
 `last_run_at` once the run's session has ended, so the detail reads the job before its runs,
@@ -2236,9 +2278,9 @@ While visible and foregrounded, state reads run every two seconds when working
 or blocked and every ten seconds when idle. Log reads happen only after sequence
 advancement. Unchanged polls do not assign the transcript. Backgrounding, closing,
 and socket loss stop polling and invalidate late replies. Reconnect closes the
-old client before opening and re-reading state/history. Overview/thread navigation
-keeps the loaded log with the room reader so a search target outside the bounded
-recent cache survives the transition. Bounded cached messages remain after the
+old client before opening and re-reading state/history. The room view suspends
+its reader with the loaded log kept, so a search target outside the bounded
+recent cache survives backgrounding. Bounded cached messages remain after the
 reader is discarded.
 
 The transcript renders `message.user` and `message.member` with the existing
@@ -2265,23 +2307,30 @@ Contract: `tui_gateway/methods_groups.py` and `gateway/hosted_rooms.py` at
 capabilities, the “Comms” list/state, and its empty log on 0.21.2. The checked-in
 fixture replaces the installation identity. Synthetic pages cover non-empty replay.
 
-The overview shows compact root previews ordered by latest activity; opening one
-shows chronological thread history. Partial logs use an earlier-root placeholder
-and loaded reply counts. Missing or invalid thread IDs stay readable as unthreaded
-history with no reply target. Disk snapshots persist optional thread and event IDs;
-older snapshots remain readable without inventing either. Search opens the owning
-thread and materializes its sequence target. Both surfaces retain the bounded
-render window and reveal local rows before fetching earlier history. Stop and
-pending actions remain room-wide.
+The room is one flat timeline in `seq` order, as on Desktop (#1861); threads show
+only through Reply. Disk snapshots persist optional thread and event IDs; older
+snapshots remain readable without inventing either. Search scrolls the timeline to
+its sequence target within the bounded render window. Stop and pending actions
+remain room-wide.
 
 ### Room participation
 
 The text-only composer uses room member handles and display names for mention
 completion, plus `all` and `everyone`. Text is sent as typed, without the Bot Chat
-identification annotation. Each explicit send mints an `event_id`. The room overview
-starts a fresh `thread_id`; thread detail uses the selected existing `thread_id`.
-A reply becomes that thread's current discussion instead of queuing an independent
-thread. It does not promise immediate cancellation of already running work.
+identification annotation. Each explicit send mints an `event_id`. A plain send
+starts a fresh `thread_id`. Reply, as on Desktop, is offered on a message with a valid
+`thread_id` or from a member with a handle: user messages carry it in the long-press
+menu, member messages in the text-selection menu their long-press opens (and in a
+long-press menu on the sender name, for a message with no selectable text), and both
+as a VoiceOver action. It is withheld while a send's outcome is unknown and never
+depends on a command in flight, so rows don't change while one runs. It sets
+`BotRoomReader.reply`: a "Replying to" chip above the composer (named for the author,
+a scheduled post's task included) with the message's first non-empty line, the
+message's `thread_id` (an unthreaded member message starts a fresh one), and
+`@handle` before the draft for a member unless the draft's first word already is
+that mention. Cancelling the chip or an accepted send clears it. A reply becomes that
+thread's current discussion instead of queuing an independent thread. It does not
+promise immediate cancellation of already running work.
 `groups.send` acknowledges a durable append and admission, not a bot response.
 The result inserts one bubble by sequence without advancing the log read cursor;
 polling cannot duplicate that bubble or skip earlier events. The server may trim
@@ -2290,7 +2339,7 @@ surrounding whitespace in its acknowledged text.
 A lost reply preserves the draft and reports an unknown outcome. Reconnect only
 reads state/history. Only the explicit Retry send button reuses the original id,
 thread and text; ordinary Send in that composer stays disabled while its outcome
-is unresolved. Overview and each thread keep separate drafts and uncertain sends.
+is unresolved, and the reply chip cannot be cancelled. The room keeps one draft and one uncertain send.
 Pending log suppression matches the exact server event identity, not the thread,
 so earlier user messages in a continued thread remain visible.
 Pending commands are invalidated before a room closes or backgrounds. Drafts and
@@ -2584,8 +2633,8 @@ the Hermes session link (#1177) for its `session_id`, the session's stored key i
 hook, with the written-back Profile or none. The Sessions list resolves it as any session
 link: gone or in two Profiles says so, a Bot Chat opens its bot, and a legacy compression
 chain opens at its tip. `is_subagent` adds `subagent=1`, and the lookup opens the
-`_delegate_from` key when present; otherwise it walks the child's compression segments
-before taking one `parent_session_id` hop. An approval card appears only from the host's
+`_delegate_from` key when present; otherwise it takes one `parent_session_id` hop,
+and opens nothing (`.gone`) if that parent ended in compression. An approval card appears only from the host's
 `open_requests` on resume. Only on a webui server does `source == "bot"` still open
 `botDestination`, its Bot connection's bot (legacy Bot Mode). A tap only navigates; an
 approval is never answered from a banner. Anything unroutable just opens the app. Webui taps use the install's configured webui server

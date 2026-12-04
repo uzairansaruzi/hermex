@@ -1,179 +1,75 @@
 # Hermex
 
-Hermex is a native SwiftUI iPhone app for a self-hosted Hermes agent. It talks directly to the user's Hermes host over HTTPS (or, for legacy servers, their `hermes-webui`) and gives them a phone-native control surface: start and steer sessions, watch streaming work, browse the workspace, and recover from wherever they are. The Xcode target and scheme are `HermesMobile`; the App Store name is `Hermex`.
+Hermex is a native SwiftUI iPhone and iPad client for a self-hosted **Hermes** host (default) and legacy `hermes-webui` servers (fixes only; new features target Hermes). The phone is the control and review plane; the server owns execution, tools, models, and user data.
 
-You can think of Hermex as an open source "bring-your-own-server" iPhone client for Hermes. The phone is the control and review plane; the server owns execution, tools, models, and the user's data.
+- **Targets:** `HermesMobile` (main app/scheme), `HermesShareExtension`, `HermesLiveActivityWidget` (Live Activities, Bot, and Provider Limits widgets), `HermesNotificationService`, and `HermesMobileTests`.
+- **Open & fast:** No tracking; push relay and weekly usage reports are opt-in. Treat performance regressions seriously.
+- **Defaults, not dogma:** Favor the smallest correct model and fight scope creep. Maintainer instructions override these rules; if a rule fights the task, say so and get maintainer sign-off before breaking it.
 
-## What makes Hermex special?
+## Scope and safety
 
-Hermex is on the App Store and people run it against their own servers every day. It's important we maintain the things they rely on as we continue to iterate on the product. Here's a brief list of the things we can never compromise on.
-
-### 1. Open at the core
-
-Hermex is truly open. We share our roadmap (GitHub Issues), we share how we think about things, and of course we share all our code. There is no Hermex hosted backend, analytics service, or tracking layer: agent work and data stay on the user's hardware. Push notifications are the one exception, and they are optional and off until enabled: they route through an open-source, self-hostable relay (`uzairansaruzi/hermex-push`) that sees device tokens, notification metadata, and ciphertext, never message text, server URLs, or Hermes server credentials. `docs/agents/push.md` has the details. Usage reports are the second exception, also optional and off until allowed: a weekly summary of versions, feature use and counts, posted to an open-source collector (`uzairansaruzi/hermex-stats`) and never carrying message text, server addresses, credentials or file names. `docs/agents/usage-reports.md` has the details. Content the user's agent produces, such as an HTML report rendered in a chat or an HTML file previewed from the workspace, can load remote resources the way a browser would; that traffic goes where the page points, not to Hermex infrastructure. We work in the open, and should strive to stay that way.
-
-### 2. Performance without compromise
-
-Lots of apps have gotten bogged down with bad tech decisions and "slop". We have not, and we're proud of the performance of Hermex. We regularly audit for performance regressions, often caused by unnecessary view invalidation, unstable identity in lists, eager work in scrolling paths, and animations that ignore Reduce Motion. Make sure all changes are considerate of performance impact.
-
-### 3. Remote ready
-
-Hermex connects to servers wherever they live: on the same Mac over `localhost`, across a Tailscale tailnet, or through an HTTPS tunnel such as Cloudflare. Long-lived SSE streams over those hops, reattaching after backgrounding, and multiple configured servers are core to the product. Whether users are on their local network or half a world away from their Mac, we need to make sure new features are properly supported, and that nothing scoped to one server ever shows up under another.
-
-### 4. Multi-surface
-
-Hermex has 3 key app surfaces: **the app**, **the share extension**, and **the Live Activity widget**.
-
-**The app** is the main surface. It is a native SwiftUI app, not a web wrapper, and should behave like a first-rate iOS app across navigation, gestures, keyboard input, accessibility, backgrounding, deep links, App Intents, and notifications.
-
-**The share extension** (`HermesShareExtension`) lets users send files and text from other apps into a session. It stages imports through the app group and hands off to the main app.
-
-**The Live Activity widget** (`HermesLiveActivityWidget`) shows streaming progress on the Lock Screen and Dynamic Island and routes taps back into the app. Both extensions are separate Xcode targets with their own membership of shared models and resources.
-
-## A note from Uzair
-
-I like ambitious ideas, simple systems, and software that feels obvious. Do not preserve complexity just because it already exists. Do not introduce machinery because it looks architecturally impressive. Understand the real constraint, then fight for the smallest model that makes the correct behavior unsurprising.
-
-Channel both "measure twice, cut once" and "yagni". Fight scope creep. Try to honor the dev's intent in both a minimal and realistic fashion.
-
-The rest of this document is meant to help you navigate the codebase and make changes effectively. Think of these instructions less as "hard rules", more as "good defaults". The developer's preferences should be able to override anything here. If a request conflicts with a rule here or with the server contract, stop and ask.
-
-## A small glossary
-
-We need to be on the same page with terminology. When communicating, use this language:
-
-- **you** means the agent reading this file and changing Hermex.
-- **we, us, and maintainer** mean Uzair and the people building Hermex. These are who you are talking to now.
-- **user** means the person using Hermex to direct their Hermes agent.
-- **agent** means the Hermes agent a user runs on their server. Depending on context, that may also include you.
-- **server** means a user-configured Hermes host (the default) or legacy `hermes-webui` instance. webui servers keep working and get fixes only; new features target Hermes. **upstream** means the `hermes-webui` project itself, whose API can drift.
-- **active server** means the configured server whose auth, identity, cached data, and screens are currently selected.
-- **session** means a server-backed agent conversation. A **stream** is the SSE connection carrying one response's live events.
-- **workspace** means a server-side filesystem location available to a session. A **Profile** is a server-side agent configuration.
-- **Tasks** are scheduled cron jobs. Kanban work units are **Cards**, not tasks. `CONTEXT.md` owns the rest of the canonical Kanban vocabulary.
-- **slice** means one independently testable part of the selected issue.
-
-## Start with the current state
-
-1. Inspect `git status` and preserve changes you did not create.
-2. The selected GitHub issue is the scope and the handoff. Read it with its comments (`gh issue view <n> --comments`) before anything else. Implement only the issue the maintainer selected or one in the open release milestone labeled `ready-for-agent`; an open issue list is not an instruction to implement everything.
-3. Read only the docs the issue and this file point at. There is no product spec; the issue, the code, and the server contract are the spec.
-4. On "wrap up": verify the build and tests, commit the validated code, and leave the resumable state (what landed, how it was validated, what is next) as a comment on the issue or in the PR body. A push still needs approval.
-
-## The three ways to hurt yourself
-
-1. **Killing by pattern.** Never `pkill -f`, `pgrep | kill`, or `kill` a PID you found by matching a name, path, or worktree string. Your own agent process has this worktree's path in its argv, and this Mac runs several simulators and agent sessions at once. Kill only a PID you captured at spawn. The same goes for `rm -rf`, `git push --force`, and `simctl shutdown all`: suggest them and let the maintainer run them.
-2. **Touching the live server.** The maintainer's Hermes host and `hermes-webui` run on other Macs behind tunnels, holding real sessions and real credentials. Reading from them with `curl` is fine, and the best way to verify a contract (see Working with the server). Never restart them, change their tunnels or Tailscale routes, or run mutations against their sessions. A mutating smoke uses one disposable session you created and cleans up only that session and anything it branched.
-3. **Installing an unsigned build.** `CODE_SIGNING_ALLOWED=NO` is for compile-only checks and CI. It strips entitlements, so Keychain writes fail with `errSecMissingEntitlement` and login silently breaks. Put the app on the simulator via XcodeBuildMCP `build_run_sim` or a plain signed Debug build, and never hand-sign a simulator app: a normal sim build is ad-hoc signed and that is exactly what works.
-
-## Hit every surface
-
-The most common defect in this repo is a change that works on the path you tested and is missing everywhere else. Before calling UI work done, walk this list and say which entries applied:
-
-- **Entry points.** A behavior reachable from the chat view is usually also reachable from the session list's context menus, Settings, hardware-keyboard shortcuts, deep links, App Intents, the share extension, and Live Activity taps. Fixing one is not fixing the feature.
-- **Targets.** Main app, `HermesShareExtension`, `HermesLiveActivityWidget`, `HermesNotificationService`, and `HermesMobileTests`. A shared model or resource change needs a target-membership decision for every target that consumes it. A PR that adds a target needs its App ID registered to our team before it merges: the repo is public, and any build with the default bundle IDs can claim an unregistered ID for another team (#659).
-- **Servers.** Multiple configured servers are real. Switch between two and check that credentials, custom headers, cache, drafts, identity, selections, and defaults stay with their server. Read `docs/agents/multi-server-state-isolation.md` before touching auth, server switching, cache keying, or per-server settings.
-- **Contracts.** Anything crossing the wire goes through `Endpoint` (webui) or `HermesREST` / `HermesCall` (Hermes) and a tolerant model. Change request construction, body, decode, and stream handling together, and verify each against upstream (see Working with the server).
-- **Reverse states.** If you added a way in, add the way out and the way to see it. Archive needs restore. Pin needs unpin. Start needs stop. Optimistic mutation needs rollback. A one-way door is a bug.
-- **Connection modes.** `localhost`, Tailscale, and tunnel behave differently; Cloudflare closes quiet streams. Backgrounding, reconnecting, and reattaching to a live stream instead of resending the message are real cases.
-- **Native quality.** Dynamic Type, VoiceOver labels, Reduce Motion, light and dark appearance, keyboard focus, and localization. Read `docs/agents/i18n.md` before touching the String Catalog, plurals, casing, or RTL.
-- **Docs.** Agent conventions live in `docs/agents/`; decisions the code cannot show in `docs/adr/`; new vocabulary in `CONTEXT.md`; build and simulator mechanics in `DEVELOPMENT.md`; Hermes connection, reconnect, and feature detection in `docs/agents/hermes-server.md`; webui parity in `docs/agents/feature-gap-index.md`, and what a Hermes host still lacks against webui in #1668; Kanban contract and behavior rules in `docs/agents/kanban.md`. Push components, keys, and relay data in `docs/agents/push.md`; usage report contract, consent, and collector in `docs/agents/usage-reports.md`. Performance rules and their guards in `docs/agents/performance.md`. `CHANGELOG.md` is written at release time, not per PR.
+- Preserve unrelated changes in `git status`. Start from the maintainer's request; read the GitHub issue and comments when one is in scope. Pick unrequested work only from the open release milestone labeled `ready-for-agent`. Keep plans and scratch files out of the worktree.
+- **Never kill by pattern** (`pkill -f`, `pgrep | kill`, or path-matched PIDs) — kill only PIDs you spawned. Leave `rm -rf`, `git push --force`, and `simctl shutdown all` to the maintainer.
+- **Never touch live servers** (no restarts, tunnel/Tailscale edits, or mutating real sessions). Read-only `curl` is fine; mutating smokes must use one disposable session you create and delete (plus anything it branched).
+- **Never install unsigned simulator builds.** `CODE_SIGNING_ALLOWED=NO` is CI/compile-only and breaks Keychain entitlements.
+- **Never touch production App Store Connect / TestFlight** (`com.uzairansar.hermesmobile`) without explicit ask. `"push to branch testflight"` uploads the committed branch to the side-by-side **Hermex Branch** app via `scripts/branch-testflight` — not a git push (`DEVELOPMENT.md`, `TESTFLIGHT.md`).
+- Credentials, the server registry, session tokens, and custom headers live in Keychain — keep them, App Store Connect secrets, and tester data out of repo files and command output.
 
 ## Working with the server
 
-- There is no in-repo dev server. Hermex is developed against a self-hosted Hermes host, and a legacy `hermes-webui`, reachable over real HTTPS; `curl https://<your-host>/api/status` (Hermes) or `/health` (webui) before debugging the client. `scripts/local-hermes` runs the pinned Hermes commit on this Mac; a webui on the same Mac answers at `http://localhost:8787`. Setup options live in `DEVELOPMENT.md`.
-- **Never invent an endpoint, header, RPC method, event, or JSON shape.** On a Hermes server, verify in this order: (a) the live host, the final arbiter; (b) upstream `hermes-agent` at the pinned commit: `apps/shared/src/gateway-contract.openrpc.json` for RPC methods and params, the dashboard routers (`hermes_cli/web_server*.py`, `hermes_cli/web_routers/`) for REST, plugin routes in `plugins/<name>/dashboard/`; `scripts/local-hermes` keeps that checkout in `~/Library/Caches/hermex-local-hermes/<sha>/src`; (c) https://get-hermes.ai/api-docs/ for intent. On a webui server, verify in this precedence order: (a) `curl` a running server, the final arbiter; (b) the official API docs at https://get-hermes.ai/api-docs/ for endpoint intent, the auth contract, and SSE vocabulary (no version pin; tracks the latest release); (c) the pinned upstream copy at `.codex-tmp/hermes-webui/api/routes.py` for exact JSON shapes, which may lag the release the docs describe. Clone it if missing: `git clone https://github.com/nesquena/hermes-webui .codex-tmp/hermes-webui`. It is read-only; refreshing with `git pull` is fine.
-- `UPSTREAM_TESTED_SHA` is the compatibility pin and the only place the pinned commit is written down. To advance it: `curl` the read-only endpoints in `Endpoints.swift` against a live server, run the mutating ones against one disposable session, then edit the file and name the validating commit in the PR. When a contract changes, record the verified handler, shape, and upstream commit in the issue or PR. Validate volatile details just in time instead of copying them into long-lived docs.
-- `HERMES_AGENT_TESTED_SHA` is the same pin for a Hermes server and every direct-Hermes connection: line 1 the tested `hermes-agent` commit, line 2 the release `/api/status` reports as `version`. `HermesCompatibility.testedVersion` mirrors line 2 and a test keeps them equal. `HermesCompatibility.minimumVersion` is the oldest release sign-in accepts; raise it only when the app starts depending on something older hosts lack, and name that dependency in the PR. The connection records the host's reported release but shows no warning for a different one (removed in #626). To advance it: edit both lines and the constant to the live host's commit and release, run `scripts/capture-hermes-fixtures` (it signs in, reads `/api/status` and `profiles.list`, runs one canned turn in a disposable hidden session on the test bot and deletes it, then rewrites the sanitized fixtures in `HermesMobileTests/Fixtures/HermesAgent/`), diff upstream's `apps/shared/src/gateway-contract.openrpc.json` between the old and new commit for the methods `HermesCall` defines and the live `/openapi.json` for the routes `HermesREST` defines, answer one `clarify` and one approval in a disposable session when that diff touches server requests, run `HermesAgentFixtureTests` and `BotConnectionVersionTests`, plus the classes that read the canonical fixtures (`HermesChatTurnTests`, `HermesChatSettingsTests`, `HermesChatRequestTests`, `HermesHistoryRewindTests`, `HermesSessionActionsTests`), and name the validating commit in the PR. The tool and approval fixture (`turn-tool-approval-frames.json`) comes instead from `scripts/capture-hermes-fixtures --local` against `scripts/local-hermes`, which runs the pinned commit on this Mac, and the canonical gateway fixtures (`canonical-*.json`) from `scripts/capture-hermes-fixtures --local --gateway` against `scripts/local-hermes --gateway`; re-record both with the rest.
-- A plugin newly installed or enabled on the dashboard's own Profile mounts its routes on first request, but a new or changed route on an already mounted plugin (Kanban, hermex-push) needs a host restart. Gate companion features on what hermex-push's `/capabilities` lists, never on a version, and batch new routes (`docs/agents/hermes-server.md`).
-- Every server-facing `Codable` model decodes tolerantly: optionals for fields upstream might add, omit, or rename. Unknown fields never crash the app.
-- No new third-party dependency without approval. The locked list is LDSwiftEventSource, swift-markdown-ui, Splash, Highlightr, KeychainAccess, SwiftMath, and Pele (a bundled Mermaid engine, `Resources/pele.global.js`); everything else is Apple frameworks (`URLSession`, SwiftData, Keychain, OSLog, XCTest).
-- A bug that also reproduces in the upstream web UI against the same server is a server bug. File it upstream and link it from a Hermex issue only if the app still needs a safer fallback.
+- **Never invent an endpoint, header, RPC method, event, or JSON shape.**
+  - **Hermes (default):** verify against (a) a live host, then (b) pinned `hermes-agent` source (`apps/shared/src/gateway-contract.openrpc.json`, `hermes_cli/web_server*.py`, `hermes_cli/web_routers/`, `plugins/<name>/dashboard/`; `scripts/local-hermes` caches the pinned checkout in `~/Library/Caches/hermex-local-hermes/<sha>/src`).
+  - **Legacy `hermes-webui`:** verify against (a) a live host, (b) `https://get-hermes.ai/api-docs/`, then (c) pinned `.codex-tmp/hermes-webui/api/routes.py` (`UPSTREAM_TESTED_SHA`).
+- Decode every server `Codable` tolerantly (optionals for added, omitted, or renamed fields; never crash on unknown keys).
+- Gate `hermex-push` companion features on `/capabilities`, never versions; route changes on already-mounted plugins (`hermex-push`, Kanban) need a host restart (`docs/agents/hermes-server.md`).
+- Pin-advance and fixture-capture runbooks live in `docs/agents/hermes-server.md` (`HERMES_AGENT_TESTED_SHA`) and `DEVELOPMENT.md` (`UPSTREAM_TESTED_SHA`).
+- **No new third-party dependencies without approval.** Locked direct packages: `LDSwiftEventSource`, `swift-markdown-ui`, `Splash`, `Highlightr`, `KeychainAccess`, `SwiftMath` (resolved in `Package.resolved`), plus bundled Pele (`HermesMobile/Resources/pele.global.js`).
 
-## Test data
+## Hit every surface
 
-A live server is not a test fixture. Unit tests run against `URLProtocol` mocks, Keychain doubles, in-memory SwiftData, and scripted SSE fixtures (`HermesMobileTests/ScriptedSSEStreamFixture.swift`); prefer the established pattern for the area you touch.
+Before finishing UI or behavior changes, check every surface that applies:
 
-- Read-only checks against a live server are fine when the maintainer has put one in scope. Mutation follows rule 2.
-- Real credentials, App Store Connect secrets, and tester data stay out of the repo and out of command output.
-
-## Verifying
-
-- Run local XCTest through `scripts/test-sim <assigned-simulator-udid>`; add `--only HermesMobileTests/<TestClass>` for focused validation. Each worktree keeps its own simulator; different simulators can test concurrently. A run shuts down a simulator it booted (on a 16 GB Mac, any simulator it ran on); add `--keep-booted` to keep it running. See `DEVELOPMENT.md` § Local XCTest for assignment, logs, and failure handling.
-- **Run affected tests locally before asking for review or committing a slice.** Select the changed behavior and its callers with `--only`; report the selection and result. PR CI runs the complete retained suite on every push and is the full-suite gate, checked before merge; a local full run repeats it. Run the full suite locally only when a change touches shared test infrastructure, the Xcode project, or `Config/`, where a CI failure is slow to diagnose. A project-file diff that only removes deleted sources doesn't count. A change limited to `scripts/`, docs, or `.github/` runs its own checks instead: `python3 -m unittest discover -s scripts/tests` for `scripts/test-sim`, and a real run of any other script you changed. A failing build or test becomes the current task; fix it before writing more code on top.
-- Write a test only if it fails when the code breaks in a way a user would notice. One test per behavior, not per input, at the layer closest to the user. Assert the fields the server needs, never a whole request body; don't assert copy, OCR text, constants, defaults, or decoding Swift already guarantees.
-- Prefer model and policy assertions for state transitions. Hosted UI tests cover behavior that needs a real view, such as focus, secure input, selection, or scrolling. Each rendered scenario needs a distinct assertion; capture matrices and exact editorial copy checks belong in manual visual review. Keep screenshots from automated tests as failure evidence.
-- Async flows wait on expectations and scripted fixtures, never on sleeps or polling. A test that needs a timeout to pass is wrong.
-- UI or runtime changes get one integrated pass in the real app, on the final head at handoff: build, install, and launch a signed Debug build (`build_run_sim`), then hand the maintainer a short manual simulator test plan. Capture screenshots or logs when they are evidence. Subagents do not launch their own builds.
-- If the simulator lands on the login screen or Bots has no connection, run `scripts/sim-login <udid>` instead of stopping. It signs the installed Debug build in from the macOS Keychain (`DEVELOPMENT.md` § Signing a simulator in).
-- If a `simctl` call or test run hangs, run `scripts/sim-doctor <udid>` and report its verdict and `FIX:` line instead of retrying or diagnosing by hand. If you attach lldb to the app, end the session with `kill`. Never detach, and never `simctl terminate` the app while lldb holds it: either leaves a zombie that wedges the simulator (`DEVELOPMENT.md` § Stuck simulators).
-- Run `scripts/check-swift-file-sizes` when a production Swift file grows. It is a warning, not a gate: use it to notice a missing seam, not to force unrelated refactors into the current issue.
-
-## Pull requests
-
-- Never push a branch, open or update a PR, or merge unless the developer explicitly asks you to do so.
-- One issue → one short `issue/<n>-slug` branch → one PR (`chore/` or `fix/` for approved work without an issue). `master` is the protected release-candidate branch: keep it buildable, never do feature work on it.
-- Conventional commit titles, plain language: `fix(chat): recover the active stream after foregrounding`.
-- Body: follow the PR template. `Fixes #<n>`, the problem in a sentence or two, then how you fixed it and exactly how it was tested. End with the model and harness that did the work.
-- UI changes need before/after images. Motion or timing needs a short video.
-- Upload PR evidence to GitHub. Never commit PR-only screenshots or assets.
-- Prefer `gh --attach` to upload PR/issue screenshots and videos; check the relevant command's `--help` before trying browser upload.
-- One concern per PR. If the description says "also", split it.
-- When babysitting: poll checks and comments newer than the last push, verify each bot finding against the source, fix real ones, dismiss false positives with a written reason. Stay quiet when nothing is new. Stop when the bots are green on the latest commit.
-
-## Plans and work artifacts
-
-- Do not commit implementation plans, research notes, or agent scratch files. Keep temporary working material outside the worktree.
-- Track active maintainer work in the GitHub issue that owns it. Issue, label, and staged-versus-express conventions live in `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md`. External proposals follow `CONTRIBUTING.md`.
-- Put durable architecture, constraints, and decisions in the checked-in docs (`docs/agents/`, `docs/adr/`, `CONTEXT.md`, `DEVELOPMENT.md`). Update those docs when the product changes so agents find current facts instead of abandoned intentions.
-- A merged PR is the implementation record. Close or update its issue when the work lands; do not preserve a second checklist in the repository.
-
-## How it works
-
-`HermesMobileApp` owns the scene, `AuthManager`, and the SwiftData container. `ContentView` routes unconfigured, logged-out, and logged-in states; the logged-in subtree is keyed by the active server so a switch rebuilds server-bound views. Feature views own `@MainActor @Observable` _view models_, which call the `APIClient` actor through feature-specific extensions; `Endpoint` centralizes paths and query construction. `SSEClient` decodes chat events, `ChatStreamCoordinator` owns response lifecycle, reconnect, replay, and Live Activity updates, and `KanbanEventStreamClient` handles Kanban live updates. Keychain holds credentials, the server registry, and custom headers; SwiftData holds server-keyed cached sessions and messages; draft and attachment stores keep unsent composer work. The share extension stages imports through the app group; App Intents, deep links, notifications, and Live Activities route the user back into the app.
-
-Canonical vocabulary: `CONTEXT.md`.
-
-## Where code lives
-
-- `HermesMobile/HermesMobileApp.swift` and `HermesMobile/ContentView.swift` - app entry and root routing.
-- `HermesMobile/Features/` - feature views, view models, and coordinators for Chat, SessionList, Settings, Workspace, Tasks, Skills, Memory, Insights, Kanban, Onboarding, and Share.
-- `HermesMobile/Networking/` - `Endpoint`, `APIClient` and its extensions, SSE, request encoding, API errors. `Networking/Hermes/` is the Hermes side: `HermesConnection`, `HermesGateway`, `HermesREST`, `HermesCall`, and the per-feature clients.
-- `HermesMobile/Models/` - server and presentation models, including the server registry.
-- `HermesMobile/Auth/` - authentication and Keychain access.
-- `HermesMobile/Persistence/` - SwiftData cache models and stores.
-- `HermesMobile/AppIntents/` and `HermesMobile/LiveActivities/` - system entry points and activity coordination.
-- `HermesMobile/Push/` - APNs registration: the build's push environment, per-server pairing keys in the shared Keychain access group, the relay client, and the app delegate that receives device tokens.
-- `HermesShareExtension/` and `HermesLiveActivityWidget/` - separate targets. Shared files need target-membership checks.
-- `HermesMobileTests/` - the XCTest suite, one target directory. Keep tests near the behavior in name and scope.
-- `Config/`, `ci/`, and `.github/workflows/` - signing, CI, and release configuration. Treat edits there as release-sensitive. App identity resolves through xcconfig and is not grep-able: bundle ID `com.uzairansar.hermesmobile`, tests `….tests`, Team `6GYD9C9N6R`, SKU `hermes-mobile-ios`.
-- `.codex-tmp/hermes-webui/` - the gitignored, read-only upstream reference. Prefer its patterns over invented ones. Never edit or import from it; refresh with `git pull` when advancing the pin.
+- **Entry points:** chat, session list/Bots inbox, context menus, Settings, hardware-keyboard shortcuts, deep links, App Intents, widgets, share extension, and Live Activities.
+- **Targets:** verify target membership for shared models/resources across all five Xcode targets. New targets need App ID registration before merge (#659).
+- **Multi-server isolation:** credentials, custom headers, cache, drafts, selections, and identity stay scoped to their server (`docs/agents/multi-server-state-isolation.md`).
+- **Reverse states:** every action needs its inverse and visibility (archive/restore, pin/unpin, start/stop, rollback).
+- **Remote & reconnect:** localhost, local/tailnet HTTP, and tunnels (Cloudflare idle drops); backgrounding reattaches instead of resending.
+- **Native quality:** Dynamic Type, VoiceOver, Reduce Motion, light/dark, keyboard focus, and localization (`docs/agents/i18n.md`).
 
 ## Taste
 
-- Complexity belongs at the networking boundary. `Endpoint` and the `APIClient` extensions absorb the server contract, view models own screen state, views stay dumb.
-- The server owns execution. The app owns mobile interaction, presentation, drafts, credentials, and the read-only offline cache. Do not move server responsibilities into this repo.
-- Make async ownership explicit. Cancellation, stale results, reconnects, and duplicate events are normal mobile conditions; never mutate state after the owning view or task is gone.
-- Optimistic UI only when failure has a clear rollback. Never show success before the server says the operation succeeded.
-- Destructive and privacy-sensitive actions stay deliberate: file writes, Git operations, server administration, and credential changes get copy that states the real consequence.
-- Swift source carries no comments; `ci/check_comments.py` fails a file that gains one. Names and types say what the code does. A decision the code cannot show (a server quirk, an iOS behavior, a past bug) goes in `docs/adr/`, and changes in the same PR as the code it covers.
-- Our users drive agents from a phone all day and notice a dropped frame, a lying spinner, and a stale label. The intended feel is dense, calm, and operator-grade. No continuously repainting animations; every animation respects Reduce Motion.
-- The look is compact and glass-forward: a Liquid-Glass composer with the runtime controls in its bottom row, dense native pickers rather than marketing pages, and no third-party UI packages to get there.
-- The target builds in Swift 5 language mode with targeted concurrency. Fix what the build flags, not what strict Swift 6 would.
-- If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.
+- **Architecture:** `HermesMobileApp` owns the scene, `AuthManager`, and SwiftData; `ContentView` keys the logged-in tree by active server and hosts `HermesServerHome`. Hermes routes through `HermesConnection`/`HermesGateway`, `HermesREST`/`HermesCall`, and `HermesConversation`/`HermesChatTurnCoordinator` (`HermesMobile/Networking/Hermes/`, `HermesMobile/Features/Chat/`, `Bots/`, `Hermes/`). Legacy webui routes through `APIClient`/`Endpoint`/`SSEClient`/`ChatStreamCoordinator`. Shared widget code lives in `HermesMobile/Widgets/`; `Config/`, `ci/`, and `.github/workflows/` are release-sensitive.
+- Keep wire complexity at the networking boundary, screen state in `@MainActor @Observable` view models, and views dumb.
+- Make async ownership explicit: handle cancellation, stale results, reconnects, and duplicate events; never mutate state after the owning view or task is gone. Optimistic UI requires clear rollback, and never show success before the server confirms.
+- **No Swift comments:** `ci/check_comments.py` fails files that gain comment lines. Say it with names and types; put non-obvious decisions (server quirks, iOS bugs) in `docs/adr/` in the same PR.
+- **Default to no helper copy:** avoid footers (`appFooter`), `SettingsLabel(note:)`, inline `.caption`/`.footnote`, or `ContentUnavailableView` descriptions that restate labels, explain obvious controls, add scope caveats, or reassure. Add copy only for non-obvious consequences (data loss, privacy limits, billing, error/blocked states).
+- Dense, calm, native Liquid-Glass UI. No continuously repainting animations (outside documented exceptions in `docs/agents/performance.md`); every animation respects Reduce Motion.
+- Builds use Swift 5 language mode with targeted concurrency; fix real build errors, not strict Swift 6 noise.
+- **Vocabulary:** **Tasks** are cron jobs; Kanban work units are **Cards** (`CONTEXT.md`).
 
-## Branch TestFlight (maintainer-only)
+## Verifying
 
-For App Store release preparation, tester management, submission, or publication,
-use `scripts/app-store` and `TESTFLIGHT.md` § App Store Connect CLI. The command
-defaults to read-only; `--write` is for an explicitly authorized change.
+- Run affected tests locally before committing or handing off: `scripts/test-sim <assigned-udid> --only HermesMobileTests/<TestClass>`. Run the full suite locally only for shared test infra, `.xcodeproj` changes beyond removing deleted sources, or `Config/`. Docs/scripts-only changes run their own checks (`python3 -m unittest discover -s scripts/tests` for runner changes). PR CI runs the full suite on app changes.
+- Add tests only for new or changed behavior not already covered (one representative case per behavior; skip new tests for pure UI/layout changes verified on simulator, deletions, or already-covered refactors). Assert only observable outcomes and server-needed fields — never whole request bodies, copy, constants, defaults, internal helper choreography, or decoding Swift already guarantees — using `URLProtocol` mocks, Keychain doubles, in-memory SwiftData, and scripted fixtures, never a live server, sleeps, or polling (`ci/check_test_waits.py`). Before finishing, prune any new test that duplicates existing coverage or would break on a contract-preserving refactor.
+- For UI or runtime changes, verify feasible paths yourself on a signed Debug build on your assigned simulator on the final head (subagents sharing the parent's simulator do not launch builds). On a login screen, run `scripts/sim-login <udid>`; on a hang, run `scripts/sim-doctor <udid>` and report its `FIX:` line. Report what you actually exercised and provide a short test plan for hardware-only checks (`DEVELOPMENT.md`).
+- **PRs:** never push, open, update, or merge without explicit ask. `master` is protected; keep one concern per PR with conventional-commit titles, and verify branch, head SHA, and changed files before and after opening. Follow `.github/PULL_REQUEST_TEMPLATE.md` and `CONTRIBUTING.md`; attach before/after images for UI changes and a short video for motion/timing (`gh --attach`, never committed). `CHANGELOG.md` is written at release time, not per PR. When merge isn't pre-authorized, report ready-to-merge once checks and reviews clear; a rate-limited review bot can be ignored.
 
-"push to branch testflight" means upload the current branch to the side-by-side **Hermex Branch** internal TestFlight app (`com.uzairansar.hermesmobile.branch`). It is a TestFlight upload, **not** a git push. Validate and commit first, then run `scripts/branch-testflight` from the feature branch (`DEVELOPMENT.md` has the details). Never touch the production `com.uzairansar.hermesmobile` app, invite testers, or change App Store Connect state unless explicitly asked. `TESTFLIGHT.md` owns release gates.
+## Topic guides
 
-## Additional tips
-
-- Don't drive the simulator UI or take screenshots unless the user explicitly agrees or the slice needs visual evidence. The maintainer runs the manual checks.
-- Surface tradeoffs in plain English before non-obvious choices. Product decisions belong to the maintainer: an issue labeled `ready-for-human` is a question, not a task.
-- After each slice, report: (1) files changed (2) build/test command run (3) result (4) next suggested step, plus a short manual simulator test plan when UI changed.
-- Security is important, but should not be over-indexed on, especially for dev mode/maintainer-only features. Credential-like values (server URLs, sessions, headers) live in Keychain, not `UserDefaults`.
-- If something here surprises you or contradicts the project, tell the developer and propose an `AGENTS.md` edit rather than silently editing it. Every line here is a Band-Aid for what can't be fixed in code, tests, or tooling.
+- `CONTEXT.md` — canonical domain vocabulary
+- `DEVELOPMENT.md` — setup, simulator tools, XCTest, Branch TestFlight, webui pin
+- `TESTFLIGHT.md` — App Store Connect and release gates
+- `CONTRIBUTING.md` — external contributor PR flow
+- `docs/adr/` — architecture and quirk decisions
+- `docs/agents/hermes-server.md` — Hermes connection, reconnect, capabilities, Hermes pin
+- `docs/agents/bots.md` — Hermes sessions, Bots, rooms, shortcuts, shares, Live Activity
+- `docs/agents/multi-server-state-isolation.md` — per-server state isolation
+- `docs/agents/kanban.md` — Kanban contract and interaction rules
+- `docs/agents/screen.md` — Bot Screen (`display.*` / `hermex-screen`, plugin updates)
+- `docs/agents/push.md` — push relay, keys, plugin updates
+- `docs/agents/usage-reports.md` — weekly usage reports
+- `docs/agents/performance.md` — performance invariants and guards
+- `docs/agents/theming.md` — colors, fonts, HTML reports
+- `docs/agents/i18n.md` — localization, String Catalog, plurals, RTL
+- `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md` — issues, milestones, labels
+- `docs/agents/feature-gap-index.md`, `#1668` — legacy webui parity and Hermes parity epic
