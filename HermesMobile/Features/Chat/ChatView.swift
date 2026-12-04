@@ -2220,6 +2220,8 @@ struct ChatView: View {
             completedToolCallGroupsForAnchor: { anchorMessageID in
                 viewModel.completedToolCallGroupsForAnchor(anchorMessageID)
             },
+            liveActivitySegments: viewModel.liveActivitySegments,
+            activitiesByAnchorID: viewModel.activitiesByAnchorID,
             liveReasoningText: viewModel.liveReasoningText,
             reasoningAnchorMessageID: viewModel.reasoningAnchorMessageID,
             liveToolCalls: viewModel.liveToolCalls,
@@ -2552,6 +2554,7 @@ struct ChatView: View {
         let activityAnchorIDs: Set<String> = thinkingAndToolCards.showsCards
             ? Set(viewModel.displayedReasoningGroups.compactMap(\.anchorMessageID))
                 .union(viewModel.completedToolCallGroups.compactMap(\.anchorMessageID))
+                .union([viewModel.reasoningAnchorMessageID, viewModel.toolCallAnchorMessageID].compactMap { $0 })
                 .union(viewModel.hermesCachedWorkAnchorIDs)
             : []
         let inputs = TranscriptStructureMemo.Inputs(

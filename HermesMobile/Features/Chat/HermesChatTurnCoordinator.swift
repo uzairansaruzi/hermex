@@ -69,10 +69,12 @@ struct HermesChatTranscript: Equatable {
     mutating func anchorTrailingCards() {
         guard let next = (live.first ?? streamingReply)?.messageId else { return }
         toolCallGroups = toolCallGroups.map {
-            $0.anchorMessageID == nil ? ToolCallGroup(id: $0.id, anchorMessageID: next, toolCalls: $0.toolCalls) : $0
+            $0.anchorMessageID == nil ? ToolCallGroup(id: $0.id, anchorMessageID: next, toolCalls: $0.toolCalls,
+                                                     activityOrder: $0.activityOrder) : $0
         }
         reasoningGroups = reasoningGroups.map {
-            $0.anchorMessageID == nil ? ReasoningGroup(id: $0.id, anchorMessageID: next, text: $0.text) : $0
+            $0.anchorMessageID == nil ? ReasoningGroup(id: $0.id, anchorMessageID: next, text: $0.text,
+                                                      activityOrder: $0.activityOrder) : $0
         }
     }
 }

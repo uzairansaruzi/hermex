@@ -50,6 +50,43 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
         )
     }
 
+    func testReasoningTicksReRenderOnlyTheActivityAnchor() async throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["HERMEX_CI"] != nil,
+                      "Local-only until #1516 makes the row skip deterministic")
+        let streamClient = PacingSpySSEStreamingClient()
+        let ticks = ManualRevealTicks()
+        let viewModel = try makeViewModel(settledReplies: 20, streamClient: streamClient, revealTick: ticks.tick)
+        await viewModel.loadMessages()
+        let settledRenderIDs = viewModel.displayedTranscriptMessages.map(\.renderID)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        let window = host(BudgetTranscriptHost(viewModel: viewModel))
+        defer { window.isHidden = true; window.rootViewController = nil; streamClient.emit(.cancelled) }
+        _ = await viewModel.sendMessage("Think between tools")
+        streamClient.emit(.toolStarted(ToolStreamEvent(eventType: nil, name: "terminal", preview: nil,
+                                                     args: nil, duration: nil, isError: nil, stableID: "first")))
+        window.rootViewController?.view.setNeedsLayout()
+        window.layoutIfNeeded()
+        let anchor = try XCTUnwrap(viewModel.displayedTranscriptMessages.last?.renderID)
+        RenderProbe.reset()
+        for number in 1...10 {
+            streamClient.emit(.reasoning("Thought \(number). "))
+            let requested = ticks.expectRequest(number)
+            guard await XCTWaiter().fulfillment(of: [requested], timeout: 5) == .completed else {
+                return XCTFail("Reasoning tick was not requested")
+            }
+            ticks.fire()
+            let returned = ticks.expectReturn(number)
+            guard await XCTWaiter().fulfillment(of: [returned], timeout: 5) == .completed else {
+                return XCTFail("Reasoning tick did not return")
+            }
+            window.rootViewController?.view.setNeedsLayout()
+            window.layoutIfNeeded()
+        }
+        XCTAssertGreaterThan(RenderProbe.count(renderID: anchor), 0)
+        XCTAssertEqual(settledRenderIDs.reduce(0) { $0 + RenderProbe.count(renderID: $1) }, 0)
+        XCTAssertEqual(viewModel.liveActivitySegments.map(\.kind), [.tools, .reasoning])
+    }
+
     private func revealTick(
         _ number: Int,
         text: String,
@@ -148,6 +185,8 @@ private struct BudgetTranscriptHost: View {
             compressionReferenceCard: viewModel.compressionReferenceCard,
             reasoningGroupsByAnchorID: viewModel.reasoningGroupsByAnchorID,
             completedToolCallGroupsForAnchor: { viewModel.completedToolCallGroupsForAnchor($0) },
+            liveActivitySegments: viewModel.liveActivitySegments,
+            activitiesByAnchorID: viewModel.activitiesByAnchorID,
             liveReasoningText: viewModel.liveReasoningText,
             reasoningAnchorMessageID: viewModel.reasoningAnchorMessageID,
             liveToolCalls: viewModel.liveToolCalls,

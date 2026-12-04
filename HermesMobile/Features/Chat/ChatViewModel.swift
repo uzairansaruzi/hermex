@@ -325,6 +325,7 @@ final class ChatViewModel {
     }
     private(set) var displayedReasoningGroups: [ReasoningGroup] = []
     private(set) var reasoningGroupsByAnchorID: [String?: [ReasoningGroup]] = [:]
+    private(set) var activitiesByAnchorID: [String?: [TranscriptActivity]] = [:]
     @ObservationIgnored private var reasoningCandidateCache = ReasoningCandidateCache()
     func completedToolCallGroupsForAnchor(_ anchorMessageID: String?) -> [ToolCallGroup] {
         completedToolCallGroupLookup.groups(anchorMessageID: anchorMessageID)
@@ -353,6 +354,9 @@ final class ChatViewModel {
             displayedReasoningGroups = reasoningGroups
             reasoningGroupsByAnchorID = Dictionary(grouping: reasoningGroups, by: \.anchorMessageID)
         }
+        let activities = TranscriptActivity.ordered(reasoning: reasoningGroups, tools: completedToolCallGroups)
+        let groupedActivities = Dictionary(grouping: activities, by: \.anchorMessageID)
+        if groupedActivities != activitiesByAnchorID { activitiesByAnchorID = groupedActivities }
         let renderedActivityAnchorIDs = Self.transcriptActivityAnchorIDs(
             reasoningGroups: displayedReasoningGroups,
             toolCallGroups: completedToolCallGroups
@@ -396,8 +400,17 @@ final class ChatViewModel {
 
         compressionReferenceCard = card
     }
-    private(set) var liveToolCalls: [ToolCall] = []
-    private(set) var liveReasoningText = ""
+    private(set) var liveToolCalls: [ToolCall] = [] {
+        didSet {
+            if liveToolCalls.isEmpty { liveActivitySegments.removeAll { $0.kind == .tools } }
+        }
+    }
+    private(set) var liveReasoningText = "" {
+        didSet {
+            if liveReasoningText.isEmpty { liveActivitySegments.removeAll { $0.kind == .reasoning } }
+        }
+    }
+    private(set) var liveActivitySegments: [LiveActivitySegment] = []
     private(set) var streamingAssistantMessageID: String? {
         didSet {
             guard oldValue != streamingAssistantMessageID else { return }
@@ -5038,12 +5051,7 @@ final class ChatViewModel {
         isStartingChat = true
         lastError = nil
         sendErrorMessage = nil
-        archiveLiveReasoningIfNeeded()
-        archiveLiveToolCallsIfNeeded()
-        liveReasoningText = ""
-        liveToolCalls = []
-        reasoningAnchorMessageID = nil
-        toolCallAnchorMessageID = nil
+        archiveLiveActivityForNewTurn()
         streamCoordinator.prepareForNewResponse()
         responseCompletionNeedsTranscriptRefresh = false
         defer { isStartingChat = false }
@@ -6064,7 +6072,8 @@ final class ChatViewModel {
                 reasoningAnchorMessageID: reasoningAnchorMessageID,
                 contextWindowSnapshot: contextWindowSnapshot,
                 localAttachmentPreviews: attachmentCoordinator.localAttachmentPreviews,
-                pinnedLocalNotices: pinnedLocalNotices
+                pinnedLocalNotices: pinnedLocalNotices,
+                liveActivitySegments: liveActivitySegments
             ),
             server: server,
             sessionID: sessionID,
@@ -6093,6 +6102,7 @@ final class ChatViewModel {
         completedReasoningGroups = snapshot.completedReasoningGroups
         liveToolCalls = snapshot.liveToolCalls
         liveReasoningText = snapshot.liveReasoningText
+        liveActivitySegments = snapshot.liveActivitySegments
         streamingAssistantMessageID = merge.streamingAssistantMessageID ?? snapshot.streamingAssistantMessageID
         toolCallAnchorMessageID = Self.remappedAnchorMessageID(
             snapshot.toolCallAnchorMessageID,
@@ -6411,21 +6421,6 @@ final class ChatViewModel {
         recomputeDisplayedTranscriptMessages()
     }
 
-    private func appendCompletedToolCallGroup(_ group: ToolCallGroup) {
-        setCompletedToolCallGroups(completedToolCallGroups + [group])
-    }
-
-    private func archiveLiveToolCallsIfNeeded() {
-        guard !liveToolCalls.isEmpty else { return }
-
-        appendCompletedToolCallGroup(
-            ToolCallGroup(
-                anchorMessageID: toolCallAnchorMessageID,
-                toolCalls: liveToolCalls
-            )
-        )
-    }
-
     private func currentTurnToolCallFallbackAnchorMessageID() -> String? {
         if let toolCallAnchorMessageID,
            messages.enumerated().contains(where: { index, message in
@@ -6439,24 +6434,26 @@ final class ChatViewModel {
     }
 
     private func archiveLiveActivityForNewTurn() {
-        archiveLiveReasoningIfNeeded()
-        archiveLiveToolCallsIfNeeded()
+        let order = (completedReasoningGroups.compactMap(\.activityOrder)
+            + completedToolCallGroups.compactMap(\.activityOrder)).max().map { $0 + 1 } ?? 0
+        var reasoning: [ReasoningGroup] = []
+        var tools: [ToolCallGroup] = []
+        for (index, segment) in liveActivitySegments.enumerated() {
+            let anchor = segment.kind == .reasoning ? reasoningAnchorMessageID : toolCallAnchorMessageID
+            switch segment.activity(reasoning: liveReasoningText, tools: liveToolCalls, anchor: anchor, order: order + index) {
+            case .reasoning(let group):
+                if !group.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { reasoning.append(group) }
+            case .tools(let group): tools.append(group)
+            }
+        }
+        if !reasoning.isEmpty { completedReasoningGroups += reasoning }
+        if !tools.isEmpty { setCompletedToolCallGroups(completedToolCallGroups + tools) }
         liveReasoningText = ""
         liveToolCalls = []
         reasoningAnchorMessageID = nil
         toolCallAnchorMessageID = nil
     }
 
-    private func archiveLiveReasoningIfNeeded() {
-        guard !liveReasoningText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-
-        completedReasoningGroups.append(
-            ReasoningGroup(
-                anchorMessageID: reasoningAnchorMessageID,
-                text: liveReasoningText
-            )
-        )
-    }
 
     @discardableResult
     private func ensureStreamingAssistantMessage() -> String {
@@ -6514,7 +6511,9 @@ final class ChatViewModel {
             reasoningAnchorMessageID = messageID
         }
 
+        let start = liveReasoningText.utf8.count
         liveReasoningText += appendedText
+        LiveActivitySegment.append(.reasoning, range: start..<liveReasoningText.utf8.count, to: &liveActivitySegments)
         return true
     }
 
@@ -6540,6 +6539,8 @@ final class ChatViewModel {
             return false
         }
 
+        flushReasoningChunks()
+        LiveActivitySegment.append(.tools, range: liveToolCalls.count..<(liveToolCalls.count + 1), to: &liveActivitySegments)
         liveToolCalls.append(
             ToolCall(
                 id: payload.stableID ?? "live-tool-\(UUID().uuidString)",
@@ -6578,6 +6579,8 @@ final class ChatViewModel {
         activeStreamReplayPendingToolMatchIndex = nil
 
         guard let index = liveToolCallCompletionIndex(for: payload) else {
+            flushReasoningChunks()
+            LiveActivitySegment.append(.tools, range: liveToolCalls.count..<(liveToolCalls.count + 1), to: &liveActivitySegments)
             liveToolCalls.append(
                 ToolCall(
                     id: payload.stableID ?? "live-tool-\(UUID().uuidString)",
@@ -6709,7 +6712,7 @@ final class ChatViewModel {
     private func liveToolCallCompletionIndex(for payload: ToolStreamEvent) -> Int? {
         if let stableID = payload.stableID?.nonEmptyReplayMatchText,
            let stableIndex = liveToolCalls.lastIndex(where: { toolCall in
-               !toolCall.isCompleted && toolCall.matchesStableToolID(stableID)
+               toolCall.matchesStableToolID(stableID)
            }) {
             return stableIndex
         }
@@ -7655,6 +7658,8 @@ extension ChatViewModel: HermesChatTurnDelegate {
         recomputeCompressionReferenceCard()
         liveToolCalls = transcript.runningTools
         liveReasoningText = ""
+        liveActivitySegments = []
+        LiveActivitySegment.append(.tools, range: 0..<liveToolCalls.count, to: &liveActivitySegments)
         toolCallAnchorMessageID = transcript.runningTools.isEmpty ? nil : transcript.streamingReply?.messageId
         reasoningAnchorMessageID = nil
         streamingAssistantMessageID = transcript.streamingReply?.messageId
@@ -7928,6 +7933,7 @@ struct ActiveChatStreamSnapshot: Equatable {
     let contextWindowSnapshot: ContextWindowSnapshot?
     let localAttachmentPreviews: [String: [String: Data]]
     let pinnedLocalNotices: [String]
+    var liveActivitySegments: [LiveActivitySegment] = []
 }
 
 private struct ActiveChatStreamSnapshotKey: Hashable {
@@ -7991,11 +7997,85 @@ struct ReasoningGroup: Identifiable, Equatable {
     let id: String
     let anchorMessageID: String?
     let text: String
+    let activityOrder: Int?
 
-    init(id: String = UUID().uuidString, anchorMessageID: String?, text: String) {
+    init(id: String = UUID().uuidString, anchorMessageID: String?, text: String, activityOrder: Int? = nil) {
         self.id = id
         self.anchorMessageID = anchorMessageID
         self.text = text
+        self.activityOrder = activityOrder
+    }
+}
+
+enum TranscriptActivity: Identifiable, Equatable {
+    case reasoning(ReasoningGroup)
+    case tools(ToolCallGroup)
+
+    var id: String {
+        switch self {
+        case .reasoning(let group): return group.id
+        case .tools(let group): return group.id
+        }
+    }
+
+    var activityOrder: Int? {
+        switch self {
+        case .reasoning(let group): return group.activityOrder
+        case .tools(let group): return group.activityOrder
+        }
+    }
+
+    var anchorMessageID: String? {
+        switch self {
+        case .reasoning(let group): return group.anchorMessageID
+        case .tools(let group): return group.anchorMessageID
+        }
+    }
+
+    static func ordered(reasoning: [ReasoningGroup], tools: [ToolCallGroup]) -> [Self] {
+        (reasoning.map(Self.reasoning) + tools.map(Self.tools)).enumerated().sorted {
+            let left = $0.element.activityOrder ?? Int.min
+            let right = $1.element.activityOrder ?? Int.min
+            return left == right ? $0.offset < $1.offset : left < right
+        }.map(\.element)
+    }
+}
+
+struct LiveActivitySegment: Identifiable, Equatable {
+    enum Kind: Equatable { case reasoning, tools }
+
+    let id: String
+    let kind: Kind
+    var range: Range<Int>
+
+    static func append(_ kind: Kind, range: Range<Int>, to segments: inout [Self]) {
+        guard !range.isEmpty else { return }
+        if let last = segments.last, last.kind == kind, last.range.upperBound == range.lowerBound {
+            segments[segments.count - 1].range = last.range.lowerBound..<range.upperBound
+        } else {
+            segments.append(Self(id: "live-activity-\(UUID().uuidString)", kind: kind, range: range))
+        }
+    }
+
+    func belongs(to anchorMessageID: String?, reasoningAnchorMessageID: String?, toolCallAnchorMessageID: String?) -> Bool {
+        switch kind {
+        case .reasoning: return anchorMessageID == reasoningAnchorMessageID
+        case .tools: return anchorMessageID == toolCallAnchorMessageID
+        }
+    }
+
+    func activity(reasoning: String, tools: [ToolCall], anchor: String?, order: Int) -> TranscriptActivity {
+        switch kind {
+        case .reasoning:
+            let bytes = reasoning.utf8
+            let start = bytes.index(bytes.startIndex, offsetBy: range.lowerBound)
+            let end = bytes.index(start, offsetBy: range.count)
+            return .reasoning(ReasoningGroup(id: id, anchorMessageID: anchor,
+                                            text: String(decoding: bytes[start..<end], as: UTF8.self), activityOrder: order))
+        case .tools:
+            return .tools(ToolCallGroup(id: id, anchorMessageID: anchor,
+                                       toolCalls: Array(tools[range]), activityOrder: order))
+        }
     }
 }
 
@@ -8090,8 +8170,22 @@ extension ChatViewModel {
         }
         var candidates: [ReasoningDisplayCandidate] = []
         var order = 0
+        let segmented = archivedGroups.filter { $0.activityOrder != nil }
+        let segmentedGroups = segmented.compactMap { group -> ReasoningGroup? in
+            let visibleText = group.anchorMessageID.flatMap { assistantMessagesByID[$0]?.content }
+            let derived = cache.derived(id: "archived:\(group.id)", reasoning: group.text, visibleText: visibleText) {
+                strippedVisibleAssistantEcho(fromReasoning: group.text, visibleText: visibleText).map {
+                    ReasoningCandidateCache.Derived(text: $0, dedupeKey: normalizedReasoningKey($0))
+                }
+            }
+            guard let derived else { return nil }
+            return ReasoningGroup(id: group.id, anchorMessageID: group.anchorMessageID,
+                                  text: derived.text, activityOrder: group.activityOrder)
+        }
+        let segmentedReasoningKeysByAnchor = Dictionary(grouping: segmentedGroups, by: \.anchorMessageID)
+            .mapValues { Set($0.map { normalizedReasoningKey($0.text) }) }
 
-        for group in archivedGroups {
+        for group in archivedGroups where group.activityOrder == nil {
             let visibleText = group.anchorMessageID.flatMap { assistantMessagesByID[$0]?.content }
             appendReasoningCandidate(
                 cacheID: "archived:\(group.id)",
@@ -8113,6 +8207,9 @@ extension ChatViewModel {
             )
             let turnKey = turnKeysByMessageID[anchorID] ?? "message:\(anchorID)"
             for text in reasoningTexts(from: message) {
+                let visibleReasoning = strippedVisibleAssistantEcho(fromReasoning: text, visibleText: message.content) ?? text
+                guard !segmentedReasoningKeysByAnchor[anchorID, default: []]
+                    .contains(normalizedReasoningKey(visibleReasoning)) else { continue }
                 appendReasoningCandidate(
                     cacheID: "message:\(anchorID)",
                     text: text,
@@ -8132,7 +8229,7 @@ extension ChatViewModel {
             latestCandidateIndexByKey["\(candidate.turnKey)::\(candidate.dedupeKey)"] = index
         }
 
-        return candidates.enumerated().compactMap { index, candidate in
+        return segmentedGroups + candidates.enumerated().compactMap { index, candidate in
             let key = "\(candidate.turnKey)::\(candidate.dedupeKey)"
             guard latestCandidateIndexByKey[key] == index else { return nil }
 
@@ -8493,8 +8590,8 @@ private extension ToolCall {
             name: payload.name ?? name,
             preview: payload.preview ?? preview,
             args: payload.args ?? args,
-            duration: payload.duration,
-            isError: payload.isError,
+            duration: payload.duration ?? duration,
+            isError: payload.isError ?? isError,
             isCompleted: true,
             startedAt: startedAt
         )
