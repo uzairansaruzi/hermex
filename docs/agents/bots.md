@@ -412,8 +412,8 @@ A worker tail is loaded only when tapped through
 `subagent.tail({session_id, subagent_id})`. Both host and client cap it at the
 latest 16 KiB and say when earlier output was cut. Cancelling or timing out a
 list/tail read fails only that optional inspection request; it never closes an
-otherwise usable chat. Interrupt is the only worker write in this
-slice. The phone re-lists immediately before
+otherwise usable chat. Interrupt and Steer are the worker writes. Before
+Interrupt, the phone re-lists immediately before
 `subagent.interrupt({session_id, subagent_id})` and compares the row's
 `started_at` and `delegation_id`, so a worker that finished during confirmation
 or an id replaced between snapshots is not dispatched. Current hosts generate
@@ -423,8 +423,18 @@ The confirmation states that Hermex cannot resume the worker and that its parent
 and siblings continue. An interrupt is never retried; a lost reply has an
 unknown outcome. Ownership rejection asks for a reconnect, and hosts without
 the methods simply show no worker control.
-Steering and every wider delegation, process, spawn-tree and verification RPC
-remain outside the BotClient allowlist.
+
+Steer sends `subagent.steer({session_id, subagent_id, text})` with trimmed,
+non-empty text from a system alert. It does not re-list first: the host checks
+ownership and `accepting_steer` at dispatch and answers `queued` or `rejected`.
+`queued` is not delivered. A worker past its last tool batch reports the text as
+`missed_steer`, and the parent agent sees that note, so the alert says the worker
+may not see it and Hermex parses no extra state. `rejected` reads as no longer
+taking steering and never shows "Steer sent". Steer is sent once, never retried,
+and only while the worker is still in the roster for the same attach; a lost
+reply has an unknown outcome. Pausing new spawns is host-wide and has no
+control here. Every wider delegation, process, spawn-tree and verification RPC
+remains outside the BotClient allowlist.
 
 Completed async delegation is durable transcript history, not user authorship.
 The gateway projects its delivery row with

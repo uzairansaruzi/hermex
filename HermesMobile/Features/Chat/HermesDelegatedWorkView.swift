@@ -114,6 +114,8 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
     let work: HermesDelegatedWork
     @Environment(\.dismiss) private var dismiss
     @State private var interruptAction: HermesDelegatedWork.InterruptAction?
+    @State private var steerTarget: HermesDelegatedWorker?
+    @State private var steerText = ""
 
     var body: some View {
         NavigationStack {
@@ -186,6 +188,20 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
             } message: {
                 Text("This stops this delegated worker now. Hermex cannot resume it. The parent and sibling workers keep running.")
             }
+            .alert("Steer worker", isPresented: Binding(
+                get: { steerTarget != nil }, set: { if !$0 { steerTarget = nil } }
+            ), presenting: steerTarget) { worker in
+                TextField("Message", text: $steerText)
+                Button("Send") {
+                    let text = steerText
+                    steerText = ""
+                    Task { await work.steer(worker, text: text) }
+                }
+                .disabled(steerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) { steerText = "" }
+            } message: { _ in
+                Text("The worker reads this after its current tool. If it is already finishing, it may not see it.")
+            }
         }
     }
 
@@ -232,6 +248,12 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                 tailView(tail)
             }
 
+            if work.steeredWorker == worker.identity {
+                Label("Steer sent", systemImage: "arrow.triangle.turn.up.right.circle")
+                    .font(AppFont.caption(weight: .semibold))
+                    .foregroundStyle(.appSecondary)
+            }
+
             HStack(spacing: 12) {
                 Button(work.tail?.worker == worker.identity ? "Hide tail" : "Show tail") {
                     if work.tail?.worker == worker.identity {
@@ -244,6 +266,14 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                 .disabled(work.loadingTail != nil || work.interruptingWorker != nil)
 
                 Spacer()
+
+                Button("Steer…") {
+                    steerTarget = worker
+                }
+                .buttonStyle(.bordered)
+                .disabled(!worker.canInterrupt || work.steeringWorker != nil || work.interruptingWorker != nil
+                          || work.interruptedWorker == worker.identity)
+                .accessibilityLabel("Steer worker")
 
                 if work.interruptedWorker == worker.identity {
                     Label("Interrupt sent", systemImage: "stop.circle")

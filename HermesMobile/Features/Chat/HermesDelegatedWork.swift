@@ -132,6 +132,8 @@ struct HermesDelegationCompletion: Identifiable, Equatable, Sendable {
     private(set) var tail: HermesDelegatedTail?
     private(set) var interruptingWorker: HermesDelegatedWorker.Identity?
     private(set) var interruptedWorker: HermesDelegatedWorker.Identity?
+    private(set) var steeringWorker: HermesDelegatedWorker.Identity?
+    private(set) var steeredWorker: HermesDelegatedWorker.Identity?
     private(set) var errorMessage: String?
 
     @ObservationIgnored private let wire: any BotTransport
@@ -168,6 +170,8 @@ struct HermesDelegationCompletion: Identifiable, Equatable, Sendable {
         tail = nil
         interruptingWorker = nil
         interruptedWorker = nil
+        steeringWorker = nil
+        steeredWorker = nil
         errorMessage = nil
     }
 
@@ -293,6 +297,33 @@ struct HermesDelegationCompletion: Identifiable, Equatable, Sendable {
         }
     }
 
+    func steer(_ worker: HermesDelegatedWorker, text: String) async {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let identity = worker.identity
+        guard let owner = context, !text.isEmpty, steeringWorker == nil, current(identity) != nil else { return }
+        steeringWorker = identity
+        steeredWorker = nil
+        errorMessage = nil
+        do {
+            let reply = try await wire.call(.subagentSteer(sessionID: owner.runtime, subagentID: worker.subagentID,
+                                                           text: text)) { [weak self] in
+                guard let self, self.owns(owner), self.steeringWorker == identity,
+                      self.current(identity) != nil else { throw BotFailure.stale }
+            }
+            guard owns(owner), steeringWorker == identity else { return }
+            steeringWorker = nil
+            switch reply["subagent_id"].text == worker.subagentID ? reply["status"].text : nil {
+            case "queued": steeredWorker = identity
+            case "rejected": errorMessage = String(localized: "This worker is no longer taking steering.")
+            default: errorMessage = Self.message(for: BotFailure.transport)
+            }
+        } catch {
+            guard owns(owner), steeringWorker == identity, !Task.isCancelled else { return }
+            steeringWorker = nil
+            if error as? BotFailure != .stale { errorMessage = Self.message(for: error) }
+        }
+    }
+
     private func fetchWorkers(_ owner: Context) async throws -> [HermesDelegatedWorker] {
         guard owns(owner) else { throw BotFailure.stale }
         let reply = try await wire.call(.subagentList(sessionID: owner.runtime)) { [weak self] in
@@ -311,6 +342,8 @@ struct HermesDelegationCompletion: Identifiable, Equatable, Sendable {
         if let tail, current(tail.worker) == nil { self.tail = nil }
         if let loadingTail, current(loadingTail) == nil { self.loadingTail = nil }
         if let interruptedWorker, current(interruptedWorker) == nil { self.interruptedWorker = nil }
+        if let steeringWorker, current(steeringWorker) == nil { self.steeringWorker = nil }
+        if let steeredWorker, current(steeredWorker) == nil { self.steeredWorker = nil }
     }
 
     private func countWorkers() {
