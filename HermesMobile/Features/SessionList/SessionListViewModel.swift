@@ -112,6 +112,7 @@ final class SessionListViewModel {
     private(set) var hermesBackgroundWork: Set<String> = []
     private(set) var attentionStatesAreStale = false
     private(set) var isHermesReconnecting = false
+    private(set) var hermesCoveringChat: Set<String>?
     private(set) var seenMessageTimes: [String: Double]
 
     private(set) var remoteContentSearchSessionIDs: [String] = []
@@ -1629,6 +1630,7 @@ final class SessionListViewModel {
         guard let hermes else { return }
         if let modelContext { hermesCache = modelContext }
         hermesIsListening = true
+        hermesCoveringChat = nil
         let followed = followSavedHermesProfile()
         if let wire = hermesWire {
             guard wire !== hermesConnectingWire else { return }
@@ -1679,10 +1681,40 @@ final class SessionListViewModel {
     }
 
     func pauseHermes() {
+        stopListeningToHermes()
+        hermesCoveringChat = nil
+        hermesStatusTask?.cancel(); hermesStatusTask = nil
+    }
+
+    func coverHermes(byChat keys: Set<String>) {
+        if hermesCoveringChat == nil { stopListeningToHermes() }
+        hermesCoveringChat = keys
+        if hermesStatusTask == nil, hermesKeepsReadingStatus, let wire = hermesWire { startHermesStatusRead(wire) }
+    }
+
+    var sessionNeedingYou: SessionSummary? {
+        guard let covering = hermesCoveringChat, !attentionStatesAreStale else { return nil }
+        return sessions.first { session in
+            guard let id = session.sessionId, let state = attentionStatesBySessionID[id], state != .working else { return false }
+            return !Self.isChat(session, in: covering)
+        }
+    }
+
+    private func stopListeningToHermes() {
         hermesIsListening = false
         hermesDebounceTask?.cancel(); hermesDebounceTask = nil
-        hermesStatusTask?.cancel(); hermesStatusTask = nil
         hermesRosterTask?.cancel(); hermesRosterTask = nil
+    }
+
+    private var hermesKeepsReadingStatus: Bool {
+        guard let covering = hermesCoveringChat else { return !attentionStatesBySessionID.isEmpty }
+        return sessions.contains { session in
+            session.sessionId.map { attentionStatesBySessionID[$0] != nil } == true && !Self.isChat(session, in: covering)
+        }
+    }
+
+    private static func isChat(_ session: SessionSummary, in keys: Set<String>) -> Bool {
+        keys.contains(session.id) || session.sessionId.map(keys.contains) == true
     }
 
     func closeHermes() {
@@ -2131,7 +2163,7 @@ final class SessionListViewModel {
 
     private func startHermesStatusRead(_ wire: any BotTransport, after delay: Duration? = nil) {
         hermesStatusTask?.cancel(); hermesStatusTask = nil
-        guard hermesReadsStatus, hermesIsListening else { return }
+        guard hermesReadsStatus, hermesIsListening || hermesCoveringChat != nil else { return }
         hermesStatusTask = Task { [weak self] in
             if let delay, (try? await Task.sleep(for: delay)) == nil { return }
             guard !Task.isCancelled, let self, self.hermesWire === wire else { return }
@@ -2171,7 +2203,7 @@ final class SessionListViewModel {
                 setHermesStates(attentionStatesBySessionID, stale: !attentionStatesBySessionID.isEmpty)
             }
         }
-        if attentionStatesBySessionID.isEmpty && !hermesRetriesStatus { hermesStatusTask = nil }
+        if !hermesKeepsReadingStatus && !hermesRetriesStatus { hermesStatusTask = nil }
         else { startHermesStatusRead(wire, after: hermes.statusPollInterval) }
     }
 

@@ -279,6 +279,54 @@ import XCTest
         secretField.insertText("sk-1")
         await settle(window)
         XCTAssertEqual(secretField.text, "sk-1")
+
+        harness.request = .credential(BotCredentialRequest(
+            kind: .vaultCode, requestID: "code-3", envVar: nil, prompt: nil, site: "github.com"
+        ))
+        await settle(window)
+        let codeField = try XCTUnwrap(descendants(window).compactMap { $0 as? UITextField }.first)
+        XCTAssertEqual(codeField.text ?? "", "", "The secret never rides into the code that replaces it")
+        XCTAssertFalse(codeField.isSecureTextEntry, "The code stays readable so its digits can be checked")
+        XCTAssertEqual(codeField.textContentType, .oneTimeCode, "Messages offers the code only to a one-time-code field")
+        XCTAssertEqual(codeField.keyboardType, .numberPad)
+    }
+
+    func testSaveLoginCardNeedsBothFieldsBeforeItSaves() async throws {
+        var sent: [String] = []
+        let harness = CredentialCardHarnessModel(request: .credential(BotCredentialRequest(
+            kind: .vaultSaveLogin, requestID: "save-1", envVar: nil, prompt: nil,
+            origin: "https://github.com", site: "github.com"
+        )))
+        let window = try show(CredentialCardHarnessView(model: harness, onCredential: { sent.append($0) }))
+        defer { close(window) }
+        await settle(window)
+
+        let fields = descendants(window).compactMap { $0 as? UITextField }
+        XCTAssertEqual(fields.count, 2)
+        let identifier = try XCTUnwrap(fields.first { !$0.isSecureTextEntry })
+        let password = try XCTUnwrap(fields.first(where: \.isSecureTextEntry), "The password is never in the clear")
+        XCTAssertEqual(identifier.textContentType, .username)
+        XCTAssertEqual(password.textContentType, .password)
+
+        XCTAssertTrue(identifier.becomeFirstResponder())
+        identifier.insertText("tomsmith")
+        await settle(window)
+        identifier.sendActions(for: .editingDidEndOnExit)
+        await settle(window)
+        XCTAssertTrue(password.isFirstResponder, "Return in the account field moves to the password")
+        password.sendActions(for: .editingDidEndOnExit)
+        await settle(window)
+        XCTAssertEqual(sent, [], "No password yet, so nothing is saved")
+
+        password.insertText("hunter2")
+        await settle(window)
+        password.sendActions(for: .editingDidEndOnExit)
+        await settle(window)
+        let login = try JSONSerialization.jsonObject(with: Data(try XCTUnwrap(sent.first).utf8)) as? [String: String]
+        XCTAssertEqual(login, ["identifier": "tomsmith", "password": "hunter2"])
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(identifier.text ?? "", "", "The account leaves the field once it is handed over")
+        XCTAssertEqual(password.text ?? "", "", "The password leaves the field once it is handed over")
     }
 
     func testConnectionCardMasksSecretsAndDropsThemOnConnect() async throws {

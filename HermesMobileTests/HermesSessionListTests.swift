@@ -534,6 +534,34 @@ import Observation
         await waitUntil("list read again") { count("subagent.roster") == 2 }
     }
 
+    func testAChatCoveringTheListNamesAnotherChatThatNeedsYou() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "open"), HermesSessionRow(id: "other")])]
+        wire.active = [live("open", "working"), live("other", "working")]
+        wire.holdsActive = true
+        let list = makeList(wire, statusPollInterval: .zero)
+        defer { list.closeHermes(); wire.holdsActive = false; wire.release() }
+        func reads() -> Int { wire.calls.filter { $0.method == "session.active_list" }.count }
+
+        await list.openHermes()
+        await waitUntil("first status read") { reads() == 1 }
+        list.coverHermes(byChat: ["open"])
+        wire.release()
+        await waitUntil("still reading while another chat works") { reads() == 2 }
+        XCTAssertNil(list.sessionNeedingYou)
+
+        wire.active = [live("open", "waiting"), live("other", "waiting")]
+        wire.release()
+        await waitUntil("the other chat needs you") { list.sessionNeedingYou?.sessionId == "other" }
+
+        await waitUntil("next status read") { reads() == 3 }
+        wire.active = [live("open", "working")]
+        wire.release()
+        await waitUntil("the other chat settled") { list.sessionNeedingYou == nil }
+        await Task.yield(); await Task.yield()
+        XCTAssertEqual(reads(), 3, "only the open chat works, so the covered list stops reading")
+    }
+
     func testAHostWithoutTheRosterShowsOnlyTheActiveListStates() async {
         let wire = HermesSessionListWire()
         wire.pages["default"] = [0: page([HermesSessionRow(id: "a"), HermesSessionRow(id: "b")])]

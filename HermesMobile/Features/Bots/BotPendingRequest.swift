@@ -42,7 +42,9 @@ struct BotServerRequest: Equatable {
         } else if let kind = BotCredentialRequest.Kind(rawValue: method) {
             pending = .credential(BotCredentialRequest(
                 kind: kind, requestID: id,
-                envVar: Self.trimmed(params["env_var"]), prompt: Self.trimmed(params["prompt"])
+                envVar: Self.trimmed(params["env_var"]), prompt: Self.trimmed(params["prompt"]),
+                displayName: Self.trimmed(params["display_name"]), origin: Self.trimmed(params["origin"]),
+                site: Self.trimmed(params["site"]), hint: Self.trimmed(params["hint"])
             ))
         } else if let kind = BotDesktopTaskRequest.Kind(rawValue: method) {
             pending = .desktopTask(BotDesktopTaskRequest(kind: kind, requestID: id))
@@ -188,11 +190,17 @@ struct BotQuestionRequest: Equatable {
 struct BotCredentialRequest: Equatable {
     enum Kind: String, Equatable, CaseIterable {
         case sudo, secret
+        case vaultUnlock = "vault.unlock_prompt"
+        case vaultSaveLogin = "vault.save_login"
+        case vaultCode = "vault.code"
 
         var skipConsequence: String {
             switch self {
             case .sudo: return String(localized: "Skip to let the command fail instead.")
             case .secret: return String(localized: "Skip to continue without it.")
+            case .vaultUnlock: return String(localized: "Skip to continue without unlocking it.")
+            case .vaultSaveLogin: return String(localized: "Skip to continue without saving a login.")
+            case .vaultCode: return String(localized: "Skip to continue without the code.")
             }
         }
     }
@@ -201,24 +209,41 @@ struct BotCredentialRequest: Equatable {
     let requestID: String
     let envVar: String?
     let prompt: String?
+    var displayName: String? = nil
+    var origin: String? = nil
+    var site: String? = nil
+    var hint: String? = nil
 
     var title: String {
         switch kind {
         case .sudo: return String(localized: "Administrator password needed")
         case .secret: return String(localized: "Secret needed")
+        case .vaultUnlock:
+            guard let displayName else { return String(localized: "Unlock password manager") }
+            return String(localized: "Unlock \(displayName)")
+        case .vaultSaveLogin:
+            guard let site else { return String(localized: "Save a login?") }
+            return String(localized: "Save a login for \(site)?")
+        case .vaultCode:
+            guard let site else { return String(localized: "Verification code") }
+            return String(localized: "Verification code for \(site)")
         }
     }
 
-    var detail: String {
+    var detail: String? {
         switch kind {
         case .sudo:
             return String(localized: "A command on this Mac needs an administrator password to run.")
         case .secret:
             return prompt ?? String(localized: "This bot needs a secret value to carry on.")
+        case .vaultCode:
+            return hint
+        case .vaultUnlock, .vaultSaveLogin:
+            return nil
         }
     }
 
-    var handling: String {
+    var handling: String? {
         switch kind {
         case .sudo:
             return String(localized: "Sent to this bot's Mac to run this command. Hermex never saves it.")
@@ -227,7 +252,16 @@ struct BotCredentialRequest: Equatable {
                 return String(localized: "Saved on this bot's Mac. Hermex never saves it.")
             }
             return String(localized: "Saved on this bot's Mac as \(envVar). Hermex never saves it.")
+        case .vaultUnlock, .vaultSaveLogin, .vaultCode:
+            return nil
         }
+    }
+
+    static func saveLoginValue(identifier: String, password: String) -> String? {
+        let identifier = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !identifier.isEmpty, !password.isEmpty,
+              let data = try? JSONEncoder().encode(["identifier": identifier, "password": password]) else { return nil }
+        return String(decoding: data, as: UTF8.self)
     }
 }
 
