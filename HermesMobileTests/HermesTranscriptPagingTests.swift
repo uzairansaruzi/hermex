@@ -131,6 +131,53 @@ import Observation
         XCTAssertEqual(chat.model.messages.last?.messageId, anchor)
     }
 
+    func testConcurrentToolsStartedInOrderStayOrderedAfterReverseCompletionAndReopen() async throws {
+        let chat = await openChat(pages: [0: [row(1, "user", "Inspect both")]])
+        let startOrder = ["first", "second"]
+        let completionOrder = ["second", "first"]
+        chat.receive(event(1, "message.start"))
+        for (index, id) in startOrder.enumerated() {
+            chat.receive(event(index + 2, "tool.start", [
+                "tool_id": .string(id), "name": .string(id == "first" ? "terminal" : "search_files")
+            ]))
+        }
+        for (index, id) in completionOrder.enumerated() {
+            chat.receive(event(index + 4, "tool.complete", [
+                "tool_id": .string(id), "name": .string(id == "first" ? "terminal" : "search_files")
+            ]))
+        }
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.id), startOrder)
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.isCompleted), [true, true])
+
+        let rows = [
+            row(1, "user", "Inspect both"),
+            row(2, "assistant", "", ["tool_calls": .array([
+                call("first", "terminal", "{}"), call("second", "search_files", "{}")
+            ])]),
+            row(3, "tool", "First result; completed after second", ["tool_call_id": .string("first")]),
+            row(4, "tool", "Second result; completed before first", ["tool_call_id": .string("second")]),
+            row(5, "assistant", "Done.")
+        ]
+        chat.pages.set(0, rows)
+        chat.receive(event(6, "message.complete", ["status": .string("complete"), "text": .string("Done."),
+                                                    "persisted_turn": .object([
+                                                        "complete": .bool(true), "user_row_id": .number(1),
+                                                        "final_assistant_row_id": .number(5),
+                                                        "row_ids": .array((1...5).map { .number(Double($0)) })
+                                                    ])]))
+        chat.receive(event(7, "session.info", ["running": .bool(false)]))
+        await waitUntil("saved reverse-completion tool round") { chat.model.messages.last?.rowID == 5 }
+
+        let archived = try XCTUnwrap(chat.model.completedToolCallGroups.first)
+        XCTAssertEqual(archived.toolCalls.map(\.name), ["terminal", "search_files"])
+        XCTAssertEqual(archived.toolCalls.map(\.preview), [
+            "First result; completed after second", "Second result; completed before first"
+        ])
+        let reopened = HermesTranscriptProjection.project(rows, root: "tip")
+        XCTAssertEqual(reopened.toolCallGroups.first?.toolCalls.map(\.name), ["terminal", "search_files"])
+        XCTAssertEqual(reopened.toolCallGroups.first?.toolCalls.map(\.preview), archived.toolCalls.map(\.preview))
+    }
+
     func testProjectionUsesDisplayOrderRatherThanNumericRowIDsForActivity() {
         let rows = [row(90, "user", "Inspect"),
                     row(80, "assistant", "", ["reasoning": .string("First")]),

@@ -295,6 +295,41 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
     }
 
     @MainActor
+    func testPartialDuplicateCompletionPreservesMetadataAndAllowsExplicitUpdates() async throws {
+        let streamClient = PacingSpySSEStreamingClient()
+        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
+        _ = await viewModel.sendMessage("Run the check")
+
+        streamClient.emit(.toolStarted(ToolStreamEvent(
+            eventType: "tool.started", name: "terminal", preview: "Running", args: ["cmd": .string("check")],
+            duration: nil, isError: nil, stableID: "stable-call"
+        )))
+        streamClient.emit(.toolCompleted(ToolStreamEvent(
+            eventType: "tool.completed", name: "terminal", preview: "Failed", args: nil,
+            duration: 2.5, isError: true, stableID: "stable-call"
+        )))
+        let presentationID = try XCTUnwrap(viewModel.liveToolCalls.first?.presentationID)
+
+        streamClient.emit(.toolCompleted(ToolStreamEvent(
+            eventType: "tool.completed", name: nil, preview: nil, args: nil,
+            duration: nil, isError: nil, stableID: "stable-call"
+        )))
+        XCTAssertEqual(viewModel.liveToolCalls.first?.duration, 2.5)
+        XCTAssertEqual(viewModel.liveToolCalls.first?.isError, true)
+        XCTAssertEqual(viewModel.liveToolCalls.first?.presentationID, presentationID)
+
+        streamClient.emit(.toolCompleted(ToolStreamEvent(
+            eventType: "tool.completed", name: nil, preview: "Verified", args: nil,
+            duration: 3.0, isError: false, stableID: "stable-call"
+        )))
+        XCTAssertEqual(viewModel.liveToolCalls.first?.duration, 3.0)
+        XCTAssertEqual(viewModel.liveToolCalls.first?.isError, false)
+        XCTAssertEqual(viewModel.liveToolCalls.first?.preview, "Verified")
+        XCTAssertEqual(viewModel.liveToolCalls.first?.presentationID, presentationID)
+        streamClient.emit(.cancelled)
+    }
+
+    @MainActor
     func testCompletionWithoutAStartDoesNotMoveExistingConcurrentTools() async throws {
         let streamClient = PacingSpySSEStreamingClient()
         let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
