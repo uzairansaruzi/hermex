@@ -27,8 +27,6 @@ extension EnvironmentValues {
         get { self[HermesDocumentPreviewKey.self] }
         set { self[HermesDocumentPreviewKey.self] = newValue }
     }
-
-    @Entry var transcriptPosterShown: (@MainActor (String) -> Void)? = nil
 }
 
 private struct ChatWorkspaceRootKey: EnvironmentKey {
@@ -46,7 +44,7 @@ private struct HermesDocumentPreviewKey: EnvironmentKey {
 struct TranscriptMediaContentView: View {
     let segments: [TranscriptMediaSegment]
     let cacheNamespace: String
-    let loadMediaImage: ((TranscriptMediaReference) async -> Data?)?
+    let loadMediaImage: TranscriptMediaImageLoader?
     let loadMediaData: ((TranscriptMediaReference) async -> Data?)?
     let onPreviewMedia: ((TranscriptMediaReference) -> Void)?
     let isStreaming: Bool
@@ -55,7 +53,7 @@ struct TranscriptMediaContentView: View {
     init(
         segments: [TranscriptMediaSegment],
         cacheNamespace: String,
-        loadMediaImage: ((TranscriptMediaReference) async -> Data?)?,
+        loadMediaImage: TranscriptMediaImageLoader?,
         loadMediaData: ((TranscriptMediaReference) async -> Data?)?,
         onPreviewMedia: ((TranscriptMediaReference) -> Void)?,
         isStreaming: Bool = false
@@ -101,7 +99,7 @@ struct TranscriptMediaContentView: View {
 private struct TranscriptMediaThumbnailView: View {
     let reference: TranscriptMediaReference
     let cacheNamespace: String
-    let loadMediaImage: ((TranscriptMediaReference) async -> Data?)?
+    let loadMediaImage: TranscriptMediaImageLoader?
     let loadMediaData: ((TranscriptMediaReference) async -> Data?)?
     let onPreviewMedia: ((TranscriptMediaReference) -> Void)?
     let isStreaming: Bool
@@ -154,7 +152,7 @@ private struct TranscriptMediaThumbnailView: View {
                 let loadedImage = await TranscriptImageCache.shared.image(
                     forKey: key.cacheKey, generation: attach, retries: !waitsForAttach
                 ) {
-                    await loadMediaImage(reference)
+                    try await loadMediaImage(reference)
                 }
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
@@ -593,12 +591,12 @@ private struct TranscriptMediaFileExportView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
 
-                Text(isExporting
-                     ? String(localized: "Loading…")
-                     : onPreview == nil ? String(localized: "Tap to download") : String(localized: "Tap to preview"))
-                    .font(AppFont.caption2())
-                    .foregroundStyle(Color(.appTextSecondary))
-                    .lineLimit(1)
+                if isExporting {
+                    Text("Loading…")
+                        .font(AppFont.caption2())
+                        .foregroundStyle(Color(.appTextSecondary))
+                        .lineLimit(1)
+                }
             }
 
             Spacer(minLength: 8)
@@ -659,10 +657,6 @@ private struct TranscriptMediaVideoTile: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: 172)
-
-                Text("Video")
-                    .font(AppFont.caption2())
-                    .foregroundStyle(Color(.appTextSecondary))
             }
             .padding(.horizontal, 14)
         }
@@ -703,9 +697,8 @@ private struct TranscriptMediaVideoPosterFrame: View {
 private struct TranscriptMediaVideoPosterTile: View {
     let reference: TranscriptMediaReference
     let cacheNamespace: String
-    let loadPosterData: ((TranscriptMediaReference) async -> Data?)?
+    let loadPosterData: TranscriptMediaImageLoader?
     @Environment(\.transcriptHTMLReportLoader) private var htmlReportLoader
-    @Environment(\.transcriptPosterShown) private var posterShown
 
     @State private var poster: (key: String, image: UIImage)?
     @State private var admittedKey: String?
@@ -715,9 +708,6 @@ private struct TranscriptMediaVideoPosterTile: View {
             reference: reference,
             poster: poster?.key == posterKey ? poster?.image : nil
         )
-        .onChange(of: poster?.key) { _, key in
-            if let key { posterShown?(key) }
-        }
         .loadsOnceVisible(id: posterKey) { admittedKey = $0 }
         .task(id: TranscriptMediaPosterLoadID(key: admittedKey, attach: htmlReportLoader?.loadKey)) {
             let key = posterKey
@@ -725,7 +715,7 @@ private struct TranscriptMediaVideoPosterTile: View {
             let reference = reference
             let attach = htmlReportLoader?.loadKey
             let image = await TranscriptImageCache.shared.image(forKey: key, generation: attach, retries: false) {
-                await loadPosterData(reference)
+                try await loadPosterData(reference)
             }
             guard !Task.isCancelled else { return }
             poster = image.map { (key: key, image: $0) }
@@ -896,7 +886,7 @@ struct TranscriptMediaPreviewView: View {
                 } else if let videoURL = viewModel.videoFileURL {
                     videoContent(videoURL)
                 } else {
-                    unavailableContent(String(localized: "Preview is not available for this media."))
+                    unavailableContent()
                 }
             }
             .themedPageBackground()
@@ -1036,12 +1026,14 @@ struct TranscriptMediaPreviewView: View {
         .background(Color(.appCanvas))
     }
 
-    private func unavailableContent(_ message: String) -> some View {
+    private func unavailableContent(_ message: String? = nil) -> some View {
         ContentUnavailableView {
             Label("No Preview", systemImage: unavailableIconName)
         } description: {
             VStack(spacing: 8) {
-                Text(message)
+                if let message {
+                    Text(message)
+                }
                 Text(item.reference.rawReference)
                     .font(AppFont.footnote())
                     .fontDesign(.monospaced)

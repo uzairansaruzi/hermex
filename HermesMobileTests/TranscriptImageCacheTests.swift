@@ -84,50 +84,117 @@ final class TranscriptImageCacheTests: XCTestCase {
         }
     }
 
-    func testTheSharedCacheTriesAnEmptyLoadAgainAfterHalfASecondTwoAndFiveSeconds() {
+    func testTheSharedCacheTriesAFailedLoadAgainAfterHalfASecondTwoAndFiveSeconds() {
         XCTAssertEqual(TranscriptImageCache.defaultRetryDelays, [.milliseconds(500), .seconds(2), .seconds(5)])
     }
 
-    func testAnEmptyLoadIsTriedAgainAfterEachRetryDelayBeforeGivingUp() async {
-        let cache = TranscriptImageCache(
-            notificationCenter: NotificationCenter(), retryDelays: [.milliseconds(1), .milliseconds(1)]
-        )
+    func testALoadThatDropsTheConnectionIsTriedAgainAfterEachRetryDelayBeforeGivingUp() async {
+        let cache = Self.retryingCache()
         let recorder = LoadRecorder()
-        let image = await cache.image(forKey: "gone") {
+        let image = await cache.image(forKey: "dropped") {
             _ = await recorder.recordCall()
-            return nil
+            throw APIError.network(underlying: URLError(.networkConnectionLost))
         }
         let calls = await recorder.callCount
         XCTAssertEqual(calls, 3)
         XCTAssertNil(image)
     }
 
-    func testAnEmptyLoadThatAnswersOnARetryShowsThePicture() async {
-        let cache = TranscriptImageCache(
-            notificationCenter: NotificationCenter(), retryDelays: [.milliseconds(1), .milliseconds(1)]
-        )
+    func testABusyServerThatAnswersOnARetryShowsThePicture() async {
+        let cache = Self.retryingCache()
         let recorder = LoadRecorder()
         let data = Self.pngData(width: 8, height: 8)
         let image = await cache.image(forKey: "row") {
-            await recorder.recordCall() < 2 ? nil : data
+            if await recorder.recordCall() < 2 { throw APIError.http(statusCode: 503, body: nil) }
+            return data
         }
         let calls = await recorder.callCount
         XCTAssertEqual(calls, 2)
         XCTAssertNotNil(image)
     }
 
-    func testALoadWithoutRetriesAsksOnce() async {
-        let cache = TranscriptImageCache(
-            notificationCenter: NotificationCenter(), retryDelays: [.milliseconds(1), .milliseconds(1)]
-        )
+    func testAFinalRefusalIsNotTriedAgain() async {
+        let refusals: [Error] = [
+            APIError.unauthorized,
+            APIError.http(statusCode: 401, body: nil),
+            APIError.http(statusCode: 403, body: #"{"error": "Path not in allowed location"}"#),
+            APIError.http(statusCode: 404, body: nil),
+        ]
+        for (index, refusal) in refusals.enumerated() {
+            let cache = Self.retryingCache()
+            let recorder = LoadRecorder()
+            let image = await cache.image(forKey: "refused-\(index)") {
+                _ = await recorder.recordCall()
+                throw refusal
+            }
+            let calls = await recorder.callCount
+            XCTAssertEqual(calls, 1, "\(refusal) must not be tried again")
+            XCTAssertNil(image)
+        }
+    }
+
+    func testALoadThatReturnsNothingIsNotTriedAgain() async {
+        let cache = Self.retryingCache()
         let recorder = LoadRecorder()
-        let image = await cache.image(forKey: "poster", retries: false) {
+        let image = await cache.image(forKey: "empty") {
             _ = await recorder.recordCall()
             return nil
         }
         let calls = await recorder.callCount
         XCTAssertEqual(calls, 1)
         XCTAssertNil(image)
+    }
+
+    func testALoadWithoutRetriesAsksOnce() async {
+        let cache = Self.retryingCache()
+        let recorder = LoadRecorder()
+        let image = await cache.image(forKey: "poster", retries: false) {
+            _ = await recorder.recordCall()
+            throw APIError.http(statusCode: 503, body: nil)
+        }
+        let calls = await recorder.callCount
+        XCTAssertEqual(calls, 1)
+        XCTAssertNil(image)
+    }
+
+    func testEachRetryWaitsAJitteredDelay() async {
+        let jitter = JitterRecorder()
+        let cache = TranscriptImageCache(
+            notificationCenter: NotificationCenter(),
+            retryDelays: [.milliseconds(500), .seconds(2), .seconds(5)],
+            jitter: { delay in jitter.record(delay); return .zero }
+        )
+        _ = await cache.image(forKey: "dropped") {
+            throw APIError.network(underlying: URLError(.timedOut))
+        }
+        XCTAssertEqual(jitter.delays, [.milliseconds(500), .seconds(2), .seconds(5)])
+    }
+
+    func testTheDefaultJitterStaysWithinAQuarterOfTheDelay() {
+        for _ in 0..<200 {
+            let delay = TranscriptImageCache.jittered(.seconds(2))
+            XCTAssertGreaterThanOrEqual(delay, .milliseconds(1500))
+            XCTAssertLessThanOrEqual(delay, .milliseconds(2500))
+        }
+    }
+
+    func testOnlyNetworkFailuresAndServerErrorsCountAsTransient() {
+        XCTAssertTrue(TranscriptImageCache.isTransientLoadFailure(APIError.network(underlying: URLError(.networkConnectionLost))))
+        XCTAssertTrue(TranscriptImageCache.isTransientLoadFailure(URLError(.timedOut)))
+        XCTAssertTrue(TranscriptImageCache.isTransientLoadFailure(APIError.http(statusCode: 500, body: nil)))
+        XCTAssertTrue(TranscriptImageCache.isTransientLoadFailure(APIError.http(statusCode: 503, body: nil)))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(APIError.unauthorized))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(APIError.http(statusCode: 401, body: nil)))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(APIError.http(statusCode: 403, body: nil)))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(APIError.http(statusCode: 404, body: nil)))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(URLError(.badURL)))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(CancellationError()))
+    }
+
+    private static func retryingCache() -> TranscriptImageCache {
+        TranscriptImageCache(
+            notificationCenter: NotificationCenter(), retryDelays: [.milliseconds(1), .milliseconds(1)]
+        )
     }
 
     func testANewGenerationDoesNotJoinAnEarlierGenerationsLoad() async {
@@ -231,6 +298,17 @@ final class TranscriptImageCacheTests: XCTestCase {
     }
 }
 
+private final class JitterRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [Duration] = []
+
+    var delays: [Duration] { lock.withLock { recorded } }
+
+    func record(_ delay: Duration) {
+        lock.withLock { recorded.append(delay) }
+    }
+}
+
 private actor LoadRecorder {
     private(set) var callCount = 0
 
@@ -295,24 +373,12 @@ final class TranscriptVideoPosterTests: XCTestCase {
         let firstLoaded = expectation(description: "first poster loaded")
         let secondStarted = expectation(description: "second poster load started")
         let (secondGate, releaseSecond) = AsyncStream<Void>.makeStream()
-        let firstPosterKey = TranscriptVideoPoster.cacheKey(
-            forMediaKey: TranscriptMediaImageCacheKey(namespace: namespace, reference: firstRef).cacheKey
-        )
-        let secondPosterKey = TranscriptVideoPoster.cacheKey(
-            forMediaKey: TranscriptMediaImageCacheKey(namespace: namespace, reference: secondRef).cacheKey
-        )
-        let firstShown = expectation(description: "first poster shown")
-        let secondShown = expectation(description: "replacement poster shown")
         let firstPosterBytes = Self.solidImageData(width: 32, height: 18, color: UIColor(red: 1, green: 0, blue: 0, alpha: 1))
         let secondPosterBytes = Self.solidImageData(width: 32, height: 18, color: UIColor(red: 0, green: 0, blue: 1, alpha: 1))
         let hostState = VideoPosterSlotState(reference: firstRef)
         let controller = UIHostingController(rootView: VideoPosterSlotHostView(
             state: hostState,
             cacheNamespace: namespace,
-            onPosterShown: { key in
-                if key == firstPosterKey { firstShown.fulfill() }
-                if key == secondPosterKey { secondShown.fulfill() }
-            },
             loadMediaImage: { reference in
                 if reference == firstRef {
                     firstLoaded.fulfill()
@@ -339,24 +405,34 @@ final class TranscriptVideoPosterTests: XCTestCase {
 
         _ = await Self.flushLayout(in: window)
         await fulfillment(of: [firstLoaded], timeout: 5)
+        let firstPosterKey = TranscriptVideoPoster.cacheKey(
+            forMediaKey: TranscriptMediaImageCacheKey(namespace: namespace, reference: firstRef).cacheKey
+        )
         let cachedFirst = await TranscriptImageCache.shared.image(forKey: firstPosterKey) { nil }
         XCTAssertNotNil(cachedFirst)
-        await fulfillment(of: [firstShown], timeout: 5)
-        let firstSnapshot = await Self.flushLayout(in: window)
+        let firstSnapshot = await waitForSnapshot(in: window, description: "first poster rendered") {
+            Self.containsPixel(in: $0) { r, g, b in r > 180 && g < 80 && b < 80 }
+        }
         XCTAssertTrue(Self.containsPixel(in: firstSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
         XCTAssertFalse(Self.containsPixel(in: firstSnapshot) { r, g, b in b > 180 && r < 80 && g < 80 })
 
         hostState.reference = secondRef
         _ = await Self.flushLayout(in: window)
         await fulfillment(of: [secondStarted], timeout: 5)
-        let pendingSnapshot = await Self.flushLayout(in: window)
+        let pendingSnapshot = await waitForSnapshot(in: window, description: "first poster cleared") {
+            !Self.containsPixel(in: $0) { r, g, b in r > 180 && g < 80 && b < 80 }
+        }
         XCTAssertFalse(Self.containsPixel(in: pendingSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
 
         releaseSecond.finish()
+        let secondPosterKey = TranscriptVideoPoster.cacheKey(
+            forMediaKey: TranscriptMediaImageCacheKey(namespace: namespace, reference: secondRef).cacheKey
+        )
         let cachedSecond = await TranscriptImageCache.shared.image(forKey: secondPosterKey) { nil }
         XCTAssertNotNil(cachedSecond)
-        await fulfillment(of: [secondShown], timeout: 5)
-        let secondSnapshot = await Self.flushLayout(in: window)
+        let secondSnapshot = await waitForSnapshot(in: window, description: "replacement poster rendered") {
+            Self.containsPixel(in: $0) { r, g, b in b > 180 && r < 80 && g < 80 }
+        }
         XCTAssertTrue(Self.containsPixel(in: secondSnapshot) { r, g, b in b > 180 && r < 80 && g < 80 })
         XCTAssertFalse(Self.containsPixel(in: secondSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
     }
@@ -394,6 +470,38 @@ final class TranscriptVideoPosterTests: XCTestCase {
     }
 
     @MainActor
+    private func waitForSnapshot(
+        in window: UIWindow,
+        description: String,
+        until matches: @escaping @MainActor (UIImage) -> Bool
+    ) async -> UIImage {
+        var latest = Self.snapshot(of: window)
+        if matches(latest) { return latest }
+        let landed = expectation(description: description)
+        @MainActor func check(_ remaining: Int) {
+            latest = Self.snapshot(of: window)
+            if matches(latest) || remaining == 0 {
+                landed.fulfill()
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+                MainActor.assumeIsolated { check(remaining - 1) }
+            }
+        }
+        check(250)
+        await fulfillment(of: [landed], timeout: 10)
+        return latest
+    }
+
+    @MainActor
+    private static func snapshot(of window: UIWindow) -> UIImage {
+        window.layoutIfNeeded()
+        return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+    }
+
+    @MainActor
     private static func flushLayout(in window: UIWindow) async -> UIImage {
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
@@ -401,15 +509,7 @@ final class TranscriptVideoPosterTests: XCTestCase {
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
         }
-        return render(window)
-    }
-
-    @MainActor
-    private static func render(_ window: UIWindow) -> UIImage {
-        window.layoutIfNeeded()
-        return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-        }
+        return snapshot(of: window)
     }
 
     static func videoData(frames: Int, rgbAtIndex: @escaping @Sendable (Int) -> (UInt8, UInt8, UInt8)) async throws -> Data {
@@ -576,7 +676,6 @@ private final class VideoPosterSlotState {
 private struct VideoPosterSlotHostView: View {
     let state: VideoPosterSlotState
     let cacheNamespace: String
-    let onPosterShown: @MainActor (String) -> Void
     let loadMediaImage: (TranscriptMediaReference) async -> Data?
 
     var body: some View {
@@ -589,6 +688,5 @@ private struct VideoPosterSlotHostView: View {
                 onPreviewMedia: nil
             )
         }
-        .environment(\.transcriptPosterShown, onPosterShown)
     }
 }

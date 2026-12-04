@@ -66,7 +66,7 @@ struct ChatTranscriptView: View {
     let isForkingMessage: Bool
     let loadAttachmentImage: (String) async -> Data?
     let attachmentAudio: AttachmentAudioSource?
-    let loadTranscriptMediaImage: (TranscriptMediaReference) async -> Data?
+    let loadTranscriptMediaImage: TranscriptMediaImageLoader
     let loadTranscriptMediaData: (TranscriptMediaReference) async -> Data?
     let transcriptMediaCacheNamespace: String
     let actionContext: (ChatMessage, Int) -> MessageActionContext?
@@ -163,14 +163,7 @@ struct ChatTranscriptView: View {
                 }
             }
         case .startPrompt?:
-            Color.clear.overlay {
-                ContentUnavailableView {
-                    Image(systemName: "bubble.left.and.bubble.right")
-                } description: {
-                    Text("Send a message to start the conversation.")
-                }
-                .padding(.bottom, transcriptBottomInsetHeight)
-            }
+            Color.clear
             .contentShape(Rectangle())
             .onTapGesture {
                 onDismissKeyboard()
@@ -685,7 +678,7 @@ struct ChatTranscriptMessageBlock: View, Equatable {
     let isForkingMessage: Bool
     let loadAttachmentImage: (String) async -> Data?
     let attachmentAudio: AttachmentAudioSource?
-    let loadTranscriptMediaImage: (TranscriptMediaReference) async -> Data?
+    let loadTranscriptMediaImage: TranscriptMediaImageLoader
     let loadTranscriptMediaData: (TranscriptMediaReference) async -> Data?
     let transcriptMediaCacheNamespace: String
     let actionContext: (ChatMessage, Int) -> MessageActionContext?
@@ -994,7 +987,7 @@ private struct ChatTranscriptMessageRow: View {
     let isForkingMessage: Bool
     let loadAttachmentImage: (String) async -> Data?
     let attachmentAudio: AttachmentAudioSource?
-    let loadTranscriptMediaImage: (TranscriptMediaReference) async -> Data?
+    let loadTranscriptMediaImage: TranscriptMediaImageLoader
     let loadTranscriptMediaData: (TranscriptMediaReference) async -> Data?
     let transcriptMediaCacheNamespace: String
     let onPreviewAttachment: (MessageAttachmentPreview, [MessageAttachmentPreview]) -> Void

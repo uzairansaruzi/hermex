@@ -1,6 +1,8 @@
 import AVFoundation
 import UIKit
 
+typealias TranscriptMediaImageLoader = (TranscriptMediaReference) async throws -> Data?
+
 actor TranscriptImageCache {
     static let shared = TranscriptImageCache(retryDelays: TranscriptImageCache.defaultRetryDelays)
 
@@ -11,13 +13,16 @@ actor TranscriptImageCache {
     private let notificationCenter: NotificationCenter
     private let memoryWarningObserver: NSObjectProtocol
     private let retryDelays: [Duration]
+    private let jitter: @Sendable (Duration) -> Duration
 
     init(
         notificationCenter: NotificationCenter = .default,
         storage: NSCache<NSString, UIImage> = NSCache(),
-        retryDelays: [Duration] = []
+        retryDelays: [Duration] = [],
+        jitter: @escaping @Sendable (Duration) -> Duration = TranscriptImageCache.jittered
     ) {
         self.retryDelays = retryDelays
+        self.jitter = jitter
         storage.totalCostLimit = 48 * 1024 * 1024
         storage.countLimit = 150
         self.storage = storage
@@ -40,7 +45,7 @@ actor TranscriptImageCache {
         forKey key: String,
         generation: Int? = nil,
         retries: Bool = true,
-        load: @escaping () async -> Data?
+        load: @escaping () async throws -> Data?
     ) async -> UIImage? {
         if let cached = storage.object(forKey: key as NSString) {
             return cached
@@ -51,8 +56,9 @@ actor TranscriptImageCache {
         }
 
         let delays = retries ? retryDelays : []
+        let jitter = jitter
         let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
-            guard let data = await Self.load(load, retryDelays: delays) else { return nil }
+            guard let data = await Self.load(load, retryDelays: delays, jitter: jitter) else { return nil }
             return Self.thumbnail(from: data)
         }
         inFlight[flightKey] = task
@@ -65,13 +71,41 @@ actor TranscriptImageCache {
         return image
     }
 
-    private nonisolated static func load(_ load: () async -> Data?, retryDelays: [Duration]) async -> Data? {
+    private nonisolated static func load(
+        _ load: () async throws -> Data?,
+        retryDelays: [Duration],
+        jitter: (Duration) -> Duration
+    ) async -> Data? {
         var delays = retryDelays[...]
         while true {
-            if let data = await load() { return data }
-            guard let delay = delays.popFirst() else { return nil }
-            do { try await Task.sleep(for: delay) } catch { return nil }
+            do {
+                return try await load()
+            } catch {
+                guard isTransientLoadFailure(error), let delay = delays.popFirst() else { return nil }
+                do { try await Task.sleep(for: jitter(delay)) } catch { return nil }
+            }
         }
+    }
+
+    nonisolated static func isTransientLoadFailure(_ error: Error) -> Bool {
+        switch error {
+        case is CancellationError:
+            return false
+        case APIError.http(let statusCode, _):
+            return (500..<600).contains(statusCode)
+        case APIError.network(let underlying):
+            return isTransientLoadFailure(underlying)
+        case let urlError as URLError:
+            return ChatStreamCoordinator.isTransientReconnectFailure(urlError)
+        case is BotFailure:
+            return BotConnectionAdvice.isRetryable(error)
+        default:
+            return false
+        }
+    }
+
+    nonisolated static func jittered(_ delay: Duration) -> Duration {
+        delay * Double.random(in: 0.75...1.25)
     }
 
     nonisolated static func thumbnail(from data: Data) -> UIImage? {

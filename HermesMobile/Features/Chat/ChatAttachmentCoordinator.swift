@@ -496,33 +496,33 @@ final class ChatAttachmentCoordinator {
     }
 
     func transcriptMediaThumbnailData(for reference: TranscriptMediaReference) async -> Data? {
+        (try? await transcriptMediaThumbnail(for: reference)) ?? nil
+    }
+
+    func transcriptMediaThumbnail(for reference: TranscriptMediaReference) async throws -> Data? {
         guard reference.isRasterImageCandidate || reference.isVideoCandidate else { return nil }
         guard let sessionID = delegate?.attachmentSessionID else { return nil }
 
-        do {
-            if reference.isVideoCandidate {
-                let data = try await client.transcriptMediaData(
-                    for: reference,
-                    sessionID: sessionID,
-                    limit: TranscriptVideoPoster.maximumDownloadBytes
-                )
-                return await TranscriptVideoPoster.posterData(
-                    fromVideoData: data,
-                    fileExtension: reference.videoFileExtension
-                )
-            }
+        if reference.isVideoCandidate {
             let data = try await client.transcriptMediaData(
                 for: reference,
                 sessionID: sessionID,
-                limit: BotArtifactBuffer.maximumBytes
+                limit: TranscriptVideoPoster.maximumDownloadBytes
             )
-            return await ImagePreviewDownsampler.previewDataAsync(
-                from: data,
-                maxPixelSize: ImagePreviewDownsampler.attachmentMaxPixelSize
-            ) ?? data
-        } catch {
-            return nil
+            return await TranscriptVideoPoster.posterData(
+                fromVideoData: data,
+                fileExtension: reference.videoFileExtension
+            )
         }
+        let data = try await client.transcriptMediaData(
+            for: reference,
+            sessionID: sessionID,
+            limit: BotArtifactBuffer.maximumBytes
+        )
+        return await ImagePreviewDownsampler.previewDataAsync(
+            from: data,
+            maxPixelSize: ImagePreviewDownsampler.attachmentMaxPixelSize
+        ) ?? data
     }
 
     func transcriptMediaData(for reference: TranscriptMediaReference) async -> Data? {

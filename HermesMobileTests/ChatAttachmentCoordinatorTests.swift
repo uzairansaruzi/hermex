@@ -212,6 +212,32 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(thumbnail, mediaData)
     }
 
+    func testTranscriptThumbnailReportsWhyTheLoadFailed() async throws {
+        let mediaPath = "/Users/hermes/.hermes/browser_screenshots/gone.png"
+        for (status, transient) in [(404, false), (403, false), (503, true)] {
+            let client = makeAuthenticatedMediaClient { request in
+                let response = HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: status,
+                    httpVersion: nil,
+                    headerFields: nil
+                )!
+                return (response, Data())
+            }
+            let coordinator = makeCoordinator(client: client)
+            do {
+                _ = try await coordinator.transcriptMediaThumbnail(for: TranscriptMediaReference(rawReference: mediaPath))
+                XCTFail("HTTP \(status) must be reported")
+            } catch {
+                XCTAssertEqual(TranscriptImageCache.isTransientLoadFailure(error), transient, "HTTP \(status): \(error)")
+            }
+            let thumbnail = await coordinator.transcriptMediaThumbnailData(
+                for: TranscriptMediaReference(rawReference: mediaPath)
+            )
+            XCTAssertNil(thumbnail)
+        }
+    }
+
     func testTranscriptLocalMediaIncludesSessionIDOnMediaEndpoint() async throws {
         let mediaData = try XCTUnwrap(Self.imageData())
         let mediaPath = "/Users/hermes/.hermes/browser_screenshots/example.png"

@@ -26,8 +26,8 @@ Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`
 
 Lives in: `HermesMobile/Features/Chat/TranscriptImageCache.swift`, `HermesMobile/Features/Chat/TranscriptMediaView.swift`
 
-## Try an empty picture load again before showing "Media unavailable"
+## Try a failed picture load again before showing "Media unavailable"
 
-The shared `TranscriptImageCache` tries a load that came back empty again after 0.5 s, 2 s and 5 s before it returns nil. An empty load is usually a host that refused or dropped the request for a moment (a burst of requests, a restart), and without the retries such a row stays on "Media unavailable" until the chat is reopened. A load made while the chat waits to attach is not retried; the attach generation starts a new load. Video posters are never retried: an empty poster is also a clip that has no frame, and each try downloads the whole clip. Caches built without `retryDelays` (tests) try once.
+The shared `TranscriptImageCache` tries a load again after about 0.5 s, 2 s and 5 s before it returns nil, but only when the load failed in a way that can pass: a dropped or refused connection, a timeout, or a server error (5xx, such as Hermes WebUI's 503 when all its request workers are busy, the burst a long chat makes when it opens). A final answer is not tried again: 401 (session missing or expired), 403 (path outside the allowed roots), 404 (file gone), any other 4xx, a load that returns no bytes, and a cancelled load show "Media unavailable" at once. The loaders report why they failed by throwing; `TranscriptImageCache.isTransientLoadFailure` decides. Each delay is spread by up to a quarter either way, so rows that failed together do not retry together. A load made while the chat waits to attach is not retried; the attach generation starts a new load. Video posters are never retried: each try downloads the whole clip. Caches built without `retryDelays` (tests) try once.
 
 Lives in: `HermesMobile/Features/Chat/TranscriptImageCache.swift`, `HermesMobile/Features/Chat/TranscriptMediaView.swift`
