@@ -962,15 +962,15 @@ extension APIClientGitTests {
                 : HermesGitHost.repositoryReply(request)
         }
 
-        let pullRequest = try await git.pullRequest()
+        let shipInfo = try await git.shipInfo()
 
         let request = try XCTUnwrap(HermesGitHost.requests.last)
         XCTAssertEqual(request.httpMethod, "GET")
         XCTAssertEqual(request.url?.host(), "hermes.example")
         XCTAssertEqual(request.url?.path, "/api/git/review/ship-info")
         XCTAssertEqual(HermesGitHost.query(request, "path"), HermesGitHost.repository)
-        XCTAssertEqual(pullRequest, GitPullRequest(number: 975, url: URL(string: "https://github.com/o/r/pull/975")!,
-                                                   state: .merged))
+        XCTAssertEqual(shipInfo, GitShipInfo(ghReady: true, pullRequest: GitPullRequest(
+            number: 975, url: URL(string: "https://github.com/o/r/pull/975")!, state: .merged)))
     }
 
     @MainActor
@@ -989,9 +989,85 @@ extension APIClientGitTests {
             let git = HermesGitHost.client { request in
                 request.url?.path == "/api/git/review/ship-info" ? reply : HermesGitHost.repositoryReply(request)
             }
-            let pullRequest = try await git.pullRequest()
+            let pullRequest = try await git.shipInfo().pullRequest
             XCTAssertEqual(pullRequest, expected, "\(reply)")
         }
+    }
+
+    @MainActor
+    func testAHermesCreatePullRequestPostsTheRootAndRereadsTheNewPullRequest() async throws {
+        nonisolated(unsafe) var created = false
+        let git = HermesGitHost.client(cwd: HermesGitHost.repository + "/Sources") { request in
+            switch request.url?.path {
+            case "/api/git/review/create-pr":
+                created = true
+                return .json(200, .object(["url": .string("https://github.com/o/r/pull/12")]))
+            case "/api/git/review/ship-info":
+                return created ? HermesGitHost.shipInfo(["url": .string("https://github.com/o/r/pull/12"),
+                                                         "state": .string("OPEN"), "number": .number(12)])
+                    : .json(200, .object(["ghReady": .bool(true), "pr": .null]))
+            default:
+                return HermesGitHost.repositoryReply(request, branch: "dev")
+            }
+        }
+
+        let pullRequest = try await git.createPullRequest()
+
+        let post = try XCTUnwrap(HermesGitHost.requests.first { $0.httpMethod == "POST" })
+        XCTAssertEqual(post.url?.path, "/api/git/review/create-pr")
+        XCTAssertEqual(HermesCronFixture.body(post)["path"].text, HermesGitHost.repository)
+        XCTAssertEqual(pullRequest?.number, 12)
+        XCTAssertEqual(pullRequest?.state, .open)
+    }
+
+    @MainActor
+    func testAHermesCreatePullRequestRefusalNeverShowsTheHostPath() async throws {
+        let git = HermesGitHost.client { request in
+            request.url?.path == "/api/git/review/create-pr"
+                ? .json(400, .object(["detail": .string("gh pr create failed: no commits between main and dev in /Users/agent/projects/app")]))
+                : HermesGitHost.repositoryReply(request, branch: "dev")
+        }
+
+        do {
+            _ = try await git.createPullRequest()
+            XCTFail("A refused create should throw")
+        } catch {
+            XCTAssertEqual(error as? HermesGitRefusal, .pullRequestFailed)
+            XCTAssertFalse(error.localizedDescription.contains("/Users"))
+        }
+    }
+
+    @MainActor
+    func testAHermesCreatePullRequestThatAlreadyExistsShowsTheExistingOne() async throws {
+        let git = HermesGitHost.client { request in
+            switch request.url?.path {
+            case "/api/git/review/create-pr":
+                return .json(400, .object(["detail": .string(
+                    "gh pr create failed: a pull request for branch \"dev\" into branch \"main\" already exists:\nhttps://github.com/o/r/pull/9")]))
+            case "/api/git/review/ship-info":
+                return HermesGitHost.shipInfo(["url": .string("https://github.com/o/r/pull/9"), "state": .string("OPEN"),
+                                               "number": .number(9)])
+            default:
+                return HermesGitHost.repositoryReply(request, branch: "dev")
+            }
+        }
+
+        let pullRequest = try await git.createPullRequest()
+
+        XCTAssertEqual(pullRequest?.number, 9)
+    }
+
+    @MainActor
+    func testAHermesCreatePullRequestRefusesADetachedHead() async throws {
+        let git = HermesGitHost.client { HermesGitHost.repositoryReply($0, detached: true) }
+
+        do {
+            _ = try await git.createPullRequest()
+            XCTFail("A detached HEAD should be refused")
+        } catch {
+            XCTAssertEqual(error as? HermesGitRefusal, .detachedHead)
+        }
+        XCTAssertEqual(HermesGitHost.writes, [])
     }
 }
 

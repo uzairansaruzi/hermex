@@ -93,6 +93,7 @@ enum HermesREST: Equatable, Sendable {
     case gitPull(repository: String)
     case gitCreateBranch(repository: String, name: String)
     case gitShipInfo(repository: String)
+    case gitCreatePullRequest(repository: String)
     case filesRead(path: String)
     case filesUpload(path: String, text: String)
     case config(profile: String)
@@ -417,6 +418,8 @@ enum HermesREST: Equatable, Sendable {
             return try Self.pluginGit(base, "branch", repository: repository, ["name": .string(name)])
         case .gitShipInfo(let repository):
             return try Self.pathQuery(base, "api/git/review/ship-info", [URLQueryItem(name: "path", value: repository)])
+        case .gitCreatePullRequest(let repository):
+            return try Self.send("POST", base.appendingPathComponent("api/git/review/create-pr"), ["path": .string(repository)])
         case .filesRead(let path):
             return try Self.pathQuery(base, "api/files/read", [URLQueryItem(name: "path", value: path)])
         case .filesUpload(let path, let text):

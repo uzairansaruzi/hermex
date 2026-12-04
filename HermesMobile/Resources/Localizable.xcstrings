@@ -8,6 +8,360 @@
     "Checkpoints are off on this Hermes host." : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "نقاط التحقق متوقفة على مضيف Hermes هذا." } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkpoints sind auf diesem Hermes-Host deaktiviert." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Los puntos de control están desactivados en este host de Hermes." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نقطه‌های بازیابی روی این میزبان Hermes خاموش است." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Les points de contrôle sont désactivés sur cet hôte Hermes." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "נקודות שמירה כבויות במארח Hermes הזה." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "I checkpoint sono disattivati su questo host Hermes." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "このHermesホストではチェックポイントがオフになっています。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "이 Hermes 호스트에서는 체크포인트가 꺼져 있어요." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkpoints staan uit op deze Hermes-host." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Punkty kontrolne są wyłączone na tym hoście Hermes." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Os checkpoints estão desativados neste host do Hermes." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "На этом хосте Hermes контрольные точки отключены." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bu Hermes ana makinesinde kontrol noktaları kapalı." } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "На цьому хості Hermes контрольні точки вимкнено." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "اس Hermes ہوسٹ پر چیک پوائنٹس بند ہیں۔" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "此 Hermes 主機上已關閉檢查點。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "此 Hermes 主机上已关闭检查点。" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "此 Hermes 主機上已關閉檢查點。" } } } },
     "Checkpoints, newest first:" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "نقاط التحقق، من الأحدث:" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkpoints, neueste zuerst:" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Puntos de control, del más reciente al más antiguo:" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نقطه‌های بازیابی، جدیدترین اول:" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Points de contrôle, du plus récent au plus ancien :" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "נקודות שמירה, מהחדשה לישנה:" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkpoint, dal più recente:" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "チェックポイント（新しい順）:" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "체크포인트 (최신순):" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkpoints, nieuwste eerst:" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Punkty kontrolne, od najnowszego:" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkpoints, do mais recente:" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Контрольные точки, сначала новые:" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Kontrol noktaları, en yeniden başlayarak:" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Контрольні точки, від найновіших:" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "چیک پوائنٹس، نئے سب سے پہلے:" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "檢查點（最新的在前）：" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "检查点（最新的在前）：" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "檢查點（最新的在前）：" } } } },
     "Complete Card?" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "هل تريد إكمال البطاقة؟" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Karte abschließen?" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "¿Completar la tarjeta?" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "کارت تکمیل شود؟" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Terminer la carte ?" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "להשלים את הכרטיס?" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Completare la scheda?" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "カードを完了しますか？" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "카드를 완료하시겠습니까?" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kaart voltooien?" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zakończyć kartę?" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Concluir o cartão?" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Завершить карту?" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Kart tamamlansın mı?" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Завершити картку?" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "کارڈ مکمل کریں؟" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "完成卡片？" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "完成卡片？" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "完成卡片？" } } } },
+    "Create Pull Request" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "إنشاء طلب سحب"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull Request erstellen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Crear pull request"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ایجاد درخواست ادغام"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Créer une pull request"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "יצירת בקשת משיכה"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Crea pull request"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プルリクエストを作成"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "풀 리퀘스트 만들기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request maken"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Utwórz pull request"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Criar pull request"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Создать пул-реквест"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request oluştur"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Створити запит на злиття"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "پل ریکویسٹ بنائیں"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "建立拉取請求"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "创建拉取请求"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "建立拉取請求"
+          }
+        }
+      }
+    },
+    "Create Pull Request?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "إنشاء طلب سحب؟"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull Request erstellen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "¿Crear pull request?"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "درخواست ادغام ایجاد شود؟"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Créer une pull request ?"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ליצור בקשת משיכה?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Creare la pull request?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プルリクエストを作成しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "풀 리퀘스트를 만들까요?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request maken?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Utworzyć pull request?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Criar pull request?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Создать пул-реквест?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request oluşturulsun mu?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Створити запит на злиття?"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "پل ریکویسٹ بنائیں؟"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "建立拉取請求？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "创建拉取请求？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "建立拉取請求？"
+          }
+        }
+      }
+    },
+    "Creating pull request..." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "جارٍ إنشاء طلب السحب..."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull Request wird erstellt..."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Creando pull request..."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "در حال ایجاد درخواست ادغام..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Création de la pull request..."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "יוצר בקשת משיכה..."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Creazione della pull request..."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プルリクエストを作成中..."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "풀 리퀘스트 만드는 중..."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request maken..."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tworzenie pull requesta..."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Criando pull request..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Создание пул-реквеста..."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request oluşturuluyor..."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Створення запиту на злиття..."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "پل ریکویسٹ بن رہی ہے..."
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在建立拉取請求..."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在创建拉取请求..."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在建立拉取請求..."
+          }
+        }
+      }
+    },
     "Expand approval" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "توسيع الموافقة" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Genehmigung ausklappen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Expandir aprobación" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "باز کردن تأیید" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Développer l’approbation" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "הרחב את בקשת האישור" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Espandi approvazione" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "承認内容を展開" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "승인 요청 펼치기" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Goedkeuring uitvouwen" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Rozwiń zatwierdzenie" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Expandir aprovação" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Развернуть подтверждение" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Onayı genişlet" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Розгорнути схвалення" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "منظوری پھیلائیں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "展開審批請求" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "展开审批请求" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "展開審核請求" } } } },
     "Collapse approval" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "طي الموافقة" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Genehmigung einklappen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Contraer aprobación" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "جمع کردن تأیید" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Réduire l’approbation" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "כווץ את בקשת האישור" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Comprimi approvazione" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "承認内容を折りたたむ" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "승인 요청 접기" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Goedkeuring invouwen" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zwiń zatwierdzenie" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Recolher aprovação" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Свернуть подтверждение" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Onayı daralt" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Згорнути схвалення" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "منظوری سمیٹیں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "收合審批請求" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "折叠审批请求" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "收合審核請求" } } } },
     "%@, %lld pending" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "‏%1$@، %2$lld معلّقة" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@, %2$lld ausstehend" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@, %2$lld pendientes" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "‏%@، %lld در انتظار" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@, %2$lld en attente" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "‏%1$@, %2$lld ממתינות" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@, %2$lld in sospeso" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@、保留中 %2$lld 件" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@, 대기 중 %2$lld개" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@, %2$lld in afwachting" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@, oczekujące: %2$lld" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@, %2$lld pendentes" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@, ожидают: %2$lld" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@, %2$lld bekliyor" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "%@, очікують: %lld" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "‏%1$@، %2$lld زیر التوا" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@，%2$lld 個待處理" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@，%2$lld 个待处理" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "%1$@，%2$lld 個待處理" } } } },
@@ -28,6 +382,124 @@
     "Files the agent changed since this checkpoint go back to how they were. Edits you made yourself are kept. If the newest turn made these changes, it is removed from the chat." : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "ستعود الملفات التي غيّرها الوكيل منذ نقطة التحقق هذه إلى ما كانت عليه. يتم الاحتفاظ بالتعديلات التي أجريتها بنفسك. وإذا كانت أحدث دورة هي التي أجرت هذه التغييرات، فستُزال من الدردشة." } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Dateien, die der Agent seit diesem Checkpoint geändert hat, werden auf den damaligen Stand zurückgesetzt. Deine eigenen Änderungen bleiben erhalten. Stammen die Änderungen aus dem neuesten Turn, wird dieser aus dem Chat entfernt." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Los archivos que el agente cambió desde este punto de control vuelven a como estaban. Tus propias ediciones se conservan. Si el último turno hizo estos cambios, se elimina del chat." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "فایل‌هایی که عامل از این نقطه بازیابی به بعد تغییر داده است به حالت قبلی برمی‌گردند. ویرایش‌هایی که خودتان انجام داده‌اید حفظ می‌شود. اگر نوبت جدید این تغییرات را ایجاد کرده باشد، از گفتگو حذف می‌شود." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Les fichiers modifiés par l’agent depuis ce point de contrôle reviennent à leur état d’origine. Vos propres modifications sont conservées. Si le dernier tour a fait ces modifications, il est supprimé de la conversation." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "קבצים שהסוכן שינה מאז נקודת השמירה הזו יחזרו למצבם הקודם. עריכות שביצעת בעצמך נשמרות. אם הסבב האחרון ביצע את השינויים האלה, הוא יוסר מהצ'אט." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "I file modificati dall’agente da questo checkpoint tornano com’erano. Le modifiche fatte da te vengono mantenute. Se l’ultimo turno ha fatto queste modifiche, viene rimosso dalla chat." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "このチェックポイント以降にエージェントが変更したファイルは元の状態に戻ります。あなた自身が行った編集は保持されます。最新のターンがこれらの変更を行った場合、そのターンはチャットから削除されます。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "이 체크포인트 이후 에이전트가 바꾼 파일은 원래대로 돌아가요. 직접 편집한 내용은 유지돼요. 가장 최근 턴이 이 변경을 만들었다면 그 턴은 채팅에서 삭제돼요." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Bestanden die de agent sinds dit checkpoint heeft gewijzigd, gaan terug naar hoe ze waren. Je eigen wijzigingen blijven behouden. Als de nieuwste beurt deze wijzigingen heeft gemaakt, wordt die uit de chat verwijderd." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Pliki zmienione przez agenta od tego punktu kontrolnego wracają do poprzedniego stanu. Twoje własne zmiany są zachowywane. Jeśli te zmiany wprowadziła najnowsza tura, zostanie ona usunięta z czatu." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Os arquivos que o agente alterou desde este checkpoint voltam a como estavam. As edições que você mesmo fez são mantidas. Se o turno mais recente fez essas alterações, ele é removido do chat." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Файлы, которые агент изменил после этой контрольной точки, вернутся к прежнему состоянию. Ваши собственные правки сохранятся. Если эти изменения сделал последний ход, он будет удалён из чата." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Aracının bu kontrol noktasından beri değiştirdiği dosyalar eski haline döner. Sizin yaptığınız düzenlemeler korunur. Bu değişiklikleri en yeni tur yaptıysa sohbetten kaldırılır." } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Файли, які агент змінив після цієї контрольної точки, повернуться до попереднього стану. Ваші власні зміни буде збережено. Якщо ці зміни зробив останній хід, його буде вилучено з чату." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "اس چیک پوائنٹ کے بعد ایجنٹ نے جو فائلیں بدلیں وہ پہلے جیسی ہو جائیں گی۔ آپ کی اپنی کی ہوئی ترامیم برقرار رہیں گی۔ اگر ان تبدیلیوں کا سبب تازہ ترین ٹرن تھا تو اسے چیٹ سے ہٹا دیا جائے گا۔" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "自此檢查點以來代理程式變更過的檔案會還原成原本的樣子。你自己做的編輯會保留。如果這些變更是由最新一輪產生，該輪會從聊天中移除。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "自此检查点以来智能体更改过的文件会恢复原状。你自己做的编辑会保留。如果这些更改由最新一轮产生，该轮会从聊天中移除。" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "自此檢查點以來代理變更過的檔案會還原成原本的樣子。你自己做的編輯會保留。如果這些變更是由最新一輪產生，該輪會從聊天中移除。" } } } },
     "Findings" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "النتائج" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Befunde" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Hallazgos" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "یافته‌ها" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Constats" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "ממצאים" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Risultati" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "検出結果" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "발견 사항" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Bevindingen" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wyniki" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Descobertas" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Результаты" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bulgular" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Висновки" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "نتائج" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "檢測結果" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "检测结果" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "檢測結果" } } } },
     "Font" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "الخط" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Schrift" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Fuente" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "قلم" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Police" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "גופן" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Font" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "フォント" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "서체" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Lettertype" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Czcionka" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Fonte" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Шрифт" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Yazı Tipi" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Шрифт" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "فونٹ" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "字體" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "字体" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "字體" } } } },
+    "GitHub did not open the pull request. Check the branch on the host." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "لم يفتح GitHub طلب السحب. تحقّق من الفرع على المضيف."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub hat den Pull Request nicht geöffnet. Prüfe den Branch auf dem Host."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub no abrió la pull request. Revisa la rama en el host."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub درخواست ادغام را باز نکرد. شاخه را در میزبان بررسی کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub n’a pas ouvert la pull request. Vérifiez la branche sur l’hôte."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub לא פתח את בקשת המשיכה. בדוק את הענף במארח."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub non ha aperto la pull request. Controlla il branch sull’host."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub でプルリクエストを開けませんでした。ホストのブランチを確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub에서 풀 리퀘스트를 열지 못했습니다. 호스트의 브랜치를 확인하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub heeft de pull request niet geopend. Controleer de branch op de host."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub nie otworzył pull requesta. Sprawdź gałąź na hoście."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O GitHub não abriu o pull request. Verifique o branch no host."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub не открыл пул-реквест. Проверьте ветку на хосте."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub pull request'i açmadı. Sunucudaki dalı kontrol edin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub не відкрив запит на злиття. Перевірте гілку на хості."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub نے پل ریکویسٹ نہیں کھولی۔ ہوسٹ پر برانچ چیک کریں۔"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub 未開啟拉取請求。請檢查主機上的分支。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub 未打开拉取请求。请检查主机上的分支。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub 未開啟拉取請求。請檢查主機上的分支。"
+          }
+        }
+      }
+    },
     "Grove" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "بستان" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Hain" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Arboleda" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "بیشه" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bosquet" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "חורשה" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Boschetto" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "木立" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "숲" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Bosje" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Gaj" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Bosque" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Роща" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Koru" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Гай" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "باغ" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "樹林" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "树林" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "樹林" } } } },
     "Hermes couldn’t restore this checkpoint." : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "تعذّر على Hermes استعادة نقطة التحقق هذه." } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes konnte diesen Checkpoint nicht wiederherstellen." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes no pudo restaurar este punto de control." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes نتوانست این نقطه بازیابی را بازیابی کند." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes n’a pas pu restaurer ce point de contrôle." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes לא הצליח לשחזר את נקודת השמירה הזו." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes non è riuscito a ripristinare questo checkpoint." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermesはこのチェックポイントを復元できませんでした。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes가 이 체크포인트를 복원하지 못했어요." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes kon dit checkpoint niet herstellen." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes nie mógł przywrócić tego punktu kontrolnego." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "O Hermes não conseguiu restaurar este checkpoint." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes не удалось восстановить эту контрольную точку." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes bu kontrol noktasını geri yükleyemedi." } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes не вдалося відновити цю контрольну точку." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes اس چیک پوائنٹ کو بحال نہیں کر سکا۔" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes 無法還原此檢查點。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes 无法恢复此检查点。" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes 無法還原此檢查點。" } } } },
     "Hermes saves this as the Card's result." : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "يحفظ Hermes هذا كنتيجة للبطاقة." } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes speichert dies als Ergebnis der Karte." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes guarda esto como el resultado de la tarjeta." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "عامل Hermes این را به‌عنوان نتیجهٔ کارت ذخیره می‌کند." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes l’enregistre comme résultat de la carte." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes שומר זאת כתוצאה של הכרטיס." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes lo salva come risultato della scheda." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes はこれをカードの結果として保存します。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes가 이를 카드의 결과로 저장합니다." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes slaat dit op als het resultaat van de kaart." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes zapisze to jako wynik karty." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "O Hermes salva isso como o resultado do cartão." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes сохранит это как результат карты." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes bunu Kartın sonucu olarak kaydeder." } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes збереже це як результат картки." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes اسے کارڈ کے نتیجے کے طور پر محفوظ کرتا ہے۔" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes 會將此儲存為卡片的結果。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes 会将此保存为卡片的结果。" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes 會將此儲存為卡片的結果。" } } } },
@@ -43,6 +515,124 @@
     "No changes since this checkpoint." : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "لا توجد تغييرات منذ نقطة التحقق هذه." } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Seit diesem Checkpoint gibt es keine Änderungen." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "No hay cambios desde este punto de control." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "از این نقطه بازیابی تغییری وجود ندارد." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Aucune modification depuis ce point de contrôle." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "אין שינויים מאז נקודת השמירה הזו." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Nessuna modifica da questo checkpoint." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "このチェックポイント以降の変更はありません。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "이 체크포인트 이후 변경 사항이 없어요." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Geen wijzigingen sinds dit checkpoint." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Brak zmian od tego punktu kontrolnego." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Nenhuma alteração desde este checkpoint." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "С этой контрольной точки изменений нет." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bu kontrol noktasından beri değişiklik yok." } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Після цієї контрольної точки змін немає." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "اس چیک پوائنٹ کے بعد کوئی تبدیلی نہیں ہوئی۔" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "自此檢查點以來沒有變更。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "自此检查点以来没有更改。" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "自此檢查點以來沒有變更。" } } } },
     "Ocean" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "محيط" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Ozean" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Océano" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "اقیانوس" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Océan" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "אוקיינוס" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Oceano" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "オーシャン" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "오션" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Oceaan" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Ocean" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Oceano" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Океан" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Okyanus" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Океан" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "سمندر" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "海洋" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "海洋" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "海洋" } } } },
     "Paper" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "ورق" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Papier" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Papel" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "کاغذ" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Papier" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "נייר" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Carta" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ペーパー" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "페이퍼" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Papier" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Papier" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Papel" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Бумага" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Kâğıt" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Папір" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "کاغذ" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "紙張" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "纸张" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "紙張" } } } },
+    "Pull request open" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "طلب السحب مفتوح"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull Request geöffnet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request abierta"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "درخواست ادغام باز است"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request ouverte"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "בקשת המשיכה פתוחה"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request aperta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プルリクエストを開きました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "풀 리퀘스트 열림"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request geopend"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request otwarty"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request aberto"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пул-реквест открыт"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pull request açık"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Запит на злиття відкрито"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "پل ریکویسٹ کھلی ہے"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "拉取請求已開啟"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "拉取请求已打开"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "拉取請求已開啟"
+          }
+        }
+      }
+    },
     "Replace the key" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "استبدل المفتاح" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Schlüssel ersetzen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Reemplaza la clave" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "جایگزینی کلید" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Remplacez la clé" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "החלף את המפתח" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Sostituisci la chiave" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "キーを置き換え" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "키 교체" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Vervang de sleutel" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zastąp klucz" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Substitua a chave" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Замените ключ" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Anahtarı değiştirin" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Замінити ключ" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "کلید تبدیل کریں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "取代金鑰" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "替换密钥" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "取代金鑰" } } } },
     "Restore" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "استعادة" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Wiederherstellen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Restaurar" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "بازیابی" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Restaurer" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "שחזור" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Ripristina" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "復元" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "복원" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Herstellen" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Przywróć" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Restaurar" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Восстановить" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Geri yükle" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Відновити" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "بحال کریں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "還原" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "恢复" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "還原" } } } },
     "Restore checkpoint %lld?" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "هل تريد استعادة نقطة التحقق %lld؟" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkpoint %lld wiederherstellen?" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "¿Restaurar el punto de control %lld?" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نقطه بازیابی %lld بازیابی شود؟" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Restaurer le point de contrôle %lld ?" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "לשחזר את נקודת שמירה %lld?" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Ripristinare il checkpoint %lld?" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "チェックポイント %lld を復元しますか？" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "체크포인트 %lld을(를) 복원할까요?" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkpoint %lld herstellen?" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Przywrócić punkt kontrolny %lld?" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Restaurar o checkpoint %lld?" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Восстановить контрольную точку %lld?" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld numaralı kontrol noktası geri yüklensin mi?" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Відновити контрольну точку %lld?" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "چیک پوائنٹ %lld بحال کریں؟" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "要還原檢查點 %lld 嗎？" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "恢复检查点 %lld？" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "要還原檢查點 %lld 嗎？" } } } },
@@ -68,6 +658,124 @@
     "This Plugin Is Gone" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "لم تعد هذه الإضافة موجودة" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Dieses Plug-in ist nicht mehr vorhanden" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Este complemento ya no está" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "این افزونه دیگر وجود ندارد" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Ce plug-in n’existe plus" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "התוסף הזה כבר לא קיים" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Questo plugin non c'è più" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "このプラグインはなくなりました" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "이 플러그인은 더 이상 없습니다" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Deze plug-in is er niet meer" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Tej wtyczki już nie ma" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Este plugin não existe mais" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Этого плагина больше нет" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bu eklenti artık yok" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Цього плагіна більше немає" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "یہ پلگ ان اب موجود نہیں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "此外掛程式已不存在" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "此插件已不存在" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "此外掛程式已不存在" } } } },
     "This computer's driver couldn't capture the screen." : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "لم يتمكن برنامج التشغيل على هذا الكمبيوتر من التقاط الشاشة." } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Der Treiber dieses Computers konnte den Bildschirm nicht aufnehmen." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "El controlador de este ordenador no pudo capturar la pantalla." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "درایور این رایانه نتوانست از صفحه تصویر بگیرد." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Le pilote de cet ordinateur n’a pas pu capturer l’écran." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "מנהל ההתקן של המחשב הזה לא הצליח לצלם את המסך." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Il driver di questo computer non è riuscito ad acquisire lo schermo." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "このコンピュータのドライバが画面をキャプチャできませんでした。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "이 컴퓨터의 드라이버가 화면을 캡처하지 못했습니다." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Het stuurprogramma van deze computer kon het scherm niet vastleggen." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Sterownik tego komputera nie mógł przechwycić ekranu." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "O driver deste computador não conseguiu capturar a tela." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Драйверу этого компьютера не удалось захватить экран." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bu bilgisayarın sürücüsü ekranı yakalayamadı." } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Драйверу цього комп’ютера не вдалося захопити екран." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "اس کمپیوٹر کا ڈرائیور اسکرین کیپچر نہیں کر سکا۔" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "這部電腦的驅動程式無法擷取螢幕畫面。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "这台电脑的驱动程序无法捕获屏幕。" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "這台電腦的驅動程式無法擷取螢幕畫面。" } } } },
     "This deletes it from this Profile's .env on the host, and the plugin can't use it until you add it again." : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "يؤدي هذا إلى حذفه من ملف .env لملف التعريف هذا على المضيف، ولا يمكن للإضافة استخدامه حتى تضيفه مرة أخرى." } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Dadurch wird er aus der .env dieses Profils auf dem Host gelöscht, und das Plug-in kann ihn erst wieder verwenden, wenn du ihn erneut hinzufügst." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Esto la elimina del .env de este perfil en el host, y el complemento no podrá usarla hasta que la vuelvas a añadir." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "این کار آن را از فایل ⁨.env⁩ این نمایه روی میزبان حذف می‌کند و افزونه تا زمانی که دوباره اضافه‌اش نکنید نمی‌تواند از آن استفاده کند." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Cela la supprime du .env de ce profil sur l’hôte, et le plug-in ne pourra plus l’utiliser tant que vous ne l’aurez pas rajoutée." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "הפעולה מוחקת אותו מקובץ ה-.env של הפרופיל הזה במארח, והתוסף לא יוכל להשתמש בו עד שיתווסף שוב." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Questa azione la elimina dal file .env di questo profilo sull'host e il plugin non potrà usarla finché non la aggiungi di nuovo." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ホスト上にあるこのプロファイルの .env から削除されます。再度追加するまで、プラグインはこれを使用できません。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "호스트에 있는 이 프로필의 .env에서 삭제되며, 다시 추가할 때까지 플러그인에서 사용할 수 없습니다." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Hiermee wordt hij verwijderd uit de .env van dit profiel op de host, en de plug-in kan hem pas weer gebruiken als je hem opnieuw toevoegt." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Spowoduje to usunięcie go z pliku .env tego profilu na hoście, a wtyczka nie będzie mogła go używać, dopóki nie dodasz go ponownie." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Isso a exclui do .env deste perfil no host, e o plugin não poderá usá-la até que você a adicione novamente." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Ключ будет удалён из файла .env этого профиля на хосте, и плагин не сможет его использовать, пока вы не добавите его снова." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bu işlem anahtarı ana makinedeki bu profilin .env dosyasından siler ve yeniden ekleyene kadar eklenti onu kullanamaz." } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Його буде видалено з файлу .env цього профілю на хості, і плагін не зможе ним користуватися, доки ви не додасте його знову." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "اس سے یہ ہوسٹ پر اس پروفائل کی .env سے حذف ہو جاتی ہے، اور جب تک آپ اسے دوبارہ شامل نہ کریں پلگ ان اسے استعمال نہیں کر سکتا۔" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "這會將它從主機上此設定檔的 .env 中刪除，在你重新加入之前，外掛程式無法使用它。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "这会将它从主机上此配置文件的 .env 中删除，在你重新添加之前，插件无法使用它。" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "這會將它從主機上此設定檔的 .env 中刪除，在你重新加入之前，外掛程式無法使用它。" } } } },
+    "This pushes %@ to its remote and opens a pull request on GitHub, titled from its commits." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "سيؤدي هذا إلى دفع %@ إلى المستودع البعيد وفتح طلب سحب على GitHub بعنوان مأخوذ من الإيداعات."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dadurch wird %@ an sein Remote gepusht und auf GitHub ein Pull Request geöffnet, dessen Titel aus den Commits stammt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esto envía %@ a su remoto y abre una pull request en GitHub, titulada a partir de sus commits."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "این کار %@ را به مخزن راه دور آن ارسال می‌کند و یک درخواست ادغام در GitHub باز می‌کند که عنوانش از کامیت‌های آن گرفته می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cela pousse %@ vers son dépôt distant et ouvre une pull request sur GitHub, intitulée d’après ses commits."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "פעולה זו תדחוף את %@ למאגר המרוחק שלו ותפתח בקשת משיכה ב-GitHub, עם כותרת מתוך הקומיטים שלו."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Questo invia %@ al suo remoto e apre una pull request su GitHub, con il titolo ricavato dai suoi commit."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ をリモートにプッシュし、コミットからタイトルを付けたプルリクエストを GitHub で開きます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@을(를) 원격에 푸시하고 커밋에서 제목을 가져와 GitHub에 풀 리퀘스트를 엽니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hiermee wordt %@ naar de remote gepusht en wordt op GitHub een pull request geopend, met een titel uit de commits."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "To wypchnie %@ do jego zdalnego repozytorium i otworzy pull request na GitHubie z tytułem z jego commitów."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Isso envia %@ para o remoto e abre um pull request no GitHub, com título a partir dos commits."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ будет отправлена в удалённый репозиторий, а на GitHub откроется пул-реквест с заголовком из её коммитов."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bu, %@ dalını uzak depoya gönderir ve GitHub'da commit'lerinden başlık alan bir pull request açar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Це надішле %@ до віддаленого репозиторію та відкриє на GitHub запит на злиття із заголовком з її комітів."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "یہ %@ کو اس کے ریموٹ پر پش کرے گا اور GitHub پر ایک پل ریکویسٹ کھولے گا جس کا عنوان اس کی کمٹس سے لیا جائے گا۔"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這會將 %@ 推送到其遠端，並在 GitHub 上開啟一個以其提交命名的拉取請求。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这会将 %@ 推送到其远程仓库，并在 GitHub 上打开一个以其提交命名的拉取请求。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這會將 %@ 推送到其遠端，並在 GitHub 上開啟一個以其提交命名的拉取請求。"
+          }
+        }
+      }
+    },
     "This update gives the plugin new abilities. Nothing changes until you accept." : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "يمنح هذا التحديث الإضافة قدرات جديدة. لن يتغير شيء حتى تقبل." } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Dieses Update gibt dem Plug-in neue Fähigkeiten. Es ändert sich nichts, bis du akzeptierst." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Esta actualización da nuevas capacidades al complemento. Nada cambia hasta que aceptes." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "این به‌روزرسانی قابلیت‌های جدیدی به افزونه می‌دهد. تا زمانی که نپذیرید، چیزی تغییر نمی‌کند." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Cette mise à jour donne de nouvelles capacités au plug-in. Rien ne change tant que vous n’acceptez pas." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "העדכון הזה נותן לתוסף יכולות חדשות. שום דבר לא ישתנה עד לאישור." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Questo aggiornamento dà al plugin nuove capacità. Non cambia nulla finché non accetti." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "この更新により、プラグインに新しい機能が追加されます。承諾するまで何も変わりません。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "이 업데이트는 플러그인에 새로운 기능을 부여합니다. 수락할 때까지 아무것도 변경되지 않습니다." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Deze update geeft de plug-in nieuwe mogelijkheden. Er verandert niets totdat je accepteert." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Ta aktualizacja daje wtyczce nowe możliwości. Nic się nie zmieni, dopóki nie zaakceptujesz." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Esta atualização dá novas capacidades ao plugin. Nada muda até que você aceite." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Это обновление даёт плагину новые возможности. Ничего не изменится, пока вы не примете его." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bu güncelleme eklentiye yeni yetenekler verir. Kabul edene kadar hiçbir şey değişmez." } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Це оновлення надає плагіну нові можливості. Нічого не зміниться, доки ви не приймете його." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "یہ اپ ڈیٹ پلگ ان کو نئی صلاحیتیں دیتی ہے۔ جب تک آپ قبول نہ کریں، کچھ نہیں بدلے گا۔" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "此更新會賦予外掛程式新的能力。在你接受之前，不會有任何變更。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "此更新会赋予插件新的能力。在你接受之前，不会有任何变更。" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "此更新會賦予外掛程式新的能力。在你接受之前，不會有任何變更。" } } } },
     "Update %@" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "تحديث %@" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ aktualisieren" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Actualizar %@" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "به‌روزرسانی %@" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Mettre à jour %@" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "עדכון %@" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Aggiorna %@" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ を更新" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ 업데이트" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ bijwerken" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zaktualizuj %@" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Atualizar %@" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Обновить %@" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ eklentisini güncelle" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Оновити %@" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "‏%@ اپ ڈیٹ کریں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "更新 %@" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "更新 %@" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "更新 %@" } } } },
     "Update Anyway" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "التحديث على أي حال" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Trotzdem aktualisieren" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Actualizar de todos modos" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "به‌هرحال به‌روزرسانی شود" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Mettre à jour quand même" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "עדכן בכל זאת" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Aggiorna comunque" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "このまま更新" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "그래도 업데이트" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Toch bijwerken" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zaktualizuj mimo to" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Atualizar mesmo assim" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Всё равно обновить" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Yine de Güncelle" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Однаково оновити" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "بہرحال اپ ڈیٹ کریں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "仍然更新" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "仍然更新" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "仍要更新" } } } },

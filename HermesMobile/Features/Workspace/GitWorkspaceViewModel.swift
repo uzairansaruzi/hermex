@@ -320,6 +320,7 @@ final class GitWorkspaceAvailabilityViewModel {
 
     @MainActor
     func performRemoteAction(_ action: GitRemoteAction) async -> Bool {
+        if action == .createPullRequest { return await createPullRequest() }
         guard let call = remoteCall(action), runningRemoteAction == nil, git?.writeLock?.acquire() ?? true else { return false }
         runningRemoteAction = action
         actionErrorMessage = nil
@@ -347,12 +348,44 @@ final class GitWorkspaceAvailabilityViewModel {
         }
     }
 
+    @MainActor
+    func createPullRequest() async -> Bool {
+        guard let git, canCreatePullRequest, runningRemoteAction == nil, git.writeLock?.acquire() ?? true else { return false }
+        let branch = currentBranchName
+        runningRemoteAction = .createPullRequest
+        actionErrorMessage = nil
+        defer {
+            runningRemoteAction = nil
+            git.writeLock?.release()
+        }
+
+        do {
+            let pullRequest = try await git.createPullRequest()
+            guard !isRetired else { return false }
+            pullRequestTask?.cancel()
+            pullRequestTask = nil
+            pullRequestGeneration += 1
+            pullRequestRead = (branch, GitShipInfo(ghReady: true, pullRequest: pullRequest))
+            lastActionMessage = nil
+            pullRequestFreshUntil = Date().addingTimeInterval(Self.pullRequestFreshness)
+            await loadBranches()
+            await refreshGitInfo()
+            return !isRetired
+        } catch {
+            guard !isRetired else { return false }
+            actionErrorMessage = friendlyMessage(for: error)
+            await refreshAfterExternalMutation()
+            return false
+        }
+    }
+
     private func remoteCall(_ action: GitRemoteAction) -> (() async throws -> GitRemoteActionResponse)? {
         guard let git else { return nil }
         switch action {
         case .push: return { try await git.push() }
         case .fetch: return supportsSync ? { try await git.fetch() } : nil
         case .pull: return supportsSync ? { try await git.pull() } : nil
+        case .createPullRequest: return nil
         }
     }
 
@@ -456,15 +489,24 @@ final class GitWorkspaceAvailabilityViewModel {
 
     static let pullRequestFreshness: TimeInterval = 60
 
-    private var pullRequestRead: (branch: String, pullRequest: GitPullRequest?)?
+    private var pullRequestRead: (branch: String, shipInfo: GitShipInfo)?
     private var pullRequestFreshUntil: Date?
     private var pullRequestTask: Task<Void, Never>?
     private var pullRequestGeneration = 0
     private var arePullRequestReadsSuspended = false
 
-    var pullRequest: GitPullRequest? {
-        guard let pullRequestRead, pullRequestRead.branch == currentBranchName else { return nil }
-        return pullRequestRead.pullRequest
+    private var currentShipInfo: GitShipInfo {
+        guard let pullRequestRead, pullRequestRead.branch == currentBranchName else { return .unavailable }
+        return pullRequestRead.shipInfo
+    }
+
+    var pullRequest: GitPullRequest? { currentShipInfo.pullRequest }
+
+    var canCreatePullRequest: Bool {
+        let shipInfo = currentShipInfo
+        guard shipInfo.ghReady, shipInfo.pullRequest == nil, branches?.detached != true else { return false }
+        let branch = currentBranchName
+        return branches?.local?.first { $0.name == branch }?.isDefault == false
     }
 
     @MainActor @discardableResult
@@ -479,10 +521,10 @@ final class GitWorkspaceAvailabilityViewModel {
         let generation = pullRequestGeneration
         let branch = branch ?? currentBranchName
         let task = Task { @MainActor [weak self] in
-            let pullRequest = try? await git.pullRequest()
+            let shipInfo = (try? await git.shipInfo()) ?? .unavailable
             guard let self, generation == pullRequestGeneration else { return }
             pullRequestTask = nil
-            pullRequestRead = (branch, pullRequest)
+            pullRequestRead = (branch, shipInfo)
             pullRequestFreshUntil = Date().addingTimeInterval(Self.pullRequestFreshness)
         }
         pullRequestTask = task
@@ -540,6 +582,7 @@ enum GitRemoteAction: String, Equatable, Identifiable {
     case fetch
     case pull
     case push
+    case createPullRequest
 
     var id: String { rawValue }
 
@@ -548,6 +591,7 @@ enum GitRemoteAction: String, Equatable, Identifiable {
         case .fetch: String(localized: "Fetching...")
         case .pull: String(localized: "Pulling...")
         case .push: String(localized: "Pushing...")
+        case .createPullRequest: String(localized: "Creating pull request...")
         }
     }
 
@@ -556,6 +600,7 @@ enum GitRemoteAction: String, Equatable, Identifiable {
         case .fetch: String(localized: "Fetch complete")
         case .pull: String(localized: "Pull complete")
         case .push: String(localized: "Push complete")
+        case .createPullRequest: String(localized: "Pull request open")
         }
     }
 
@@ -564,6 +609,7 @@ enum GitRemoteAction: String, Equatable, Identifiable {
         case .fetch: "arrow.triangle.2.circlepath.circle"
         case .pull: "arrow.down.circle"
         case .push: "arrow.up.circle"
+        case .createPullRequest: "arrow.triangle.pull"
         }
     }
 }

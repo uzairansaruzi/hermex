@@ -355,7 +355,7 @@ import Foundation
             rows.filter { ($0["isRemote"].flag == true) == remote }.compactMap { row in
                 Self.text(row["name"]).map {
                     GitBranchRef(name: $0, sha: nil, updated: nil, updatedRelative: nil, author: nil, subject: nil,
-                                 upstream: nil, ahead: nil, behind: nil)
+                                 upstream: nil, ahead: nil, behind: nil, isDefault: row["isDefault"].flag)
                 }
             }
         }
@@ -393,16 +393,52 @@ import Foundation
         return Self.switched(to: branch, status: try? await status())
     }
 
-    func pullRequest() async throws -> GitPullRequest? {
-        guard let root = try await repositoryRoot() else { return nil }
-        return Self.pullRequest(try Self.json(try await send(.gitShipInfo(repository: root)))["pr"])
+    func shipInfo() async throws -> GitShipInfo {
+        guard let root = try await repositoryRoot() else { return .unavailable }
+        return try await shipInfo(root)
     }
+
+    private func shipInfo(_ root: String) async throws -> GitShipInfo {
+        let info = try Self.json(try await send(.gitShipInfo(repository: root)))
+        return GitShipInfo(ghReady: info["ghReady"].flag == true, pullRequest: Self.pullRequest(info["pr"]))
+    }
+
+    func createPullRequest() async throws -> GitPullRequest? {
+        let dispatch = try beginWrite()
+        let root = try await writableRoot()
+        let summary = try Self.json(try await send(.gitStatus(repository: root)))
+        guard summary["detached"].flag != true else { throw HermesGitRefusal.detachedHead }
+        let created: URL?
+        do {
+            let body = try await write(.gitCreatePullRequest(repository: root), dispatch, deadline: .provisioning) { detail in
+                let exists = detail?.localizedCaseInsensitiveContains("already exists") == true
+                return exists ? PullRequestExists() as any Error : HermesGitRefusal.pullRequestFailed
+            }
+            created = (try? Self.json(body)).flatMap { Self.text($0["url"]) }.flatMap(URL.init(string:)).flatMap(Self.webLink)
+        } catch is PullRequestExists {
+            guard let existing = try await shipInfo(root).pullRequest else { throw HermesGitRefusal.pullRequestFailed }
+            return existing
+        }
+        if let read = try? await shipInfo(root).pullRequest { return read }
+        return created.flatMap(Self.openPullRequest)
+    }
+
+    private struct PullRequestExists: Error {}
 
     private nonisolated static func pullRequest(_ pr: BotJSON) -> GitPullRequest? {
         guard let number = pr["number"].integer, number > 0,
-              let url = Self.text(pr["url"]).flatMap(URL.init(string:)), InAppBrowserPolicy.opensInApp(url)
+              let url = Self.text(pr["url"]).flatMap(URL.init(string:)).flatMap(webLink)
         else { return nil }
         return GitPullRequest(number: number, url: url, state: Self.text(pr["state"]).flatMap(GitPullRequest.State.init))
+    }
+
+    private nonisolated static func openPullRequest(at url: URL) -> GitPullRequest? {
+        guard let number = Int(url.lastPathComponent), number > 0 else { return nil }
+        return GitPullRequest(number: number, url: url, state: .open)
+    }
+
+    private nonisolated static func webLink(_ url: URL) -> URL? {
+        InAppBrowserPolicy.opensInApp(url) ? url : nil
     }
 
     private nonisolated static func switched(to branch: String, status: GitStatus?) -> GitCheckoutResponse {
@@ -457,9 +493,11 @@ import Foundation
         return root
     }
 
+    @discardableResult
     private func write(_ rest: HermesREST, _ dispatch: @escaping Dispatch,
-                       deadline: HermesConnection.Deadline = .standard) async throws {
-        _ = try await send(rest, deadline: deadline, refusal: HermesGitRefusal.failed) { [weak self] in
+                       deadline: HermesConnection.Deadline = .standard,
+                       refusal: (_ detail: String?) -> any Error = { _ in HermesGitRefusal.failed }) async throws -> Data {
+        try await send(rest, deadline: deadline, refusal: refusal) { [weak self] in
             try dispatch()
             self?.sentWrites += 1
         }
@@ -475,16 +513,16 @@ import Foundation
     }
 
     private func send(_ rest: HermesREST, deadline: HermesConnection.Deadline = .standard,
-                      refusal: any Error = HermesGitUnavailable(),
+                      refusal: (_ detail: String?) -> any Error = { _ in HermesGitUnavailable() },
                       validateDispatch: Dispatch? = nil) async throws -> Data {
         let reply: (body: Data, status: Int)
         do { reply = try await http.reply(rest, deadline: deadline, validateDispatch: validateDispatch) } catch let error as URLError {
             throw APIError.network(underlying: error)
         }
-        do { return try HermesCronClient.accepted(reply) } catch is HermesCronRefusal {
-            throw refusal
+        do { return try HermesCronClient.accepted(reply) } catch let refused as HermesCronRefusal {
+            throw refusal(refused.detail)
         } catch let error as APIError {
-            if case .http = error { throw refusal }
+            if case .http = error { throw refusal(nil) }
             throw error
         }
     }
@@ -513,6 +551,7 @@ enum HermesGitRefusal: LocalizedError, Equatable {
     case turnRunning
     case restoreFailed
     case uncommittedSwitch
+    case pullRequestFailed
     case failed
 
     var errorDescription: String? {
@@ -532,6 +571,7 @@ enum HermesGitRefusal: LocalizedError, Equatable {
         case .turnRunning: String(localized: "Wait for the active response to finish before changing this repository.")
         case .restoreFailed: String(localized: "Git couldn’t finish this change, and the staged files couldn’t be restored.")
         case .uncommittedSwitch: String(localized: "Commit or discard first.")
+        case .pullRequestFailed: String(localized: "GitHub did not open the pull request. Check the branch on the host.")
         case .failed: String(localized: "Git couldn’t finish this change on your Hermes host.")
         }
     }

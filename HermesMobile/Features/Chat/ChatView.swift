@@ -5,12 +5,14 @@ import UniformTypeIdentifiers
 
 private enum GitChatAlert: Identifiable {
     case confirmRemote(GitRemoteAction)
+    case confirmCreatePullRequest(branch: String)
     case dirtyCheckout(GitCheckoutTarget)
     case error(String)
 
     var id: String {
         switch self {
         case .confirmRemote(let action): "remote:\(action.rawValue)"
+        case .confirmCreatePullRequest(let branch): "create-pr:\(branch)"
         case .dirtyCheckout(let target): "checkout:\(target.id)"
         case .error(let message): "error:\(message)"
         }
@@ -1584,7 +1586,10 @@ struct ChatView: View {
             },
             onPush: {
                 gitAlert = .confirmRemote(.push)
-            }
+            },
+            onCreatePullRequest: gitAvailabilityViewModel.canCreatePullRequest ? {
+                gitAlert = .confirmCreatePullRequest(branch: gitAvailabilityViewModel.currentBranchName)
+            } : nil
         )
     }
 
@@ -1743,6 +1748,15 @@ struct ChatView: View {
                 message: message.map(Text.init),
                 primaryButton: .default(Text(action == .pull ? "Pull" : "Push")) {
                     Task { await performGitRemoteAction(action) }
+                },
+                secondaryButton: .cancel()
+            )
+        case .confirmCreatePullRequest(let branch):
+            return Alert(
+                title: Text("Create Pull Request?"),
+                message: Text("This pushes \(branch) to its remote and opens a pull request on GitHub, titled from its commits."),
+                primaryButton: .default(Text("Create")) {
+                    Task { await performGitRemoteAction(.createPullRequest) }
                 },
                 secondaryButton: .cancel()
             )
