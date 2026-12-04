@@ -120,9 +120,16 @@ struct HermesDelegationCompletion: Identifiable, Equatable, Sendable {
         let worker: HermesDelegatedWorker.Identity
     }
 
+    struct SteerAction: Identifiable, Equatable, Sendable {
+        let id = UUID()
+        let context: Context
+        let worker: HermesDelegatedWorker.Identity
+    }
+
     static let maximumWorkers = 64
     static let maximumTailBytes = 16 * 1024
 
+    private(set) var attachSerial = 0
     private(set) var availability = Availability.unknown
     private(set) var workers: [HermesDelegatedWorker] = []
     private(set) var omittedWorkerCount = 0
@@ -156,6 +163,7 @@ struct HermesDelegationCompletion: Identifiable, Equatable, Sendable {
 
     func disconnect() {
         context = nil
+        attachSerial += 1
         listRequestID = UUID()
         tailRequestID = UUID()
         eventRefreshTask?.cancel()
@@ -297,30 +305,48 @@ struct HermesDelegationCompletion: Identifiable, Equatable, Sendable {
         }
     }
 
-    func steer(_ worker: HermesDelegatedWorker, text: String) async {
+    func prepareSteer(_ worker: HermesDelegatedWorker) -> SteerAction? {
+        guard let context, worker.canInterrupt, steeringWorker == nil, interruptingWorker == nil,
+              interruptedWorker != worker.identity, current(worker.identity) != nil else { return nil }
+        return SteerAction(context: context, worker: worker.identity)
+    }
+
+    @discardableResult
+    func steer(_ action: SteerAction, text: String) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let identity = worker.identity
-        guard let owner = context, !text.isEmpty, steeringWorker == nil, current(identity) != nil else { return }
+        let identity = action.worker
+        guard owns(action.context), !text.isEmpty, steeringWorker == nil else { return false }
+        guard current(identity) != nil else {
+            errorMessage = String(localized: "This worker is no longer active.")
+            return false
+        }
         steeringWorker = identity
         steeredWorker = nil
         errorMessage = nil
         do {
-            let reply = try await wire.call(.subagentSteer(sessionID: owner.runtime, subagentID: worker.subagentID,
+            let reply = try await wire.call(.subagentSteer(sessionID: action.context.runtime, subagentID: identity.subagentID,
                                                            text: text)) { [weak self] in
-                guard let self, self.owns(owner), self.steeringWorker == identity,
+                guard let self, self.owns(action.context), self.steeringWorker == identity,
                       self.current(identity) != nil else { throw BotFailure.stale }
             }
-            guard owns(owner), steeringWorker == identity else { return }
+            guard owns(action.context), steeringWorker == identity else { return false }
             steeringWorker = nil
-            switch reply["subagent_id"].text == worker.subagentID ? reply["status"].text : nil {
-            case "queued": steeredWorker = identity
-            case "rejected": errorMessage = String(localized: "This worker is no longer taking steering.")
-            default: errorMessage = Self.message(for: BotFailure.transport)
+            switch reply["subagent_id"].text == identity.subagentID ? reply["status"].text : nil {
+            case "queued":
+                steeredWorker = identity
+                return true
+            case "rejected":
+                errorMessage = String(localized: "This worker is no longer taking steering.")
+                return false
+            default:
+                errorMessage = Self.message(for: BotFailure.transport)
+                return false
             }
         } catch {
-            guard owns(owner), steeringWorker == identity, !Task.isCancelled else { return }
+            guard owns(action.context), steeringWorker == identity, !Task.isCancelled else { return false }
             steeringWorker = nil
             if error as? BotFailure != .stale { errorMessage = Self.message(for: error) }
+            return false
         }
     }
 

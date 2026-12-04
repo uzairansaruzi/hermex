@@ -114,7 +114,7 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
     let work: HermesDelegatedWork
     @Environment(\.dismiss) private var dismiss
     @State private var interruptAction: HermesDelegatedWork.InterruptAction?
-    @State private var steerTarget: HermesDelegatedWorker?
+    @State private var steerAction: HermesDelegatedWork.SteerAction?
     @State private var steerText = ""
 
     var body: some View {
@@ -189,18 +189,25 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                 Text("This stops this delegated worker now. Hermex cannot resume it. The parent and sibling workers keep running.")
             }
             .alert("Steer worker", isPresented: Binding(
-                get: { steerTarget != nil }, set: { if !$0 { steerTarget = nil } }
-            ), presenting: steerTarget) { worker in
+                get: { steerAction != nil }, set: { if !$0 { steerAction = nil } }
+            ), presenting: steerAction) { action in
                 TextField("Message", text: $steerText)
                 Button("Send") {
                     let text = steerText
-                    steerText = ""
-                    Task { await work.steer(worker, text: text) }
+                    Task {
+                        if await work.steer(action, text: text) {
+                            steerText = ""
+                        }
+                    }
                 }
                 .disabled(steerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Cancel", role: .cancel) { steerText = "" }
             } message: { _ in
                 Text("The worker reads this after its current tool. If it is already finishing, it may not see it.")
+            }
+            .onChange(of: work.attachSerial) {
+                steerAction = nil
+                interruptAction = nil
             }
         }
     }
@@ -268,7 +275,7 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                 Spacer()
 
                 Button("Steer…") {
-                    steerTarget = worker
+                    steerAction = work.prepareSteer(worker)
                 }
                 .buttonStyle(.bordered)
                 .disabled(!worker.canInterrupt || work.steeringWorker != nil || work.interruptingWorker != nil

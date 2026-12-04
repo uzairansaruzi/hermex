@@ -218,13 +218,16 @@ import Observation
         }
         let work = HermesDelegatedWork(wire: wire)
         await work.connect(context())
-        let row = try XCTUnwrap(work.workers.first)
-        let first = Task { await work.steer(row, text: "  Use tabs\n") }
+        let action = try XCTUnwrap(work.prepareSteer(try XCTUnwrap(work.workers.first)))
+        let first = Task { await work.steer(action, text: "  Use tabs\n") }
         await fulfillment(of: [dispatched], timeout: 2)
 
-        await work.steer(row, text: "Use tabs")
+        let second = await work.steer(action, text: "Use tabs")
         release?.resume()
-        await first.value
+        let sent = await first.value
+
+        XCTAssertTrue(sent)
+        XCTAssertFalse(second)
 
         let steers = wire.calls.filter { $0.method == "subagent.steer" }
         XCTAssertEqual(steers.count, 1)
@@ -246,9 +249,11 @@ import Observation
         }
         let work = HermesDelegatedWork(wire: wire)
         await work.connect(context())
+        let action = try XCTUnwrap(work.prepareSteer(try XCTUnwrap(work.workers.first)))
 
-        await work.steer(try XCTUnwrap(work.workers.first), text: "Stop")
+        let sent = await work.steer(action, text: "Stop")
 
+        XCTAssertFalse(sent)
         XCTAssertNil(work.steeredWorker)
         XCTAssertNil(work.steeringWorker)
         XCTAssertEqual(work.errorMessage, "This worker is no longer taking steering.")
@@ -269,12 +274,14 @@ import Observation
         }
         let work = HermesDelegatedWork(wire: wire)
         await work.connect(context())
-        let row = try XCTUnwrap(work.workers.first)
+        let action = try XCTUnwrap(work.prepareSteer(try XCTUnwrap(work.workers.first)))
         await work.refresh()
 
-        await work.steer(row, text: "Left")
+        let sent = await work.steer(action, text: "Left")
 
+        XCTAssertFalse(sent)
         XCTAssertEqual(wire.calls.filter { $0.method == "subagent.steer" }.count, 0)
+        XCTAssertEqual(work.errorMessage, "This worker is no longer active.")
     }
 
     func testSteerDispatchIsDroppedWhenTheAttachChangesBeforeSending() async throws {
@@ -289,14 +296,36 @@ import Observation
             }
         }
         await work.connect(context())
-        let row = try XCTUnwrap(work.workers.first)
+        let action = try XCTUnwrap(work.prepareSteer(try XCTUnwrap(work.workers.first)))
         wire.beforeDispatch = { work.disconnect() }
 
-        await work.steer(row, text: "Too late")
+        let sent = await work.steer(action, text: "Too late")
 
+        XCTAssertFalse(sent)
         XCTAssertEqual(wire.calls.filter { $0.method == "subagent.steer" }.count, 0)
         XCTAssertNil(work.steeringWorker)
         XCTAssertNil(work.errorMessage)
+    }
+
+    func testSteerPreparedBeforeDisconnectDoesNotDispatchAfterReattach() async throws {
+        let wire = HermesDelegatedWorkWire()
+        let work = HermesDelegatedWork(wire: wire)
+        wire.handler = { method, _ in
+            switch method {
+            case "subagent.list": return .object(["subagents": .array([self.worker(id: "child", startedAt: 1)])])
+            default:
+                XCTFail("No steer may be sent: \(method)")
+                throw BotFailure.unsupported
+            }
+        }
+        await work.connect(context(connectionID: firstConnection))
+        let action = try XCTUnwrap(work.prepareSteer(try XCTUnwrap(work.workers.first)))
+        await work.connect(context(connectionID: UUID()))
+
+        let sent = await work.steer(action, text: "Wrong attach")
+
+        XCTAssertFalse(sent)
+        XCTAssertEqual(wire.calls.filter { $0.method == "subagent.steer" }.count, 0)
     }
 
     func testARosterReadWithTheSameCountLeavesTheCountUntouched() async {
