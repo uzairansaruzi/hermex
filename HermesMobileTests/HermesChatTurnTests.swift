@@ -97,6 +97,43 @@ import SwiftUI
         XCTAssertNil(chat.model.activeStreamID)
     }
 
+    func testATurnAnotherClientStartedShowsItsSavedPromptAndEndsWhenTheHostSettles() async {
+        let earlier = [userRow("Earlier", id: 1), assistantRow("Hi", id: 2)]
+        let prompt = userRow("From the desktop", id: 3, at: 1_790_000_100)
+        let chat = await openChat(history: earlier)
+        serveHistory(earlier + [prompt])
+        chat.receive(event(1, "message.start", ["turn_id": .string("t1")]))
+        chat.receive(event(2, "message.delta", ["text": .string("Sure."), "turn_id": .string("t1")]))
+        chat.model.flushPendingStreamingContent()
+        await waitUntil("the saved prompt shows") { chat.model.messages.count == 4 }
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Earlier", "Hi", "From the desktop", "Sure."])
+
+        serveHistory(earlier + [prompt, assistantRow("Sure.", id: 4, at: 1_790_000_101)])
+        chat.receive(event(3, "message.complete", ["text": .string("Sure."), "status": .string("complete"),
+                                                    "persisted_turn": Self.savedTurn(prompt: 3, reply: 4)]))
+        XCTAssertNotNil(chat.model.activeRunStartedAt, "a turn the host runs ends when it settles")
+        chat.receive(event(4, "session.info", ["running": .bool(false)]))
+        XCTAssertNil(chat.model.activeRunStartedAt)
+        await waitUntil("the saved turn replaces the live rows") { chat.model.messages.last?.rowID == 4 }
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Earlier", "Hi", "From the desktop", "Sure."])
+    }
+
+    func testARelayedTurnTheHostNeverReportsRunningEndsAtItsCompletion() async {
+        let earlier = [userRow("Earlier", id: 1), assistantRow("Hi", id: 2)]
+        let chat = await openChat(history: earlier)
+        chat.receive(event(1, "message.start"))
+        XCTAssertNotNil(chat.model.activeRunStartedAt)
+
+        serveHistory(earlier + [userRow("From the desktop", id: 3), assistantRow("Done.", id: 4)])
+        chat.receive(event(2, "message.complete", ["text": .string("Done."), "status": .string("complete"),
+                                                    "persisted_turn": Self.savedTurn(prompt: 3, reply: 4)]))
+        XCTAssertNil(chat.model.activeStreamID)
+        XCTAssertNil(chat.model.activeRunStartedAt)
+        XCTAssertEqual(chat.model.latestRunOutcome?.ending, .completed)
+        await waitUntil("the saved turn shows its prompt") { chat.model.messages.last?.rowID == 4 }
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Earlier", "Hi", "From the desktop", "Done."])
+    }
+
     func testReasoningDeltaIsReasoningAndThinkingDeltaIsNot() async {
         let chat = await openChat()
         chat.receive(event(1, "message.start"))
@@ -1531,7 +1568,7 @@ import SwiftUI
         let chat = await openChat()
         let activity = chat.turn.activity
         serveHistory([userRow("Summarize the logs", id: 7)])
-        chat.receive(event(1, "message.start"))
+        chat.receive(event(1, "message.start", ["turn_id": .string("t1")]))
         chat.host.next("session.resume", .init(result: resume(running: false, inflight: Self.failedInflight)))
         chat.receive(event(2, "message.complete", Self.rateLimitedCompletion))
         XCTAssertNotNil(chat.model.activeStreamID, "the turn waits for session.info")
@@ -1745,6 +1782,11 @@ import SwiftUI
         func writes(_ method: String) -> [[String: BotJSON]] {
             host.requests.filter { $0["method"].text == method }.compactMap { $0["params"].fields }
         }
+    }
+
+    private static func savedTurn(prompt: Int, reply: Int) -> BotJSON {
+        .object(["row_ids": .array([.number(Double(prompt)), .number(Double(reply))]), "complete": .bool(true),
+                 "user_row_id": .number(Double(prompt)), "final_assistant_row_id": .number(Double(reply))])
     }
 
     private static let photoReference = "[The user attached an image: dashboard_20261005_120000_0123abcd_IMG_2041.jpg]\n"

@@ -20,7 +20,8 @@ running turn's rebuild (#1531).
 
 A turn's identity is the stored key plus the host's `turn_started_at`, in place of a webui
 stream id. A turn starts at `message.start`, an accepted send or a running snapshot, and
-ends once `message.complete` and `session.info {running: false}` have both arrived.
+ends once `message.complete` and `session.info {running: false}` have both arrived, or at
+`message.complete` alone when the host never reported the turn running (below).
 
 Each turn drives the shared Live Activity at the same points (#1014) under the key
 `hermes:<profile>:<root>` (#1179), the chat's identity, so a reconnect inside the turn adopts
@@ -30,6 +31,29 @@ link (#1176) and its relay pushes come under the stored key, moved with it. A bo
 opens the bot's chat; a Bot Chat row opened by its key keeps the session's.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`
+
+## Follow a turn another client started
+
+A turn another client starts reaches an open chat as the same session frames, but none of
+them carries its prompt (#1561). A `hermes serve` host saves the prompt row at submit,
+before `message.start`, so when a turn starts that this chat neither sent nor queued,
+`HermesChatTurnCoordinator` reads the newest rows once and, if exactly one unseen user row is
+there, `ChatViewModel` slots it in where the turn began, unless the transcript was replaced
+meanwhile. The turn's end re-reads the saved rows as usual, so the prompt keeps its durable
+row and is never shown twice. A canonical host also lists the queued prompt in `pending`
+before it starts.
+
+A `hermes serve` host whose agent is already built sends no `session.info {running: true}` at
+a turn's start, but every frame of a turn it runs carries `turn_id`
+(`tui_gateway/stream_segments.py`), so a `message.start` with a `turn_id`, a `session.info` or
+a running snapshot sets `hostRunning`. When the gateway owns a session, `hermes serve`
+forwards a Desktop prompt to the gateway and relays only that turn's `message.start`, without
+a `turn_id`, and `message.complete` onto the shared runtime (`tui_gateway/owner_forward.py`):
+no deltas and no `session.info {running: false}`, because nothing runs on that host. A turn
+the host never reported running therefore ends at its `message.complete`, whose receipt
+re-reads the saved prompt and reply.
+
+Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
 
 ## Start a turn from a send's reply only if its frames haven't
 

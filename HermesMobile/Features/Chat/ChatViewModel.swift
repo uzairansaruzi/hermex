@@ -7261,6 +7261,7 @@ final class ChatViewModel {
 
     @ObservationIgnored private var hermesHistoryGroupIDs: Set<String> = []
     private(set) var hermesCachedWorkAnchorIDs: Set<String> = []
+    @ObservationIgnored private var hermesUnpromptedTurnStart: (index: Int, revision: Int)?
 
     static let hermesTranscriptBase = 1_000_000
 
@@ -7616,6 +7617,14 @@ extension ChatViewModel: HermesChatTurnDelegate {
         if let prompt {
             messages.append(Self.hermesPromptRow(prompt, id: "local-\(UUID().uuidString)", timestamp: Date().timeIntervalSince1970))
         }
+        hermesUnpromptedTurnStart = prompt == nil ? (messages.count, transcriptRevision) : nil
+    }
+
+    func hermesTurnDidShowSavedPrompt(_ prompt: ChatMessage) {
+        guard let start = hermesUnpromptedTurnStart, start.revision == transcriptRevision, start.index <= messages.count,
+              !messages.contains(where: { $0.rowID != nil && $0.rowID == prompt.rowID }) else { return }
+        hermesUnpromptedTurnStart = nil
+        messages.insert(prompt, at: start.index)
     }
 
     private static func hermesPromptRow(_ prompt: HermesQueuedPrompt, id: String, timestamp: Double?) -> ChatMessage {

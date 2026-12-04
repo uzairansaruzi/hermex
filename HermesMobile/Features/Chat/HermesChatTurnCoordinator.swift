@@ -9,6 +9,7 @@ struct HermesUnservedProfile: Equatable {
 
 @MainActor protocol HermesChatTurnDelegate: ChatStreamCoordinatorDelegate {
     func hermesTurnDidStart(prompt: HermesQueuedPrompt?)
+    func hermesTurnDidShowSavedPrompt(_ prompt: ChatMessage)
     func hermesTurnDidComplete(reply: String)
     func hermesReplaceTranscript(_ transcript: HermesChatTranscript)
     func hermesPrependHistory(_ transcript: HermesChatTranscript)
@@ -880,7 +881,6 @@ struct HermesLostTurn: Equatable {
         latestRunEnding = nil; successfulResponseCompletion = nil
         pendingEnding = nil; endSeenAt = nil; awaitingStart = false; stopRequested = false
         savedTurn = nil; completedFailed = false
-        hostRunning = true
         turnStartedAt = startedAt
         activeRunStartedAt = Self.date(startedAt) ?? Date()
         activeStreamID = "hermes:\(engine.storedKey ?? ""):\(startedAt.map { String($0) } ?? UUID().uuidString)"
@@ -965,6 +965,7 @@ struct HermesLostTurn: Equatable {
         if isCompacting, Self.compactionResumeTypes.contains(type) { endCompaction() }
         switch type {
         case "message.start":
+            if payload["turn_id"].text?.isEmpty == false { hostRunning = true }
             if activeStreamID != nil {
                 if awaitingStart { awaitingStart = false; return }
                 finish(pendingEnding ?? .completed, seenAt: endTime(live: live))
@@ -981,6 +982,7 @@ struct HermesLostTurn: Equatable {
                 prompt = queuedPrompts.first; queuedPrompts = []
             }
             beginTurn(startedAt: hostTurnStartedAt, prompt: prompt)
+            if prompt == nil, !isSubmittingSend { showSavedPrompt() }
         case "message.delta":
             if let seq = frame["seq"].integer, deltasInRebuild.remove(seq) != nil { return }
             guard let text = payload["text"].text, !text.isEmpty else { return }
@@ -1344,6 +1346,24 @@ struct HermesLostTurn: Equatable {
             self.historyFailure = nil
             self.rebuiltRunningTurn = false
             self.delegate?.hermesReplaceTranscript(self.historyTranscript())
+        }
+    }
+
+    private func isFollowing(attempt: Int, turns: Int) -> Bool {
+        attempt == engine.generation && turns == turnsStarted && activeStreamID != nil
+    }
+
+    private func showSavedPrompt() {
+        let attempt = engine.generation, turns = turnsStarted
+        Task { [weak self] in
+            guard let self, self.isFollowing(attempt: attempt, turns: turns),
+                  let fresh = try? await self.newestRows(attempt: attempt),
+                  self.isFollowing(attempt: attempt, turns: turns) else { return }
+            let unseen = fresh.rows.filter { HermesTranscriptHistory.id($0).map { !self.history.holds($0) } == true }
+            let prompts = HermesTranscriptProjection.project(unseen, root: self.engine.storedKey ?? "").messages
+                .filter(TranscriptTurnClassifier.isTurnBoundary)
+            guard prompts.count == 1, let prompt = prompts.first, prompt.role == "user" else { return }
+            self.delegate?.hermesTurnDidShowSavedPrompt(Self.displayed(prompt))
         }
     }
 
