@@ -1069,6 +1069,39 @@ extension APIClientGitTests {
         }
         XCTAssertEqual(HermesGitHost.writes, [])
     }
+
+    @MainActor
+    func testAHermesCreatePullRequestRefusesWhenHostSwitchedBranches() async throws {
+        let git = HermesGitHost.client { HermesGitHost.repositoryReply($0, branch: "other") }
+
+        do {
+            _ = try await git.createPullRequest(expectedBranch: "dev")
+            XCTFail("A switched branch should be refused")
+        } catch {
+            XCTAssertEqual(error as? HermesGitRefusal, .pullRequestFailed)
+        }
+        XCTAssertEqual(HermesGitHost.writes, [])
+    }
+
+    @MainActor
+    func testAHermesCreatePullRequestKeepsCreatedPullRequestWhenShipInfoReturnsAnother() async throws {
+        let git = HermesGitHost.client { request in
+            switch request.url?.path {
+            case "/api/git/review/create-pr":
+                return .json(200, .object(["url": .string("https://github.com/o/r/pull/12")]))
+            case "/api/git/review/ship-info":
+                return HermesGitHost.shipInfo(["url": .string("https://github.com/o/r/pull/99"),
+                                               "state": .string("OPEN"), "number": .number(99)])
+            default:
+                return HermesGitHost.repositoryReply(request, branch: "dev")
+            }
+        }
+
+        let pullRequest = try await git.createPullRequest(expectedBranch: "dev")
+
+        XCTAssertEqual(pullRequest?.number, 12)
+        XCTAssertEqual(pullRequest?.url.absoluteString, "https://github.com/o/r/pull/12")
+    }
 }
 
 @MainActor final class HermesGitChatStub {

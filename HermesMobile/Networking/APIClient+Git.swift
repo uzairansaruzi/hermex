@@ -27,7 +27,7 @@ protocol GitDataClient: Sendable {
     func checkout(_ target: GitCheckoutTarget, stashingChanges: Bool) async throws -> GitCheckoutResponse
 
     func shipInfo() async throws -> GitShipInfo
-    func createPullRequest() async throws -> GitPullRequest?
+    func createPullRequest(expectedBranch: String?) async throws -> GitPullRequest?
 }
 
 extension GitDataClient {
@@ -56,7 +56,11 @@ extension GitDataClient {
 
     func shipInfo() async throws -> GitShipInfo { .unavailable }
 
-    func createPullRequest() async throws -> GitPullRequest? { throw GitPullRequestUnsupported() }
+    func createPullRequest(expectedBranch: String?) async throws -> GitPullRequest? { throw GitPullRequestUnsupported() }
+
+    func createPullRequest() async throws -> GitPullRequest? {
+        try await createPullRequest(expectedBranch: nil)
+    }
 }
 
 struct GitReviewScopeUnsupported: Error {}

@@ -1700,12 +1700,12 @@ struct ChatView: View {
     }
 
     @MainActor
-    private func performGitRemoteAction(_ action: GitRemoteAction) async {
+    private func performGitRemoteAction(_ action: GitRemoteAction, expectedBranch: String? = nil) async {
         let git = gitAvailabilityViewModel
         let toastID = toastState.show(.gitProgress(action.progressTitle, systemImage: action.systemImage,
-                                                   branch: git.currentBranchName))
+                                                   branch: expectedBranch ?? git.currentBranchName))
 
-        let succeeded = await git.performRemoteAction(action)
+        let succeeded = await git.performRemoteAction(action, expectedBranch: expectedBranch)
         guard !git.isRetired else {
             toastState.dismiss(toastID)
             return
@@ -1756,7 +1756,7 @@ struct ChatView: View {
                 title: Text("Create Pull Request?"),
                 message: Text("This pushes \(branch) to its remote and opens a pull request on GitHub, titled from its commits."),
                 primaryButton: .default(Text("Create")) {
-                    Task { await performGitRemoteAction(.createPullRequest) }
+                    Task { await performGitRemoteAction(.createPullRequest, expectedBranch: branch) }
                 },
                 secondaryButton: .cancel()
             )

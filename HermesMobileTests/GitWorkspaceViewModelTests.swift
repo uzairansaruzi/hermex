@@ -1151,6 +1151,29 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
         XCTAssertFalse(availability.canCreatePullRequest)
     }
 
+    @MainActor
+    func testCreatePullRequestFailsWhenHostReturnsNoPullRequest() async throws {
+        let git = HermesGitHost.client { request in
+            switch request.url?.path {
+            case "/api/git/review/create-pr":
+                return .json(200, .object([:]))
+            case "/api/git/review/ship-info":
+                return Self.noPullRequest(ghReady: true)
+            default:
+                return HermesGitHost.repositoryReply(request, branch: "dev", branches: [("main", false), ("dev", false)])
+            }
+        }
+        let availability = GitWorkspaceAvailabilityViewModel(git: git)
+        await availability.load()
+        await availability.refreshPullRequest()?.value
+
+        let opened = await availability.performRemoteAction(.createPullRequest, expectedBranch: "dev")
+
+        XCTAssertFalse(opened)
+        XCTAssertNil(availability.pullRequest)
+        XCTAssertNotNil(availability.actionErrorMessage)
+    }
+
     private static func noPullRequest(ghReady: Bool) -> HermesHostFixture.Reply {
         .json(200, .object(["ghReady": .bool(ghReady), "pr": .null]))
     }

@@ -403,11 +403,12 @@ import Foundation
         return GitShipInfo(ghReady: info["ghReady"].flag == true, pullRequest: Self.pullRequest(info["pr"]))
     }
 
-    func createPullRequest() async throws -> GitPullRequest? {
+    func createPullRequest(expectedBranch: String? = nil) async throws -> GitPullRequest? {
         let dispatch = try beginWrite()
         let root = try await writableRoot()
         let summary = try Self.json(try await send(.gitStatus(repository: root)))
         guard summary["detached"].flag != true else { throw HermesGitRefusal.detachedHead }
+        if let expectedBranch, summary["branch"].text != expectedBranch { throw HermesGitRefusal.pullRequestFailed }
         let created: URL?
         do {
             let body = try await write(.gitCreatePullRequest(repository: root), dispatch, deadline: .provisioning) { detail in
@@ -419,8 +420,12 @@ import Foundation
             guard let existing = try await shipInfo(root).pullRequest else { throw HermesGitRefusal.pullRequestFailed }
             return existing
         }
-        if let read = try? await shipInfo(root).pullRequest { return read }
-        return created.flatMap(Self.openPullRequest)
+        let fallback = created.flatMap(Self.openPullRequest)
+        if let read = try? await shipInfo(root).pullRequest,
+           fallback == nil || read.number == fallback?.number {
+            return read
+        }
+        return fallback
     }
 
     private struct PullRequestExists: Error {}

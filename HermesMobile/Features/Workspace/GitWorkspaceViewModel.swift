@@ -319,8 +319,8 @@ final class GitWorkspaceAvailabilityViewModel {
     }
 
     @MainActor
-    func performRemoteAction(_ action: GitRemoteAction) async -> Bool {
-        if action == .createPullRequest { return await createPullRequest() }
+    func performRemoteAction(_ action: GitRemoteAction, expectedBranch: String? = nil) async -> Bool {
+        if action == .createPullRequest { return await createPullRequest(expectedBranch: expectedBranch) }
         guard let call = remoteCall(action), runningRemoteAction == nil, git?.writeLock?.acquire() ?? true else { return false }
         runningRemoteAction = action
         actionErrorMessage = nil
@@ -349,9 +349,16 @@ final class GitWorkspaceAvailabilityViewModel {
     }
 
     @MainActor
-    func createPullRequest() async -> Bool {
+    func createPullRequest(expectedBranch: String? = nil) async -> Bool {
         guard let git, canCreatePullRequest, runningRemoteAction == nil, git.writeLock?.acquire() ?? true else { return false }
         let branch = currentBranchName
+        let confirmedBranch = expectedBranch ?? branch
+        guard confirmedBranch == branch else {
+            git.writeLock?.release()
+            actionErrorMessage = friendlyMessage(for: HermesGitRefusal.pullRequestFailed)
+            await refreshAfterExternalMutation()
+            return false
+        }
         runningRemoteAction = .createPullRequest
         actionErrorMessage = nil
         defer {
@@ -360,8 +367,13 @@ final class GitWorkspaceAvailabilityViewModel {
         }
 
         do {
-            let pullRequest = try await git.createPullRequest()
+            let pullRequest = try await git.createPullRequest(expectedBranch: confirmedBranch)
             guard !isRetired else { return false }
+            guard let pullRequest else {
+                actionErrorMessage = friendlyMessage(for: HermesGitRefusal.pullRequestFailed)
+                await refreshAfterExternalMutation()
+                return false
+            }
             pullRequestTask?.cancel()
             pullRequestTask = nil
             pullRequestGeneration += 1
