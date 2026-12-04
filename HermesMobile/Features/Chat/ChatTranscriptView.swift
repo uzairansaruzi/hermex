@@ -565,8 +565,11 @@ struct ChatTranscriptView: View {
                 segments: liveActivitySegments.filter {
                     !hasDisplayedTranscriptMessage(anchorID: $0.kind == .reasoning ? reasoningAnchorMessageID : toolCallAnchorMessageID)
                 },
-                reasoning: liveReasoningText, tools: liveToolCalls,
-                streamID: activeStreamID, isReplaying: isReplayingLiveToolCalls
+                reasoning: liveReasoningText,
+                tools: liveToolCalls,
+                streamID: activeStreamID,
+                isLive: activeStreamID != nil,
+                isReplaying: isReplayingLiveToolCalls
             )
         }
 
@@ -734,6 +737,7 @@ struct ChatTranscriptMessageBlock: View, Equatable {
                                 ? TranscriptActivity.ordered(reasoning: reasoningGroups, tools: toolCallGroups) : archivedActivity)
                             LiveTranscriptActivityCards(segments: liveActivitySegments, reasoning: liveReasoningText,
                                                         tools: liveToolCalls, streamID: hasActiveStream ? liveReasoningStreamID : nil,
+                                                        isLive: hasActiveStream && toolCallAnchorMessageID != nil,
                                                         isReplaying: isReplayingLiveToolCalls)
                         }
                     }
@@ -853,6 +857,7 @@ struct LiveTranscriptActivityCards: View {
     let reasoning: String
     let tools: [ToolCall]
     let streamID: String?
+    var isLive = false
     let isReplaying: Bool
 
     var liveReasoningID: String? {
@@ -865,7 +870,7 @@ struct LiveTranscriptActivityCards: View {
                 segment.activity(reasoning: reasoning, tools: tools, anchor: nil, order: index)
             },
             liveReasoningID: liveReasoningID,
-            streamID: streamID, isLive: streamID != nil, isReplaying: isReplaying
+            streamID: streamID, isLive: isLive, isReplaying: isReplaying
         )
     }
 }

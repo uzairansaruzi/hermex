@@ -90,6 +90,11 @@ final class TranscriptMessageTests: XCTestCase {
             streamID: "stream", isReplaying: false
         )
         XCTAssertNil(reasoningThenTool.liveReasoningID, "a later tool on another anchor must settle the earlier reasoning")
+        let runningTool = LiveTranscriptActivityCards(
+            segments: [tool], reasoning: "new", tools: [ToolCall(id: "tool", name: "terminal", preview: nil, args: nil)],
+            streamID: nil, isLive: true, isReplaying: false
+        )
+        XCTAssertTrue(runningTool.isLive, "settling reasoning must not make the active tool look interrupted")
     }
 
     func testMessageReasoningSurvivesColdReattachWhenNextTurnArchivesOnlyNewSuffix() {
