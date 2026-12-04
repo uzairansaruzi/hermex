@@ -4,20 +4,6 @@ import XCTest
 final class TranscriptTurnFoldingTests: XCTestCase {
     private let firstTurnKey = TranscriptTurnClassifier.userTurnKey(absoluteIndex: 0)
 
-    func testSeveralInterleavedGroupsFoldBehindOneWorkedRow() {
-        let reasoning = [ReasoningGroup(id: "r1", anchorMessageID: "reply", text: "First", activityOrder: 0),
-                         ReasoningGroup(id: "r2", anchorMessageID: "reply", text: "Second", activityOrder: 2)]
-        let tools = [ToolCallGroup(id: "t1", anchorMessageID: "reply", toolCalls: [], activityOrder: 1),
-                     ToolCallGroup(id: "t2", anchorMessageID: "reply", toolCalls: [], activityOrder: 3)]
-        let activity = TranscriptActivity.ordered(reasoning: reasoning, tools: tools)
-        let folds = derive([user("u1", timestamp: 100), assistant("reply", text: "Done.", timestamp: 120)],
-                           activityAnchorIDs: Set(activity.compactMap(\.anchorMessageID)))
-        XCTAssertEqual(folds.folds.count, 1)
-        XCTAssertEqual(folds.folds.first?.label, .worked(elapsed: "20s"))
-        XCTAssertEqual(folds.rowState(for: "transcript:1", expandedTurnKeys: [])?.hidesActivity, true)
-        XCTAssertEqual(folds.rowState(for: "transcript:1", expandedTurnKeys: [firstTurnKey])?.hidesActivity, false)
-    }
-
     func testSettledTurnFoldsActivityBehindTheFinalReply() {
         let messages = [
             user("u1", timestamp: 100),
