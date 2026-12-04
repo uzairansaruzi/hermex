@@ -61,10 +61,12 @@ struct UsageChartCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
 
-                Text(hero.caption)
-                    .font(AppFont.caption())
-                    .foregroundStyle(.appSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let caption = hero.caption {
+                    Text(caption)
+                        .font(AppFont.caption())
+                        .foregroundStyle(.appSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)

@@ -59,9 +59,6 @@ struct SourceFileSurface: View {
             onLinePress: handleLinePress,
             onRefresh: onRefresh
         )
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if viewModel.isPlainText { plainTextChip }
-        }
         .safeAreaInset(edge: .bottom) {
             let selected = selectedRowIDs
             if !selected.isEmpty {
@@ -83,19 +80,6 @@ struct SourceFileSurface: View {
         .onChange(of: colorScheme, initial: true) {
             viewModel.setColorScheme(isDark: colorScheme == .dark)
         }
-    }
-
-    private var plainTextChip: some View {
-        HStack {
-            Spacer()
-            Text("Plain text")
-                .font(AppFont.caption2(weight: .medium))
-                .textCase(.uppercase)
-                .foregroundStyle(.appSecondary)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
-        .background(Color(.appSurface))
     }
 
     private func selectionBar(count: Int) -> some View {

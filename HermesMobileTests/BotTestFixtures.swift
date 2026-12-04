@@ -17,8 +17,14 @@ final class BotSocketHost: @unchecked Sendable {
         "session.list": Reply(result: .object(["sessions": .array([.object(["id": .string("root"), "resolved_id": .string("tip")])])])),
         "subagent.list": Reply(result: .object(["subagents": .array([]), "delegations": .array([])]))
     ]
+    private struct HeldReply {
+        weak var socket: BotScriptedSocket?
+        let message: URLSessionWebSocketTask.Message
+    }
+
     private var queued: [String: [Reply]] = [:]
     private var withheld: Set<String> = []
+    private var heldReplies: [String: [HeldReply]] = [:]
     private var stalledOpen: XCTestExpectation?
     private var log: [BotJSON] = []
     private var waiters: [(method: String, expectation: XCTestExpectation)] = []
@@ -29,6 +35,10 @@ final class BotSocketHost: @unchecked Sendable {
     func next(_ method: String, _ reply: Reply) { lock.withLock { queued[method, default: []].append(reply) } }
     func withhold(_ method: String) { lock.withLock { _ = withheld.insert(method) } }
     func allow(_ method: String) { lock.withLock { _ = withheld.remove(method) } }
+    func releaseWithheld(_ method: String) {
+        let pending = lock.withLock { heldReplies.removeValue(forKey: method) ?? [] }
+        for item in pending { item.socket?.enqueue(item.message) }
+    }
     func stallReady(_ opened: XCTestExpectation) { lock.withLock { stalledOpen = opened } }
     func expect(_ expectation: XCTestExpectation, onNext method: String) {
         lock.withLock { waiters.append((method, expectation)) }
@@ -48,16 +58,17 @@ final class BotSocketHost: @unchecked Sendable {
                              stalled?.fulfill()
                              let socket = BotScriptedSocket(ready: stalled == nil ? ready : nil)
                              socket.reply = { [weak socket, self] request in answer(request, on: socket) }
-                             socket.withholdReply = { [self] request in
-                                 guard lock.withLock({ withheld.contains(request["method"].text ?? "") }) else { return false }
-                                 _ = answer(request, on: nil)
+                             socket.withholdReply = { [weak socket, self] request in
+                                 let method = request["method"].text ?? ""
+                                 guard lock.withLock({ withheld.contains(method) }) else { return false }
+                                 _ = answer(request, on: nil, holdFor: socket)
                                  return true
                              }
                              return socket
                          }))
     }
 
-    private func answer(_ request: BotJSON, on socket: BotScriptedSocket?) -> BotJSON {
+    private func answer(_ request: BotJSON, on socket: BotScriptedSocket?, holdFor withheldSocket: BotScriptedSocket? = nil) -> BotJSON {
         let method = request["method"].text ?? ""
         let (reply, fulfilled): (Reply?, [XCTestExpectation]) = lock.withLock {
             log.append(request)
@@ -70,24 +81,33 @@ final class BotSocketHost: @unchecked Sendable {
             }
             return (standing[method], fulfilled)
         }
+        let response: BotJSON
+        if let code = reply?.error {
+            response = .object(["id": request["id"], "error": .object(["code": .number(Double(code)), "message": .string(reply?.message ?? "refused"),
+                                                                       "data": reply?.data ?? .null])])
+        } else if let reply {
+            response = .object(["id": request["id"], "result": reply.result])
+        } else if method == "session.resume" {
+            let omitted = request["params"]["omit_messages"].flag == true
+            response = .object(["id": request["id"], "result": .object([
+                "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(true),
+                "messages": .array(omitted ? [] : [.object(["role": .string("assistant"), "text": .string("saved")])]),
+                "messages_omitted": .bool(omitted), "info": .object(["profile_name": .string("inbox-triage")])
+            ])])
+        } else {
+            response = .object(["id": request["id"], "error": .object(["code": .number(-32601), "message": .string("unknown method")])])
+        }
+        if let withheldSocket {
+            let encoded = URLSessionWebSocketTask.Message.string(
+                String(decoding: (try? JSONEncoder().encode(response)) ?? Data(), as: UTF8.self)
+            )
+            lock.withLock { heldReplies[method, default: []].append(HeldReply(socket: withheldSocket, message: encoded)) }
+        }
         fulfilled.forEach { $0.fulfill() }
         for frame in reply?.before ?? [] {
             socket?.enqueue(Self.message(["method": .string("event"), "params": frame]))
         }
-        if let code = reply?.error {
-            return .object(["id": request["id"], "error": .object(["code": .number(Double(code)), "message": .string(reply?.message ?? "refused"),
-                                                                    "data": reply?.data ?? .null])])
-        }
-        if let reply { return .object(["id": request["id"], "result": reply.result]) }
-        guard method == "session.resume" else {
-            return .object(["id": request["id"], "error": .object(["code": .number(-32601), "message": .string("unknown method")])])
-        }
-        let omitted = request["params"]["omit_messages"].flag == true
-        return .object(["id": request["id"], "result": .object([
-            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(true),
-            "messages": .array(omitted ? [] : [.object(["role": .string("assistant"), "text": .string("saved")])]),
-            "messages_omitted": .bool(omitted), "info": .object(["profile_name": .string("inbox-triage")])
-        ])])
+        return response
     }
 
     private static func message(_ fields: [String: BotJSON]) -> URLSessionWebSocketTask.Message {

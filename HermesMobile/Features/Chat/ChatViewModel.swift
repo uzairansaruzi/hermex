@@ -2756,6 +2756,7 @@ final class ChatViewModel {
 
     var hermesDraftKey: ChatDraftKey? { hermesTurn?.currentDraftKey }
     @ObservationIgnored var onHermesDraftKeyChange: ((ChatDraftKey) -> Void)?
+    private(set) var adoptedHermesDraftCount = 0
 
     var stopNeedsConfirmation: Bool { hermesTurn?.stopNeedsConfirmation == true }
 
@@ -2829,11 +2830,17 @@ final class ChatViewModel {
         drafts.moveDraft(from: key, to: target)
     }
 
-    func adoptHermesSegmentDraft() async {
-        guard let hermesTurn, let segment = hermesTurn.segmentDraftKey else { return }
+    @discardableResult
+    func adoptHermesSegmentDraft() async -> Bool {
+        guard let hermesTurn else { return false }
         let key = hermesTurn.currentDraftKey
-        guard await drafts.draft(for: key) == nil, await drafts.draft(for: segment) != nil else { return }
-        drafts.moveDraft(from: segment, to: key)
+        for legacy in hermesTurn.legacyDraftKeys {
+            guard await drafts.draft(for: legacy) != nil else { continue }
+            guard await drafts.draft(for: key) == nil, hermesTurn.currentDraftKey == key else { return false }
+            drafts.moveDraft(from: legacy, to: key)
+            return true
+        }
+        return false
     }
 
     var hermesRequestIdentity: String? {
@@ -2842,7 +2849,7 @@ final class ChatViewModel {
 
     private func loadHermesSession(_ hermes: HermesChatTurnCoordinator, unasked: Bool) async {
         isLoading = messages.isEmpty
-        if !(unasked && hermes.resumeWasRefused) { errorMessage = nil }
+        if !(unasked && hermes.attachWasRefused) { errorMessage = nil }
         defer { isLoading = false }
         let retriesHistory = hermes.hasHistoryFailure
         if unasked { await hermes.reconnectIfNeeded(modelContext: nil) } else { await hermes.activate() }
@@ -6528,6 +6535,11 @@ final class ChatViewModel {
             return false
         }
 
+        if let stableID = payload.stableID?.nonEmptyReplayMatchText,
+           liveToolCalls.contains(where: { $0.matchesStableToolID(stableID) }) {
+            return false
+        }
+
         liveToolCalls.append(
             ToolCall(
                 id: payload.stableID ?? "live-tool-\(UUID().uuidString)",
@@ -6702,8 +6714,10 @@ final class ChatViewModel {
             return stableIndex
         }
 
+        let framed = payload.stableID?.nonEmptyStableToolID != nil
         return liveToolCalls.lastIndex { toolCall in
             !toolCall.isCompleted && (payload.name == nil || toolCall.name == payload.name)
+                && !(framed && toolCall.id.nonEmptyStableToolID != nil)
         }
     }
 
@@ -7639,9 +7653,9 @@ extension ChatViewModel: HermesChatTurnDelegate {
         hermesHistoryGroupIDs = Set(transcript.toolCallGroups.map(\.id) + transcript.reasoningGroups.map(\.id))
         hermesCompaction = transcript.compaction
         recomputeCompressionReferenceCard()
-        liveToolCalls = []
+        liveToolCalls = transcript.runningTools
         liveReasoningText = ""
-        toolCallAnchorMessageID = nil
+        toolCallAnchorMessageID = transcript.runningTools.isEmpty ? nil : transcript.streamingReply?.messageId
         reasoningAnchorMessageID = nil
         streamingAssistantMessageID = transcript.streamingReply?.messageId
         if let title = transcript.title { applyLiveActivitySessionTitle(title) }
@@ -7866,6 +7880,13 @@ extension ChatViewModel: HermesChatTurnDelegate {
     func hermesDraftKeyDidChange(from: ChatDraftKey, to: ChatDraftKey) {
         drafts.moveDraft(from: from, to: to)
         onHermesDraftKeyChange?(to)
+    }
+
+    func hermesChainTipDidResolve() {
+        Task { [weak self] in
+            guard let self, await self.adoptHermesSegmentDraft() else { return }
+            self.adoptedHermesDraftCount += 1
+        }
     }
 
     func hermesRequestDidFail(_ message: String) {

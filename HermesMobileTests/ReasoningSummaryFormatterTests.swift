@@ -33,6 +33,14 @@ final class ReasoningSummaryFormatterTests: XCTestCase {
         **Writing the fi
         """
         XCTAssertEqual(ReasoningSummaryFormatter.latestThought(in: text), "Checking the retry policy")
+        XCTAssertEqual(
+            ReasoningSummaryFormatter.latestThought(in: "**Inspecting `**kwargs` handling**"),
+            "Inspecting **kwargs handling"
+        )
+        XCTAssertEqual(
+            ReasoningSummaryFormatter.latestThought(in: "**Inspecting ```**kwargs``` handling**"),
+            "Inspecting **kwargs handling"
+        )
     }
 
     func testLatestThoughtFallsBackToTheNewestParagraphsFirstSentence() {

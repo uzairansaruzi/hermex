@@ -12,6 +12,7 @@ struct ScreenView: View {
     @State private var isConfirmingStop = false
     @State private var isConfirmingRemove = false
     @State private var isConfirmingRestart = false
+    @State private var isConfirmingUpdate = false
     @AppStorage private var usesTrackpad: Bool
     private let onUnavailable: () -> Void
 
@@ -27,6 +28,7 @@ struct ScreenView: View {
     }
 
     private var isMine: Bool { session.control == .mine }
+    private var offersUpdate: Bool { session.canManagePlugin && session.pluginUpdate != nil }
     private var movesHandBackToBottom: Bool { dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
@@ -38,8 +40,10 @@ struct ScreenView: View {
                 .toolbar { toolbar }
                 .confirmationDialog("Remove the plugin from this host?", isPresented: $isConfirmingRemove, titleVisibility: .visible) {
                     Button("Remove", role: .destructive) { session.removePlugin() }
-                } message: {
-                    Text("This computer's screen stops being available in Hermex. You can install it again from here.")
+                }
+                .confirmationDialog("Update hermex-screen to \(session.pluginUpdate?.version.description ?? "")?",
+                                    isPresented: $isConfirmingUpdate, titleVisibility: .visible) {
+                    Button("Update") { session.updatePlugin() }
                 }
         }
         .onAppear { session.open() }
@@ -54,6 +58,7 @@ struct ScreenView: View {
         .onChange(of: NetworkPathMonitor.shared.changeCount) { session.networkDidChange() }
         .onChange(of: session.phase) { if session.phase == .unavailable { onUnavailable() } }
         .onChange(of: isMine) { if !isMine { isTyping = false } }
+        .onChange(of: offersUpdate) { if !offersUpdate { isConfirmingUpdate = false } }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -87,16 +92,26 @@ struct ScreenView: View {
                           systemImage: isTyping ? "keyboard.chevron.compact.down" : "keyboard")
                 }
             }
-        } else if session.canRemovePlugin || (session.phase == .live && session.source == .botDesktop) {
+        } else if session.canManagePlugin || (session.phase == .live && session.source == .botDesktop) {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     if session.source == .hostDesktop {
+                        if offersUpdate {
+                            Button("Update plugin…", systemImage: "arrow.down.circle") { isConfirmingUpdate = true }
+                        }
                         Button("Remove from This Host", systemImage: "trash", role: .destructive) { isConfirmingRemove = true }
                     } else {
                         Button("Stop Screen", systemImage: "stop", role: .destructive) { isConfirmingStop = true }
                     }
                 } label: {
-                    Label("More", systemImage: "ellipsis")
+                    Image(systemName: "ellipsis")
+                        .overlay(alignment: .topTrailing) {
+                            if offersUpdate {
+                                Circle().fill(.tint).frame(width: 7, height: 7).offset(x: 6, y: -6)
+                            }
+                        }
+                        .accessibilityLabel("More")
+                        .accessibilityValue(offersUpdate ? Text("Update available") : Text(verbatim: ""))
                 }
             }
         }
@@ -115,7 +130,7 @@ struct ScreenView: View {
                     .buttonStyle(.appProminent)
             }
         case .starting:
-            ScreenNotice(title: "Starting the screen", message: "This takes a few seconds. You can leave and come back.") { EmptyView() }
+            ScreenNotice(title: "Starting the screen") { EmptyView() }
         case .blocked(let reason):
             ScreenNotice(title: "This screen can't start", detail: reason) { checkAgain }
         case .needsPackages(let command):
@@ -146,7 +161,7 @@ struct ScreenView: View {
                 noticeLine
             }
         case .pluginBusy:
-            ScreenNotice(title: "Setting up this host", message: "This can take a moment. You can leave and come back.") { EmptyView() }
+            ScreenNotice(title: "Setting up this host") { EmptyView() }
         case .pluginNeedsRestart(let canRestart):
             ScreenNotice(title: "Restart Hermes to finish",
                          message: canRestart ? "The plugin is installed. Restarting stops any running work on this host."
@@ -198,7 +213,7 @@ struct ScreenView: View {
                 noticeLine
             }
         case .failed:
-            ScreenNotice(title: "Couldn't show the screen", message: "The connection to the screen was refused or broke.") { checkAgain }
+            ScreenNotice(title: "Couldn't show the screen") { checkAgain }
         }
     }
 
@@ -282,10 +297,6 @@ struct ScreenView: View {
             }
             if session.phase == .reconnecting, isMine {
                 Text("You still have control. The bot stays paused.")
-                    .font(AppFont.footnote()).foregroundStyle(.appSecondary).multilineTextAlignment(.center)
-            }
-            if session.control == .other {
-                Text("The bot is blocked until someone hands back.")
                     .font(AppFont.footnote()).foregroundStyle(.appSecondary).multilineTextAlignment(.center)
             }
             if session.isHostLocked {

@@ -613,8 +613,6 @@ extension BotsInboxView {
                 }
             .disabled(!BotRoomRPC.validName(roomName) || roomName == room.name)
                 Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("Enter a name of up to 200 characters.")
             }
             .alert("New Section", isPresented: Binding(
                 get: { filing != nil }, set: { if !$0 { filing = nil } }
@@ -626,8 +624,6 @@ extension BotsInboxView {
                 }
                 .disabled(newSectionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Cancel", role: .cancel) {}
-            } message: { profile in
-                Text("Move “\(profile.name)” into a new section.")
             }
             .confirmationDialog("Disband this group?", isPresented: Binding(
                 get: { disbanding != nil }, set: { if !$0 { disbanding = nil } }

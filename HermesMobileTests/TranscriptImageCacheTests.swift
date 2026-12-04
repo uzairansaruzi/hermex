@@ -341,14 +341,18 @@ final class TranscriptVideoPosterTests: XCTestCase {
         )
         let cachedFirst = await TranscriptImageCache.shared.image(forKey: firstPosterKey) { nil }
         XCTAssertNotNil(cachedFirst)
-        let firstSnapshot = await Self.flushLayout(in: window)
+        let firstSnapshot = await waitForSnapshot(in: window, description: "first poster rendered") {
+            Self.containsPixel(in: $0) { r, g, b in r > 180 && g < 80 && b < 80 }
+        }
         XCTAssertTrue(Self.containsPixel(in: firstSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
         XCTAssertFalse(Self.containsPixel(in: firstSnapshot) { r, g, b in b > 180 && r < 80 && g < 80 })
 
         hostState.reference = secondRef
         _ = await Self.flushLayout(in: window)
         await fulfillment(of: [secondStarted], timeout: 5)
-        let pendingSnapshot = await Self.flushLayout(in: window)
+        let pendingSnapshot = await waitForSnapshot(in: window, description: "first poster cleared") {
+            !Self.containsPixel(in: $0) { r, g, b in r > 180 && g < 80 && b < 80 }
+        }
         XCTAssertFalse(Self.containsPixel(in: pendingSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
 
         releaseSecond.finish()
@@ -357,7 +361,9 @@ final class TranscriptVideoPosterTests: XCTestCase {
         )
         let cachedSecond = await TranscriptImageCache.shared.image(forKey: secondPosterKey) { nil }
         XCTAssertNotNil(cachedSecond)
-        let secondSnapshot = await Self.flushLayout(in: window)
+        let secondSnapshot = await waitForSnapshot(in: window, description: "replacement poster rendered") {
+            Self.containsPixel(in: $0) { r, g, b in b > 180 && r < 80 && g < 80 }
+        }
         XCTAssertTrue(Self.containsPixel(in: secondSnapshot) { r, g, b in b > 180 && r < 80 && g < 80 })
         XCTAssertFalse(Self.containsPixel(in: secondSnapshot) { r, g, b in r > 180 && g < 80 && b < 80 })
     }
@@ -395,6 +401,38 @@ final class TranscriptVideoPosterTests: XCTestCase {
     }
 
     @MainActor
+    private func waitForSnapshot(
+        in window: UIWindow,
+        description: String,
+        until matches: @escaping @MainActor (UIImage) -> Bool
+    ) async -> UIImage {
+        var latest = Self.snapshot(of: window)
+        if matches(latest) { return latest }
+        let landed = expectation(description: description)
+        @MainActor func check(_ remaining: Int) {
+            latest = Self.snapshot(of: window)
+            if matches(latest) || remaining == 0 {
+                landed.fulfill()
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+                MainActor.assumeIsolated { check(remaining - 1) }
+            }
+        }
+        check(250)
+        await fulfillment(of: [landed], timeout: 10)
+        return latest
+    }
+
+    @MainActor
+    private static func snapshot(of window: UIWindow) -> UIImage {
+        window.layoutIfNeeded()
+        return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+    }
+
+    @MainActor
     private static func flushLayout(in window: UIWindow) async -> UIImage {
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
@@ -402,10 +440,7 @@ final class TranscriptVideoPosterTests: XCTestCase {
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
         }
-        window.layoutIfNeeded()
-        return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-        }
+        return snapshot(of: window)
     }
 
     static func videoData(frames: Int, rgbAtIndex: @escaping @Sendable (Int) -> (UInt8, UInt8, UInt8)) async throws -> Data {

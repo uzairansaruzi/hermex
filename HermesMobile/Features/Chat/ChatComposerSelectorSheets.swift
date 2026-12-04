@@ -416,12 +416,6 @@ struct ComposerWorkspacePickerSheet: View {
                     TextField("Workspace path", text: $prefix)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                } appFooter: {
-                    if allowsCustomPath {
-                        Text("Change the working directory for this chat. The host must accept the path before it changes.")
-                    } else {
-                        Text("Suggestions are limited to trusted workspace roots from the server.")
-                    }
                 }
 
                 if allowsCustomPath, !prefix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -453,8 +447,6 @@ struct ComposerWorkspacePickerSheet: View {
                 if savedWorkspaceRows.isEmpty && suggestionRows.isEmpty {
                     ContentUnavailableView {
                         Label("No Workspaces", systemImage: "folder")
-                    } description: {
-                        Text("Try typing a path under your home folder or an existing workspace root.")
                     }
                 }
             }

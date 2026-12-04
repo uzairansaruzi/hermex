@@ -101,9 +101,11 @@ struct ToolCallDiff: Equatable {
 
             if let plainText, ToolCallDiff.looksLikeUnifiedDiff(plainText) {
                 plainDiff = plainText
+            } else if let plainText, Self.looksLikeWriteError(plainText) {
+                allowsArgumentDiff = false
+                reportsNoChange = true
             } else if !isCutOff {
                 allowsArgumentDiff = false
-                reportsNoChange = plainText.map(Self.looksLikeWriteError) ?? false
             }
         }
 
@@ -116,7 +118,12 @@ struct ToolCallDiff: Equatable {
             "failed to",
             "refusing to (?:write|overwrite)",
             "post-write verification failed",
-            "(?:write|delete|move) denied:"
+            "(?:write|delete|move) denied:",
+            "path required",
+            "old_string and new_string required",
+            "patch content required",
+            "unknown mode:",
+            "error:"
         ].joined(separator: "|") + ")"
 
         private static func looksLikeWriteError(_ text: String) -> Bool {

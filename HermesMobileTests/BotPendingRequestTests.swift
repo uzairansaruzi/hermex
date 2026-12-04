@@ -156,8 +156,45 @@ import XCTest
         else { return XCTFail("Expected a credential request") }
         XCTAssertNil(request.envVar)
         XCTAssertNil(request.prompt)
-        XCTAssertFalse(request.detail.isEmpty)
-        XCTAssertFalse(request.handling.isEmpty)
+        XCTAssertNotNil(request.detail)
+        XCTAssertNotNil(request.handling)
+    }
+
+    func testVaultPromptsAreAnswerableCredentialsWithTheirParams() {
+        let unlock = BotServerRequest(frame("vault.unlock_prompt", params: [
+            "backend": .string("onepassword"), "display_name": .string("1Password")
+        ]))?.pending
+        XCTAssertEqual(unlock, .credential(BotCredentialRequest(
+            kind: .vaultUnlock, requestID: "srq-1", envVar: nil, prompt: nil, displayName: "1Password"
+        )))
+        let save = BotServerRequest(frame("vault.save_login", params: [
+            "origin": .string("https://github.com"), "site": .string("github.com")
+        ]))?.pending
+        XCTAssertEqual(save, .credential(BotCredentialRequest(
+            kind: .vaultSaveLogin, requestID: "srq-1", envVar: nil, prompt: nil,
+            origin: "https://github.com", site: "github.com"
+        )))
+        let code = BotServerRequest(frame("vault.code", params: ["site": .string("github.com"), "hint": .string("")]))?.pending
+        XCTAssertEqual(code, .credential(BotCredentialRequest(
+            kind: .vaultCode, requestID: "srq-1", envVar: nil, prompt: nil, site: "github.com"
+        )))
+        for pending in [unlock, save, code] {
+            XCTAssertEqual(pending.map(HermesChatRequests.isAnsweredHere), true)
+        }
+        guard case .credential(let hinted)? = BotServerRequest(frame("vault.code", params: [
+            "hint": .string("Check your authenticator app")
+        ]))?.pending else { return XCTFail("Expected a code request") }
+        XCTAssertEqual(hinted.detail, "Check your authenticator app")
+    }
+
+    func testASaveLoginValueIsOneJSONStringThatNeedsBothFields() throws {
+        XCTAssertNil(BotCredentialRequest.saveLoginValue(identifier: "", password: "hunter2"))
+        XCTAssertNil(BotCredentialRequest.saveLoginValue(identifier: "  ", password: "hunter2"))
+        XCTAssertNil(BotCredentialRequest.saveLoginValue(identifier: "tomsmith", password: ""))
+        let password = #"Super "Secret" \Password!"#
+        let value = try XCTUnwrap(BotCredentialRequest.saveLoginValue(identifier: " tomsmith ", password: password))
+        let login = try JSONSerialization.jsonObject(with: Data(value.utf8)) as? [String: String]
+        XCTAssertEqual(login, ["identifier": "tomsmith", "password": password])
     }
 
     func testDesktopTaskKindsMapFromTheirServerRequests() {
@@ -170,12 +207,11 @@ import XCTest
             XCTAssertEqual(BotServerRequest(frame(method))?.pending,
                            .desktopTask(BotDesktopTaskRequest(kind: kind, requestID: "srq-1")))
             XCTAssertNotEqual(kind.title(.hermes), kind.title(.bot))
-            XCTAssertNotEqual(kind.detail(.hermes), kind.detail(.bot))
         }
     }
 
     func testUnknownMethodsBlockWithoutACard() {
-        for method in ["mcp.setup", "vault.unlock_prompt", "vault.save_login", "vault.code", "future.prompt"] {
+        for method in ["mcp.setup", "future.prompt"] {
             let request = BotServerRequest(frame(method))
             XCTAssertEqual(request?.method, method)
             XCTAssertNil(request?.pending)

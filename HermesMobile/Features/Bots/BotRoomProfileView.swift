@@ -28,7 +28,7 @@ import SwiftUI
                             Button("Save name") { commitName() }
                                 .disabled(!reader.mayRename || !BotRoomRPC.validName(name))
                         }
-                        if !BotRoomRPC.validName(name) {
+                        if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !BotRoomRPC.validName(name) {
                             Text("Enter a name of up to 200 characters.").font(AppFont.caption())
                         }
                     } else { Text(reader.room.name).font(AppFont.title2().bold()) }

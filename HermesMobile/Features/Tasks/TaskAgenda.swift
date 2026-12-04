@@ -170,6 +170,11 @@ extension CronJob {
         return nil
     }
 
+    var lastRunStop: CronRunStop? {
+        guard latestExecutionStatus == "cancelled" else { return nil }
+        return CronRunStop(reason: latestExecutionError?.firstLineSummary())
+    }
+
     var scheduleDescription: CronScheduleDescription? {
         CronScheduleHumanizer.describe(editableScheduleText ?? scheduleText)
     }
@@ -185,4 +190,8 @@ extension CronJob {
     var pauseResumeSystemImage: String {
         shouldResume ? "play.circle" : "pause.fill"
     }
+}
+
+struct CronRunStop: Equatable {
+    let reason: String?
 }

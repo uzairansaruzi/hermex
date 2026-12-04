@@ -935,8 +935,7 @@ struct MessageComposerView: View {
         ChatSettingsSheet(
             workspaceTitle: workspaceTitle,
             isWorkspaceDisabled: isConfigurationControlDisabled,
-            profileNote: showsSessionControls || isSingleProfileMode
-                ? nil : String(localized: "Choosing another starts a new chat in it"),
+            profileNote: nil,
             contextSnapshot: contextWindowSnapshot,
             workspacePicker: { workspacePickerSheet(perform: closeChatSettings(then:)) },
             profileControl: {

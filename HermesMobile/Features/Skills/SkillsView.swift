@@ -76,8 +76,6 @@ struct SkillsView: View {
         } else if viewModel.skills.isEmpty {
             ContentUnavailableView {
                 Label("No Skills", systemImage: "hammer")
-            } description: {
-                Text("Skills from the Hermes server will appear here.")
             }
         } else if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && filteredGroups.isEmpty {
             ContentUnavailableView {
@@ -370,8 +368,6 @@ struct SkillDetailView: View {
         } else {
             ContentUnavailableView {
                 Label("No Content", systemImage: "doc.text")
-            } description: {
-                Text("This skill has no content.")
             }
         }
     }
@@ -505,8 +501,6 @@ struct SkillLinkedFileView: View {
             } else {
                 ContentUnavailableView {
                     Label("No Content", systemImage: "doc.text")
-                } description: {
-                    Text("This file appears to be empty.")
                 }
             }
         }

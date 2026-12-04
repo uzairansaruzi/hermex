@@ -242,8 +242,6 @@ struct SettingsServerPage: View {
                 Button(String(localized: "Sign Out of This Server"), role: .destructive) {
                     isConfirmingSignOut = true
                 }
-            } appFooter: {
-                Text("Deletes the saved sign-in; the server stays.")
             }
         }
 
@@ -258,8 +256,6 @@ struct SettingsServerPage: View {
                 }
             }
             .disabled(isRemoving)
-        } appFooter: {
-            Text(removeFootnote)
         }
     }
 
@@ -300,12 +296,6 @@ struct SettingsServerPage: View {
 
     private var moveRemovalMessage: String? {
         MoveToHermesRemoval.message(for: account, servers: authManager.servers)
-    }
-
-    private var removeFootnote: String {
-        signsOut
-            ? String(localized: "Signs out and removes this server from this iPhone.")
-            : String(localized: "Removes this server from this iPhone.")
     }
 
     private var removeAlertMessage: String {

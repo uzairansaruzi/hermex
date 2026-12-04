@@ -423,9 +423,9 @@ struct HermexAttachmentCameraPanel: View {
             .foregroundStyle(.white)
             .padding(32)
         case .unavailable:
-            cameraMessage("Camera unavailable", detail: "This device does not have an available camera.")
+            cameraMessage("Camera unavailable")
         case .interrupted:
-            cameraMessage("Camera paused", detail: "The camera will resume when it is available again.")
+            cameraMessage("Camera paused")
         case .failed(let message):
             cameraMessage("Camera unavailable", detail: message)
         case .ready, .capturing:
@@ -504,15 +504,17 @@ struct HermexAttachmentCameraPanel: View {
         .accessibilityLabel(label)
     }
 
-    private func cameraMessage(_ title: String, detail: String) -> some View {
+    private func cameraMessage(_ title: String, detail: String? = nil) -> some View {
         VStack(spacing: 8) {
             Image(systemName: "camera.fill")
                 .font(AppFont.title())
             Text(title).font(AppFont.headline())
-            Text(detail)
-                .font(AppFont.caption())
-                .foregroundStyle(.white.opacity(0.72))
-                .multilineTextAlignment(.center)
+            if let detail {
+                Text(detail)
+                    .font(AppFont.caption())
+                    .foregroundStyle(.white.opacity(0.72))
+                    .multilineTextAlignment(.center)
+            }
         }
         .foregroundStyle(.white)
         .padding(32)

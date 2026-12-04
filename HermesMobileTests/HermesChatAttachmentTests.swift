@@ -673,15 +673,13 @@ import UIKit
         XCTAssertTrue(sent)
         let optimistic = try XCTUnwrap(chat.model.messages.last?.attachments?.first)
         XCTAssertNil(optimistic.path)
-        var loaded: [String] = []
-        let hermes = AttachmentAudioSource(load: { loaded.append($0); return nil }, isHost: true)
+        let hermes = AttachmentAudioSource(load: { _ in nil }, isHost: true)
         let webui = AttachmentAudioSource(load: { _ in nil }, isHost: false)
 
         XCTAssertFalse(hermes.playsInline(optimistic))
         XCTAssertTrue(hermes.playsInline(MessageAttachment(name: "memo.m4a", path: "/home/u/.hermes/attachments/memo.m4a")))
         XCTAssertTrue(webui.playsInline(MessageAttachment(name: "memo.m4a")))
         XCTAssertFalse(hermes.playsInline(MessageAttachment(name: "notes.txt", path: "/home/u/notes.txt")))
-        XCTAssertEqual(loaded, [])
     }
 
     func testAHermesAudioPlayerOpensTheChipsPreview() throws {

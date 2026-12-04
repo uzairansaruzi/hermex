@@ -224,8 +224,6 @@ struct HermesDefaultModelView: View {
                 }
                 .foregroundStyle(.appPrimary)
                 .accessibilityHint("Opens the default model picker.")
-            } appFooter: {
-                Text("New sessions in this Profile start on this model.")
             }
         }
     }

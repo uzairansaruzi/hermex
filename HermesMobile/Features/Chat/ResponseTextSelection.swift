@@ -9,6 +9,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
     var nearnessByID: [String: ScrollNearness]?
     var nearnessFrames: HostedNearnessFrames?
     var onAskHermex: ((String) -> Void)?
+    var onReply: (() -> Void)?
     @ViewBuilder let content: () -> Content
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.layoutDirection) private var layoutDirection
@@ -33,6 +34,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
         if controller.scope.nearnessByID != nearnessByID { controller.scope.nearnessByID = nearnessByID }
         controller.scope.nearnessFrames = nearnessFrames
         controller.input.onAskHermex = onAskHermex
+        controller.input.onReply = onReply
         controller.openURL = openURL
         if controller.identity != identity {
             controller.input.selectedTextRange = nil

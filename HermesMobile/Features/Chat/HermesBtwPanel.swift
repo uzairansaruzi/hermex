@@ -212,9 +212,6 @@ private struct HermesBtwAnswer: View {
                 } else {
                     MarkdownRenderer(content: text)
                 }
-                Text("From a snapshot · no tools")
-                    .font(AppFont.caption())
-                    .foregroundStyle(.appSecondary)
             }
         case .unavailable:
             HStack(alignment: .top, spacing: 9) {

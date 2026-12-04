@@ -2,6 +2,7 @@ import UIKit
 
 final class ResponseSelectionInput: UIView, UITextInput, UITextInteractionDelegate {
     var onAskHermex: ((String) -> Void)?
+    var onReply: (() -> Void)?
     let leaves = NSHashTable<ResponseSelectionLeafView>.weakObjects()
     var leafOrder: [UUID] = []
     let selectionInteraction = UITextInteraction(for: .nonEditable)
@@ -241,6 +242,7 @@ final class ResponseSelectionInput: UIView, UITextInput, UITextInteractionDelega
         if action == #selector(copy(_:)) { return selectedTextRange?.isEmpty == false }
         if action == #selector(selectAll(_:)) { return hasText }
         if action == #selector(askHermex(_:)) { return onAskHermex != nil && selectedTextRange?.isEmpty == false }
+        if action == #selector(reply(_:)) { return onReply != nil }
         return false
     }
 
@@ -253,7 +255,12 @@ final class ResponseSelectionInput: UIView, UITextInput, UITextInteractionDelega
             image: UIImage(systemName: "quote.opening"),
             action: #selector(askHermex(_:))
         )
-        builder.replaceChildren(ofMenu: .standardEdit) { $0 + [ask] }
+        let reply = UICommand(
+            title: String(localized: "Reply"),
+            image: UIImage(systemName: "arrowshape.turn.up.left"),
+            action: #selector(reply(_:))
+        )
+        builder.replaceChildren(ofMenu: .standardEdit) { [reply] + $0 + [ask] }
     }
 
     override func copy(_ sender: Any?) {
@@ -270,6 +277,12 @@ final class ResponseSelectionInput: UIView, UITextInput, UITextInteractionDelega
         self.selectedTextRange = nil
         resignFirstResponder()
         onAskHermex?(text)
+    }
+
+    @objc func reply(_ sender: Any?) {
+        selectedTextRange = nil
+        resignFirstResponder()
+        onReply?()
     }
 
     func replace(_ range: UITextRange, withText text: String) {}

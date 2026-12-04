@@ -93,8 +93,13 @@ import SwiftUI
                 preferenceToggle(String(localized: "Subagent Notifications"), keyPath: \.muteSubagents, inverted: true)
                 preferenceToggle(String(localized: "Show Previews"), keyPath: \.previews)
                 preferenceToggle(String(localized: "Quiet the Open Chat"), keyPath: \.presenceSuppression)
-                Text("Previews include message text.")
-                    .font(AppFont.caption()).foregroundStyle(.appSecondary)
+                if let connection = provisioner.connection {
+                    NavigationLink(String(localized: "Tasks and Kanban")) {
+                        HermexPushAutomationPage(connection: connection, server: server)
+                    }
+                    .font(AppFont.subheadline(weight: .medium))
+                    .frame(minHeight: 44)
+                }
             }
             if provisioner.phase == .savingPreferences {
                 Text("Saving…").font(AppFont.caption()).foregroundStyle(.appSecondary)
@@ -122,8 +127,6 @@ import SwiftUI
             if provisioner.showsSteps {
                 ForEach(HermexPushProvisioner.Step.allCases) { step in stepRow(step) }
             }
-            Text("The relay only ever sees encrypted text.")
-                .font(AppFont.caption()).foregroundStyle(.appSecondary)
         }
         NavigationLink(provisioner.connection == nil ? String(localized: "Connect Hermes…") : String(localized: "Hermes connection")) {
             BotConnectionView(server: server)
@@ -160,8 +163,6 @@ import SwiftUI
         }
         .disabled(!provisioner.canSendTest)
         .frame(minHeight: 44)
-        Text("Reaches every paired iPhone; doesn’t test your host.")
-            .font(AppFont.caption()).foregroundStyle(.appSecondary)
         if !pairing.effectivePreferences.replies {
             Text("Turn on Reply Notifications to send a test.")
                 .font(AppFont.caption()).foregroundStyle(.appSecondary)
@@ -221,13 +222,12 @@ import SwiftUI
                     action: String(localized: "Update plugin…")) { isConfirmingUpdate = true }
         case .status(.newer(let loaded, _)):
             callout("arrow.up.circle", tint: .blue, title: Text("Plugin update available"),
-                    message: Text("Your Hermes host found a newer hermex-push than the \(loaded.description) it runs."),
+                    message: Text("A newer hermex-push is available. Your Hermes host runs \(loaded.description)."),
                     action: String(localized: "Update plugin…")) { isConfirmingUpdate = true }
         case .updating(let step):
             callout("circle.dashed", tint: Color(.appTextSecondary), title: Text("Updating the plugin…"), message: Text(step.progress))
         case .status(.restartNeeded(let loaded)) where provisioner.canRestart(loaded):
             callout("arrow.clockwise.circle.fill", tint: .orange, title: Text("Restart Hermes to finish"),
-                    message: Text("Hermes loads the new plugin when it restarts."),
                     action: String(localized: "Restart Hermes…")) { isConfirmingRestart = true }
         case .status(.restartNeeded), .status(.setupNeedsRestart):
             callout("arrow.clockwise.circle.fill", tint: .orange, title: Text("Restart Hermes to finish"),
@@ -237,17 +237,15 @@ import SwiftUI
                 Task { await provisioner.checkPluginAgain() }
             }
         case .restarting:
-            callout("circle.dashed", tint: Color(.appTextSecondary), title: Text("Restarting Hermes…"),
-                    message: Text("Waiting for Hermes to come back"))
+            callout("circle.dashed", tint: Color(.appTextSecondary), title: Text("Restarting Hermes…"))
         case .status(.restartTimedOut):
             callout("exclamationmark.triangle.fill", tint: .red, title: Text("Hermes didn’t come back"),
                     message: Text("If it stopped, start `hermes dashboard` on your host."),
                     action: provisioner.phase == .checkingPlugin ? String(localized: "Checking…") : String(localized: "Check again")) {
                 Task { await provisioner.checkPluginAgain() }
             }
-        case .status(.upToDate(let version)):
-            callout("checkmark.circle.fill", tint: .green, title: Text("Plugin up to date"),
-                    message: Text("hermex-push \(version.description) is loaded on your host."))
+        case .status(.upToDate):
+            callout("checkmark.circle.fill", tint: .green, title: Text("Plugin up to date"))
         case .status(.checkFailed(let failure)):
             callout("exclamationmark.triangle.fill", tint: .red, title: Text(failure.title), message: Text(failure.message),
                     action: provisioner.phase == .checkingPlugin ? String(localized: "Checking…") : String(localized: "Check again")) {
@@ -265,13 +263,13 @@ import SwiftUI
         }
     }
 
-    @ViewBuilder private func callout(_ symbol: String, tint: Color, title: Text, message: Text,
+    @ViewBuilder private func callout(_ symbol: String, tint: Color, title: Text, message: Text? = nil,
                                       action: String? = nil, perform: @escaping () -> Void = {}) -> some View {
         let card = HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 title.fontWeight(.semibold).foregroundStyle(Color(.appText))
-                message.foregroundStyle(.appSecondary)
+                if let message { message.foregroundStyle(.appSecondary) }
                 if let action { Text(action).foregroundStyle(.tint).padding(.top, 2) }
             }
             Spacer(minLength: 0)
@@ -295,5 +293,44 @@ import SwiftUI
         }
         .foregroundStyle(.red)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct HermexPushAutomationPage: View {
+    @State private var model: PluginsModel
+
+    init(connection: BotConnection, server: URL) {
+        _model = State(initialValue: PluginsModel(client: HermesPluginsClient(saved: connection, server: server)))
+    }
+
+    var body: some View {
+        Group {
+            switch model.state {
+            case .loading:
+                Color.clear.themedPageBackground()
+            case .loaded(let plugins):
+                if let plugin = plugins.first(where: { $0.key == HermexPushPlugin.name }),
+                   !plugin.settings.contains(where: { $0.key == "notify_cron" }) {
+                    ContentUnavailableView {
+                        Label("Update hermex-push", systemImage: "arrow.down.circle")
+                    } description: {
+                        Text("Update hermex-push on the host to choose which Tasks and Kanban runs notify you.")
+                    }
+                    .themedPageBackground()
+                } else {
+                    PluginDetailView(key: HermexPushPlugin.name, model: model)
+                }
+            case .failed(let message):
+                ContentUnavailableView {
+                    Label("Couldn't Load Plugins", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(verbatim: message)
+                } actions: {
+                    Button("Try Again") { Task { await model.load() } }
+                }
+                .themedPageBackground()
+            }
+        }
+        .task { await model.load() }
     }
 }

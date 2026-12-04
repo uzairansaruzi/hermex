@@ -297,15 +297,12 @@ struct MainPageSettingsSection: View {
                 Toggle(isOn: $isBotModeEnabled) {
                     SettingsLabel(
                         title: String(localized: "Bot Mode (beta)"),
-                        systemImage: "cpu",
-                        note: String(localized: "Adds a Bots row to this server's home.")
+                        systemImage: "cpu"
                     )
                 }
             }
         } header: {
             Text("Main Page")
-        } appFooter: {
-            Text("An entry you turn off comes back only from here.")
         }
     }
 }
@@ -380,7 +377,9 @@ struct OfflineDataSection: View {
         } header: {
             Text("Offline Data")
         } appFooter: {
-            Text(statusMessage ?? String(localized: "Clears this server's cache only."))
+            if let statusMessage {
+                Text(statusMessage)
+            }
         }
     }
 

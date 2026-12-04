@@ -9,7 +9,7 @@ A configured `hermes-webui` server, shown as **Legacy**. It keeps working and ge
 _Avoid_: server (alone, when the kind matters), WebUI
 
 **Hermes server**:
-A configured Hermes dashboard that Hermex reaches directly, and the default kind when adding a server. Its sign-in is its own Hermes connection, and it opens on the Bots inbox.
+A configured Hermes dashboard that Hermex reaches directly, and the default kind when adding a server. Its sign-in is its own Hermes connection. It has both Sessions and Bots views, starts on Sessions, and restores the last side.
 _Avoid_: Hermes connection (that is the sign-in), bot server
 
 **Connection Options**:
@@ -146,6 +146,10 @@ _Avoid_: Multi-select, bulk mode
 **Task Run**:
 One execution of a Task. On a Hermes server it is a session `cron_<task>_<time>`, and its output is that session's final reply; on a webui server it is an output file.
 _Avoid_: job run, execution
+
+**Stop (Task Run)**:
+Ending a Task's live Task Run from the phone. The Task keeps its schedule; it is not Pause or Delete.
+_Avoid_: cancel, kill, abort
 
 ## Sessions
 

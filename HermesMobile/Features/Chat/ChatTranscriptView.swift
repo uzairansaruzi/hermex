@@ -163,14 +163,7 @@ struct ChatTranscriptView: View {
                 }
             }
         case .startPrompt?:
-            Color.clear.overlay {
-                ContentUnavailableView {
-                    Image(systemName: "bubble.left.and.bubble.right")
-                } description: {
-                    Text("Send a message to start the conversation.")
-                }
-                .padding(.bottom, transcriptBottomInsetHeight)
-            }
+            Color.clear
             .contentShape(Rectangle())
             .onTapGesture {
                 onDismissKeyboard()

@@ -30,7 +30,6 @@ import Observation
             if let saved = setup.saved { statusSection(saved) }
             Section {
                 Text("Connect to your dashboard").font(AppFont.title3().bold())
-                Text("Use your Hermes dashboard sign-in.").foregroundStyle(.appSecondary)
             }
             .listRowBackground(Color.clear)
             Section {
@@ -90,7 +89,6 @@ import Observation
                             Text("Will connect to \(preview.absoluteString + "\u{200E}")")
                                 .accessibilityIdentifier("hermes-connection-address-preview")
                         }
-                        Text("Domains, Tailscale names and IP addresses work. You can include http:// or https://.")
                     }
                 }
             }
@@ -210,7 +208,6 @@ import Observation
                     }
                     .accessibilityIdentifier("hermes-connection-headers-warning")
                 }
-                Text("Sent with every request to this Hermes host, for a proxy such as Cloudflare Access.")
             }
         }
         .disabled(setup.isConnecting)
@@ -224,7 +221,7 @@ import Observation
             if let version = live?.version {
                 statusRow("Hermes", value: version)
             } else if let version = saved.hermesVersion {
-                statusRow("Hermes", value: version, note: String(localized: "at last sign-in"))
+                statusRow("Hermes", value: version)
             }
             if let live {
                 statusRow("Messaging gateway", value: live.gatewayTitle, note: live.gatewayNote)
@@ -251,10 +248,6 @@ import Observation
             .disabled(setup.hostStatus == .checking)
         } header: {
             Text("Status")
-        } appFooter: {
-            if live != nil {
-                Text("The messaging gateway runs scheduled Tasks and messaging platforms. Bot chat notifications still arrive while it is stopped.")
-            }
         }
     }
 

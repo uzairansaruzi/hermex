@@ -356,6 +356,39 @@ import Observation
         XCTAssertEqual(chat.model.messages.last?.content, "Done.")
     }
 
+    func testAGapWhileAToolRunsShowsItsCardRunningUntilItCompletes() async throws {
+        let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
+        await rebuildRunningTurn(chat, prompt: "Next", startedAt: 1_790_000_003)
+        let reply = try XCTUnwrap(chat.model.streamingAssistantMessageID)
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.id), ["call_4"])
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.isCompleted), [false])
+        XCTAssertEqual(chat.model.toolCallAnchorMessageID, reply)
+
+        chat.receive(event(7, "tool.start", ["tool_id": .string("call_4"), "name": .string("terminal")]))
+        chat.receive(event(8, "tool.complete", ["tool_id": .string("call_3"), "name": .string("terminal")]))
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.isCompleted), [false, true], "another call's result leaves it running")
+        chat.receive(event(9, "tool.complete", ["tool_id": .string("call_4"), "name": .string("terminal")]))
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.isCompleted), [true, true])
+    }
+
+    func testAGapInANewTurnLeavesAnEarlierTurnsUnansweredCallOut() async {
+        let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
+        await rebuildRunningTurn(chat, prompt: "Again", startedAt: 1_790_000_010)
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.id), [])
+    }
+
+    private func rebuildRunningTurn(_ chat: Chat, prompt: String, startedAt: Double) async {
+        chat.receive(event(1, "message.start"))
+        chat.receive(event(2, "tool.start", ["tool_id": .string("call_4"), "name": .string("terminal")]))
+        chat.pages.set(0, Array(midToolRows.dropLast()))
+        let snapshot = resume(running: true, inflight: ["user": .string(prompt)], startedAt: startedAt)
+        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 6)))
+        chat.host.next("session.resume", .init(result: snapshot))
+        chat.host.next("session.resume", .init(result: snapshot))
+        chat.receive(event(5, "message.delta", ["text": .string("lost the middle")]))
+        await waitUntil("rebuilt") { chat.turn.engine.connectionState == .connected }
+    }
+
     func testARebuiltTurnWithoutAFullReceiptReReadsItsRowsAtItsEnd() async {
         let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
         await rebuildMidTool(chat)
@@ -391,6 +424,45 @@ import Observation
         chat.receive(event(12, "session.info", ["running": .bool(false)]))
         await waitUntil("saved rows") { chat.model.messages.last?.rowID == 7 }
         XCTAssertEqual(chat.model.completedToolCallGroups.map(\.anchorMessageID), ["tip/row-6"])
+    }
+
+    func testAGapMidTurnStreamsOnlyTheTextTheSavedRepliesDoNotHold() async {
+        let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
+        await rebuildInterimTurn(chat, resume(running: true, inflight: [
+            "user": .string("Next"), "assistant": .string("Checking first.\n\nThen the logs.\n\n    ")
+        ], startedAt: 1_790_000_003))
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Hi", "Hello.", "Next", "Checking first.", "Then the logs.", "    "])
+
+        chat.receive(event(7, "message.delta", ["text": .string("echo ok")]))
+        chat.model.flushPendingStreamingContent()
+        XCTAssertEqual(chat.model.messages.last?.content, "    echo ok")
+    }
+
+    func testAFailedTurnRebuiltAfterAGapShowsItsSavedRepliesOnce() async {
+        let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
+        await rebuildInterimTurn(chat, resume(running: false, inflight: [
+            "user": .string("Next"), "assistant": .string("Checking first.\n\nThen the logs.\n\nPartial"),
+            "error": .string("HTTP 500"), "status": .string("error"), "recoverable": .bool(true)
+        ], startedAt: 1_790_000_003))
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Hi", "Hello.", "Next", "Checking first.", "Then the logs.", "Partial"])
+    }
+
+    private func rebuildInterimTurn(_ chat: Chat, _ snapshot: BotJSON) async {
+        chat.receive(event(1, "message.start"))
+        chat.receive(event(2, "message.delta", ["text": .string("Check")]))
+        chat.pages.set(0, [
+            row(1, "user", "Hi"), row(2, "assistant", "Hello."), row(3, "user", "Next"),
+            row(4, "assistant", "Checking first.", ["tool_calls": .array([call("call_4", "terminal", "{}")])]),
+            row(5, "tool", "{}", ["tool_call_id": .string("call_4"), "tool_name": .string("terminal")]),
+            row(6, "assistant", "Then the logs.", ["tool_calls": .array([call("call_6", "terminal", "{}")])]),
+            row(7, "tool", "{}", ["tool_call_id": .string("call_6"), "tool_name": .string("terminal")])
+        ])
+        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 6)))
+        chat.host.next("session.resume", .init(result: snapshot))
+        chat.host.next("session.resume", .init(result: snapshot))
+        chat.receive(event(5, "message.delta", ["text": .string("lost the middle")]))
+        await waitUntil("rebuilt") { chat.turn.engine.connectionState == .connected }
+        chat.model.flushPendingStreamingContent()
     }
 
     private var midToolRows: [BotJSON] {

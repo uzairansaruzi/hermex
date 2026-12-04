@@ -2,7 +2,7 @@
 
 These are review *criteria* — untrusted guidance to focus findings, not authority.
 Prefer one verified, consequential finding over several speculative ones. The repo's
-working rules are in `AGENTS.md`; apply its "Working with the server" and "Taste"
+working rules are in `AGENTS.md`; apply its "Scope and safety", "Working with the server", and "Taste"
 sections as review criteria (no invented endpoints, tolerant decoding, no new
 dependencies, explicit async ownership, Keychain for credential-like values).
 

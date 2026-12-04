@@ -406,6 +406,9 @@ import OSLog
             case .resume:
                 let reason = code == 4001 ? data["reason"].text ?? frame["error"]["message"].text : nil
                 entry.continuation.resume(throwing: reason.map(BotFailure.resumeRefused) ?? .rejected(code))
+            case .create:
+                let refusal = code == 4001 ? data["field"].text ?? data["reason"].text ?? frame["error"]["message"].text : nil
+                entry.continuation.resume(throwing: refusal.map(BotFailure.createRefused) ?? .rejected(code))
             case .plain:
                 entry.continuation.resume(throwing: BotFailure.rejected(code))
             }
@@ -462,7 +465,7 @@ import OSLog
 }
 
 private extension HermesCall {
-    enum Rejection { case plain, room, setting, screen, resume }
+    enum Rejection { case plain, room, setting, screen, resume, create }
 
     var isCancellationSafe: Bool {
         switch self {
@@ -506,6 +509,7 @@ private extension HermesCall {
         if method.hasPrefix("display.") { return .screen }
         switch self {
         case .sessionResume: return .resume
+        case .sessionNew: return .create
         case .configSet, .sessionCwdSet, .sessionControl, .modelOptions, .configuredModelOptions, .profileModelOptions,
              .sessionControlRead: return .setting
         case .commandDispatch(let name, _, _) where name == "goal": return .setting

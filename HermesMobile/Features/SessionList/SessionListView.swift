@@ -460,13 +460,8 @@ struct SessionListView: View {
             Image(systemName: "square.and.arrow.down")
                 .foregroundStyle(.appSecondary)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Another shared item is waiting")
-                    .font(AppFont.subheadline(weight: .semibold))
-                Text("Open it when you are done with this draft.")
-                    .font(AppFont.caption())
-                    .foregroundStyle(.appSecondary)
-            }
+            Text("Another shared item is waiting")
+                .font(AppFont.subheadline(weight: .semibold))
 
             Spacer(minLength: 0)
 
@@ -566,8 +561,6 @@ struct SessionListView: View {
         } else {
             ContentUnavailableView {
                 Label("Select a Chat", systemImage: "bubble.left.and.bubble.right")
-            } description: {
-                Text("Choose a session from the sidebar or start a new chat.")
             } actions: {
                 Button("New Chat", action: openNewChat)
                     .buttonStyle(.appProminent)
@@ -901,11 +894,7 @@ struct SessionListView: View {
     }
 
     private var emptySessionsDescription: String? {
-        if hasActiveSessionFilter {
-            return String(localized: "Try another search or project filter.")
-        }
-
-        return String(localized: "Tap Chat to start.")
+        nil
     }
 
     private var hasActiveSessionFilter: Bool {
@@ -1798,15 +1787,11 @@ private struct PendingNewChatView: View {
             Color(.appCanvas)
                 .ignoresSafeArea()
 
-            ContentUnavailableView {
-                Image(systemName: "bubble.left.and.bubble.right")
-            } description: {
-                Text("Send a message to start the conversation.")
-            }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                composerIsFocused = false
-            }
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    composerIsFocused = false
+                }
 
             VStack(spacing: 10) {
                 if let creationErrorMessage {

@@ -52,8 +52,7 @@ import UIKit
 
     private var updating: Card {
         Card(symbol: "circle.dashed", tint: Color(.appTextSecondary), title: String(localized: "Updating…"),
-             message: behind.map { String(localized: "Hermes is installing \($0) commits on your host.") }
-                ?? String(localized: "Hermes is installing the update on your host."))
+             message: behind.map { String(localized: "Hermes is installing \($0) commits on your host.") })
     }
 
     private func card(for state: HermesUpdateMachine.State) -> Card {
@@ -62,12 +61,10 @@ import UIKit
         switch state {
         case .applying: return updating
         case .recovering:
-            return Card(symbol: "circle.dashed", tint: Color(.appTextSecondary), title: String(localized: "Restarting Hermes…"),
-                        message: String(localized: "Waiting for Hermes to come back"))
+            return Card(symbol: "circle.dashed", tint: Color(.appTextSecondary), title: String(localized: "Restarting Hermes…"))
         case .done(let installed):
             return Card(symbol: "checkmark.circle.fill", tint: .green,
-                        title: String(localized: "Updated to \(installed ?? version ?? "")"),
-                        message: String(localized: "Hermes is back and Hermex reconnected."))
+                        title: String(localized: "Updated to \(installed ?? version ?? "")"))
         case .partial(let summary):
             return Card(symbol: warning, tint: .orange, title: String(localized: "Partly updated"),
                         message: summary ?? Self.noSummary, action: .lookAgain)
@@ -95,7 +92,7 @@ import UIKit
         case .failed(let message)?:
             return Card(symbol: "exclamationmark.triangle.fill", tint: .orange,
                         title: String(localized: "Couldn't check for updates"), message: message, action: .lookAgain)
-        case .answered(let check, let checkedAt)?:
+        case .answered(let check, _)?:
             let newer = String(localized: "Newer than the latest release")
             if check.offer == .held {
                 return Card(symbol: "checkmark.circle.fill", tint: Color(.appTextSecondary), title: newer, message: check.message, action: .check)
@@ -107,19 +104,19 @@ import UIKit
             }
             if check.updateAvailable {
                 let behind = check.behind.flatMap { $0 > 0 ? String(localized: "\($0) commits behind.") : nil }
-                    ?? String(localized: "A newer Hermes is available.")
                 guard check.canApply else {
+                    let message = [behind, String(localized: "This install updates on your host, not from Hermex. Run:")]
+                        .compactMap { $0 }
+                        .joined(separator: " ")
                     return Card(symbol: "arrow.up.circle.fill", tint: .blue, title: String(localized: "Update available"),
-                                message: behind + " " + String(localized: "This install updates on your host, not from Hermex. Run:"),
+                                message: message,
                                 command: check.hostCommand)
                 }
                 return Card(symbol: "arrow.up.circle.fill", tint: .blue, title: String(localized: "Update available"),
                             message: behind, action: .update)
             }
             if check.behind == 0 {
-                let time = checkedAt.formatted(date: .omitted, time: .shortened)
                 return Card(symbol: "checkmark.circle.fill", tint: .green, title: String(localized: "Up to date"),
-                            message: String(localized: "Hermes \(version ?? check.currentVersion ?? "") is current. Checked today at \(time)."),
                             action: .check)
             }
             guard check.canApply else {

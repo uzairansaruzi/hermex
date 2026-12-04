@@ -111,6 +111,7 @@ enum HermesCall: Equatable, Sendable {
     case subagentRoster(profile: String)
     case subagentTail(sessionID: String, subagentID: String)
     case subagentInterrupt(sessionID: String, subagentID: String)
+    case subagentSteer(sessionID: String, subagentID: String, text: String)
 
     case groupsCapabilities
     case groupsList(offset: Int)
@@ -366,6 +367,7 @@ enum HermesCall: Equatable, Sendable {
         case .subagentRoster: return "subagent.roster"
         case .subagentTail: return "subagent.tail"
         case .subagentInterrupt: return "subagent.interrupt"
+        case .subagentSteer: return "subagent.steer"
         case .groupsCapabilities: return "groups.capabilities"
         case .groupsList: return "groups.list"
         case .groupsState: return "groups.state"
@@ -611,6 +613,9 @@ enum HermesCall: Equatable, Sendable {
             return params
         case .subagentTail(let sessionID, let subagentID), .subagentInterrupt(let sessionID, let subagentID):
             return ["session_id": .string(sessionID), "subagent_id": .string(subagentID)]
+        case .subagentSteer(let sessionID, let subagentID, let text):
+            return ["session_id": .string(sessionID), "subagent_id": .string(subagentID),
+                    "text": .string(text.trimmingCharacters(in: .whitespacesAndNewlines))]
         case .groupsList(let offset):
             return ["limit": .number(Double(Self.roomPageSize)), "offset": .number(Double(offset))]
         case .groupsState(let roomID), .groupsDisband(let roomID): return ["room_id": .string(roomID)]
@@ -726,6 +731,8 @@ enum HermesCall: Equatable, Sendable {
             valid = !word.isEmpty && !word.contains(where: \.isNewline) && !Self.isBlank(cwd) && !profile.isEmpty
         case .subagentTail(let sessionID, let subagentID), .subagentInterrupt(let sessionID, let subagentID):
             valid = !sessionID.isEmpty && !subagentID.isEmpty
+        case .subagentSteer(let sessionID, let subagentID, let text):
+            valid = !sessionID.isEmpty && !subagentID.isEmpty && !Self.isBlank(text)
         case .connectionRespond(let sessionID, let opID, let answer):
             let answerIsValid: Bool
             switch answer {

@@ -5,12 +5,14 @@ import UniformTypeIdentifiers
 
 private enum GitChatAlert: Identifiable {
     case confirmRemote(GitRemoteAction)
+    case confirmCreatePullRequest(branch: String)
     case dirtyCheckout(GitCheckoutTarget)
     case error(String)
 
     var id: String {
         switch self {
         case .confirmRemote(let action): "remote:\(action.rawValue)"
+        case .confirmCreatePullRequest(let branch): "create-pr:\(branch)"
         case .dirtyCheckout(let target): "checkout:\(target.id)"
         case .error(let message): "error:\(message)"
         }
@@ -1044,6 +1046,14 @@ struct ChatView: View {
             .onChange(of: viewModel.transcriptRelayoutScrollToken) {
                 cacheFirstSnapUntil = Date().addingTimeInterval(0.35)
             }
+            .task(id: viewModel.adoptedHermesDraftCount) {
+                guard viewModel.adoptedHermesDraftCount > 0, didHydrateDraft,
+                      draftMessage.isEmpty, draftQuotes.isEmpty,
+                      viewModel.pendingAttachments.isEmpty else { return }
+                didHydrateDraft = false
+                await hydrateDraftIfNeeded()
+                await restoreDraftAttachmentsIfNeeded()
+            }
             .onChange(of: viewModel.isUploadingAttachment) { _, isUploading in
                 if !isUploading {
                     applyInitialComposerFocusPolicyIfNeeded()
@@ -1576,7 +1586,10 @@ struct ChatView: View {
             },
             onPush: {
                 gitAlert = .confirmRemote(.push)
-            }
+            },
+            onCreatePullRequest: gitAvailabilityViewModel.canCreatePullRequest ? {
+                gitAlert = .confirmCreatePullRequest(branch: gitAvailabilityViewModel.currentBranchName)
+            } : nil
         )
     }
 
@@ -1608,7 +1621,7 @@ struct ChatView: View {
             toolCalls: viewModel.latestTurnToolCalls,
             files: rows.files,
             scope: git?.isHermes == true ? rows.scope : nil,
-            rowPath: { git?.rowPath(forToolPath: $0) ?? $0 }
+            rowPath: { path in git.map { $0.rowPath(forToolPath: path) } ?? path }
         )
         return summary.hasChanges ? summary : nil
     }
@@ -1687,12 +1700,12 @@ struct ChatView: View {
     }
 
     @MainActor
-    private func performGitRemoteAction(_ action: GitRemoteAction) async {
+    private func performGitRemoteAction(_ action: GitRemoteAction, expectedBranch: String? = nil) async {
         let git = gitAvailabilityViewModel
         let toastID = toastState.show(.gitProgress(action.progressTitle, systemImage: action.systemImage,
-                                                   branch: git.currentBranchName))
+                                                   branch: expectedBranch ?? git.currentBranchName))
 
-        let succeeded = await git.performRemoteAction(action)
+        let succeeded = await git.performRemoteAction(action, expectedBranch: expectedBranch)
         guard !git.isRetired else {
             toastState.dismiss(toastID)
             return
@@ -1716,9 +1729,9 @@ struct ChatView: View {
         }
     }
 
-    private var pushConfirmationMessage: String {
+    private var pushConfirmationMessage: String? {
         guard gitAvailabilityViewModel.git?.isHermes == true else {
-            return String(localized: "Push the current branch to its configured upstream remote?")
+            return nil
         }
         let branch = gitAvailabilityViewModel.currentBranchName
         return String(localized: "Push \(branch) to its upstream remote, or to origin as a new upstream branch if it has none?")
@@ -1727,13 +1740,23 @@ struct ChatView: View {
     private func gitAlertPresentation(_ alert: GitChatAlert) -> Alert {
         switch alert {
         case .confirmRemote(let action):
+            let message: String? = action == .pull
+                ? String(localized: "Pull uses fast-forward only and will not create a merge commit.")
+                : pushConfirmationMessage
             return Alert(
                 title: Text(action == .pull ? "Pull Remote Changes?" : "Push Local Commits?"),
-                message: Text(action == .pull
-                    ? String(localized: "Pull uses fast-forward only and will not create a merge commit.")
-                    : pushConfirmationMessage),
+                message: message.map(Text.init),
                 primaryButton: .default(Text(action == .pull ? "Pull" : "Push")) {
                     Task { await performGitRemoteAction(action) }
+                },
+                secondaryButton: .cancel()
+            )
+        case .confirmCreatePullRequest(let branch):
+            return Alert(
+                title: Text("Create Pull Request?"),
+                message: Text("This pushes \(branch) to its remote and opens a pull request on GitHub, titled from its commits."),
+                primaryButton: .default(Text("Create")) {
+                    Task { await performGitRemoteAction(.createPullRequest, expectedBranch: branch) }
                 },
                 secondaryButton: .cancel()
             )

@@ -122,41 +122,6 @@ import XCTest
         XCTAssertTrue(wire.writes.isEmpty, "Dismissing the keyboard must not send the draft")
     }
 
-    func testThreadSearchOpensChronologicalDetailAndItsOwnComposer() async throws {
-        let server = URL(string: "https://room.example")!
-        let connection = BotConnection(id: UUID(), name: "Fixture", address: server, username: "fixture", password: "fixture")
-        let room = try XCTUnwrap(BotGroupRoom(RoomFixture.room(latest: 80)))
-        let cache = BotHistoryCache()
-        let key = BotRoomKey(server: server, connectionID: connection.id, roomID: room.id)
-        var log = BotRoomLog()
-        let events = (1...80).map { seq -> BotJSON in
-            var event = RoomFixture.event(seq, kind: seq == 1 ? "message.user" : "message.member").fields!
-            event["payload"] = .object(["text": .string("Thread message \(seq)"), "thread_id": .string("desktop-thread")])
-            return .object(event)
-        }
-        log.apply(RoomFixture.page(events, cursor: 80))
-        cache.recent.save(log, for: .init(key), owner: cache.recent.begin(.init(key)))
-        let reader = BotRoomReader(key: key, connection: connection, room: room, cache: cache,
-                                   initialSequence: 20, makeWire: { _ in RoomWire() })
-        reader.draft = "overview draft"
-        reader.setDraft("thread draft", in: "desktop-thread")
-        let window = try show(NavigationStack {
-            BotRoomView(reader: reader, roster: [], avatars: [:])
-        }.environment(\.scenePhase, .inactive))
-        defer { reader.close(); close(window) }
-        await settle(window) {
-            descendants(window).compactMap { $0 as? ComposerChipTextView }
-                .contains { $0.accessibilityLabel == "Reply in thread" }
-        }
-        let editor = try XCTUnwrap(descendants(window).compactMap { $0 as? ComposerChipTextView }
-            .first { $0.accessibilityLabel == "Reply in thread" })
-        XCTAssertEqual(editor.sourceText, "thread draft")
-        XCTAssertEqual(reader.draft, "overview draft")
-        let replies = try replyLeaves(in: window)
-        XCTAssertTrue(replies.visible.contains("Thread message 20"), "Search must materialize and reveal its actual thread: \(replies)")
-        XCTAssertFalse(replies.visible.contains("Thread message 80"), "Search must keep the reading anchor")
-    }
-
     func testWarmRoomBuildsOnlyTheNewestPageOfReplies() async throws {
         let server = URL(string: "https://room.example")!
         let connection = BotConnection(id: UUID(), name: "Fixture", address: server, username: "fixture", password: "fixture")
@@ -314,6 +279,54 @@ import XCTest
         secretField.insertText("sk-1")
         await settle(window)
         XCTAssertEqual(secretField.text, "sk-1")
+
+        harness.request = .credential(BotCredentialRequest(
+            kind: .vaultCode, requestID: "code-3", envVar: nil, prompt: nil, site: "github.com"
+        ))
+        await settle(window)
+        let codeField = try XCTUnwrap(descendants(window).compactMap { $0 as? UITextField }.first)
+        XCTAssertEqual(codeField.text ?? "", "", "The secret never rides into the code that replaces it")
+        XCTAssertFalse(codeField.isSecureTextEntry, "The code stays readable so its digits can be checked")
+        XCTAssertEqual(codeField.textContentType, .oneTimeCode, "Messages offers the code only to a one-time-code field")
+        XCTAssertEqual(codeField.keyboardType, .numberPad)
+    }
+
+    func testSaveLoginCardNeedsBothFieldsBeforeItSaves() async throws {
+        var sent: [String] = []
+        let harness = CredentialCardHarnessModel(request: .credential(BotCredentialRequest(
+            kind: .vaultSaveLogin, requestID: "save-1", envVar: nil, prompt: nil,
+            origin: "https://github.com", site: "github.com"
+        )))
+        let window = try show(CredentialCardHarnessView(model: harness, onCredential: { sent.append($0) }))
+        defer { close(window) }
+        await settle(window)
+
+        let fields = descendants(window).compactMap { $0 as? UITextField }
+        XCTAssertEqual(fields.count, 2)
+        let identifier = try XCTUnwrap(fields.first { !$0.isSecureTextEntry })
+        let password = try XCTUnwrap(fields.first(where: \.isSecureTextEntry), "The password is never in the clear")
+        XCTAssertEqual(identifier.textContentType, .username)
+        XCTAssertEqual(password.textContentType, .password)
+
+        XCTAssertTrue(identifier.becomeFirstResponder())
+        identifier.insertText("tomsmith")
+        await settle(window)
+        identifier.sendActions(for: .editingDidEndOnExit)
+        await settle(window)
+        XCTAssertTrue(password.isFirstResponder, "Return in the account field moves to the password")
+        password.sendActions(for: .editingDidEndOnExit)
+        await settle(window)
+        XCTAssertEqual(sent, [], "No password yet, so nothing is saved")
+
+        password.insertText("hunter2")
+        await settle(window)
+        password.sendActions(for: .editingDidEndOnExit)
+        await settle(window)
+        let login = try JSONSerialization.jsonObject(with: Data(try XCTUnwrap(sent.first).utf8)) as? [String: String]
+        XCTAssertEqual(login, ["identifier": "tomsmith", "password": "hunter2"])
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(identifier.text ?? "", "", "The account leaves the field once it is handed over")
+        XCTAssertEqual(password.text ?? "", "", "The password leaves the field once it is handed over")
     }
 
     func testConnectionCardMasksSecretsAndDropsThemOnConnect() async throws {

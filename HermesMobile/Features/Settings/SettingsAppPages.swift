@@ -30,8 +30,7 @@ struct SettingsComposerPage: View {
                 Toggle(isOn: $returnSends) {
                     SettingsLabel(
                         title: String(localized: "Send with Return"),
-                        systemImage: "return",
-                        note: String(localized: "Shift-Return adds a new line on a hardware keyboard.")
+                        systemImage: "return"
                     )
                 }
             }
@@ -44,8 +43,7 @@ struct SettingsComposerPage: View {
                 } label: {
                     SettingsLabel(
                         title: String(localized: "Dictation Provider"),
-                        systemImage: "mic",
-                        note: String(localized: "On-device only keeps audio on this iPhone.")
+                        systemImage: "mic"
                     )
                 }
             }
@@ -87,8 +85,7 @@ struct SettingsChatPage: View {
                 Toggle(isOn: $foldsSettledTurns) {
                     SettingsLabel(
                         title: String(localized: "Fold Finished Turns"),
-                        systemImage: "rectangle.compress.vertical",
-                        note: String(localized: "Collapses a finished turn behind one row.")
+                        systemImage: "rectangle.compress.vertical"
                     )
                 }
 
@@ -123,8 +120,7 @@ struct SettingsChatPage: View {
                 Toggle(isOn: $rtlChatLayoutEnabled) {
                     SettingsLabel(
                         title: String(localized: "Right-to-Left Chat Layout"),
-                        systemImage: "text.alignright",
-                        note: String(localized: "Messages and the composer only; code stays left-to-right.")
+                        systemImage: "text.alignright"
                     )
                 }
             }
@@ -150,8 +146,7 @@ struct SettingsGeneralPage: View {
                     Toggle(isOn: $isStreamingPulseEnabled) {
                         SettingsLabel(
                             title: String(localized: "Pulse While Streaming"),
-                            systemImage: "waveform",
-                            note: String(localized: "A light tick as each reply streams in.")
+                            systemImage: "waveform"
                         )
                     }
                 }

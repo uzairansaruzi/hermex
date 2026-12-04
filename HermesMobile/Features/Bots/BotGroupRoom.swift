@@ -93,6 +93,11 @@ struct BotRoomEvent: Identifiable, Equatable {
         return id
     }
     var isMessage: Bool { kind == "message.user" || kind == "message.member" }
+    var replyQuote: String? {
+        guard isMessage else { return nil }
+        return payload["text"].text?.split(whereSeparator: \.isNewline)
+            .lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+    }
 
     static func hasConversation(in events: some Sequence<BotRoomEvent>) -> Bool {
         events.contains { ["message.user", "message.member"].contains($0.kind) }
@@ -115,28 +120,6 @@ struct BotRoomEvent: Identifiable, Equatable {
         case "room.renamed": return String(localized: "Room renamed to \(payload["name"].text ?? "")")
         default: return ""
         }
-    }
-}
-
-struct BotRoomThread: Identifiable, Equatable {
-    let id: String
-    let events: [BotRoomEvent]
-    let historyIsPartial: Bool
-    var messages: [BotRoomEvent] { events.filter(\.isMessage) }
-    var root: BotRoomEvent? {
-        guard !historyIsPartial, let first = messages.first, first.kind == "message.user" else { return nil }
-        return first
-    }
-    var replyCount: Int { messages.count - (root == nil ? 0 : 1) }
-    var latest: BotRoomEvent { events[events.count - 1] }
-
-    static func group(_ events: [BotRoomEvent], hasEarlier: Bool) -> [Self] {
-        var groups: [String: [BotRoomEvent]] = [:]
-        for event in events {
-            if let id = event.threadID { groups[id, default: []].append(event) }
-        }
-        return groups.map { Self(id: $0.key, events: $0.value, historyIsPartial: hasEarlier) }
-            .sorted { $0.latest.seq > $1.latest.seq }
     }
 }
 

@@ -231,6 +231,7 @@ struct GitBranchRef: Decodable, Equatable {
     let upstream: String?
     let ahead: Int?
     let behind: Int?
+    var isDefault: Bool? = nil
 }
 
 enum GitBranchMode: String, Equatable {
@@ -333,4 +334,11 @@ struct GitPullRequest: Equatable, Sendable {
     let number: Int
     let url: URL
     let state: State?
+}
+
+struct GitShipInfo: Equatable, Sendable {
+    static let unavailable = GitShipInfo(ghReady: false, pullRequest: nil)
+
+    let ghReady: Bool
+    let pullRequest: GitPullRequest?
 }

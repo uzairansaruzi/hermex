@@ -43,9 +43,12 @@ Every issue opens with a plain header written for the owner, above the spec:
 
 GitHub Issues are the work queue; pull requests are the review and merge record.
 
-- Pick implementation work from issues in the open release milestone (see Release Milestones) that are labeled `ready-for-agent`, unless the human selects another issue. The triage label says whether and how an agent runs an issue; the milestone says when.
+- Pick implementation work from issues in the open release milestone (see Release Milestones) that are labeled `ready-for-agent`, unless the human selects another issue. The triage label says whether an issue is technically ready for an agent; the milestone says when.
+- **Two-lane start gate:** `ready-for-agent` means technically specified, not standing permission to build features:
+  - **Maintenance & clear bugs** (CI flakes, crashes, objective regressions, review follow-ups): agents may run autonomously in an owner-approved batch.
+  - **Features & UX changes** (`enhancement`, parity items, new surfaces): never start coding just because an issue is in a milestone or labeled `ready-for-agent`. First present a short Keep / Icebox / Close pitch (what it adds, real evidence, and complexity) and get the owner's go-ahead; for non-trivial UI/flow changes, publish static mocks and wait for a pick before implementing.
 - Skip an issue assigned to someone other than the owner: that contributor has the go-ahead to build it (`CONTRIBUTING.md` § PR workflow).
-- `ready-for-agent` issues default to express mode (autonomous from approved plan to review-addressed PR). An issue also labeled `needs-manual-validation` forces staged mode, where the owner manually tests before the PR publishes. See `docs/agents/triage-labels.md`.
+- Once approved to start, `ready-for-agent` issues default to express mode (autonomous from approved plan to review-addressed PR). An issue also labeled `needs-manual-validation` forces staged mode, where the owner manually tests before the PR publishes. See `docs/agents/triage-labels.md`.
 - Create a short `issue/<n>-slug` branch for one issue or narrow slice (no-issue branches use `chore/`/`fix/`).
 - Commit completed, validated work locally with the matching handoff updates.
 - Push feature branches and open PRs only when the human asks to publish/open a PR. Open them ready for review, not as drafts: the review bots only run on ready PRs.
@@ -57,17 +60,27 @@ GitHub Issues are the work queue; pull requests are the review and merge record.
 ## Release Milestones
 
 - One open milestone per release, named for the marketing version (`1.9`). A serious bug found after a release ships gets a patch milestone (`1.9.1`).
+- Cap an active release milestone at roughly 6–10 issues, with at most 2–3 labeled `needs-manual-validation` so phone testing does not bottleneck the release. Fold 2–3 small `ready-for-agent` CI flakes or review follow-ups into each release (or clear them in a cleanup sweep) so micro-issues do not pile up.
 - Everything in the milestone is intended for that release. The release ships when the milestone has no open issues, no open issue is labeled `release-blocker`, and the gates in `TESTFLIGHT.md` pass.
+- Close the milestone right after release (`TESTFLIGHT.md`), and close the `Release X.Y` issue once day-7 checks finish (or once superseded by the next release).
 - To ship sooner, the owner moves what is left to the next milestone. Agents never add an issue to a milestone or take one out without the owner saying so.
 - An issue with no milestone is backlog. Backlog is unranked.
 
+## Triage Routine
+
+Work from two saved GitHub filters instead of browsing the full open issue list:
+
+- **Weekly inbox (10 minutes):** `is:open -label:ready-for-agent -label:ready-for-human -label:icebox -label:needs-info` plus `is:open label:needs-triage`. Empty each item into `ready-for-agent`, `ready-for-human`, `icebox`, `needs-info`, or close it.
+- **Daily work:** `is:open milestone:"<current>"`. When browsing backlog outside the milestone, filter `-label:icebox`.
+
 ## Choosing the Next Release
 
-The owner picks what goes into a milestone. An agent asked what to work on next offers a shortlist of about 10 candidates, each shown by its plain header and the evidence for it (who asked, reactions, what it unblocks). It does not rank the whole backlog.
+The owner picks what goes into a milestone. An agent asked what to work on next offers a shortlist of about 10 candidates, each shown by its plain header and the evidence for it (who asked, reactions, what it unblocks), excluding `icebox` unless asked. It does not rank the whole backlog.
 
-## Bulk Findings
+## Bulk Findings and Epics
 
-When an agent produces many findings at once (an audit, a review sweep), it gives the owner one list of plain one-liners, and only the ones the owner accepts become issues. Children of an epic the owner already approved are exempt.
+- When an agent produces many findings at once (an audit, a review sweep), it gives the owner one list of plain one-liners, and only the ones the owner accepts become issues.
+- Keep large comparisons and multi-part epics as a markdown checklist inside one umbrella issue. Promote a checklist item into a standalone GitHub issue only when it is pulled into the next milestone or explicitly selected by the owner — do not pre-file dozens of unscheduled child issues at once.
 
 ## Upstream Parity Tracking
 

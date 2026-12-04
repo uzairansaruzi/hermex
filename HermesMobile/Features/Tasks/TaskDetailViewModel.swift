@@ -6,6 +6,7 @@ import Observation
 final class TaskDetailViewModel {
     private(set) var job: CronJob
     private(set) var runningElapsed: Double?
+    private(set) var tracksLiveRuns: Bool
 
     private(set) var outputs: [CronOutputItem] = []
     private(set) var deliveryOptions: [CronDeliveryOption]?
@@ -13,6 +14,7 @@ final class TaskDetailViewModel {
     private(set) var isMutating = false
     private(set) var errorMessage: String?
     private(set) var actionErrorMessage: String?
+    private(set) var actionNotice: String?
     private(set) var lastError: Error?
     private(set) var lastMutation: CronJobListMutation?
 
@@ -36,7 +38,8 @@ final class TaskDetailViewModel {
     private var mutationCount = 0
 
     private(set) var isRunNowPending = false
-    @ObservationIgnored var readList: (@MainActor () async throws -> CronJobList)?
+    private(set) var isStopping = false
+    @ObservationIgnored var readList: (@MainActor () async throws -> CronJobList?)?
     private let sleep: @MainActor @Sendable (Duration) async throws -> Void
     static let runNowReadInterval = Duration.seconds(5)
     static let runNowReadAttempts = 3
@@ -46,12 +49,14 @@ final class TaskDetailViewModel {
     init(
         job: CronJob,
         runningElapsed: Double?,
+        tracksLiveRuns: Bool = false,
         server: URL,
         client: (any CronDataClient)? = nil,
         sleep: @escaping @MainActor @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.job = job
         self.runningElapsed = runningElapsed
+        self.tracksLiveRuns = tracksLiveRuns
         self.client = client ?? APIClient(baseURL: server)
         self.sleep = sleep
     }
@@ -95,18 +100,40 @@ final class TaskDetailViewModel {
     }
 
     private func reloadJob(_ jobID: String) async {
-        let mutationsBefore = mutationCount
         do {
-            let list = try await client.cronJobs()
-            guard mutationCount == mutationsBefore,
-                  let fresh = list.jobs.first(where: { $0.jobId == jobID }) else { return }
-            job = fresh
-            runningElapsed = list.runningJobs[jobID]
-            lastMutation = .upsert(fresh)
+            _ = try await readJob(jobID)
         } catch {
             lastError = error
             errorMessage = error.localizedDescription
         }
+    }
+
+    private enum JobReadResult {
+        case updated(CronJob)
+        case superseded
+        case missing
+    }
+
+    private func readJob(_ jobID: String) async throws -> JobReadResult {
+        let mutationsBefore = mutationCount
+        let read = readList ?? { [client] in try await client.cronJobs() }
+        guard let list = try await read(), !Task.isCancelled, mutationCount == mutationsBefore else {
+            return .superseded
+        }
+        guard let fresh = list.jobs.first(where: { $0.jobId == jobID }) else { return .missing }
+        job = fresh
+        runningElapsed = list.runningJobs[jobID]
+        tracksLiveRuns = list.tracksLiveRuns
+        lastMutation = .upsert(fresh)
+        return .updated(fresh)
+    }
+
+    var offersStop: Bool {
+        client.cronFeatures.stopsRuns && tracksLiveRuns && runningElapsed != nil
+    }
+
+    var offersMissedRuns: Bool {
+        client.cronFeatures.stopsRuns && tracksLiveRuns
     }
 
     func loadHistory() async {
@@ -161,13 +188,11 @@ final class TaskDetailViewModel {
         }
     }
 
-    enum RunOutcome: Equatable {
-        case running, completed
-        case failed(String?)
-    }
+    typealias RunOutcome = CronRunOutcome
 
     func outcome(of run: CronRunHistoryItem) -> RunOutcome? {
         if run.isRunning { return .running }
+        if let recorded = run.recordedOutcome { return recorded }
         let runsAreSessions = client.cronFeatures.runsAreSessions
         guard run.id == latestRun?.id else { return runsAreSessions ? nil : .completed }
         if job.hasFailedRun { return .failed(job.failureSummary) }
@@ -290,6 +315,10 @@ final class TaskDetailViewModel {
         actionErrorMessage = nil
     }
 
+    func clearActionNotice() {
+        actionNotice = nil
+    }
+
     enum RunNowState: Equatable { case idle, requested, running }
 
     var runNowState: RunNowState {
@@ -307,11 +336,87 @@ final class TaskDetailViewModel {
             }
             return success
         }
-        guard await followRunNow() else { return false }
+        let didRun = await followRunNow()
+        if isStopping {
+            isStopping = false
+            if didRun { settleStop() }
+        }
+        guard didRun else { return false }
         if historyGeneration > 0, !Task.isCancelled {
             await loadHistory()
         }
         return true
+    }
+
+    func stop() async -> Bool {
+        guard let jobID = job.jobId else {
+            actionErrorMessage = String(localized: "Missing job identifier.")
+            return false
+        }
+        guard !isStopping else { return false }
+
+        isStopping = true
+        actionErrorMessage = nil
+        actionNotice = nil
+        lastError = nil
+        lastMutation = nil
+
+        let response: CronCancelResponse
+        do {
+            response = try await client.cancelCronRun(jobID: jobID, profile: job.profile)
+        } catch {
+            isStopping = false
+            return Task.isCancelled ? false : failRunNow(error)
+        }
+        guard !Task.isCancelled else {
+            isStopping = false
+            return false
+        }
+        guard response.cancelled else {
+            isStopping = false
+            actionNotice = response.detail
+            await reloadJob(jobID)
+            return true
+        }
+        if isRunNowPending { return true }
+
+        defer { isStopping = false }
+        guard await followStop(jobID) else { return false }
+        settleStop()
+        if historyGeneration > 0, !Task.isCancelled {
+            await loadHistory()
+        }
+        return true
+    }
+
+    private func followStop(_ jobID: String) async -> Bool {
+        var failedReads = 0
+        while runningElapsed != nil {
+            guard (try? await sleep(Self.runNowReadInterval)) != nil, !Task.isCancelled else { return false }
+            do {
+                switch try await readJob(jobID) {
+                case .updated, .superseded:
+                    failedReads = 0
+                case .missing:
+                    runningElapsed = nil
+                    lastMutation = .delete(jobID: jobID)
+                    actionErrorMessage = String(localized: "This task is no longer available.")
+                    return false
+                }
+            } catch {
+                guard !Task.isCancelled else { return false }
+                failedReads += 1
+                if failedReads >= Self.runNowReadAttempts { return failRunNow(error) }
+            }
+            guard !Task.isCancelled else { return false }
+        }
+        return true
+    }
+
+    private func settleStop() {
+        actionNotice = job.lastStatus == "cancelled"
+            ? String(localized: "Stopped")
+            : String(localized: "Finished before it could stop")
     }
 
     private func followRunNow() async -> Bool {
@@ -323,6 +428,7 @@ final class TaskDetailViewModel {
 
         isRunNowPending = true
         actionErrorMessage = nil
+        actionNotice = nil
         lastError = nil
         lastMutation = nil
         defer { isRunNowPending = false }
@@ -338,13 +444,13 @@ final class TaskDetailViewModel {
         }
         var timer = startRunNowTimer(continuation)
         var failedReads = 0
+        var refusal: Error?
         defer {
             timer.cancel()
             continuation.finish()
         }
 
         for await event in events {
-            var refusal: Error?
             switch event {
             case .replied(.success(let response)):
                 showRunNowReply(response, jobID: jobID)
@@ -375,7 +481,8 @@ final class TaskDetailViewModel {
             }
             guard !Task.isCancelled else { return false }
             if reading == .finished { return true }
-            if let refusal, reading != .running { return failRunNow(refusal) }
+            if reading == .running { refusal = nil }
+            if let refusal, reading == .notYet { return failRunNow(refusal) }
             timer = startRunNowTimer(continuation)
         }
         return false
@@ -392,7 +499,7 @@ final class TaskDetailViewModel {
         case tick
     }
 
-    private enum RunNowReading { case notYet, running, finished }
+    private enum RunNowReading { case notYet, superseded, running, finished }
 
     private func startRunNowTimer(_ continuation: AsyncStream<RunNowEvent>.Continuation) -> Task<Void, Never> {
         Task { [sleep] in
@@ -402,17 +509,16 @@ final class TaskDetailViewModel {
     }
 
     private func readRunNow(_ jobID: String, since lastRun: Date?) async throws -> RunNowReading {
-        let mutationsBefore = mutationCount
-        let read = readList ?? { [client] in try await client.cronJobs() }
-        let list = try await read()
-        guard !Task.isCancelled, mutationCount == mutationsBefore,
-              let fresh = list.jobs.first(where: { $0.jobId == jobID }) else { return .notYet }
-        job = fresh
-        runningElapsed = list.runningJobs[jobID]
-        lastMutation = .upsert(fresh)
-        if runningElapsed != nil { return .running }
-        guard let ran = fresh.lastRunAt?.date, ran > lastRun ?? .distantPast else { return .notYet }
-        return .finished
+        switch try await readJob(jobID) {
+        case .superseded:
+            return .superseded
+        case .missing:
+            return .notYet
+        case .updated(let fresh):
+            if runningElapsed != nil { return .running }
+            guard let ran = fresh.lastRunAt?.date, ran > lastRun ?? .distantPast else { return .notYet }
+            return .finished
+        }
     }
 
     private func showRunNowReply(_ response: CronMutationResponse, jobID: String) {
@@ -467,7 +573,8 @@ final class TaskDetailViewModel {
                 model: draft.model.trimmingCharacters(in: .whitespacesAndNewlines),
                 provider: draft.provider.trimmingCharacters(in: .whitespacesAndNewlines),
                 profile: profile,
-                toastNotifications: draft.toastNotifications
+                toastNotifications: draft.toastNotifications,
+                missedRuns: draft.missedRuns == CronMissedRuns(catchUp: job.catchUp) ? nil : draft.missedRuns
             )
         }
     }
@@ -480,6 +587,7 @@ final class TaskDetailViewModel {
 
         isMutating = true
         actionErrorMessage = nil
+        actionNotice = nil
         lastError = nil
         lastMutation = nil
         defer { isMutating = false }
@@ -511,6 +619,7 @@ final class TaskDetailViewModel {
 
         isMutating = true
         actionErrorMessage = nil
+        actionNotice = nil
         lastError = nil
         lastMutation = nil
         defer { isMutating = false }

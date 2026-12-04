@@ -225,8 +225,6 @@ struct SettingsDeveloperPage: View {
                 } label: {
                     SettingsLabel(title: "Theme Gallery", systemImage: "paintpalette")
                 }
-            } appFooter: {
-                Text(verbatim: "Debug builds only.")
             }
         }
         .settingsPage("Developer")
