@@ -124,19 +124,27 @@ final class TranscriptImageCacheTests: XCTestCase {
         keepOpen.finish()
     }
 
-    func testNearnessCountsOneScreenAsNearAndTwoAsTheMargin() {
-        let viewport = CGRect(x: 0, y: 1_000, width: 400, height: 800)
-        let tile = CGSize(width: 210, height: 132)
-        func at(_ y: CGFloat) -> ScrollNearness {
-            ScrollNearness.of(frame: CGRect(origin: CGPoint(x: 0, y: y), size: tile), viewport: viewport)
+    @MainActor
+    func testALoadAnotherCallerStillWaitsForKeepsRunningWhenOneCallerIsCancelled() async {
+        let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
+        let png = Self.pngData(width: 8, height: 8)
+        let started = expectation(description: "load started")
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let onScreen = Task {
+            await cache.image(forKey: "clip") {
+                started.fulfill()
+                for await _ in gate {}
+                return Task.isCancelled ? nil : png
+            }
         }
-        XCTAssertEqual(at(1_200), .near)
-        XCTAssertEqual(at(1_000 + 800 + 700), .near)
-        XCTAssertEqual(at(1_000 - 700), .near)
-        XCTAssertEqual(at(1_000 + 800 + 1_200), .margin)
-        XCTAssertEqual(at(1_000 - 1_200), .margin)
-        XCTAssertEqual(at(1_000 + 800 + 1_700), .far)
-        XCTAssertEqual(at(1_000 - 1_900), .far)
+        await fulfillment(of: [started])
+        let flungPast = Task { await cache.image(forKey: "clip") { nil } }
+        await Task { await cache.image(forKey: "flung-past-joined") { nil } }.value
+        flungPast.cancel()
+        await Task { await cache.image(forKey: "flung-past-left") { nil } }.value
+        open.finish()
+        let image = await onScreen.value
+        XCTAssertNotNil(image, "the copy still on screen keeps its load")
     }
 
     func testANewGenerationDoesNotJoinAnEarlierGenerationsLoad() async {

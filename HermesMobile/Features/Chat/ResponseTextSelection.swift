@@ -5,9 +5,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
     let identity: String
     var inputs: AnyHashable?
     var collectsGlyphs = true
-    var nearness: ScrollNearness?
-    var nearnessByID: [String: ScrollNearness]?
-    var nearnessFrames: HostedNearnessFrames?
+    var isFar = false
     var onAskHermex: ((String) -> Void)?
     var onReply: (() -> Void)?
     @ViewBuilder let content: () -> Content
@@ -30,9 +28,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: ResponseSelectionController, context: Context) {
         RenderProbe.hit(.responseSelectionUpdate)
         controller.scope.collectsGlyphs = collectsGlyphs
-        if controller.scope.nearness != nearness { controller.scope.nearness = nearness }
-        if controller.scope.nearnessByID != nearnessByID { controller.scope.nearnessByID = nearnessByID }
-        controller.scope.nearnessFrames = nearnessFrames
+        if controller.scope.isFar != isFar { controller.scope.isFar = isFar }
         controller.input.onAskHermex = onAskHermex
         controller.input.onReply = onReply
         controller.openURL = openURL
@@ -58,7 +54,6 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
         let environment = rendering.environment
         controller.host.rootView = AnyView(content()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight.wrappedValue = $0 }
-            .coordinateSpace(.named(HostedNearnessFrames.coordinateSpace))
             .responseSelectionDocument(controller.scope)
             .textSelection(.disabled)
             .environment(\.colorScheme, environment.colorScheme)
@@ -131,20 +126,12 @@ final class ResponseSelectionController: UIViewController {
 @Observable
 final class ResponseSelectionScope {
     var collectsGlyphs = true
-    var nearness: ScrollNearness?
-    var nearnessByID: [String: ScrollNearness]?
-    @ObservationIgnored var nearnessFrames: HostedNearnessFrames?
+    var isFar = false
     weak var input: ResponseSelectionInput?
     init(input: ResponseSelectionInput) { self.input = input }
 
-    var awaitsNearnessMeasure: Bool {
-        nearnessFrames != nil && nearnessByID == nil
-    }
-
-    func nearness(for id: String) -> ScrollNearness? {
-        let published = nearnessByID?[id]
-        guard let nearnessFrames else { return nearness }
-        return nearnessFrames.nearness(for: id) ?? published
+    var reach: ScrollReach {
+        if isFar { .far } else if collectsGlyphs { .visible } else { .nearby }
     }
 }
 

@@ -831,76 +831,41 @@ private struct LoadsOnceVisibleModifier<ID: Equatable>: ViewModifier {
 }
 
 extension View {
-    func loadsWhileNear(id: String, admit: @escaping (String?) -> Void) -> some View {
-        modifier(LoadsWhileNearModifier(id: id, admit: admit))
+    func loadsUntilFar(id: String, admit: @escaping (String?) -> Void) -> some View {
+        modifier(LoadsUntilFarModifier(id: id, admit: admit))
     }
 }
 
-final class HostedNearnessFrames: @unchecked Sendable {
-    static let coordinateSpace = "hostedNearnessFrames"
-    private var frames: [String: CGRect] = [:]
-    private var viewport: CGRect?
-
-    func set(_ frame: CGRect?, for id: String) {
-        frames[id] = frame
-    }
-
-    func nearness(for id: String) -> ScrollNearness? {
-        guard let viewport, let frame = frames[id] else { return nil }
-        return ScrollNearness.of(frame: frame, viewport: viewport)
-    }
-
-    func measure(viewport: CGRect?) -> [String: ScrollNearness] {
-        self.viewport = viewport
-        guard let viewport else { return [:] }
-        return frames.mapValues { ScrollNearness.of(frame: $0, viewport: viewport) }
-    }
-}
-
-enum ScrollNearness: Equatable {
-    case near
-    case margin
+enum ScrollReach: Equatable {
+    case visible
+    case nearby
     case far
 
-    static func of(frame: CGRect, viewport: CGRect) -> ScrollNearness {
-        let reach = max(viewport.height, 1)
-        if viewport.insetBy(dx: 0, dy: -reach).intersects(frame) { return .near }
-        if viewport.insetBy(dx: 0, dy: -2 * reach).intersects(frame) { return .margin }
+    static func of(frame: CGRect, viewport: CGRect) -> ScrollReach {
+        if viewport.intersects(frame) { return .visible }
+        if viewport.insetBy(dx: 0, dy: -2 * max(viewport.height, 1)).intersects(frame) { return .nearby }
         return .far
     }
 }
 
-private struct LoadsWhileNearModifier: ViewModifier {
+private struct LoadsUntilFarModifier: ViewModifier {
     let id: String
     let admit: (String?) -> Void
     @Environment(\.responseSelectionScope) private var selectionScope
     @State private var placement = Placement.unmeasured
     @State private var isAdmitted = false
-    @State private var occurrenceFrameKey = UUID().uuidString
 
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: Placement.self) { geometry in
-                guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else {
-                    return .outsideScrollView(geometry.frame(in: .named(HostedNearnessFrames.coordinateSpace)))
-                }
-                let frame = CGRect(origin: .zero, size: geometry.size)
-                return .inScrollView(ScrollNearness.of(frame: frame, viewport: viewport))
-            } action: { placement in
-                self.placement = placement
-                if case let .outsideScrollView(frame) = placement { selectionScope?.nearnessFrames?.set(frame, for: occurrenceFrameKey) }
-            }
-            .onDisappear { selectionScope?.nearnessFrames?.set(nil, for: occurrenceFrameKey) }
-            .onChange(of: Admission(
-                placement: placement,
-                collects: selectionScope?.collectsGlyphs ?? true,
-                hostNearness: selectionScope?.nearness(for: occurrenceFrameKey),
-                awaitsHost: selectionScope?.awaitsNearnessMeasure ?? false
-            ), initial: true) { _, admission in
-                switch admission.decision {
-                case .admit: isAdmitted = true
-                case .withdraw: isAdmitted = false
-                case .keep: break
+                guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else { return .outsideScrollView }
+                return .inScrollView(ScrollReach.of(frame: CGRect(origin: .zero, size: geometry.size), viewport: viewport))
+            } action: { placement = $0 }
+            .onChange(of: reach, initial: true) { _, reach in
+                switch reach {
+                case .visible: isAdmitted = true
+                case .far: isAdmitted = false
+                case .nearby, nil: break
                 }
             }
             .onChange(of: isAdmitted ? Optional(id) : nil, initial: true) { _, admittedID in
@@ -908,36 +873,19 @@ private struct LoadsWhileNearModifier: ViewModifier {
             }
     }
 
-    private struct Admission: Equatable {
-        let placement: Placement
-        let collects: Bool
-        let hostNearness: ScrollNearness?
-        let awaitsHost: Bool
-
-        enum Decision { case admit, withdraw, keep }
-
-        var decision: Decision {
-            switch placement {
-            case .unmeasured: .keep
-            case .outsideScrollView:
-                if let hostNearness { Self.decision(for: hostNearness) } else if awaitsHost { .keep } else { collects ? .admit : .keep }
-            case let .inScrollView(nearness): Self.decision(for: nearness)
-            }
-        }
-
-        private static func decision(for nearness: ScrollNearness) -> Decision {
-            switch nearness {
-            case .near: .admit
-            case .margin: .keep
-            case .far: .withdraw
-            }
+    private var reach: ScrollReach? {
+        switch placement {
+        case .unmeasured: nil
+        case .outsideScrollView:
+            selectionScope?.reach ?? .visible
+        case let .inScrollView(reach): reach
         }
     }
 
     private enum Placement: Equatable {
         case unmeasured
-        case outsideScrollView(CGRect)
-        case inScrollView(ScrollNearness)
+        case outsideScrollView
+        case inScrollView(ScrollReach)
     }
 }
 
