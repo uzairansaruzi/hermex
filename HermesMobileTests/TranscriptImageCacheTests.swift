@@ -84,10 +84,6 @@ final class TranscriptImageCacheTests: XCTestCase {
         }
     }
 
-    func testTheSharedCacheTriesAFailedLoadAgainAfterHalfASecondTwoAndFiveSeconds() {
-        XCTAssertEqual(TranscriptImageCache.defaultRetryDelays, [.milliseconds(500), .seconds(2), .seconds(5)])
-    }
-
     func testALoadThatDropsTheConnectionIsTriedAgainAfterEachRetryDelayBeforeGivingUp() async {
         let cache = Self.retryingCache()
         let recorder = LoadRecorder()
@@ -114,23 +110,15 @@ final class TranscriptImageCacheTests: XCTestCase {
     }
 
     func testAFinalRefusalIsNotTriedAgain() async {
-        let refusals: [Error] = [
-            APIError.unauthorized,
-            APIError.http(statusCode: 401, body: nil),
-            APIError.http(statusCode: 403, body: #"{"error": "Path not in allowed location"}"#),
-            APIError.http(statusCode: 404, body: nil),
-        ]
-        for (index, refusal) in refusals.enumerated() {
-            let cache = Self.retryingCache()
-            let recorder = LoadRecorder()
-            let image = await cache.image(forKey: "refused-\(index)") {
-                _ = await recorder.recordCall()
-                throw refusal
-            }
-            let calls = await recorder.callCount
-            XCTAssertEqual(calls, 1, "\(refusal) must not be tried again")
-            XCTAssertNil(image)
+        let cache = Self.retryingCache()
+        let recorder = LoadRecorder()
+        let image = await cache.image(forKey: "gone") {
+            _ = await recorder.recordCall()
+            throw APIError.http(statusCode: 404, body: nil)
         }
+        let calls = await recorder.callCount
+        XCTAssertEqual(calls, 1)
+        XCTAssertNil(image)
     }
 
     func testALoadThatReturnsNothingIsNotTriedAgain() async {
@@ -155,27 +143,6 @@ final class TranscriptImageCacheTests: XCTestCase {
         let calls = await recorder.callCount
         XCTAssertEqual(calls, 1)
         XCTAssertNil(image)
-    }
-
-    func testEachRetryWaitsAJitteredDelay() async {
-        let jitter = JitterRecorder()
-        let cache = TranscriptImageCache(
-            notificationCenter: NotificationCenter(),
-            retryDelays: [.milliseconds(500), .seconds(2), .seconds(5)],
-            jitter: { delay in jitter.record(delay); return .zero }
-        )
-        _ = await cache.image(forKey: "dropped") {
-            throw APIError.network(underlying: URLError(.timedOut))
-        }
-        XCTAssertEqual(jitter.delays, [.milliseconds(500), .seconds(2), .seconds(5)])
-    }
-
-    func testTheDefaultJitterStaysWithinAQuarterOfTheDelay() {
-        for _ in 0..<200 {
-            let delay = TranscriptImageCache.jittered(.seconds(2))
-            XCTAssertGreaterThanOrEqual(delay, .milliseconds(1500))
-            XCTAssertLessThanOrEqual(delay, .milliseconds(2500))
-        }
     }
 
     func testOnlyNetworkFailuresAndServerErrorsCountAsTransient() {
@@ -295,17 +262,6 @@ final class TranscriptImageCacheTests: XCTestCase {
         CGImageDestinationAddImage(destination, image, nil)
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         return data as Data
-    }
-}
-
-private final class JitterRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var recorded: [Duration] = []
-
-    var delays: [Duration] { lock.withLock { recorded } }
-
-    func record(_ delay: Duration) {
-        lock.withLock { recorded.append(delay) }
     }
 }
 

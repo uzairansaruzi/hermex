@@ -1659,10 +1659,6 @@ final class ChatViewModel {
         return hermesTurn.attachmentLoadKey
     }
 
-    func transcriptMediaThumbnailData(for reference: TranscriptMediaReference) async -> Data? {
-        (try? await transcriptMediaThumbnail(for: reference)) ?? nil
-    }
-
     func transcriptMediaThumbnail(for reference: TranscriptMediaReference) async throws -> Data? {
         guard let hermesTurn else { return try await attachmentCoordinator.transcriptMediaThumbnail(for: reference) }
         if reference.isRasterImageCandidate {

@@ -495,10 +495,6 @@ final class ChatAttachmentCoordinator {
         }
     }
 
-    func transcriptMediaThumbnailData(for reference: TranscriptMediaReference) async -> Data? {
-        (try? await transcriptMediaThumbnail(for: reference)) ?? nil
-    }
-
     func transcriptMediaThumbnail(for reference: TranscriptMediaReference) async throws -> Data? {
         guard reference.isRasterImageCandidate || reference.isVideoCandidate else { return nil }
         guard let sessionID = delegate?.attachmentSessionID else { return nil }
