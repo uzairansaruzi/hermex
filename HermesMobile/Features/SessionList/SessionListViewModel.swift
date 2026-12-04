@@ -1642,13 +1642,18 @@ final class SessionListViewModel {
             if !hermesShowsAllProfiles { await readHermesProfiles(wire) }
             return
         }
+        await connectHermesWire()
+    }
+
+    private func connectHermesWire(forceCoveredRead: Bool = false) async {
+        guard let hermes else { return }
         hermesReconnect?.cancel()
         let wire = hermes.makeWire(hermes.connection)
         hermesWire = wire
         hermesReadsStatus = true
         hermesReadsApprovals = true
         hermesReadsRoster = true
-        if sessions.isEmpty { isLoading = !showCachedHermesSessions(provisional: true) }
+        if hermesIsListening, sessions.isEmpty { isLoading = !showCachedHermesSessions(provisional: true) }
         wire.onEvent = { [weak self, weak wire] event in
             guard let self, let wire, self.hermesWire === wire, self.hermesIsListening,
                   event["type"].text == "sessions.changed" else { return }
@@ -1663,19 +1668,27 @@ final class SessionListViewModel {
             try await wire.connect()
             if hermesConnectingWire === wire { hermesConnectingWire = nil }
             guard hermesWire === wire else { return }
-            if hermesProfile == nil || hermesShowsAllProfiles { await readHermesProfiles(wire) }
-            if hermesProfile == nil { await resolveHermesProfile(wire) }
-            guard hermesWire === wire else { return }
-            if await watchHermesProfile(wire) { _ = await moveOffRemovedHermesProfile(wire) }
-            guard hermesWire === wire else { return }
-            await reloadHermes()
-            await runAwaitedHermesSearch()
-            await readHermesProfiles(wire)
+            if hermesIsListening {
+                if hermesProfile == nil || hermesShowsAllProfiles { await readHermesProfiles(wire) }
+                if hermesProfile == nil { await resolveHermesProfile(wire) }
+                guard hermesWire === wire else { return }
+                if await watchHermesProfile(wire) { _ = await moveOffRemovedHermesProfile(wire) }
+                guard hermesWire === wire else { return }
+                await reloadHermes()
+                await runAwaitedHermesSearch()
+                await readHermesProfiles(wire)
+            } else if hermesCoveringChat != nil {
+                setHermesReconnecting(false)
+                if hermesKeepsReadingStatus || forceCoveredRead { startHermesStatusRead(wire) }
+            } else {
+                wire.close()
+                hermesWire = nil
+            }
         } catch {
             if hermesConnectingWire === wire { hermesConnectingWire = nil }
             guard hermesWire === wire else { return }
             if Task.isCancelled { wire.close(); hermesWire = nil; isLoading = false; return }
-            if !isHermesReconnecting { showCachedHermesSessions(after: error) }
+            if hermesIsListening, !isHermesReconnecting { showCachedHermesSessions(after: error) }
             dropHermes(error)
         }
     }
@@ -1692,11 +1705,29 @@ final class SessionListViewModel {
         if hermesStatusTask == nil, hermesKeepsReadingStatus, let wire = hermesWire { startHermesStatusRead(wire) }
     }
 
+    func resumeCoveredHermes(byChat keys: Set<String>, forceRead: Bool = false) async {
+        guard hermes != nil else { return }
+        stopListeningToHermes()
+        hermesCoveringChat = keys
+        guard hermesKeepsReadingStatus || forceRead else { return }
+        if let wire = hermesWire {
+            guard wire !== hermesConnectingWire else { return }
+            if hermesStatusTask == nil { startHermesStatusRead(wire) }
+            return
+        }
+        await connectHermesWire(forceCoveredRead: forceRead)
+    }
+
     var sessionNeedingYou: SessionSummary? {
-        guard let covering = hermesCoveringChat, !attentionStatesAreStale else { return nil }
+        guard let covering = hermesCoveringChat else { return nil }
+        return sessionNeedingYou(excluding: covering)
+    }
+
+    func sessionNeedingYou(excluding keys: Set<String>) -> SessionSummary? {
+        guard !attentionStatesAreStale else { return nil }
         return sessions.first { session in
             guard let id = session.sessionId, let state = attentionStatesBySessionID[id], state != .working else { return false }
-            return !Self.isChat(session, in: covering)
+            return !Self.isChat(session, in: keys)
         }
     }
 
@@ -2111,9 +2142,13 @@ final class SessionListViewModel {
     private func dropHermes(_ error: Error) {
         if isCachedCopyProvisional { showCachedHermesSessions(after: error) }
         let listening = hermesIsListening
+        let covering = hermesCoveringChat
+        let wasReadingStatus = hermesStatusTask != nil
         teardownHermes()
         hermesIsListening = listening
+        hermesCoveringChat = covering
         guard BotConnectionAdvice.isRetryable(error) else {
+            hermesCoveringChat = nil
             setHermesStates([:]); setHermesReconnecting(false)
             return showHermesFailure(error)
         }
@@ -2124,10 +2159,14 @@ final class SessionListViewModel {
             if errorMessage != nil || sessionLoadError != nil { errorMessage = nil; sessionLoadError = nil }
             setHermesReconnecting(true)
         }
-        guard listening else { return }
+        guard listening || (covering != nil && (hermesKeepsReadingStatus || wasReadingStatus)) else { return }
         hermesReconnect?.schedule { [weak self] in
-            guard let self, self.hermesIsListening else { return }
-            await self.openHermes()
+            guard let self else { return }
+            if self.hermesIsListening {
+                await self.openHermes()
+            } else if let covering = self.hermesCoveringChat, self.hermesKeepsReadingStatus || wasReadingStatus {
+                await self.resumeCoveredHermes(byChat: covering, forceRead: wasReadingStatus)
+            }
         }
     }
 

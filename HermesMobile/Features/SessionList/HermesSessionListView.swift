@@ -358,6 +358,10 @@ struct HermesSessionListView: View {
             case .background: viewModel.closeHermes()
             case .active where covers.reopensOnForeground(usesSplit: usesSplit) && !viewModel.isHermesConnected:
                 Task { await viewModel.openHermes(modelContext: modelContext) }
+            case .active where !usesSplit && !viewModel.isHermesConnected:
+                if let chat = covers.chat {
+                    Task { await viewModel.resumeCoveredHermes(byChat: chat.listedKeys) }
+                }
             default: break
             }
         }
@@ -489,7 +493,12 @@ struct HermesSessionListView: View {
                 searchText = opened.query
                 if !opened.query.isEmpty { isSearchExpanded = true }
             }, onDraftKeyChange: identifyChat(chat), waitingShortcut: shortcutReview.waiting(in: chat.id),
-            continuity: covers.chatContinuity).modifier(SessionScreenModifier(chat: chat)).id(chat.id)
+            continuity: covers.chatContinuity)
+            .modifier(SessionScreenModifier(chat: chat))
+            .id(chat.id)
+            .overlay(alignment: .top) {
+                SessionNeedsYouBanner(session: viewModel.sessionNeedingYou(excluding: chat.listedKeys), open: actions.open)
+            }
         } else if let entry = covers.tasks {
             TasksView(server: entry.server, onAPIError: { _ in }, client: entry.client, newTaskProfile: entry.newTaskProfile).id(entry.id)
         } else if let entry = covers.skills {
@@ -1300,7 +1309,7 @@ struct HermesSessionListCovers {
     }
 
     @MainActor func scheduledDisappeared(_ list: SessionListViewModel) {
-        if chat != nil || showingScheduled { list.pauseHermes() }
+        if let chat { list.coverHermes(byChat: chat.listedKeys) } else if showingScheduled { list.pauseHermes() }
     }
 
     var detailIdentity: String {
