@@ -1316,7 +1316,13 @@ struct HermesLostTurn: Equatable {
         var rows: [BotJSON] = []
         var reachesHistory = false
         for _ in 0..<Self.newestPageLimit {
-            let page = try await self.page(at: rows.count, attempt: attempt)
+            let page: [BotJSON]
+            do {
+                page = try await self.page(at: rows.count, attempt: attempt)
+            } catch {
+                guard reachesHistory, attempt == engine.generation, !Task.isCancelled else { throw error }
+                return (rows, false)
+            }
             rows = page + rows
             if page.count < HermesREST.transcriptPageSize { return (rows, true) }
             let reachedTurn = startedAt.map { start in
