@@ -1767,13 +1767,17 @@ import SwiftUI
             "messages": .array([]), "info": .object(["profile_name": .string(profile)])
         ])))
         if let create { host.always("session.create", create) }
-        let client = BotClient(http: host.connection(Self.connection, rpcDeadline: rpcDeadline, canonical: canonical))
-        let wire: any BotTransport = completionDeadline.map {
-            CompletionDeadlineRouter(chat: client, completions: BotClient(http: host.connection(Self.connection, rpcDeadline: $0)))
-        } ?? client
+        let callDeadline: ((HermesCall) -> Duration?)? = completionDeadline.map { limit in
+            { call in
+                if case .completePath = call { return limit }
+                return nil
+            }
+        }
+        let client = BotClient(http: host.connection(Self.connection, rpcDeadline: rpcDeadline,
+                                                     callDeadline: callDeadline, canonical: canonical))
         serveHistory(history, key: key)
         let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
-                                        target: target ?? .session(profile: profile, key: key), wire: wire)
+                                        target: target ?? .session(profile: profile, key: key), wire: client)
         let turn = HermesChatTurnCoordinator(engine: engine, botChatRoot: botChatRoot, lineageRoot: lineageRoot,
                                              isNetworkAvailable: { true },
                                              ratingPromptState: ratingPromptState ?? isolatedRatingState(),
@@ -2036,47 +2040,5 @@ private extension BotJSON {
         var fields = self.fields ?? [:]
         fields[key] = value
         return .object(fields)
-    }
-}
-
-
-@MainActor private final class CompletionDeadlineRouter: BotTransport {
-    let chat: BotClient
-    let completions: BotClient
-
-    init(chat: BotClient, completions: BotClient) {
-        self.chat = chat
-        self.completions = completions
-    }
-
-    var replayEpoch: String? { chat.replayEpoch }
-    var speaksCanonicalProtocol: Bool { chat.speaksCanonicalProtocol }
-    var unavailableMethods: Set<String> { chat.unavailableMethods }
-    var onEvent: ((BotJSON) -> Void)? {
-        get { chat.onEvent }
-        set { chat.onEvent = newValue }
-    }
-    var onDisconnect: ((Error) -> Void)? {
-        get { chat.onDisconnect }
-        set { chat.onDisconnect = newValue; completions.onDisconnect = newValue }
-    }
-
-    func connect() async throws {
-        try await chat.connect()
-        try await completions.connect()
-    }
-
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        guard case .completePath = call else { return try await chat.call(call, validateDispatch: validateDispatch) }
-        return try await completions.call(call, validateDispatch: validateDispatch)
-    }
-
-    func sessionMessages(_ key: String, profile: String, offset: Int?) async throws -> [BotJSON]? {
-        try await chat.sessionMessages(key, profile: profile, offset: offset)
-    }
-
-    func close() {
-        chat.close()
-        completions.close()
     }
 }

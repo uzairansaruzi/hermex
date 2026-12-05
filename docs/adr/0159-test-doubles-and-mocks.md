@@ -28,13 +28,13 @@ Lives in: `HermesMobileTests/TaskRunHistoryTests.swift`
 
 ## Give a short RPC deadline only to the call under test
 
-`HermesGateway` applies one `rpcDeadline` to every call on its socket. A test that asserted a completion's 50 ms expiry put that deadline on the chat's resume, replay and closing `subagent.list` too, and on a loaded CI runner one of those missed it and failed with a transport error (#1475). `HermesChatTurnTests.openChat(completionDeadline:)` wires the chat through `CompletionDeadlineRouter`, which sends only `complete.path` through a second client with the short deadline. The router hands both clients the chat's disconnect handler, so a completion whose expiry ended its socket still fails the test.
+`HermesGateway` normally applies one `rpcDeadline` to every call on its socket. A test that asserted a completion's 50 ms expiry put that deadline on the chat's handshake, resume, replay and closing `subagent.list` too, and on a loaded CI runner one of those missed it and failed with a transport error (#1475). `HermesGateway.Options.callDeadline` lets `HermesChatTurnTests.openChat(completionDeadline:)` give only `complete.path` the short deadline on the same socket while every other RPC keeps the default 30 s.
 
-Lives in: `HermesMobileTests/HermesChatTurnTests.swift`
+Lives in: `HermesMobile/Networking/Hermes/HermesGateway.swift`, `HermesMobileTests/HermesChatTurnTests.swift`
 
 ## Bound every fixture signal a test awaits
 
-A fixture that parks the test on a continuation until app code reaches a step holds the runner forever when that step never comes. One such wait held a PR CI job for 80 minutes with no output after `NetworkPathMonitorTests` (#1475). Fixtures signal steps with an `XCTestExpectation` or `CallCount`, and the test awaits them through `awaitSignal`, which fails after 30 s. PR CI also caps each test at 180 s, as `scripts/test-sim` does, so any other hang fails by name and the suite continues.
+A fixture that parks the test on a continuation until app code reaches a step holds the runner forever when that step never comes. A PR CI job stalled for 80 minutes with no output after `NetworkPathMonitorTests` (#1475); because output is buffered, the exact hanging test could not be identified from the log, and unbounded fixture continuation waits are a suspected cause. Fixtures signal steps with an `XCTestExpectation` or `CallCount`, and the test awaits them through `awaitSignal`, which fails after 30 s. PR CI also caps each test at 180 s, as `scripts/test-sim` does, so any future hang fails by name and the suite continues.
 
 Avatar loading gets the same 30 s bound: `BotAvatarStore.refresh` decodes on a `.utility` detached task, which a busy runner starved past `waitUntil`'s 5 s default. The test empties `BotAvatarStore.shared` for its connection first, since the store outlives a test and a repeat would otherwise pass on the last run's pictures.
 
