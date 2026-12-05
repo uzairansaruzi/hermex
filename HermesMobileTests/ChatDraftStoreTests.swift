@@ -699,7 +699,7 @@ final class ChatDraftStoreTests: XCTestCase {
         let json = #"{"version":4,"drafts":[{"serverID":"https://example.com","context":"newChat","text":"From Shortcuts","fromShortcut":true}]}"#
         try Data(json.utf8).write(to: folder.appendingPathComponent("drafts.json"))
         let persistence = ChatDraftFilePersistence(directoryURL: directory)
-        let legacy = await persistence.load()[ChatDraftKey(serverID: "https://example.com", context: .newChat)]
+        let legacy = try await persistence.load()[ChatDraftKey(serverID: "https://example.com", context: .newChat)]
         XCTAssertEqual(legacy?.textOrigin, .shortcut)
 
         let key = ChatDraftKey(serverID: "https://studio.example", context: .newChat)
@@ -712,7 +712,7 @@ final class ChatDraftStoreTests: XCTestCase {
         relaunched.setTextOrigin(nil, for: key)
         try await relaunched.flush()
 
-        let cleared = await ChatDraftFilePersistence(directoryURL: directory).load()[key]
+        let cleared = try await ChatDraftFilePersistence(directoryURL: directory).load()[key]
         XCTAssertNil(cleared?.textOrigin)
         XCTAssertEqual(cleared?.text, "From Troubleshooting")
     }
@@ -812,7 +812,7 @@ final class ChatDraftStoreTests: XCTestCase {
         """
         try Data(document.utf8).write(to: fileURL, options: [.atomic])
 
-        let drafts = await persistence.load()
+        let drafts = try await persistence.load()
 
         XCTAssertEqual(
             drafts[
@@ -858,7 +858,7 @@ final class ChatDraftStoreTests: XCTestCase {
 
         try await persistence.write([key: draft])
 
-        let loaded = await persistence.load()
+        let loaded = try await persistence.load()
         XCTAssertEqual(loaded[key], draft)
     }
 
@@ -901,7 +901,7 @@ final class ChatDraftStoreTests: XCTestCase {
         """
         try Data(document.utf8).write(to: fileURL, options: [.atomic])
 
-        let drafts = await persistence.load()
+        let drafts = try await persistence.load()
         let key = ChatDraftKey(
             serverID: "https://example.com",
             context: .session("chat-1")
@@ -948,7 +948,7 @@ final class ChatDraftStoreTests: XCTestCase {
         """
         try Data(document.utf8).write(to: fileURL, options: [.atomic])
 
-        let drafts = await persistence.load()
+        let drafts = try await persistence.load()
         let key = ChatDraftKey(
             serverID: "https://example.com",
             context: .session("chat-1")
@@ -985,8 +985,61 @@ final class ChatDraftStoreTests: XCTestCase {
         """
         try Data(document.utf8).write(to: fileURL, options: [.atomic])
 
-        let drafts = await persistence.load()
+        let drafts = try await persistence.load()
         XCTAssertTrue(drafts.isEmpty)
+    }
+
+    func testUnreadableDraftsFileIsNeverReplacedAndMergesEditsOnceReadable() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fileURL = directory.appendingPathComponent("ChatDrafts/drafts.json")
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let unreadable = Data("{\"version\":4,\"drafts\":[".utf8)
+        try unreadable.write(to: fileURL)
+        let saved = ChatDraftKey(serverID: "server", context: .session("saved"))
+        let typed = ChatDraftKey(serverID: "server", context: .newChat)
+        let discarded = ChatDraftKey(serverID: "server", context: .session("discarded"))
+        let files = RetentionTestFiles(bytes: ["saved-copy": 4])
+        let persistedWrite = expectation(description: "recovered draft changes persisted")
+        let persistence = SignalingDraftPersistence(directoryURL: directory) { persistedWrite.fulfill() }
+        let store = ChatDraftStore(
+            persistence: persistence, attachmentStore: files, debounceDuration: .zero, retainedByteLimit: 100
+        )
+
+        store.setDraft("typed while unreadable", for: typed)
+        store.removeAttachmentReference(id: UUID(), for: saved)
+        await store.discardDraft(for: discarded)
+        await assertRetentionThrows(try await store.flush())
+        await assertRetentionThrows(
+            try await store.stageAttachment(data: Data([1]), filename: "new", lease: store.makeAttachmentLease())
+        )
+        await store.deleteAttachmentIfUnreferenced("saved-copy")
+        let deleted = await files.deleted
+        XCTAssertEqual(deleted, [])
+        XCTAssertEqual(try Data(contentsOf: fileURL), unreadable)
+
+        let savedDraft = ChatDraft(text: "saved", attachments: [Self.sampleAttachment(file: "saved-copy")])
+        let typedAttachment = Self.sampleAttachment(file: "typed-copy")
+        let typedSettings = ChatDraftSettings(modelID: "claude", reasoningEffort: "high")
+        try await ChatDraftFilePersistence(directoryURL: directory).write([
+            saved: savedDraft,
+            typed: ChatDraft(text: "stale", attachments: [typedAttachment], settings: typedSettings),
+            discarded: ChatDraft(text: "gone")
+        ])
+
+        let recovered = await store.draft(for: typed)
+        XCTAssertEqual(recovered?.text, "typed while unreadable")
+        XCTAssertEqual(recovered?.attachments, [typedAttachment])
+        XCTAssertEqual(recovered?.settings, typedSettings)
+        await fulfillment(of: [persistedWrite], timeout: 5)
+
+        let persisted = try await ChatDraftFilePersistence(directoryURL: directory).load()
+        XCTAssertEqual(persisted[saved]?.text, "saved")
+        XCTAssertEqual(persisted[saved]?.attachments, savedDraft.attachments)
+        XCTAssertEqual(persisted[typed]?.text, "typed while unreadable")
+        XCTAssertEqual(persisted[typed]?.attachments, [typedAttachment])
+        XCTAssertEqual(persisted[typed]?.settings, typedSettings)
+        XCTAssertNil(persisted[discarded])
     }
 
     private static func sampleAttachment(
@@ -1021,7 +1074,7 @@ final class ChatDraftStoreTests: XCTestCase {
         let staged = try await store.stageAttachment(data: Data(repeating: 3, count: 3), filename: "incoming", lease: lease)
         let remaining = try await files.retainedFileBytes()
         XCTAssertEqual(remaining, [newerFile: 4, staged: 3], "Only the oldest physical copy is needed")
-        let relaunched = await ChatDraftFilePersistence(directoryURL: directory).load()
+        let relaunched = try await ChatDraftFilePersistence(directoryURL: directory).load()
         XCTAssertEqual(relaunched[first]?.text, "Keep text")
         XCTAssertEqual(relaunched[first]?.quotes, [quote])
         XCTAssertEqual(relaunched[first]?.settings, settings)
@@ -1095,7 +1148,7 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(after, before)
         let lease = reopened.makeAttachmentLease()
         _ = try await reopened.stageAttachment(data: Data([1]), filename: "new", lease: lease)
-        let result = await persistence.load()
+        let result = try await persistence.load()
         XCTAssertEqual(result[a]?.attachments.map(\.file), ["a"])
         XCTAssertEqual(result[b]?.attachments, [])
     }
@@ -1114,7 +1167,7 @@ final class ChatDraftStoreTests: XCTestCase {
         _ = try await store.stageAttachment(data: Data([1]), filename: "new", lease: lease)
         let deletes = await files.deleted
         XCTAssertEqual(deletes, ["a"])
-        let result = await persistence.load()
+        let result = try await persistence.load()
         XCTAssertEqual(result[ChatDraftKey(serverID: "a", context: .newChat)]?.text, "old")
         XCTAssertEqual(result[ChatDraftKey(serverID: "b", context: .newChat)]?.attachments.map(\.file), ["b"])
         let data = try Data(contentsOf: folder.appendingPathComponent("drafts.json"))
@@ -1340,6 +1393,25 @@ final class ChatDraftStoreTests: XCTestCase {
     private func temporaryDirectory() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("ChatDraftStoreTests-\(UUID().uuidString)", isDirectory: true)
+    }
+}
+
+private actor SignalingDraftPersistence: ChatDraftPersisting {
+    private let base: ChatDraftFilePersistence
+    private let onWrite: @Sendable () -> Void
+
+    init(directoryURL: URL, onWrite: @escaping @Sendable () -> Void) {
+        base = ChatDraftFilePersistence(directoryURL: directoryURL)
+        self.onWrite = onWrite
+    }
+
+    func load() async throws -> [ChatDraftKey: ChatDraft] {
+        try await base.load()
+    }
+
+    func write(_ drafts: [ChatDraftKey: ChatDraft]) async throws {
+        try await base.write(drafts)
+        onWrite()
     }
 }
 
