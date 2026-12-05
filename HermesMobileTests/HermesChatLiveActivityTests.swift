@@ -322,6 +322,74 @@ import Observation
         XCTAssertEqual(session.spy.summaries, [], "a session's activity keeps its own chips")
     }
 
+    func testABotChatsActivityCountsTheTurnsTools() async {
+        let chat = await openChat(target: .canonicalChat(profile: "default"))
+        chat.receive(event(1, "session.info", ["running": .bool(true), "turn_started_at": .number(Self.startedAt)]))
+        chat.receive(event(2, "message.start"))
+        chat.receive(event(3, "tool.start", ["name": .string("terminal"), "tool_id": .string("t1")]))
+        chat.receive(event(4, "tool.complete", ["name": .string("terminal"), "tool_id": .string("t1")]))
+        chat.receive(event(5, "tool.start", ["name": .string("read_file"), "tool_id": .string("t2")]))
+        XCTAssertEqual(chat.spy.summaries.last, ["2 tools"])
+
+        _ = HermesHostFixture.configuration { request in
+            guard request.url?.path == "/api/sessions/tip/messages" else { return nil }
+            return .json(200, .object(["session_id": .string("tip"), "messages": .array([
+                .object(["id": .number(1), "role": .string("assistant"), "timestamp": .number(Self.startedAt - 60),
+                         "tool_calls": .array([.object(["id": .string("earlier")])])]),
+                .object(["id": .number(2), "role": .string("user"), "content": .string("Ship it"),
+                         "timestamp": .number(Self.startedAt)]),
+                .object(["id": .number(3), "role": .string("assistant"), "timestamp": .number(Self.startedAt + 1),
+                         "tool_calls": .array([.object(["id": .string("t1")]), .object(["id": .string("t2")])])]),
+                .object(["id": .number(4), "role": .string("assistant"), "timestamp": .number(Self.startedAt + 2),
+                         "tool_calls": .array([.object(["id": .string("t3")])])])
+            ])]))
+        }
+        chat.model.suspendStreamForBackground()
+        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 40, truncated: true)))
+        chat.host.always("session.resume", .init(result: resume(running: true)))
+        await chat.model.reconnectStreamIfNeeded()
+        XCTAssertEqual(chat.spy.summaries.last, ["3 tools"], "rebuilt from the turn's saved calls")
+        chat.receive(event(41, "tool.start", ["name": .string("terminal"), "tool_id": .string("t3")]))
+        XCTAssertEqual(chat.spy.summaries.last, ["3 tools"], "a call already counted")
+
+        chat.receive(event(42, "session.info", ["running": .bool(false)]))
+        chat.receive(event(43, "message.start"))
+        chat.receive(event(44, "tool.start", ["name": .string("terminal"), "tool_id": .string("t9")]))
+        XCTAssertEqual(chat.spy.summaries.last, ["1 tool"], "the next turn counts from zero")
+    }
+
+    func testOpeningAMultiPageRunningTurnCountsEarlierTools() async {
+        let olderPage: [BotJSON] = [
+            .object(["id": .number(1), "role": .string("assistant"), "timestamp": .number(Self.startedAt - 60),
+                     "tool_calls": .array([.object(["id": .string("before-turn")])])]),
+            .object(["id": .number(2), "role": .string("user"), "content": .string("Ship it"),
+                     "timestamp": .number(Self.startedAt)]),
+            .object(["id": .number(3), "role": .string("assistant"), "timestamp": .number(Self.startedAt + 1),
+                     "tool_calls": .array([.object(["id": .string("early-call")])])])
+        ]
+        let newestPage: [BotJSON] = (0..<HermesREST.transcriptPageSize).map { index in
+            let rowID = 10 + index
+            let calls: [BotJSON] = index == 0 ? [.object(["id": .string("recent-call")])] : []
+            return .object([
+                "id": .number(Double(rowID)), "role": .string("assistant"),
+                "timestamp": .number(Self.startedAt + Double(index + 2)),
+                "tool_calls": .array(calls)
+            ])
+        }
+        let chat = await openChat(
+            snapshot: resume(running: true),
+            target: .canonicalChat(profile: "default"),
+            rest: { request in
+                guard request.url?.path == "/api/sessions/tip/messages" else { return nil }
+                let offset = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first(where: { $0.name == "offset" })?.value.flatMap(Int.init) ?? 0
+                let rows = offset == 0 ? newestPage : olderPage
+                return .json(200, .object(["session_id": .string("tip"), "messages": .array(rows)]))
+            }
+        )
+        XCTAssertEqual(chat.spy.summaries.last, ["2 tools"])
+    }
+
     func testAnArchivedBotChatsActivityTapsBackToItsKey() async throws {
         let row = HermesSessionRow(id: "tip", title: "Bot Chat", archived: true, hidden: true, profile: "inbox-triage",
                                    lineageRootID: "root").summary(in: "default")
@@ -397,7 +465,8 @@ import Observation
     private func openChat(snapshot: BotJSON? = nil, excerpts: Bool = false,
                           target: ConversationTarget = .session(profile: "default", key: "tip"),
                           botChatRoot: String? = nil, roster: BotJSON? = nil, subagents: [BotJSON]? = nil,
-                          pictures: Bool = false, manager: AgentLiveActivityManager? = nil) async -> Chat {
+                          pictures: Bool = false, manager: AgentLiveActivityManager? = nil,
+                          rest: @escaping (URLRequest) -> HermesHostFixture.Reply? = { _ in nil }) async -> Chat {
         addTeardownBlock { HermesHostFixture.reset() }
         BotAvatarStore.shared.removeAll(connectionID: Self.connection.id)
         let host = BotSocketHost()
@@ -408,7 +477,7 @@ import Observation
         if pictures {
             host.always("profiles.get_asset", .init(result: .object(["found": .bool(true), "data": .string(botAvatarDataURL(side: 4))])))
         }
-        let client = BotClient(http: host.connection(Self.connection))
+        let client = BotClient(http: host.connection(Self.connection, rest: rest))
         let engine = HermesConversation(server: Self.server, connection: Self.connection,
                                         target: target, wire: client,
                                         reconnectDelay: { _ in throw CancellationError() })
