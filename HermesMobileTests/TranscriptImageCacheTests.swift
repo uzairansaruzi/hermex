@@ -84,6 +84,86 @@ final class TranscriptImageCacheTests: XCTestCase {
         }
     }
 
+    func testALoadThatDropsTheConnectionIsTriedAgainAfterEachRetryDelayBeforeGivingUp() async {
+        let cache = Self.retryingCache()
+        let recorder = LoadRecorder()
+        let image = await cache.image(forKey: "dropped") {
+            _ = await recorder.recordCall()
+            throw APIError.network(underlying: URLError(.networkConnectionLost))
+        }
+        let calls = await recorder.callCount
+        XCTAssertEqual(calls, 3)
+        XCTAssertNil(image)
+    }
+
+    func testABusyServerThatAnswersOnARetryShowsThePicture() async {
+        let cache = Self.retryingCache()
+        let recorder = LoadRecorder()
+        let data = Self.pngData(width: 8, height: 8)
+        let image = await cache.image(forKey: "row") {
+            if await recorder.recordCall() < 2 { throw APIError.http(statusCode: 503, body: nil) }
+            return data
+        }
+        let calls = await recorder.callCount
+        XCTAssertEqual(calls, 2)
+        XCTAssertNotNil(image)
+    }
+
+    func testAFinalRefusalIsNotTriedAgain() async {
+        let cache = Self.retryingCache()
+        let recorder = LoadRecorder()
+        let image = await cache.image(forKey: "gone") {
+            _ = await recorder.recordCall()
+            throw APIError.http(statusCode: 404, body: nil)
+        }
+        let calls = await recorder.callCount
+        XCTAssertEqual(calls, 1)
+        XCTAssertNil(image)
+    }
+
+    func testALoadThatReturnsNothingIsNotTriedAgain() async {
+        let cache = Self.retryingCache()
+        let recorder = LoadRecorder()
+        let image = await cache.image(forKey: "empty") {
+            _ = await recorder.recordCall()
+            return nil
+        }
+        let calls = await recorder.callCount
+        XCTAssertEqual(calls, 1)
+        XCTAssertNil(image)
+    }
+
+    func testALoadWithoutRetriesAsksOnce() async {
+        let cache = Self.retryingCache()
+        let recorder = LoadRecorder()
+        let image = await cache.image(forKey: "poster", retries: false) {
+            _ = await recorder.recordCall()
+            throw APIError.http(statusCode: 503, body: nil)
+        }
+        let calls = await recorder.callCount
+        XCTAssertEqual(calls, 1)
+        XCTAssertNil(image)
+    }
+
+    func testOnlyNetworkFailuresAndServerErrorsCountAsTransient() {
+        XCTAssertTrue(TranscriptImageCache.isTransientLoadFailure(APIError.network(underlying: URLError(.networkConnectionLost))))
+        XCTAssertTrue(TranscriptImageCache.isTransientLoadFailure(URLError(.timedOut)))
+        XCTAssertTrue(TranscriptImageCache.isTransientLoadFailure(APIError.http(statusCode: 500, body: nil)))
+        XCTAssertTrue(TranscriptImageCache.isTransientLoadFailure(APIError.http(statusCode: 503, body: nil)))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(APIError.unauthorized))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(APIError.http(statusCode: 401, body: nil)))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(APIError.http(statusCode: 403, body: nil)))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(APIError.http(statusCode: 404, body: nil)))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(URLError(.badURL)))
+        XCTAssertFalse(TranscriptImageCache.isTransientLoadFailure(CancellationError()))
+    }
+
+    private static func retryingCache() -> TranscriptImageCache {
+        TranscriptImageCache(
+            notificationCenter: NotificationCenter(), retryDelays: [.milliseconds(1), .milliseconds(1)]
+        )
+    }
+
     func testANewGenerationDoesNotJoinAnEarlierGenerationsLoad() async {
         let cache = TranscriptImageCache(notificationCenter: NotificationCenter())
         let recorder = LoadRecorder()

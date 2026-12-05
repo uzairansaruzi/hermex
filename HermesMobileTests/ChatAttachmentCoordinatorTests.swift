@@ -205,11 +205,33 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         }
         let coordinator = makeCoordinator(client: client)
 
-        let thumbnail = await coordinator.transcriptMediaThumbnailData(
+        let thumbnail = try? await coordinator.transcriptMediaThumbnail(
             for: TranscriptMediaReference(rawReference: remoteURL.absoluteString)
         )
 
         XCTAssertEqual(thumbnail, mediaData)
+    }
+
+    func testTranscriptThumbnailReportsWhyTheLoadFailed() async throws {
+        let mediaPath = "/Users/hermes/.hermes/browser_screenshots/gone.png"
+        for (status, transient) in [(404, false), (503, true)] {
+            let client = makeAuthenticatedMediaClient { request in
+                let response = HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: status,
+                    httpVersion: nil,
+                    headerFields: nil
+                )!
+                return (response, Data())
+            }
+            let coordinator = makeCoordinator(client: client)
+            do {
+                _ = try await coordinator.transcriptMediaThumbnail(for: TranscriptMediaReference(rawReference: mediaPath))
+                XCTFail("HTTP \(status) must be reported")
+            } catch {
+                XCTAssertEqual(TranscriptImageCache.isTransientLoadFailure(error), transient, "HTTP \(status): \(error)")
+            }
+        }
     }
 
     func testTranscriptLocalMediaIncludesSessionIDOnMediaEndpoint() async throws {
@@ -235,7 +257,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         }
         let coordinator = makeCoordinator(client: client)
 
-        let thumbnail = await coordinator.transcriptMediaThumbnailData(
+        let thumbnail = try? await coordinator.transcriptMediaThumbnail(
             for: TranscriptMediaReference(rawReference: mediaPath)
         )
 
@@ -285,10 +307,10 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         let coordinator = makeCoordinator(client: client)
         let reference = TranscriptMediaReference(rawReference: remoteURL.absoluteString)
 
-        let oversizedPoster = await coordinator.transcriptMediaThumbnailData(for: reference)
+        let oversizedPoster = try? await coordinator.transcriptMediaThumbnail(for: reference)
         let fullData = await coordinator.transcriptMediaData(for: reference)
         advertiseOversized = false
-        let allowedPoster = await coordinator.transcriptMediaThumbnailData(for: reference)
+        let allowedPoster = try? await coordinator.transcriptMediaThumbnail(for: reference)
 
         XCTAssertNil(oversizedPoster)
         XCTAssertEqual(fullData, clip)
