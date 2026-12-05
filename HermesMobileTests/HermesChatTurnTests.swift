@@ -97,6 +97,73 @@ import SwiftUI
         XCTAssertNil(chat.model.activeStreamID)
     }
 
+    func testATurnAnotherClientStartedShowsItsSavedPromptAndEndsWhenTheHostSettles() async {
+        let earlier = [userRow("Earlier", id: 1), assistantRow("Hi", id: 2)]
+        let prompt = userRow("From the desktop", id: 3, at: 1_790_000_100)
+        let chat = await openChat(history: earlier)
+        serveHistory(earlier + [prompt])
+        chat.receive(event(1, "message.start", ["turn_id": .string("t1")]))
+        chat.receive(event(2, "message.delta", ["text": .string("Sure."), "turn_id": .string("t1")]))
+        chat.model.flushPendingStreamingContent()
+        await waitUntil("the saved prompt shows") { chat.model.messages.count == 4 }
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Earlier", "Hi", "From the desktop", "Sure."])
+
+        serveHistory(earlier + [prompt, assistantRow("Sure.", id: 4, at: 1_790_000_101)])
+        chat.receive(event(3, "message.complete", ["text": .string("Sure."), "status": .string("complete"),
+                                                    "persisted_turn": Self.savedTurn(prompt: 3, reply: 4)]))
+        XCTAssertNotNil(chat.model.activeRunStartedAt, "a turn the host runs ends when it settles")
+        chat.receive(event(4, "session.info", ["running": .bool(false)]))
+        XCTAssertNil(chat.model.activeRunStartedAt)
+        await waitUntil("the saved turn replaces the live rows") { chat.model.messages.last?.rowID == 4 }
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Earlier", "Hi", "From the desktop", "Sure."])
+    }
+
+    func testARelayedTurnTheHostNeverReportsRunningEndsAtItsCompletion() async {
+        let earlier = [userRow("Earlier", id: 1), assistantRow("Hi", id: 2)]
+        let chat = await openChat(history: earlier)
+        chat.receive(event(1, "message.start"))
+        XCTAssertNotNil(chat.model.activeRunStartedAt)
+
+        serveHistory(earlier + [userRow("From the desktop", id: 3), assistantRow("Done.", id: 4)])
+        chat.receive(event(2, "message.complete", ["text": .string("Done."), "status": .string("complete"),
+                                                    "persisted_turn": Self.savedTurn(prompt: 3, reply: 4)]))
+        XCTAssertNil(chat.model.activeStreamID)
+        XCTAssertNil(chat.model.activeRunStartedAt)
+        XCTAssertEqual(chat.model.latestRunOutcome?.ending, .completed)
+        await waitUntil("the saved turn shows its prompt") { chat.model.messages.last?.rowID == 4 }
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Earlier", "Hi", "From the desktop", "Done."])
+    }
+
+    func testForeignTurnPromptSlotsInAfterPrependAndPartialCompletion() async {
+        let earlier = [userRow("Earlier", id: 10), assistantRow("Hi", id: 11)]
+        let chat = await openChat(history: earlier)
+        let prompt = userRow("From the desktop", id: 12, at: 1_790_000_100)
+        let lookupStarted = expectation(description: "prompt lookup started")
+        let releaseLookup = DispatchSemaphore(value: 0)
+        defer { releaseLookup.signal() }
+        _ = HermesHostFixture.configuration { request in
+            guard request.url?.path == "/api/sessions/tip/messages" else { return nil }
+            lookupStarted.fulfill()
+            _ = releaseLookup.wait(timeout: .now() + 30)
+            return .json(200, .object(["session_id": .string("tip"), "messages": .array(earlier + [prompt])]))
+        }
+        chat.receive(event(1, "message.start", ["turn_id": .string("t1")]))
+        chat.receive(event(2, "message.delta", ["text": .string("Done."), "turn_id": .string("t1")]))
+        chat.model.flushPendingStreamingContent()
+        await fulfillment(of: [lookupStarted], timeout: 5)
+        let older = HermesTranscriptProjection.project([userRow("Oldest", id: 1), assistantRow("Older", id: 2)], root: "tip")
+        chat.model.hermesPrependHistory(HermesChatTranscript(
+            messages: older.messages, toolCallGroups: [], reasoningGroups: [], compaction: nil
+        ))
+        chat.receive(event(3, "message.complete", ["text": .string("Done."), "status": .string("complete"),
+                                                    "persisted_turn": .object(["complete": .bool(false)])]))
+        chat.receive(event(4, "session.info", ["running": .bool(false)]))
+        XCTAssertNil(chat.model.activeStreamID)
+        releaseLookup.signal()
+        await waitUntil("the saved prompt slots in") { chat.model.messages.contains { $0.rowID == 12 } }
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Oldest", "Older", "Earlier", "Hi", "From the desktop", "Done."])
+    }
+
     func testReasoningDeltaIsReasoningAndThinkingDeltaIsNot() async {
         let chat = await openChat()
         chat.receive(event(1, "message.start"))
@@ -1099,7 +1166,7 @@ import SwiftUI
     }
 
     func testAnUnansweredCompletionFailsOnlyItself() async throws {
-        let chat = await openChat(rpcDeadline: .milliseconds(50))
+        let chat = await openChat(completionDeadline: .milliseconds(50))
         chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("local")]))
         let resumes = chat.writes("session.resume").count
         chat.host.withhold("complete.path")
@@ -1531,7 +1598,7 @@ import SwiftUI
         let chat = await openChat()
         let activity = chat.turn.activity
         serveHistory([userRow("Summarize the logs", id: 7)])
-        chat.receive(event(1, "message.start"))
+        chat.receive(event(1, "message.start", ["turn_id": .string("t1")]))
         chat.host.next("session.resume", .init(result: resume(running: false, inflight: Self.failedInflight)))
         chat.receive(event(2, "message.complete", Self.rateLimitedCompletion))
         XCTAssertNotNil(chat.model.activeStreamID, "the turn waits for session.info")
@@ -1747,13 +1814,18 @@ import SwiftUI
         }
     }
 
+    private static func savedTurn(prompt: Int, reply: Int) -> BotJSON {
+        .object(["row_ids": .array([.number(Double(prompt)), .number(Double(reply))]), "complete": .bool(true),
+                 "user_row_id": .number(Double(prompt)), "final_assistant_row_id": .number(Double(reply))])
+    }
+
     private static let photoReference = "[The user attached an image: dashboard_20261005_120000_0123abcd_IMG_2041.jpg]\n"
         + "[Examine it with the vision_analyze tool using image_url: /home/u/.hermes/images/dashboard_20261005_120000_0123abcd_IMG_2041.jpg]"
 
     private func openChat(runtime: String = "runtime", key: String = "tip", profile: String = "default",
                           target: ConversationTarget? = nil, drafts: ChatDraftStore? = nil, lineageRoot: String? = nil,
                           history: [BotJSON] = [], snapshot: BotJSON? = nil, subagents: [BotJSON] = [],
-                          rpcDeadline: Duration = .seconds(30), canonical: Bool = false,
+                          rpcDeadline: Duration = .seconds(30), completionDeadline: Duration? = nil, canonical: Bool = false,
                           botChatRoot: String? = nil, ratingPromptState: RatingPromptState? = nil,
                           replay: BotJSON? = nil, noticeTimer: HermesHostNotices.Timer? = nil,
                           create: BotSocketHost.Reply? = nil) async -> Chat {
@@ -1767,7 +1839,14 @@ import SwiftUI
             "messages": .array([]), "info": .object(["profile_name": .string(profile)])
         ])))
         if let create { host.always("session.create", create) }
-        let client = BotClient(http: host.connection(Self.connection, rpcDeadline: rpcDeadline, canonical: canonical))
+        let callDeadline: ((HermesCall) -> Duration?)? = completionDeadline.map { limit in
+            { call in
+                if case .completePath = call { return limit }
+                return nil
+            }
+        }
+        let client = BotClient(http: host.connection(Self.connection, rpcDeadline: rpcDeadline,
+                                                     callDeadline: callDeadline, canonical: canonical))
         serveHistory(history, key: key)
         let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
                                         target: target ?? .session(profile: profile, key: key), wire: client)
@@ -1783,6 +1862,7 @@ import SwiftUI
             backend: .hermes(turn)
         )
         await model.loadMessages()
+        addTeardownBlock { @MainActor in model.suspendStreamForBackground() }
         if create == nil { XCTAssertEqual(engine.connectionState, .connected) }
         return Chat(model: model, turn: turn, host: host, client: client, liveActivity: liveActivity)
     }

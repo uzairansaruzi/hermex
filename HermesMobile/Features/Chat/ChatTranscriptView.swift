@@ -66,7 +66,7 @@ struct ChatTranscriptView: View {
     let isForkingMessage: Bool
     let loadAttachmentImage: (String) async -> Data?
     let attachmentAudio: AttachmentAudioSource?
-    let loadTranscriptMediaImage: (TranscriptMediaReference) async -> Data?
+    let loadTranscriptMediaImage: TranscriptMediaImageLoader
     let loadTranscriptMediaData: (TranscriptMediaReference) async -> Data?
     let transcriptMediaCacheNamespace: String
     let actionContext: (ChatMessage, Int) -> MessageActionContext?
@@ -678,7 +678,7 @@ struct ChatTranscriptMessageBlock: View, Equatable {
     let isForkingMessage: Bool
     let loadAttachmentImage: (String) async -> Data?
     let attachmentAudio: AttachmentAudioSource?
-    let loadTranscriptMediaImage: (TranscriptMediaReference) async -> Data?
+    let loadTranscriptMediaImage: TranscriptMediaImageLoader
     let loadTranscriptMediaData: (TranscriptMediaReference) async -> Data?
     let transcriptMediaCacheNamespace: String
     let actionContext: (ChatMessage, Int) -> MessageActionContext?
@@ -987,7 +987,7 @@ private struct ChatTranscriptMessageRow: View {
     let isForkingMessage: Bool
     let loadAttachmentImage: (String) async -> Data?
     let attachmentAudio: AttachmentAudioSource?
-    let loadTranscriptMediaImage: (TranscriptMediaReference) async -> Data?
+    let loadTranscriptMediaImage: TranscriptMediaImageLoader
     let loadTranscriptMediaData: (TranscriptMediaReference) async -> Data?
     let transcriptMediaCacheNamespace: String
     let onPreviewAttachment: (MessageAttachmentPreview, [MessageAttachmentPreview]) -> Void

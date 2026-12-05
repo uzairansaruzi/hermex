@@ -22,7 +22,7 @@ Lives in: `HermesMobile/Features/Chat/ChatTranscriptView.swift`
 
 ## Load transcript media only once it is on screen
 
-The transcript is an eager stack, so every row mounts when a chat opens. `LoadsOnceVisibleModifier` calls `admit` with `id` the first time a media leaf is on screen, so opening a chat loads only the media the user can see; the leaf keeps the admitted id in its own `@State` and keys its load `.task` by it. Admission latches per `id`: scrolling away never withdraws it, so a load in flight keeps running, and a new `id` waits until the leaf is on screen again.
+The transcript is an eager stack, so every row mounts when a chat opens. `LoadsOnceVisibleModifier` calls `admit` with `id` the first time a media leaf is on screen, so opening a chat loads only the media the user can see; the leaf keeps the admitted id in its own `@State` and keys its load `.task` by it. Admission latches per `id`: scrolling away never withdraws it, so a load in flight keeps running, and a new `id` waits until the leaf is on screen again. Video posters are the exception: they use `LoadsUntilFarModifier`, which withdraws admission once the poster is more than two screens away, because each poster downloads a whole clip (ADR 0121).
 
 Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
 

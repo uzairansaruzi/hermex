@@ -4,6 +4,7 @@ import OSLog
 @MainActor final class HermesGateway {
     struct Options {
         var rpcDeadline: Duration = .seconds(30)
+        var callDeadline: ((HermesCall) -> Duration?)?
         var heartbeatInterval: Duration = .seconds(15)
         var probeDeadline: Duration = .seconds(8)
         var socketFactory: ((URLRequest) -> any BotSocket)?
@@ -157,7 +158,7 @@ import OSLog
             guard owner == generation, !Task.isCancelled, maySend(consumer) else { throw BotFailure.stale }
         } else { text = String(decoding: try JSONEncoder().encode(frame), as: UTF8.self) }
         let timesOutLocally = call.timesOutLocally, cancellationSafe = call.isCancellationSafe
-        let rejection = call.rejection, rpcDeadline = call.deadline(options.rpcDeadline), method = call.method
+        let rejection = call.rejection, rpcDeadline = options.callDeadline?(call) ?? call.deadline(options.rpcDeadline), method = call.method
         let reply: BotJSON = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 let deadline = Task { [weak self] in

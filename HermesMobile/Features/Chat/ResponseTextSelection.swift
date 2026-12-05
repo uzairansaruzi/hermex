@@ -5,6 +5,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
     let identity: String
     var inputs: AnyHashable?
     var collectsGlyphs = true
+    var isFar = false
     var onAskHermex: ((String) -> Void)?
     var onReply: (() -> Void)?
     @ViewBuilder let content: () -> Content
@@ -27,6 +28,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: ResponseSelectionController, context: Context) {
         RenderProbe.hit(.responseSelectionUpdate)
         controller.scope.collectsGlyphs = collectsGlyphs
+        if controller.scope.isFar != isFar { controller.scope.isFar = isFar }
         controller.input.onAskHermex = onAskHermex
         controller.input.onReply = onReply
         controller.openURL = openURL
@@ -124,8 +126,13 @@ final class ResponseSelectionController: UIViewController {
 @Observable
 final class ResponseSelectionScope {
     var collectsGlyphs = true
+    var isFar = false
     weak var input: ResponseSelectionInput?
     init(input: ResponseSelectionInput) { self.input = input }
+
+    var reach: ScrollReach {
+        if isFar { .far } else if collectsGlyphs { .visible } else { .nearby }
+    }
 }
 
 private struct ResponseSelectionScopeKey: EnvironmentKey {

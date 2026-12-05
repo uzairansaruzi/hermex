@@ -1,18 +1,23 @@
 import AVFoundation
 import UIKit
 
+typealias TranscriptMediaImageLoader = (TranscriptMediaReference) async throws -> Data?
+
 actor TranscriptImageCache {
-    static let shared = TranscriptImageCache()
+    static let shared = TranscriptImageCache(retryDelays: [.milliseconds(500), .seconds(2), .seconds(5)])
 
     private let storage: NSCache<NSString, UIImage>
-    private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    private var inFlight: [String: Flight] = [:]
     private let notificationCenter: NotificationCenter
     private let memoryWarningObserver: NSObjectProtocol
+    private let retryDelays: [Duration]
 
     init(
         notificationCenter: NotificationCenter = .default,
-        storage: NSCache<NSString, UIImage> = NSCache()
+        storage: NSCache<NSString, UIImage> = NSCache(),
+        retryDelays: [Duration] = []
     ) {
+        self.retryDelays = retryDelays
         storage.totalCostLimit = 48 * 1024 * 1024
         storage.countLimit = 150
         self.storage = storage
@@ -31,27 +36,85 @@ actor TranscriptImageCache {
         notificationCenter.removeObserver(memoryWarningObserver)
     }
 
-    func image(forKey key: String, generation: Int? = nil, load: @escaping () async -> Data?) async -> UIImage? {
+    func image(
+        forKey key: String,
+        generation: Int? = nil,
+        retries: Bool = true,
+        load: @escaping () async throws -> Data?
+    ) async -> UIImage? {
         if let cached = storage.object(forKey: key as NSString) {
             return cached
         }
         let flightKey = generation.map { "\(key)|generation:\($0)" } ?? key
-        if let task = inFlight[flightKey] {
-            return await task.value
+        let task: Task<UIImage?, Never>
+        if let flight = inFlight[flightKey] {
+            task = flight.task
+        } else {
+            let delays = retries ? retryDelays : []
+            task = Task.detached(priority: .userInitiated) { () -> UIImage? in
+                guard let data = await Self.load(load, retryDelays: delays), !Task.isCancelled else { return nil }
+                return Self.thumbnail(from: data)
+            }
+            inFlight[flightKey] = Flight(task: task)
         }
-
-        let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
-            guard let data = await load() else { return nil }
-            return Self.thumbnail(from: data)
+        let waiter = UUID()
+        inFlight[flightKey]?.waiters.insert(waiter)
+        let image = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            Task { await self.leave(flightKey, waiter: waiter, task: task) }
         }
-        inFlight[flightKey] = task
-        let image = await task.value
-        inFlight[flightKey] = nil
+        if inFlight[flightKey]?.task == task { inFlight[flightKey] = nil }
 
         if let image {
             storage.setObject(image, forKey: key as NSString, cost: Self.decodedByteCount(of: image))
         }
         return image
+    }
+
+    private func leave(_ flightKey: String, waiter: UUID, task: Task<UIImage?, Never>) {
+        guard inFlight[flightKey]?.task == task else { return }
+        inFlight[flightKey]?.waiters.remove(waiter)
+        guard inFlight[flightKey]?.waiters.isEmpty == true else { return }
+        inFlight[flightKey] = nil
+        task.cancel()
+    }
+
+    private struct Flight {
+        let task: Task<UIImage?, Never>
+        var waiters: Set<UUID> = []
+    }
+
+    private nonisolated static func load(
+        _ load: () async throws -> Data?,
+        retryDelays: [Duration]
+    ) async -> Data? {
+        var delays = retryDelays[...]
+        while true {
+            do {
+                return try await load()
+            } catch {
+                guard isTransientLoadFailure(error), let delay = delays.popFirst() else { return nil }
+                do { try await Task.sleep(for: delay * Double.random(in: 0.75...1.25)) } catch { return nil }
+            }
+        }
+    }
+
+    nonisolated static func isTransientLoadFailure(_ error: Error) -> Bool {
+        switch error {
+        case is CancellationError:
+            return false
+        case APIError.http(let statusCode, _):
+            return (500..<600).contains(statusCode)
+        case APIError.network(let underlying):
+            return isTransientLoadFailure(underlying)
+        case let urlError as URLError:
+            return ChatStreamCoordinator.isTransientReconnectFailure(urlError)
+        case is BotFailure:
+            return BotConnectionAdvice.isRetryable(error)
+        default:
+            return false
+        }
     }
 
     nonisolated static func thumbnail(from data: Data) -> UIImage? {
