@@ -1314,6 +1314,7 @@ struct HermesLostTurn: Equatable {
 
     private func newestRows(attempt: Int, through startedAt: Double? = nil) async throws -> (rows: [BotJSON], reachedStart: Bool) {
         var rows: [BotJSON] = []
+        var reachesHistory = false
         for _ in 0..<Self.newestPageLimit {
             let page = try await self.page(at: rows.count, attempt: attempt)
             rows = page + rows
@@ -1321,7 +1322,8 @@ struct HermesLostTurn: Equatable {
             let reachedTurn = startedAt.map { start in
                 page.contains { row in row["timestamp"].number.map { $0 < start } == true }
             } ?? true
-            if history.reaches(page) && reachedTurn { break }
+            reachesHistory = reachesHistory || history.reaches(page)
+            if reachesHistory && reachedTurn { break }
         }
         return (rows, false)
     }
