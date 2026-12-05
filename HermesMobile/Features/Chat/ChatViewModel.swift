@@ -1659,14 +1659,23 @@ final class ChatViewModel {
         return hermesTurn.attachmentLoadKey
     }
 
-    func transcriptMediaThumbnail(for reference: TranscriptMediaReference) async throws -> Data? {
+    func transcriptMediaThumbnail(
+        for reference: TranscriptMediaReference,
+        expectedHermesNamespace: String? = nil
+    ) async throws -> Data? {
         guard let hermesTurn else { return try await attachmentCoordinator.transcriptMediaThumbnail(for: reference) }
+        if let expectedHermesNamespace, hermesTurn.attachmentCacheNamespace != expectedHermesNamespace {
+            throw CancellationError()
+        }
         if reference.isRasterImageCandidate {
             let data = try await hermesTranscriptMediaBytes(
                 for: reference,
                 from: hermesTurn,
                 limit: BotArtifactBuffer.maximumBytes
             )
+            if let expectedHermesNamespace, hermesTurn.attachmentCacheNamespace != expectedHermesNamespace {
+                throw CancellationError()
+            }
             return await ImagePreviewDownsampler.previewDataAsync(
                 from: data,
                 maxPixelSize: ImagePreviewDownsampler.attachmentMaxPixelSize
@@ -1678,6 +1687,9 @@ final class ChatViewModel {
                 from: hermesTurn,
                 limit: TranscriptVideoPoster.maximumDownloadBytes
             )
+            if let expectedHermesNamespace, hermesTurn.attachmentCacheNamespace != expectedHermesNamespace {
+                throw CancellationError()
+            }
             return await TranscriptVideoPoster.posterData(
                 fromVideoData: data,
                 fileExtension: reference.videoFileExtension

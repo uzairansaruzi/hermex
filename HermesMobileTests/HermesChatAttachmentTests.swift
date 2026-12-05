@@ -930,6 +930,17 @@ import UIKit
         XCTAssertEqual(chat.model.lastSentText, "Describe it")
     }
 
+    func testTranscriptThumbnailStopsWhenHermesCacheNamespaceChanges() async throws {
+        let chat = await openChat()
+        let reference = try XCTUnwrap(TranscriptMediaReference(rawReference: Self.storedImage))
+        let staleNamespace = "hermes|\(Self.connection.id.uuidString)|default|replaced-session"
+        do {
+            _ = try await chat.model.transcriptMediaThumbnail(for: reference, expectedHermesNamespace: staleNamespace)
+            XCTFail("Expected CancellationError when cache namespace no longer matches")
+        } catch is CancellationError {
+        }
+    }
+
     private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
                                                   username: "user", password: "fixture")
     private static let uuid = "0F6A3C1E-8D2B-4F7A-9C3D-5E6F7A8B9C0D"
