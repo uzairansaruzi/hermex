@@ -1362,7 +1362,6 @@ struct HermesLostTurn: Equatable {
         promptLookup?.cancel()
         promptLookup = Task { [weak self] in
             guard let self, !Task.isCancelled, attempt == self.engine.generation, turns == self.turnsStarted,
-                  self.activeStreamID != nil,
                   let fresh = try? await self.newestRows(attempt: attempt),
                   !Task.isCancelled, attempt == self.engine.generation, turns == self.turnsStarted else { return }
             let unseen = fresh.rows.filter { HermesTranscriptHistory.id($0).map { !self.history.holds($0) } == true }

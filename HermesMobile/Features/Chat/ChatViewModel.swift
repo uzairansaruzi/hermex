@@ -7687,9 +7687,12 @@ extension ChatViewModel: HermesChatTurnDelegate {
         let next = added + messages
         messagesOffset = Self.hermesMessagesOffset(keeping: messages, at: messagesOffset, in: next)
         messages = next
+        let revisionBeforePrepend = transcriptRevision
         transcriptRevision &+= 1
-        if let start = hermesUnpromptedTurnStart {
+        if let start = hermesUnpromptedTurnStart, start.revision == revisionBeforePrepend {
             hermesUnpromptedTurnStart = (start.index + added.count, transcriptRevision)
+        } else {
+            hermesUnpromptedTurnStart = nil
         }
         hasOlderMessages = transcript.hasOlder
         setCompletedToolCallGroups(transcript.toolCallGroups
