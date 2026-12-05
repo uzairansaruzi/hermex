@@ -200,17 +200,10 @@ enum HermesTranscriptProjection {
 
     static func callIDs(_ rows: [BotJSON], since startedAt: Double) -> Set<String> {
         var ids: Set<String> = []
-        for row in rows where HermesTranscriptHistory.id(row) != nil {
+        for row in rows where row["role"].text == "assistant" && HermesTranscriptHistory.id(row) != nil {
             if let stamp = row["timestamp"].number, stamp < startedAt { continue }
-            switch row["role"].text {
-            case "user":
-                ids = []
-            case "assistant":
-                for call in row["tool_calls"].list ?? [] {
-                    if let id = call["id"].text ?? call["call_id"].text { ids.insert(id) }
-                }
-            default:
-                break
+            for call in row["tool_calls"].list ?? [] {
+                if let id = call["id"].text ?? call["call_id"].text { ids.insert(id) }
             }
         }
         return ids
