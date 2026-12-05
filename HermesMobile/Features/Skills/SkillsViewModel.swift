@@ -11,6 +11,9 @@ final class SkillsViewModel {
     private(set) var togglingSkillNames: Set<String> = []
     private(set) var toggleErrorMessage: String?
 
+    private var readsSent = 0
+    private var newestReadShown = 0
+
     let client: any SkillsDataClient
 
     init(client: any SkillsDataClient) {
@@ -23,13 +26,33 @@ final class SkillsViewModel {
         lastError = nil
         defer { isLoading = false }
 
+        let read = beginRead()
         do {
-            let response = try await client.skills()
-            skills = response.skills ?? []
+            show(try await client.skills(), from: read)
         } catch {
+            guard read > newestReadShown else { return }
             lastError = error
             errorMessage = error.localizedDescription
         }
+    }
+
+    func refresh() async {
+        let read = beginRead()
+        guard let response = try? await client.skills(), show(response, from: read) else { return }
+        errorMessage = nil
+    }
+
+    private func beginRead() -> Int {
+        readsSent += 1
+        return readsSent
+    }
+
+    @discardableResult
+    private func show(_ response: SkillsResponse, from read: Int) -> Bool {
+        guard read > newestReadShown else { return false }
+        newestReadShown = read
+        skills = response.skills ?? []
+        return true
     }
 
     var groupedSkills: [(category: String, skills: [SkillSummary])] {

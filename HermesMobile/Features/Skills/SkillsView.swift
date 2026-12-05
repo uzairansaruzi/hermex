@@ -5,6 +5,7 @@ struct SkillsView: View {
     private let profile: String?
 
     @State private var viewModel: SkillsViewModel
+    @State private var changes: HermesChangeFeed?
     @State private var searchText = ""
     @State private var toast = ActionToastState()
 
@@ -12,10 +13,12 @@ struct SkillsView: View {
         self.init(client: APIClient(baseURL: server), onAPIError: onAPIError)
     }
 
-    init(client: any SkillsDataClient, profile: String? = nil, onAPIError: @escaping (Error) -> Void) {
+    init(client: any SkillsDataClient, profile: String? = nil, changes connection: HermesConnection? = nil,
+         onAPIError: @escaping (Error) -> Void) {
         self.onAPIError = onAPIError
         self.profile = profile
         _viewModel = State(initialValue: SkillsViewModel(client: client))
+        _changes = State(initialValue: connection.map { HermesChangeFeed(connection: $0, events: ["skills.changed"]) })
     }
 
     var body: some View {
@@ -40,6 +43,7 @@ struct SkillsView: View {
             .task {
                 await loadSkills()
             }
+            .followsHermesChanges(changes) { await viewModel.refresh() }
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search skills...")
             .overlay(alignment: .bottom) {
                 ActionToastView(state: toast)

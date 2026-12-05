@@ -916,6 +916,33 @@ import Observation
         XCTAssertFalse(HermesProfilePreference.showsAllProfiles(for: server, in: defaults))
     }
 
+    func testABurstOfProjectChangesReadsTheLanesOnceAndNothingForAllProfiles() async {
+        let wire = HermesSessionListWire()
+        wire.projectTree = .object(["projects": .array([])])
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        func laneReads() -> Int { wire.calls.filter { $0.method == "projects.tree" }.count }
+        XCTAssertEqual(laneReads(), 1)
+
+        wire.projectTree = .object(["projects": .array([.object([
+            "id": .string("p_1"), "label": .string("Launch"), "path": .string("/launch"), "isAuto": .bool(false),
+            "isNoProject": .bool(false), "sessionCount": .number(0), "sessionIds": .array([])
+        ])])])
+        wire.emit("projects.changed")
+        wire.emit("projects.changed")
+        wire.emit("projects.changed")
+        await waitUntil("the new lane shows") { list.projects.map(\.name) == ["Launch"] }
+        XCTAssertEqual(laneReads(), 2)
+
+        await list.showAllHermesProfiles()
+        let reads = laneReads(), pageReads = wire.pageReads.count
+        wire.emit("projects.changed")
+        wire.emit("sessions.changed")
+        await waitUntil("the list read its change") { wire.pageReads.count > pageReads }
+        XCTAssertEqual(laneReads(), reads)
+    }
+
     func testNewSessionStartsInTheSelectedLanesFolderUntilAllProfiles() async {
         let wire = HermesSessionListWire()
         wire.projectTree = .object(["projects": .array([.object([
