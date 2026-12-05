@@ -580,8 +580,7 @@ final class ChatDraftStore {
     private let debounceDuration: Duration
     private let attachmentSweepMaxAge: TimeInterval
     private var drafts: [ChatDraftKey: ChatDraft] = [:]
-    private var keysChangedBeforeLoad: Set<ChatDraftKey> = []
-    private var discardsBeforeLoad: [(ChatDraftKey) -> Bool] = []
+    private var changesBeforeLoad: [(inout [ChatDraftKey: ChatDraft]) -> Void] = []
     private var deletedSessionKeys: Set<ChatDraftKey> = []
     private var loadTask: Task<[ChatDraftKey: ChatDraft], any Error>?
     private var persistTask: Task<Void, Never>?
@@ -703,14 +702,17 @@ final class ChatDraftStore {
 
     func parkQueuedMessages(_ queued: [QueuedSlashMessage], for key: ChatDraftKey) -> ChatDraft? {
         guard !deletedSessionKeys.contains(key) else { return nil }
-        let merged = ChatDraftQueueParking.merged(
-            drafts[key] ?? ChatDraft(),
-            queuedTexts: queued.map(\.text),
-            queuedAttachments: queued.flatMap(\.attachments)
-                .map(ChatDraftAttachment.init(pending:))
-                .filter { $0.file != nil }
-        )
-        updateDraft(for: key) { $0 = merged }
+        let queuedTexts = queued.map(\.text)
+        let queuedAttachments = queued.flatMap(\.attachments)
+            .map(ChatDraftAttachment.init(pending:))
+            .filter { $0.file != nil }
+        updateDraft(for: key) { draft in
+            draft = ChatDraftQueueParking.merged(
+                draft,
+                queuedTexts: queuedTexts,
+                queuedAttachments: queuedAttachments
+            )
+        }
         return drafts[key]
     }
 
@@ -720,6 +722,7 @@ final class ChatDraftStore {
         admitting fits: ([ChatDraftAttachment]) throws -> Void = { _ in }
     ) async throws {
         await loadIfNeeded()
+        guard isLoaded else { throw ChatDraftStorageError.unavailable }
         func isHere() -> Bool { drafts[key]?.sharedImportIDs.contains(shareID) == true }
         let lease = makeAttachmentLease(key: key)
         var records: [ChatDraftAttachment] = []
@@ -790,7 +793,6 @@ final class ChatDraftStore {
     }
 
     func setSettings(_ settings: ChatDraftSettings, for key: ChatDraftKey) {
-        markChangedBeforeLoad(key)
         let normalized = settings.normalized()
         updateDraft(for: key) { draft in
             draft.settings = normalized.isEmpty ? nil : normalized
@@ -912,21 +914,31 @@ final class ChatDraftStore {
 
     @discardableResult
     func moveDraft(from sourceKey: ChatDraftKey, to targetKey: ChatDraftKey) -> ChatDraft {
-        markChangedBeforeLoad(sourceKey)
-        markChangedBeforeLoad(targetKey)
-
-        var movedDraft = drafts[sourceKey] ?? drafts[targetKey] ?? ChatDraft()
-        movedDraft.lastUsedAt = Date()
+        let now = Date()
+        if !isLoaded {
+            changesBeforeLoad.append { Self.applyMove(from: sourceKey, to: targetKey, in: &$0, timestamp: now) }
+        }
         for lease in retentionLeases.compactMap(\.value) where lease.key == sourceKey {
             lease.key = targetKey
         }
-        drafts.removeValue(forKey: sourceKey)
-        if movedDraft.isEmpty {
-            drafts.removeValue(forKey: targetKey)
-        } else {
-            drafts[targetKey] = movedDraft
-        }
+        let movedDraft = Self.applyMove(from: sourceKey, to: targetKey, in: &drafts, timestamp: now)
         schedulePersist()
+        return movedDraft
+    }
+
+    @discardableResult
+    private static func applyMove(
+        from sourceKey: ChatDraftKey, to targetKey: ChatDraftKey, in storage: inout [ChatDraftKey: ChatDraft],
+        timestamp: Date
+    ) -> ChatDraft {
+        var movedDraft = storage[sourceKey] ?? storage[targetKey] ?? ChatDraft()
+        movedDraft.lastUsedAt = timestamp
+        storage.removeValue(forKey: sourceKey)
+        if movedDraft.isEmpty {
+            storage.removeValue(forKey: targetKey)
+        } else {
+            storage[targetKey] = movedDraft
+        }
         return movedDraft
     }
 
@@ -1019,6 +1031,7 @@ final class ChatDraftStore {
         await lockStorage()
         defer { unlockStorage() }
         try Task.checkCancellation()
+        guard isLoaded else { throw ChatDraftStorageError.unavailable }
         if let key = lease.key {
             var ids = Set(drafts[key]?.attachments.map(\.id) ?? [])
             for owner in retentionLeases.compactMap(\.value) where owner.key == key {
@@ -1030,7 +1043,6 @@ final class ChatDraftStore {
         let inventory = try await attachmentStore.retainedFileBytes()
         let required = inventory.values.reduce(0, +) + data.count - retainedByteLimit
         if required > 0 {
-            guard isLoaded else { throw ChatDraftStorageError.unavailable }
             let original = drafts
             let protected = protectedAttachmentFiles
             var recency: [String: Date] = [:]
@@ -1138,25 +1150,47 @@ final class ChatDraftStore {
         try await persistence.write(drafts)
     }
 
-    private func updateDraft(for key: ChatDraftKey, mutate: (inout ChatDraft) -> Void) {
-        markChangedBeforeLoad(key)
-        var draft = drafts[key] ?? ChatDraft()
+    @discardableResult
+    private static func applyUpdate(
+        for key: ChatDraftKey,
+        in storage: inout [ChatDraftKey: ChatDraft],
+        retiring: Set<String> = [],
+        timestamp: Date,
+        mutate: (inout ChatDraft) -> Void
+    ) -> Bool {
+        var draft = storage[key] ?? ChatDraft()
         mutate(&draft)
-        draft.attachments.removeAll { $0.file.map(retiringAttachmentFiles.contains) == true }
+        draft.attachments.removeAll { $0.file.map(retiring.contains) == true }
 
         if draft.isEmpty {
-            guard drafts[key] != nil else { return }
-            drafts.removeValue(forKey: key)
-        } else {
-            guard drafts[key] != draft else { return }
-            draft.lastUsedAt = Date()
-            drafts[key] = draft
+            guard storage[key] != nil else { return false }
+            storage.removeValue(forKey: key)
+            return true
         }
-        schedulePersist()
+        guard storage[key] != draft else { return false }
+        draft.lastUsedAt = timestamp
+        storage[key] = draft
+        return true
+    }
+
+    private func updateDraft(for key: ChatDraftKey, mutate: @escaping (inout ChatDraft) -> Void) {
+        let now = Date()
+        if !isLoaded {
+            changesBeforeLoad.append { Self.applyUpdate(for: key, in: &$0, timestamp: now, mutate: mutate) }
+        }
+        if Self.applyUpdate(for: key, in: &drafts, retiring: retiringAttachmentFiles, timestamp: now, mutate: mutate) {
+            schedulePersist()
+        }
     }
 
     private func discardDrafts(matching shouldDiscard: @escaping (ChatDraftKey) -> Bool) async {
-        if !isLoaded { discardsBeforeLoad.append(shouldDiscard) }
+        if !isLoaded {
+            changesBeforeLoad.append { storage in
+                for key in storage.keys where shouldDiscard(key) {
+                    storage.removeValue(forKey: key)
+                }
+            }
+        }
         let discardedKeys = drafts.keys.filter(shouldDiscard)
         guard !discardedKeys.isEmpty else { return }
 
@@ -1171,12 +1205,6 @@ final class ChatDraftStore {
         }
     }
 
-    private func markChangedBeforeLoad(_ key: ChatDraftKey) {
-        if !isLoaded {
-            keysChangedBeforeLoad.insert(key)
-        }
-    }
-
     private func loadIfNeeded() async {
         guard !isLoaded else { return }
         let task = loadTask ?? Task { [persistence] in try await persistence.load() }
@@ -1185,12 +1213,17 @@ final class ChatDraftStore {
         if loadTask == task { loadTask = nil }
         guard !isLoaded, let persistedDrafts = try? result.get() else { return }
 
-        for (key, draft) in persistedDrafts
-        where !keysChangedBeforeLoad.contains(key) && !discardsBeforeLoad.contains(where: { $0(key) }) {
-            drafts[key] = draft
+        var merged = persistedDrafts
+        let pendingChanges = changesBeforeLoad
+        changesBeforeLoad = []
+        for change in pendingChanges {
+            change(&merged)
         }
+        drafts = merged
         isLoaded = true
-        discardsBeforeLoad = []
+        if !pendingChanges.isEmpty, drafts != persistedDrafts {
+            schedulePersist()
+        }
         sweepOrphanedAttachmentFiles()
     }
 
