@@ -2263,8 +2263,11 @@ struct ChatView: View {
                 isHost: isHermesSession,
                 loadKey: viewModel.attachmentLoadKey
             ),
-            loadTranscriptMediaImage: { reference in
-                await viewModel.transcriptMediaThumbnailData(for: reference)
+            loadTranscriptMediaImage: { [expectedNamespace = viewModel.hermesAttachmentCacheNamespace] reference in
+                try await viewModel.transcriptMediaThumbnail(
+                    for: reference,
+                    expectedHermesNamespace: expectedNamespace
+                )
             },
             loadTranscriptMediaData: { reference in
                 await viewModel.transcriptMediaData(for: reference)

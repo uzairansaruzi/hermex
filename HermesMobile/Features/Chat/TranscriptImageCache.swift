@@ -1,18 +1,23 @@
 import AVFoundation
 import UIKit
 
+typealias TranscriptMediaImageLoader = (TranscriptMediaReference) async throws -> Data?
+
 actor TranscriptImageCache {
-    static let shared = TranscriptImageCache()
+    static let shared = TranscriptImageCache(retryDelays: [.milliseconds(500), .seconds(2), .seconds(5)])
 
     private let storage: NSCache<NSString, UIImage>
     private var inFlight: [String: Flight] = [:]
     private let notificationCenter: NotificationCenter
     private let memoryWarningObserver: NSObjectProtocol
+    private let retryDelays: [Duration]
 
     init(
         notificationCenter: NotificationCenter = .default,
-        storage: NSCache<NSString, UIImage> = NSCache()
+        storage: NSCache<NSString, UIImage> = NSCache(),
+        retryDelays: [Duration] = []
     ) {
+        self.retryDelays = retryDelays
         storage.totalCostLimit = 48 * 1024 * 1024
         storage.countLimit = 150
         self.storage = storage
@@ -31,7 +36,12 @@ actor TranscriptImageCache {
         notificationCenter.removeObserver(memoryWarningObserver)
     }
 
-    func image(forKey key: String, generation: Int? = nil, load: @escaping () async -> Data?) async -> UIImage? {
+    func image(
+        forKey key: String,
+        generation: Int? = nil,
+        retries: Bool = true,
+        load: @escaping () async throws -> Data?
+    ) async -> UIImage? {
         if let cached = storage.object(forKey: key as NSString) {
             return cached
         }
@@ -40,8 +50,9 @@ actor TranscriptImageCache {
         if let flight = inFlight[flightKey] {
             task = flight.task
         } else {
+            let delays = retries ? retryDelays : []
             task = Task.detached(priority: .userInitiated) { () -> UIImage? in
-                guard let data = await load(), !Task.isCancelled else { return nil }
+                guard let data = await Self.load(load, retryDelays: delays), !Task.isCancelled else { return nil }
                 return Self.thumbnail(from: data)
             }
             inFlight[flightKey] = Flight(task: task)
@@ -72,6 +83,38 @@ actor TranscriptImageCache {
     private struct Flight {
         let task: Task<UIImage?, Never>
         var waiters: Set<UUID> = []
+    }
+
+    private nonisolated static func load(
+        _ load: () async throws -> Data?,
+        retryDelays: [Duration]
+    ) async -> Data? {
+        var delays = retryDelays[...]
+        while true {
+            do {
+                return try await load()
+            } catch {
+                guard isTransientLoadFailure(error), let delay = delays.popFirst() else { return nil }
+                do { try await Task.sleep(for: delay * Double.random(in: 0.75...1.25)) } catch { return nil }
+            }
+        }
+    }
+
+    nonisolated static func isTransientLoadFailure(_ error: Error) -> Bool {
+        switch error {
+        case is CancellationError:
+            return false
+        case APIError.http(let statusCode, _):
+            return (500..<600).contains(statusCode)
+        case APIError.network(let underlying):
+            return isTransientLoadFailure(underlying)
+        case let urlError as URLError:
+            return ChatStreamCoordinator.isTransientReconnectFailure(urlError)
+        case is BotFailure:
+            return BotConnectionAdvice.isRetryable(error)
+        default:
+            return false
+        }
     }
 
     nonisolated static func thumbnail(from data: Data) -> UIImage? {

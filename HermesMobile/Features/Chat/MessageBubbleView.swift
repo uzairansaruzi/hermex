@@ -22,7 +22,7 @@ struct MessageBubbleView: View {
     let message: ChatMessage
     let loadAttachmentImage: ((String) async -> Data?)?
     let attachmentAudio: AttachmentAudioSource?
-    let loadTranscriptMediaImage: ((TranscriptMediaReference) async -> Data?)?
+    let loadTranscriptMediaImage: TranscriptMediaImageLoader?
     let loadTranscriptMediaData: ((TranscriptMediaReference) async -> Data?)?
     let transcriptMediaCacheNamespace: String
     let localAttachmentPreviews: [String: Data]?
@@ -38,7 +38,7 @@ struct MessageBubbleView: View {
         message: ChatMessage,
         loadAttachmentImage: ((String) async -> Data?)? = nil,
         attachmentAudio: AttachmentAudioSource? = nil,
-        loadTranscriptMediaImage: ((TranscriptMediaReference) async -> Data?)? = nil,
+        loadTranscriptMediaImage: TranscriptMediaImageLoader? = nil,
         loadTranscriptMediaData: ((TranscriptMediaReference) async -> Data?)? = nil,
         transcriptMediaCacheNamespace: String,
         localAttachmentPreviews: [String: Data]? = nil,
@@ -248,7 +248,7 @@ struct MessageBubbleView: View {
     @ViewBuilder
     private func assistantContent(
         segments: [TranscriptMediaSegment],
-        loadMediaImage: ((TranscriptMediaReference) async -> Data?)?,
+        loadMediaImage: TranscriptMediaImageLoader?,
         loadMediaData: ((TranscriptMediaReference) async -> Data?)?,
         onPreviewMedia: ((TranscriptMediaReference) -> Void)?
     ) -> some View {
@@ -938,16 +938,16 @@ private struct SettledReplyInputs: Hashable {
 
 @MainActor
 private final class SettledReplyMedia {
-    private var loadImage: ((TranscriptMediaReference) async -> Data?)?
+    private var loadImage: TranscriptMediaImageLoader?
     private var loadData: ((TranscriptMediaReference) async -> Data?)?
     private var preview: ((TranscriptMediaReference) -> Void)?
 
     func refreshed(
-        loadImage: ((TranscriptMediaReference) async -> Data?)?,
+        loadImage: TranscriptMediaImageLoader?,
         loadData: ((TranscriptMediaReference) async -> Data?)?,
         preview: ((TranscriptMediaReference) -> Void)?
     ) -> (
-        loadImage: ((TranscriptMediaReference) async -> Data?)?,
+        loadImage: TranscriptMediaImageLoader?,
         loadData: ((TranscriptMediaReference) async -> Data?)?,
         preview: ((TranscriptMediaReference) -> Void)?
     ) {
@@ -955,7 +955,7 @@ private final class SettledReplyMedia {
         self.loadData = loadData
         self.preview = preview
         return (
-            loadImage.map { _ in { @MainActor reference in await self.loadImage?(reference) ?? nil } },
+            loadImage.map { _ in { @MainActor reference in try await self.loadImage?(reference) ?? nil } },
             loadData.map { _ in { @MainActor reference in await self.loadData?(reference) ?? nil } },
             preview.map { _ in { self.preview?($0) } }
         )

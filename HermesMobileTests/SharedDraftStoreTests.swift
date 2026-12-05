@@ -1268,12 +1268,11 @@ private actor PausingDrafts: ChatDraftPersisting {
     private(set) var values: [ChatDraftKey: ChatDraft] = [:]
     private var pausesNextWrite = false
     private var paused: CheckedContinuation<Void, Never>?
-    private var pauseWaiter: CheckedContinuation<Void, Never>?
+    private let writePaused = XCTestExpectation(description: "the draft write paused")
 
     func pauseNextWrite() { pausesNextWrite = true }
     func waitUntilPaused() async {
-        guard paused == nil else { return }
-        await withCheckedContinuation { pauseWaiter = $0 }
+        await awaitSignal(writePaused)
     }
     func resume() {
         paused?.resume()
@@ -1284,8 +1283,7 @@ private actor PausingDrafts: ChatDraftPersisting {
     func write(_ drafts: [ChatDraftKey: ChatDraft]) async {
         if pausesNextWrite {
             pausesNextWrite = false
-            pauseWaiter?.resume()
-            pauseWaiter = nil
+            writePaused.fulfill()
             await withCheckedContinuation { paused = $0 }
         }
         values = drafts

@@ -21,7 +21,7 @@ import XCTest
         for (index, key) in keys.enumerated() { drafts.setDraft("draft \(index)", for: key) }
         drafts.setBotSubmissionUncertain(true, for: keys[0])
         try await drafts.flush()
-        let restored = await persistence.load()
+        let restored = try await persistence.load()
         XCTAssertEqual(restored.count, keys.count)
         for (index, key) in keys.enumerated() {
             XCTAssertEqual(restored[key]?.text, "draft \(index)")
@@ -29,7 +29,7 @@ import XCTest
         }
         await drafts.discardBotDrafts(server: one, connectionID: connection)
         try await drafts.flush()
-        let afterConnectionRemoval = await persistence.load()
+        let afterConnectionRemoval = try await persistence.load()
         XCTAssertNil(afterConnectionRemoval[keys[0]])
         XCTAssertNil(afterConnectionRemoval[keys[3]])
         XCTAssertNotNil(afterConnectionRemoval[keys[1]])
@@ -37,7 +37,7 @@ import XCTest
         XCTAssertNotNil(afterConnectionRemoval[keys[4]])
         await drafts.discardDrafts(for: one)
         try await drafts.flush()
-        let afterServerRemoval = await persistence.load()
+        let afterServerRemoval = try await persistence.load()
         XCTAssertEqual(Set(afterServerRemoval.keys), [keys[1]])
     }
 
@@ -56,7 +56,7 @@ import XCTest
         ]}
         """
         try Data(json.utf8).write(to: draftDirectory.appendingPathComponent("drafts.json"))
-        let restored = await ChatDraftFilePersistence(directoryURL: directory).load()
+        let restored = try await ChatDraftFilePersistence(directoryURL: directory).load()
         XCTAssertEqual(restored.count, 2)
         XCTAssertEqual(restored[.session(server: one, sessionID: "same")]?.text, "old webui")
         XCTAssertTrue(restored[.bot(server: one, connectionID: id, profile: "same")]?.botSubmissionUncertain == true)

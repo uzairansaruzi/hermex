@@ -122,7 +122,7 @@ import Observation
         ]
         for (frame, end) in cases {
             let chat = await openChat()
-            chat.receive(event(1, "message.start"))
+            chat.receive(event(1, "message.start", ["turn_id": .string("t1")]))
             chat.receive(frame)
             XCTAssertEqual(chat.spy.ends, [], "\(end.status) waits for the host to settle")
             chat.receive(event(3, "session.info", ["running": .bool(false)]))

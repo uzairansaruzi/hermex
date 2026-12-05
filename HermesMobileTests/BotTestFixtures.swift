@@ -49,11 +49,12 @@ final class BotSocketHost: @unchecked Sendable {
             .map { $0["params"]["omit_messages"].flag != true }
     }
 
-    @MainActor func connection(_ record: BotConnection, rpcDeadline: Duration = .seconds(30), canonical: Bool = false,
+    @MainActor func connection(_ record: BotConnection, rpcDeadline: Duration = .seconds(30),
+                               callDeadline: ((HermesCall) -> Duration?)? = nil, canonical: Bool = false,
                                rest: @escaping (URLRequest) -> HermesHostFixture.Reply? = { _ in nil }) -> HermesConnection {
         let ready = canonical ? #"{"replay_epoch":"socket-epoch","session_authority":true}"# : #"{"replay_epoch":"epoch"}"#
         return HermesConnection(connection: record, configuration: HermesHostFixture.configuration(rest),
-                         gateway: .init(rpcDeadline: rpcDeadline, socketFactory: { [self] _ in
+                         gateway: .init(rpcDeadline: rpcDeadline, callDeadline: callDeadline, socketFactory: { [self] _ in
                              let stalled = lock.withLock { defer { stalledOpen = nil }; return stalledOpen }
                              stalled?.fulfill()
                              let socket = BotScriptedSocket(ready: stalled == nil ? ready : nil)

@@ -88,14 +88,14 @@ import Observation
             drafts.setDraft("draft \(index)", for: target.draftKey(server: server, connectionID: connectionID))
         }
         try await drafts.flush()
-        let restored = await ChatDraftFilePersistence(directoryURL: directory).load()
+        let restored = try await ChatDraftFilePersistence(directoryURL: directory).load()
         XCTAssertEqual(restored.count, targets.count)
         for (index, target) in targets.enumerated() {
             XCTAssertEqual(restored[target.draftKey(server: server, connectionID: connectionID)]?.text, "draft \(index)")
         }
         await drafts.discardBotDrafts(server: server, connectionID: connectionID)
         try await drafts.flush()
-        let afterRemoval = await ChatDraftFilePersistence(directoryURL: directory).load()
+        let afterRemoval = try await ChatDraftFilePersistence(directoryURL: directory).load()
         XCTAssertTrue(afterRemoval.isEmpty, "a removed connection takes its session drafts too")
     }
 

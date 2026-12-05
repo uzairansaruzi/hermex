@@ -285,6 +285,8 @@ import Observation
 
     func testLoadingEarlierMidTurnSkipsTheRunningTurnsRows() async {
         let chat = await openChat(pages: [0: (101...200).map(alternating)])
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+        _ = await chat.model.sendMessage("Run it")
         chat.receive(event(1, "message.start"))
         chat.receive(event(2, "message.delta", ["text": .string("Working")]))
         chat.pages.set(0, (251...350).map(alternating))

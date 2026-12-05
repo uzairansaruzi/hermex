@@ -752,7 +752,7 @@ import UIKit
             in: "![chart](out/chart.png)", workspaceRoot: chat.model.transcriptWorkspaceRoot(listedFolder: "/work/listed"),
             resolvesBarePaths: true)
         guard case let .media(reference)? = segments.first else { return XCTFail("no inline image: \(segments)") }
-        _ = await chat.model.transcriptMediaThumbnailData(for: reference)
+        _ = try? await chat.model.transcriptMediaThumbnail(for: reference)
 
         XCTAssertEqual(query?.first { $0.name == "path" }?.value, "/work/app/out/chart.png")
         XCTAssertEqual(query?.first { $0.name == "session_id" }?.value, "tip")
@@ -829,7 +829,7 @@ import UIKit
         }
 
         let export = await chat.model.transcriptMediaData(for: TranscriptMediaReference(rawReference: "/tmp/archive.zip"))
-        let thumbnail = await chat.model.transcriptMediaThumbnailData(for: TranscriptMediaReference(rawReference: "/tmp/huge.png"))
+        let thumbnail = try? await chat.model.transcriptMediaThumbnail(for: TranscriptMediaReference(rawReference: "/tmp/huge.png"))
 
         XCTAssertEqual(export?.count, cap + 2, "the cap and the JSON string's quotes")
         XCTAssertNil(thumbnail)
@@ -848,7 +848,7 @@ import UIKit
         _ = HermesHostFixture.configuration { request in
             request.url?.path == "/api/fs/download" ? .body(200, clip) : nil
         }
-        let rejectedPoster = await capped.model.transcriptMediaThumbnailData(for: reference)
+        let rejectedPoster = try? await capped.model.transcriptMediaThumbnail(for: reference)
         let fullData = await capped.model.transcriptMediaData(for: reference)
         XCTAssertNil(rejectedPoster)
         XCTAssertEqual(fullData, clip)
@@ -857,7 +857,7 @@ import UIKit
         _ = HermesHostFixture.configuration { request in
             request.url?.path == "/api/fs/download" ? .body(200, clip) : nil
         }
-        let poster = await allowed.model.transcriptMediaThumbnailData(for: reference)
+        let poster = try? await allowed.model.transcriptMediaThumbnail(for: reference)
         XCTAssertNotNil(poster.flatMap(UIImage.init(data:)))
     }
 
@@ -928,6 +928,17 @@ import UIKit
         XCTAssertEqual(rows.map { $0.attachments?.map(\.path) },
                        [[saved + "photo.png"], [saved + "a.png", windows], [saved + "b.png"], [saved + "c.png"]])
         XCTAssertEqual(chat.model.lastSentText, "Describe it")
+    }
+
+    func testTranscriptThumbnailStopsWhenHermesCacheNamespaceChanges() async throws {
+        let chat = await openChat()
+        let reference = try XCTUnwrap(TranscriptMediaReference(rawReference: Self.storedImage))
+        let staleNamespace = "hermes|\(Self.connection.id.uuidString)|default|replaced-session"
+        do {
+            _ = try await chat.model.transcriptMediaThumbnail(for: reference, expectedHermesNamespace: staleNamespace)
+            XCTFail("Expected CancellationError when cache namespace no longer matches")
+        } catch is CancellationError {
+        }
     }
 
     private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,

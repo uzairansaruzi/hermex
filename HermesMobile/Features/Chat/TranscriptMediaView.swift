@@ -44,7 +44,7 @@ private struct HermesDocumentPreviewKey: EnvironmentKey {
 struct TranscriptMediaContentView: View {
     let segments: [TranscriptMediaSegment]
     let cacheNamespace: String
-    let loadMediaImage: ((TranscriptMediaReference) async -> Data?)?
+    let loadMediaImage: TranscriptMediaImageLoader?
     let loadMediaData: ((TranscriptMediaReference) async -> Data?)?
     let onPreviewMedia: ((TranscriptMediaReference) -> Void)?
     let isStreaming: Bool
@@ -53,7 +53,7 @@ struct TranscriptMediaContentView: View {
     init(
         segments: [TranscriptMediaSegment],
         cacheNamespace: String,
-        loadMediaImage: ((TranscriptMediaReference) async -> Data?)?,
+        loadMediaImage: TranscriptMediaImageLoader?,
         loadMediaData: ((TranscriptMediaReference) async -> Data?)?,
         onPreviewMedia: ((TranscriptMediaReference) -> Void)?,
         isStreaming: Bool = false
@@ -99,7 +99,7 @@ struct TranscriptMediaContentView: View {
 private struct TranscriptMediaThumbnailView: View {
     let reference: TranscriptMediaReference
     let cacheNamespace: String
-    let loadMediaImage: ((TranscriptMediaReference) async -> Data?)?
+    let loadMediaImage: TranscriptMediaImageLoader?
     let loadMediaData: ((TranscriptMediaReference) async -> Data?)?
     let onPreviewMedia: ((TranscriptMediaReference) -> Void)?
     let isStreaming: Bool
@@ -149,8 +149,10 @@ private struct TranscriptMediaThumbnailView: View {
                 didAttemptLoad = false
                 let reference = reference
                 let key = imageCacheKey
-                let loadedImage = await TranscriptImageCache.shared.image(forKey: key.cacheKey, generation: attach) {
-                    await loadMediaImage(reference)
+                let loadedImage = await TranscriptImageCache.shared.image(
+                    forKey: key.cacheKey, generation: attach, retries: !waitsForAttach
+                ) {
+                    try await loadMediaImage(reference)
                 }
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
@@ -695,7 +697,7 @@ private struct TranscriptMediaVideoPosterFrame: View {
 private struct TranscriptMediaVideoPosterTile: View {
     let reference: TranscriptMediaReference
     let cacheNamespace: String
-    let loadPosterData: ((TranscriptMediaReference) async -> Data?)?
+    let loadPosterData: TranscriptMediaImageLoader?
     @Environment(\.transcriptHTMLReportLoader) private var htmlReportLoader
 
     @State private var poster: (key: String, image: UIImage)?
@@ -714,8 +716,8 @@ private struct TranscriptMediaVideoPosterTile: View {
             let load = TranscriptMediaPosterLoadID(key: key, attach: attach)
             guard let loadPosterData, admittedKey == key, poster?.key != key, finishedLoad != load else { return }
             let reference = reference
-            let image = await TranscriptImageCache.shared.image(forKey: key, generation: attach) {
-                await loadPosterData(reference)
+            let image = await TranscriptImageCache.shared.image(forKey: key, generation: attach, retries: false) {
+                try await loadPosterData(reference)
             }
             guard !Task.isCancelled else { return }
             finishedLoad = load
@@ -746,7 +748,7 @@ enum TranscriptMediaRemoteVideoPoster {
         let mediaKey = TranscriptMediaImageCacheKey(namespace: cacheNamespace, reference: reference).cacheKey
         let posterKey = TranscriptVideoPoster.cacheKey(forMediaKey: mediaKey)
         let fileExtension = reference.videoFileExtension
-        return await cache.image(forKey: posterKey, generation: generation) {
+        return await cache.image(forKey: posterKey, generation: generation, retries: false) {
             await TranscriptVideoPoster.posterData(fromVideoData: data, fileExtension: fileExtension)
         }
     }
