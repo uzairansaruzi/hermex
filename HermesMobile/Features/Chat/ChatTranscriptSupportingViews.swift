@@ -853,7 +853,7 @@ private struct LoadsUntilFarModifier: ViewModifier {
     let admit: (String?) -> Void
     @Environment(\.responseSelectionScope) private var selectionScope
     @State private var placement = Placement.unmeasured
-    @State private var isAdmitted = false
+    @State private var admittedID: String?
 
     func body(content: Content) -> some View {
         content
@@ -862,15 +862,23 @@ private struct LoadsUntilFarModifier: ViewModifier {
                 return .inScrollView(ScrollReach.of(frame: CGRect(origin: .zero, size: geometry.size), viewport: viewport))
             } action: { placement = $0 }
             .onChange(of: reach, initial: true) { _, reach in
-                switch reach {
-                case .visible: isAdmitted = true
-                case .far: isAdmitted = false
-                case .nearby, nil: break
-                }
+                syncAdmission(reach: reach, id: id)
             }
-            .onChange(of: isAdmitted ? Optional(id) : nil, initial: true) { _, admittedID in
+            .onChange(of: id) { _, newID in
+                syncAdmission(reach: reach, id: newID)
+            }
+            .onChange(of: admittedID, initial: true) { _, admittedID in
                 admit(admittedID)
             }
+    }
+
+    private func syncAdmission(reach: ScrollReach?, id: String) {
+        switch reach {
+        case .visible: admittedID = id
+        case .far: admittedID = nil
+        case .nearby, nil:
+            if admittedID != id { admittedID = nil }
+        }
     }
 
     private var reach: ScrollReach? {
