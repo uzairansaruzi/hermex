@@ -1302,13 +1302,16 @@ struct HermesLostTurn: Equatable {
         return rows ?? []
     }
 
-    private func newestRows(attempt: Int) async throws -> (rows: [BotJSON], reachedStart: Bool) {
+    private func newestRows(attempt: Int, through startedAt: Double? = nil) async throws -> (rows: [BotJSON], reachedStart: Bool) {
         var rows: [BotJSON] = []
         for _ in 0..<Self.newestPageLimit {
             let page = try await self.page(at: rows.count, attempt: attempt)
             rows = page + rows
             if page.count < HermesREST.transcriptPageSize { return (rows, true) }
-            if history.reaches(page) { break }
+            let reachedTurn = startedAt.map { start in
+                page.contains { row in row["timestamp"].number.map { $0 < start } == true }
+            } ?? true
+            if history.reaches(page) && reachedTurn { break }
         }
         return (rows, false)
     }
@@ -1317,10 +1320,10 @@ struct HermesLostTurn: Equatable {
 
     private var isIdle: Bool { activeStreamID == nil && submitsInFlight == 0 }
 
-    private func readNewestRows(attempt: Int) async {
+    private func readNewestRows(attempt: Int, through startedAt: Double? = nil) async {
         let turns = turnsStarted
         do {
-            let fresh = try await newestRows(attempt: attempt)
+            let fresh = try await newestRows(attempt: attempt, through: startedAt)
             history.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
             historyTurns = turns
             historyFailure = nil
@@ -1385,6 +1388,11 @@ struct HermesLostTurn: Equatable {
             let page = try await self.page(at: offset, attempt: attempt)
             guard offset == history.nextOffset else { return false }
             let added = history.prependOlder(page)
+            if activeStreamID != nil, let turnStartedAt {
+                let previous = turnToolIDs.count
+                turnToolIDs.formUnion(HermesTranscriptProjection.callIDs(page, since: turnStartedAt))
+                if turnToolIDs.count != previous { syncBotWorkSummary() }
+            }
             delegate?.hermesPrependHistory(historyTranscript())
             return added
         } catch {
@@ -1705,7 +1713,9 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         guard engine.isCurrent(snapshot) else { throw BotFailure.unsupported }
         if engine.replayWasReset || needsRebuild {
             if compactionPending { history = HermesTranscriptHistory() }
-            await readNewestRows(attempt: attempt)
+            let running = snapshot["running"].flag ?? snapshot["info"]["running"].flag ?? false
+            let startedAt = running ? (snapshot["turn_started_at"].number ?? snapshot["inflight"]["started_at"].number) : nil
+            await readNewestRows(attempt: attempt, through: startedAt)
         }
         try engine.check(attempt)
         reconcile(with: snapshot)
