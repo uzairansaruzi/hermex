@@ -3494,6 +3494,10 @@ final class ChatViewModel {
     }
 
     private func rollbackOptimisticMessage(id: String) {
+        if let start = hermesUnpromptedTurnStart, start.revision == transcriptRevision {
+            let removedBefore = messages.prefix(start.index).filter { $0.messageId == id }.count
+            hermesUnpromptedTurnStart = (start.index - removedBefore, start.revision)
+        }
         messages.removeAll { $0.messageId == id }
         attachmentCoordinator.removeLocalPreviews(messageID: id)
     }
