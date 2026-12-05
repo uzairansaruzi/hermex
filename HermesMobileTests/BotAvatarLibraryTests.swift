@@ -229,8 +229,7 @@ import XCTest
     var methods: [String] = []
     var params: [[String: BotJSON]] = []
     private var heldCreate: CheckedContinuation<Void, Never>?
-    private var cleanup: CheckedContinuation<Void, Never>?
-    private var cleaned = false
+    private let cleaned = XCTestExpectation(description: "the draft session was deleted")
 
     func connect() async throws {}
     func close() {}
@@ -243,8 +242,7 @@ import XCTest
     func releaseCreate() { heldCreate?.resume(); heldCreate = nil }
 
     func waitForCleanup() async {
-        if cleaned { return }
-        await withCheckedContinuation { cleanup = $0 }
+        await awaitSignal(cleaned)
     }
 
     func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
@@ -263,8 +261,7 @@ import XCTest
                 refusedDeletes -= 1
                 throw BotFailure.rejected(4023)
             }
-            cleaned = true
-            cleanup?.resume(); cleanup = nil
+            cleaned.fulfill()
             return .object(["deleted": .string("stored-1")])
         default: return .object([:])
         }

@@ -9594,35 +9594,21 @@ private final class SpyListenRemoteControlCenter: ListenRemoteControlControlling
 
 private actor ManualAsyncDelay {
     private var waiters: [UnsafeContinuation<Void, Never>] = []
-    private var registrationCount = 0
-    private var registrationObservers: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var registrations = CallCount()
 
     func wait() async {
         await withUnsafeContinuation { continuation in
             waiters.append(continuation)
-            registrationCount += 1
-            resumeSatisfiedRegistrationObservers()
+            registrations.record()
         }
     }
 
     func waitForRegistrationCount(_ expectedCount: Int) async {
-        guard registrationCount < expectedCount else { return }
-
-        await withCheckedContinuation { continuation in
-            registrationObservers.append((expectedCount, continuation))
-        }
+        await awaitSignal(registrations.expectation(reaching: expectedCount))
     }
 
     func resumeNext() {
         guard !waiters.isEmpty else { return }
         waiters.removeFirst().resume()
-    }
-
-    private func resumeSatisfiedRegistrationObservers() {
-        let satisfied = registrationObservers.filter { $0.count <= registrationCount }
-        registrationObservers.removeAll { $0.count <= registrationCount }
-        for observer in satisfied {
-            observer.continuation.resume()
-        }
     }
 }

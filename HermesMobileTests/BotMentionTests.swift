@@ -210,8 +210,9 @@ final class BotMentionTests: XCTestCase {
     }
 
     func testABotChatLoadsItsRostersPictures() async throws {
+        BotAvatarStore.shared.removeAll(connectionID: Self.connection.id)
         let chat = await openChat(target: .canonicalChat(profile: "default"), roster: Self.pictured)
-        await waitUntil("the pictures") { chat.turn.settings.avatars.count == 2 }
+        await waitUntil("the pictures", timeout: 30) { chat.turn.settings.avatars.count == 2 }
         XCTAssertEqual(chat.turn.settings.avatars.keys.sorted(), ["default", "helper"])
         XCTAssertEqual(chat.writes("profiles.get_asset").compactMap { $0["name"]?.text }, ["default", "helper"])
 

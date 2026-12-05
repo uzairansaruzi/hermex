@@ -14,6 +14,13 @@ extension XCTestCase {
     }
 }
 
+func awaitSignal(_ signal: XCTestExpectation, timeout: TimeInterval = 30,
+                 file: StaticString = #filePath, line: UInt = #line) async {
+    guard await XCTWaiter().fulfillment(of: [signal], timeout: timeout) == .completed else {
+        return XCTFail("Never signaled: \(signal.expectationDescription)", file: file, line: line)
+    }
+}
+
 struct CallCount {
     private(set) var value = 0
     private var waiters: [(target: Int, expectation: XCTestExpectation)] = []

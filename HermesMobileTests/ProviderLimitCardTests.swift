@@ -503,9 +503,9 @@ private final class QuotaStubClient: InsightsDataClient {
     var quotas: [String: ProviderQuotaResponse]
     private let insightsResponse: InsightsResponse?
     private var heldProviders: CheckedContinuation<Void, Never>?
-    private var providersParkWaiter: CheckedContinuation<Void, Never>?
+    private let providersParked = XCTestExpectation(description: "the providers read parked")
     private var heldContinuations: [Int: CheckedContinuation<Void, Never>] = [:]
-    private var parkWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var parkedQuotas = CallCount()
 
     init(
         providers: ProvidersResponse?,
@@ -530,8 +530,7 @@ private final class QuotaStubClient: InsightsDataClient {
         if holdsProviders {
             await withCheckedContinuation { continuation in
                 heldProviders = continuation
-                providersParkWaiter?.resume()
-                providersParkWaiter = nil
+                providersParked.fulfill()
             }
         }
 
@@ -540,8 +539,7 @@ private final class QuotaStubClient: InsightsDataClient {
     }
 
     func waitForHeldProviders() async {
-        guard heldProviders == nil else { return }
-        await withCheckedContinuation { providersParkWaiter = $0 }
+        await awaitSignal(providersParked)
     }
 
     func releaseHeldProviders() {
@@ -557,10 +555,7 @@ private final class QuotaStubClient: InsightsDataClient {
         if holdsQuota {
             await withCheckedContinuation { continuation in
                 heldContinuations[call] = continuation
-                let parked = heldContinuations.count
-                let ready = parkWaiters.filter { $0.count <= parked }
-                parkWaiters.removeAll { $0.count <= parked }
-                ready.forEach { $0.continuation.resume() }
+                parkedQuotas.record()
             }
         }
 
@@ -569,8 +564,7 @@ private final class QuotaStubClient: InsightsDataClient {
     }
 
     func waitForHeldQuota(count: Int = 1) async {
-        guard heldContinuations.count < count else { return }
-        await withCheckedContinuation { parkWaiters.append((count, $0)) }
+        await awaitSignal(parkedQuotas.expectation(reaching: count))
     }
 
     func releaseHeldQuota() {

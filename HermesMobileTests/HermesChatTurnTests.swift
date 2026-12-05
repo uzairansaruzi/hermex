@@ -1099,7 +1099,7 @@ import SwiftUI
     }
 
     func testAnUnansweredCompletionFailsOnlyItself() async throws {
-        let chat = await openChat(rpcDeadline: .milliseconds(50))
+        let chat = await openChat(completionDeadline: .milliseconds(50))
         chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("local")]))
         let resumes = chat.writes("session.resume").count
         chat.host.withhold("complete.path")
@@ -1753,7 +1753,7 @@ import SwiftUI
     private func openChat(runtime: String = "runtime", key: String = "tip", profile: String = "default",
                           target: ConversationTarget? = nil, drafts: ChatDraftStore? = nil, lineageRoot: String? = nil,
                           history: [BotJSON] = [], snapshot: BotJSON? = nil, subagents: [BotJSON] = [],
-                          rpcDeadline: Duration = .seconds(30), canonical: Bool = false,
+                          rpcDeadline: Duration = .seconds(30), completionDeadline: Duration? = nil, canonical: Bool = false,
                           botChatRoot: String? = nil, ratingPromptState: RatingPromptState? = nil,
                           replay: BotJSON? = nil, noticeTimer: HermesHostNotices.Timer? = nil,
                           create: BotSocketHost.Reply? = nil) async -> Chat {
@@ -1767,7 +1767,14 @@ import SwiftUI
             "messages": .array([]), "info": .object(["profile_name": .string(profile)])
         ])))
         if let create { host.always("session.create", create) }
-        let client = BotClient(http: host.connection(Self.connection, rpcDeadline: rpcDeadline, canonical: canonical))
+        let callDeadline: ((HermesCall) -> Duration?)? = completionDeadline.map { limit in
+            { call in
+                if case .completePath = call { return limit }
+                return nil
+            }
+        }
+        let client = BotClient(http: host.connection(Self.connection, rpcDeadline: rpcDeadline,
+                                                     callDeadline: callDeadline, canonical: canonical))
         serveHistory(history, key: key)
         let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
                                         target: target ?? .session(profile: profile, key: key), wire: client)

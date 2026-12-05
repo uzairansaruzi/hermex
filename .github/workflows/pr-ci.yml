@@ -95,6 +95,9 @@ jobs:
       SIMULATOR_NAME: iPhone 17
       CI_LOG_DIR: ci-logs
       TEST_WORKER_COUNT: 1
+      # Matches scripts/test-sim: a hung test fails by name after 3 minutes
+      # and the runner restarts, instead of silently holding the job.
+      TEST_ALLOWANCE_SECONDS: 180
       # xcodebuild hands TEST_RUNNER_-prefixed variables to the tests without
       # the prefix; tests that are local-only check HERMEX_CI.
       TEST_RUNNER_HERMEX_CI: "1"
@@ -180,6 +183,8 @@ jobs:
             -disableAutomaticPackageResolution \
             -parallel-testing-enabled YES \
             -parallel-testing-worker-count "${TEST_WORKER_COUNT}" \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance "${TEST_ALLOWANCE_SECONDS}" \
             -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "${CI_LOG_DIR}/tests.log"
 

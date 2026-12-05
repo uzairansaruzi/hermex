@@ -906,22 +906,19 @@ extension CronManagementViewModelTests {
 }
 
 @MainActor final class RunNowClock {
-    private(set) var begun = 0
+    private var sleeps = CallCount()
+    var begun: Int { sleeps.value }
     private var sleepers: [Int: CheckedContinuation<Void, Error>] = [:]
-    private var watchers: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
     var sleep: @MainActor @Sendable (Duration) async throws -> Void { { try await self.hold($0) } }
 
     private func hold(_ duration: Duration) async throws {
         XCTAssertEqual(duration, TaskDetailViewModel.runNowReadInterval)
-        begun += 1
-        let id = begun
+        let id = sleeps.value + 1
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 sleepers[id] = continuation
-                let met = watchers.filter { $0.count <= id }
-                watchers.removeAll { $0.count <= id }
-                met.forEach { $0.continuation.resume() }
+                sleeps.record()
             }
         } onCancel: {
             Task { @MainActor in self.sleepers.removeValue(forKey: id)?.resume(throwing: CancellationError()) }
@@ -929,8 +926,7 @@ extension CronManagementViewModelTests {
     }
 
     func waitUntilSleeping(_ count: Int) async {
-        guard begun < count else { return }
-        await withCheckedContinuation { watchers.append((count, $0)) }
+        await awaitSignal(sleeps.expectation(reaching: count))
     }
 
     func advance() {

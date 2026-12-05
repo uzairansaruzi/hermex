@@ -1372,8 +1372,7 @@ private actor RecordingChatDraftPersistence: ChatDraftPersisting {
 private actor BlockingChatDraftPersistence: ChatDraftPersisting {
     private let initialDrafts: [ChatDraftKey: ChatDraft]
     private var latest: [ChatDraftKey: ChatDraft]
-    private var loadStarted = false
-    private var loadStartContinuation: CheckedContinuation<Void, Never>?
+    private let loadStarted = XCTestExpectation(description: "the draft load started")
     private var loadReleaseContinuation: CheckedContinuation<Void, Never>?
 
     init(initialDrafts: [ChatDraftKey: ChatDraft]) {
@@ -1382,9 +1381,7 @@ private actor BlockingChatDraftPersistence: ChatDraftPersisting {
     }
 
     func load() async -> [ChatDraftKey: ChatDraft] {
-        loadStarted = true
-        loadStartContinuation?.resume()
-        loadStartContinuation = nil
+        loadStarted.fulfill()
         await withCheckedContinuation { continuation in
             loadReleaseContinuation = continuation
         }
@@ -1396,10 +1393,7 @@ private actor BlockingChatDraftPersistence: ChatDraftPersisting {
     }
 
     func waitUntilLoadStarts() async {
-        guard !loadStarted else { return }
-        await withCheckedContinuation { continuation in
-            loadStartContinuation = continuation
-        }
+        await awaitSignal(loadStarted)
     }
 
     func releaseLoad() {
@@ -1414,7 +1408,7 @@ private actor BlockingChatDraftPersistence: ChatDraftPersisting {
 
 private actor RecordingChatDraftAttachmentStore: ChatDraftAttachmentStoring {
     private var sweeps: [(referenced: Set<String>, maxAge: TimeInterval)] = []
-    private var sweepContinuations: [CheckedContinuation<Void, Never>] = []
+    private let swept = XCTestExpectation(description: "the attachment sweep ran")
     private var deletes: [String] = []
 
     func save(data: Data, suggestedFilename: String) async throws -> String {
@@ -1435,20 +1429,11 @@ private actor RecordingChatDraftAttachmentStore: ChatDraftAttachmentStoring {
 
     func sweep(keepingReferenced fileNames: Set<String>, olderThan maxAge: TimeInterval) async {
         sweeps.append((fileNames, maxAge))
-        let continuations = sweepContinuations
-        sweepContinuations.removeAll()
-        for continuation in continuations {
-            continuation.resume()
-        }
+        swept.fulfill()
     }
 
     func waitForSweep() async -> (referenced: Set<String>, maxAge: TimeInterval)? {
-        if let first = sweeps.first {
-            return first
-        }
-        await withCheckedContinuation { continuation in
-            sweepContinuations.append(continuation)
-        }
+        await awaitSignal(swept)
         return sweeps.first
     }
 
@@ -1497,8 +1482,7 @@ private actor RetentionTestPersistence: ChatDraftPersisting {
     private var drafts: [ChatDraftKey: ChatDraft]
     private let failWrites: Bool
     private var blockFirstWrite: Bool
-    private var started = false
-    private var startWaiter: CheckedContinuation<Void, Never>?
+    private let writeStarted = XCTestExpectation(description: "the blocked draft write started")
     private var releaseWaiter: CheckedContinuation<Void, Never>?
     init(drafts: [ChatDraftKey: ChatDraft], failWrites: Bool = false, blockFirstWrite: Bool = false) {
         self.drafts = drafts
@@ -1510,16 +1494,13 @@ private actor RetentionTestPersistence: ChatDraftPersisting {
         if failWrites { throw CocoaError(.fileWriteOutOfSpace) }
         if blockFirstWrite {
             blockFirstWrite = false
-            started = true
-            startWaiter?.resume()
-            startWaiter = nil
+            writeStarted.fulfill()
             await withCheckedContinuation { releaseWaiter = $0 }
         }
         self.drafts = drafts
     }
     func waitForWrite() async {
-        if started { return }
-        await withCheckedContinuation { startWaiter = $0 }
+        await awaitSignal(writeStarted)
     }
     func releaseWrite() {
         releaseWaiter?.resume()
