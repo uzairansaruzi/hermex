@@ -134,6 +134,36 @@ import SwiftUI
         XCTAssertEqual(chat.model.messages.map(\.content), ["Earlier", "Hi", "From the desktop", "Done."])
     }
 
+    func testForeignTurnPromptSlotsInAfterPrependAndPartialCompletion() async {
+        let earlier = [userRow("Earlier", id: 10), assistantRow("Hi", id: 11)]
+        let chat = await openChat(history: earlier)
+        let prompt = userRow("From the desktop", id: 12, at: 1_790_000_100)
+        let lookupStarted = expectation(description: "prompt lookup started")
+        let releaseLookup = DispatchSemaphore(value: 0)
+        defer { releaseLookup.signal() }
+        _ = HermesHostFixture.configuration { request in
+            guard request.url?.path == "/api/sessions/tip/messages" else { return nil }
+            lookupStarted.fulfill()
+            _ = releaseLookup.wait(timeout: .now() + 30)
+            return .json(200, .object(["session_id": .string("tip"), "messages": .array(earlier + [prompt])]))
+        }
+        chat.receive(event(1, "message.start", ["turn_id": .string("t1")]))
+        chat.receive(event(2, "message.delta", ["text": .string("Done."), "turn_id": .string("t1")]))
+        chat.model.flushPendingStreamingContent()
+        await fulfillment(of: [lookupStarted], timeout: 5)
+        let older = HermesTranscriptProjection.project([userRow("Oldest", id: 1), assistantRow("Older", id: 2)], root: "tip")
+        chat.model.hermesPrependHistory(HermesChatTranscript(
+            messages: older.messages, toolCallGroups: [], reasoningGroups: [], compaction: nil
+        ))
+        chat.receive(event(3, "message.complete", ["text": .string("Done."), "status": .string("complete"),
+                                                    "persisted_turn": .object(["complete": .bool(false)])]))
+        chat.receive(event(4, "session.info", ["running": .bool(false)]))
+        XCTAssertNil(chat.model.activeStreamID)
+        releaseLookup.signal()
+        await waitUntil("the saved prompt slots in") { chat.model.messages.contains { $0.rowID == 12 } }
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Oldest", "Older", "Earlier", "Hi", "From the desktop", "Done."])
+    }
+
     func testReasoningDeltaIsReasoningAndThinkingDeltaIsNot() async {
         let chat = await openChat()
         chat.receive(event(1, "message.start"))
@@ -1825,6 +1855,7 @@ import SwiftUI
             backend: .hermes(turn)
         )
         await model.loadMessages()
+        addTeardownBlock { @MainActor in model.suspendStreamForBackground() }
         if create == nil { XCTAssertEqual(engine.connectionState, .connected) }
         return Chat(model: model, turn: turn, host: host, client: client, liveActivity: liveActivity)
     }

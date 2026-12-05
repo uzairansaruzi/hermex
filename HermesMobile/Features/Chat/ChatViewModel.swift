@@ -7683,10 +7683,14 @@ extension ChatViewModel: HermesChatTurnDelegate {
 
     func hermesPrependHistory(_ transcript: HermesChatTranscript) {
         let shown = Set(messages.compactMap(\.messageId))
-        let next = Array(transcript.messages.prefix { $0.messageId.map(shown.contains) != true }) + messages
+        let added = Array(transcript.messages.prefix { $0.messageId.map(shown.contains) != true })
+        let next = added + messages
         messagesOffset = Self.hermesMessagesOffset(keeping: messages, at: messagesOffset, in: next)
         messages = next
         transcriptRevision &+= 1
+        if let start = hermesUnpromptedTurnStart {
+            hermesUnpromptedTurnStart = (start.index + added.count, transcriptRevision)
+        }
         hasOlderMessages = transcript.hasOlder
         setCompletedToolCallGroups(transcript.toolCallGroups
             + completedToolCallGroups.filter { !hermesHistoryGroupIDs.contains($0.id) })

@@ -149,6 +149,7 @@ struct HermesLostTurn: Equatable {
     @ObservationIgnored private var savedTurn: SavedTurn?
     @ObservationIgnored private var rebuiltRunningTurn = false
     @ObservationIgnored private var historyRefresh: Task<Void, Never>?
+    @ObservationIgnored private var promptLookup: Task<Void, Never>?
     @ObservationIgnored private var submitsInFlight = 0
     @ObservationIgnored private var followedReplacements = 0
     @ObservationIgnored private var shownReplacements = 0
@@ -206,6 +207,11 @@ struct HermesLostTurn: Equatable {
         settings.onAvatarsChange = { [weak self] in self?.botPictureDidChange() }
         activity.delegatedWork.onWorkersChanged = { [weak self] in self?.syncBotWorkSummary() }
         self.ratingPromptState.register(self, server: engine.server)
+    }
+
+    deinit {
+        promptLookup?.cancel()
+        historyRefresh?.cancel()
     }
 
     convenience init(_ chat: HermesSessionChat) {
@@ -809,6 +815,7 @@ struct HermesLostTurn: Equatable {
     }
 
     private func forgetHistoryUntilRebuild() {
+        promptLookup?.cancel()
         historyRefresh?.cancel()
         history = HermesTranscriptHistory()
         needsRebuild = true
@@ -875,6 +882,7 @@ struct HermesLostTurn: Equatable {
     private func beginTurn(startedAt: Double?, prompt: HermesQueuedPrompt?) {
         if screenUse != nil { screenUse = nil }
         turnsStarted += 1
+        promptLookup?.cancel()
         let base = isSubmittingSend ? pendingBase : nil
         turnBase = base.map { GitTurnBase(sha: $0.sha, workspace: $0.workspace, turn: turnsStarted) }
         pendingBase = nil
@@ -1349,16 +1357,14 @@ struct HermesLostTurn: Equatable {
         }
     }
 
-    private func isFollowing(attempt: Int, turns: Int) -> Bool {
-        attempt == engine.generation && turns == turnsStarted && activeStreamID != nil
-    }
-
     private func showSavedPrompt() {
         let attempt = engine.generation, turns = turnsStarted
-        Task { [weak self] in
-            guard let self, self.isFollowing(attempt: attempt, turns: turns),
+        promptLookup?.cancel()
+        promptLookup = Task { [weak self] in
+            guard let self, !Task.isCancelled, attempt == self.engine.generation, turns == self.turnsStarted,
+                  self.activeStreamID != nil,
                   let fresh = try? await self.newestRows(attempt: attempt),
-                  self.isFollowing(attempt: attempt, turns: turns) else { return }
+                  !Task.isCancelled, attempt == self.engine.generation, turns == self.turnsStarted else { return }
             let unseen = fresh.rows.filter { HermesTranscriptHistory.id($0).map { !self.history.holds($0) } == true }
             let prompts = HermesTranscriptProjection.project(unseen, root: self.engine.storedKey ?? "").messages
                 .filter(TranscriptTurnClassifier.isTurnBoundary)
@@ -1651,6 +1657,8 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
         attachWasRefused = false
         drivenLiveActivity?.markStale()
         requests.willLeave()
+        promptLookup?.cancel()
+        historyRefresh?.cancel()
         cancelAttach()
         engine.suspend()
     }
