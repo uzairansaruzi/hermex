@@ -3511,6 +3511,10 @@ final class ChatViewModel {
     }
 
     private func rollbackOptimisticMessage(id: String) {
+        if let start = hermesUnpromptedTurnStart, start.revision == transcriptRevision {
+            let removedBefore = messages.prefix(start.index).filter { $0.messageId == id }.count
+            hermesUnpromptedTurnStart = (start.index - removedBefore, start.revision)
+        }
         messages.removeAll { $0.messageId == id }
         attachmentCoordinator.removeLocalPreviews(messageID: id)
     }
@@ -7278,6 +7282,7 @@ final class ChatViewModel {
 
     @ObservationIgnored private var hermesHistoryGroupIDs: Set<String> = []
     private(set) var hermesCachedWorkAnchorIDs: Set<String> = []
+    @ObservationIgnored private var hermesUnpromptedTurnStart: (index: Int, revision: Int)?
 
     static let hermesTranscriptBase = 1_000_000
 
@@ -7633,6 +7638,14 @@ extension ChatViewModel: HermesChatTurnDelegate {
         if let prompt {
             messages.append(Self.hermesPromptRow(prompt, id: "local-\(UUID().uuidString)", timestamp: Date().timeIntervalSince1970))
         }
+        hermesUnpromptedTurnStart = prompt == nil ? (messages.count, transcriptRevision) : nil
+    }
+
+    func hermesTurnDidShowSavedPrompt(_ prompt: ChatMessage) {
+        guard let start = hermesUnpromptedTurnStart, start.revision == transcriptRevision, start.index <= messages.count,
+              !messages.contains(where: { $0.rowID != nil && $0.rowID == prompt.rowID }) else { return }
+        hermesUnpromptedTurnStart = nil
+        messages.insert(prompt, at: start.index)
     }
 
     private static func hermesPromptRow(_ prompt: HermesQueuedPrompt, id: String, timestamp: Double?) -> ChatMessage {
@@ -7691,10 +7704,17 @@ extension ChatViewModel: HermesChatTurnDelegate {
 
     func hermesPrependHistory(_ transcript: HermesChatTranscript) {
         let shown = Set(messages.compactMap(\.messageId))
-        let next = Array(transcript.messages.prefix { $0.messageId.map(shown.contains) != true }) + messages
+        let added = Array(transcript.messages.prefix { $0.messageId.map(shown.contains) != true })
+        let next = added + messages
         messagesOffset = Self.hermesMessagesOffset(keeping: messages, at: messagesOffset, in: next)
         messages = next
+        let revisionBeforePrepend = transcriptRevision
         transcriptRevision &+= 1
+        if let start = hermesUnpromptedTurnStart, start.revision == revisionBeforePrepend {
+            hermesUnpromptedTurnStart = (start.index + added.count, transcriptRevision)
+        } else {
+            hermesUnpromptedTurnStart = nil
+        }
         hasOlderMessages = transcript.hasOlder
         setCompletedToolCallGroups(transcript.toolCallGroups
             + completedToolCallGroups.filter { !hermesHistoryGroupIDs.contains($0.id) })
