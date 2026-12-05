@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MessageBubbleView: View {
-    @State private var responseIsVisible = false
+    @State private var responseReach = ScrollReach.nearby
     @State private var userBubbleFold: UserBubbleFold?
     @State private var userBubbleIsExpanded = false
     @State private var settledReplyMedia = SettledReplyMedia()
@@ -223,7 +223,8 @@ struct MessageBubbleView: View {
                         loadsMediaData: loadTranscriptMediaData != nil,
                         previewsMedia: onPreviewTranscriptMedia != nil
                     ),
-                    collectsGlyphs: responseIsVisible,
+                    collectsGlyphs: responseReach == .visible,
+                    isFar: responseReach == .far,
                     onAskHermex: onAskHermex
                 ) {
                     assistantContent(
@@ -233,10 +234,10 @@ struct MessageBubbleView: View {
                         onPreviewMedia: media.preview
                     )
                 }
-                .onGeometryChange(for: Bool.self) { geometry in
-                    guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else { return true }
-                    return viewport.intersects(CGRect(origin: .zero, size: geometry.size))
-                } action: { responseIsVisible = $0 }
+                .onGeometryChange(for: ScrollReach.self) { geometry in
+                    guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else { return .visible }
+                    return ScrollReach.of(frame: CGRect(origin: .zero, size: geometry.size), viewport: viewport)
+                } action: { responseReach = $0 }
             }
 
             linkPreview(linkPreviewURL)

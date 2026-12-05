@@ -7,7 +7,7 @@ actor TranscriptImageCache {
     static let shared = TranscriptImageCache(retryDelays: [.milliseconds(500), .seconds(2), .seconds(5)])
 
     private let storage: NSCache<NSString, UIImage>
-    private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    private var inFlight: [String: Flight] = [:]
     private let notificationCenter: NotificationCenter
     private let memoryWarningObserver: NSObjectProtocol
     private let retryDelays: [Duration]
@@ -46,23 +46,43 @@ actor TranscriptImageCache {
             return cached
         }
         let flightKey = generation.map { "\(key)|generation:\($0)" } ?? key
-        if let task = inFlight[flightKey] {
-            return await task.value
+        let task: Task<UIImage?, Never>
+        if let flight = inFlight[flightKey] {
+            task = flight.task
+        } else {
+            let delays = retries ? retryDelays : []
+            task = Task.detached(priority: .userInitiated) { () -> UIImage? in
+                guard let data = await Self.load(load, retryDelays: delays), !Task.isCancelled else { return nil }
+                return Self.thumbnail(from: data)
+            }
+            inFlight[flightKey] = Flight(task: task)
         }
-
-        let delays = retries ? retryDelays : []
-        let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
-            guard let data = await Self.load(load, retryDelays: delays) else { return nil }
-            return Self.thumbnail(from: data)
+        let waiter = UUID()
+        inFlight[flightKey]?.waiters.insert(waiter)
+        let image = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            Task { await self.leave(flightKey, waiter: waiter, task: task) }
         }
-        inFlight[flightKey] = task
-        let image = await task.value
-        inFlight[flightKey] = nil
+        if inFlight[flightKey]?.task == task { inFlight[flightKey] = nil }
 
         if let image {
             storage.setObject(image, forKey: key as NSString, cost: Self.decodedByteCount(of: image))
         }
         return image
+    }
+
+    private func leave(_ flightKey: String, waiter: UUID, task: Task<UIImage?, Never>) {
+        guard inFlight[flightKey]?.task == task else { return }
+        inFlight[flightKey]?.waiters.remove(waiter)
+        guard inFlight[flightKey]?.waiters.isEmpty == true else { return }
+        inFlight[flightKey] = nil
+        task.cancel()
+    }
+
+    private struct Flight {
+        let task: Task<UIImage?, Never>
+        var waiters: Set<UUID> = []
     }
 
     private nonisolated static func load(

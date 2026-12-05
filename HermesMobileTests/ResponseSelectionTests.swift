@@ -333,6 +333,56 @@ final class TranscriptMediaVisibilityTests: XCTestCase {
         await fulfillment(of: [audio], timeout: 5)
     }
 
+    func testAPosterInASettledReplyStopsDownloadingOnceScrolledFarPast() async throws {
+        let clip = "/tmp/media/passed-clip.mp4"
+        let log = MediaLoadLog()
+        log.heldPath = clip
+        let transcript = MediaTranscript(log: log, top: [Self.videoReply("passed")], bottom: Self.fillers("after"))
+        let started = log.expect(clip)
+        let (window, scroll) = try await show(transcript)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await fulfillment(of: [started], timeout: 5)
+
+        let finished = log.expectFinish(clip)
+        scrollToBottom(scroll)
+        await renderVisibleRows(window)
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertEqual(log.cancelled[clip], 1, "A poster scrolled far past must stop downloading its clip")
+    }
+
+    func testAFailedPosterIsNotDownloadedAgainWhenScrolledBack() async throws {
+        let clip = "/tmp/media/failed-clip.mp4"
+        let log = MediaLoadLog()
+        let transcript = MediaTranscript(log: log, top: [Self.videoReply("failed")], bottom: Self.fillers("after"))
+        let first = log.expect(clip)
+        let (window, scroll) = try await show(transcript)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await fulfillment(of: [first], timeout: 5)
+        await render(window)
+
+        scrollToBottom(scroll)
+        await renderVisibleRows(window)
+        scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
+        await renderVisibleRows(window)
+        await renderVisibleRows(window)
+        XCTAssertEqual(log.calls[clip], 1, "A clip whose poster failed is not downloaded again")
+    }
+
+    private static func videoReply(_ name: String) -> ChatMessage {
+        ChatMessage(role: "assistant", content: "Clip: MEDIA:/tmp/media/\(name)-clip.mp4", timestamp: 1, messageId: "\(name)-video")
+    }
+
+    private static func fillers(_ name: String) -> [ChatMessage] {
+        (0..<12).map { index in
+            ChatMessage(
+                role: "assistant",
+                content: String(repeating: "More filler \(index) that wraps onto several lines.\n\n", count: 6),
+                timestamp: 1,
+                messageId: "\(name)-filler-\(index)"
+            )
+        }
+    }
+
     private static func mediaMessages(_ name: String) -> [ChatMessage] {
         [
             ChatMessage(role: "user", content: "", timestamp: 1, messageId: "\(name)-user", attachments: [

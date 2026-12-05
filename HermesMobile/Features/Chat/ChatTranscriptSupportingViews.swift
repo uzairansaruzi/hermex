@@ -830,6 +830,73 @@ private struct LoadsOnceVisibleModifier<ID: Equatable>: ViewModifier {
     }
 }
 
+extension View {
+    func loadsUntilFar(id: String, admit: @escaping (String?) -> Void) -> some View {
+        modifier(LoadsUntilFarModifier(id: id, admit: admit))
+    }
+}
+
+enum ScrollReach: Equatable {
+    case visible
+    case nearby
+    case far
+
+    static func of(frame: CGRect, viewport: CGRect) -> ScrollReach {
+        if viewport.intersects(frame) { return .visible }
+        if viewport.insetBy(dx: 0, dy: -2 * max(viewport.height, 1)).intersects(frame) { return .nearby }
+        return .far
+    }
+}
+
+private struct LoadsUntilFarModifier: ViewModifier {
+    let id: String
+    let admit: (String?) -> Void
+    @Environment(\.responseSelectionScope) private var selectionScope
+    @State private var placement = Placement.unmeasured
+    @State private var admittedID: String?
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: Placement.self) { geometry in
+                guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else { return .outsideScrollView }
+                return .inScrollView(ScrollReach.of(frame: CGRect(origin: .zero, size: geometry.size), viewport: viewport))
+            } action: { placement = $0 }
+            .onChange(of: reach, initial: true) { _, reach in
+                syncAdmission(reach: reach, id: id)
+            }
+            .onChange(of: id) { _, newID in
+                syncAdmission(reach: reach, id: newID)
+            }
+            .onChange(of: admittedID, initial: true) { _, admittedID in
+                admit(admittedID)
+            }
+    }
+
+    private func syncAdmission(reach: ScrollReach?, id: String) {
+        switch reach {
+        case .visible: admittedID = id
+        case .far: admittedID = nil
+        case .nearby, nil:
+            if admittedID != id { admittedID = nil }
+        }
+    }
+
+    private var reach: ScrollReach? {
+        switch placement {
+        case .unmeasured: nil
+        case .outsideScrollView:
+            selectionScope?.reach ?? .visible
+        case let .inScrollView(reach): reach
+        }
+    }
+
+    private enum Placement: Equatable {
+        case unmeasured
+        case outsideScrollView
+        case inScrollView(ScrollReach)
+    }
+}
+
 struct ChatVerticalScrollAxisGuard: UIViewRepresentable {
     func makeUIView(context: Context) -> ChatVerticalScrollAxisGuardView {
         ChatVerticalScrollAxisGuardView()
