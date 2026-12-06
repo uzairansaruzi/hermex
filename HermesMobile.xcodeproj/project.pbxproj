@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		A15740000000000000000002 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A15740000000000000000001 /* AppIcon.icon */; };
 		D14090000000000000000014 /* ProviderLimitsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14090000000000000000003 /* ProviderLimitsWidget.swift */; };
+		D17540000000000000000002 /* NewChatControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17540000000000000000001 /* NewChatControls.swift */; };
 		D14090000000000000000011 /* ProviderLimitsSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14090000000000000000001 /* ProviderLimitsSnapshot.swift */; };
 		D14090000000000000000012 /* ProviderLimitsSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14090000000000000000001 /* ProviderLimitsSnapshot.swift */; };
 		D14090000000000000000013 /* ProviderLimitsPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14090000000000000000002 /* ProviderLimitsPublisher.swift */; };
@@ -789,6 +790,7 @@
 /* Begin PBXFileReference section */
 		A15740000000000000000001 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		D14090000000000000000003 /* ProviderLimitsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderLimitsWidget.swift; sourceTree = "<group>"; };
+		D17540000000000000000001 /* NewChatControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewChatControls.swift; sourceTree = "<group>"; };
 		D14090000000000000000001 /* ProviderLimitsSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderLimitsSnapshot.swift; sourceTree = "<group>"; };
 		D14090000000000000000002 /* ProviderLimitsPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderLimitsPublisher.swift; sourceTree = "<group>"; };
 		D14090000000000000000004 /* ProviderLimitsSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderLimitsSnapshotTests.swift; sourceTree = "<group>"; };
@@ -2491,6 +2493,7 @@
 				A04500000000000000000013 /* AgentRunLiveActivityWidget.swift */,
 				D14090000000000000000003 /* ProviderLimitsWidget.swift */,
 				D16430000000000000000004 /* BotWidget.swift */,
+				D17540000000000000000001 /* NewChatControls.swift */,
 				A04500000000000000000022 /* Resources */,
 			);
 			path = HermesLiveActivityWidget;
@@ -3522,6 +3525,7 @@
 				D14090000000000000000012 /* ProviderLimitsSnapshot.swift in Sources */,
 				A04500000000000000000006 /* AgentRunLiveActivityWidget.swift in Sources */,
 				D14090000000000000000014 /* ProviderLimitsWidget.swift in Sources */,
+				D17540000000000000000002 /* NewChatControls.swift in Sources */,
 				D16430000000000000000012 /* BotWidgetSnapshot.swift in Sources */,
 				D16430000000000000000014 /* BotWidgetIntent.swift in Sources */,
 				D16430000000000000000016 /* BotWidget.swift in Sources */,
