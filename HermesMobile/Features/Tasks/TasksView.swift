@@ -6,6 +6,7 @@ struct TasksView: View {
     private let newTaskProfile: String?
 
     @State private var viewModel: TasksViewModel
+    @State private var changes: HermesChangeFeed?
     @State private var isPresentingCreateTask = false
     @State private var toast = ActionToastState()
     @State private var jobPendingDeletion: CronJob?
@@ -21,12 +22,14 @@ struct TasksView: View {
         server: URL,
         onAPIError: @escaping (Error) -> Void,
         client: (any CronDataClient)? = nil,
-        newTaskProfile: String? = nil
+        newTaskProfile: String? = nil,
+        changes connection: HermesConnection? = nil
     ) {
         self.server = server
         self.onAPIError = onAPIError
         self.newTaskProfile = newTaskProfile
         _viewModel = State(initialValue: TasksViewModel(server: server, client: client))
+        _changes = State(initialValue: connection.map { HermesChangeFeed(connection: $0, events: ["cron.changed"]) })
     }
 
     private var features: CronFeatures { viewModel.client.cronFeatures }
@@ -123,6 +126,7 @@ struct TasksView: View {
             .task {
                 await loadTasks()
             }
+            .followsHermesChanges(changes) { await viewModel.refresh() }
             .onDisappear {
                 toast.dismiss()
                 runNowTasks.values.forEach { $0.cancel() }

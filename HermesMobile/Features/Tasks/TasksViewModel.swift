@@ -75,6 +75,16 @@ final class TasksViewModel {
         }
     }
 
+    func refresh() async {
+        let read = beginListRead()
+        guard let list = try? await client.cronJobs() else { return }
+        if show(list, from: read) {
+            errorMessage = nil
+        } else if read.rowChanges != rowChanges, read.number > newestReadShown {
+            await refresh()
+        }
+    }
+
     private func beginListRead() -> ListRead {
         readsSent += 1
         return ListRead(number: readsSent, rowChanges: rowChanges)

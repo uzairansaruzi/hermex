@@ -349,6 +349,48 @@ final class CronManagementViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func testTasksViewModelRefreshKeepsTheRowsWhileOutAndAfterAFailure() async throws {
+        let refreshOut = expectation(description: "refresh out")
+        let release = DispatchSemaphore(value: 0)
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let client = makeClient { request in
+            switch request.url?.path {
+            case "/api/crons":
+                let read = reads.withLock { count in defer { count += 1 }; return count }
+                switch read {
+                case 0: return apiTestJSONResponse(#"{"jobs": [{"id": "a", "name": "A"}]}"#, for: request)
+                case 1:
+                    refreshOut.fulfill()
+                    release.wait()
+                    return apiTestJSONResponse(#"{"jobs": [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}]}"#, for: request)
+                default: return apiTestJSONResponse(#"{"error": "down"}"#, for: request, status: 500)
+                }
+            case "/api/crons/status":
+                return apiTestJSONResponse(#"{"running": {}}"#, for: request)
+            case "/api/crons/delivery-options":
+                return apiTestJSONResponse(#"{"platforms": []}"#, for: request)
+            default:
+                return apiTestJSONResponse(#"{"completions": []}"#, for: request)
+            }
+        }
+        let viewModel = TasksViewModel(server: try XCTUnwrap(URL(string: "https://example.test")), client: client)
+        await viewModel.load()
+
+        let refresh = Task { await viewModel.refresh() }
+        await fulfillment(of: [refreshOut], timeout: 5)
+        XCTAssertEqual(viewModel.jobs.map(\.name), ["A"])
+        XCTAssertFalse(viewModel.isLoading)
+        release.signal()
+        await refresh.value
+        XCTAssertEqual(viewModel.jobs.map(\.name), ["A", "B"])
+
+        await viewModel.refresh()
+        XCTAssertEqual(viewModel.jobs.map(\.name), ["A", "B"])
+        XCTAssertNil(viewModel.errorMessage)
+        XCTAssertFalse(viewModel.isLoading)
+    }
+
+    @MainActor
     func testTasksViewModelLoadFinishesWhileRecentRunsAreStillInFlight() async throws {
         let releaseFeed = DispatchSemaphore(value: 0)
         let client = makeClient { request in

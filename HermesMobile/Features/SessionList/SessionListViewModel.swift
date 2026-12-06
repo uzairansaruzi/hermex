@@ -162,6 +162,9 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesReloadTask: Task<Void, Never>?
     @ObservationIgnored private var hermesReloadWanted = false
     @ObservationIgnored private var hermesDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var hermesProjectsDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var hermesProjectsReadTask: Task<Void, Never>?
+    @ObservationIgnored private var hermesProjectsReadWanted = false
     @ObservationIgnored private var hermesStatusTask: Task<Void, Never>?
     @ObservationIgnored private var hermesArchivedCountTask: Task<Void, Never>?
     @ObservationIgnored private let hermesReconnect: BotReconnectSchedule?
@@ -1657,9 +1660,12 @@ final class SessionListViewModel {
         hermesReadsRoster = true
         if hermesIsListening, sessions.isEmpty { isLoading = !showCachedHermesSessions(provisional: true) }
         wire.onEvent = { [weak self, weak wire] event in
-            guard let self, let wire, self.hermesWire === wire, self.hermesIsListening,
-                  event["type"].text == "sessions.changed" else { return }
-            self.noteHermesChange()
+            guard let self, let wire, self.hermesWire === wire, self.hermesIsListening else { return }
+            switch event["type"].text {
+            case "sessions.changed": self.noteHermesChange()
+            case "projects.changed": self.noteHermesProjectsChange()
+            default: break
+            }
         }
         wire.onDisconnect = { [weak self, weak wire] error in
             guard let self, let wire, self.hermesWire === wire else { return }
@@ -1740,6 +1746,7 @@ final class SessionListViewModel {
     private func stopListeningToHermes() {
         hermesIsListening = false
         hermesDebounceTask?.cancel(); hermesDebounceTask = nil
+        hermesProjectsDebounceTask?.cancel(); hermesProjectsDebounceTask = nil
         hermesRosterTask?.cancel(); hermesRosterTask = nil
     }
 
@@ -1766,6 +1773,7 @@ final class SessionListViewModel {
         pauseHermes()
         hermesReconnect?.cancel()
         hermesReloadTask?.cancel(); hermesReloadTask = nil; hermesReloadWanted = false
+        hermesProjectsReadTask?.cancel(); hermesProjectsReadTask = nil; hermesProjectsReadWanted = false
         hermesArchivedCountTask?.cancel(); hermesArchivedCountTask = nil
         hermesReadSerial += 1
         isLoading = false; isLoadingMoreSessions = false; isLoadingMoreScheduledSessions = false
@@ -2198,6 +2206,30 @@ final class SessionListViewModel {
             }
             guard let self, self.hermesWire === wire else { return }
             self.hermesReloadTask = nil
+        }
+    }
+
+    private func noteHermesProjectsChange() {
+        guard let hermes, !hermesShowsAllProfiles else { return }
+        hermesProjectsDebounceTask?.cancel()
+        hermesProjectsDebounceTask = Task { [weak self] in
+            guard (try? await Task.sleep(for: hermes.changeDebounce)) != nil, let self, !Task.isCancelled else { return }
+            self.hermesProjectsDebounceTask = nil
+            self.requestHermesProjectsRead()
+        }
+    }
+
+    private func requestHermesProjectsRead() {
+        hermesProjectsReadWanted = true
+        guard hermesProjectsReadTask == nil, let wire = hermesWire, wire !== hermesConnectingWire else { return }
+        hermesProjectsReadTask = Task { [weak self] in
+            while let self, self.hermesProjectsReadWanted, self.hermesWire === wire, self.hermesIsListening,
+                  !self.hermesShowsAllProfiles, !Task.isCancelled {
+                self.hermesProjectsReadWanted = false
+                await self.readHermesProjects(wire, readSerial: self.hermesReadSerial)
+            }
+            guard let self, self.hermesWire === wire else { return }
+            self.hermesProjectsReadTask = nil
         }
     }
 

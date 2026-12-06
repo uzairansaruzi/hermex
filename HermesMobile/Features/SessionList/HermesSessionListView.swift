@@ -458,11 +458,12 @@ struct HermesSessionListView: View {
             }
         }
         .navigationDestination(item: $navigation.covers.tasks) { entry in
-            TasksView(server: entry.server, onAPIError: { _ in }, client: entry.client, newTaskProfile: entry.newTaskProfile)
+            TasksView(server: entry.server, onAPIError: { _ in }, client: entry.client, newTaskProfile: entry.newTaskProfile,
+                      changes: entry.connection)
                 .id(entry.id)
         }
         .navigationDestination(item: $navigation.covers.skills) { entry in
-            SkillsView(client: entry.client, profile: entry.client.profile, onAPIError: { _ in })
+            SkillsView(client: entry.client, profile: entry.client.profile, changes: entry.connection, onAPIError: { _ in })
                 .id(entry.id)
         }
         .navigationDestination(item: $navigation.covers.memory) { entry in
@@ -505,9 +506,10 @@ struct HermesSessionListView: View {
                 SessionNeedsYouBanner(session: viewModel.sessionNeedingYou(excluding: covers.building(chat).listedKeys), open: actions.open)
             }
         } else if let entry = covers.tasks {
-            TasksView(server: entry.server, onAPIError: { _ in }, client: entry.client, newTaskProfile: entry.newTaskProfile).id(entry.id)
+            TasksView(server: entry.server, onAPIError: { _ in }, client: entry.client, newTaskProfile: entry.newTaskProfile,
+                      changes: entry.connection).id(entry.id)
         } else if let entry = covers.skills {
-            SkillsView(client: entry.client, profile: entry.client.profile, onAPIError: { _ in }).id(entry.id)
+            SkillsView(client: entry.client, profile: entry.client.profile, changes: entry.connection, onAPIError: { _ in }).id(entry.id)
         } else if let entry = covers.memory {
             MemoryView(server: entry.server, client: entry.client, profile: entry.client.profile, onAPIError: { _ in }).id(entry.id)
         } else if let entry = covers.insights {
@@ -556,9 +558,11 @@ struct HermesSessionListView: View {
         guard let profile else { return }
         switch destination {
         case .tasks:
-            covers.tasks = HermesTasksEntry(server: server, client: HermesCronClient(saved: connection, server: server), newTaskProfile: profile)
+            let http = HermesConnections.shared.connection(for: connection, server: server)
+            covers.tasks = HermesTasksEntry(server: server, connection: http, client: HermesCronClient(http: http), newTaskProfile: profile)
         case .skills:
-            covers.skills = HermesSkillsEntry(client: HermesSkillsClient(saved: connection, server: server, profile: profile))
+            let http = HermesConnections.shared.connection(for: connection, server: server)
+            covers.skills = HermesSkillsEntry(connection: http, client: HermesSkillsClient(http: http, profile: profile))
         case .memory:
             covers.memory = HermesMemoryEntry(server: server, client: HermesMemoryClient(saved: connection, server: server, profile: profile))
         case .insights:
@@ -1391,6 +1395,7 @@ struct HermesSessionListCovers {
 struct HermesTasksEntry: Hashable, Identifiable {
     let id = UUID()
     let server: URL
+    let connection: HermesConnection
     let client: HermesCronClient
     let newTaskProfile: String
 
@@ -1400,6 +1405,7 @@ struct HermesTasksEntry: Hashable, Identifiable {
 
 struct HermesSkillsEntry: Hashable, Identifiable {
     let id = UUID()
+    let connection: HermesConnection
     let client: HermesSkillsClient
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
