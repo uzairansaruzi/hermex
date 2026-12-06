@@ -88,6 +88,7 @@ final class SkillsViewModel {
 
         do {
             _ = try await client.toggleSkill(name: name, enabled: enabled)
+            newestReadShown = readsSent
             await load()
         } catch {
             updateSkill(named: name, disabled: enabled)
