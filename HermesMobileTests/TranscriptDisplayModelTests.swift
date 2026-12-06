@@ -8,6 +8,61 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class TranscriptMessageTests: XCTestCase {
+    @MainActor
+    func testOnlyTheTrailingThinkingSegmentIsLive() {
+        let first = LiveActivitySegment(id: "first", kind: .reasoning, range: 0..<3)
+        let tools = LiveActivitySegment(id: "tools", kind: .tools, range: 0..<1)
+        let second = LiveActivitySegment(id: "second", kind: .reasoning, range: 3..<6)
+        func cards(_ segments: [LiveActivitySegment], stream: String? = "stream") -> LiveTranscriptActivityCards {
+            LiveTranscriptActivityCards(segments: segments, reasoning: "onetwo", tools: [], streamID: stream, isReplaying: false)
+        }
+        XCTAssertEqual(cards([first]).liveReasoningID, "first")
+        XCTAssertNil(cards([first, tools]).liveReasoningID, "a tool closes thinking immediately")
+        XCTAssertEqual(cards([first, tools, second]).liveReasoningID, "second")
+        XCTAssertNil(cards([first, tools, second], stream: nil).liveReasoningID, "completion settles all thinking")
+    }
+
+    func testOrderedReasoningStillStripsVisibleAssistantEchoes() {
+        let answer = "This is the final answer, not a separate thought."
+        let groups = [ReasoningGroup(id: "round", anchorMessageID: "reply", text: "Inspect.\n\n" + answer, activityOrder: 0)]
+        let displayed = ChatViewModel.reasoningDisplayGroups(
+            messages: [ChatMessage(role: "assistant", content: answer, timestamp: nil, messageId: "reply")],
+            archivedGroups: groups
+        )
+        XCTAssertEqual(displayed.map(\.text), ["Inspect."])
+        XCTAssertEqual(displayed.map(\.id), ["round"])
+        XCTAssertEqual(displayed.map(\.activityOrder), [0])
+    }
+
+    func testLiveSegmentsStayWithTheirOwnAnchorAfterInterruptSeparatesThem() {
+        let tool = LiveActivitySegment(id: "tool", kind: .tools, range: 0..<1)
+        let reasoning = LiveActivitySegment(id: "reasoning", kind: .reasoning, range: 0..<3)
+        func segments(on anchor: String) -> [String] {
+            [tool, reasoning].filter {
+                $0.belongs(to: anchor, reasoningAnchorMessageID: "new-reply", toolCallAnchorMessageID: "old-reply")
+            }.map(\.id)
+        }
+
+        XCTAssertEqual(segments(on: "old-reply"), ["tool"])
+        XCTAssertEqual(segments(on: "new-reply"), ["reasoning"])
+    }
+
+    func testMessageReasoningIsKeptUnlessAnArchivedSegmentRepeatsIt() {
+        func displayed(loaded: String, archived: String) -> [ReasoningGroup] {
+            ChatViewModel.reasoningDisplayGroups(
+                messages: [ChatMessage(role: "assistant", content: "Done", timestamp: nil, messageId: "reply", reasoning: loaded)],
+                archivedGroups: [ReasoningGroup(id: "archived", anchorMessageID: "reply", text: archived, activityOrder: 0)]
+            )
+        }
+
+        let suffix = displayed(loaded: "Loaded reasoning", archived: "New suffix")
+        XCTAssertEqual(TranscriptActivity.ordered(reasoning: suffix, tools: []).compactMap { activity -> String? in
+            if case .reasoning(let group) = activity { return group.text }
+            return nil
+        }, ["Loaded reasoning", "New suffix"])
+        XCTAssertEqual(displayed(loaded: "Complete reasoning", archived: "Complete reasoning").map(\.id), ["archived"])
+    }
+
     func testTranscriptMessagesHideToolRowsAndPreserveLoadedIndices() {
         let messages = [
             ChatMessage(role: "user", content: "Plan it", timestamp: 1, messageId: "u1"),

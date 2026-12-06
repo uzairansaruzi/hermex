@@ -29,6 +29,8 @@ struct ChatTranscriptView: View {
     let compressionReferenceCard: CompressionReferenceCard?
     let reasoningGroupsByAnchorID: [String?: [ReasoningGroup]]
     let completedToolCallGroupsForAnchor: (String?) -> [ToolCallGroup]
+    var liveActivitySegments: [LiveActivitySegment] = []
+    var activitiesByAnchorID: [String?: [TranscriptActivity]] = [:]
     let liveReasoningText: String
     let reasoningAnchorMessageID: String?
     let liveToolCalls: [ToolCall]
@@ -371,7 +373,8 @@ struct ChatTranscriptView: View {
                     toolCallGroups: completedToolCallGroupsForAnchor(transcriptMessage.anchorID),
                     liveReasoningText: isReasoningAnchor ? liveReasoningText : "",
                     reasoningAnchorMessageID: isReasoningAnchor ? reasoningAnchorMessageID : nil,
-                    liveReasoningStreamID: isReasoningAnchor ? activeStreamID : nil,
+                    liveReasoningStreamID: liveActivitySegments.last?.kind == .reasoning && isReasoningAnchor
+                        ? activeStreamID : nil,
                     liveToolCalls: isToolCallAnchor ? liveToolCalls : [],
                     isReplayingLiveToolCalls: isToolCallAnchor && isReplayingLiveToolCalls,
                     toolCallAnchorMessageID: isToolCallAnchor ? toolCallAnchorMessageID : nil,
@@ -399,7 +402,15 @@ struct ChatTranscriptView: View {
                     onEdit: onEdit,
                     onFork: onFork,
                     onCopy: onCopy,
-                    isCronRun: isCronRun
+                    isCronRun: isCronRun,
+                    liveActivitySegments: isReasoningAnchor || isToolCallAnchor
+                        ? liveActivitySegments.filter {
+                            $0.belongs(to: transcriptMessage.anchorID,
+                                       reasoningAnchorMessageID: reasoningAnchorMessageID,
+                                       toolCallAnchorMessageID: toolCallAnchorMessageID)
+                        }
+                        : [],
+                    archivedActivity: activitiesByAnchorID[transcriptMessage.anchorID] ?? []
                 )
                 .equatable()
                 .reportsReflowFrame(transcriptMessage.renderID, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
@@ -540,34 +551,26 @@ struct ChatTranscriptView: View {
 
     @ViewBuilder
     private var transcriptLooseBlocks: some View {
-        reasoningBlocks(anchorMessageID: nil)
-        toolCallGroups(anchorMessageID: nil)
+        if showsThinkingAndToolCards {
+            TranscriptActivityCards(activities: activitiesByAnchorID[nil]
+                ?? TranscriptActivity.ordered(reasoning: reasoningGroupsByAnchorID[nil] ?? [],
+                                              tools: completedToolCallGroupsForAnchor(nil)))
+        }
     }
 
     @ViewBuilder
     private var liveResponseBlocks: some View {
-        if let activeStreamID {
-            if showsThinkingAndToolCards {
-                if hasLiveReasoningText,
-                   !hasDisplayedTranscriptMessage(anchorID: reasoningAnchorMessageID) {
-                    ReasoningBlockView(
-                        text: liveReasoningText,
-                        liveStreamID: activeStreamID
-                    )
-                }
-
-                if !liveToolCalls.isEmpty,
-                   !hasDisplayedTranscriptMessage(anchorID: toolCallAnchorMessageID) {
-                    ToolActivityGroupView(
-                        group: ToolCallGroup.live(
-                            anchorMessageID: toolCallAnchorMessageID,
-                            toolCalls: liveToolCalls
-                        ),
-                        isLive: true,
-                        isReplaying: isReplayingLiveToolCalls
-                    )
-                }
-            }
+        if showsThinkingAndToolCards {
+            LiveTranscriptActivityCards(
+                segments: liveActivitySegments.filter {
+                    !hasDisplayedTranscriptMessage(anchorID: $0.kind == .reasoning ? reasoningAnchorMessageID : toolCallAnchorMessageID)
+                },
+                reasoning: liveReasoningText,
+                tools: liveToolCalls,
+                streamID: activeStreamID,
+                isLive: activeStreamID != nil,
+                isReplaying: isReplayingLiveToolCalls
+            )
         }
 
         DelayedStatusView(driver: recoveryChip) { state in
@@ -611,33 +614,12 @@ struct ChatTranscriptView: View {
         }
     }
 
-    private var hasLiveReasoningText: Bool {
-        !liveReasoningText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
     private func hasDisplayedTranscriptMessage(anchorID: String?) -> Bool {
         guard let anchorID else { return false }
 
         return displayedTranscriptMessages.contains { $0.anchorID == anchorID }
     }
 
-    @ViewBuilder
-    private func reasoningBlocks(anchorMessageID: String?) -> some View {
-        if showsThinkingAndToolCards {
-            ForEach(reasoningGroupsByAnchorID[anchorMessageID] ?? []) { group in
-                ReasoningBlockView(text: group.text)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func toolCallGroups(anchorMessageID: String?) -> some View {
-        if showsThinkingAndToolCards {
-            ForEach(completedToolCallGroupsForAnchor(anchorMessageID)) { group in
-                ToolActivityGroupView(group: group)
-            }
-        }
-    }
 }
 
 struct StreamingFollowTrigger: View {
@@ -692,6 +674,8 @@ struct ChatTranscriptMessageBlock: View, Equatable {
     let onFork: (MessageActionContext) -> Void
     let onCopy: (MessageActionContext) -> Void
     var isCronRun = false
+    var liveActivitySegments: [LiveActivitySegment] = []
+    var archivedActivity: [TranscriptActivity] = []
 
     static func == (lhs: ChatTranscriptMessageBlock, rhs: ChatTranscriptMessageBlock) -> Bool {
         let isEqual = lhs.transcriptMessage == rhs.transcriptMessage &&
@@ -718,7 +702,9 @@ struct ChatTranscriptMessageBlock: View, Equatable {
             lhs.isForkingMessage == rhs.isForkingMessage &&
             lhs.attachmentAudio == rhs.attachmentAudio &&
             lhs.transcriptMediaCacheNamespace == rhs.transcriptMediaCacheNamespace &&
-            lhs.isCronRun == rhs.isCronRun
+            lhs.isCronRun == rhs.isCronRun &&
+            lhs.liveActivitySegments == rhs.liveActivitySegments &&
+            lhs.archivedActivity == rhs.archivedActivity
         RenderProbe.hit(.transcriptMessageBlockCompared)
         if !isEqual {
             RenderProbe.hit(.transcriptMessageBlockUnequal)
@@ -729,7 +715,8 @@ struct ChatTranscriptMessageBlock: View, Equatable {
     var body: some View {
         let _ = RenderProbe.hit(.transcriptMessageBlock, renderID: transcriptMessage.renderID)
         let foldedQuestions = Self.foldedQuestionLines(
-            in: toolCallGroups,
+            in: toolCallGroups + (liveToolCalls.isEmpty ? [] : [ToolCallGroup.live(anchorMessageID: toolCallAnchorMessageID,
+                                                                                 toolCalls: liveToolCalls)]),
             foldState: foldState,
             showsThinkingAndToolCards: showsThinkingAndToolCards
         )
@@ -745,10 +732,14 @@ struct ChatTranscriptMessageBlock: View, Equatable {
 
                 if showsActivity {
                     Group {
-                        reasoningBlocks
-                        liveReasoningBlock
-                        toolActivityGroups
-                        liveToolActivityGroup
+                        if showsThinkingAndToolCards {
+                            TranscriptActivityCards(activities: archivedActivity.isEmpty
+                                ? TranscriptActivity.ordered(reasoning: reasoningGroups, tools: toolCallGroups) : archivedActivity)
+                            LiveTranscriptActivityCards(segments: liveActivitySegments, reasoning: liveReasoningText,
+                                                        tools: liveToolCalls, streamID: hasActiveStream ? liveReasoningStreamID : nil,
+                                                        isLive: hasActiveStream && toolCallAnchorMessageID != nil,
+                                                        isReplaying: isReplayingLiveToolCalls)
+                        }
                     }
                     .transition(foldTransition)
                 } else if !foldedQuestions.isEmpty {
@@ -784,7 +775,7 @@ struct ChatTranscriptMessageBlock: View, Equatable {
         let hasArchivedActivity = showsThinkingAndToolCards
             && (!toolCallGroups.isEmpty
                 || !reasoningGroups.isEmpty)
-        return hasArchivedActivity || shouldRenderLiveReasoningBlock || shouldRenderLiveToolActivityGroup
+        return hasArchivedActivity || showsThinkingAndToolCards && !liveActivitySegments.isEmpty
     }
 
     static func foldedQuestionLines(
@@ -838,60 +829,49 @@ struct ChatTranscriptMessageBlock: View, Equatable {
                 )
     }
 
-    @ViewBuilder
-    private var reasoningBlocks: some View {
-        if showsThinkingAndToolCards {
-            ForEach(reasoningGroups) { group in
-                ReasoningBlockView(text: group.text)
+}
+
+private struct TranscriptActivityCards: View {
+    let activities: [TranscriptActivity]
+    var liveReasoningID: String?
+    var streamID: String?
+    var isLive = false
+    var isReplaying = false
+
+    var body: some View {
+        ForEach(activities) { activity in
+            switch activity {
+            case .reasoning(let group):
+                if !group.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ReasoningBlockView(text: group.text, liveStreamID: group.id == liveReasoningID ? streamID : nil)
+                }
+            case .tools(let group):
+                ToolActivityGroupView(group: group, isLive: isLive, isReplaying: isReplaying)
             }
         }
     }
+}
 
-    @ViewBuilder
-    private var liveReasoningBlock: some View {
-        if shouldRenderLiveReasoningBlock {
-            ReasoningBlockView(
-                text: liveReasoningText,
-                liveStreamID: liveReasoningStreamID
-            )
-        }
+struct LiveTranscriptActivityCards: View {
+    let segments: [LiveActivitySegment]
+    let reasoning: String
+    let tools: [ToolCall]
+    let streamID: String?
+    var isLive = false
+    let isReplaying: Bool
+
+    var liveReasoningID: String? {
+        streamID != nil && segments.last?.kind == .reasoning ? segments.last?.id : nil
     }
 
-    @ViewBuilder
-    private var toolActivityGroups: some View {
-        if showsThinkingAndToolCards {
-            ForEach(toolCallGroups) { group in
-                ToolActivityGroupView(group: group)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var liveToolActivityGroup: some View {
-        if shouldRenderLiveToolActivityGroup {
-            ToolActivityGroupView(
-                group: ToolCallGroup.live(
-                    anchorMessageID: toolCallAnchorMessageID,
-                    toolCalls: liveToolCalls
-                ),
-                isLive: true,
-                isReplaying: isReplayingLiveToolCalls
-            )
-        }
-    }
-
-    private var shouldRenderLiveReasoningBlock: Bool {
-        hasActiveStream &&
-            showsThinkingAndToolCards &&
-            reasoningAnchorMessageID == transcriptMessage.anchorID &&
-            !liveReasoningText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var shouldRenderLiveToolActivityGroup: Bool {
-        hasActiveStream &&
-            showsThinkingAndToolCards &&
-            toolCallAnchorMessageID == transcriptMessage.anchorID &&
-            !liveToolCalls.isEmpty
+    var body: some View {
+        TranscriptActivityCards(
+            activities: segments.enumerated().map { index, segment in
+                segment.activity(reasoning: reasoning, tools: tools, anchor: nil, order: index)
+            },
+            liveReasoningID: liveReasoningID,
+            streamID: streamID, isLive: isLive, isReplaying: isReplaying
+        )
     }
 }
 

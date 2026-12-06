@@ -253,6 +253,133 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
         assertTranscriptMatchesFromScratch(viewModel)
     }
 
+    @MainActor
+    func testInterleavedActivityClosesPendingThinkingAtEachToolStartAndArchivesInOrder() async throws {
+        let streamClient = PacingSpySSEStreamingClient()
+        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
+        let started = await viewModel.sendMessage("Inspect both")
+        XCTAssertTrue(started)
+        let first = activityTool("first")
+        let second = activityTool("second")
+
+        streamClient.emit(.reasoning("Look 👩‍💻 first."))
+        streamClient.emit(.toolStarted(first))
+        streamClient.emit(.reasoning("Look 👩‍💻 first."))
+        streamClient.emit(.toolStarted(second))
+        let anchor = try XCTUnwrap(viewModel.streamingAssistantMessageID)
+        let segments = viewModel.liveActivitySegments
+        XCTAssertEqual(segments.map(\.kind), [.reasoning, .tools, .reasoning, .tools])
+        XCTAssertEqual(viewModel.liveReasoningText, "Look 👩‍💻 first.Look 👩‍💻 first.")
+        XCTAssertEqual(viewModel.reasoningAnchorMessageID, anchor)
+        XCTAssertEqual(viewModel.toolCallAnchorMessageID, anchor)
+        XCTAssertEqual(viewModel.displayedTranscriptMessages.filter { $0.message.role == "assistant" }.count, 1)
+
+        streamClient.emit(.toolCompleted(second))
+        streamClient.emit(.toolCompleted(first))
+        streamClient.emit(.toolStarted(first))
+        streamClient.emit(.toolCompleted(first))
+        XCTAssertEqual(viewModel.liveActivitySegments, segments, "completions and duplicate starts cannot move activity")
+        XCTAssertEqual(viewModel.liveToolCalls.map(\.isCompleted), [true, true])
+        streamClient.emit(.token("Done."))
+        streamClient.emit(.done(DoneStreamEvent()))
+        XCTAssertEqual(viewModel.liveActivitySegments, segments)
+
+        viewModel.hermesTurnDidStart(prompt: nil)
+        let archived = try XCTUnwrap(viewModel.activitiesByAnchorID[anchor])
+        XCTAssertEqual(archived.map(\.id), segments.map(\.id))
+        XCTAssertEqual(archived.compactMap { activity -> String? in
+            if case .reasoning(let group) = activity { return group.text }
+            return nil
+        }, ["Look 👩‍💻 first.", "Look 👩‍💻 first."], "legitimately repeated rounds must not deduplicate")
+        XCTAssertTrue(viewModel.liveActivitySegments.isEmpty)
+    }
+
+    @MainActor
+    func testPartialDuplicateCompletionPreservesMetadataAndAllowsExplicitUpdates() async throws {
+        let streamClient = PacingSpySSEStreamingClient()
+        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
+        _ = await viewModel.sendMessage("Run the check")
+
+        streamClient.emit(.toolStarted(ToolStreamEvent(
+            eventType: "tool.started", name: "terminal", preview: "Running", args: ["cmd": .string("check")],
+            duration: nil, isError: nil, stableID: "stable-call"
+        )))
+        streamClient.emit(.toolCompleted(ToolStreamEvent(
+            eventType: "tool.completed", name: "terminal", preview: "Failed", args: nil,
+            duration: 2.5, isError: true, stableID: "stable-call"
+        )))
+        let presentationID = try XCTUnwrap(viewModel.liveToolCalls.first?.presentationID)
+
+        streamClient.emit(.toolCompleted(ToolStreamEvent(
+            eventType: "tool.completed", name: nil, preview: nil, args: nil,
+            duration: nil, isError: nil, stableID: "stable-call"
+        )))
+        XCTAssertEqual(viewModel.liveToolCalls.first?.duration, 2.5)
+        XCTAssertEqual(viewModel.liveToolCalls.first?.isError, true)
+        XCTAssertEqual(viewModel.liveToolCalls.first?.presentationID, presentationID)
+
+        streamClient.emit(.toolCompleted(ToolStreamEvent(
+            eventType: "tool.completed", name: nil, preview: "Verified", args: nil,
+            duration: 3.0, isError: false, stableID: "stable-call"
+        )))
+        XCTAssertEqual(viewModel.liveToolCalls.first?.duration, 3.0)
+        XCTAssertEqual(viewModel.liveToolCalls.first?.isError, false)
+        XCTAssertEqual(viewModel.liveToolCalls.first?.preview, "Verified")
+        XCTAssertEqual(viewModel.liveToolCalls.first?.presentationID, presentationID)
+        streamClient.emit(.cancelled)
+    }
+
+    @MainActor
+    func testCompletionWithoutAStartDoesNotMoveExistingConcurrentTools() async throws {
+        let streamClient = PacingSpySSEStreamingClient()
+        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
+        _ = await viewModel.sendMessage("Inspect")
+        streamClient.emit(.reasoning(""))
+        streamClient.emit(.toolStarted(activityTool("first")))
+        streamClient.emit(.toolStarted(activityTool("second")))
+        streamClient.emit(.reasoning("Next"))
+        streamClient.emit(.toolCompleted(activityTool("first")))
+        viewModel.flushPendingStreamingContent()
+        XCTAssertEqual(viewModel.liveActivitySegments.map(\.kind), [.tools, .reasoning])
+        XCTAssertEqual(viewModel.liveToolCalls.map(\.isCompleted), [true, false])
+        streamClient.emit(.toolCompleted(activityTool("missing-start")))
+        XCTAssertEqual(viewModel.liveActivitySegments.map(\.kind), [.tools, .reasoning, .tools])
+        XCTAssertEqual(viewModel.liveToolCalls.map(\.id), ["first", "second", "missing-start"])
+        streamClient.emit(.cancelled)
+    }
+
+    @MainActor
+    func testReplayedWebUIRoundsKeepTheirSegmentsAndAppendOnlyNewActivity() async throws {
+        let streamClient = PacingSpySSEStreamingClient()
+        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
+        _ = await viewModel.sendMessage("Inspect")
+        for (text, id) in [("First.", "first"), ("Second.", "second")] {
+            streamClient.emit(.reasoning(text))
+            streamClient.emit(.toolStarted(activityTool(id)))
+            streamClient.emit(.toolCompleted(activityTool(id)))
+        }
+        let before = viewModel.liveActivitySegments
+        await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(20))
+        for (text, id) in [("First.", "first"), ("Second.", "second")] {
+            streamClient.emit(.reasoning(text))
+            streamClient.emit(.toolStarted(activityTool(id)))
+            streamClient.emit(.toolCompleted(activityTool(id)))
+        }
+        viewModel.flushPendingStreamingContent()
+        XCTAssertEqual(viewModel.liveActivitySegments, before)
+        streamClient.emit(.reasoning("Third."))
+        streamClient.emit(.toolStarted(activityTool("third")))
+        XCTAssertEqual(viewModel.liveReasoningText, "First.Second.Third.")
+        XCTAssertEqual(viewModel.liveActivitySegments.map(\.kind), [.reasoning, .tools, .reasoning, .tools, .reasoning, .tools])
+        XCTAssertEqual(Array(viewModel.liveActivitySegments.prefix(4)), before)
+        streamClient.emit(.cancelled)
+    }
+
+    private func activityTool(_ id: String) -> ToolStreamEvent {
+        ToolStreamEvent(eventType: nil, name: "terminal", preview: nil, args: nil,
+                        duration: nil, isError: nil, stableID: id)
+    }
+
     private static func settledTurns(_ count: Int) -> String {
         let turns = (0..<count).map { index in
             #"{"role": "user", "content": "Question \#(index)", "timestamp": \#(1_770_000_000 + index * 10), "message_id": "user-\#(index)"}, "#
@@ -295,6 +422,10 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
                 return apiTestJSONResponse(
                     #"{"session_id": "session-abc", "stream_id": "stream-123"}"#,
                     for: request
+                )
+            case "/api/chat/stream/status":
+                return apiTestJSONResponse(
+                    #"{"active": true, "stream_id": "stream-123", "replay_available": true}"#, for: request
                 )
             default:
                 return apiTestJSONResponse(

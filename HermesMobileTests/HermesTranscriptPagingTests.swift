@@ -70,6 +70,86 @@ import Observation
         XCTAssertEqual(chat.model.completedReasoningGroups.map(\.text), ["Look first."])
     }
 
+    func testTwoRoundsKeepTheSameOrderThroughCompletionAndReopen() async throws {
+        let chat = await openChat(pages: [0: [row(1, "user", "Inspect")]])
+        chat.receive(event(1, "message.start"))
+        chat.receive(event(2, "reasoning.delta", ["text": .string("Look first.")]))
+        chat.receive(event(3, "tool.start", ["tool_id": .string("first"), "name": .string("terminal")]))
+        chat.receive(event(4, "tool.complete", ["tool_id": .string("first"), "name": .string("terminal")]))
+        chat.receive(event(5, "reasoning.delta", ["text": .string("Look first.")]))
+        chat.receive(event(6, "tool.start", ["tool_id": .string("second"), "name": .string("search_files")]))
+        chat.receive(event(7, "tool.complete", ["tool_id": .string("second"), "name": .string("search_files")]))
+        chat.model.flushPendingStreamingContent()
+        let expected = ["Look first.", "terminal", "Look first.", "search_files"]
+        XCTAssertEqual(activityLabels(chat.model.liveActivitySegments.enumerated().map { index, segment in
+            segment.activity(reasoning: chat.model.liveReasoningText, tools: chat.model.liveToolCalls, anchor: nil, order: index)
+        }), expected)
+
+        let rows = twoRoundRows + [row(6, "assistant", "Done.")]
+        chat.pages.set(0, rows)
+        chat.receive(event(8, "message.complete", ["status": .string("complete"), "text": .string("Done."),
+                                                 "persisted_turn": .object([
+                                                    "complete": .bool(true), "user_row_id": .number(1),
+                                                    "final_assistant_row_id": .number(6),
+                                                    "row_ids": .array((1...6).map { .number(Double($0)) })
+                                                 ])]))
+        chat.receive(event(9, "session.info", ["running": .bool(false)]))
+        await waitUntil("saved rounds") { chat.model.messages.last?.rowID == 6 }
+        let archived = try XCTUnwrap(chat.model.activitiesByAnchorID["tip/row-6"])
+        XCTAssertEqual(activityLabels(archived), expected)
+        XCTAssertEqual(archived.map(\.id), ["tip/row-2/reasoning", "tip/row-2/tools", "tip/row-4/reasoning", "tip/row-4/tools"])
+        let reopened = HermesTranscriptProjection.project(rows, root: "tip")
+        XCTAssertEqual(TranscriptActivity.ordered(reasoning: reopened.reasoningGroups, tools: reopened.toolCallGroups), archived)
+    }
+
+    func testRebuildRetainsInterleavedRoundsAndReplayCannotDuplicateTheLiveTail() async throws {
+        let chat = await openChat(pages: [0: [row(1, "user", "Inspect")]])
+        chat.receive(event(1, "message.start"))
+        chat.pages.set(0, twoRoundRows)
+        let snapshot = resume(running: true, inflight: ["user": .string("Inspect")], startedAt: 1_790_000_001)
+        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 6)))
+        chat.host.next("session.resume", .init(result: snapshot))
+        chat.host.next("session.resume", .init(result: snapshot))
+        chat.receive(event(5, "message.delta", ["text": .string("gap")]))
+        await waitUntil("rebuilt rounds") { chat.turn.engine.connectionState == .connected }
+        let anchor = try XCTUnwrap(chat.model.streamingAssistantMessageID)
+        let archived = try XCTUnwrap(chat.model.activitiesByAnchorID[anchor])
+        XCTAssertEqual(activityLabels(archived), ["Look first.", "terminal", "Look first.", "search_files"])
+        XCTAssertTrue(archived.allSatisfy { $0.anchorMessageID == anchor })
+        let thinking = event(7, "reasoning.delta", ["text": .string("Next round.")])
+        let tool = event(8, "tool.start", ["tool_id": .string("third"), "name": .string("terminal")])
+        chat.receive(thinking)
+        chat.receive(tool)
+        let segments = chat.model.liveActivitySegments
+        chat.receive(thinking)
+        chat.receive(tool)
+        chat.model.flushPendingStreamingContent()
+        XCTAssertEqual(chat.model.liveActivitySegments, segments)
+        XCTAssertEqual(segments.map(\.kind), [.reasoning, .tools])
+        XCTAssertEqual(chat.model.liveReasoningText, "Next round.")
+        XCTAssertEqual(chat.model.toolCallAnchorMessageID, anchor)
+        XCTAssertEqual(chat.model.messages.last?.messageId, anchor)
+    }
+
+    private var twoRoundRows: [BotJSON] {
+        [row(1, "user", "Inspect"),
+         row(2, "assistant", "", ["reasoning": .string("Look first."),
+                                  "tool_calls": .array([call("first", "terminal", "{}")])]),
+         row(3, "tool", "ok", ["tool_call_id": .string("first")]),
+         row(4, "assistant", "", ["reasoning": .string("Look first."),
+                                  "tool_calls": .array([call("second", "search_files", "{}")])]),
+         row(5, "tool", "ok", ["tool_call_id": .string("second")])]
+    }
+
+    private func activityLabels(_ activities: [TranscriptActivity]) -> [String] {
+        activities.flatMap { activity -> [String] in
+            switch activity {
+            case .reasoning(let group): return [group.text]
+            case .tools(let group): return group.toolCalls.map(\.displayName)
+            }
+        }
+    }
+
     func testDisplayKinds() async {
         let steer = "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]\nUse tabs\n[/OUT-OF-BAND USER MESSAGE]"
         let chat = await openChat(pages: [0: [
