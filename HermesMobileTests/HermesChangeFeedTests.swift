@@ -3,21 +3,17 @@ import Observation
 @testable import HermesMobile
 
 @MainActor final class HermesChangeFeedTests: XCTestCase {
-    func testABurstChangesOnceAndChangesDuringItAskForOneMore() async {
+    func testAttachingReadsOnceAndABurstDuringThatReadAsksForOneMore() async {
         let wire = HermesSessionListWire()
         let probe = FeedProbe(wires: [wire])
         probe.holdsFirstChange = true
         let feed = probe.makeFeed()
         let running = Task { await feed.run { await probe.change() } }
         defer { running.cancel() }
-        await waitUntil("attached") { wire.connects == 1 }
+        await waitUntil("attaching reads once") { probe.changes == 1 }
 
         for _ in 0..<3 { wire.emit("cron.changed") }
         await waitUntil("the burst went quiet") { probe.quietPasses == 3 }
-        await waitUntil("changed") { probe.changes == 1 }
-
-        for _ in 0..<2 { wire.emit("cron.changed") }
-        await waitUntil("the second burst went quiet") { probe.quietPasses == 5 }
         XCTAssertEqual(probe.changes, 1, "no second change while the first is out")
 
         probe.release()
@@ -30,11 +26,11 @@ import Observation
         let feed = probe.makeFeed()
         let running = Task { await feed.run { await probe.change() } }
         defer { running.cancel() }
-        await waitUntil("attached") { wire.connects == 1 }
+        await waitUntil("attaching reads once") { probe.changes == 1 }
 
         wire.emit("sessions.changed")
         wire.emit("cron.changed")
-        await waitUntil("changed") { probe.changes == 1 }
+        await waitUntil("changed") { probe.changes == 2 }
         XCTAssertEqual(probe.quietPasses, 1)
     }
 
@@ -43,15 +39,15 @@ import Observation
         let probe = FeedProbe(wires: [retired, current])
         let feed = probe.makeFeed()
         let first = Task { await feed.run { await probe.change() } }
-        await waitUntil("first attached") { retired.connects == 1 }
+        await waitUntil("first attached") { probe.changes == 1 }
         first.cancel()
         let second = Task { await feed.run { await probe.change() } }
         defer { second.cancel() }
-        await waitUntil("second attached") { current.connects == 1 }
+        await waitUntil("second attached") { probe.changes == 2 }
 
         retired.emit("cron.changed")
         current.emit("cron.changed")
-        await waitUntil("changed") { probe.changes == 1 }
+        await waitUntil("changed") { probe.changes == 3 }
         XCTAssertEqual(probe.quietPasses, 1)
     }
 }

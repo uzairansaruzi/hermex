@@ -22,7 +22,7 @@ final class HermesChangeFeed {
         self.makeWire = makeWire
     }
 
-    func run(catchingUp: Bool = false, onChange: @escaping @MainActor () async -> Void) async {
+    func run(onChange: @escaping @MainActor () async -> Void) async {
         end()
         let wire = makeWire()
         self.wire = wire
@@ -38,7 +38,7 @@ final class HermesChangeFeed {
             if self.wire === wire { end() }
         }
         do { try await wire.connect() } catch { return }
-        if catchingUp { requestChange(on: wire, onChange) }
+        requestChange(on: wire, onChange)
         for await _ in open {}
     }
 
@@ -76,15 +76,11 @@ private struct HermesChangeFollowing: ViewModifier {
     let feed: HermesChangeFeed?
     let refresh: @MainActor () async -> Void
     @Environment(\.scenePhase) private var scenePhase
-    @State private var missedChanges = false
 
     func body(content: Content) -> some View {
         content.task(id: scenePhase == .background) {
-            guard let feed else { return }
-            guard scenePhase != .background else { missedChanges = true; return }
-            let catchingUp = missedChanges
-            missedChanges = false
-            await feed.run(catchingUp: catchingUp, onChange: refresh)
+            guard let feed, scenePhase != .background else { return }
+            await feed.run(onChange: refresh)
         }
     }
 }

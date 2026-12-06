@@ -83,6 +83,7 @@ final class SkillsViewModel {
         lastError = nil
         toggleErrorMessage = nil
         updateSkill(named: name, disabled: !enabled)
+        newestReadShown = readsSent
         defer { togglingSkillNames.remove(name) }
 
         do {
