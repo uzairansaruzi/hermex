@@ -220,6 +220,17 @@ enum HermesTranscriptProjection {
         return result
     }
 
+    static func callIDs(_ rows: [BotJSON], since startedAt: Double) -> Set<String> {
+        var ids: Set<String> = []
+        for row in rows where row["role"].text == "assistant" && HermesTranscriptHistory.id(row) != nil {
+            if let stamp = row["timestamp"].number, stamp < startedAt { continue }
+            for call in row["tool_calls"].list ?? [] {
+                if let id = call["id"].text ?? call["call_id"].text { ids.insert(id) }
+            }
+        }
+        return ids
+    }
+
     static func unansweredCalls(_ rows: [BotJSON], since startedAt: Double?) -> [ToolCall] {
         var open: [ToolCall] = []
         for row in rows where HermesTranscriptHistory.id(row) != nil {

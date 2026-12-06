@@ -169,6 +169,7 @@ struct HermesLostTurn: Equatable {
     @ObservationIgnored private var shownBotPhoto: ObjectIdentifier?
     @ObservationIgnored private var showsLiveActivityExcerpts = false
     @ObservationIgnored private var shownWaiting: AgentLiveActivityEvent?
+    @ObservationIgnored private var turnToolIDs: Set<String> = []
 
     init(engine: HermesConversation, botChatRoot: String? = nil, lineageRoot: String? = nil,
          openedBot: BotProfile? = nil,
@@ -890,7 +891,7 @@ struct HermesLostTurn: Equatable {
         pendingBase = nil
         latestRunEnding = nil; successfulResponseCompletion = nil
         pendingEnding = nil; endSeenAt = nil; awaitingStart = false; stopRequested = false
-        savedTurn = nil; completedFailed = false
+        savedTurn = nil; completedFailed = false; turnToolIDs = []
         turnStartedAt = startedAt
         activeRunStartedAt = Self.date(startedAt) ?? Date()
         activeStreamID = "hermes:\(engine.storedKey ?? ""):\(startedAt.map { String($0) } ?? UUID().uuidString)"
@@ -1015,6 +1016,7 @@ struct HermesLostTurn: Equatable {
             ensureTurn()
             let tool = Self.toolEvent(payload, completed: false)
             if live, tool.name == BotScreenUse.toolName, screenUse != .active { screenUse = .active }
+            if let id = tool.stableID, !id.isEmpty, turnToolIDs.insert(id).inserted { syncBotWorkSummary() }
             drivenLiveActivity?.update(.toolStarted(name: tool.name))
             delegate?.streamCoordinatorAppendToolCall(tool)
         case "tool.complete":
@@ -1219,6 +1221,9 @@ struct HermesLostTurn: Equatable {
         if lostFrames, !continuing || followedStart == nil || startedAt == nil { turnBase = nil }
         if running, activeStreamID == nil { beginTurn(startedAt: startedAt, prompt: nil) }
         if running, let startedAt, turnStartedAt == nil { adoptStart(startedAt) }
+        if running, let turnStartedAt {
+            turnToolIDs.formUnion(HermesTranscriptProjection.callIDs(history.rows, since: turnStartedAt))
+        }
         if continuing { startLiveActivity() }
         readOutcome(snapshot, in: history, followsTurn: continuing, endedTurnStartedAt: running ? nil : followedStart)
         if lostFrames { rebuild(from: snapshot, running: running) }
@@ -1309,13 +1314,24 @@ struct HermesLostTurn: Equatable {
         return rows ?? []
     }
 
-    private func newestRows(attempt: Int) async throws -> (rows: [BotJSON], reachedStart: Bool) {
+    private func newestRows(attempt: Int, through startedAt: Double? = nil) async throws -> (rows: [BotJSON], reachedStart: Bool) {
         var rows: [BotJSON] = []
+        var reachesHistory = false
         for _ in 0..<Self.newestPageLimit {
-            let page = try await self.page(at: rows.count, attempt: attempt)
+            let page: [BotJSON]
+            do {
+                page = try await self.page(at: rows.count, attempt: attempt)
+            } catch {
+                guard reachesHistory, attempt == engine.generation, !Task.isCancelled else { throw error }
+                return (rows, false)
+            }
             rows = page + rows
             if page.count < HermesREST.transcriptPageSize { return (rows, true) }
-            if history.reaches(page) { break }
+            let reachedTurn = startedAt.map { start in
+                page.contains { row in row["timestamp"].number.map { $0 < start } == true }
+            } ?? true
+            reachesHistory = reachesHistory || history.reaches(page)
+            if reachesHistory && reachedTurn { break }
         }
         return (rows, false)
     }
@@ -1324,10 +1340,10 @@ struct HermesLostTurn: Equatable {
 
     private var isIdle: Bool { activeStreamID == nil && submitsInFlight == 0 }
 
-    private func readNewestRows(attempt: Int) async {
+    private func readNewestRows(attempt: Int, through startedAt: Double? = nil) async {
         let turns = turnsStarted
         do {
-            let fresh = try await newestRows(attempt: attempt)
+            let fresh = try await newestRows(attempt: attempt, through: startedAt)
             history.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
             historyTurns = turns
             historyFailure = nil
@@ -1408,6 +1424,11 @@ struct HermesLostTurn: Equatable {
             let page = try await self.page(at: offset, attempt: attempt)
             guard offset == history.nextOffset else { return false }
             let added = history.prependOlder(page)
+            if activeStreamID != nil, let turnStartedAt {
+                let previous = turnToolIDs.count
+                turnToolIDs.formUnion(HermesTranscriptProjection.callIDs(page, since: turnStartedAt))
+                if turnToolIDs.count != previous { syncBotWorkSummary() }
+            }
             delegate?.hermesPrependHistory(historyTranscript())
             return added
         } catch {
@@ -1524,8 +1545,8 @@ struct HermesLostTurn: Equatable {
 
     private func syncBotWorkSummary() {
         guard liveActivity?.bot != nil, let driven = drivenLiveActivity else { return }
-        driven.update(.workSummary(BotLiveActivity.countChips(plan: activity.plan,
-                                                                      workers: activity.delegatedWork.activeCount)))
+        driven.update(.workSummary(BotLiveActivity.countChips(plan: activity.plan, workers: activity.delegatedWork.activeCount,
+                                                              tools: turnToolIDs.count)))
     }
 
     private func endLiveActivity(_ ending: TranscriptTurnRunOutcome.Ending) {
@@ -1730,7 +1751,9 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         guard engine.isCurrent(snapshot) else { throw BotFailure.unsupported }
         if engine.replayWasReset || needsRebuild {
             if compactionPending { history = HermesTranscriptHistory() }
-            await readNewestRows(attempt: attempt)
+            let running = snapshot["running"].flag ?? snapshot["info"]["running"].flag ?? false
+            let startedAt = running ? (snapshot["turn_started_at"].number ?? snapshot["inflight"]["started_at"].number) : nil
+            await readNewestRows(attempt: attempt, through: startedAt)
         }
         try engine.check(attempt)
         reconcile(with: snapshot)
