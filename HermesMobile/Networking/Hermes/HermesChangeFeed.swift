@@ -37,7 +37,12 @@ final class HermesChangeFeed {
             wire.close()
             if self.wire === wire { end() }
         }
-        do { try await wire.connect() } catch { await onChange(); return }
+        do {
+            try await wire.connect()
+        } catch {
+            if !Task.isCancelled, self.wire === wire { await onChange() }
+            return
+        }
         requestChange(on: wire, onChange)
         for await _ in open {}
     }

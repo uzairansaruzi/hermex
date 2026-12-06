@@ -93,7 +93,6 @@ final class SkillsViewModel {
             updateSkill(named: name, disabled: enabled)
             lastError = error
             toggleErrorMessage = error.localizedDescription
-            await refresh()
         }
     }
 
