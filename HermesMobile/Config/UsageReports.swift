@@ -22,7 +22,7 @@ struct UsageCardTally: Codable, Equatable {
     }
 }
 
-struct UsageWeekID: Codable, Hashable {
+struct UsageWeekID: Codable, Hashable, Comparable {
     let monday: Date
 
     static let calendar: Calendar = {
@@ -35,7 +35,7 @@ struct UsageWeekID: Codable, Hashable {
         monday = Self.calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? date
     }
 
-    var previous: UsageWeekID { UsageWeekID(containing: monday.addingTimeInterval(-24 * 60 * 60)) }
+    static func < (lhs: UsageWeekID, rhs: UsageWeekID) -> Bool { lhs.monday < rhs.monday }
 
     var id: String {
         let parts = Self.calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: monday)
@@ -356,10 +356,7 @@ final class UsageReports {
         let week = UsageWeekID(containing: now)
         if let stored: UsageTallies = load(Keys.week), stored.week != week {
             defaults.removeObject(forKey: Keys.week)
-            if stored.week == week.previous { save(stored, forKey: Keys.endedWeek) }
-        }
-        if let ended: UsageTallies = load(Keys.endedWeek), ended.week != week.previous {
-            defaults.removeObject(forKey: Keys.endedWeek)
+            if stored.week < week { save(stored, forKey: Keys.endedWeek) }
         }
         return load(Keys.week) ?? UsageTallies(week: week)
     }
@@ -376,7 +373,7 @@ final class UsageReports {
         let device = await device()
         guard let ended: UsageTallies = load(Keys.endedWeek) else { return }
         defaults.removeObject(forKey: Keys.endedWeek)
-        guard lastAttemptedWeek != ended.week else { return }
+        guard lastAttemptedWeek.map({ $0 < ended.week }) ?? true else { return }
         let firstOfMonth = isFirstReport(ofMonthOf: ended.week)
         defaults.set(ended.week.monday, forKey: Keys.lastAttemptedWeek)
         guard buildSends, isRecording, let version = consent.acceptedVersion,

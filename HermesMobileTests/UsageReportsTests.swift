@@ -116,13 +116,16 @@ final class UsageReportsTests: XCTestCase {
         XCTAssertEqual(UsageReportFixture.requests.count, 1)
     }
 
-    func testTalliesTwoWeeksOldAreDiscarded() async throws {
+    func testTalliesTwoWeeksOldAreSentUnderTheirOwnWeek() async throws {
         let defaults = try makeDefaults()
         let reports = makeReports(defaults: defaults)
         reports.allow(now: now)
         await reports.appBecameActive(now: now.addingTimeInterval(2 * week))
-        XCTAssertTrue(UsageReportFixture.requests.isEmpty)
-        XCTAssertEqual(reports.thisWeek?.week, UsageWeekID(containing: now.addingTimeInterval(2 * week)))
+
+        let body = try XCTUnwrap(UsageReportFixture.requests.first?.body)
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(UsageReportFixture.requests.count, 1)
+        XCTAssertEqual(sent["week"] as? String, "2026-W46")
     }
 
     func testTurningOffWhileTheReportIsBuiltSendsNothingEvenIfTurnedBackOn() async throws {
