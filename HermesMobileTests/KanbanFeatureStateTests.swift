@@ -866,11 +866,15 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertEqual(state.mutationState(for: card.cardID)?.phase, .succeeded)
     }
 
-    func testALostReclaimReplySettlesByWhetherTheCardStillReadsRunning() async throws {
-        for (landed, phase) in [("ready", KanbanCardMutationPhase.succeeded), ("running", .failed)] {
+    func testALostReclaimReplySettlesByWhetherTheStoppedRunStillRuns() async throws {
+        for (landed, phase) in [
+            (#""status":"ready""#, KanbanCardMutationPhase.succeeded),
+            (#""status":"running","current_run_id":7"#, .failed),
+            (#""status":"running","current_run_id":8"#, .succeeded)
+        ] {
             let client = ImmediateMutationClient(
-                snapshot: mutationSnapshot(status: "running"),
-                detailResults: [.success(mutationDecode(#"{"task":{"id":"CARD-1","status":"\#(landed)"}}"#))],
+                snapshot: mutationSnapshot(status: "running", runID: 7),
+                detailResults: [.success(mutationDecode(#"{"task":{"id":"CARD-1",\#(landed)}}"#))],
                 reclaimResult: .failure(URLError(.networkConnectionLost)),
                 backend: .hermes
             )
@@ -2044,14 +2048,15 @@ private actor BulkActionClient: KanbanDataClient {
     }
 }
 
-private func mutationSnapshot(status: String = "todo") -> KanbanBoardSnapshot {
+private func mutationSnapshot(status: String = "todo", runID: Int? = nil) -> KanbanBoardSnapshot {
+    let run = runID.map { #","current_run_id":\#($0)"# } ?? ""
     return mutationDecode("""
     {
       "changed":true,
       "read_only":false,
       "columns":[
         {"name":"triage","tasks":[{"id":"CARD-2","title":"Second","status":"triage"}]},
-        {"name":"\(status)","tasks":[{"id":"CARD-1","title":"First","status":"\(status)"}]},
+        {"name":"\(status)","tasks":[{"id":"CARD-1","title":"First","status":"\(status)"\(run)}]},
         {"name":"ready","tasks":[]},
         {"name":"done","tasks":[]}
       ]

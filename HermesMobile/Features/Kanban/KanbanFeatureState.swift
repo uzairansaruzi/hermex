@@ -956,8 +956,10 @@ final class KanbanFeatureState {
                 succeeded = detail.links?.prerequisites?.contains(prerequisiteID) == true
             case let .removePrerequisite(prerequisiteID):
                 succeeded = detail.links?.prerequisites?.contains(prerequisiteID) != true
-            case .reclaim, .terminateRun:
-                succeeded = landed != nil && landed != "running"
+            case .reclaim:
+                succeeded = Self.workerStopped(landed: authoritative, stoppedRunID: card.currentRunID)
+            case let .terminateRun(runID):
+                succeeded = Self.workerStopped(landed: authoritative, stoppedRunID: String(runID))
             }
             cardMutationStates[cardID] = KanbanCardMutationState(
                 kind: mutation.kind,
@@ -1962,6 +1964,12 @@ final class KanbanFeatureState {
                 previousStatus: restoreStatus
             )
         }
+    }
+
+    private static func workerStopped(landed: KanbanCard, stoppedRunID: String?) -> Bool {
+        guard let status = landed.status?.rawValue else { return false }
+        guard status == "running" else { return true }
+        return stoppedRunID != nil && landed.currentRunID != stoppedRunID
     }
 
     private func stopWorker(
