@@ -1199,6 +1199,7 @@ struct ChatView: View {
                     session: session,
                     server: server,
                     item: item,
+                    draftAttachmentStore: draftAttachmentStore,
                     onAPIError: onAPIError
                 )
             }
