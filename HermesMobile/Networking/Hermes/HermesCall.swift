@@ -47,6 +47,7 @@ enum HermesCall: Equatable, Sendable {
     case sessionActiveList(profile: String? = nil)
     case approvalPending(sessionID: String)
     case sessionMostRecent(profile: String)
+    case setupStatus(profile: String)
 
     case sessionNew(profile: String, cwd: String? = nil, model: Model? = nil)
     case sessionDraft(profile: String)
@@ -325,6 +326,7 @@ enum HermesCall: Equatable, Sendable {
         case .sessionActiveList: return "session.active_list"
         case .approvalPending: return "approval.pending"
         case .sessionMostRecent: return "session.most_recent"
+        case .setupStatus: return "setup.status"
         case .displayStatus: return "display.status"
         case .displayObserve: return "display.observe"
         case .displayLeaseAcquire: return "display.lease.acquire"
@@ -449,7 +451,7 @@ enum HermesCall: Equatable, Sendable {
             return ["profile": .string(profile), "hidden": .bool(true), "follow_profile_config": .bool(true),
                     "close_on_disconnect": .bool(true), "source": .string(Self.source)]
         case .sessionMostRecent(let profile), .displayStatus(let profile), .displayStart(let profile),
-             .subagentRoster(let profile):
+             .subagentRoster(let profile), .setupStatus(let profile):
             return ["profile": .string(profile)]
         case .displayStop(let profile, let force):
             return force ? ["profile": .string(profile), "force": .bool(true)] : ["profile": .string(profile)]
@@ -677,7 +679,7 @@ enum HermesCall: Equatable, Sendable {
         case .profilesConfigure(let changes): valid = changes.isAdmissible
         case .profilesCreate(let profile): valid = profile.isAdmissible
         case .sessionCreate(let profile), .sessionMostRecent(let profile), .sessionDraft(let profile),
-             .subagentRoster(let profile): valid = !profile.isEmpty
+             .subagentRoster(let profile), .setupStatus(let profile): valid = !profile.isEmpty
         case .sessionNew(let profile, let cwd, let model):
             valid = !profile.isEmpty && cwd?.isEmpty != true && model?.isAdmissible != false
         case .sessionCompress(let runtime, let focus, let profile):

@@ -140,6 +140,8 @@ final class SessionListViewModel {
     private(set) var hermesProfileModels: [String: String] = [:]
     private var hasReadHermes = false
     var isHermesLive: Bool { hasReadHermes && !isViewingCachedData }
+    private var hermesProviderMissingProfile: String?
+    var providerMissing: Bool { hermesProviderMissingProfile != nil && hermesProviderMissingProfile == hermesProfile }
     private(set) var renameErrorMessage: String?
     private(set) var hasMoreSessions = false
     private(set) var isLoadingMoreSessions = false
@@ -171,6 +173,8 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesReadsStatus = true
     @ObservationIgnored private var hermesReadsApprovals = true
     @ObservationIgnored private var hermesReadsRoster = true
+    @ObservationIgnored private var hermesReadsSetup = true
+    @ObservationIgnored private var hermesSetupSerial = 0
     @ObservationIgnored private var hermesRetriesStatus = false
     @ObservationIgnored private var hermesReturnedFrom: Set<String> = []
     @ObservationIgnored private var hermesProjectOwners: [String: String] = [:]
@@ -1642,6 +1646,7 @@ final class SessionListViewModel {
             let listed = hermesProfiles
             if hermesShowsAllProfiles { await readHermesProfiles(wire) }
             if followed || hermesProfiles != listed { _ = await watchHermesProfile(wire) }
+            readHermesSetup()
             await reloadHermes()
             await runAwaitedHermesSearch()
             if !hermesShowsAllProfiles { await readHermesProfiles(wire) }
@@ -1658,6 +1663,7 @@ final class SessionListViewModel {
         hermesReadsStatus = true
         hermesReadsApprovals = true
         hermesReadsRoster = true
+        hermesReadsSetup = true
         if hermesIsListening, sessions.isEmpty { isLoading = !showCachedHermesSessions(provisional: true) }
         wire.onEvent = { [weak self, weak wire] event in
             guard let self, let wire, self.hermesWire === wire, self.hermesIsListening else { return }
@@ -1682,6 +1688,7 @@ final class SessionListViewModel {
                 guard hermesWire === wire else { return }
                 if await watchHermesProfile(wire) { _ = await moveOffRemovedHermesProfile(wire) }
                 guard hermesWire === wire else { return }
+                readHermesSetup()
                 await reloadHermes()
                 await runAwaitedHermesSearch()
                 await readHermesProfiles(wire)
@@ -2102,7 +2109,23 @@ final class SessionListViewModel {
         guard wire !== hermesConnectingWire else { return }
         if hermesShowsAllProfiles && hermesProfiles.isEmpty { await readHermesProfiles(wire) }
         _ = await watchHermesProfile(wire)
+        readHermesSetup()
         await reloadHermes()
+    }
+
+    func readHermesSetup() {
+        hermesSetupSerial += 1
+        guard hermesReadsSetup, let wire = hermesWire, wire !== hermesConnectingWire, let profile = hermesProfile else { return }
+        let serial = hermesSetupSerial
+        Task { [weak self] in
+            let reply: BotJSON?, unsupported: Bool
+            do { (reply, unsupported) = (try await wire.call(.setupStatus(profile: profile)), false) }
+            catch { (reply, unsupported) = (nil, error as? BotFailure == .rejected(-32601)) }
+            guard let self, serial == self.hermesSetupSerial, self.hermesWire === wire else { return }
+            if unsupported { self.hermesReadsSetup = false }
+            let missing = reply?["provider_configured"].flag == false ? profile : nil
+            if missing != self.hermesProviderMissingProfile { self.hermesProviderMissingProfile = missing }
+        }
     }
 
     private func followSavedHermesProfile() -> Bool {

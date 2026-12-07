@@ -17,7 +17,10 @@ final class APIKeysModel {
     private let client: HermesEnvironmentClient
     @ObservationIgnored private var readSerial = 0
 
-    init(client: HermesEnvironmentClient) { self.client = client }
+    init(client: HermesEnvironmentClient, profile: String? = nil) {
+        self.client = client
+        self.profile = profile
+    }
 
     var isLoaded: Bool {
         if case .loaded = state { return true }

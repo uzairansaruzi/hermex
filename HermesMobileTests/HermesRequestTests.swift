@@ -102,6 +102,7 @@ final class HermesRequestTests: XCTestCase {
              ["session_id": .string("runtime"), "last_seen": .number(7)]),
             (.sessionActiveList(), "session.active_list", [:]),
             (.sessionActiveList(profile: "work"), "session.active_list", ["profile": .string("work")]),
+            (.setupStatus(profile: "work"), "setup.status", ["profile": .string("work")]),
             (.promptSubmit(sessionID: "runtime", text: "hi"), "prompt.submit",
              ["session_id": .string("runtime"), "text": .string("hi"), "queued": .bool(true)]),
             (.promptRewind(sessionID: "runtime", text: "hi", beforeRowID: 41, deep: false), "prompt.submit",
