@@ -1671,7 +1671,7 @@ struct MessageComposerView: View {
     private func restoreFocusAfterDeferredUploadIfNeeded() {
         guard deferredUploadFocusPhase != .none else { return }
         deferredUploadFocusPhase = .none
-        guard !showMediaPicker else {
+        guard !showMediaPicker, uploadAttachmentErrorMessage == nil else {
             shouldRestoreFocusAfterPresentation = true
             return
         }
