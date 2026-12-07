@@ -20,6 +20,14 @@ Detaching the preview layer makes `AVCaptureSession` rebuild its graph and wait 
 
 Lives in: `HermesMobile/Features/Chat/CameraPickerView.swift`, `HermesMobileTests/ChatComposerSendGateTests.swift`
 
+## Use the virtual back camera for close focus
+
+The wide-angle camera alone cannot focus on subjects closer than about 20 cm, so close-up shots of documents and objects came out blurry. The back camera prefers the triple, dual-wide or dual virtual device, which can switch to the ultra-wide lens to focus closer, as the Camera app does. A virtual device with an ultra-wide lens starts at zoom 1.0 on that lens. `startAtWideAngleFraming` sets the first switch-over zoom factor so the preview opens at the usual 1x framing. It runs after session configuration, because applying the session preset resets the zoom.
+
+Pinch-to-zoom sets `videoZoomFactor` on that same virtual device. Its automatic lens switching hands off to the ultra-wide lens below 1x and to the telephoto lens past its switch-over factor, so the app never swaps inputs to change lenses. Zoom stops at 10× the wide-angle framing, where digital crop gets too soft to read.
+
+Lives in: `HermesMobile/Features/Chat/CameraPickerView.swift`
+
 ## Synthesize text for attachment-only sends
 
 The server requires non-empty message text. An attachment-only send synthesizes the message the web UI sends (`static/messages.js`).
