@@ -2445,11 +2445,8 @@ final class KanbanFeatureState {
         resetCardSelection()
         archiveUndoTask?.cancel()
         archiveUndo = nil
-        clearSettledMutationPresentation()
         activeCardMutationIDs.removeAll()
-        pendingOptimisticStatuses.removeAll()
-        pendingDependencyChanges.removeAll()
-        uncertainProtectedCards.removeAll()
+        clearSettledMutationPresentation()
         bulkActionPhase = nil
         bulkActionSummary = nil
         selectedBoardSlug = nil
