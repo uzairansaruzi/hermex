@@ -547,6 +547,44 @@ import XCTest
         }
     }
 
+    func testReclaimAndTerminateRunSendTheBoardAndAReasonAndARefusalShowsTheHostsDetail() async throws {
+        let client = HermesKanbanClient(http: host([
+            "POST /api/plugins/kanban/tasks/t_9b1c2d3e/reclaim": .json(200, Self.json(#"{"ok":true,"task_id":"t_9b1c2d3e"}"#)),
+            "POST /api/plugins/kanban/runs/2/terminate": .json(409, .object(["detail": .string("run 2 already ended")]))
+        ]))
+
+        let reclaimed = try await client.reclaimKanbanCard(cardID: "t_9b1c2d3e", board: "default")
+        do {
+            _ = try await client.terminateKanbanRun(runID: 2, board: "default")
+            XCTFail("an ended run is refused")
+        } catch {
+            XCTAssertEqual(error as? KanbanWriteRefusal, KanbanWriteRefusal(status: 409, message: "run 2 already ended"))
+        }
+
+        XCTAssertEqual(reclaimed.ok, true)
+        XCTAssertEqual(writes(), ["POST /api/plugins/kanban/tasks/t_9b1c2d3e/reclaim?board=default",
+                                  "POST /api/plugins/kanban/runs/2/terminate?board=default"])
+        XCTAssertNotNil(body(of: "POST /api/plugins/kanban/tasks/t_9b1c2d3e/reclaim")?["reason"].text)
+        XCTAssertNotNil(body(of: "POST /api/plugins/kanban/runs/2/terminate")?["reason"].text)
+    }
+
+    func testTerminateRunIsOfferedOnlyForAnOpenRunWithANumericID() async throws {
+        let client = HermesKanbanClient(http: host([
+            "/api/plugins/kanban/tasks/t_e78b5429": .json(200, Self.json(Self.reclaimedDetail))
+        ]))
+        let state = KanbanFeatureState(server: server, client: client)
+        await state.load()
+        let running = try await client.kanbanCardDetail(KanbanCardDetailRequest(cardID: "t_9b1c2d3e", board: "default"))
+        let reclaimed = try await client.kanbanCardDetail(KanbanCardDetailRequest(cardID: "t_e78b5429", board: "default"))
+        let unnumbered: KanbanDispatchRun = try JSONDecoder().decode(KanbanDispatchRun.self, from: Data(#"{"id":"run-a"}"#.utf8))
+
+        XCTAssertTrue(state.canStopWorker(try XCTUnwrap(state.allCards.first { $0.cardID == "t_9b1c2d3e" })))
+        XCTAssertEqual(running.runs?.map(\.openRunID), [1])
+        XCTAssertFalse(state.canStopWorker(try XCTUnwrap(reclaimed.card)))
+        XCTAssertEqual(reclaimed.runs?.map(\.openRunID), [nil, nil])
+        XCTAssertNil(unnumbered.openRunID)
+    }
+
     func testCreateOffersTriageAndReadyAndSendsTheBoardsWorkspaceKind() async throws {
         let warning = "No gateway is running — the task will sit in 'ready' until you start it."
         let projectBoards = Self.boards.replacingOccurrences(of: #""default_workspace_kind":"scratch""#,
@@ -783,6 +821,31 @@ import XCTest
     "runs":[{"id":1,"task_id":"t_9b1c2d3e","profile":"default","step_key":null,"status":"running","claim_lock":"mac.local:4242",
       "claim_expires":1791252508,"worker_pid":4242,"max_runtime_seconds":null,"last_heartbeat_at":1791251500,
       "started_at":1791250608,"ended_at":null,"outcome":null,"summary":null,"metadata":null,"error":null}]}
+    """#
+
+    private static let reclaimedDetail = #"""
+    {"task":{"id":"t_e78b5429","title":"Sleeping worker","body":null,"assignee":null,"status":"ready","priority":0,
+      "created_by":"dashboard","created_at":1796601098,"started_at":1796601106,"workspace_kind":"scratch","workspace_path":null,
+      "claim_lock":null,"claim_expires":null,"tenant":null,"consecutive_failures":0,"worker_pid":null,"current_run_id":null,
+      "age":{"created_age_seconds":18,"started_age_seconds":10,"time_to_complete_seconds":null},"current_run_started_at":null},
+    "comments":[],
+    "events":[{"id":2,"task_id":"t_e78b5429","kind":"claimed","payload":{"lock":"mac.local:4106","expires":1796602006,"run_id":1},
+      "created_at":1796601106,"run_id":1},
+      {"id":4,"task_id":"t_e78b5429","kind":"reclaimed","payload":{"manual":true,"reason":"Reclaimed from Hermex",
+      "prev_lock":"mac.local:4106","retry_status":"ready","prev_pid":4108,"host_local":true,"termination_attempted":true,
+      "terminated":true,"sigkill":false},"created_at":1796601107,"run_id":1},
+      {"id":7,"task_id":"t_e78b5429","kind":"reclaimed","payload":{"manual":true,"reason":"Run stopped from Hermex",
+      "prev_lock":"mac.local:4391","retry_status":"ready","prev_pid":4403,"host_local":true,"termination_attempted":true,
+      "terminated":true,"sigkill":false},"created_at":1796601116,"run_id":2}],
+    "attachments":[],"links":{"parents":[],"children":[]},"link_tasks":[],"child_results":[],
+    "runs":[{"id":1,"task_id":"t_e78b5429","profile":null,"step_key":null,"status":"reclaimed","claim_lock":"mac.local:4106",
+      "claim_expires":null,"worker_pid":4108,"max_runtime_seconds":null,"last_heartbeat_at":null,"started_at":1796601106,
+      "ended_at":1796601107,"outcome":"reclaimed","summary":null,"metadata":{"prev_pid":4108,"terminated":true,"sigkill":false},
+      "error":"manual_reclaim: Reclaimed from Hermex"},
+      {"id":2,"task_id":"t_e78b5429","profile":null,"step_key":null,"status":"reclaimed","claim_lock":"mac.local:4391",
+      "claim_expires":null,"worker_pid":4403,"max_runtime_seconds":null,"last_heartbeat_at":null,"started_at":1796601115,
+      "ended_at":1796601116,"outcome":"reclaimed","summary":null,"metadata":{"prev_pid":4403,"terminated":true,"sigkill":false},
+      "error":"manual_reclaim: Run stopped from Hermex"}]}
     """#
 
     private static func card(_ id: String, status: String, assignee: String? = nil, tenant: String? = nil) -> String {

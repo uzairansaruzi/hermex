@@ -7,6 +7,8 @@ enum KanbanCardAction: Equatable {
     case unblock
     case complete(result: String?)
     case archive
+    case reclaim
+    case terminateRun(Int)
 }
 
 enum KanbanCardRowPrimaryAction: Equatable {
@@ -1296,7 +1298,9 @@ struct KanbanStatusFocusView: View {
                     HStack {
                         Label("Update failed", systemImage: "exclamationmark.circle")
                             .foregroundStyle(.red)
-                        Button("Try Again") { retryMutation(for: card) }
+                        if mutation.kind.offersRetry {
+                            Button("Try Again") { retryMutation(for: card) }
+                        }
                     }
                     if let message = mutation.message {
                         Text(verbatim: message)
@@ -1365,6 +1369,10 @@ struct KanbanStatusFocusView: View {
                 if model.hasAvailableArchiveUndo {
                     archiveUndoIsFocused = true
                 }
+            case .reclaim:
+                await model.reclaimCard(card)
+            case let .terminateRun(runID):
+                await model.terminateRun(runID, of: card)
             }
         }
     }

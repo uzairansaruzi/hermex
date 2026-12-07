@@ -132,6 +132,14 @@ struct HermesKanbanClient: KanbanDataClient {
                         echoing: request)
     }
 
+    func reclaimKanbanCard(cardID: String, board: String) async throws -> KanbanWorkerStopResult {
+        try await write(.kanbanReclaim(id: cardID, board: board, reason: "Reclaimed from Hermex"))
+    }
+
+    func terminateKanbanRun(runID: Int, board: String) async throws -> KanbanWorkerStopResult {
+        try await write(.kanbanTerminateRun(runID: runID, board: board, reason: "Run stopped from Hermex"))
+    }
+
     func performKanbanBulkAction(_ request: KanbanBulkActionRequest) async throws -> KanbanBulkActionEnvelope {
         var body: [String: BotJSON] = ["ids": .array(request.cardIDs.map(BotJSON.string))]
         switch request.action {

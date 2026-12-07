@@ -99,6 +99,8 @@ route takes `?board=<slug>`; an unknown Board or Card is 404.
 | `POST /tasks/{id}/comments` | `{body}` → `{ok: true}`, without the comment. |
 | `POST /links`, `DELETE /links?parent_id=&child_id=` | `{parent_id, child_id}` → `{ok, gated}`, and `{ok}` (200 `false` when there was no link). Neither echoes an id. A self-link, unknown id, running child or cycle is 400. |
 | `POST /tasks/bulk` | `{ids, status? \| assignee? \| priority? \| archive, result?}` → `{results: [{id, ok, error?}]}`, 200 with per-Card failures. `review` moves only a Ready or Running Card whose parents are done; `scheduled` a To Do, Ready, Running or Blocked one. |
+| `POST /tasks/{id}/reclaim` | `{reason?}` → `{ok, task_id}`; 409 `{detail}` when the Card is not running. Stops the worker (SIGTERM, then SIGKILL), clears the claim and puts the Card back in Ready, or Review when its run was claimed from Review (the run's `claimed` event has `source_status: "review"`). Hermex always sends a reason: without one the run's recorded error names the claim lock. |
+| `POST /runs/{run_id}/terminate` | `{reason?}` on an integer run id → `{ok, run_id, task_id}`; 409 when the run already ended. A reclaim of that run's Card. |
 | `POST /dispatch?board=&dry_run=&max=8` | The `DispatchResult` webui's keys match. A dry run starts no worker but does promote To Do Cards whose parents are done. |
 | `POST /boards`, `PATCH /boards/{slug}`, `DELETE /boards/{slug}?delete=false`, `POST /boards/{slug}/switch` | `{slug, name, description, icon, color}` → `{board, current}`; `{board}`; `{result, current}`; `{current}`. Never `default_workdir` or `project_id`. The default Board can't be archived (400). |
 
@@ -127,6 +129,10 @@ How Hermex adapts it:
   in place of the Leave Running prompt on a Running Card; Review completes without one. The
   Bulk Action to Done asks for the same note when any selected Card is outside Review, and
   Retry sends it again.
+- **Reclaim and Terminate Run.** Reclaim is in a Running Card's actions; Terminate Run is on a
+  Dispatch Run with no `ended_at` and a numeric id. Neither is retried: a 409 shows the host's
+  words, and a lost reply reads the Card: it succeeded unless the stopped run is still running.
+  Reclaim names no run, so a Card running a different run stays uncertain.
 - **Editor.** Tenant is set on create and read-only after; an edit never sends it. The
   workspace kind starts at the Board's `default_workspace_kind` and is sent unless it is a
   Scratch nobody picked. An omitted kind is Scratch on a Board without a project, even one
@@ -228,6 +234,8 @@ Require confirmation for:
 - Archive Cards as a Bulk Action;
 - creating a Ready, Unassigned Card;
 - every transition out of Running, warning that claim/worker state may be cleared;
+- Reclaim and Terminate Run (Hermes, Running Cards only), each with its own prompt in place of
+  that one, saying the worker stops and the Card may start again;
 - Make Active Board, warning that the change is shared with other Hermes clients.
 
 Do not require confirmation for ordinary edits, Preview Dispatch, ordinary Status

@@ -209,6 +209,15 @@ enum KanbanCardMutationKind: Equatable, Sendable {
     case removePrerequisite(String)
     case archive(previousStatus: String)
     case undoArchive(status: String)
+    case reclaim(stoppedRunID: String?)
+    case terminateRun(Int)
+
+    var offersRetry: Bool {
+        switch self {
+        case .reclaim, .terminateRun: false
+        default: true
+        }
+    }
 }
 
 struct KanbanCardMutationState: Equatable, Sendable {
@@ -701,6 +710,10 @@ final class KanbanFeatureState {
         backend.completionNeedsResult(from: card.status?.rawValue)
     }
 
+    func canStopWorker(_ card: KanbanCard) -> Bool {
+        backend == .hermes && canMutateCard(card) && card.status?.rawValue == "running"
+    }
+
     var bulkStatusOptions: [String] {
         (configuration?.columns ?? []).filter { !backend.unofferedStatuses.contains($0) }
     }
@@ -810,6 +823,18 @@ final class KanbanFeatureState {
         }
     }
 
+    func reclaimCard(_ card: KanbanCard) async {
+        await stopWorker(card, kind: .reclaim(stoppedRunID: card.currentRunID)) { [client] cardID, board in
+            try await client.reclaimKanbanCard(cardID: cardID, board: board)
+        }
+    }
+
+    func terminateRun(_ runID: Int, of card: KanbanCard) async {
+        await stopWorker(card, kind: .terminateRun(runID)) { [client] _, board in
+            try await client.terminateKanbanRun(runID: runID, board: board)
+        }
+    }
+
     func addPrerequisite(_ prerequisiteID: String, to card: KanbanCard) async {
         await mutatePrerequisite(prerequisiteID, card: card, isAdding: true)
     }
@@ -890,6 +915,8 @@ final class KanbanFeatureState {
             await archiveCard(card)
         case let .undoArchive(status):
             await performStatusMutation(card, status: status, kind: mutation.kind)
+        case .reclaim, .terminateRun:
+            return
         }
     }
 
@@ -899,6 +926,11 @@ final class KanbanFeatureState {
               mutation.phase == .outcomeUncertain,
               activeCardMutationIDs[cardID] == nil,
               let board = selectedBoardSlug else { return }
+        let checkID = UUID()
+        activeCardMutationIDs[cardID] = checkID
+        defer {
+            if activeCardMutationIDs[cardID] == checkID { activeCardMutationIDs[cardID] = nil }
+        }
         cardMutationStates[cardID] = KanbanCardMutationState(
             kind: mutation.kind,
             phase: .checkingResult
@@ -907,13 +939,14 @@ final class KanbanFeatureState {
             let detail = try await client.kanbanCardDetail(
                 KanbanCardDetailRequest(cardID: cardID, board: board)
             )
+            guard activeCardMutationIDs[cardID] == checkID, selectedBoardSlug == board else { return }
             try KanbanCardDetailValidator.validate(detail, requestedCardID: cardID)
             guard let authoritative = detail.card else { throw KanbanMutationSettlementError.unexpectedStatus }
             let previous = uncertainProtectedCards[cardID]?.status?.rawValue
             let landed = authoritative.status?.rawValue
             uncertainProtectedCards[cardID] = nil
             replaceCardInSnapshot(authoritative)
-            let succeeded: Bool
+            let succeeded: Bool?
             switch mutation.kind {
             case let .status(status), let .undoArchive(status):
                 succeeded = backend.accepts(landed, requested: status, from: previous)
@@ -929,14 +962,19 @@ final class KanbanFeatureState {
                 succeeded = detail.links?.prerequisites?.contains(prerequisiteID) == true
             case let .removePrerequisite(prerequisiteID):
                 succeeded = detail.links?.prerequisites?.contains(prerequisiteID) != true
+            case let .reclaim(stoppedRunID):
+                succeeded = Self.workerStopped(landed: authoritative, stoppedRunID: stoppedRunID, runAddressed: false)
+            case let .terminateRun(runID):
+                succeeded = Self.workerStopped(landed: authoritative, stoppedRunID: String(runID), runAddressed: true)
             }
             cardMutationStates[cardID] = KanbanCardMutationState(
                 kind: mutation.kind,
-                phase: succeeded ? .succeeded : .failed
+                phase: succeeded.map { $0 ? .succeeded : .failed } ?? .outcomeUncertain
             )
-            if case .undoArchive = mutation.kind, succeeded { archiveUndo = nil }
+            if case .undoArchive = mutation.kind, succeeded == true { archiveUndo = nil }
             detailRefreshRevision &+= 1
         } catch {
+            guard activeCardMutationIDs[cardID] == checkID, selectedBoardSlug == board else { return }
             forwardAuthentication(error)
             if isNotFound(error) {
                 uncertainProtectedCards[cardID] = nil
@@ -1935,6 +1973,47 @@ final class KanbanFeatureState {
         }
     }
 
+    private static func workerStopped(landed: KanbanCard, stoppedRunID: String?, runAddressed: Bool) -> Bool? {
+        guard let status = landed.status?.rawValue else { return false }
+        guard status == "running" else { return true }
+        guard let stoppedRunID, let runningRunID = landed.currentRunID, runningRunID != stoppedRunID else { return false }
+        return runAddressed ? true : nil
+    }
+
+    private func stopWorker(
+        _ card: KanbanCard,
+        kind: KanbanCardMutationKind,
+        write: (String, String) async throws -> KanbanWorkerStopResult
+    ) async {
+        guard canStopWorker(card),
+              let cardID = normalized(card.cardID),
+              activeCardMutationIDs[cardID] == nil,
+              let board = selectedBoardSlug else { return }
+
+        let mutationID = UUID()
+        activeCardMutationIDs[cardID] = mutationID
+        uncertainProtectedCards[cardID] = nil
+        settledDetailStatuses[cardID] = nil
+        cardMutationStates[cardID] = KanbanCardMutationState(kind: kind, phase: .updating)
+
+        do {
+            let result = try await write(cardID, board)
+            guard activeCardMutationIDs[cardID] == mutationID else { return }
+            guard result.ok == true else { throw KanbanMutationSettlementError.unexpectedStatus }
+            finishMutation(cardID: cardID, kind: kind, phase: .succeeded)
+        } catch {
+            guard activeCardMutationIDs[cardID] == mutationID else { return }
+            forwardAuthentication(error)
+            if isDefinitiveWriteFailure(error) {
+                finishMutation(cardID: cardID, kind: kind, phase: .failed, message: KanbanWriteRefusal.message(for: error))
+            } else {
+                finishMutation(cardID: cardID, kind: kind, phase: .outcomeUncertain)
+                await checkUncertainMutation(for: card)
+            }
+        }
+        await reloadBoardAfterHermesWrite()
+    }
+
     private func mutatePrerequisite(_ prerequisiteID: String, card: KanbanCard, isAdding: Bool) async {
         guard canMutateCard(card),
               let cardID = normalized(card.cardID),
@@ -2366,11 +2445,8 @@ final class KanbanFeatureState {
         resetCardSelection()
         archiveUndoTask?.cancel()
         archiveUndo = nil
-        clearSettledMutationPresentation()
         activeCardMutationIDs.removeAll()
-        pendingOptimisticStatuses.removeAll()
-        pendingDependencyChanges.removeAll()
-        uncertainProtectedCards.removeAll()
+        clearSettledMutationPresentation()
         bulkActionPhase = nil
         bulkActionSummary = nil
         selectedBoardSlug = nil

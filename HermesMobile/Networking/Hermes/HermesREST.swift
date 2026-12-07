@@ -117,6 +117,8 @@ enum HermesREST: Equatable, Sendable {
     case kanbanLink(board: String, parent: String, child: String)
     case kanbanUnlink(board: String, parent: String, child: String)
     case kanbanBulk(board: String, body: [String: BotJSON])
+    case kanbanReclaim(id: String, board: String, reason: String)
+    case kanbanTerminateRun(runID: Int, board: String, reason: String)
     case kanbanDispatch(board: String, dryRun: Bool)
     case kanbanCreateBoard(body: [String: BotJSON])
     case kanbanEditBoard(slug: String, body: [String: BotJSON])
@@ -486,6 +488,13 @@ enum HermesREST: Equatable, Sendable {
             return request
         case .kanbanBulk(let board, let body):
             return try Self.kanban(base, ["tasks", "bulk"], [URLQueryItem(name: "board", value: board)], "POST", body)
+        case .kanbanReclaim(let id, let board, let reason):
+            guard Self.isSegment(id) else { throw BotFailure.invalidAddress }
+            return try Self.kanban(base, ["tasks", id, "reclaim"], [URLQueryItem(name: "board", value: board)], "POST",
+                                   ["reason": .string(reason)])
+        case .kanbanTerminateRun(let runID, let board, let reason):
+            return try Self.kanban(base, ["runs", String(runID), "terminate"], [URLQueryItem(name: "board", value: board)],
+                                   "POST", ["reason": .string(reason)])
         case .kanbanDispatch(let board, let dryRun):
             return try Self.kanban(base, ["dispatch"], [URLQueryItem(name: "board", value: board),
                                                         URLQueryItem(name: "dry_run", value: dryRun ? "true" : "false"),

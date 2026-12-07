@@ -964,6 +964,10 @@ struct KanbanDispatchRun: Decodable, Equatable, Sendable {
         runID ?? [status, outcome, startedAt, finishedAt].compactMap { $0 }.joined(separator: "|")
     }
 
+    var openRunID: Int? {
+        finishedAt == nil ? runID.flatMap { Int($0) } : nil
+    }
+
 }
 
 struct KanbanWorkerLog: Decodable, Equatable, Sendable {
@@ -985,6 +989,16 @@ struct KanbanWorkerLog: Decodable, Equatable, Sendable {
         sizeBytes = container.decodeLossyIntIfPresent(forKey: .sizeBytes)
         content = container.decodeLossyStringIfPresent(forKey: .content)
         truncated = container.decodeLossyBoolIfPresent(forKey: .truncated)
+    }
+}
+
+struct KanbanWorkerStopResult: Decodable, Equatable, Sendable {
+    let ok: Bool?
+
+    enum CodingKeys: String, CodingKey { case ok }
+
+    init(from decoder: Decoder) throws {
+        ok = try decoder.container(keyedBy: CodingKeys.self).decodeLossyBoolIfPresent(forKey: .ok)
     }
 }
 
