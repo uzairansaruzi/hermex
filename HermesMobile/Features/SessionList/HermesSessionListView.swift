@@ -58,6 +58,7 @@ struct HermesSessionListView: View {
     @State private var draftRows: Set<ChatDraftStore.DraftRow> = []
     @State private var draftReads = 0
     @State private var wasBackgrounded = false
+    @State private var showingAPIKeys = false
     @State private var ratingRequestID: UUID?
     @State private var ratingMoment: RatingPromptMoment = .coldLaunch
 
@@ -142,6 +143,10 @@ struct HermesSessionListView: View {
             }
             if viewModel.showsOfflineCache {
                 OfflineCacheBanner()
+                    .padding(.top, 16)
+                    .sessionsScreenListRow()
+            } else if viewModel.providerMissing {
+                ProviderMissingBanner { showingAPIKeys = true }
                     .padding(.top, 16)
                     .sessionsScreenListRow()
             }
@@ -236,6 +241,16 @@ struct HermesSessionListView: View {
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { covers.showingPushSettings = false }
+                        }
+                    }
+            }
+        }
+        .sheet(isPresented: $showingAPIKeys, onDismiss: { viewModel.readHermesSetup() }) {
+            NavigationStack {
+                APIKeysView(connection: entry.connection, server: entry.server, profile: viewModel.hermesProfile)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { showingAPIKeys = false }
                         }
                     }
             }

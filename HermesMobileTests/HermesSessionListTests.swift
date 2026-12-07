@@ -632,6 +632,52 @@ import Observation
         XCTAssertNil(state("b"))
     }
 
+    func testProviderMissingFollowsTheHostsSetupStatus() async {
+        let wire = HermesSessionListWire()
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func reads() -> Int { wire.calls.filter { $0.method == "setup.status" }.count }
+        func refresh(_ reply: BotJSON, refused: Bool = false, missing: Bool) async {
+            wire.setup["default"] = reply
+            wire.lacksSetup = refused
+            await list.refreshHermes()
+            await waitUntil("setup read") { list.providerMissing == missing }
+        }
+        let unconfigured = BotJSON.object(["provider_configured": .bool(false)])
+
+        wire.setup["default"] = unconfigured
+        await list.openHermes()
+        await waitUntil("no provider") { list.providerMissing }
+        XCTAssertEqual(wire.calls.last { $0.method == "setup.status" }?.profile, "default")
+        await refresh(.object(["provider_configured": .bool(true)]), missing: false)
+        await refresh(unconfigured, missing: true)
+        await refresh(.object([:]), missing: false)
+        await refresh(unconfigured, missing: true)
+        await refresh(unconfigured, refused: true, missing: false)
+
+        let refusedReads = reads()
+        await list.refreshHermes()
+        XCTAssertEqual(reads(), refusedReads)
+        XCTAssertFalse(list.providerMissing)
+    }
+
+    func testASetupReplyForTheProfileTheListLeftIsDropped() async {
+        let wire = HermesSessionListWire()
+        wire.setup = ["default": .object(["provider_configured": .bool(true)]),
+                      "research": .object(["provider_configured": .bool(false)])]
+        wire.holdsSetup = ["default"]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+
+        await list.openHermes()
+        await waitUntil("default read parked") { wire.calls.contains { $0.method == "setup.status" && $0.profile == "default" } }
+        await list.selectHermesProfile("research")
+        await waitUntil("research has no provider") { list.providerMissing }
+        wire.releaseSetup()
+        await waitUntil("default answered late") { wire.answeredSetups == 2 }
+        XCTAssertTrue(list.providerMissing)
+    }
+
     func testHostIdleCheckReadsTheHostFresh() async {
         let wire = HermesSessionListWire()
         wire.pages["default"] = [0: page([HermesSessionRow(id: "a")])]
@@ -1581,6 +1627,10 @@ import Observation
     var approvals: [String: [BotJSON]] = [:]
     var roster: [String: [BotJSON]] = [:]
     var lacksRoster = false
+    var setup: [String: BotJSON] = [:]
+    var lacksSetup = false
+    var holdsSetup: Set<String> = []
+    private(set) var answeredSetups = 0
     var holdsActive = false
     var holdsApprovals = false
     var holdsArchivedCount = false
@@ -1616,6 +1666,7 @@ import Observation
     @ObservationIgnored private var held: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var heldPages: [UUID: CheckedContinuation<Void, Never>] = [:]
     @ObservationIgnored private var heldProjects: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private var heldSetup: [CheckedContinuation<Void, Never>] = []
 
     private func parkPage() async throws {
         let id = UUID()
@@ -1656,6 +1707,12 @@ import Observation
         case "subagent.roster":
             if lacksRoster { throw BotFailure.rejected(-32601) }
             return .object(["sessions": .array(roster[params["profile"]?.text ?? ""] ?? [])])
+        case "setup.status":
+            let profile = params["profile"]?.text ?? ""
+            if holdsSetup.contains(profile) { await withCheckedContinuation { heldSetup.append($0) } }
+            defer { answeredSetups += 1 }
+            if lacksSetup { throw BotFailure.rejected(-32601) }
+            return setup[profile] ?? .object([:])
         case "profiles.list": return .object(["profiles": .array(profiles.map { .object(["name": .string($0)]) })])
         case "session.delete": return .object([:])
         case "projects.tree":
@@ -1724,6 +1781,12 @@ import Observation
         for continuation in pages.values { continuation.resume() }
         let waiting = held
         held = []
+        for continuation in waiting { continuation.resume() }
+    }
+
+    func releaseSetup() {
+        let waiting = heldSetup
+        heldSetup = []
         for continuation in waiting { continuation.resume() }
     }
 

@@ -2111,3 +2111,32 @@ struct OfflineCacheBanner: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+struct ProviderMissingBanner: View {
+    let addAPIKey: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "key.slash")
+                .imageScale(.small)
+                .accessibilityHidden(true)
+
+            Text("No model provider yet. Add an API key so Hermes can answer.")
+                .font(AppFont.subheadline())
+                .fontWeight(.semibold)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button("Add API Key", action: addAPIKey)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .fontWeight(.semibold)
+                .tint(.orange)
+        }
+        .foregroundStyle(.orange)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 10)
+        .background(Color.orange.opacity(0.12))
+        .accessibilityElement(children: .combine)
+    }
+}
