@@ -193,7 +193,7 @@ private extension UsageFeature {
         case .kanban: "Kanban"
         case .bots: "Bots"
         case .shareExtension: "Share extension"
-        case .homeWidget: "Home Screen widget"
+        case .homeWidget: "Widgets and controls"
         case .liveActivity: "Live Activity"
         case .voiceInput: "Voice input"
         case .appIntents: "Shortcuts and Siri"
