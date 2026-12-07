@@ -88,8 +88,9 @@ version and doesn't ask again for that one. Version 2 added `servers.versions[].
 ## Sending
 
 On each foreground, `UsageReports.appBecameActive` counts the day, which first
-sets last week's tallies aside and discards anything older, then sends last
-week's tallies if no send was attempted for that week. They are read only after
+sets the stored tallies aside when they are for an earlier week, however old,
+then sends them under their own `week` if no send was attempted for that week or
+a later one. They are read only after
 the send's last await before the request, so turning reports off meanwhile sends
 nothing. The attempt is recorded before the post, consent is checked again
 just before it, and a failure is never retried. Debug builds never send. The
