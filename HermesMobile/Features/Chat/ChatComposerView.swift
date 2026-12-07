@@ -580,6 +580,7 @@ struct MessageComposerView: View {
                         presentFilesAfterMediaPickerDismisses = true
                     },
                     onRecordVoiceNote: isVoiceNoteRecordingDisabled ? nil : { startVoiceNoteRecording(isHeld: false) },
+                    onExpand: prepareForComposerPresentation,
                     onAdd: { media in
                         guard !media.isEmpty else { return }
                         deferFocusRestoreUntilUploadCompletes()
@@ -1604,10 +1605,9 @@ struct MessageComposerView: View {
     }
 
     private func prepareForComposerPresentation() {
-        shouldRestoreFocusAfterPresentation = isFocused
-        if isFocused {
-            isFocused = false
-        }
+        guard isFocused else { return }
+        shouldRestoreFocusAfterPresentation = true
+        isFocused = false
     }
 
     private func presentQuote(_ quote: ComposerQuote) {
