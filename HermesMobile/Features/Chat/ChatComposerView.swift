@@ -1625,7 +1625,7 @@ struct MessageComposerView: View {
     }
 
     private func restoreFocusAfterPresentationIfNeeded() {
-        guard shouldRestoreFocusAfterPresentation, !showMediaPicker else { return }
+        guard shouldRestoreFocusAfterPresentation, !showMediaPicker, uploadAttachmentErrorMessage == nil else { return }
         shouldRestoreFocusAfterPresentation = false
         requestTextViewFocusIfPossible()
     }
