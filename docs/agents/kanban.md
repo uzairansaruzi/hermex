@@ -131,7 +131,7 @@ How Hermex adapts it:
   Retry sends it again.
 - **Reclaim and Terminate Run.** Reclaim is in a Running Card's actions; Terminate Run is on a
   Dispatch Run with no `ended_at` and a numeric id. Neither is retried: a 409 shows the host's
-  words, and a lost reply reads the Card, where anything but Running is success.
+  words, and a lost reply reads the Card: it succeeded unless the stopped run is still running.
 - **Editor.** Tenant is set on create and read-only after; an edit never sends it. The
   workspace kind starts at the Board's `default_workspace_kind` and is sent unless it is a
   Scratch nobody picked. An omitted kind is Scratch on a Board without a project, even one
@@ -234,7 +234,7 @@ Require confirmation for:
 - creating a Ready, Unassigned Card;
 - every transition out of Running, warning that claim/worker state may be cleared;
 - Reclaim and Terminate Run (Hermes, Running Cards only), each with its own prompt in place of
-  that one, saying Hermes stops the worker and where the Card lands;
+  that one, saying the worker stops and the Card may start again;
 - Make Active Board, warning that the change is shared with other Hermes clients.
 
 Do not require confirmation for ordinary edits, Preview Dispatch, ordinary Status

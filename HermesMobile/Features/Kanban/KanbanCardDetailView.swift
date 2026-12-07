@@ -131,14 +131,8 @@ private struct KanbanCardDetailContent: View {
                 pending.action == .reclaim ? Text("Reclaim") : Text("Terminate Run")
             }
         } message: { pending in
-            workerStopMessage(returnsToReview: state.detail?.stoppedWorkerReturnsToReview == true)
+            Text("The worker stops. The Card may start again.")
         }
-    }
-
-    private func workerStopMessage(returnsToReview: Bool) -> Text {
-        returnsToReview
-            ? Text("The worker stops and the Card goes back to Review. It may start again.")
-            : Text("The worker stops and the Card goes back to Ready. It may start again.")
     }
 
     private var detailList: some View {

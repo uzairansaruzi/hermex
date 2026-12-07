@@ -754,11 +754,6 @@ struct KanbanCardDetailEnvelope: Decodable, Equatable, Sendable {
         runs = try? container.decodeIfPresent([KanbanDispatchRun].self, forKey: .runs)
         readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
     }
-
-    var stoppedWorkerReturnsToReview: Bool {
-        guard let runID = card?.currentRunID else { return false }
-        return events?.last { $0.kind == "claimed" && $0.runID == runID }?.payload?.sourceStatus == "review"
-    }
 }
 
 struct KanbanCardMutationEnvelope: Decodable, Equatable, Sendable {
@@ -901,9 +896,8 @@ struct KanbanDetailEventPayload: Decodable, Equatable, Sendable {
     let reason: String?
     let summary: String?
     let fields: [String]?
-    let sourceStatus: String?
 
-    enum CodingKeys: String, CodingKey { case status, reason, summary, fields, sourceStatus }
+    enum CodingKeys: String, CodingKey { case status, reason, summary, fields }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -911,7 +905,6 @@ struct KanbanDetailEventPayload: Decodable, Equatable, Sendable {
         reason = container.decodeLossyStringIfPresent(forKey: .reason)
         summary = container.decodeLossyStringIfPresent(forKey: .summary)
         fields = try? container.decodeIfPresent([String].self, forKey: .fields)
-        sourceStatus = container.decodeLossyStringIfPresent(forKey: .sourceStatus)
     }
 }
 
