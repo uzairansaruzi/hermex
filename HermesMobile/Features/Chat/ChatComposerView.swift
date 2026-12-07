@@ -774,7 +774,12 @@ struct MessageComposerView: View {
         }
         .onChange(of: uploadAttachmentErrorMessage) { _, newValue in
             if newValue != nil {
+                if deferredUploadFocusPhase != .none {
+                    shouldRestoreFocusAfterPresentation = true
+                }
                 deferredUploadFocusPhase = .none
+            } else {
+                restoreFocusAfterPresentationDismissalSettles()
             }
         }
         .onAppear { isCardOpen = isFocused }
@@ -1620,7 +1625,7 @@ struct MessageComposerView: View {
     }
 
     private func restoreFocusAfterPresentationIfNeeded() {
-        guard shouldRestoreFocusAfterPresentation else { return }
+        guard shouldRestoreFocusAfterPresentation, !showMediaPicker else { return }
         shouldRestoreFocusAfterPresentation = false
         requestTextViewFocusIfPossible()
     }
@@ -1663,6 +1668,10 @@ struct MessageComposerView: View {
     private func restoreFocusAfterDeferredUploadIfNeeded() {
         guard deferredUploadFocusPhase != .none else { return }
         deferredUploadFocusPhase = .none
+        guard !showMediaPicker else {
+            shouldRestoreFocusAfterPresentation = true
+            return
+        }
         requestTextViewFocusIfPossible()
     }
 
