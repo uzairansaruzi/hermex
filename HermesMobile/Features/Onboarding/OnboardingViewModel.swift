@@ -354,6 +354,7 @@ final class OnboardingViewModel {
                 do {
                     let address = try BotConnection.address(serverURLString)
                     if !address.path.isEmpty {
+                        _ = try HermesHeaders(sentHeaders)
                         let shown = "\u{2068}\(address.absoluteString)\u{2069}"
                         errorMessage = unreachable.map { BotConnectionAdvice.message(for: $0, address: address) }
                             ?? String(localized: "\(shown) isn't a Hermes dashboard. Check the path.")
