@@ -209,7 +209,7 @@ enum KanbanCardMutationKind: Equatable, Sendable {
     case removePrerequisite(String)
     case archive(previousStatus: String)
     case undoArchive(status: String)
-    case reclaim
+    case reclaim(stoppedRunID: String?)
     case terminateRun(Int)
 
     var offersRetry: Bool {
@@ -824,7 +824,7 @@ final class KanbanFeatureState {
     }
 
     func reclaimCard(_ card: KanbanCard) async {
-        await stopWorker(card, kind: .reclaim) { [client] cardID, board in
+        await stopWorker(card, kind: .reclaim(stoppedRunID: card.currentRunID)) { [client] cardID, board in
             try await client.reclaimKanbanCard(cardID: cardID, board: board)
         }
     }
@@ -926,6 +926,11 @@ final class KanbanFeatureState {
               mutation.phase == .outcomeUncertain,
               activeCardMutationIDs[cardID] == nil,
               let board = selectedBoardSlug else { return }
+        let checkID = UUID()
+        activeCardMutationIDs[cardID] = checkID
+        defer {
+            if activeCardMutationIDs[cardID] == checkID { activeCardMutationIDs[cardID] = nil }
+        }
         cardMutationStates[cardID] = KanbanCardMutationState(
             kind: mutation.kind,
             phase: .checkingResult
@@ -934,13 +939,14 @@ final class KanbanFeatureState {
             let detail = try await client.kanbanCardDetail(
                 KanbanCardDetailRequest(cardID: cardID, board: board)
             )
+            guard activeCardMutationIDs[cardID] == checkID, selectedBoardSlug == board else { return }
             try KanbanCardDetailValidator.validate(detail, requestedCardID: cardID)
             guard let authoritative = detail.card else { throw KanbanMutationSettlementError.unexpectedStatus }
             let previous = uncertainProtectedCards[cardID]?.status?.rawValue
             let landed = authoritative.status?.rawValue
             uncertainProtectedCards[cardID] = nil
             replaceCardInSnapshot(authoritative)
-            let succeeded: Bool
+            let succeeded: Bool?
             switch mutation.kind {
             case let .status(status), let .undoArchive(status):
                 succeeded = backend.accepts(landed, requested: status, from: previous)
@@ -956,18 +962,19 @@ final class KanbanFeatureState {
                 succeeded = detail.links?.prerequisites?.contains(prerequisiteID) == true
             case let .removePrerequisite(prerequisiteID):
                 succeeded = detail.links?.prerequisites?.contains(prerequisiteID) != true
-            case .reclaim:
-                succeeded = Self.workerStopped(landed: authoritative, stoppedRunID: card.currentRunID)
+            case let .reclaim(stoppedRunID):
+                succeeded = Self.workerStopped(landed: authoritative, stoppedRunID: stoppedRunID, runAddressed: false)
             case let .terminateRun(runID):
-                succeeded = Self.workerStopped(landed: authoritative, stoppedRunID: String(runID))
+                succeeded = Self.workerStopped(landed: authoritative, stoppedRunID: String(runID), runAddressed: true)
             }
             cardMutationStates[cardID] = KanbanCardMutationState(
                 kind: mutation.kind,
-                phase: succeeded ? .succeeded : .failed
+                phase: succeeded.map { $0 ? .succeeded : .failed } ?? .outcomeUncertain
             )
-            if case .undoArchive = mutation.kind, succeeded { archiveUndo = nil }
+            if case .undoArchive = mutation.kind, succeeded == true { archiveUndo = nil }
             detailRefreshRevision &+= 1
         } catch {
+            guard activeCardMutationIDs[cardID] == checkID, selectedBoardSlug == board else { return }
             forwardAuthentication(error)
             if isNotFound(error) {
                 uncertainProtectedCards[cardID] = nil
@@ -1966,11 +1973,11 @@ final class KanbanFeatureState {
         }
     }
 
-    private static func workerStopped(landed: KanbanCard, stoppedRunID: String?) -> Bool {
+    private static func workerStopped(landed: KanbanCard, stoppedRunID: String?, runAddressed: Bool) -> Bool? {
         guard let status = landed.status?.rawValue else { return false }
         guard status == "running" else { return true }
-        guard let stoppedRunID, let runningRunID = landed.currentRunID else { return false }
-        return runningRunID != stoppedRunID
+        guard let stoppedRunID, let runningRunID = landed.currentRunID, runningRunID != stoppedRunID else { return false }
+        return runAddressed ? true : nil
     }
 
     private func stopWorker(

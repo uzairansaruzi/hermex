@@ -132,6 +132,7 @@ How Hermex adapts it:
 - **Reclaim and Terminate Run.** Reclaim is in a Running Card's actions; Terminate Run is on a
   Dispatch Run with no `ended_at` and a numeric id. Neither is retried: a 409 shows the host's
   words, and a lost reply reads the Card: it succeeded unless the stopped run is still running.
+  Reclaim names no run, so a Card running a different run stays uncertain.
 - **Editor.** Tenant is set on create and read-only after; an edit never sends it. The
   workspace kind starts at the Board's `default_workspace_kind` and is sent unless it is a
   Scratch nobody picked. An omitted kind is Scratch on a Board without a project, even one
