@@ -31,6 +31,8 @@ protocol KanbanDataClient: Sendable {
     func unblockKanbanCard(_ request: KanbanCardActionRequest) async throws -> KanbanCardMutationEnvelope
     func addKanbanDependency(_ request: KanbanDependencyMutationRequest) async throws -> KanbanDependencyMutationEnvelope
     func removeKanbanDependency(_ request: KanbanDependencyMutationRequest) async throws -> KanbanDependencyMutationEnvelope
+    func reclaimKanbanCard(cardID: String, board: String) async throws -> KanbanWorkerStopResult
+    func terminateKanbanRun(runID: Int, board: String) async throws -> KanbanWorkerStopResult
 }
 
 extension KanbanDataClient {
@@ -104,6 +106,14 @@ extension KanbanDataClient {
     func removeKanbanDependency(_ request: KanbanDependencyMutationRequest) async throws -> KanbanDependencyMutationEnvelope {
         throw KanbanUnsupportedClientMethod.removeDependency
     }
+
+    func reclaimKanbanCard(cardID: String, board: String) async throws -> KanbanWorkerStopResult {
+        throw KanbanUnsupportedClientMethod.reclaimCard
+    }
+
+    func terminateKanbanRun(runID: Int, board: String) async throws -> KanbanWorkerStopResult {
+        throw KanbanUnsupportedClientMethod.terminateRun
+    }
 }
 
 private enum KanbanUnsupportedClientMethod: Error {
@@ -123,6 +133,8 @@ private enum KanbanUnsupportedClientMethod: Error {
     case unblockCard
     case addDependency
     case removeDependency
+    case reclaimCard
+    case terminateRun
 }
 
 extension APIClient: KanbanDataClient {

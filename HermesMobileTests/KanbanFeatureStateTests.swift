@@ -866,6 +866,26 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertEqual(state.mutationState(for: card.cardID)?.phase, .succeeded)
     }
 
+    func testALostReclaimReplySettlesByWhetherTheCardStillReadsRunning() async throws {
+        for (landed, phase) in [("ready", KanbanCardMutationPhase.succeeded), ("running", .failed)] {
+            let client = ImmediateMutationClient(
+                snapshot: mutationSnapshot(status: "running"),
+                detailResults: [.success(mutationDecode(#"{"task":{"id":"CARD-1","status":"\#(landed)"}}"#))],
+                reclaimResult: .failure(URLError(.networkConnectionLost)),
+                backend: .hermes
+            )
+            let state = KanbanFeatureState(server: URL(string: "https://example.test")!, client: client)
+            await state.load()
+            let card = try XCTUnwrap(state.allCards.first { $0.cardID == "CARD-1" })
+
+            await state.reclaimCard(card)
+
+            XCTAssertEqual(state.mutationState(for: "CARD-1")?.phase, phase, landed)
+            let reclaimRequestCount = await client.reclaimRequestCount
+            XCTAssertEqual(reclaimRequestCount, 1, "A lost reply is checked, never sent again.")
+        }
+    }
+
     func testUncertainArchiveUndoStaysRecoverableAndChecksBeforeAnotherWrite() async throws {
         let network = APIError.network(underlying: URLError(.networkConnectionLost))
         let client = ImmediateMutationClient(
@@ -1876,9 +1896,12 @@ private actor ImmediateMutationClient: KanbanDataClient {
     private var statusResults: [Result<KanbanCardMutationEnvelope, Error>]
     private var detailResults: [Result<KanbanCardDetailEnvelope, Error>]
     private let dependencyResult: Result<KanbanDependencyMutationEnvelope, Error>
+    private let reclaimResult: Result<KanbanWorkerStopResult, Error>
+    nonisolated let backend: KanbanBackend
     private(set) var statusRequestCount = 0
     private(set) var detailRequestCount = 0
     private(set) var dependencyRequestCount = 0
+    private(set) var reclaimRequestCount = 0
 
     init(
         snapshot: KanbanBoardSnapshot = mutationSnapshot(),
@@ -1889,13 +1912,17 @@ private actor ImmediateMutationClient: KanbanDataClient {
         detailResults: [Result<KanbanCardDetailEnvelope, Error>] = [],
         dependencyResult: Result<KanbanDependencyMutationEnvelope, Error> = .success(
             mutationDecode(#"{"ok":true,"parent_id":"CARD-2","child_id":"CARD-1"}"#)
-        )
+        ),
+        reclaimResult: Result<KanbanWorkerStopResult, Error> = .success(mutationDecode(#"{"ok":true}"#)),
+        backend: KanbanBackend = .webui
     ) {
         self.snapshot = snapshot
         self.boards = boards
         self.statusResults = statusResults
         self.detailResults = detailResults
         self.dependencyResult = dependencyResult
+        self.reclaimResult = reclaimResult
+        self.backend = backend
     }
 
     func kanbanConfiguration() -> KanbanConfiguration {
@@ -1923,6 +1950,11 @@ private actor ImmediateMutationClient: KanbanDataClient {
     ) throws -> KanbanDependencyMutationEnvelope {
         dependencyRequestCount += 1
         return try dependencyResult.get()
+    }
+
+    func reclaimKanbanCard(cardID: String, board: String) throws -> KanbanWorkerStopResult {
+        reclaimRequestCount += 1
+        return try reclaimResult.get()
     }
 }
 

@@ -754,6 +754,11 @@ struct KanbanCardDetailEnvelope: Decodable, Equatable, Sendable {
         runs = try? container.decodeIfPresent([KanbanDispatchRun].self, forKey: .runs)
         readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
     }
+
+    var stoppedWorkerReturnsToReview: Bool {
+        guard let runID = card?.currentRunID else { return false }
+        return events?.last { $0.kind == "claimed" && $0.runID == runID }?.payload?.sourceStatus == "review"
+    }
 }
 
 struct KanbanCardMutationEnvelope: Decodable, Equatable, Sendable {
@@ -896,8 +901,9 @@ struct KanbanDetailEventPayload: Decodable, Equatable, Sendable {
     let reason: String?
     let summary: String?
     let fields: [String]?
+    let sourceStatus: String?
 
-    enum CodingKeys: String, CodingKey { case status, reason, summary, fields }
+    enum CodingKeys: String, CodingKey { case status, reason, summary, fields, sourceStatus }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -905,6 +911,7 @@ struct KanbanDetailEventPayload: Decodable, Equatable, Sendable {
         reason = container.decodeLossyStringIfPresent(forKey: .reason)
         summary = container.decodeLossyStringIfPresent(forKey: .summary)
         fields = try? container.decodeIfPresent([String].self, forKey: .fields)
+        sourceStatus = container.decodeLossyStringIfPresent(forKey: .sourceStatus)
     }
 }
 
@@ -964,6 +971,10 @@ struct KanbanDispatchRun: Decodable, Equatable, Sendable {
         runID ?? [status, outcome, startedAt, finishedAt].compactMap { $0 }.joined(separator: "|")
     }
 
+    var openRunID: Int? {
+        finishedAt == nil ? runID.flatMap { Int($0) } : nil
+    }
+
 }
 
 struct KanbanWorkerLog: Decodable, Equatable, Sendable {
@@ -985,6 +996,16 @@ struct KanbanWorkerLog: Decodable, Equatable, Sendable {
         sizeBytes = container.decodeLossyIntIfPresent(forKey: .sizeBytes)
         content = container.decodeLossyStringIfPresent(forKey: .content)
         truncated = container.decodeLossyBoolIfPresent(forKey: .truncated)
+    }
+}
+
+struct KanbanWorkerStopResult: Decodable, Equatable, Sendable {
+    let ok: Bool?
+
+    enum CodingKeys: String, CodingKey { case ok }
+
+    init(from decoder: Decoder) throws {
+        ok = try decoder.container(keyedBy: CodingKeys.self).decodeLossyBoolIfPresent(forKey: .ok)
     }
 }
 

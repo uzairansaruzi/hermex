@@ -32,6 +32,7 @@ private struct KanbanCardDetailContent: View {
     @State private var showsOperationalHistory = false
     @State private var cardEditor: KanbanCardEditorState?
     @State private var pendingRunningAction: KanbanPendingCardAction?
+    @State private var pendingWorkerStop: KanbanPendingCardAction?
     @State private var pendingCompletion: KanbanCard?
     @State private var selectedPrerequisiteID: String?
     @FocusState private var commentFieldIsFocused: Bool
@@ -113,6 +114,37 @@ private struct KanbanCardDetailContent: View {
         }
         .kanbanCompletionPrompt(card: $pendingCompletion) { card, note in
             perform(.complete(result: note), for: card, confirmingRunningExit: true)
+        }
+        .alert(
+            pendingWorkerStop?.action == .reclaim ? Text("Reclaim this Card?") : Text("Stop this run?"),
+            isPresented: Binding(
+                get: { pendingWorkerStop != nil },
+                set: { if !$0 { pendingWorkerStop = nil } }
+            ),
+            presenting: pendingWorkerStop
+        ) { pending in
+            Button("Cancel", role: .cancel) { pendingWorkerStop = nil }
+            Button(role: .destructive) {
+                pendingWorkerStop = nil
+                perform(pending.action, for: pending.card)
+            } label: {
+                pending.action == .reclaim ? Text("Reclaim") : Text("Terminate Run")
+            }
+        } message: { pending in
+            workerStopMessage(for: pending.action, returnsToReview: state.detail?.stoppedWorkerReturnsToReview == true)
+        }
+    }
+
+    private func workerStopMessage(for action: KanbanCardAction, returnsToReview: Bool) -> Text {
+        switch (action, returnsToReview) {
+        case (.reclaim, false):
+            Text("Hermes stops its worker and puts the Card back in Ready. The dispatcher may start it again; block the Card to keep it from running.")
+        case (.reclaim, true):
+            Text("Hermes stops its worker and puts the Card back in Review. The dispatcher may start it again; block the Card to keep it from running.")
+        case (_, false):
+            Text("Hermes stops its worker and puts the Card back in Ready. The dispatcher may start it again.")
+        case (_, true):
+            Text("Hermes stops its worker and puts the Card back in Review. The dispatcher may start it again.")
         }
     }
 
@@ -368,7 +400,7 @@ private struct KanbanCardDetailContent: View {
                     }
                     if case .undoArchive = mutation.kind {
                         EmptyView()
-                    } else {
+                    } else if mutation.kind.offersRetry {
                         Button("Try Again") { retryMutation(for: card) }
                     }
                 case .outcomeUncertain:
@@ -417,6 +449,10 @@ private struct KanbanCardDetailContent: View {
             if featureModel.canComplete(card) {
                 Button("Complete") { request(.complete(result: nil), for: card) }
             }
+            if featureModel.canStopWorker(card) {
+                Button("Reclaim") { pendingWorkerStop = KanbanPendingCardAction(card: card, action: .reclaim) }
+                    .accessibilityLabel(Text("Reclaim Card"))
+            }
             if card.status?.rawValue != "archived" {
                 Button("Archive", role: .destructive) { request(.archive, for: card) }
             }
@@ -453,6 +489,10 @@ private struct KanbanCardDetailContent: View {
                 await featureModel.completeCard(card, result: result, confirmingRunningExit: confirmingRunningExit)
             case .archive:
                 await featureModel.archiveCard(card, confirmingRunningExit: confirmingRunningExit)
+            case .reclaim:
+                await featureModel.reclaimCard(card)
+            case let .terminateRun(runID):
+                await featureModel.terminateRun(runID, of: card)
             }
             await state.refresh()
         }
@@ -550,6 +590,15 @@ private struct KanbanCardDetailContent: View {
                         }
                         if let runID = nonEmpty(run.runID) {
                             LabeledContent("Run ID") { selectable(runID) }
+                        }
+                        if let card = state.detail?.card, let runID = run.openRunID, featureModel.canStopWorker(card) {
+                            Button("Terminate Run", role: .destructive) {
+                                pendingWorkerStop = KanbanPendingCardAction(card: card, action: .terminateRun(runID))
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(featureModel.isMutatingCard(card.cardID))
+                            .frame(minHeight: 44)
+                            .accessibilityLabel(Text("Stop this run"))
                         }
                         if let workerID = nonEmpty(run.workerID) {
                             LabeledContent("Worker ID") { selectable(workerID) }
