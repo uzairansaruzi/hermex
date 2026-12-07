@@ -42,6 +42,19 @@ enum HermesDeepLink {
             && url.host?.lowercased() == newChatVoiceHost
     }
 
+    static let controlSourceItem = URLQueryItem(name: "source", value: "control")
+
+    static func fromControl(_ url: URL?) -> URL? {
+        guard let url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        components.queryItems = (components.queryItems ?? []) + [controlSourceItem]
+        return components.url
+    }
+
+    static func isFromControl(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == scheme
+            && URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(controlSourceItem) == true
+    }
+
     static let newChatInProfileHost = "new-chat-profile"
 
     static let profileQueryItem = "profile"

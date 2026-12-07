@@ -35,7 +35,7 @@ private struct NewChatControlButton: ControlWidgetTemplate {
 
     private var openIntent: OpenURLIntent {
         let intent = OpenURLIntent()
-        if let url { intent.url = url }
+        if let url = HermesDeepLink.fromControl(url) { intent.url = url }
         return intent
     }
 }

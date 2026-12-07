@@ -35,8 +35,9 @@ key, or a value outside its limits, so the two change together. Fields:
   the user does it: the destination screen's appearance (Workspace's file browser
   and manager, Tasks, Skills, Memory, Insights, Kanban, a Bot chat or room), the
   composer's audio capture (`ComposerAudioCaptureState`), a consumed share with
-  no Shortcut destination, a Bot or Limits widget link, a started Live Activity,
-  and a drained App Intent link (`ContentView`). Extensions get no code.
+  no Shortcut destination, a Bot or Limits widget link or a New Chat control
+  (`home_widget`; a control's link carries `source=control`), a started Live
+  Activity, and an App Intent run. Extensions get no code.
 - `settings`: push (any configured server has a pairing) and App Lock, read
   when the report is built.
 - `cards`: the tip and star cards' `shown`, `dismissed` (their X) and

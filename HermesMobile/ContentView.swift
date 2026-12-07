@@ -123,6 +123,7 @@ struct ContentView: View {
 
     private func handleOpenURL(_ url: URL) {
         Task { await AgentLiveActivityManager.shared.dismissFinishedActivity(from: url) }
+        if HermesDeepLink.isFromControl(url) { UsageReports.shared.record(.homeWidget) }
         pendingLinks.webuiPush = nil
         pendingLinks.hermesSession = nil
         pendingLinks.hermesNewChat = nil

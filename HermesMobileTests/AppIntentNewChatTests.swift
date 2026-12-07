@@ -48,6 +48,14 @@ final class AppIntentNewChatTests: XCTestCase {
         XCTAssertFalse(HermesDeepLink.isNewChatVoiceURL(plainURL))
     }
 
+    func testControlURLStillOpensANewChatAndIsMarkedAsFromAControl() throws {
+        let plain = try XCTUnwrap(HermesDeepLink.newChatURL)
+        let control = try XCTUnwrap(HermesDeepLink.fromControl(plain))
+        XCTAssertTrue(HermesDeepLink.isNewChatURL(control))
+        XCTAssertTrue(HermesDeepLink.isFromControl(control))
+        XCTAssertFalse(HermesDeepLink.isFromControl(plain))
+    }
+
     @MainActor
     func testNewChatVoiceIntentQueuesTheVoiceDeepLink() async throws {
         let router = AppIntentRouter.shared
