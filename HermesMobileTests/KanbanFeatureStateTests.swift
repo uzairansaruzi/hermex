@@ -870,6 +870,7 @@ final class KanbanFeatureStateTests: XCTestCase {
         for (landed, phase) in [
             (#""status":"ready""#, KanbanCardMutationPhase.succeeded),
             (#""status":"running","current_run_id":7"#, .failed),
+            (#""status":"running""#, .failed),
             (#""status":"running","current_run_id":8"#, .succeeded)
         ] {
             let client = ImmediateMutationClient(

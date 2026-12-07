@@ -1969,7 +1969,8 @@ final class KanbanFeatureState {
     private static func workerStopped(landed: KanbanCard, stoppedRunID: String?) -> Bool {
         guard let status = landed.status?.rawValue else { return false }
         guard status == "running" else { return true }
-        return stoppedRunID != nil && landed.currentRunID != stoppedRunID
+        guard let stoppedRunID, let runningRunID = landed.currentRunID else { return false }
+        return runningRunID != stoppedRunID
     }
 
     private func stopWorker(
