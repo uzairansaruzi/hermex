@@ -1646,10 +1646,10 @@ final class SessionListViewModel {
             let listed = hermesProfiles
             if hermesShowsAllProfiles { await readHermesProfiles(wire) }
             if followed || hermesProfiles != listed { _ = await watchHermesProfile(wire) }
-            readHermesSetup()
             await reloadHermes()
             await runAwaitedHermesSearch()
             if !hermesShowsAllProfiles { await readHermesProfiles(wire) }
+            readHermesSetup()
             return
         }
         await connectHermesWire()
@@ -1688,10 +1688,10 @@ final class SessionListViewModel {
                 guard hermesWire === wire else { return }
                 if await watchHermesProfile(wire) { _ = await moveOffRemovedHermesProfile(wire) }
                 guard hermesWire === wire else { return }
-                readHermesSetup()
                 await reloadHermes()
                 await runAwaitedHermesSearch()
                 await readHermesProfiles(wire)
+                readHermesSetup()
             } else if hermesCoveringChat != nil {
                 setHermesReconnecting(false)
                 if hermesKeepsReadingStatus || forceCoveredRead { startHermesStatusRead(wire) }
@@ -2109,8 +2109,8 @@ final class SessionListViewModel {
         guard wire !== hermesConnectingWire else { return }
         if hermesShowsAllProfiles && hermesProfiles.isEmpty { await readHermesProfiles(wire) }
         _ = await watchHermesProfile(wire)
-        readHermesSetup()
         await reloadHermes()
+        readHermesSetup()
     }
 
     func readHermesSetup() {
