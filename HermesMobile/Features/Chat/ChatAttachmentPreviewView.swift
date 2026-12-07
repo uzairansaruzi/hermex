@@ -113,7 +113,7 @@ struct ChatAttachmentPreviewView: View {
                         Text(errorMessage)
                     } actions: {
                         Button("Try Again") {
-                            Task { await loadAttachment() }
+                            Task { await loadAttachment(force: true) }
                         }
                     }
                 } else if let preview = viewModel.preview {
