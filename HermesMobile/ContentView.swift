@@ -762,7 +762,7 @@ private struct HermesServerIdentity {
     let colorHex: String
 
     init(account: ServerAccount?, server: URL) {
-        host = server.host ?? server.absoluteString
+        host = server.serverLabel
         let name = account?.displayName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         title = name.isEmpty ? host : name
         initials = SessionIdentitySettings.displayInitials(

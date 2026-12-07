@@ -20,7 +20,9 @@ inbox and the Sessions list, #709) while signed in, its own sign-in form while s
 `.id(server)` the same way.
 
 `AuthManager.State.loggedIn(server: URL)` carries the active server's normalized
-URL. Switching servers stays in `.loggedIn` but changes the URL, so `.id(server)`
+URL. A Hermes server's URL can carry a proxy prefix (`https://host/hermes`, #1751) and
+is still its whole identity: `https://host/a` and `https://host/b` are two servers
+with their own sign-in, caches, drafts and per-server keys. Switching servers stays in `.loggedIn` but changes the URL, so `.id(server)`
 **tears down and rebuilds the entire session/chat/settings stack** against the
 new server. Every view passes that same `server: URL` down to its view model and
 to `CacheStore`. Two consequences:

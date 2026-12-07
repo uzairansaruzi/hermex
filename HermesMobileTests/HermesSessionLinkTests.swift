@@ -36,10 +36,11 @@ import XCTest
         XCTAssertEqual(HermesSessionDestination(url: try url("server=https://hermes.example&id=child"))?.opensParent, false)
     }
 
-    func testParsingNormalizesTheServer() throws {
-        for server in ["https://hermes.example/", "https://hermes.example/dashboard/"] {
+    func testParsingNormalizesTheServerAndKeepsItsPrefix() throws {
+        let cases = ["https://hermes.example/": hermes, "https://hermes.example/hermes/": URL(string: "https://hermes.example/hermes")!]
+        for (server, expected) in cases {
             let parsed = HermesSessionDestination(url: try url("server=\(server)&id=abc&profile=research"))
-            XCTAssertEqual(parsed, HermesSessionDestination(server: hermes, profile: "research", key: "abc"), server)
+            XCTAssertEqual(parsed, HermesSessionDestination(server: expected, profile: "research", key: "abc"), server)
         }
     }
 

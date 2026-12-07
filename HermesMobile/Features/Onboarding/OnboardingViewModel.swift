@@ -202,9 +202,7 @@ final class OnboardingViewModel {
         } catch {
             urlPart = serverURLString.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         }
-        if detectedKind == .hermes {
-            urlPart += " hermes:" + ((try? BotConnection.address(serverURLString))?.absoluteString ?? "")
-        }
+        urlPart += " hermes:" + ((try? BotConnection.address(serverURLString))?.absoluteString ?? "")
         let headerPart = effectiveHeaderMap()
             .map { name, value -> String in
                 "\(Self.escapeForIdentity(name)):\(Self.escapeForIdentity(value))"
@@ -271,24 +269,24 @@ final class OnboardingViewModel {
 
     private enum Detection {
         case hermes(URL, [HermesSignInMethod], String?)
-        case notHermes(HermesAttemptRecord?)
+        case notHermes(HermesAttemptRecord?, URLError?)
         case refused(String, HermesAttemptRecord?)
     }
 
     private func detectHermes() async -> Detection {
         guard let address = try? BotConnection.address(serverURLString),
-              let headers = try? HermesHeaders(sentHeaders) else { return .notHermes(nil) }
+              let headers = try? HermesHeaders(sentHeaders) else { return .notHermes(nil, nil) }
         let probe = BotConnection(id: UUID(), name: "", address: address, username: "", password: "",
                                   headers: headers.values.isEmpty ? nil : headers.values)
         let http = HermesConnection(connection: probe, configuration: hermesConfiguration())
         do {
             let status = try await http.status()
-            guard let methods = HermesSignInMethod.offered(by: status) else { return .notHermes(nil) }
+            guard let methods = HermesSignInMethod.offered(by: status) else { return .notHermes(nil, nil) }
             return .hermes(address, methods, status["version"].text)
         } catch let failure as BotFailure where failure == .blocked || failure == .rejected(400) {
             return .refused(BotConnectionAdvice.message(for: failure, address: address), http.lastAttempt)
         } catch {
-            return .notHermes(http.lastAttempt)
+            return .notHermes(http.lastAttempt, error as? URLError)
         }
     }
 
@@ -350,9 +348,22 @@ final class OnboardingViewModel {
                 errorMessage = advice
                 lastAttempt = attempt
                 return nil
-            case .notHermes(let attempt):
+            case .notHermes(let attempt, let unreachable):
                 dropReusedSignIn()
                 lastAttempt = attempt
+                do {
+                    let address = try BotConnection.address(serverURLString)
+                    if !address.path.isEmpty {
+                        _ = try HermesHeaders(sentHeaders)
+                        let shown = "\u{2068}\(address.absoluteString)\u{2069}"
+                        errorMessage = unreachable.map { BotConnectionAdvice.message(for: $0, address: address) }
+                            ?? String(localized: "\(shown) isn't a Hermes dashboard. Check the path.")
+                        return nil
+                    }
+                } catch {
+                    errorMessage = error.localizedDescription
+                    return nil
+                }
             }
         }
 

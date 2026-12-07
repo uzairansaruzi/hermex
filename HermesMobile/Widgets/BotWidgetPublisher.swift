@@ -128,7 +128,7 @@ import WidgetKit
         guard let account = ServerRegistry.shared.servers.first(where: { $0.id == server.absoluteString }) else { return nil }
         let name = account.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let lowered = name.lowercased()
-        let addresses = [server.host, server.absoluteString, server.host.map { "\($0):\(server.port ?? 0)" }]
+        let addresses = [server.host, server.absoluteString, server.serverLabel, server.host.map { "\($0):\(server.port ?? 0)" }]
             .compactMap { $0?.lowercased() }
         guard !name.isEmpty, !addresses.contains(lowered) else { return String(localized: "Server") }
         return name

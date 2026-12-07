@@ -34,6 +34,6 @@ Lives in: `HermesMobile/Config/AppTheme.swift`
 
 ## Isolate URLs and paths with bidi marks in RTL strings
 
-`BotAddressError.path` wraps the path in a first-strong isolate (U+2068/U+2069) so it lays out left to right on its own and its leading "/" stays in front of it inside right-to-left translations. `BotConnectionView` and `AddServerView` append a left-to-right mark (U+200E) to the "Will connect to" address preview, so a URL ending in a neutral character, such as an IPv6 literal's "]", stays one left-to-right run inside right-to-left text.
+The onboarding advice for an address whose path isn't a Hermes dashboard wraps the address in a first-strong isolate (U+2068/U+2069) so it lays out left to right on its own inside right-to-left translations. `BotConnectionView` and `AddServerView` append a left-to-right mark (U+200E) to the "Will connect to" address preview, so a URL ending in a neutral character, such as an IPv6 literal's "]", stays one left-to-right run inside right-to-left text.
 
-Lives in: `HermesMobile/Features/Bots/BotConnection.swift`, `HermesMobile/Features/Bots/BotConnectionView.swift`, `HermesMobile/Features/Settings/AddServerView.swift`
+Lives in: `HermesMobile/Features/Onboarding/OnboardingViewModel.swift`, `HermesMobile/Features/Bots/BotConnectionView.swift`, `HermesMobile/Features/Settings/AddServerView.swift`
