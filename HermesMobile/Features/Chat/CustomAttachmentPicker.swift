@@ -214,7 +214,7 @@ private struct HermexAttachmentPickerLayout {
             : HermexAttachmentPickerLayoutMetrics.menuLeadingPadding
         let bottomPadding: CGFloat = expanded ? (width >= 700 ? 18 : 8) : 74
         let availableHeight = max(1, height - bottomPadding - 12)
-        let preferredExpandedHeight = max(460, height * 0.66)
+        let preferredExpandedHeight = max(460, height * 0.85)
         let panelHeight = expanded
             ? min(expandedMaximumHeight, min(preferredExpandedHeight, availableHeight))
             : min(CGFloat(menuRowCount) * 66 + 24, availableHeight)
@@ -368,6 +368,7 @@ struct HermexAttachmentPickerView: View {
     let imageCapacity: Int
     let onChooseFiles: () -> Void
     var onRecordVoiceNote: (() -> Void)? = nil
+    var onExpand: () -> Void = {}
     let onAdd: ([HermexPickedMedia]) -> Void
     let onDismiss: () -> Void
 
@@ -440,10 +441,10 @@ struct HermexAttachmentPickerView: View {
         VStack(spacing: 0) {
             menuRow(title: "Files", systemImage: "paperclip", enabled: !isBusy, action: chooseFiles)
             menuRow(title: "Camera", systemImage: "camera", enabled: imageChoicesAreEnabled) {
-                animate { mode = .camera }
+                expand(to: .camera)
             }
             menuRow(title: "Photos", systemImage: "photo.on.rectangle.angled", enabled: imageChoicesAreEnabled) {
-                animate { mode = .photos }
+                expand(to: .photos)
             }
             if let onRecordVoiceNote {
                 menuRow(title: "Voice note", systemImage: "waveform", enabled: !isBusy) {
@@ -556,6 +557,11 @@ struct HermexAttachmentPickerView: View {
         guard !isBusy, !isDismissing else { return }
         onChooseFiles()
         animateDismissal()
+    }
+
+    private func expand(to expandedMode: HermexAttachmentPickerMode) {
+        onExpand()
+        animate { mode = expandedMode }
     }
 
     private func backToMenu() {

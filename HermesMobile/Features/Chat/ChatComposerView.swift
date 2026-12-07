@@ -580,6 +580,7 @@ struct MessageComposerView: View {
                         presentFilesAfterMediaPickerDismisses = true
                     },
                     onRecordVoiceNote: isVoiceNoteRecordingDisabled ? nil : { startVoiceNoteRecording(isHeld: false) },
+                    onExpand: prepareForComposerPresentation,
                     onAdd: { media in
                         guard !media.isEmpty else { return }
                         deferFocusRestoreUntilUploadCompletes()
@@ -773,7 +774,15 @@ struct MessageComposerView: View {
         }
         .onChange(of: uploadAttachmentErrorMessage) { _, newValue in
             if newValue != nil {
+                if deferredUploadFocusPhase != .none {
+                    shouldRestoreFocusAfterPresentation = true
+                }
                 deferredUploadFocusPhase = .none
+            } else if attachmentUploadCount > 0, shouldRestoreFocusAfterPresentation {
+                shouldRestoreFocusAfterPresentation = false
+                deferredUploadFocusPhase = .waitingForUploadsToFinish
+            } else {
+                restoreFocusAfterPresentationDismissalSettles()
             }
         }
         .onAppear { isCardOpen = isFocused }
@@ -1604,10 +1613,9 @@ struct MessageComposerView: View {
     }
 
     private func prepareForComposerPresentation() {
-        shouldRestoreFocusAfterPresentation = isFocused
-        if isFocused {
-            isFocused = false
-        }
+        guard isFocused else { return }
+        shouldRestoreFocusAfterPresentation = true
+        isFocused = false
     }
 
     private func presentQuote(_ quote: ComposerQuote) {
@@ -1620,7 +1628,7 @@ struct MessageComposerView: View {
     }
 
     private func restoreFocusAfterPresentationIfNeeded() {
-        guard shouldRestoreFocusAfterPresentation else { return }
+        guard shouldRestoreFocusAfterPresentation, !showMediaPicker, uploadAttachmentErrorMessage == nil else { return }
         shouldRestoreFocusAfterPresentation = false
         requestTextViewFocusIfPossible()
     }
@@ -1663,6 +1671,10 @@ struct MessageComposerView: View {
     private func restoreFocusAfterDeferredUploadIfNeeded() {
         guard deferredUploadFocusPhase != .none else { return }
         deferredUploadFocusPhase = .none
+        guard !showMediaPicker, uploadAttachmentErrorMessage == nil else {
+            shouldRestoreFocusAfterPresentation = true
+            return
+        }
         requestTextViewFocusIfPossible()
     }
 
