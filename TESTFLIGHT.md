@@ -116,9 +116,11 @@ the agent or use App Store Connect directly.
 
 Before a production upload, select a clean RC commit on `master`, run the local
 validation below, and obtain approval to push it. The upload workflow builds
-`origin/master`; confirm it points to that exact commit. Every `master` commit
-passed the required `CI Gate` on its PR, so CI is the full-suite gate. Record the
-commit, version, build number, and validation in the release's GitHub issue.
+`origin/master`; confirm it points to that exact commit. Maintainer PRs may merge
+before PR CI finishes, so confirm a successful `PR CI` push run on `master` for
+that exact commit before approving `external-testflight`; that run is the
+full-suite gate. Record the commit, version, build number, and validation in
+the release's GitHub issue.
 
 Before external distribution, all of these must hold:
 
