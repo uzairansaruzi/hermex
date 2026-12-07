@@ -8,6 +8,8 @@ struct HermesLiveActivityWidgetBundle: WidgetBundle {
         AgentRunLiveActivityWidget()
         ProviderLimitsWidget()
         BotWidget()
+        NewChatControl()
+        NewChatVoiceControl()
     }
 }
 
