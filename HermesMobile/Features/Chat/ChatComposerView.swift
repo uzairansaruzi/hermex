@@ -778,6 +778,9 @@ struct MessageComposerView: View {
                     shouldRestoreFocusAfterPresentation = true
                 }
                 deferredUploadFocusPhase = .none
+            } else if attachmentUploadCount > 0, shouldRestoreFocusAfterPresentation {
+                shouldRestoreFocusAfterPresentation = false
+                deferredUploadFocusPhase = .waitingForUploadsToFinish
             } else {
                 restoreFocusAfterPresentationDismissalSettles()
             }
