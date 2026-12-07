@@ -336,12 +336,12 @@ struct AddServerView: View {
         guard let account = authManager.servers.first(where: { $0.id == url.absoluteString }) else { return }
 
         let finalName = displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? (url.host ?? account.displayName)
+            ? url.serverLabel
             : displayName
         let finalInitials = SessionIdentitySettings.displayInitials(
             displayName: finalName,
             storedInitials: initials,
-            fallbackFullName: url.host ?? finalName
+            fallbackFullName: url.serverLabel
         )
         authManager.updateServerIdentity(
             account,
@@ -389,7 +389,7 @@ private struct ConnectionOptionsPage: View {
                         displayName: $displayName,
                         initials: $initials,
                         colorHex: $colorHex,
-                        fallbackName: form.addressPreview?.host ?? ""
+                        fallbackName: form.addressPreview?.serverLabel ?? ""
                     )
                 }
             }

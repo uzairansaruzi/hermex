@@ -32,7 +32,9 @@ enum BotArtifactReference {
             }
             if ["https", "http"].contains(scheme.lowercased()),
                url.scheme == address.scheme, url.host == address.host, url.port == address.port,
-               ["/api/fs/download", "/api/files/download", "/api/media", "/api/fs/read-data-url"].contains(url.path),
+               url.path.hasPrefix(address.path),
+               ["/api/fs/download", "/api/files/download", "/api/media", "/api/fs/read-data-url"]
+                   .contains(String(url.path.dropFirst(address.path.count))),
                let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
                let path = parts.queryItems?.first(where: { $0.name == "path" })?.value,
                !path.isEmpty, !path.contains("\0") { return path }

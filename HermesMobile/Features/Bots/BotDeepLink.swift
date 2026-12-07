@@ -42,7 +42,7 @@ extension HermesDeepLink {
         }
 
         guard let rawServer = value(serverQueryItem),
-              let server = try? AuthManager.normalizedServerURL(from: rawServer),
+              let server = linkServer(rawServer),
               let connectionID = value(connectionQueryItem).flatMap(UUID.init(uuidString:)),
               let profile = value(profileQueryItem)
         else {
@@ -56,6 +56,11 @@ extension HermesDeepLink {
             conversation: value(conversationQueryItem),
             opensScreen: value(screenQueryItem) == "1"
         )
+    }
+
+    static func linkServer(_ raw: String) -> URL? {
+        guard let address = try? BotConnection.address(raw) else { return nil }
+        return address.path.isEmpty ? try? AuthManager.normalizedServerURL(from: raw) : address
     }
 
     private static func trimmed(_ rawValue: String?) -> String? {

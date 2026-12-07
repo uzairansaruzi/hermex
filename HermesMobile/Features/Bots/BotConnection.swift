@@ -41,8 +41,6 @@ struct BotConnection: Codable, Equatable, Identifiable {
         }
         parts.query = nil
         parts.fragment = nil
-        var path = parts.path
-        while path.hasSuffix("/") { path.removeLast() }
         guard ["http", "https"].contains(parts.scheme?.lowercased() ?? ""),
               let host = parts.host, !host.isEmpty,
               parts.user == nil, parts.password == nil,
@@ -51,15 +49,23 @@ struct BotConnection: Codable, Equatable, Identifiable {
         guard !plainHost.allSatisfy({ $0.isNumber || $0 == "." }) || IPv4Address(plainHost) != nil else {
             throw BotAddressError.invalid
         }
-        if let first = path.split(separator: "/").first, !dashboardPaths.contains(first.lowercased()) {
-            throw BotAddressError.path(path)
-        }
+        parts.percentEncodedPath = try prefix(of: parts.percentEncodedPath)
         if !hasScheme && defaultsToHTTP(plainHost.lowercased()) { parts.scheme = "http" }
         parts.scheme = parts.scheme?.lowercased()
         parts.host = host.lowercased()
-        parts.path = ""
         guard let url = parts.url else { throw BotAddressError.invalid }
         return url
+    }
+
+    private static func prefix(of path: String) throws -> String {
+        var prefix = path.split(separator: "/", omittingEmptySubsequences: false)
+            .prefix { !dashboardPaths.contains(($0.removingPercentEncoding ?? String($0)).lowercased()) }
+            .joined(separator: "/")
+        while prefix.hasSuffix("/") { prefix.removeLast() }
+        let decoded = prefix.removingPercentEncoding ?? prefix
+        guard decoded.count <= 256, !decoded.contains("//"), !decoded.contains(".."),
+              !decoded.contains(where: { $0.isWhitespace || "\"'<>".contains($0) }) else { throw BotAddressError.invalid }
+        return prefix
     }
 
     private static func defaultsToHTTP(_ host: String) -> Bool {
@@ -92,17 +98,10 @@ struct HermesOAuth: Codable, Equatable {
 }
 
 enum BotAddressError: LocalizedError, Equatable {
-    case path(String)
     case invalid
 
     var errorDescription: String? {
-        switch self {
-        case .path(let path):
-            let shown = "\u{2068}\(path)\u{2069}"
-            return String(localized: "Remove “\(shown)” from the address. Hermex needs the dashboard's main address, like https://example.com:9119, and can't use a dashboard served under a path yet.")
-        case .invalid:
-            return String(localized: "Enter the dashboard's HTTP or HTTPS address, like https://example.com:9119, without a username or password.")
-        }
+        String(localized: "Enter the dashboard's HTTP or HTTPS address, like https://example.com:9119, without a username or password.")
     }
 }
 

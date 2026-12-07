@@ -446,4 +446,12 @@ final class HermesRequestTests: XCTestCase {
         XCTAssertEqual(try HermesREST.gatewayUpgrade(base: URL(string: "http://192.168.1.2:9120")!, pass: .ticket("t1")).url?.absoluteString,
                        "ws://192.168.1.2:9120/api/ws")
     }
+
+    func testAPrefixedBaseKeepsItsPrefix() throws {
+        let base = URL(string: "https://hermes.example/hermes")!
+        XCTAssertEqual(try HermesREST.status.request(base: base).url?.path, "/hermes/api/status")
+        XCTAssertEqual(try HermesREST.gatewayUpgrade(base: base, pass: .ticket("t1")).url?.path, "/hermes/api/ws")
+        let download = HermesREST.downloadArtifact(path: "/tmp/a.pdf", profile: "default", sessionID: nil)
+        XCTAssertEqual(try download.request(base: base).url?.path, "/hermes/api/fs/download")
+    }
 }

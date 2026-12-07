@@ -140,22 +140,20 @@ final class BotConnectionVersionTests: XCTestCase {
             "http://192.168.1.5:9119/chat/": "http://192.168.1.5:9119",
             "hermes.example.com/Sessions/abc#top": "https://hermes.example.com",
             "host?key=x": "http://host",
-            "host#fragment": "http://host"
+            "host#fragment": "http://host",
+            "host/path": "http://host/path",
+            "HTTPS://Hermes.Example.com/HA/Hermes/": "https://hermes.example.com/HA/Hermes",
+            "https://hermes.example.com/hermes/sessions/abc?x=1": "https://hermes.example.com/hermes",
+            "wss://hermes.example.com/hermes/api/ws": "https://hermes.example.com/hermes"
         ]
         for (input, expected) in cases {
             XCTAssertEqual(try BotConnection.address(input).absoluteString, expected, input)
         }
         for invalid in ["", " ", "https://", "bad host", "192.168.1.999", "user:pass@host",
-                        "https://user:pass@hermes.example.com/sessions", "host:0", "host:65536", "ftp://host"] {
+                        "https://user:pass@hermes.example.com/sessions", "host:0", "host:65536", "ftp://host",
+                        "https://hermes.example.com/a/../hermes", "https://hermes.example.com/a//hermes"] {
             XCTAssertThrowsError(try BotConnection.address(invalid), invalid) {
                 XCTAssertEqual($0 as? BotAddressError, .invalid, invalid)
-            }
-        }
-        let refusedPaths = ["host/path": "/path", "https://hermes.example.com/hermes": "/hermes",
-                            "https://hermes.example.com/hermes/sessions/": "/hermes/sessions"]
-        for (input, path) in refusedPaths {
-            XCTAssertThrowsError(try BotConnection.address(input), input) {
-                XCTAssertEqual($0 as? BotAddressError, .path(path), input)
             }
         }
     }
@@ -163,12 +161,10 @@ final class BotConnectionVersionTests: XCTestCase {
     func testAddressFailureIsVisibleBeforeAClientExists() async {
         let model = BotConnectionSetup(server: server, store: BotConnectionStore(keychain: InMemoryKeychainStore()),
             makeWire: { _ in XCTFail("Invalid input must not create a client"); return ConnectionSetupWire() }, discard: { _ in })
-        model.address = "host/not-supported"
+        model.address = "host/a/../b"
         let succeeded = await model.connect()
         XCTAssertFalse(succeeded)
-        XCTAssertEqual(model.errorMessage, BotAddressError.path("/not-supported").localizedDescription)
-        XCTAssertTrue(model.errorMessage?.contains("“\u{2068}/not-supported\u{2069}”") == true,
-                      "The error names the refused path, isolated so its slash stays in front in right-to-left text")
+        XCTAssertEqual(model.errorMessage, BotAddressError.invalid.localizedDescription)
         XCTAssertFalse(model.isConnecting)
     }
 

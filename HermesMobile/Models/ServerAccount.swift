@@ -11,6 +11,13 @@ enum HermesGatewayKind: String, Codable, Sendable {
     case webapp
 }
 
+extension URL {
+    var serverLabel: String {
+        guard let host else { return absoluteString }
+        return host + path
+    }
+}
+
 struct ServerAccount: Codable, Identifiable, Equatable, Sendable {
     let id: String
     var urlString: String
@@ -394,7 +401,7 @@ final class ServerRegistry: @unchecked Sendable {
     }
 
     private func makeSeededAccount(id: String, url: URL) -> ServerAccount {
-        let hostFallback = url.host ?? url.absoluteString
+        let hostFallback = url.serverLabel
         let storedName = (identityDefaults.string(forKey: SessionIdentitySettings.displayNameKey) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let storedInitials = identityDefaults.string(forKey: SessionIdentitySettings.initialsKey) ?? ""

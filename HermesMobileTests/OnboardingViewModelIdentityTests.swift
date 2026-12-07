@@ -12,8 +12,8 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         viewModel.serverURLString = "https://example.com/"
         XCTAssertEqual(viewModel.probeConnectionIdentityForTesting(), before, "trailing slash must not churn")
 
-        viewModel.serverURLString = "  https://EXAMPLE.com/path?query=1#frag  "
-        XCTAssertEqual(viewModel.probeConnectionIdentityForTesting(), before, "case/whitespace/path/query/fragment are normalized away")
+        viewModel.serverURLString = "  https://EXAMPLE.com/?query=1#frag  "
+        XCTAssertEqual(viewModel.probeConnectionIdentityForTesting(), before, "case/whitespace/query/fragment are normalized away")
     }
 
     func testHeaderNameCaseAndOrderDoNotChangeIdentity() {

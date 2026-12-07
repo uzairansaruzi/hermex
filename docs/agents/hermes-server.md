@@ -164,10 +164,19 @@ The same connection form serves Bots, Settings and push setup. A schemeless
 address defaults to HTTPS, except recognizable private/local IPs (including
 Tailscale ranges), local names and single-label hosts use HTTP. Explicit schemes
 and ports are preserved; TLS failures never trigger an HTTP downgrade. A pasted
-link is reduced to its root: `ws`/`wss` become `http`/`https`, the query and
-fragment are dropped, and a path starting with `login`, `auth`, `api`, `chat` or
-`sessions` is removed; any other path (a proxy prefix) and credentials are refused.
-While the text parses, the form shows the root it will connect to. Invalid
+link is reduced to its dashboard address: `ws`/`wss` become `http`/`https`, the query
+and fragment are dropped, and the path keeps only what comes before its first `login`,
+`auth`, `api`, `chat` or `sessions` segment, without trailing slashes, as the proxy
+prefix (#1751). The path keeps its case. A prefix the host's `normalise_prefix` would
+refuse (`//`, `..`, quotes, `<`, `>`, whitespace, over 256 characters) and credentials
+are refused. A host behind a prefix needs its proxy to strip the prefix and send
+`X-Forwarded-Prefix`, or `dashboard.public_url` set to the prefixed address, so its
+cookie path and browser sign-in redirect carry the prefix; every request appends to the
+prefixed base. A prefix that is itself a dashboard word, such as `/api`, can't be told
+apart from a pasted link. When an address with a path isn't a Hermes dashboard,
+onboarding stops instead of trying webui at the root; webui stays root-only. Custom
+headers stay scoped to the origin, whatever the path.
+While the text parses, the form shows the address it will connect to. Invalid
 addresses display errors even before a transport exists. Cancellation invalidates
 the attempt before late replies can save credentials or dismiss the screen.
 The synchronous Keychain write is the commit point. Saved state changes with it;
