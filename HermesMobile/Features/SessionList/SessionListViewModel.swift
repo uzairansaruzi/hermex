@@ -174,7 +174,6 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesReadsApprovals = true
     @ObservationIgnored private var hermesReadsRoster = true
     @ObservationIgnored private var hermesReadsSetup = true
-    @ObservationIgnored private var hermesSetupSerial = 0
     @ObservationIgnored private var hermesRetriesStatus = false
     @ObservationIgnored private var hermesReturnedFrom: Set<String> = []
     @ObservationIgnored private var hermesProjectOwners: [String: String] = [:]
@@ -2114,14 +2113,12 @@ final class SessionListViewModel {
     }
 
     func readHermesSetup() {
-        hermesSetupSerial += 1
         guard hermesReadsSetup, let wire = hermesWire, wire !== hermesConnectingWire, let profile = hermesProfile else { return }
-        let serial = hermesSetupSerial
         Task { [weak self] in
             let reply: BotJSON?, unsupported: Bool
             do { (reply, unsupported) = (try await wire.call(.setupStatus(profile: profile)), false) }
             catch { (reply, unsupported) = (nil, error as? BotFailure == .rejected(-32601)) }
-            guard let self, serial == self.hermesSetupSerial, self.hermesWire === wire else { return }
+            guard let self, self.hermesWire === wire, self.hermesProfile == profile else { return }
             if unsupported { self.hermesReadsSetup = false }
             let missing = reply?["provider_configured"].flag == false ? profile : nil
             if missing != self.hermesProviderMissingProfile { self.hermesProviderMissingProfile = missing }
