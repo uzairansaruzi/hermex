@@ -66,6 +66,33 @@ final class ChatAttachmentPreviewViewModelTests: APIClientTestCase {
         }
     }
 
+    func testStagedFileWithoutAServerPathPreviewsItsDraftCopy() async throws {
+        let copies = BotAttachmentCopies()
+        let notes = Data("first line\nsecond line\n".utf8)
+        let draftFileName = await copies.save(data: notes, suggestedFilename: "notes.txt")
+        let client = makeClient { request in
+            XCTFail("A staged file must preview without a request: \(request.url?.path ?? "")")
+            return apiTestJSONResponse("{}", for: request, status: 500)
+        }
+        let viewModel = try ChatAttachmentPreviewViewModel(
+            session: makeFilePreviewSession(),
+            server: XCTUnwrap(URL(string: "https://example.test")),
+            item: ChatAttachmentPreviewItem(pending: PendingAttachment(
+                name: "notes.txt", path: "", mime: "text/plain", size: notes.count, isImage: false,
+                draftFileName: draftFileName
+            )),
+            apiClient: client,
+            draftAttachmentStore: copies
+        )
+
+        await viewModel.load()
+
+        guard case let .text(file) = viewModel.preview else {
+            return XCTFail("A staged text file shows its draft copy, got \(String(describing: viewModel.preview))")
+        }
+        XCTAssertEqual(file.content, "first line\nsecond line\n")
+    }
+
     private func makeViewModel(name: String, size: Int? = nil, client: APIClient) throws -> ChatAttachmentPreviewViewModel {
         try ChatAttachmentPreviewViewModel(
             session: makeFilePreviewSession(),

@@ -9,6 +9,7 @@ struct ChatAttachmentPreviewItem: Identifiable, Equatable {
     let size: Int?
     let isImage: Bool?
     let localImageData: Data?
+    let draftFileName: String?
 
     init(message attachment: MessageAttachment, localData: Data?) {
         name = attachment.name
@@ -17,6 +18,7 @@ struct ChatAttachmentPreviewItem: Identifiable, Equatable {
         size = attachment.size
         isImage = attachment.isImage
         localImageData = localData
+        draftFileName = nil
     }
 
     init(pending attachment: PendingAttachment) {
@@ -26,6 +28,7 @@ struct ChatAttachmentPreviewItem: Identifiable, Equatable {
         size = attachment.size
         isImage = attachment.isImage
         localImageData = attachment.thumbnailData
+        draftFileName = attachment.draftFileName
     }
 
     var displayName: String {
@@ -87,11 +90,14 @@ struct ChatAttachmentPreviewView: View {
         session: SessionSummary,
         server: URL,
         item: ChatAttachmentPreviewItem,
+        draftAttachmentStore: any ChatDraftAttachmentStoring,
         onAPIError: @escaping (Error) -> Void
     ) {
         self.item = item
         self.onAPIError = onAPIError
-        _viewModel = State(initialValue: ChatAttachmentPreviewViewModel(session: session, server: server, item: item))
+        _viewModel = State(initialValue: ChatAttachmentPreviewViewModel(
+            session: session, server: server, item: item, draftAttachmentStore: draftAttachmentStore
+        ))
     }
 
     var body: some View {
@@ -231,6 +237,12 @@ struct ChatAttachmentPreviewView: View {
             if let metadataText {
                 Text(metadataText)
                     .font(AppFont.footnote())
+                    .foregroundStyle(.appSecondary)
+            }
+
+            if case let .text(file) = viewModel.preview, file.isTruncated {
+                Label("Preview truncated", systemImage: "scissors")
+                    .font(AppFont.caption())
                     .foregroundStyle(.appSecondary)
             }
         }
@@ -592,6 +604,7 @@ final class ChatAttachmentPreviewViewModel {
     private let session: SessionSummary
     private let item: ChatAttachmentPreviewItem
     private let apiClient: APIClient
+    private let draftAttachmentStore: any ChatDraftAttachmentStoring
     private var didLoad = false
     private var loadGeneration = 0
 
@@ -605,10 +618,17 @@ final class ChatAttachmentPreviewViewModel {
     private(set) var errorMessage: String?
     private(set) var lastError: Error?
 
-    init(session: SessionSummary, server: URL, item: ChatAttachmentPreviewItem, apiClient: APIClient? = nil) {
+    init(
+        session: SessionSummary,
+        server: URL,
+        item: ChatAttachmentPreviewItem,
+        apiClient: APIClient? = nil,
+        draftAttachmentStore: any ChatDraftAttachmentStoring = ChatDraftAttachmentStore.shared
+    ) {
         self.session = session
         self.item = item
         self.apiClient = apiClient ?? APIClient(baseURL: server)
+        self.draftAttachmentStore = draftAttachmentStore
     }
 
     func load(force: Bool = false) async {
@@ -626,7 +646,11 @@ final class ChatAttachmentPreviewViewModel {
 
         let trimmedPath = item.path?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let path = trimmedPath, !path.isEmpty else {
-            preview = localFallbackPreview
+            if !item.inferredIsImage, let draftFileName = item.draftFileName {
+                await loadDraftCopy(named: draftFileName, generation: generation)
+            } else {
+                preview = localFallbackPreview
+            }
             return
         }
 
@@ -676,6 +700,45 @@ final class ChatAttachmentPreviewViewModel {
             lastError = error
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func loadDraftCopy(named fileName: String, generation: Int) async {
+        isLoading = true
+        errorMessage = nil
+        lastError = nil
+        let store = draftAttachmentStore
+        do {
+            let content: FilePreviewContent
+            if item.inferredIsAudio {
+                content = .audio(try await store.data(named: fileName))
+            } else if item.binaryPreview == .quickLook {
+                content = try await FilePreviewContent.loadQuickLook(name: item.displayName, knownSize: item.size) {
+                    try await store.data(named: fileName)
+                }.content
+            } else if item.binaryPreview == .unavailable {
+                content = .unavailable(String(localized: "Preview is not available for this file type."))
+            } else {
+                let data = try await store.data(named: fileName)
+                let text = await Task.detached { StagedPasteText(data: data) }.value
+                content = textPreview(text, byteCount: data.count)
+            }
+            guard generation == loadGeneration, !Task.isCancelled else { return }
+            preview = content
+        } catch {
+            guard generation == loadGeneration, !Task.isCancelled else { return }
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func textPreview(_ text: StagedPasteText?, byteCount: Int) -> FilePreviewContent {
+        guard let text else {
+            return .unavailable(String(localized: "Preview is not available for this file type."))
+        }
+        return .text(FileResponse(
+            content: text.text, path: nil, name: item.displayName, language: nil, size: byteCount,
+            lines: text.isWhole ? HermesWorkspaceFileClient.lineCount(text.text) : nil,
+            error: nil, isTruncated: !text.isWhole
+        ))
     }
 
     private var localFallbackPreview: FilePreviewContent {
