@@ -131,21 +131,14 @@ private struct KanbanCardDetailContent: View {
                 pending.action == .reclaim ? Text("Reclaim") : Text("Terminate Run")
             }
         } message: { pending in
-            workerStopMessage(for: pending.action, returnsToReview: state.detail?.stoppedWorkerReturnsToReview == true)
+            workerStopMessage(returnsToReview: state.detail?.stoppedWorkerReturnsToReview == true)
         }
     }
 
-    private func workerStopMessage(for action: KanbanCardAction, returnsToReview: Bool) -> Text {
-        switch (action, returnsToReview) {
-        case (.reclaim, false):
-            Text("Hermes stops its worker and puts the Card back in Ready. The dispatcher may start it again; block the Card to keep it from running.")
-        case (.reclaim, true):
-            Text("Hermes stops its worker and puts the Card back in Review. The dispatcher may start it again; block the Card to keep it from running.")
-        case (_, false):
-            Text("Hermes stops its worker and puts the Card back in Ready. The dispatcher may start it again.")
-        case (_, true):
-            Text("Hermes stops its worker and puts the Card back in Review. The dispatcher may start it again.")
-        }
+    private func workerStopMessage(returnsToReview: Bool) -> Text {
+        returnsToReview
+            ? Text("The worker stops and the Card goes back to Review. It may start again.")
+            : Text("The worker stops and the Card goes back to Ready. It may start again.")
     }
 
     private var detailList: some View {
