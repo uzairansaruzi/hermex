@@ -64,10 +64,17 @@ struct ApprovalTargetDetails: View {
     let target: BotApprovalRequest.Target
     let risk: String?
     let offersOnce: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var targetLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            targetLayout {
                 Text(verbatim: target.name)
                     .font(.system(.footnote, design: .monospaced))
                     .textSelection(.enabled)
@@ -78,7 +85,7 @@ struct ApprovalTargetDetails: View {
                           systemImage: access == .readWrite ? "pencil" : "eye")
                         .font(AppFont.footnote(weight: .semibold))
                         .foregroundStyle(.appSecondary)
-                        .fixedSize()
+                        .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
                 }
             }
             .pendingRequestBlockSurface()
