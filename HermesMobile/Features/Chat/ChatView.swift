@@ -943,7 +943,7 @@ struct ChatView: View {
             summary: requests.summaryPresentation(for: approval, workingDirectory: viewModel.hermesWorkspace?.cwd),
             isHapticsEnabled: isHapticsEnabled,
             onChoice: { choice in
-                guard let action = requests.prepareAnswer(),
+                guard let action = requests.prepareAnswer(), action.requestID == approval.requestID,
                       let answer = BotApprovalRequest.Choice(rawValue: choice.rawValue) else { return }
                 Task {
                     if await requests.respond(action, choice: answer) {
@@ -952,7 +952,7 @@ struct ChatView: View {
                 }
             },
             onSkipAll: {
-                guard let action = requests.prepareAnswer() else { return }
+                guard let action = requests.prepareAnswer(), action.requestID == approval.requestID else { return }
                 Task {
                     if await requests.skipApprovals(action) {
                         ChatHaptics.approvalBypassEnabled(isEnabled: isHapticsEnabled)
