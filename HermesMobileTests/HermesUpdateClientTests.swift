@@ -231,4 +231,125 @@ import XCTest
         XCTAssertEqual(machine.pid, 4242, "The process the host reported")
         XCTAssertEqual(machine.state, .done(version: "0.22.0"))
     }
+
+    private static func body(_ request: URLRequest) -> BotJSON {
+        guard let stream = request.httpBodyStream else { return request.httpBody.map(json) ?? .null }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count <= 0 { break }
+            data.append(contentsOf: buffer.prefix(count))
+        }
+        return (try? JSONDecoder().decode(BotJSON.self, from: data)) ?? .null
+    }
+
+    private static func json(_ data: Data) -> BotJSON { (try? JSONDecoder().decode(BotJSON.self, from: data)) ?? .null }
+
+    private static let waiting = #"""
+    {"name": "hermes-update", "running": true, "exit_code": null, "pid": 4242, "lines": [],
+     "action_id": "0123456789abcdef0123456789abcdef", "waiting_for_idle": true, "can_cancel": true,
+     "cancelling": false, "cancelled": false, "wait_remaining_s": 238,
+     "active_work": [{"kind": "chat", "session_key": "agent:main:local:dm:abc", "session_id": "20261208_101500_abc123",
+                      "profile": "default", "title": "Release notes draft", "model": "gpt-5", "current_tool": null,
+                      "elapsed_s": 312.4, "waiting_for_user": true, "pid": 900, "job_id": null, "work_id": "w1"}]}
+    """#
+
+    func testAWaitingUpdateNamesItsWorkAndCancelOrForceTargetsItsRun() async throws {
+        var bodies: [String: BotJSON] = [:]
+        let client = client { request in
+            switch request.url?.path {
+            case "/api/actions/hermes-update/status": return .json(200, Self.json(Self.waiting))
+            case "/api/hermes/update/cancel":
+                bodies["cancel"] = Self.body(request)
+                return .json(200, Self.json(#"{"ok": true, "cancelled": true, "pending_exit": true}"#))
+            case "/api/hermes/update":
+                bodies["force"] = Self.body(request)
+                return .json(200, Self.json(#"{"ok": true, "pid": 4242, "name": "hermes-update", "already_running": true, "forced": true}"#))
+            default: return nil
+            }
+        }
+
+        let status = try await client.status()
+        let wait = try XCTUnwrap(status.wait)
+        try await client.cancel(actionID: wait.actionID)
+        let forced = try await client.force(actionID: wait.actionID)
+
+        XCTAssertTrue(wait.isWaiting)
+        XCTAssertEqual(wait.secondsLeft, 238)
+        XCTAssertEqual(wait.work, [HermesUpdateWork(kind: "chat", title: "Release notes draft", sessionID: "20261208_101500_abc123",
+                                                    profile: "default", elapsedSeconds: 312, waitsForUser: true)])
+        XCTAssertTrue(forced)
+        XCTAssertEqual(bodies["cancel"]?["action_id"].text, "0123456789abcdef0123456789abcdef")
+        XCTAssertEqual(bodies["force"]?["escalate"].flag, true)
+        XCTAssertEqual(bodies["force"]?["action_id"].text, "0123456789abcdef0123456789abcdef")
+    }
+
+    func testACancelThatIsStillExitingStaysCancellingUntilTheHostReportsItCancelled() async throws {
+        var cancels = 0, readsAfterCancel = 0
+        let http = connection { request in
+            switch request.url?.path {
+            case "/api/actions/hermes-update/status":
+                guard cancels > 0 else { return .json(200, Self.json(Self.waiting)) }
+                readsAfterCancel += 1
+                return .json(200, Self.json(readsAfterCancel < 3
+                    ? #"{"running": true, "pid": 4242, "lines": [], "waiting_for_idle": false, "can_cancel": false, "cancelling": true, "cancelled": false}"#
+                    : #"{"running": false, "exit_code": 1, "pid": 4242, "lines": [], "waiting_for_idle": false, "can_cancel": false, "cancelling": false, "cancelled": true}"#))
+            case "/api/hermes/update/cancel":
+                cancels += 1
+                return .json(200, Self.json(#"{"ok": true, "cancelled": true, "pending_exit": true}"#))
+            default: return nil
+            }
+        }
+        var seen: [HermesUpdateMachine.State] = []
+        var model: HermesUpdateModel?
+        let onSleep: @MainActor () -> Void = { if case .following(let machine)? = model?.run { seen.append(machine.state) } }
+        model = HermesUpdateModel(server: server, makeClient: { HermesUpdateClient(http: http) }, cadence: .zero,
+                                  sleep: { _ in await onSleep() })
+        let updating = try XCTUnwrap(model)
+
+        await updating.appear()
+        guard case .following(let machine)? = updating.run, case .waiting = machine.state else { return XCTFail("Expected the wait") }
+        updating.cancelUpdate()
+        await waitUntil("cancelled") {
+            if case .following(let machine)? = updating.run { return machine.state == .cancelled }
+            return false
+        }
+
+        XCTAssertEqual(cancels, 1)
+        XCTAssertTrue(seen.contains(.cancelling), "Cancelling while the update is still exiting")
+        XCTAssertNil(updating.waitFailure)
+    }
+
+    func testARefusedForceIsQuietButARefusedCancelSaysSo() async throws {
+        var refusedCancel = false
+        let http = connection { request in
+            switch request.url?.path {
+            case "/api/actions/hermes-update/status":
+                return .json(200, Self.json(refusedCancel
+                    ? #"{"running": false, "exit_code": 1, "pid": 4242, "lines": [], "waiting_for_idle": false, "cancelled": false}"#
+                    : Self.waiting))
+            case "/api/hermes/update":
+                return .json(409, .object(["detail": .string("Update is no longer waiting for active work.")]))
+            case "/api/hermes/update/cancel":
+                refusedCancel = true
+                return .json(409, .object(["detail": .string("Update has already begun modifying files and can no longer be cancelled safely.")]))
+            default: return nil
+            }
+        }
+        let model = HermesUpdateModel(server: server, makeClient: { HermesUpdateClient(http: http) }, cadence: .zero, sleep: { _ in })
+
+        await model.appear()
+        model.forceUpdate()
+        await waitUntil("force answered") { model.waitRequest == nil }
+        XCTAssertNil(model.waitFailure)
+        model.cancelUpdate()
+        await waitUntil("cancel answered") { model.waitRequest == nil }
+
+        XCTAssertNotNil(model.waitFailure)
+        guard case .following(let machine)? = model.run else { return XCTFail("Expected the run") }
+        XCTAssertNotEqual(machine.state, .cancelling)
+    }
 }
