@@ -45,7 +45,6 @@ enum BotFailure: Error, Equatable, LocalizedError {
     case signInChanged
     case gatewayListener
     case gatewayUnavailable
-    case gatewayLost
     case profileNotServed(String, HermesStandaloneReason?)
     case resumeRefused(String)
     case createRefused(String)
@@ -78,7 +77,6 @@ enum BotFailure: Error, Equatable, LocalizedError {
         case .gatewayListener: return String(localized: "This Hermes Webapp has no sign-in, and Hermex connects only to one that has. Turn its sign-in on, or connect to hermes dashboard (port 9119 by default) instead.")
         case .gatewayUnavailable:
             return String(localized: "Hermes couldn’t reach its gateway on the host, so chats can’t open. On the host, hermes gateway status says why.")
-        case .gatewayLost: return String(localized: "Hermes lost its gateway on the host. Reconnect to check the conversation.")
         case .profileNotServed(let profile, nil):
             return String(localized: "This Hermes host doesn’t serve the \(profile) Profile, so its chats can’t open here. On the host, hermes gateway status says why.")
         case .profileNotServed(let profile, let reason?):

@@ -555,7 +555,8 @@ struct NativeBotSocket: BotSocket {
             let code = task.closeCode
             if code != .invalid, !isClosedHere.withLock({ $0 }) {
                 HermesConnectionLog.logger.error("\(label, privacy: .public) closed by the other end with code \(code.rawValue, privacy: .public)")
-                if let relayed = BotFailure(closeCode: code.rawValue) { throw relayed }
+                let reason = task.closeReason.map { String(decoding: $0, as: UTF8.self) } ?? ""
+                if let relayed = BotFailure(closeCode: code.rawValue, reason: reason) { throw relayed }
             }
             throw error
         }
@@ -568,12 +569,12 @@ struct NativeBotSocket: BotSocket {
 }
 
 extension BotFailure {
-    init?(closeCode: Int) {
-        switch closeCode {
-        case 4513: self = .gatewayUnavailable
-        case 4514: self = .gatewayLost
-        default: return nil
-        }
+    private static let transientRelayRefusals: Set<String> = ["dial_failed", "dial_refused", "ticket_unavailable"]
+
+    init?(closeCode: Int, reason: String) {
+        guard closeCode == 4513 else { return nil }
+        let refusal = reason.split(separator: ":", maxSplits: 1).last.map { $0.trimmingCharacters(in: .whitespaces) }
+        self = refusal.map(Self.transientRelayRefusals.contains) == true ? .transport : .gatewayUnavailable
     }
 
     init?(upgradeStatus status: Int) {

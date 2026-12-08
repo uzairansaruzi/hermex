@@ -473,9 +473,10 @@ Hermex's adapter is `HermesCanonicalProtocol.swift`, where `HermesGateway.send` 
   plus `/api/ws?profile=` (`SessionRelay._home_for`). Screens that aren't one session's (the
   inbox, rooms, Settings reads) keep the shared socket.
 - The relay accepts the socket before it dials the gateway and closes it with 4513 when it
-  can't (`.gatewayUnavailable`, including a Profile a single-Profile gateway parks) and 4514
-  when the gateway's socket drops under it (`.gatewayLost`). It may first wait up to 60 s for a
-  gateway it starts, so `gateway.ready` gets 75 s there (ADR 0086).
+  can't (`.gatewayUnavailable`, including a Profile a single-Profile gateway parks; a one-off
+  `dial_failed`, `dial_refused` or `ticket_unavailable` reason is a lost socket instead) and 4514
+  when the gateway's socket drops under it (a lost socket, so screens reconnect). It may first
+  wait up to 60 s for a gateway it starts, so `gateway.ready` gets 75 s there (ADR 0086).
 - A Profile whose socket the Webapp refuses (403) or the relay closes (4513), while the shared
   one opens, is `.profileNotServed`:
   the gateway serves only one Profile because its multiplex preflight found a blocker. The
