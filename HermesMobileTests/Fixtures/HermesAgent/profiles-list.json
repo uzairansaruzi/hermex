@@ -6,7 +6,6 @@
       "canonical_session" : {
         "id" : "20261103_190935_7c1619",
         "last_active" : 1793752716.667299,
-        "live_message_count" : 12,
         "message_count" : 12,
         "preview" : "fixture-redacted",
         "resolved_id" : "20261103_190935_7c1619",
@@ -22,9 +21,8 @@
       "model" : "fixture-redacted",
       "name" : "hermex-fixtures",
       "path" : "/fixture/path",
-      "previous_names" : [],
       "provider" : "fixture-redacted",
-      "skill_count" : 143,
+      "skill_count" : 0,
       "ui_meta" : {
         "hermes-bots" : {
           "custom" : true,

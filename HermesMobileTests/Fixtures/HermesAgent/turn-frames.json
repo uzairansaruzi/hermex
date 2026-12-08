@@ -4,48 +4,41 @@
     "method" : "event",
     "params" : {
       "payload" : {
-        "approval_mode" : "fixture-redacted",
-        "branch" : "fixture-redacted",
-        "cwd" : "/fixture/cwd",
-        "desktop_contract" : 8,
-        "fast" : false,
-        "mcp_servers" : [],
-        "model" : "fixture-redacted",
-        "personality" : "fixture-redacted",
-        "profile_name" : "hermex-fixtures",
-        "project" : null,
-        "provider" : "fixture-redacted",
-        "reasoning_effort" : "fixture-redacted",
-        "reasoning_effort_wire" : "fixture-redacted",
-        "release_date" : "fixture-redacted",
-        "running" : true,
-        "service_tier" : "fixture-redacted",
-        "skills" : {},
-        "stored_session_id" : "20261109_224558_2946de",
-        "system_prompt" : "fixture-redacted",
-        "terminal_backend" : "fixture-redacted",
-        "title" : "fixture-redacted",
-        "tools" : {},
-        "turn_started_at" : 1794282358.716875,
-        "update_behind" : 0,
-        "update_command" : "fixture-redacted",
-        "usage" : {
-          "active_subagents" : 0,
-          "calls" : 0,
-          "completion" : 0,
-          "compressions" : 0,
-          "input" : 0,
-          "model" : "fixture-redacted",
-          "output" : 0,
-          "prompt" : 0,
-          "reasoning" : 0,
-          "total" : 0
-        },
-        "version" : "0.23.1",
-        "yolo" : false
+        "authority_epoch" : 7,
+        "desktop_protocol" : "fixture-redacted",
+        "execution_generation" : 0,
+        "pending" : [
+          {
+            "admission_id" : "fixture-redacted",
+            "authority_epoch" : 7,
+            "automation" : false,
+            "client" : null,
+            "controls" : [
+              "fixture-redacted",
+              "fixture-redacted"
+            ],
+            "display_kind" : null,
+            "execution_generation" : null,
+            "input_id" : "fixture-redacted",
+            "outcome" : null,
+            "ref" : {
+              "profile_id" : "fixture-redacted",
+              "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519"
+            },
+            "sequence" : 2,
+            "status" : "queued",
+            "steering" : false,
+            "text" : "Reply with exactly: ok. Do not use tools."
+          }
+        ],
+        "queue_held" : false,
+        "revision" : 0,
+        "running" : false,
+        "stored_session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519"
       },
+      "replay_epoch" : "fixture-redacted",
       "seq" : 1,
-      "session_id" : "678fa35b",
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
       "type" : "session.info"
     }
   },
@@ -53,11 +46,15 @@
     "jsonrpc" : "2.0",
     "method" : "event",
     "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 7,
+      "execution_generation" : 1,
       "payload" : {
         "turn_id" : "fixture-redacted"
       },
+      "replay_epoch" : "fixture-redacted",
       "seq" : 2,
-      "session_id" : "678fa35b",
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
       "type" : "message.start"
     }
   },
@@ -65,24 +62,74 @@
     "jsonrpc" : "2.0",
     "method" : "event",
     "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 7,
+      "execution_generation" : 1,
       "payload" : {
-        "session_id" : "20261109_224558_2946de",
-        "title" : "fixture-redacted"
+        "authority_epoch" : 7,
+        "desktop_protocol" : "fixture-redacted",
+        "execution_generation" : 1,
+        "pending" : [
+          {
+            "admission_id" : "fixture-redacted",
+            "authority_epoch" : 7,
+            "automation" : false,
+            "client" : null,
+            "controls" : [],
+            "display_kind" : null,
+            "execution_generation" : 1,
+            "input_id" : "fixture-redacted",
+            "outcome" : null,
+            "ref" : {
+              "profile_id" : "fixture-redacted",
+              "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519"
+            },
+            "sequence" : 2,
+            "status" : "started",
+            "steering" : false,
+            "text" : "Reply with exactly: ok. Do not use tools."
+          }
+        ],
+        "queue_held" : false,
+        "revision" : 0,
+        "running" : true,
+        "stored_session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519"
       },
+      "replay_epoch" : "fixture-redacted",
       "seq" : 3,
-      "session_id" : "678fa35b",
-      "type" : "session.title"
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "type" : "session.info"
     }
   },
   {
     "jsonrpc" : "2.0",
     "method" : "event",
     "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 7,
+      "execution_generation" : 1,
       "payload" : {
-        "text" : "(◔_◔) processing..."
+        "iteration" : 1
       },
+      "replay_epoch" : "fixture-redacted",
       "seq" : 4,
-      "session_id" : "678fa35b",
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "type" : "agent.step"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 7,
+      "execution_generation" : 1,
+      "payload" : {
+        "text" : "( ˘⌣˘)♡ ruminating..."
+      },
+      "replay_epoch" : "fixture-redacted",
+      "seq" : 5,
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
       "type" : "thinking.delta"
     }
   },
@@ -90,11 +137,15 @@
     "jsonrpc" : "2.0",
     "method" : "event",
     "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 7,
+      "execution_generation" : 1,
       "payload" : {
         "text" : ""
       },
-      "seq" : 5,
-      "session_id" : "678fa35b",
+      "replay_epoch" : "fixture-redacted",
+      "seq" : 6,
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
       "type" : "thinking.delta"
     }
   },
@@ -102,14 +153,18 @@
     "jsonrpc" : "2.0",
     "method" : "event",
     "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 7,
+      "execution_generation" : 1,
       "payload" : {
         "offset" : 0,
         "segment" : 0,
         "text" : "ok.",
         "turn_id" : "fixture-redacted"
       },
-      "seq" : 6,
-      "session_id" : "678fa35b",
+      "replay_epoch" : "fixture-redacted",
+      "seq" : 7,
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
       "type" : "message.delta"
     }
   },
@@ -117,24 +172,15 @@
     "jsonrpc" : "2.0",
     "method" : "event",
     "params" : {
-      "payload" : {
-        "session_id" : "20261109_224558_2946de",
-        "title" : "fixture-redacted"
-      },
-      "seq" : 7,
-      "session_id" : "678fa35b",
-      "type" : "session.title"
-    }
-  },
-  {
-    "jsonrpc" : "2.0",
-    "method" : "event",
-    "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 7,
+      "execution_generation" : 1,
       "payload" : {
         "text" : ""
       },
+      "replay_epoch" : "fixture-redacted",
       "seq" : 8,
-      "session_id" : "678fa35b",
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
       "type" : "thinking.delta"
     }
   },
@@ -142,43 +188,155 @@
     "jsonrpc" : "2.0",
     "method" : "event",
     "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 7,
+      "execution_generation" : 1,
       "payload" : {
+        "active_subagents" : 0,
+        "api_calls" : 1,
+        "avg_latency_s" : 0.83,
+        "cache_read_tokens" : 14240,
+        "cache_write_tokens" : 0,
+        "completion_tokens" : 76,
+        "compression_count" : 0,
+        "config_context_length" : null,
+        "context_length" : 1048576,
+        "context_source" : "fixture-redacted",
+        "context_tokens" : 17176,
+        "fallback_model" : null,
+        "input_tokens" : 2860,
+        "last_prompt_tokens" : 17100,
+        "last_turn_tokens" : 76,
+        "model" : "fixture-redacted",
+        "output_tokens" : 76,
+        "prompt_cache_warm_until" : 1796769541.42,
+        "prompt_tokens" : 17100,
+        "provider" : "fixture-redacted",
+        "rate_limit" : null,
+        "reasoning_tokens" : 74,
+        "tokens_per_s" : 92,
+        "total_tokens" : 17176,
+        "usage" : {
+          "active_subagents" : 0,
+          "avg_latency_s" : 0.8,
+          "avg_tps" : 92,
+          "cache_hit_pct" : 83,
+          "cache_warm_until" : 1796769541.42,
+          "calls" : 1,
+          "completion" : 76,
+          "compressions" : 0,
+          "context_estimated" : false,
+          "context_max" : 1048576,
+          "context_percent" : 2,
+          "context_source" : "fixture-redacted",
+          "context_used" : 17100,
+          "input" : 2860,
+          "model" : "fixture-redacted",
+          "output" : 76,
+          "prompt" : 17100,
+          "reasoning" : 74,
+          "total" : 17176
+        }
+      },
+      "replay_epoch" : "fixture-redacted",
+      "seq" : 9,
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "type" : "session.usage"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 7,
+      "execution_generation" : 1,
+      "payload" : {
+        "api_mode" : "fixture-redacted",
+        "archived" : false,
+        "context_length" : 1048576,
+        "credential_hint" : "fixture-redacted",
+        "cwd" : "/fixture/cwd",
+        "desktop_protocol" : "fixture-redacted",
+        "fast" : false,
+        "last_active_at" : 1796767741.2257369,
+        "launch_request" : {
+          "follow_profile_config" : true,
+          "source" : "fixture-redacted"
+        },
+        "lazy" : false,
+        "model" : "fixture-redacted",
+        "profile_id" : "fixture-redacted",
+        "profile_name" : "hermex-fixtures",
+        "provider" : "fixture-redacted",
+        "reasoning_effort" : "fixture-redacted",
+        "reasoning_effort_wire" : "fixture-redacted",
+        "service_tier" : "fixture-redacted",
+        "source" : "fixture-redacted",
+        "started_at" : 1796767740.859429,
+        "system_prompt" : "fixture-redacted",
+        "title" : "fixture-redacted",
+        "tool_count" : 20,
+        "tools" : {},
+        "yolo" : false
+      },
+      "replay_epoch" : "fixture-redacted",
+      "seq" : 10,
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "type" : "session.info"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 7,
+      "execution_generation" : 1,
+      "payload" : {
+        "admission_id" : "fixture-redacted",
+        "content" : "fixture-redacted",
+        "outcome" : "fixture-redacted",
         "persisted_turn" : {
           "complete" : true,
-          "final_assistant_row_id" : 32,
+          "final_assistant_row_id" : 42,
           "row_ids" : [
-            31,
-            32
+            41,
+            42
           ],
-          "user_row_id" : 31,
+          "submission_id" : "fixture-redacted",
+          "user_row_id" : 41,
           "user_row_ids" : [
-            31
+            41
           ]
         },
         "status" : "complete",
         "text" : "ok.",
         "usage" : {
           "active_subagents" : 0,
-          "avg_latency_s" : 1.3,
-          "avg_tps" : 189,
+          "avg_latency_s" : 0.8,
+          "avg_tps" : 92,
+          "cache_hit_pct" : 83,
+          "cache_warm_until" : 1796769541.42,
           "calls" : 1,
-          "completion" : 252,
+          "completion" : 76,
           "compressions" : 0,
           "context_estimated" : false,
           "context_max" : 1048576,
           "context_percent" : 2,
           "context_source" : "fixture-redacted",
-          "context_used" : 17887,
-          "input" : 17887,
+          "context_used" : 17100,
+          "input" : 2860,
           "model" : "fixture-redacted",
-          "output" : 252,
-          "prompt" : 17887,
-          "reasoning" : 250,
-          "total" : 18139
+          "output" : 76,
+          "prompt" : 17100,
+          "reasoning" : 74,
+          "total" : 17176
         }
       },
-      "seq" : 9,
-      "session_id" : "678fa35b",
+      "replay_epoch" : "fixture-redacted",
+      "seq" : 11,
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
       "type" : "message.complete"
     }
   },
@@ -186,56 +344,22 @@
     "jsonrpc" : "2.0",
     "method" : "event",
     "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 7,
+      "execution_generation" : 1,
       "payload" : {
-        "approval_mode" : "fixture-redacted",
-        "branch" : "fixture-redacted",
-        "cwd" : "/fixture/cwd",
-        "desktop_contract" : 8,
-        "fast" : false,
-        "mcp_servers" : [],
-        "model" : "fixture-redacted",
-        "personality" : "fixture-redacted",
-        "profile_name" : "hermex-fixtures",
-        "project" : null,
-        "provider" : "fixture-redacted",
-        "reasoning_effort" : "fixture-redacted",
-        "reasoning_effort_wire" : "fixture-redacted",
-        "release_date" : "fixture-redacted",
+        "authority_epoch" : 7,
+        "desktop_protocol" : "fixture-redacted",
+        "execution_generation" : 1,
+        "pending" : [],
+        "queue_held" : false,
+        "revision" : 1,
         "running" : false,
-        "service_tier" : "fixture-redacted",
-        "skills" : {},
-        "stored_session_id" : "20261109_224558_2946de",
-        "system_prompt" : "fixture-redacted",
-        "terminal_backend" : "fixture-redacted",
-        "title" : "fixture-redacted",
-        "tools" : {},
-        "turn_started_at" : null,
-        "update_behind" : 0,
-        "update_command" : "fixture-redacted",
-        "usage" : {
-          "active_subagents" : 0,
-          "avg_latency_s" : 1.3,
-          "avg_tps" : 189,
-          "calls" : 1,
-          "completion" : 252,
-          "compressions" : 0,
-          "context_estimated" : false,
-          "context_max" : 1048576,
-          "context_percent" : 2,
-          "context_source" : "fixture-redacted",
-          "context_used" : 17887,
-          "input" : 17887,
-          "model" : "fixture-redacted",
-          "output" : 252,
-          "prompt" : 17887,
-          "reasoning" : 250,
-          "total" : 18139
-        },
-        "version" : "0.23.1",
-        "yolo" : false
+        "stored_session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519"
       },
-      "seq" : 10,
-      "session_id" : "678fa35b",
+      "replay_epoch" : "fixture-redacted",
+      "seq" : 12,
+      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
       "type" : "session.info"
     }
   }

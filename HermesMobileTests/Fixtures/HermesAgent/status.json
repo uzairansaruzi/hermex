@@ -30,12 +30,16 @@
       "status" : "ok"
     }
   },
-  "config_version" : 53,
+  "config_unset" : [
+    "fixture-redacted",
+    "fixture-redacted"
+  ],
+  "config_version" : 57,
   "disk" : {
-    "free_mb" : 26671,
+    "free_mb" : 14819,
     "pressure" : "fixture-redacted",
     "total_mb" : 471482,
-    "used_percent" : 94.3
+    "used_percent" : 96.9
   },
   "gateway_busy" : false,
   "gateway_drainable" : true,
@@ -49,13 +53,18 @@
   ],
   "gateway_state" : "fixture-redacted",
   "gateway_updated_at" : "fixture-redacted",
+  "import_keep_host" : 1,
   "install_id" : "fixture-install",
-  "latest_config_version" : 53,
+  "isolated_profile" : null,
+  "latest_config_version" : 57,
   "memory" : {
     "boot_id" : "fixture-redacted",
     "gateway_rss_mb" : null,
+    "last_boot_memory_starved" : false,
+    "last_boot_oom_kill" : null,
     "last_boot_suspected_oom" : false,
     "last_boot_unclean" : false,
+    "last_boot_watchdog_exit" : false,
     "pressure" : "fixture-redacted",
     "sampled_at" : null,
     "swap_used_mb" : null,
@@ -66,11 +75,19 @@
   "nous_session_valid" : "fixture-redacted",
   "overall" : "fixture-redacted",
   "parked_profiles" : [],
+  "peer_access" : 0,
   "profiles" : [
     "hermex-fixtures"
   ],
   "release_date" : "fixture-redacted",
   "restart_drain_timeout" : 60,
+  "session_relay" : {
+    "local_sockets" : 0,
+    "mode" : "fixture-redacted",
+    "reason" : null,
+    "since" : 1796766148.703205,
+    "state" : "fixture-redacted"
+  },
   "shared_profile_warning" : false,
-  "version" : "0.23.1"
+  "version" : "1.0.0"
 }

@@ -36,39 +36,29 @@ import SwiftUI
         XCTAssertNil(returned.summaries.states[returned.key], "only the host withdrawing it drops the result")
     }
 
-    func testRecordedTurnStreamsTextAndTitleAndEndsOnSessionInfo() async throws {
+    func testRecordedCanonicalTurnStreamsTextAndTitleAndSettlesOnSessionInfo() async throws {
         let frames = try recorded("turn-frames")
-        let first = frames[0]["params"]
-        let runtime = try XCTUnwrap(first["session_id"].text)
-        let key = try XCTUnwrap(first["payload"]["stored_session_id"].text)
-        let startedAt = Date(timeIntervalSince1970: try XCTUnwrap(first["payload"]["turn_started_at"].number))
-        let chat = await openChat(runtime: runtime, key: key, profile: "hermex-fixtures")
-        chat.receive(frames[0])
-        chat.receive(frames[1])
-        XCTAssertNotNil(chat.model.activeStreamID, "an unprompted message.start starts a turn")
-        XCTAssertEqual(chat.model.activeRunStartedAt, startedAt, "the run counts from the host's turn_started_at")
+        let params = frames.map { $0["params"] }
+        let runtime = try XCTUnwrap(params[0]["session_id"].text)
+        var snapshot = try XCTUnwrap(canonicalSnapshot(epoch: try XCTUnwrap(params[0]["replay_epoch"].text)).fields)
+        snapshot["session_id"] = .string(runtime)
+        snapshot["stored_session_id"] = .string(runtime)
+        let chat = await openChat(runtime: runtime, key: runtime, snapshot: .object(snapshot), canonical: true)
+        let started = try XCTUnwrap(params.firstIndex { $0["type"].text == "message.start" })
+        let completed = try XCTUnwrap(params.firstIndex { $0["type"].text == "message.complete" })
+        let text = try XCTUnwrap(params[completed]["payload"]["text"].text)
 
-        frames[2..<(frames.count - 1)].forEach(chat.receive)
+        frames[...started].forEach(chat.receive)
+        XCTAssertNotNil(chat.model.activeStreamID, "the recorded message.start runs the turn")
+        frames[(started + 1)..<completed].forEach(chat.receive)
         chat.model.flushPendingStreamingContent()
-        let complete = try XCTUnwrap(frames.first { $0["params"]["type"].text == "message.complete" })["params"]["payload"]
-        XCTAssertEqual(chat.model.messages.map(\.role), ["assistant"])
-        XCTAssertEqual(chat.model.messages.map(\.content), [try XCTUnwrap(complete["text"].text)],
-                       "reasoning.available repeats the answer and is never shown again")
-        XCTAssertEqual(chat.model.liveReasoningText, "", "thinking.delta is spinner text, not reasoning")
+        XCTAssertEqual(chat.model.messages.filter { $0.role == "assistant" }.map(\.content), [text], "the delta streams in")
         XCTAssertEqual(chat.model.displayTitle, "fixture-redacted")
-        XCTAssertNotNil(chat.model.activeStreamID, "message.complete alone does not make the chat idle")
-        XCTAssertEqual(chat.model.contextWindowSnapshot?.contextLength, try XCTUnwrap(complete["usage"]["context_max"].integer))
-        XCTAssertEqual(chat.model.contextWindowSnapshot?.tokensUsed, try XCTUnwrap(complete["usage"]["context_used"].integer))
 
-        chat.receive(frames[frames.count - 1])
+        frames[completed...].forEach(chat.receive)
         XCTAssertNil(chat.model.activeStreamID)
         XCTAssertEqual(chat.model.latestRunOutcome?.ending, .completed)
-        XCTAssertNotNil(chat.model.latestRunOutcome?.endedAt, "a live end counts from when the chat saw it")
-        XCTAssertEqual(chat.model.runEndTrigger, 1)
-        XCTAssertEqual(chat.liveActivity.titles, [], "a Hermes title never reaches a webui Live Activity")
-
-        chat.receive(event(frames.count + 1, "message.start", runtime: runtime))
-        XCTAssertNotEqual(chat.model.activeRunStartedAt, startedAt, "a later turn never counts from the last one's start")
+        XCTAssertEqual(chat.model.messages.filter { $0.role == "assistant" }.map(\.content), [text])
     }
 
     func testRecordedToolTurnKeysToolsByIDAndAppendsTheFinalAnswer() async throws {

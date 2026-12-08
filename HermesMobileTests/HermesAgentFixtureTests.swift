@@ -5,12 +5,12 @@ import XCTest
     private static let knownTurnEvents: Set<String> = [
         "session.info", "message.start", "message.delta", "message.complete",
         "thinking.delta", "reasoning.available",
-        "session.title"
+        "session.title", "session.usage", "agent.step"
     ]
     private static let knownToolEvents: Set<String> = [
         "tool.start", "tool.complete",
         "request.cancel",
-        "message.interim", "session.usage"
+        "message.interim"
     ]
 
     private static let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -77,21 +77,26 @@ import XCTest
 
     func testCapturedResumeAndReplayAttachTheBotsChat() async throws {
         let snapshot = try fixture("session-resume")
-        let frames = try XCTUnwrap(fixture("turn-frames").list)
-        let wire = BotFixtureWire()
-        wire.runtimeID = try XCTUnwrap(snapshot["session_id"].text)
-        wire.tip = try XCTUnwrap(snapshot["session_key"].text)
-        wire.transformResume = { _ in snapshot }
-        let events = frames.map { $0["params"] }
-        wire.replay = BotFixtureWire.replay(latest: events.last?["seq"].integer ?? 0, events: events)
-        let engine = HermesConversation(server: URL(string: "https://webui.example")!,
-                                        connection: BotConnection(id: UUID(), name: "Host", address: URL(string: "https://hermes.example")!,
-                                                                  username: "user", password: "fixture"),
-                                        target: .canonicalChat(profile: "hermex-fixtures"), wire: wire)
+        let events = try XCTUnwrap(fixture("turn-frames").list).map { $0["params"] }
+        let session = try XCTUnwrap(snapshot["stored_session_id"].text)
+        let epoch = try XCTUnwrap(snapshot["replay_epoch"].text)
+        let latest = try XCTUnwrap(events.last?["seq"].integer)
+        let host = BotSocketHost()
+        host.always("session.list", .init(result: .object(["sessions": .array([.object([
+            "id": .string(session), "resolved_id": .string(session)
+        ])])])))
+        host.always("session.resume", .init(result: snapshot))
+        host.always("session.events.since", .init(result: .object([
+            "events": .array(events), "latest_seq": .number(Double(latest)), "epoch": .string(epoch), "replay_epoch": .string(epoch),
+            "snapshot_required": .bool(false), "truncated": .bool(false)
+        ])))
+        let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.record,
+                                        target: .canonicalChat(profile: "hermex-fixtures"),
+                                        wire: BotClient(http: host.connection(Self.record, canonical: true)))
         await engine.activate()
-        defer { engine.suspend() }
+        defer { engine.suspend(); HermesHostFixture.reset() }
         XCTAssertEqual(engine.connectionState, .connected)
-        XCTAssertEqual(engine.sequence, events.last?["seq"].integer)
+        XCTAssertEqual(engine.sequence, latest)
         XCTAssertTrue(engine.isCurrent(snapshot))
         XCTAssertEqual(snapshot["running"].flag, false)
     }
