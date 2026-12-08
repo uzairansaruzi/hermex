@@ -83,7 +83,11 @@ struct HermesUpdateMachine: Equatable {
         }
         switch event {
         case .unreachable:
-            state = Self.silenceLimit <= now - lastAnswer ? .needsDashboardRestart(running: nil) : .recovering
+            if Self.silenceLimit <= now - lastAnswer {
+                state = .needsDashboardRestart(running: nil)
+            } else if state == .applying {
+                state = .recovering
+            }
         case .statusMissing:
             answered(at: now)
             statusIsMissing = true

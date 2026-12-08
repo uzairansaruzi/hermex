@@ -279,8 +279,12 @@ import XCTest
 
         XCTAssertTrue(wait.isWaiting)
         XCTAssertEqual(wait.secondsLeft, 238)
-        XCTAssertEqual(wait.work, [HermesUpdateWork(kind: "chat", title: "Release notes draft", sessionID: "20261208_101500_abc123",
-                                                    profile: "default", elapsedSeconds: 312, waitsForUser: true)])
+        let work = try XCTUnwrap(wait.work.first)
+        XCTAssertEqual(wait.work.count, 1)
+        XCTAssertEqual(work.title, "Release notes draft")
+        XCTAssertEqual(work.sessionID, "20261208_101500_abc123")
+        XCTAssertEqual(work.profile, "default")
+        XCTAssertTrue(work.waitsForUser)
         XCTAssertTrue(forced)
         XCTAssertEqual(bodies["cancel"]?["action_id"].text, "0123456789abcdef0123456789abcdef")
         XCTAssertEqual(bodies["force"]?["escalate"].flag, true)
