@@ -169,6 +169,7 @@ final class Capture {
     private(set) var frames: [JSON] = []
     private var nextID = 0
     private(set) var readyPayload = JSON.null
+    private var canonical: Bool { readyPayload["session_authority"].flag == true }
 
     init(secrets: Secrets, pin: Pin, mode: Mode) { self.secrets = secrets; self.pin = pin; self.mode = mode }
 
@@ -192,16 +193,21 @@ final class Capture {
         var runtimes: [String] = []
         var stored: String?
         do {
-            let create = try await call("session.create", [
-                "profile": .string(mode.profile), "title": .string(HermesFixtureCapture.title),
-                "hidden": .bool(true), "follow_profile_config": .bool(true), "close_on_disconnect": .bool(true)
-            ])
+            var created: [String: JSON] = ["profile": .string(mode.profile), "title": .string(HermesFixtureCapture.title),
+                                           "hidden": .bool(true), "follow_profile_config": .bool(true)]
+            created[canonical ? "source" : "close_on_disconnect"] = canonical ? .string("gui") : .bool(true)
+            let create = try await call("session.create", created)
             if let runtime = create["session_id"].text { runtimes.append(runtime) }
             stored = create["stored_session_id"].text
             guard let runtime = runtimes.first, let storedID = stored else { throw Failure("session.create returned no ids") }
             print("Disposable session: stored id \(storedID).")
             let firstFrame = frames.count
-            _ = try await call("prompt.submit", ["session_id": .string(runtime), "text": .string(mode.prompt), "queued": .bool(true)])
+            var submitted: [String: JSON] = ["session_id": .string(runtime), "text": .string(mode.prompt), "queued": .bool(true)]
+            if canonical {
+                submitted["profile"] = .string(mode.profile)
+                submitted["submission_id"] = .string(UUID().uuidString)
+            }
+            _ = try await call("prompt.submit", submitted)
             try await waitForSettledTurn(runtime: runtime, from: firstFrame)
             let visible = try await listed(storedID, includeHidden: false)
             let listedWithHidden = try await listed(storedID, includeHidden: true)
@@ -209,9 +215,9 @@ final class Capture {
                 throw Failure("hidden check failed: \(visible ? "listed" : "absent") without include_hidden, \(listedWithHidden ? "listed" : "absent") with it")
             }
             print("Hidden check passed: absent without include_hidden, listed with it.")
-            let resume = try await call("session.resume", [
-                "profile": .string(mode.profile), "session_id": .string(storedID), "close_on_disconnect": .bool(false)
-            ])
+            var resumed: [String: JSON] = ["profile": .string(mode.profile), "session_id": .string(storedID)]
+            resumed[canonical ? "source" : "close_on_disconnect"] = canonical ? .string("gui") : .bool(false)
+            let resume = try await call("session.resume", resumed)
             if let id = resume["session_id"].text, !runtimes.contains(id) { runtimes.append(id) }
             guard resume["running"].flag == false else { throw Failure("session.resume reports the turn still running") }
             let analytics = mode.local ? try await readAnalytics() : .null
@@ -259,6 +265,37 @@ final class Capture {
     }
 
     private func cleanUp(runtimes: [String], stored: String?) async throws {
+        if canonical { try await deleteCanonical(stored) } else { try await deleteLegacy(runtimes: runtimes, stored: stored) }
+        guard let stored else { return }
+        guard try await !listed(stored, includeHidden: true) else { throw Failure("session.list still returns the disposable session") }
+        print("Disposable session \(stored) closed and deleted.")
+    }
+
+    private func deleteCanonical(_ stored: String?) async throws {
+        guard let stored else { return }
+        let profile = JSON.string(mode.profile)
+        for attempt in 1...5 {
+            let fence = try await reply("session.resume", ["profile": profile, "session_id": .string(stored),
+                                                           "source": .string("gui"), "omit_messages": .bool(true)])
+            if fence["error"]["data"]["reason"].text == "not_found" { return }
+            if let code = fence["error"]["code"].integer { throw RPCFailure(method: "session.resume", code: code) }
+            let snapshot = fence["result"]
+            if snapshot["running"].flag == true, attempt < 5 {
+                _ = try await reply("session.interrupt", ["profile": profile, "session_id": .string(stored),
+                                                          "execution_generation": snapshot["execution_generation"]])
+                try await Task.sleep(for: .seconds(1))
+                continue
+            }
+            _ = try await call("session.mutate", [
+                "profile": profile, "session_id": .string(stored), "request_id": .string(UUID().uuidString),
+                "expected_revision": snapshot["revision"], "expected_generation": snapshot["execution_generation"],
+                "operation": .string("delete"), "payload": .object([:])
+            ])
+            return
+        }
+    }
+
+    private func deleteLegacy(runtimes: [String], stored: String?) async throws {
         for runtime in runtimes { _ = try await call("session.close", ["session_id": .string(runtime)]) }
         guard let stored else { return }
         for attempt in 1...5 {
@@ -271,14 +308,17 @@ final class Capture {
                 try await Task.sleep(for: .seconds(1))
             }
         }
-        guard try await !listed(stored, includeHidden: true) else { throw Failure("session.list still returns the disposable session") }
-        print("Disposable session \(stored) closed and deleted.")
     }
 
     private func listed(_ stored: String, includeHidden: Bool) async throws -> Bool {
-        let reply = try await call("session.list", ["profile": .string(mode.profile), "include_hidden": .bool(includeHidden)])
-        guard let rows = reply["sessions"].list else { throw Failure("session.list returned no sessions array") }
-        return rows.contains { $0["id"].text == stored }
+        for scope in canonical ? ["live", "stored"] : [nil] {
+            var params: [String: JSON] = ["profile": .string(mode.profile), "include_hidden": .bool(includeHidden)]
+            if let scope { params["scope"] = .string(scope) }
+            let reply = try await call("session.list", params)
+            guard let rows = reply["sessions"].list else { throw Failure("session.list returned no sessions array") }
+            if rows.contains(where: { $0["id"].text == stored }) { return true }
+        }
+        return false
     }
 
     private func waitForSettledTurn(runtime: String, from start: Int) async throws {
