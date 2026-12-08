@@ -288,7 +288,7 @@ final class Capture {
             if let code = fence["error"]["code"].integer { throw RPCFailure(method: "session.resume", code: code) }
             let snapshot = fence["result"]
             guard snapshot["session_id"].text == stored else { throw Failure("session.resume answered for another session") }
-            if let queued = snapshot["pending"].list?.first(where: { $0["input_id"].text == submission }) {
+            if let queued = snapshot["pending"].list?.first(where: { $0["input_id"].text == submission && $0["status"].text == "queued" }) {
                 _ = try await reply("prompt.cancel", ["profile": profile, "session_id": session, "admission_id": queued["admission_id"]])
             } else if snapshot["running"].flag == true {
                 _ = try await reply("session.interrupt", ["profile": profile, "session_id": session,

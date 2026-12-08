@@ -57,6 +57,9 @@ import SwiftUI
 
         chat.receive(frames[completed])
         XCTAssertNotNil(chat.model.activeStreamID, "message.complete alone does not make the chat idle")
+        let usage = params[completed]["payload"]["usage"]
+        XCTAssertEqual(chat.model.contextWindowSnapshot?.contextLength, try XCTUnwrap(usage["context_max"].integer))
+        XCTAssertEqual(chat.model.contextWindowSnapshot?.tokensUsed, try XCTUnwrap(usage["context_used"].integer))
         frames[(completed + 1)...].forEach(chat.receive)
         XCTAssertNil(chat.model.activeStreamID, "the idle session.info settles the turn")
         XCTAssertEqual(chat.model.latestRunOutcome?.ending, .completed)
