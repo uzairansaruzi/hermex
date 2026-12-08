@@ -64,6 +64,22 @@ struct BotApprovalRequest: Equatable {
         case once, session, always, deny
     }
 
+    enum Target: Equatable {
+        enum FolderAccess: String { case read, readWrite = "read_write" }
+
+        case folder(path: String, access: FolderAccess?)
+        case site(String)
+
+        var name: String {
+            switch self {
+            case .folder(let path, _): return path
+            case .site(let name): return name
+            }
+        }
+    }
+
+    static let denyReasonLimit = 500
+
     let requestID: String
     let command: String?
     let consequence: String?
@@ -71,9 +87,12 @@ struct BotApprovalRequest: Equatable {
     let choices: [Choice]
     let patternKeys: [String]
     let toolName: String?
+    let target: Target?
+    let risk: String?
 
     var scopeLine: AttributedString? {
-        ApprovalScope.line(
+        guard target == nil else { return nil }
+        return ApprovalScope.line(
             keys: patternKeys, description: consequence, command: command, toolName: toolName,
             host: .hermes(offersSession: choices.contains(.session), offersAlways: choices.contains(.always))
         )
@@ -88,21 +107,42 @@ struct BotApprovalRequest: Equatable {
         let keys = (json["pattern_keys"].list ?? []).compactMap { Self.trimmed($0) }
         patternKeys = keys.isEmpty ? Self.trimmed(json["pattern_key"]).map { [$0] } ?? [] : keys
         toolName = Self.trimmed(json["tool_name"])
+        target = Self.target(json)
+        risk = target == nil ? nil : Self.trimmed(json["risk"])
+        let offered: [Choice]
         let present = json.fields?["choices"]
         if let present, present.list == nil {
-            choices = [.deny]
+            offered = [.deny]
         } else if let list = present?.list {
-            let offered = list.compactMap { $0.text.flatMap(Choice.init(rawValue:)) }
-            if offered.isEmpty { choices = [.deny] }
-            else { choices = offered.contains(.deny) ? offered : offered + [.deny] }
+            let known = list.compactMap { $0.text.flatMap(Choice.init(rawValue:)) }
+            if known.isEmpty { offered = [.deny] }
+            else { offered = known.contains(.deny) ? known : known + [.deny] }
         } else {
             var rebuilt: [Choice] = [.once]
             if json["smart_denied"].flag != true, json["allow_session"].flag != false {
                 rebuilt.append(.session)
                 if json["allow_permanent"].flag != false { rebuilt.append(.always) }
             }
-            choices = rebuilt + [.deny]
+            offered = rebuilt + [.deny]
         }
+        choices = target == nil ? offered : offered.filter { $0 != .session }
+    }
+
+    private static func target(_ json: BotJSON) -> Target? {
+        switch json["kind"].text {
+        case "access":
+            guard let path = verbatim(json["path"]) else { return nil }
+            return .folder(path: path, access: json["access"].text.flatMap(Target.FolderAccess.init(rawValue:)))
+        case "network":
+            guard let host = verbatim(json["host"]) else { return nil }
+            return .site(verbatim(json["label"]) ?? host)
+        default:
+            return nil
+        }
+    }
+
+    private static func verbatim(_ json: BotJSON) -> String? {
+        trimmed(json) == nil ? nil : json.text
     }
 
     private static func trimmed(_ json: BotJSON) -> String? {

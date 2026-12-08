@@ -899,7 +899,7 @@ struct ChatView: View {
             isStopping: viewModel.isCancellingStream,
             errorMessage: viewModel.approvalErrorMessage,
             isHapticsEnabled: isHapticsEnabled,
-            onChoice: { choice in
+            onChoice: { choice, _ in
                 Task {
                     let didRespond = await viewModel.respondToApproval(choice)
                     if didRespond {
@@ -942,11 +942,11 @@ struct ChatView: View {
             errorMessage: requests.errorMessage,
             summary: requests.summaryPresentation(for: approval, workingDirectory: viewModel.hermesWorkspace?.cwd),
             isHapticsEnabled: isHapticsEnabled,
-            onChoice: { choice in
+            onChoice: { choice, reason in
                 guard let action = requests.prepareAnswer(),
                       let answer = BotApprovalRequest.Choice(rawValue: choice.rawValue) else { return }
                 Task {
-                    if await requests.respond(action, choice: answer) {
+                    if await requests.respond(action, choice: answer, reason: reason) {
                         ChatHaptics.approvalSubmitted(choice, isEnabled: isHapticsEnabled)
                     }
                 }

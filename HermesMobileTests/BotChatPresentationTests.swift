@@ -237,7 +237,7 @@ import XCTest
         let inset = ApprovalRequestInset(
             content: ApprovalPromptState(sessionID: "s1", pending: pending, pendingCount: 1).requestContent,
             maximumExpandedHeight: 600, isResponding: false, isStopping: false, errorMessage: nil,
-            isHapticsEnabled: false, onChoice: { _ in }, onSkipAll: {}, onStop: {},
+            isHapticsEnabled: false, onChoice: { _, _ in }, onSkipAll: {}, onStop: {},
             onDismissKeyboard: {}, onFootprintChange: { _ in }
         )
         let window = try show(VStack { Spacer(); inset }.environment(\.dynamicTypeSize, .accessibility5))

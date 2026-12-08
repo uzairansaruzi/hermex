@@ -17,7 +17,7 @@ import Observation
         var calls = 0
         let presentation = ApprovalSummaryPresentation(key: key, summaries: summaries) { calls += 1; return "Not shown" }
         let view = ApprovalRequestCard(content: content, isResponding: false, errorMessage: nil,
-                                          onChoice: { _ in }, onSkipAll: {}, summary: presentation)
+                                          onChoice: { _, _ in }, onSkipAll: {}, summary: presentation)
         let window = try await host(view.defaultAppStorage(appStorage(explains: nil)))
         defer { close(window) }
         await settle(window)
@@ -57,7 +57,7 @@ import Observation
             } onCancel: { cancelled.fulfill() }
         }
         let view = ApprovalRequestCard(content: content, isResponding: false, errorMessage: nil,
-            onChoice: { _ in }, onSkipAll: {}, summary: presentation).defaultAppStorage(defaults)
+            onChoice: { _, _ in }, onSkipAll: {}, summary: presentation).defaultAppStorage(defaults)
         let window = try await host(view)
         defer { close(window) }
         await fulfillment(of: [started], timeout: 2)

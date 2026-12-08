@@ -66,7 +66,7 @@ struct BotPendingRequestCard: View {
         let summary: String
         switch request {
         case .approval(let approval):
-            summary = approval.consequence ?? approval.command ?? String(localized: "Approval required")
+            summary = approval.target?.name ?? approval.consequence ?? approval.command ?? String(localized: "Approval required")
         case .question(let question):
             summary = question.questions.first?.prompt ?? String(localized: "Input needed")
         case .credential(let credential):
@@ -88,12 +88,50 @@ private struct BotApprovalRequestBody: View {
     let onApprove: (BotApprovalRequest.Choice) -> Void
     var summary: ApprovalSummaryPresentation? = nil
     @AppStorage(ApprovalSummaries.enabledKey) private var explainsApprovals = ApprovalSummaries.enabledByDefault
+    @State private var confirmingAlways = false
 
     var body: some View {
         HermesRequestHeader(
-            systemImage: "exclamationmark.triangle.fill", tint: .yellow,
-            title: String(localized: "Approval required"), identity: identity
+            systemImage: approval.target?.systemImage ?? "exclamationmark.triangle.fill",
+            tint: approval.target == nil ? .yellow : .orange,
+            title: approval.target?.title ?? String(localized: "Approval required"), identity: identity
         )
+        if let target = approval.target {
+            ApprovalTargetDetails(target: target, risk: approval.risk, offersOnce: approval.choices.contains(.once))
+        } else {
+            commandDetails
+        }
+        if let scope = approval.scopeLine {
+            Text(scope)
+                .font(AppFont.caption())
+                .foregroundStyle(.appSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        VStack(spacing: 8) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 8) {
+                    ForEach(row, id: \.self) { choice in
+                        Button(role: choice == .deny ? .destructive : nil) {
+                            if approval.target != nil, choice == .always { confirmingAlways = true } else { onApprove(choice) }
+                        } label: {
+                            Label(title(for: choice), systemImage: Self.symbol(for: choice))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.chatDecision(Self.emphasis(for: choice)))
+                        .disabled(!isEnabled || isAnswering)
+                    }
+                }
+            }
+        }
+        .confirmationDialog(approval.target?.alwaysTitle ?? "", isPresented: $confirmingAlways, titleVisibility: .visible) {
+            Button("Always allow") { onApprove(.always) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(BotApprovalRequest.Target.alwaysConsequence)
+        }
+    }
+
+    @ViewBuilder private var commandDetails: some View {
         if let consequence = approval.consequence {
             Text(consequence)
                 .font(AppFont.subheadline())
@@ -111,28 +149,6 @@ private struct BotApprovalRequestBody: View {
         if explainsApprovals, let summary {
             ApprovalSummaryLine(presentation: summary)
         }
-        if let scope = approval.scopeLine {
-            Text(scope)
-                .font(AppFont.caption())
-                .foregroundStyle(.appSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        VStack(spacing: 8) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 8) {
-                    ForEach(row, id: \.self) { choice in
-                        Button(role: choice == .deny ? .destructive : nil) {
-                            onApprove(choice)
-                        } label: {
-                            Label(Self.title(for: choice), systemImage: Self.symbol(for: choice))
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.chatDecision(Self.emphasis(for: choice)))
-                        .disabled(!isEnabled || isAnswering)
-                    }
-                }
-            }
-        }
     }
 
     private var rows: [[BotApprovalRequest.Choice]] {
@@ -141,7 +157,10 @@ private struct BotApprovalRequestBody: View {
         }
     }
 
-    private static func title(for choice: BotApprovalRequest.Choice) -> String {
+    private func title(for choice: BotApprovalRequest.Choice) -> String {
+        if approval.target != nil, let title = ApprovalChoice(rawValue: choice.rawValue).flatMap(BotApprovalRequest.Target.choiceTitle) {
+            return title
+        }
         switch choice {
         case .once: return String(localized: "Allow once")
         case .session: return String(localized: "Allow session")

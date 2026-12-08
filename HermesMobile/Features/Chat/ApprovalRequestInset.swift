@@ -7,6 +7,8 @@ struct ApprovalRequestContent: Equatable {
     let scopeLine: AttributedString?
     let pendingCount: Int
     let choices: [ApprovalChoice]
+    var target: BotApprovalRequest.Target? = nil
+    var risk: String? = nil
 }
 
 extension ApprovalPromptState {
@@ -20,7 +22,75 @@ extension BotApprovalRequest {
     func requestContent(pendingCount: Int) -> ApprovalRequestContent {
         ApprovalRequestContent(description: consequence, command: command, scopeLine: scopeLine,
                                pendingCount: max(pendingCount, 1),
-                               choices: choices.compactMap { ApprovalChoice(rawValue: $0.rawValue) })
+                               choices: choices.compactMap { ApprovalChoice(rawValue: $0.rawValue) },
+                               target: target, risk: risk)
+    }
+}
+
+extension BotApprovalRequest.Target {
+    var title: String {
+        switch self {
+        case .folder: return String(localized: "Folder access")
+        case .site: return String(localized: "Website access")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .folder: return "folder.fill"
+        case .site: return "globe"
+        }
+    }
+
+    var alwaysTitle: String {
+        switch self {
+        case .folder: return String(localized: "Always allow this folder?")
+        case .site: return String(localized: "Always allow this site?")
+        }
+    }
+
+    static let alwaysConsequence = String(localized: "Hermes won’t ask again for it in any chat.")
+
+    static func choiceTitle(_ choice: ApprovalChoice) -> String? {
+        switch choice {
+        case .once: return String(localized: "Allow")
+        case .always: return String(localized: "Always allow…")
+        case .session, .deny: return nil
+        }
+    }
+}
+
+struct ApprovalTargetDetails: View {
+    let target: BotApprovalRequest.Target
+    let risk: String?
+    let offersOnce: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: target.name)
+                .font(.system(.footnote, design: .monospaced))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .pendingRequestBlockSurface()
+            if case .folder(_, let access?) = target {
+                Label(access == .readWrite ? String(localized: "Read and write") : String(localized: "Read only"),
+                      systemImage: access == .readWrite ? "pencil" : "eye")
+                    .font(AppFont.subheadline(weight: .semibold))
+                    .foregroundStyle(.appPrimary)
+            }
+            if let risk {
+                Text(verbatim: risk)
+                    .font(AppFont.subheadline())
+                    .foregroundStyle(.appPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if offersOnce {
+                Text("Allow lasts until the sandbox is switched off.")
+                    .font(AppFont.caption())
+                    .foregroundStyle(.appSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 
@@ -32,7 +102,7 @@ struct ApprovalRequestInset: View {
     let errorMessage: String?
     var summary: ApprovalSummaryPresentation? = nil
     let isHapticsEnabled: Bool
-    let onChoice: (ApprovalChoice) -> Void
+    let onChoice: (ApprovalChoice, String?) -> Void
     let onSkipAll: () -> Void
     let onStop: () -> Void
     let onDismissKeyboard: () -> Void
@@ -77,7 +147,7 @@ struct ApprovalRequestInset: View {
     }
 
     static func barSummary(for content: ApprovalRequestContent) -> String {
-        [content.command, content.description]
+        [content.target?.name, content.command, content.description]
             .map { ClarificationRequestBar.summary(for: $0 ?? "") }
             .first { !$0.isEmpty } ?? ""
     }
@@ -128,12 +198,15 @@ struct ApprovalRequestCard: View {
     let content: ApprovalRequestContent
     let isResponding: Bool
     let errorMessage: String?
-    let onChoice: (ApprovalChoice) -> Void
+    let onChoice: (ApprovalChoice, String?) -> Void
     let onSkipAll: () -> Void
     var summary: ApprovalSummaryPresentation? = nil
     var onCollapse: (() -> Void)? = nil
     @AppStorage(ApprovalSummaries.enabledKey) private var explainsApprovals = ApprovalSummaries.enabledByDefault
     @ScaledMetric(relativeTo: .body) private var collapseButtonSize: CGFloat = 28
+    @State private var confirmingAlways = false
+    @State private var denying = false
+    @State private var denyReason = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -148,11 +221,11 @@ struct ApprovalRequestCard: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.yellow)
+            Image(systemName: content.target?.systemImage ?? "exclamationmark.triangle.fill")
+                .foregroundStyle(content.target == nil ? .yellow : .orange)
                 .accessibilityHidden(true)
 
-            Text("Approval required")
+            Text(content.target?.title ?? String(localized: "Approval required"))
                 .font(AppFont.headline())
 
             Spacer(minLength: 8)
@@ -174,26 +247,10 @@ struct ApprovalRequestCard: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let description = nonEmpty(content.description) {
-                Text(description)
-                    .font(AppFont.subheadline())
-                    .foregroundStyle(.appPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if let command = nonEmpty(content.command) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    Text(command)
-                        .font(.system(.footnote, design: .monospaced))
-                        .textSelection(.enabled)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .background(Color(uiColor: .appRaised), in: RoundedRectangle(cornerRadius: 8))
-            }
-
-            if explainsApprovals, let summary {
-                ApprovalSummaryLine(presentation: summary)
+            if let target = content.target {
+                ApprovalTargetDetails(target: target, risk: content.risk, offersOnce: content.choices.contains(.once))
+            } else {
+                commandDetails
             }
 
             if let scope = content.scopeLine {
@@ -218,23 +275,85 @@ struct ApprovalRequestCard: View {
         }
     }
 
+    @ViewBuilder private var commandDetails: some View {
+        if let description = nonEmpty(content.description) {
+            Text(description)
+                .font(AppFont.subheadline())
+                .foregroundStyle(.appPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if let command = nonEmpty(content.command) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(command)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(Color(uiColor: .appRaised), in: RoundedRectangle(cornerRadius: 8))
+        }
+
+        if explainsApprovals, let summary {
+            ApprovalSummaryLine(presentation: summary)
+        }
+    }
+
     private var actions: some View {
         VStack(spacing: 8) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 8) {
-                    ForEach(row, id: \.self) { choice in
-                        approvalButton(choice)
+            if denying {
+                denyReasonForm
+            } else {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 8) {
+                        ForEach(row, id: \.self) { choice in
+                            approvalButton(choice)
+                        }
                     }
                 }
-            }
 
+                if content.target == nil {
+                    Button {
+                        onSkipAll()
+                    } label: {
+                        Label("Skip all this session", systemImage: "bolt.slash")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.chatDecision(.secondary))
+                    .disabled(isResponding)
+                }
+            }
+        }
+        .confirmationDialog(content.target?.alwaysTitle ?? "", isPresented: $confirmingAlways, titleVisibility: .visible) {
+            Button("Always allow") { onChoice(.always, nil) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(BotApprovalRequest.Target.alwaysConsequence)
+        }
+    }
+
+    @ViewBuilder private var denyReasonForm: some View {
+        TextField("Tell Hermes why (optional)", text: $denyReason, axis: .vertical)
+            .textFieldStyle(.plain)
+            .lineLimit(1...4)
+            .pendingRequestFieldSurface()
+            .disabled(isResponding)
+        HStack(spacing: 8) {
             Button {
-                onSkipAll()
+                denying = false
+                denyReason = ""
             } label: {
-                Label("Skip all this session", systemImage: "bolt.slash")
-                    .frame(maxWidth: .infinity)
+                Text("Cancel").frame(maxWidth: .infinity)
             }
             .buttonStyle(.chatDecision(.secondary))
+            .disabled(isResponding)
+
+            Button(role: .destructive) {
+                onChoice(.deny, denyReason)
+            } label: {
+                Label("Deny", systemImage: Self.symbol(for: .deny)).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.chatDecision(.destructive))
             .disabled(isResponding)
         }
     }
@@ -247,21 +366,26 @@ struct ApprovalRequestCard: View {
 
     private func approvalButton(_ choice: ApprovalChoice) -> some View {
         Button(role: choice == .deny ? .destructive : nil) {
-            onChoice(choice)
+            switch (content.target, choice) {
+            case (.some, .always): confirmingAlways = true
+            case (.some, .deny): denying = true
+            default: onChoice(choice, nil)
+            }
         } label: {
-            Label(Self.title(for: choice), systemImage: Self.symbol(for: choice))
+            Label(title(for: choice), systemImage: Self.symbol(for: choice))
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.chatDecision(Self.emphasis(for: choice)))
         .disabled(isResponding)
     }
 
-    private static func title(for choice: ApprovalChoice) -> LocalizedStringKey {
+    private func title(for choice: ApprovalChoice) -> String {
+        if content.target != nil, let title = BotApprovalRequest.Target.choiceTitle(choice) { return title }
         switch choice {
-        case .once: return "Allow once"
-        case .session: return "Allow session"
-        case .always: return "Always allow"
-        case .deny: return "Deny"
+        case .once: return String(localized: "Allow once")
+        case .session: return String(localized: "Allow session")
+        case .always: return String(localized: "Always allow")
+        case .deny: return String(localized: "Deny")
         }
     }
 

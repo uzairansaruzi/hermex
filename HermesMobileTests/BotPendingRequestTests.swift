@@ -55,6 +55,29 @@ import XCTest
         }
     }
 
+    func testSandboxApprovalsNameTheirFolderOrSiteAndOfferNoSessionChoice() {
+        let all: BotJSON = .array(["once", "session", "always", "deny"].map(BotJSON.string))
+        let folder = BotApprovalRequest(.object([
+            "request_id": .string("f"), "kind": .string("access"), "path": .string("~/Projects/my  app"),
+            "access": .string("read_write"), "risk": .string("Can delete files."), "choices": all
+        ]))
+        XCTAssertEqual(folder?.target, .folder(path: "~/Projects/my  app", access: .readWrite))
+        XCTAssertEqual(folder?.risk, "Can delete files.")
+        XCTAssertEqual(folder?.choices, [.once, .always, .deny])
+
+        let site = BotApprovalRequest(.object([
+            "request_id": .string("s"), "kind": .string("network"), "host": .string("api.keenable.ai"), "label": .string(" ")
+        ]))
+        XCTAssertEqual(site?.target, .site("api.keenable.ai"))
+
+        let future = BotApprovalRequest(.object([
+            "request_id": .string("p"), "kind": .string("printer"), "command": .string("lp doc"), "risk": .string("x"), "choices": all
+        ]))
+        XCTAssertNil(future?.target)
+        XCTAssertNil(future?.risk)
+        XCTAssertEqual(future?.choices, [.once, .session, .always, .deny])
+    }
+
     func testApprovalWithoutARequestIDIsNotShown() {
         XCTAssertNil(BotApprovalRequest(.object(["command": .string("rm -rf /")])))
         XCTAssertNil(BotApprovalRequest(.object(["request_id": .string("")])))

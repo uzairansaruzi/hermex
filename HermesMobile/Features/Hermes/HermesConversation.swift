@@ -32,7 +32,7 @@ struct HermesAnswerAction: Equatable {
 }
 
 enum HermesRequestAnswer: Equatable {
-    case approval(BotApprovalRequest.Choice)
+    case approval(BotApprovalRequest.Choice, reason: String? = nil)
     case questions([BotQuestionAnswer])
     case value(String)
     case said(String)
@@ -258,15 +258,16 @@ extension HermesConversationOwner {
         }
         let promptFence = action.promptGeneration.map { HermesCall.Fence(profile: target.profile, generation: $0) }
         switch answer {
-        case .approval(let choice) where promptFence != nil:
+        case .approval(let choice, _) where promptFence != nil:
             return try promptOutcome(try await send(.approvalRespond(sessionID: action.runtime, requestID: action.requestID,
                                                                      choice: choice, fence: promptFence)))
         case .questions(let answers) where promptFence != nil:
             guard let promptFence, answers.count == 1, answers[0].questionID == nil else { throw BotFailure.unsupported }
             return try promptOutcome(try await send(.clarifyRespond(sessionID: action.runtime, promptID: action.requestID,
                                                                     answer: answers[0].text, fence: promptFence)))
-        case .approval(let choice):
-            let reply = try await send(.approvalRespond(sessionID: action.runtime, requestID: action.requestID, choice: choice))
+        case .approval(let choice, let reason):
+            let reply = try await send(.approvalRespond(sessionID: action.runtime, requestID: action.requestID,
+                                                        choice: choice, reason: reason))
             guard let resolved = reply["resolved"].integer, resolved >= 0 else { return .uncertain }
             return resolved > 0 ? .answered : .alreadyResolved
         case .value(let value):

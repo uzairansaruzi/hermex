@@ -79,7 +79,8 @@ enum HermesCall: Equatable, Sendable {
     case promptBtw(sessionID: String, text: String)
     case promptBackground(sessionID: String, text: String)
 
-    case approvalRespond(sessionID: String, requestID: String, choice: BotApprovalRequest.Choice, fence: Fence? = nil)
+    case approvalRespond(sessionID: String, requestID: String, choice: BotApprovalRequest.Choice, reason: String? = nil,
+                         fence: Fence? = nil)
     case clarifyRespond(sessionID: String, promptID: String, answer: String, fence: Fence)
     case sessionMutate(SessionMutation)
     case requestAnswer(id: String, result: RequestAnswer)
@@ -541,8 +542,12 @@ enum HermesCall: Equatable, Sendable {
             return ["session_id": .string(sessionID), "prompt_id": .string(promptID), "answer": .string(answer)]
                 .merging(fence.params) { $1 }
         case .sessionMutate(let mutation): return mutation.params
-        case .approvalRespond(let sessionID, let requestID, let choice, _):
-            return ["session_id": .string(sessionID), "request_id": .string(requestID), "choice": .string(choice.rawValue)]
+        case .approvalRespond(let sessionID, let requestID, let choice, let reason, _):
+            var params: [String: BotJSON] = [
+                "session_id": .string(sessionID), "request_id": .string(requestID), "choice": .string(choice.rawValue)
+            ]
+            if let reason { params["reason"] = .string(reason) }
+            return params
         case .requestAnswer(let id, let result): return ["id": .string(id), "result": result.json]
         case .clarifyLock(let requestID, let questionID, let answer):
             return ["request_id": .string(requestID), "question_id": .string(questionID), "answer": .string(answer)]
