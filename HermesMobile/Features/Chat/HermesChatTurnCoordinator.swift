@@ -106,6 +106,7 @@ struct HermesLostTurn: Equatable {
     @ObservationIgnored private var runningAdmission: String?
     @ObservationIgnored private var submittingText: String?
     @ObservationIgnored private var queuedImages: [String: [MessageAttachment]] = [:]
+    @ObservationIgnored private var hiddenQueuedAdmissions: [String] = []
     let requests: HermesChatRequests
     let hostNotices: HermesHostNotices
     let sideTasks: HermesChatSideTasks
@@ -631,11 +632,12 @@ struct HermesLostTurn: Equatable {
         let fence = engine.fence
         do {
             if isCanonical {
-                for queued in queuedPrompts {
-                    _ = try await engine.write(.promptCancel(profile: engine.target.profile, sessionID: runtime, admissionID: queued.id),
+                for admission in queuedPrompts.map(\.id) + hiddenQueuedAdmissions {
+                    _ = try await engine.write(.promptCancel(profile: engine.target.profile, sessionID: runtime, admissionID: admission),
                                                attempt: attempt, runtime: runtime)
-                    queuedPrompts.removeAll { $0.id == queued.id }
-                    queuedImages[queued.id] = nil
+                    queuedPrompts.removeAll { $0.id == admission }
+                    hiddenQueuedAdmissions.removeAll { $0 == admission }
+                    queuedImages[admission] = nil
                 }
             }
             _ = try await engine.write(.sessionInterrupt(sessionID: runtime, fence: fence), attempt: attempt, runtime: runtime)
@@ -988,6 +990,7 @@ struct HermesLostTurn: Equatable {
                     let queued = queuedPrompts.remove(at: index)
                     if !isSubmittingSend || queued.text != submittingText { prompt = queued }
                 }
+                hiddenQueuedAdmissions.removeAll { $0 == admission }
                 queuedImages[admission] = nil
             } else if !isSubmittingSend {
                 prompt = queuedPrompts.first; queuedPrompts = []
@@ -1096,9 +1099,11 @@ struct HermesLostTurn: Equatable {
 
     private func applyPending(_ rows: BotJSON) {
         let rows = rows.list ?? []
-        queuedPrompts = rows.compactMap { row in
-            guard row["status"].text == "queued", row["steering"].flag != true, row["display_kind"].text != "hidden",
-                  let id = row["admission_id"].text, !id.isEmpty else { return nil }
+        let queued = rows.filter { $0["status"].text == "queued" && $0["steering"].flag != true }
+        let hidden = { (row: BotJSON) in row["display_kind"].text == "hidden" }
+        hiddenQueuedAdmissions = queued.filter(hidden).compactMap { $0["admission_id"].text }.filter { !$0.isEmpty }
+        queuedPrompts = queued.filter { !hidden($0) }.compactMap { row in
+            guard let id = row["admission_id"].text, !id.isEmpty else { return nil }
             return HermesQueuedPrompt(id: id, text: BotMentions.displayText(row["text"].text ?? ""), images: queuedImages[id] ?? [])
         }
         lostTurn = rows.lazy.compactMap { row -> HermesLostTurn? in
@@ -1706,7 +1711,7 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
 extension HermesChatTurnCoordinator: HermesConversationOwner {
     func conversationDidFollowReplacedChat() {
         followedReplacements += 1
-        savedTurn = nil; completedFailed = false; queuedPrompts = []; queuedImages = [:]; lostTurn = nil; runningAdmission = nil
+        savedTurn = nil; completedFailed = false; queuedPrompts = []; hiddenQueuedAdmissions = []; queuedImages = [:]; lostTurn = nil; runningAdmission = nil
         turnBase = nil; screenUse = nil
         finish(.cancelled)
         sideTasks.forgetChat()
