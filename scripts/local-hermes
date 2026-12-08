@@ -15,6 +15,9 @@ reuse it. Each run gets a temporary HERMES_HOME, deleted on exit unless
 --keep-home, with a fixed install_id so a saved Hermes connection survives
 restarts. The server binds loopback only, so only the simulator can reach it.
 
+Without --gateway it runs `hermes serve` with `dashboard.sessions: legacy`, so its sockets
+keep the in-process session protocol rather than relaying to a gateway.
+
 --gateway runs `hermes gateway run` with the Webapp on (`webapp.enabled`) instead of
 `hermes serve`: the gateway's own listener, whose sockets speak the canonical session
 protocol (#1341). It listens on 9121 unless --port says otherwise, and signs in with the
@@ -170,6 +173,10 @@ def make_home(stub_port, webapp_port=None):
     }
     if webapp_port is not None:
         config["webapp"] = {"enabled": True, "host": "127.0.0.1", "port": webapp_port, "public_url": PUBLIC_URL}
+    else:
+        # Since 1.0 an unset dashboard.sessions relays `hermes serve`'s sockets to a gateway, and none
+        # runs here, so the plain mode keeps every session in its own process.
+        config["dashboard"] = {"sessions": "legacy"}
     (home / "config.yaml").write_text(json.dumps(config, indent=2) + "\n")
     (home / "install_id").write_text(INSTALL_ID + "\n")
     return home

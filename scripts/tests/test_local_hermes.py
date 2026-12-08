@@ -95,7 +95,10 @@ class HomeTests(unittest.TestCase):
         webapp = json.loads((home / "config.yaml").read_text())["webapp"]
         self.assertEqual(webapp, {"enabled": True, "host": "127.0.0.1", "port": 9121,
                                   "public_url": "http://hermex-local.invalid"})
-        self.assertNotIn("webapp", json.loads((self.make_home() / "config.yaml").read_text()))
+        plain = json.loads((self.make_home() / "config.yaml").read_text())
+        self.assertNotIn("webapp", plain)
+        self.assertEqual(plain["dashboard"]["sessions"], "legacy")
+        self.assertNotIn("dashboard", json.loads((home / "config.yaml").read_text()))
 
     def test_a_home_behind_a_symlink_is_resolved_so_the_host_can_match_its_plugins_folder(self):
         real = Path(tempfile.mkdtemp()).resolve()

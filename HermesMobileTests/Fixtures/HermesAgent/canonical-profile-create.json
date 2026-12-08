@@ -1,6 +1,6 @@
 {
-  "captured_at" : "2026-11-10T03:47:41Z",
-  "hermes_agent_sha" : "3b421578588243f920886e6fe79a6faa87ea026e",
+  "captured_at" : "2026-12-08T21:30:34Z",
+  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
   "reply" : {
     "authority_epoch" : 1,
     "execution_generation" : 0,
@@ -34,7 +34,7 @@
         "fixture-redacted"
       ],
       "fast" : false,
-      "last_active_at" : 1794282455.873351,
+      "last_active_at" : 1796765431.864552,
       "launch_request" : {
         "source" : "fixture-redacted"
       },
@@ -51,7 +51,7 @@
       "service_tier" : "fixture-redacted",
       "skills" : {},
       "source" : "fixture-redacted",
-      "started_at" : 1794282455.873351,
+      "started_at" : 1796765431.864552,
       "title" : null,
       "tool_availability" : {
         "disabled_tools" : [],
@@ -72,7 +72,7 @@
           }
         ]
       },
-      "tool_count" : 21,
+      "tool_count" : 19,
       "tools" : {},
       "update_behind" : null,
       "update_command" : "fixture-redacted",
@@ -86,7 +86,7 @@
         "reasoning" : 0,
         "total" : 0
       },
-      "version" : "0.23.1",
+      "version" : "1.0.0",
       "yolo" : false
     },
     "last_sequence" : 0,
@@ -96,13 +96,14 @@
     "pending" : [],
     "pending_connection" : null,
     "prompts" : [],
-    "replay_epoch" : "c2862cf5a8a843bf8e8ff47881cd5970",
+    "queue_held" : false,
+    "replay_epoch" : "f2259397438c463893ef185a4a5cb40f",
     "revision" : 0,
     "running" : false,
-    "session_id" : "local-a8259bc064147722fcbe2f7d450e528e2b8fe3752d7a3bd564959e0145174bb8",
-    "stored_session_id" : "local-a8259bc064147722fcbe2f7d450e528e2b8fe3752d7a3bd564959e0145174bb8",
-    "subscription_id" : "8b07ed417bc44c78b47fe299b9b42a36",
+    "session_id" : "local-38d6731b8794a3ff7013a7e33e3ea198858156cf670e3f351422e8ac565a3c5e",
+    "stored_session_id" : "local-38d6731b8794a3ff7013a7e33e3ea198858156cf670e3f351422e8ac565a3c5e",
+    "subscription_id" : "54e22c108e304c318bb9317c3f92e964",
     "todo_state" : null
   },
-  "version" : "0.23.1"
+  "version" : "1.0.0"
 }

@@ -2,7 +2,7 @@ import Foundation
 
 enum HermesCompatibility {
     static let minimumVersion = "0.21.3"
-    static let testedVersion = "0.23.1"
+    static let testedVersion = "1.0.0"
     static let titlePreviewVersion = "0.21.6"
     static let titlePreviewLimit = 1_000
 

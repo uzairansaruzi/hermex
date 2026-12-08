@@ -1,6 +1,6 @@
 {
-  "captured_at" : "2026-11-10T03:47:41Z",
-  "hermes_agent_sha" : "3b421578588243f920886e6fe79a6faa87ea026e",
+  "captured_at" : "2026-12-08T21:30:34Z",
+  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
   "reply" : {
     "auth_flows" : [
       "fixture-redacted",
@@ -34,7 +34,7 @@
     "gateway_state" : "fixture-redacted",
     "overall" : "fixture-redacted",
     "release_date" : "fixture-redacted",
-    "version" : "0.23.1"
+    "version" : "1.0.0"
   },
-  "version" : "0.23.1"
+  "version" : "1.0.0"
 }
