@@ -103,8 +103,9 @@ struct HermesLostTurn: Equatable {
     private(set) var successfulResponseCompletion: ChatStreamCoordinator.SuccessfulResponseCompletion?
     private(set) var queuedPrompts: [HermesQueuedPrompt] = []
     private(set) var lostTurn: HermesLostTurn?
-    private(set) var queueHeld = false
-    @ObservationIgnored private var holdsQueue = false
+    private(set) var queueHold: Bool?
+    var queueHeld: Bool { queueHold == true }
+    private var holdsQueue: Bool { queueHold != nil }
     @ObservationIgnored private var runningAdmission: String?
     @ObservationIgnored private var submittingText: String?
     @ObservationIgnored private var queuedImages: [String: [MessageAttachment]] = [:]
@@ -1138,7 +1139,7 @@ struct HermesLostTurn: Equatable {
     private func applyInfo(_ info: BotJSON, live: Bool) {
         if let model = info["model"].text, !model.isEmpty { delegate?.hermesApplyModel(model) }
         if info["pending"].list != nil { applyPending(info["pending"]) }
-        if let held = info["queue_held"].flag { holdsQueue = true; queueHeld = held }
+        if let held = info["queue_held"].flag { queueHold = held }
         engine.adoptStoredKey(info["stored_session_id"].text)
         syncLiveActivityPushKey()
         noteInfo(info)
@@ -1215,8 +1216,7 @@ struct HermesLostTurn: Equatable {
         let running = snapshot["running"].flag ?? snapshot["info"]["running"].flag ?? false
         let startedAt = snapshot["turn_started_at"].number ?? snapshot["inflight"]["started_at"].number
         hostRunning = running
-        holdsQueue = snapshot["queue_held"].flag != nil
-        queueHeld = snapshot["queue_held"].flag == true
+        queueHold = snapshot["queue_held"].flag
         if snapshot["pending"].list != nil {
             applyPending(snapshot["pending"])
         } else {
@@ -1725,7 +1725,7 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
 extension HermesChatTurnCoordinator: HermesConversationOwner {
     func conversationDidFollowReplacedChat() {
         followedReplacements += 1
-        savedTurn = nil; completedFailed = false; queuedPrompts = []; hiddenQueuedAdmissions = []; queuedImages = [:]; lostTurn = nil; queueHeld = false; runningAdmission = nil
+        savedTurn = nil; completedFailed = false; queuedPrompts = []; hiddenQueuedAdmissions = []; queuedImages = [:]; lostTurn = nil; queueHold = queueHold.map { _ in false }; runningAdmission = nil
         turnBase = nil; screenUse = nil
         finish(.cancelled)
         sideTasks.forgetChat()
