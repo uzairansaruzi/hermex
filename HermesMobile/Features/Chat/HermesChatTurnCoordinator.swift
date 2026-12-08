@@ -382,6 +382,7 @@ struct HermesLostTurn: Equatable {
             if mode == .redirect { requests.isStoppingHere = false }
         }
         var dispatched = false
+        let heldBehind = queueHeld
         let reply: BotJSON
         do {
             reply = try await engine.write(mode.call(runtime: runtime, text: prompt + mentionNote, fence: engine.fence,
@@ -393,7 +394,7 @@ struct HermesLostTurn: Equatable {
             throw dispatched ? error : NotSent(underlying: error)
         }
         let ownTurnStarted = reply["admission_id"].text.map { $0 == runningAdmission } ?? false
-        let behind = (activeStreamID != nil && !ownTurnStarted) || lostTurn != nil
+        let behind = (activeStreamID != nil && !ownTurnStarted) || lostTurn != nil || heldBehind
         let outcome = mode.outcome(reply, turnRunning: behind, canonical: isCanonical)
         switch outcome {
         case .started:
@@ -669,6 +670,7 @@ struct HermesLostTurn: Equatable {
             submittingText = BotMentions.displayText(text)
             defer { submittingText = nil }
             var dispatched = false
+            let heldBehind = queueHeld
             let reply: BotJSON
             do {
                 reply = try await engine.write(.promptSubmit(sessionID: runtime, text: text, fence: engine.fence),
@@ -678,7 +680,7 @@ struct HermesLostTurn: Equatable {
                 if !dispatched || error is HermesFenceRefusal { throw RewoundButNotSent(underlying: error) }
                 throw error
             }
-            switch BotPromptMode.send.outcome(reply, turnRunning: lostTurn != nil, canonical: true) {
+            switch BotPromptMode.send.outcome(reply, turnRunning: lostTurn != nil || heldBehind, canonical: true) {
             case .started: break
             case .followUpQueued: requests.promptAccepted(); return
             default: throw BotFailure.unsupported
