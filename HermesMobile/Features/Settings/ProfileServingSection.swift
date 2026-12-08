@@ -8,7 +8,7 @@ struct ProfileServingSection: View {
 
     static func read(connection: BotConnection, server: URL) async -> HermesProfileServing? {
         let http = HermesConnections.shared.connection(for: connection, server: server)
-        guard let read = try? await HermesProfileServing.read(on: http), http.servesWebapp else { return nil }
+        guard let read = try? await HermesProfileServing.read(on: http), http.servesWebapp || http.relaysSessions else { return nil }
         return read
     }
 
@@ -35,7 +35,7 @@ struct ProfileServingSection: View {
             } header: {
                 Text("Profiles")
             } footer: {
-                Text("This Webapp opens chats only on the Profile it serves. Tap to serve every Profile.")
+                Text("This host opens chats only on the Profile it serves. Tap to serve every Profile.")
             }
         }
     }

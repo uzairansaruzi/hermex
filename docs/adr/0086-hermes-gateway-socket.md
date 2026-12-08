@@ -32,17 +32,23 @@ After the dashboard restarts (#1075) its old socket can linger half-open behind 
 
 Lives in: `HermesMobile/Networking/Hermes/HermesGateway.swift`
 
-## Use one Webapp socket per Profile
+## Use one socket per Profile on a Webapp or a relayed dashboard
 
-On a gateway's Webapp, `HermesConnection.profileGateways` gives each Profile's chats their own `HermesGateway` while one holds it (#1341, decision 2). Session ids repeat across Profiles, and a canonical session's events don't name their Profile, so one socket may carry only one Profile's sessions.
+On a gateway's Webapp, and on a 1.0.0 `hermes serve` / `hermes dashboard` that relays `/api/ws` to the gateway, `HermesConnection.profileGateways` gives each Profile's chats their own `HermesGateway` while one holds it (#1341, decision 2; #1899). Session ids repeat across Profiles, and a canonical session's events don't name their Profile, so one socket may carry only one Profile's sessions; on a single-Profile gateway the shared relayed socket also refuses every other Profile's `session.create` and `session.resume` with `profile_mismatch`. The relay is detected from the `session_relay` object on public `/api/status` (`HermesConnection.relaysSessions`), which exists before any socket opens. It has no `/api/webapp/socket-ticket`, so its Profile sockets take the plain `/api/auth/ws-ticket` and name the Profile as `/api/ws?profile=` (`HermesConnection.gatewayUpgrade`).
 
-Lives in: `HermesMobile/Networking/Hermes/HermesConnection.swift`
+Lives in: `HermesMobile/Networking/Hermes/HermesConnection.swift`, `HermesMobile/Networking/Hermes/HermesREST.swift`
 
-## Confirm a Profile socket's 403 against the shared socket
+## Confirm a Profile socket's refusal against the shared socket
 
-The Webapp closes a Profile's socket before accepting it when its gateway doesn't serve that Profile, which the upgrade reads as a 403 (#1606). A proxy refusing sockets refuses the shared one too, so `HermesGateway.open` reports `BotFailure.profileNotServed` only after `HermesConnection.opensSharedSocket` succeeds. It then reads `HermesProfileServing` so the signed-in status says why, when the host gives a reason (#1611).
+The Webapp closes a Profile's socket before accepting it when its gateway doesn't serve that Profile, which the upgrade reads as a 403 (#1606). A relayed dashboard accepts the socket and then closes it with 4513 (`gateway_inaccessible:profile_parked`). A proxy refusing sockets refuses the shared one too, and a relay whose gateway is down closes the shared one too, so `HermesGateway.open` reports `BotFailure.profileNotServed` only after `HermesConnection.opensSharedSocket` succeeds. It then reads `HermesProfileServing` so the signed-in status says why, when the host gives a reason (#1611).
 
 Lives in: `HermesMobile/Networking/Hermes/HermesGateway.swift`
+
+## Wait 75 s for gateway.ready on a relayed dashboard
+
+The relay accepts `/api/ws` and only then finds the gateway, waiting up to 60 s (`_SETTLE_S`) for one it starts or one that is restarting, plus a 10 s dial, before it sends `gateway.ready` or closes with 4513. Under the 45 s silence deadline a cold start would read as a dead socket and reconnect into the same wait, so `HermesGateway.handshake` waits `relaySettleDeadline` (75 s) for the first frame when `HermesConnection.relaysSessions`; every later frame keeps the 45 s deadline. `NativeBotSocket.receive` maps the relay's close codes to `BotFailure.gatewayUnavailable` (4513: the gateway couldn't be reached; not retried on its own) and `BotFailure.gatewayLost` (4514: its socket dropped; retried like any lost socket).
+
+Lives in: `HermesMobile/Networking/Hermes/HermesGateway.swift`, `HermesMobile/Networking/Bots/BotProtocol.swift`
 
 ## Forward gateway server requests in their original envelope
 

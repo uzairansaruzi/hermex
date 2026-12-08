@@ -2958,7 +2958,7 @@ final class KanbanFeatureState {
         switch failure {
         case .transport:
             return .networkUnavailable
-        case .rejected(502...504), .rejected(520...530):
+        case .rejected(502...504), .rejected(520...530), .gatewayUnavailable, .gatewayLost:
             return .serverUnavailable
         case .rejected(401):
             return .authenticationRequired
