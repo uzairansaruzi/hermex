@@ -507,13 +507,9 @@ final class ChatViewModel {
 
     func resumeQueue() async {
         guard let hermesTurn, !isResumingQueue else { return }
-        let failure = String(localized: "Couldn’t resume the queue. Try again.")
-        if sendErrorMessage == failure { sendErrorMessage = nil }
         isResumingQueue = true
         defer { isResumingQueue = false }
-        do { try await hermesTurn.resumeQueue() } catch {
-            if hermesTurn.queueHeld { sendErrorMessage = failure }
-        }
+        try? await hermesTurn.resumeQueue()
     }
     private var isResumingQueue = false
     private(set) var steeringConfirmationNotice: String?
