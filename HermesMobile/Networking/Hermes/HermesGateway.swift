@@ -569,12 +569,19 @@ struct NativeBotSocket: BotSocket {
 }
 
 extension BotFailure {
-    private static let transientRelayRefusals: Set<String> = ["dial_failed", "dial_refused", "ticket_unavailable"]
+    private static let transientRelayRefusals: Set<String> = [
+        "dial_failed", "dial_refused", "ticket_unavailable", "gateway_starting", "gateway_draining"
+    ]
 
     init?(closeCode: Int, reason: String) {
-        guard closeCode == 4513 else { return nil }
-        let refusal = reason.split(separator: ":", maxSplits: 1).last.map { $0.trimmingCharacters(in: .whitespaces) }
-        self = refusal.map(Self.transientRelayRefusals.contains) == true ? .transport : .gatewayUnavailable
+        switch closeCode {
+        case 4513:
+            let refusal = reason.split(separator: ":", maxSplits: 1).last?.split(separator: ":").first
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            self = refusal.map(Self.transientRelayRefusals.contains) == true ? .transport : .gatewayUnavailable
+        case 4514: self = .transport
+        default: return nil
+        }
     }
 
     init?(upgradeStatus status: Int) {

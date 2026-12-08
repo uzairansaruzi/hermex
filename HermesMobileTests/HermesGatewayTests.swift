@@ -283,7 +283,8 @@ import XCTest
     }
 
     func testARelayedDashboardGivesEachProfileItsOwnSocket() async throws {
-        let relayReasons = ["parked": "gateway_unavailable: gateway_inaccessible:profile_parked", "flaky": "gateway_unavailable: dial_failed"]
+        let relayReasons = ["parked": "gateway_unavailable: gateway_inaccessible:profile_parked", "flaky": "gateway_unavailable: dial_failed",
+                            "starting": "gateway_unavailable: gateway_starting:deadline"]
         let http = connection(canonical: true, refuses: { Self.profile(of: $0).flatMap { relayReasons[$0] } != nil }, refusal: {
             BotFailure(closeCode: 4513, reason: Self.profile(of: $0).flatMap { relayReasons[$0] } ?? "") ?? .upgradeRefused(403)
         }) { request in
@@ -301,14 +302,16 @@ import XCTest
         do { try await parked.connect(); XCTFail("the relay closed the parked Profile's socket") }
         catch { XCTAssertEqual(error as? BotFailure, .profileNotServed("parked", HermesStandaloneReason(hostText: Self.duplicateBots))) }
         parked.close()
-        let flaky = BotClient(http: http, profile: "flaky")
-        do { try await flaky.connect(); XCTFail("the relay's dial failed once") }
-        catch { XCTAssertEqual(error as? BotFailure, .transport, "a one-off relay failure reconnects like a lost socket") }
-        flaky.close()
+        for profile in ["flaky", "starting"] {
+            let client = BotClient(http: http, profile: profile)
+            do { try await client.connect(); XCTFail("the relay refused \(profile) once") }
+            catch { XCTAssertEqual(error as? BotFailure, .transport, "\(profile) reconnects like a lost socket") }
+            client.close()
+        }
 
-        XCTAssertEqual(upgrades.map(Self.profile(of:)), [nil, "work", "home", "parked", "flaky"])
+        XCTAssertEqual(upgrades.map(Self.profile(of:)), [nil, "work", "home", "parked", "flaky", "starting"])
         XCTAssertEqual(HermesHostFixture.count("/api/webapp/socket-ticket"), 0)
-        XCTAssertNil(BotFailure(closeCode: 4514, reason: "ConnectionClosedError"))
+        XCTAssertEqual(BotFailure(closeCode: 4514, reason: ""), .transport)
     }
 
     private nonisolated static func profile(of upgrade: URLRequest) -> String? {
