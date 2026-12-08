@@ -20,6 +20,12 @@ A start request that fails without the host's answer may still have started the 
 
 Lives in: `HermesMobile/Features/Settings/HermesUpdateMachine.swift`
 
+## A host that waits for running work holds the update, not the ceiling
+
+A Hermes host whose update status carries `waiting_for_idle` (hermes-agent v1.0.0) pauses the update until running work finishes, or until its wait budget runs out, and then updates without stopping that work: busy gateways restart at their first idle moment. Hermex reads the polite wait from that field's presence, not a version, and only then drops "Running turns on this host stop" from the update confirmation. Each answer that says waiting or cancelling restarts `ceiling`, and the model follows the run until the machine settles, since a wait can outlast the old fixed read budget. Cancel and Force carry the run's `action_id`; a 409 to Force is quiet (the update moved on), a 409 to Cancel is shown, and a cancel that returns `pending_exit` stays Cancelling until status reports `cancelled`.
+
+Lives in: `HermesMobile/Features/Settings/HermesUpdateMachine.swift`
+
 ## Check restart_blocked before ok in update apply
 
 A webui update apply response that is restart-blocked always carries `ok: false`, so `outcome` checks `restartBlocked` first and returns `.restartBlocked` instead of mislabelling it `.failed`. Active chat or agent work blocking the restart is not a failure: the app surfaces the server's message and lets the user retry once work finishes.

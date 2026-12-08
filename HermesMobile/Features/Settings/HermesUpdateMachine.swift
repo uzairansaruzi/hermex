@@ -3,6 +3,9 @@ import Foundation
 struct HermesUpdateMachine: Equatable {
     enum State: Equatable {
         case applying
+        case waiting(HermesUpdateWait)
+        case cancelling
+        case cancelled
         case recovering
         case done(version: String?)
         case partial(summary: String?)
@@ -12,8 +15,8 @@ struct HermesUpdateMachine: Equatable {
 
         var isSettled: Bool {
             switch self {
-            case .applying, .recovering: return false
-            case .done, .partial, .failed, .needsDashboardRestart, .stillRunning: return true
+            case .applying, .waiting, .cancelling, .recovering: return false
+            case .done, .partial, .failed, .needsDashboardRestart, .stillRunning, .cancelled: return true
             }
         }
     }
@@ -34,6 +37,7 @@ struct HermesUpdateMachine: Equatable {
 
     private(set) var state: State = .applying
     private(set) var isRechecking = false
+    private(set) var actionID: String?
     let baseline: HermesUpdateReceipt?
     let pid: Int?
     private var succeeded: HermesUpdateReceipt?
@@ -80,14 +84,24 @@ struct HermesUpdateMachine: Equatable {
         }
         switch event {
         case .unreachable:
-            state = Self.silenceLimit <= now - lastAnswer ? .needsDashboardRestart(running: nil) : .recovering
+            if Self.silenceLimit <= now - lastAnswer {
+                state = .needsDashboardRestart(running: nil)
+            } else if state == .applying {
+                state = .recovering
+            }
         case .statusMissing:
             answered(at: now)
             statusIsMissing = true
         case .status(let status):
             answered(at: now)
             lines = status.lines
-            if let receipt = status.receipt, isThisRun(receipt) {
+            actionID = actionID ?? status.wait?.actionID
+            if let wait = status.wait, wait.isCancelled {
+                state = .cancelled
+            } else if let wait = status.wait, wait.isCancelling || wait.isWaiting {
+                state = wait.isCancelling ? .cancelling : .waiting(wait)
+                waitStarted = now
+            } else if let receipt = status.receipt, isThisRun(receipt) {
                 finish(receipt, at: now)
             } else if !status.running, let code = status.exitCode, let pid, status.pid == pid {
                 if code == 0 {
@@ -132,9 +146,16 @@ struct HermesUpdateMachine: Equatable {
         finishedAt = finishedAt.map { $0 + unwatched }
     }
 
+    mutating func cancelRequested() {
+        if !state.isSettled { state = .cancelling }
+    }
+
     private mutating func answered(at now: Duration) {
         lastAnswer = now
-        if state == .recovering { state = .applying }
+        switch state {
+        case .recovering, .waiting, .cancelling: state = .applying
+        default: break
+        }
     }
 
     private mutating func finish(_ receipt: HermesUpdateReceipt, at now: Duration) {
@@ -183,10 +204,15 @@ struct HermesUpdateMachine: Equatable {
         case following(HermesUpdateMachine)
     }
 
+    enum WaitRequest: Equatable { case cancel, force }
+
     let server: URL
     private(set) var check: Check?
     private(set) var isChecking = false
     private(set) var run: Run?
+    private(set) var waitsForWork = false
+    private(set) var waitRequest: WaitRequest?
+    private(set) var waitFailure: String?
     var onUpdated: ((String) -> Void)?
     private var task: Task<Void, Never>?
     private var checkGeneration = 0
@@ -220,16 +246,27 @@ struct HermesUpdateMachine: Equatable {
 
     var isWorking: Bool { task != nil }
 
+    var wait: HermesUpdateWait? {
+        guard case .following(let machine)? = run, case .waiting(let wait) = machine.state else { return nil }
+        return wait
+    }
+
     func appear() async {
         if case .following(let machine)? = run {
             if task == nil, !machine.isSettled { follow(readFirst: true) }
             return
         }
         guard run == nil, task == nil, let client = makeClient() else { return }
-        if let status = try? await client.status(), status.running, run == nil, task == nil {
-            run = .following(HermesUpdateMachine(baseline: status.receipt, pid: status.pid, at: elapsed))
-            follow(readFirst: false)
-            return
+        if let status = try? await client.status() {
+            waitsForWork = status.wait != nil
+            if status.running, run == nil, task == nil {
+                var machine = HermesUpdateMachine(baseline: status.receipt, pid: status.pid, at: elapsed)
+                machine.handle(.status(status), at: elapsed)
+                run = .following(machine)
+                waitFailure = nil
+                follow(readFirst: false)
+                return
+            }
         }
         await refresh(force: false, client)
     }
@@ -239,7 +276,7 @@ struct HermesUpdateMachine: Equatable {
         switch run {
         case .following(let machine)?:
             switch machine.state {
-            case .done, .partial, .failed: run = nil
+            case .done, .partial, .failed, .cancelled: run = nil
             default: break
             }
         case .refused?, .couldNotStart?: run = nil
@@ -262,7 +299,51 @@ struct HermesUpdateMachine: Equatable {
             return
         }
         run = .starting
+        waitFailure = nil
         task = Task { [weak self] in await self?.start(client) }
+    }
+
+    func cancelUpdate() { send(.cancel) }
+
+    func forceUpdate() { send(.force) }
+
+    private func send(_ request: WaitRequest) {
+        guard waitRequest == nil, let wait, request == .force || wait.canCancel, let client = makeClient() else { return }
+        waitRequest = request
+        waitFailure = nil
+        Task { [weak self, server] in
+            var accepted = false
+            var failure: String?
+            do {
+                switch request {
+                case .cancel:
+                    try await client.cancel(actionID: wait.actionID)
+                    accepted = true
+                case .force:
+                    if try await !client.force(actionID: wait.actionID) {
+                        failure = String(localized: "Hermes couldn’t force this update.")
+                    }
+                }
+            } catch BotFailure.rejected(409) {
+                if request == .cancel {
+                    failure = String(localized: "Couldn’t cancel: the update has already started changing files.")
+                }
+            } catch BotFailure.stale {
+            } catch is CancellationError {
+            } catch {
+                failure = Self.message(for: error, server: server)
+            }
+            self?.sent(accepted: accepted, failure: failure, for: wait.actionID)
+        }
+    }
+
+    private func sent(accepted: Bool, failure: String?, for actionID: String?) {
+        waitRequest = nil
+        guard case .following(var machine)? = run, let actionID, machine.actionID == actionID else { return }
+        waitFailure = failure
+        guard accepted else { return }
+        machine.cancelRequested()
+        run = .following(machine)
     }
 
     func checkAgain() {
@@ -334,27 +415,22 @@ struct HermesUpdateMachine: Equatable {
     }
 
     private func watch(_ client: HermesUpdateClient, readFirst: Bool) async {
-        let watched = HermesUpdateMachine.ceiling + HermesUpdateMachine.silenceLimit
-        let reads = Int(watched / max(cadence, .seconds(1))) + 1
-        let delays = (readFirst ? [Duration.zero] : []) + Array(repeating: cadence, count: reads)
-        _ = await HermesRestartWait.lastAnswer(after: delays, sleep: sleep) { () async -> Bool? in
-            guard case .following(var machine)? = self.run, let read = machine.nextRead else { return true }
-            guard let event = await self.event(read, client) else {
-                self.task?.cancel()
-                return nil
+        var delay = readFirst ? Duration.zero : cadence
+        while case .following(var machine)? = run, let read = machine.nextRead {
+            do { try await sleep(delay) } catch { break }
+            delay = cadence
+            guard let event = await event(read, client) else { break }
+            guard case .following(let current)? = run, current == machine else { continue }
+            if case .status(let status) = event, let followed = machine.actionID,
+               let shown = status.wait?.actionID, shown != followed {
+                machine = HermesUpdateMachine(baseline: status.receipt, pid: status.pid, at: elapsed)
+                waitFailure = nil
             }
-            guard case .following(let current)? = self.run, current == machine else { return true }
-            machine.handle(event, at: self.elapsed)
-            self.run = .following(machine)
-            return machine.isSettled
-        } isFinal: { $0 }
-        guard case .following(var machine)? = run else { task = nil; return }
-        if !machine.isSettled, !Task.isCancelled {
-            machine.expire()
+            machine.handle(event, at: elapsed)
             run = .following(machine)
         }
         task = nil
-        if case .done(let version) = machine.state {
+        if case .following(let machine)? = run, case .done(let version) = machine.state {
             if let version { onUpdated?(version) }
             HermesConnections.shared.reconnectGateway(server: server)
         }

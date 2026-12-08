@@ -21,6 +21,14 @@ import Foundation
         return .started(pid: reply["pid"].integer)
     }
 
+    func force(actionID: String?) async throws -> Bool {
+        try Self.json(try await http.data(.updateForce(actionID: actionID)))["forced"].flag == true
+    }
+
+    func cancel(actionID: String?) async throws {
+        _ = try await http.data(.updateCancel(actionID: actionID))
+    }
+
     func status() async throws -> HermesUpdateStatus {
         HermesUpdateStatus(try Self.json(try await http.data(.updateStatus)))
     }
@@ -128,13 +136,57 @@ struct HermesUpdateStatus: Equatable {
     let pid: Int?
     let lines: [String]
     let receipt: HermesUpdateReceipt?
+    let wait: HermesUpdateWait?
 
-    init(running: Bool, exitCode: Int? = nil, pid: Int? = nil, lines: [String] = [], receipt: HermesUpdateReceipt? = nil) {
+    init(running: Bool, exitCode: Int? = nil, pid: Int? = nil, lines: [String] = [], receipt: HermesUpdateReceipt? = nil,
+         wait: HermesUpdateWait? = nil) {
         self.running = running; self.exitCode = exitCode; self.pid = pid; self.lines = lines; self.receipt = receipt
+        self.wait = wait
     }
 
     init(_ json: BotJSON) {
         self.init(running: json["running"].flag ?? false, exitCode: json["exit_code"].integer, pid: json["pid"].integer,
-                  lines: json["lines"].list?.compactMap(\.text) ?? [], receipt: HermesUpdateReceipt(json["receipt"]))
+                  lines: json["lines"].list?.compactMap(\.text) ?? [], receipt: HermesUpdateReceipt(json["receipt"]),
+                  wait: HermesUpdateWait(json))
+    }
+}
+
+struct HermesUpdateWait: Equatable {
+    var actionID: String?
+    var isWaiting = false
+    var secondsLeft: Int?
+    var canCancel = false
+    var isCancelling = false
+    var isCancelled = false
+    var work: [HermesUpdateWork] = []
+}
+
+extension HermesUpdateWait {
+    init?(_ json: BotJSON) {
+        guard let waiting = json["waiting_for_idle"].flag else { return nil }
+        self.init(actionID: json["action_id"].text, isWaiting: waiting, secondsLeft: json["wait_remaining_s"].integer,
+                  canCancel: json["can_cancel"].flag ?? false, isCancelling: json["cancelling"].flag ?? false,
+                  isCancelled: json["cancelled"].flag ?? false,
+                  work: json["active_work"].list?.compactMap(HermesUpdateWork.init) ?? [])
+    }
+}
+
+struct HermesUpdateWork: Equatable {
+    var kind: String?
+    var title: String?
+    var sessionID: String?
+    var profile: String?
+    var currentTool: String?
+    var elapsedSeconds: Int?
+    var waitsForUser = false
+}
+
+extension HermesUpdateWork {
+    init?(_ json: BotJSON) {
+        guard json.fields != nil else { return nil }
+        self.init(kind: json["kind"].text, title: json["title"].text, sessionID: json["session_id"].text,
+                  profile: json["profile"].text, currentTool: json["current_tool"].text,
+                  elapsedSeconds: json["elapsed_s"].number.flatMap { Int(exactly: $0.rounded(.down)) },
+                  waitsForUser: json["waiting_for_user"].flag ?? false)
     }
 }

@@ -126,6 +126,8 @@ enum HermesREST: Equatable, Sendable {
     case kanbanSwitchBoard(slug: String)
     case updateCheck(force: Bool)
     case updateApply
+    case updateForce(actionID: String?)
+    case updateCancel(actionID: String?)
     case updateStatus
     case updateReceipt
     case health
@@ -146,6 +148,12 @@ enum HermesREST: Equatable, Sendable {
             guard let url = parts.url else { throw BotFailure.invalidAddress }
             return Self.get(url)
         case .updateApply: return Self.bare("POST", base.appendingPathComponent("api/hermes/update"))
+        case .updateForce(let actionID):
+            return try Self.send("POST", base.appendingPathComponent("api/hermes/update"),
+                                 ["escalate": .bool(true)].merging(actionID.map { ["action_id": .string($0)] } ?? [:]) { $1 })
+        case .updateCancel(let actionID):
+            return try Self.send("POST", base.appendingPathComponent("api/hermes/update/cancel"),
+                                 actionID.map { ["action_id": .string($0)] } ?? [:])
         case .updateStatus:
             guard var parts = URLComponents(url: base.appendingPathComponent("api/actions/hermes-update/status"),
                                             resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }

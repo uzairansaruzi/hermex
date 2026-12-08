@@ -5,6 +5,7 @@ import UIKit
     let model: HermesUpdateModel
     let version: String?
     @State private var isConfirmingUpdate = false
+    @State private var isShowingWork = false
 
     var body: some View {
         Group {
@@ -14,13 +15,20 @@ import UIKit
                             titleVisibility: .visible) {
             Button(movesBack ? "Move Back" : "Update", role: .destructive) { model.apply() }
         } message: {
-            Text(movesBack
-                 ? "Hermes moves back to an older release. Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back."
-                 : "Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back. This can’t be undone.")
+            switch (movesBack, model.waitsForWork) {
+            case (true, true): Text("Hermes moves back to an older release and restarts once running work finishes.")
+            case (false, true): Text("Hermes restarts once running work finishes. This can’t be undone.")
+            case (true, false):
+                Text("Hermes moves back to an older release. Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back.")
+            case (false, false):
+                Text("Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back. This can’t be undone.")
+            }
         }
+        .sheet(isPresented: $isShowingWork) { HermesUpdateWaitSheet(model: model) }
+        .onChange(of: model.wait == nil) { if model.wait == nil { isShowingWork = false } }
     }
 
-    private enum Action { case check, lookAgain, update, moveBack, retry, checkAgain }
+    private enum Action { case check, lookAgain, update, moveBack, retry, checkAgain, showWork }
 
     private var movesBack: Bool {
         guard case .answered(let check, _)? = model.check else { return false }
@@ -34,6 +42,7 @@ import UIKit
         var message: String?
         var command: String?
         var action: Action?
+        var notice: String?
     }
 
     private var card: Card? {
@@ -45,7 +54,10 @@ import UIKit
         case .couldNotStart(let message)?:
             return Card(symbol: "exclamationmark.triangle.fill", tint: .red, title: String(localized: "Update failed"),
                         message: message, action: .retry)
-        case .following(let machine)?: return card(for: machine.state)
+        case .following(let machine)?:
+            var card = card(for: machine.state)
+            card.notice = model.waitFailure
+            return card
         case nil: return checkCard
         }
     }
@@ -60,6 +72,14 @@ import UIKit
         let warning = "exclamationmark.triangle.fill"
         switch state {
         case .applying: return updating
+        case .waiting(let wait):
+            return Card(symbol: "hourglass", tint: .orange, title: String(localized: "Waiting for running work"),
+                        message: HermesUpdateWaitSheet.timeLeft(wait), action: .showWork)
+        case .cancelling:
+            return Card(symbol: "circle.dashed", tint: Color(.appTextSecondary), title: String(localized: "Cancelling…"))
+        case .cancelled:
+            return Card(symbol: "xmark.circle", tint: Color(.appTextSecondary), title: String(localized: "Update cancelled"),
+                        message: behind.map { String(localized: "\($0) commits behind.") }, action: .update)
         case .recovering:
             return Card(symbol: "circle.dashed", tint: Color(.appTextSecondary), title: String(localized: "Restarting Hermes…"))
         case .done(let installed):
@@ -144,6 +164,7 @@ import UIKit
         case .moveBack: return String(localized: "Move back…")
         case .retry: return String(localized: "Try again…")
         case .checkAgain: return model.isWorking ? String(localized: "Checking…") : String(localized: "Check again")
+        case .showWork: return ""
         }
     }
 
@@ -152,18 +173,20 @@ import UIKit
         case .check, .lookAgain: Task { await model.checkNow() }
         case .update, .moveBack, .retry: isConfirmingUpdate = true
         case .checkAgain: model.checkAgain()
+        case .showWork: isShowingWork = true
         }
     }
 
     @ViewBuilder private func callout(_ card: Card) -> some View {
-        let disabled = model.isWorking || model.isChecking
+        let disabled = card.action != .showWork && (model.isWorking || model.isChecking)
         let content = HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: card.symbol).foregroundStyle(card.tint).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(card.title).fontWeight(.semibold).foregroundStyle(Color(.appText))
                 if let message = card.message { Text(message).foregroundStyle(.appSecondary) }
+                if let notice = card.notice { Text(notice).foregroundStyle(.orange) }
                 if let command = card.command { commandRow(command) }
-                if let action = card.action {
+                if let action = card.action, action != .showWork {
                     if card.command == nil {
                         Text(label(for: action)).foregroundStyle(.tint).padding(.top, 2)
                     } else {
@@ -175,6 +198,12 @@ import UIKit
                 }
             }
             Spacer(minLength: 0)
+            if card.action == .showWork {
+                Image(systemName: "chevron.forward")
+                    .font(AppFont.caption(weight: .semibold))
+                    .foregroundStyle(.appTertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .font(AppFont.footnote())
         .padding(.vertical, 10).padding(.horizontal, 12)
@@ -207,5 +236,113 @@ import UIKit
         .padding(.vertical, 6).padding(.horizontal, 8)
         .background(Color(.appCanvas).opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
         .padding(.top, 4)
+    }
+}
+
+@MainActor struct HermesUpdateWaitSheet: View {
+    let model: HermesUpdateModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var isConfirmingForce = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let wait = model.wait {
+                    Section {
+                        ForEach(Array(wait.work.enumerated()), id: \.offset) { _, work in row(work) }
+                    } header: {
+                        Text("Running")
+                    } footer: {
+                        if let left = Self.timeLeft(wait) { Text(left) }
+                    }
+                    Section {
+                        Button(model.waitRequest == .cancel ? String(localized: "Cancelling…") : String(localized: "Cancel Update")) {
+                            model.cancelUpdate()
+                        }
+                        .disabled(!wait.canCancel || model.waitRequest != nil)
+                        Button("Force Update…", role: .destructive) { isConfirmingForce = true }
+                            .disabled(model.waitRequest != nil)
+                            .confirmationDialog("Force the update now?", isPresented: $isConfirmingForce, titleVisibility: .visible) {
+                                Button("Force Update", role: .destructive) { model.forceUpdate() }
+                            } message: {
+                                Text("Running work stops now and Hermes restarts.")
+                            }
+                    } footer: {
+                        if let failure = model.waitFailure { Text(failure).foregroundStyle(.orange) }
+                    }
+                }
+            }
+            .settingsPage(String(localized: "Update waiting"))
+            .themedPageBackground()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder private func row(_ work: HermesUpdateWork) -> some View {
+        let content = VStack(alignment: .leading, spacing: 2) {
+            Text(Self.title(work)).foregroundStyle(Color(.appText))
+            if let detail = Self.detail(work) {
+                Text(detail).font(AppFont.footnote()).foregroundStyle(.appSecondary)
+            }
+        }
+        if let link = chatLink(work) {
+            Button {
+                dismiss()
+                openURL(link)
+            } label: {
+                HStack {
+                    content
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.forward")
+                        .font(AppFont.caption(weight: .semibold))
+                        .foregroundStyle(.appTertiary)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            content.accessibilityElement(children: .combine)
+        }
+    }
+
+    private func chatLink(_ work: HermesUpdateWork) -> URL? {
+        guard work.waitsForUser, let session = work.sessionID, !session.isEmpty else { return nil }
+        return HermesDeepLink.sessionURL(for: HermesSessionDestination(server: model.server, profile: work.profile, key: session))
+    }
+
+    private static func kind(_ work: HermesUpdateWork) -> String? {
+        switch work.kind {
+        case "chat", "managed", "session": return String(localized: "Chat")
+        case "cron": return String(localized: "Task")
+        default: return nil
+        }
+    }
+
+    private static func title(_ work: HermesUpdateWork) -> String {
+        if let title = work.title, !title.isEmpty { return title }
+        return kind(work) ?? String(localized: "Running")
+    }
+
+    private static func detail(_ work: HermesUpdateWork) -> String? {
+        let titled = work.title.map { !$0.isEmpty } ?? false
+        let activity = work.waitsForUser ? String(localized: "Waiting for your answer") : work.currentTool
+        let elapsed = work.elapsedSeconds.flatMap { $0 >= 60 ? minutes($0) : nil }
+        let parts = [titled ? kind(work) : nil, activity, elapsed].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private static func minutes(_ seconds: Int) -> String {
+        Duration.seconds(seconds / 60 * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+    }
+
+    static func timeLeft(_ wait: HermesUpdateWait) -> String? {
+        guard let seconds = wait.secondsLeft, seconds > 0 else { return nil }
+        let left = minutes(max(60, (seconds + 59) / 60 * 60))
+        return String(localized: "Updates when it finishes, or in about \(left).")
     }
 }
