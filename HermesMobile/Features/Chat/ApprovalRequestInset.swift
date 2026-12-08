@@ -67,17 +67,21 @@ struct ApprovalTargetDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: target.name)
-                .font(.system(.footnote, design: .monospaced))
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .pendingRequestBlockSurface()
-            if case .folder(_, let access?) = target {
-                Label(access == .readWrite ? String(localized: "Read and write") : String(localized: "Read only"),
-                      systemImage: access == .readWrite ? "pencil" : "eye")
-                    .font(AppFont.subheadline(weight: .semibold))
-                    .foregroundStyle(.appPrimary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: target.name)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if case .folder(_, let access?) = target {
+                    Label(access == .readWrite ? String(localized: "Read and write") : String(localized: "Read only"),
+                          systemImage: access == .readWrite ? "pencil" : "eye")
+                        .font(AppFont.footnote(weight: .semibold))
+                        .foregroundStyle(.appSecondary)
+                        .fixedSize()
+                }
             }
+            .pendingRequestBlockSurface()
             if let risk {
                 Text(verbatim: risk)
                     .font(AppFont.subheadline())
