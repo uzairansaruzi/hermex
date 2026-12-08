@@ -327,23 +327,35 @@ import XCTest
         XCTAssertNil(updating.waitFailure)
     }
 
-    func testARefusedForceIsQuietButARefusedCancelSaysSo() async throws {
-        var refusedCancel = false
+    func testARefusedForceIsQuietButARefusedCancelSaysSoUnlessANewerUpdateIsRunning() async throws {
+        var phase = 0, cancels = 0
+        let failed = #"{"running": false, "exit_code": 1, "pid": 4242, "lines": [], "waiting_for_idle": false, "cancelled": false}"#
+        let newer = Self.waiting.replacingOccurrences(of: "0123456789abcdef0123456789abcdef", with: "fedcba9876543210fedcba9876543210")
+            .replacingOccurrences(of: "\"pid\": 4242", with: "\"pid\": 5000")
+        let refused = HermesHostFixture.Reply.json(409, .object(["detail": .string("Update has already begun modifying files and can no longer be cancelled safely.")]))
         let http = connection { request in
             switch request.url?.path {
             case "/api/actions/hermes-update/status":
-                return .json(200, Self.json(refusedCancel
-                    ? #"{"running": false, "exit_code": 1, "pid": 4242, "lines": [], "waiting_for_idle": false, "cancelled": false}"#
-                    : Self.waiting))
+                return .json(200, Self.json([Self.waiting, failed, newer, failed.replacingOccurrences(of: "4242", with: "5000")][phase]))
             case "/api/hermes/update":
-                return .json(409, .object(["detail": .string("Update is no longer waiting for active work.")]))
+                guard Self.body(request)["escalate"].flag != true else {
+                    return .json(409, .object(["detail": .string("Update is no longer waiting for active work.")]))
+                }
+                phase = 2
+                return .json(200, Self.json(#"{"ok": true, "pid": 5000, "name": "hermes-update", "action_id": "fedcba9876543210fedcba9876543210"}"#))
             case "/api/hermes/update/cancel":
-                refusedCancel = true
-                return .json(409, .object(["detail": .string("Update has already begun modifying files and can no longer be cancelled safely.")]))
+                cancels += 1
+                guard cancels > 1 else { return refused }
+                phase = 1
+                return .park
             default: return nil
             }
         }
         let model = HermesUpdateModel(server: server, makeClient: { HermesUpdateClient(http: http) }, cadence: .zero, sleep: { _ in })
+        let state: @MainActor () -> HermesUpdateMachine.State? = {
+            if case .following(let machine)? = model.run { return machine.state }
+            return nil
+        }
 
         await model.appear()
         model.forceUpdate()
@@ -351,9 +363,18 @@ import XCTest
         XCTAssertNil(model.waitFailure)
         model.cancelUpdate()
         await waitUntil("cancel answered") { model.waitRequest == nil }
-
         XCTAssertNotNil(model.waitFailure)
-        guard case .following(let machine)? = model.run else { return XCTFail("Expected the run") }
-        XCTAssertNotEqual(machine.state, .cancelling)
+
+        model.cancelUpdate()
+        await waitUntil("the first update ended") { state()?.isSettled == true }
+        model.apply()
+        await waitUntil("the newer update is waiting") { model.wait?.actionID == "fedcba9876543210fedcba9876543210" }
+        HermesHostFixture.releaseParked(refused, path: "/api/hermes/update/cancel")
+        await waitUntil("the late cancel answered") { model.waitRequest == nil }
+
+        XCTAssertNil(model.waitFailure, "A late reply belongs to the earlier update")
+        XCTAssertNotEqual(state(), .cancelling)
+        HermesHostFixture.script { phase = 3 }
+        await waitUntil("the newer update ended") { state()?.isSettled == true }
     }
 }

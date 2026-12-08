@@ -37,6 +37,7 @@ struct HermesUpdateMachine: Equatable {
 
     private(set) var state: State = .applying
     private(set) var isRechecking = false
+    private(set) var actionID: String?
     let baseline: HermesUpdateReceipt?
     let pid: Int?
     private var succeeded: HermesUpdateReceipt?
@@ -94,6 +95,7 @@ struct HermesUpdateMachine: Equatable {
         case .status(let status):
             answered(at: now)
             lines = status.lines
+            actionID = actionID ?? status.wait?.actionID
             if let wait = status.wait, wait.isCancelled {
                 state = .cancelled
             } else if let wait = status.wait, wait.isCancelling || wait.isWaiting {
@@ -331,14 +333,15 @@ struct HermesUpdateMachine: Equatable {
             } catch {
                 failure = Self.message(for: error, server: server)
             }
-            self?.sent(accepted: accepted, failure: failure)
+            self?.sent(accepted: accepted, failure: failure, for: wait.actionID)
         }
     }
 
-    private func sent(accepted: Bool, failure: String?) {
+    private func sent(accepted: Bool, failure: String?, for actionID: String?) {
         waitRequest = nil
+        guard case .following(var machine)? = run, let actionID, machine.actionID == actionID else { return }
         waitFailure = failure
-        guard accepted, case .following(var machine)? = run else { return }
+        guard accepted else { return }
         machine.cancelRequested()
         run = .following(machine)
     }
