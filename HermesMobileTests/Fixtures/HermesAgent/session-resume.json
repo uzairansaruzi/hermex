@@ -1,61 +1,149 @@
 {
+  "authority_epoch" : 7,
+  "execution_generation" : 1,
   "info" : {
-    "approval_mode" : "fixture-redacted",
+    "api_mode" : "fixture-redacted",
+    "archived" : false,
     "branch" : "fixture-redacted",
+    "context_length" : 1048576,
+    "credential_hint" : "fixture-redacted",
     "cwd" : "/fixture/cwd",
-    "desktop_contract" : 8,
+    "desktop_protocol" : "fixture-redacted",
+    "enabled_toolsets" : [
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted",
+      "fixture-redacted"
+    ],
     "fast" : false,
+    "last_active_at" : 1796767741.2257369,
+    "launch_request" : {
+      "follow_profile_config" : true,
+      "source" : "fixture-redacted"
+    },
+    "lazy" : false,
     "mcp_servers" : [],
     "model" : "fixture-redacted",
-    "personality" : "fixture-redacted",
+    "profile_id" : "fixture-redacted",
     "profile_name" : "hermex-fixtures",
     "project" : null,
     "provider" : "fixture-redacted",
     "reasoning_effort" : "fixture-redacted",
     "reasoning_effort_wire" : "fixture-redacted",
     "release_date" : "fixture-redacted",
-    "running" : false,
     "service_tier" : "fixture-redacted",
     "skills" : {},
-    "stored_session_id" : "20261109_224558_2946de",
+    "source" : "fixture-redacted",
+    "started_at" : 1796767740.859429,
     "system_prompt" : "fixture-redacted",
-    "terminal_backend" : "fixture-redacted",
     "title" : "fixture-redacted",
+    "tool_availability" : {
+      "disabled_tools" : [
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted",
+        "fixture-redacted"
+      ],
+      "lazy_tools" : [
+        "fixture-redacted"
+      ],
+      "unavailable_toolsets" : [
+        {
+          "env_vars" : [],
+          "name" : "fixture-redacted",
+          "tools" : []
+        },
+        {
+          "env_vars" : [],
+          "name" : "fixture-redacted",
+          "tools" : []
+        }
+      ]
+    },
+    "tool_count" : 20,
     "tools" : {},
-    "turn_started_at" : null,
     "update_behind" : 0,
     "update_command" : "fixture-redacted",
     "usage" : {
       "active_subagents" : 0,
-      "avg_latency_s" : 1.3,
-      "avg_tps" : 189,
+      "avg_latency_s" : 0.8,
+      "avg_tps" : 92,
+      "cache_hit_pct" : 83,
+      "cache_warm_until" : 1796769541.42,
       "calls" : 1,
-      "completion" : 252,
+      "completion" : 76,
       "compressions" : 0,
       "context_estimated" : false,
       "context_max" : 1048576,
       "context_percent" : 2,
       "context_source" : "fixture-redacted",
-      "context_used" : 17887,
-      "input" : 17887,
+      "context_used" : 17100,
+      "input" : 2860,
       "model" : "fixture-redacted",
-      "output" : 252,
-      "prompt" : 17887,
-      "reasoning" : 250,
-      "total" : 18139
+      "output" : 76,
+      "prompt" : 17100,
+      "reasoning" : 74,
+      "total" : 17176
     },
-    "version" : "0.23.1",
+    "version" : "1.0.0",
     "yolo" : false
   },
+  "last_sequence" : 12,
   "message_count" : 2,
   "messages" : [
     {
+      "_db_persisted" : true,
+      "content" : "fixture-redacted",
+      "display_metadata" : {
+        "gateway_input_owner" : "fixture-redacted",
+        "submission_id" : "fixture-redacted"
+      },
+      "message_id" : "fixture-redacted",
+      "message_uid" : "fixture-redacted",
       "role" : "user",
-      "row_id" : 31,
-      "text" : "Reply with exactly: ok. Do not use tools.",
-      "timestamp" : 1794282358.732158
+      "row_id" : 41,
+      "timestamp" : 1796767741.176334
     },
     {
+      "_db_persisted" : true,
+      "content" : "fixture-redacted",
+      "display_metadata" : {
+        "reasoning_tokens" : 74
+      },
+      "finish_reason" : "fixture-redacted",
+      "message_uid" : "fixture-redacted",
       "reasoning_details" : [
         {
           "extra_content" : {
@@ -67,17 +155,20 @@
         }
       ],
       "role" : "assistant",
-      "row_id" : 32,
-      "text" : "ok.",
-      "timestamp" : 1794282362.177241
+      "row_id" : 42,
+      "timestamp" : 1796767742.2527099
     }
   ],
-  "messages_omitted" : false,
-  "resumed" : "fixture-redacted",
+  "open_requests" : [],
+  "pending" : [],
+  "pending_connection" : null,
+  "prompts" : [],
+  "queue_held" : false,
+  "replay_epoch" : "fixture-redacted",
+  "revision" : 1,
   "running" : false,
-  "session_id" : "678fa35b",
-  "session_key" : "20261109_224558_2946de",
-  "started_at" : 1794282358.269036,
-  "status" : "idle",
-  "turn_started_at" : null
+  "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+  "stored_session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+  "subscription_id" : "fixture-redacted",
+  "todo_state" : null
 }

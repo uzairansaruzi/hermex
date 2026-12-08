@@ -1,9 +1,9 @@
 {
-  "captured_at" : "2026-11-10T03:47:41Z",
-  "hermes_agent_sha" : "3b421578588243f920886e6fe79a6faa87ea026e",
+  "captured_at" : "2026-12-08T21:30:34Z",
+  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
   "reply" : [
     {
-      "admission_id" : "bf594bf2b1154c60b4fdcba7cfe8038f",
+      "admission_id" : "7448877d29fd4fcca6e778d69bfd380c",
       "authority_epoch" : 1,
       "execution_generation" : 1,
       "payload" : {
@@ -14,32 +14,32 @@
         "execution_generation" : 1,
         "kind" : "clarify",
         "multi_select" : false,
-        "prompt_id" : "1f80a818ba",
+        "prompt_id" : "e0445ef9ac",
         "question" : "Which check should I run?",
         "timeout_s" : 90
       },
-      "replay_epoch" : "71e19051aace409796887e1505175219",
-      "seq" : 10,
-      "session_id" : "local-eb3f0b51454bbb1343f29c30c67ed1c84e207107c48c98df32479ec187ac7811",
+      "replay_epoch" : "24f6b06b3fe14c179d7e2a0db29b01ed",
+      "seq" : 9,
+      "session_id" : "local-9a983a0f90469ffcc5d9289f7a49901b5b95f4a70f90f59aa3bfe0848e699519",
       "type" : "clarify.request"
     },
     {
-      "prompt_id" : "1f80a818ba",
+      "prompt_id" : "e0445ef9ac",
       "status" : "resolved"
     },
     {
-      "admission_id" : "bf594bf2b1154c60b4fdcba7cfe8038f",
+      "admission_id" : "7448877d29fd4fcca6e778d69bfd380c",
       "authority_epoch" : 1,
       "execution_generation" : 1,
       "payload" : {
         "execution_generation" : 1,
-        "prompt_id" : "1f80a818ba"
+        "prompt_id" : "e0445ef9ac"
       },
-      "replay_epoch" : "71e19051aace409796887e1505175219",
-      "seq" : 11,
-      "session_id" : "local-eb3f0b51454bbb1343f29c30c67ed1c84e207107c48c98df32479ec187ac7811",
+      "replay_epoch" : "24f6b06b3fe14c179d7e2a0db29b01ed",
+      "seq" : 10,
+      "session_id" : "local-9a983a0f90469ffcc5d9289f7a49901b5b95f4a70f90f59aa3bfe0848e699519",
       "type" : "clarify.settled"
     }
   ],
-  "version" : "0.23.1"
+  "version" : "1.0.0"
 }

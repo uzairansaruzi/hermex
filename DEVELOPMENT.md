@@ -376,9 +376,9 @@ For tool and approval turns without a real model or the real host, run the pinne
 scripts/local-hermes
 ```
 
-The first run clones the commit in `HERMES_AGENT_TESTED_SHA` into `~/Library/Caches/hermex-local-hermes/` and installs it with `uv` (network needed); later runs start in seconds. It serves `http://127.0.0.1:9199` with the credentials it prints (`hermex` / `hermex-local`), backed by a scripted stub model: every turn says "Let me run a quick check.", asks to run `python3 -c "print(1)"` behind a manual approval, then replies "The command returned: …" with the result or the denial; a prompt that mentions "clarify" asks one `clarify` question instead. **Approving really runs that command on this Mac.** Each run uses a temporary Hermes home, deleted on exit, with a fixed install id, so a saved connection keeps working across restarts. Ctrl-C stops only the process group the script started.
+The first run clones the commit in `HERMES_AGENT_TESTED_SHA` into `~/Library/Caches/hermex-local-hermes/` and installs it with `uv` (network needed); later runs start in seconds. It runs `hermes serve` with `dashboard.sessions: legacy`, so its sockets keep the in-process session protocol instead of relaying to a gateway, and serves `http://127.0.0.1:9199` with the credentials it prints (`hermex` / `hermex-local`), backed by a scripted stub model: every turn says "Let me run a quick check.", asks to run `python3 -c "print(1)"` behind a manual approval, then replies "The command returned: …" with the result or the denial; a prompt that mentions "clarify" asks one `clarify` question instead. **Approving really runs that command on this Mac.** Each run uses a temporary Hermes home, deleted on exit, with a fixed install id, so a saved connection keeps working across restarts. Ctrl-C stops only the process group the script started.
 
-It listens on loopback, so only the simulator can reach it. To open it as a Hermes server, run:
+It listens on loopback, so only the simulator can reach it. Sign in with the password in both modes: Browser sign-in redirects to the stub's unreachable public URL. To open it as a Hermes server, run:
 
 ```zsh
 HERMEX_BOT_ADDRESS=http://127.0.0.1:9199 HERMEX_BOT_USERNAME=hermex HERMEX_BOT_PASSWORD=hermex-local \
