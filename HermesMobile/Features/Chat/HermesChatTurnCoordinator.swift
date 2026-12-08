@@ -394,7 +394,7 @@ struct HermesLostTurn: Equatable {
             throw dispatched ? error : NotSent(underlying: error)
         }
         let ownTurnStarted = reply["admission_id"].text.map { $0 == runningAdmission } ?? false
-        let behind = (activeStreamID != nil && !ownTurnStarted) || lostTurn != nil || heldBehind
+        let behind = (!ownTurnStarted && (activeStreamID != nil || heldBehind)) || lostTurn != nil
         let outcome = mode.outcome(reply, turnRunning: behind, canonical: isCanonical)
         switch outcome {
         case .started:
@@ -680,7 +680,8 @@ struct HermesLostTurn: Equatable {
                 if !dispatched || error is HermesFenceRefusal { throw RewoundButNotSent(underlying: error) }
                 throw error
             }
-            switch BotPromptMode.send.outcome(reply, turnRunning: lostTurn != nil || heldBehind, canonical: true) {
+            let ownTurnStarted = reply["admission_id"].text.map { $0 == runningAdmission } ?? false
+            switch BotPromptMode.send.outcome(reply, turnRunning: lostTurn != nil || (heldBehind && !ownTurnStarted), canonical: true) {
             case .started: break
             case .followUpQueued: requests.promptAccepted(); return
             default: throw BotFailure.unsupported
