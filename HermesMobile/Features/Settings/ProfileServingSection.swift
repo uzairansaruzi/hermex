@@ -8,7 +8,7 @@ struct ProfileServingSection: View {
 
     static func read(connection: BotConnection, server: URL) async -> HermesProfileServing? {
         let http = HermesConnections.shared.connection(for: connection, server: server)
-        guard let read = try? await HermesProfileServing.read(on: http), http.servesWebapp || http.relaysSessions else { return nil }
+        guard let read = try? await HermesProfileServing.read(on: http), http.servesWebapp else { return nil }
         return read
     }
 

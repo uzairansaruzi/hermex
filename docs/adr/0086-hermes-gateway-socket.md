@@ -42,6 +42,8 @@ Lives in: `HermesMobile/Networking/Hermes/HermesConnection.swift`, `HermesMobile
 
 The Webapp closes a Profile's socket before accepting it when its gateway doesn't serve that Profile, which the upgrade reads as a 403 (#1606). A relayed dashboard accepts the socket and then closes it with 4513 (`gateway_inaccessible:profile_parked`). A proxy refusing sockets refuses the shared one too, and a relay whose gateway is down closes the shared one too, so `HermesGateway.open` reports `BotFailure.profileNotServed` only after `HermesConnection.opensSharedSocket` succeeds. It then reads `HermesProfileServing` so the signed-in status says why, when the host gives a reason (#1611).
 
+Settings' Profiles section stays Webapp-only. A relay dials each Profile's own gateway (`SessionRelay._home_for`), so the launch gateway's `multiplex_standalone_reason` can name a limit that other Profiles' separate gateways already cover. On a relayed host the section could claim 1 of N served while every chat opens, so only a refused socket (`.profileNotServed`, with its Fix action) says a Profile isn't served.
+
 Lives in: `HermesMobile/Networking/Hermes/HermesGateway.swift`
 
 ## Wait 75 s for gateway.ready on a relayed dashboard
