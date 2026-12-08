@@ -261,6 +261,7 @@ struct HermesUpdateMachine: Equatable {
                 var machine = HermesUpdateMachine(baseline: status.receipt, pid: status.pid, at: elapsed)
                 machine.handle(.status(status), at: elapsed)
                 run = .following(machine)
+                waitFailure = nil
                 follow(readFirst: false)
                 return
             }
