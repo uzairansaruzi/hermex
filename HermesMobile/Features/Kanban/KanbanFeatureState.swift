@@ -2962,7 +2962,7 @@ final class KanbanFeatureState {
             return .serverUnavailable
         case .rejected(401):
             return .authenticationRequired
-        case .rejected, .invalidAddress, .resumeRefused, .createRefused:
+        case .rejected, .invalidAddress, .resumeRefused, .createRefused, .ticketRefused:
             return .incompatibleContract
         case .stale, .unsupported, .missingChat, .wrongIdentity, .differentHost, .notDashboard, .blocked,
              .browserSignIn, .signInExpired, .browserSignInFailed, .signInChanged, .upgradeRefused, .outdated,

@@ -393,8 +393,15 @@ import OSLog
                     _ = try await data(.profilesActive)
                     if case .pageToken(let token)? = credential { return .pageToken(token) }
                 }
-                let ticket = try JSONDecoder().decode(BotJSON.self, from: try await data(route))
-                guard let token = ticket["ticket"].text, !token.isEmpty else { throw BotFailure.unsupported }
+                let (body, status) = try await reply(route)
+                let ticket = try? JSONDecoder().decode(BotJSON.self, from: body)
+                switch status {
+                case 200: break
+                case 400 where ticket?["detail"].text?.hasPrefix("Invalid Host header") != true:
+                    throw BotFailure.ticketRefused(ticket?["detail"].text)
+                case let code: throw BotFailure.rejected(code)
+                }
+                guard let token = ticket?["ticket"].text, !token.isEmpty else { throw BotFailure.unsupported }
                 return .ticket(token)
             }
             let upgrade = prepared(try build(try await pass()))
@@ -703,6 +710,7 @@ enum HermesConnectionLog {
         case BotFailure.profileNotServed: return "profileNotServed"
         case BotFailure.resumeRefused: return "resumeRefused"
         case BotFailure.createRefused: return "createRefused"
+        case BotFailure.ticketRefused: return "ticketRefused"
         case let failure as BotFailure: return "\(failure)"
         case let error as URLError: return "URLError \(error.code.rawValue)"
         case is DecodingError: return "DecodingError"

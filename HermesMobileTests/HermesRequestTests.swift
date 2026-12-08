@@ -271,6 +271,8 @@ final class HermesRequestTests: XCTestCase {
              .object(["provider": .string("basic"), "username": .string("user"), "password": .string("pass")]), json),
             (.identity, "GET", "https://hermes.example:9120/api/auth/me", nil, [:]),
             (.ticket, "POST", "https://hermes.example:9120/api/auth/ws-ticket", .object([:]), json),
+            (.profileTicket(profile: "work"), "POST",
+             "https://hermes.example:9120/api/webapp/socket-ticket?socket=gateway&profile=work", nil, [:]),
             (.deleteProfile(name: "home-hunter"), "DELETE", "https://hermes.example:9120/api/profiles/home-hunter", nil, [:]),
             (.uploadImage(profile: "triage", filename: "a.png", dataURL: "data:image/png;base64,YQ=="), "POST",
              "https://hermes.example:9120/api/chat/image-upload?profile=triage",

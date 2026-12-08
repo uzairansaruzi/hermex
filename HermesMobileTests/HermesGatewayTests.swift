@@ -262,6 +262,24 @@ import XCTest
         }
     }
 
+    func testAWebappTicketRefusalCarriesTheHostsDetailInsteadOfAddressAdvice() async throws {
+        HermesHostFixture.reset()
+        let detail = "Batch ticket needs {sockets: [...]} or {socket, count}"
+        var statuses = 0
+        let http = connection(canonical: true) { request in
+            if request.url?.path == "/api/webapp/socket-ticket" { return .json(400, .object(["detail": .string(detail)])) }
+            guard request.url?.path == "/api/status" else { return nil }
+            statuses += 1
+            let install: [String: BotJSON] = statuses == 1 ? [:] : ["install_id": .string("install")]
+            return .json(200, .object(install.merging(["auth_required": .bool(true),
+                                                       "auth_providers": .array([.string("basic")])]) { $1 }))
+        }
+        let work = BotClient(http: http, profile: "work")
+        do { try await work.connect(); XCTFail("the Webapp refused the ticket") }
+        catch { XCTAssertEqual(error as? BotFailure, .ticketRefused(detail)) }
+        work.close()
+    }
+
     private nonisolated static func canonicalReply(_ request: BotJSON) -> BotJSON {
         let snapshot = BotJSON.object(["session_id": .string("tip"), "stored_session_id": .string("tip"),
                                        "subscription_id": .string("sub-1"), "replay_epoch": .string("session-epoch")])
