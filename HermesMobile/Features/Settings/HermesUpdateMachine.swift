@@ -95,7 +95,7 @@ struct HermesUpdateMachine: Equatable {
         case .status(let status):
             answered(at: now)
             lines = status.lines
-            actionID = status.wait?.actionID ?? actionID
+            actionID = actionID ?? status.wait?.actionID
             if let wait = status.wait, wait.isCancelled {
                 state = .cancelled
             } else if let wait = status.wait, wait.isCancelling || wait.isWaiting {
@@ -421,9 +421,12 @@ struct HermesUpdateMachine: Equatable {
             delay = cadence
             guard let event = await event(read, client) else { break }
             guard case .following(let current)? = run, current == machine else { continue }
-            let previousAction = machine.actionID
+            if case .status(let status) = event, let followed = machine.actionID,
+               let shown = status.wait?.actionID, shown != followed {
+                machine = HermesUpdateMachine(baseline: status.receipt, pid: status.pid, at: elapsed)
+                waitFailure = nil
+            }
             machine.handle(event, at: elapsed)
-            if previousAction != nil, machine.actionID != previousAction { waitFailure = nil }
             run = .following(machine)
         }
         task = nil
