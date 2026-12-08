@@ -47,6 +47,7 @@ enum BotFailure: Error, Equatable, LocalizedError {
     case profileNotServed(String, HermesStandaloneReason?)
     case resumeRefused(String)
     case createRefused(String)
+    case ticketRefused(String?)
     var errorDescription: String? {
         switch self {
         case .stale: return String(localized: "This action is no longer current. Refresh the conversation.")
@@ -65,6 +66,8 @@ enum BotFailure: Error, Equatable, LocalizedError {
         case .createRefused("cwd"): return String(localized: "Hermes can't find this session's folder on the host, so the session didn't start. Check the folder on the host, then try again.")
         case .resumeRefused(let reason), .createRefused(let reason):
             return String(localized: "Hermes refused to open this session (\(reason)). Check Hermes on the host, then try again.")
+        case .ticketRefused(let detail?): return String(localized: "The server rejected the request: \(detail)")
+        case .ticketRefused(nil): return String(localized: "The server rejected the request.")
         case .invalidAddress: return String(localized: "Enter a Hermes HTTP or HTTPS address without a path, credentials or query.")
         case .blocked: return String(localized: "Something in front of Hermes, such as Cloudflare Access, wants its own sign-in first. Add its service token under Connection Headers in the Hermes connection, or use an address that skips it, such as the dashboard's local network address.")
         case .browserSignIn: return String(localized: "This Hermes host only offers sign-in with a browser, which Hermex doesn't support yet. To connect now, add a dashboard username and password on the host.")
@@ -90,7 +93,7 @@ enum BotConnectionAdvice {
         switch error as? BotFailure {
         case .unsupported, .wrongIdentity, .differentHost, .invalidAddress, .notDashboard,
              .blocked, .browserSignIn, .signInExpired, .signInChanged, .upgradeRefused, .outdated,
-             .gatewayListener, .profileNotServed, .resumeRefused, .createRefused: return false
+             .gatewayListener, .profileNotServed, .resumeRefused, .createRefused, .ticketRefused: return false
         case .rejected(-32601), .rejected(4001), .rejected(4090), .rejected(4130): return false
         case .rejected(408), .rejected(429): return true
         case .rejected(let code): return !(400..<500).contains(code)
@@ -150,6 +153,7 @@ struct HermesAttemptRecord: Equatable, Sendable {
             switch error {
             case BotFailure.rejected(let code) where (100..<600).contains(code): self = .http(code)
             case BotFailure.upgradeRefused(let code): self = .http(code)
+            case BotFailure.ticketRefused: self = .http(400)
             case let error as URLError:
                 switch error.code {
                 case .timedOut: self = .timedOut

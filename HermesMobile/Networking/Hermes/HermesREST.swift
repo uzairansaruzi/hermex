@@ -173,7 +173,7 @@ enum HermesREST: Equatable, Sendable {
                                             resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }
             parts.queryItems = [URLQueryItem(name: "socket", value: "gateway"), URLQueryItem(name: "profile", value: profile)]
             guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return try Self.send("POST", url, [:])
+            return Self.bare("POST", url)
         case .deleteProfile(let name):
             var request = URLRequest(url: base.appendingPathComponent("api/profiles").appendingPathComponent(name))
             request.httpMethod = "DELETE"
