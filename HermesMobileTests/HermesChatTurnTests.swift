@@ -912,6 +912,51 @@ import SwiftUI
         XCTAssertEqual(Set(chat.writes("prompt.cancel").compactMap { $0["admission_id"]?.text }), ["a2", "a3"])
     }
 
+    func testStopOnAHostThatHoldsTheQueueHoldsItAndALaterSendWaitsBehindIt() async {
+        var snapshot = canonicalSnapshot(running: true, generation: 1, pending: [
+            admission("a1", "started", "Run the quick check.", generation: 1), admission("a2", "queued", "Then the tests")
+        ]).fields ?? [:]
+        snapshot["queue_held"] = .bool(false)
+        let chat = await openChat(runtime: "tip", snapshot: .object(snapshot), canonical: true)
+        XCTAssertFalse(chat.model.stopNeedsConfirmation)
+
+        chat.host.next("session.interrupt", .init(result: .object(["execution_state": .string("running")])))
+        let stopped = await chat.model.cancelActiveStream()
+        XCTAssertTrue(stopped)
+        XCTAssertEqual(chat.writes("prompt.cancel"), [])
+        XCTAssertEqual(chat.writes("session.interrupt").map { $0["hold_queue"] }, [.bool(true)])
+
+        let held = admission("a2", "queued", "Then the tests")
+        chat.receive(canonicalEvent(1, "message.complete", ["status": .string("interrupted")], admission: "a1", generation: 1))
+        chat.receive(canonicalEvent(2, "session.info", ["running": .bool(false), "pending": .array([held]), "queue_held": .bool(true)],
+                                    admission: "a1", generation: 1))
+        XCTAssertNotNil(chat.model.queuePause)
+
+        chat.host.next("prompt.submit", .init(result: .object(["admission_id": .string("a3"), "status": .string("queued")]), before: [
+            canonicalEvent(3, "session.info", ["pending": .array([held, admission("a3", "queued", "And the docs")]),
+                                               "queue_held": .bool(false)], admission: "a3", generation: nil)
+        ]))
+        let sent = await chat.model.sendMessage("And the docs")
+        XCTAssertTrue(sent)
+        XCTAssertNil(chat.model.activeStreamID, "the held prompts run first")
+        XCTAssertEqual(chat.model.queuedPromptMessages.map(\.content), ["Then the tests", "And the docs"])
+    }
+
+    func testAHeldQueueResumesAndClearsWhenTheHostReleasesIt() async {
+        var snapshot = canonicalSnapshot(generation: 2, pending: [admission("a2", "queued", "Then the tests")]).fields ?? [:]
+        snapshot["queue_held"] = .bool(true)
+        let chat = await openChat(runtime: "tip", snapshot: .object(snapshot), canonical: true)
+        XCTAssertNotNil(chat.model.queuePause)
+
+        chat.host.next("prompt.resume_queue", .init(result: .object(["session_id": .string("tip")])))
+        await chat.model.resumeQueue()
+        XCTAssertEqual(chat.writes("prompt.resume_queue"), [["profile": .string("default"), "session_id": .string("tip")]])
+
+        chat.receive(event(1, "session.info", ["pending": .array([admission("a2", "queued", "Then the tests")]),
+                                               "queue_held": .bool(false)], runtime: "tip"))
+        XCTAssertNil(chat.model.queuePause)
+    }
+
     func testAWithdrawnCanonicalAdmissionIsNotTheRunningTurnsCompletion() async throws {
         let withdrawn = try canonical("canonical-withdrawn-complete")
         let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(), canonical: true)

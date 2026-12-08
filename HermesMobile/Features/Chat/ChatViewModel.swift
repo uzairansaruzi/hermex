@@ -500,6 +500,18 @@ final class ChatViewModel {
         }
     }
     private var isDiscardingLostTurn = false
+
+    var queuePause: ChatQueuePause? {
+        hermesTurn?.queueHeld == true ? ChatQueuePause(isResuming: isResumingQueue) : nil
+    }
+
+    func resumeQueue() async {
+        guard let hermesTurn, !isResumingQueue else { return }
+        isResumingQueue = true
+        defer { isResumingQueue = false }
+        try? await hermesTurn.resumeQueue()
+    }
+    private var isResumingQueue = false
     private(set) var steeringConfirmationNotice: String?
     private(set) var steerFailureMessage: String?
     var approvalPrompt: ApprovalPromptState? { pendingActionCoordinator.approvalPrompt }
@@ -2789,6 +2801,7 @@ final class ChatViewModel {
     private(set) var adoptedHermesDraftCount = 0
 
     var stopNeedsConfirmation: Bool { hermesTurn?.stopNeedsConfirmation == true }
+    var stopDiscardsQueuedPrompts: Bool { hermesTurn?.stopDiscardsQueuedPrompts ?? true }
 
     var hermesRequests: HermesChatRequests? { hermesTurn?.requests }
 
