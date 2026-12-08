@@ -56,7 +56,7 @@ import UIKit
                         message: message, action: .retry)
         case .following(let machine)?:
             var card = card(for: machine.state)
-            if !machine.state.isSettled { card.notice = model.waitFailure }
+            card.notice = model.waitFailure
             return card
         case nil: return checkCard
         }
