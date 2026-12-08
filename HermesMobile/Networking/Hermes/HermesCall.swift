@@ -71,8 +71,9 @@ enum HermesCall: Equatable, Sendable {
     case rollbackRestore(runtime: String, hash: String, filePath: String?)
     case sessionSteer(sessionID: String, text: String, fence: Fence? = nil)
     case sessionRedirect(sessionID: String, text: String, fence: Fence? = nil)
-    case sessionInterrupt(sessionID: String, fence: Fence? = nil)
+    case sessionInterrupt(sessionID: String, fence: Fence? = nil, holdQueue: Bool = false)
     case promptCancel(profile: String, sessionID: String, admissionID: String)
+    case promptResumeQueue(profile: String, sessionID: String)
     case promptResolveUnknown(sessionID: String, admissionID: String, fence: Fence)
     case fileAttach(sessionID: String, name: String, dataURL: String)
 
@@ -338,6 +339,7 @@ enum HermesCall: Equatable, Sendable {
         case .sessionRedirect: return "session.redirect"
         case .sessionInterrupt: return "session.interrupt"
         case .promptCancel: return "prompt.cancel"
+        case .promptResumeQueue: return "prompt.resume_queue"
         case .promptResolveUnknown: return "prompt.resolve_unknown"
         case .clarifyRespond: return "clarify.respond"
         case .sessionMutate: return "session.mutate"
@@ -528,13 +530,17 @@ enum HermesCall: Equatable, Sendable {
         case .sessionSteer(let sessionID, let text, _), .sessionRedirect(let sessionID, let text, _),
              .promptBtw(let sessionID, let text), .promptBackground(let sessionID, let text):
             return ["session_id": .string(sessionID), "text": .string(text)]
-        case .sessionInterrupt(let sessionID, _), .commandsCatalog(let sessionID), .subagentList(let sessionID),
+        case .sessionInterrupt(let sessionID, _, true):
+            return ["session_id": .string(sessionID), "hold_queue": .bool(true)]
+        case .sessionInterrupt(let sessionID, _, false), .commandsCatalog(let sessionID), .subagentList(let sessionID),
              .approvalPending(let sessionID):
             return ["session_id": .string(sessionID)]
         case .fileAttach(let sessionID, let name, let dataURL):
             return ["session_id": .string(sessionID), "name": .string(name), "data_url": .string(dataURL)]
         case .promptCancel(let profile, let sessionID, let admissionID):
             return ["profile": .string(profile), "session_id": .string(sessionID), "admission_id": .string(admissionID)]
+        case .promptResumeQueue(let profile, let sessionID):
+            return ["profile": .string(profile), "session_id": .string(sessionID)]
         case .promptResolveUnknown(let sessionID, let admissionID, let fence):
             return ["session_id": .string(sessionID), "admission_id": .string(admissionID)].merging(fence.params) { $1 }
         case .clarifyRespond(let sessionID, let promptID, let answer, let fence):
@@ -773,7 +779,7 @@ enum HermesCall: Equatable, Sendable {
             valid = BotRoomRPC.validID(roomID) && BotRoomRPC.validID(eventID) && BotRoomRPC.validName(name)
         case .profilesList, .profilesGetAsset, .sessionList, .sessionResume, .sessionEventsSince, .sessionActiveList,
              .promptSubmit, .sessionSteer, .sessionRedirect, .sessionInterrupt, .fileAttach, .approvalRespond,
-             .promptCancel, .promptResolveUnknown, .clarifyRespond, .sessionMutate,
+             .promptCancel, .promptResumeQueue, .promptResolveUnknown, .clarifyRespond, .sessionMutate,
              .requestAnswer, .clarifyLock, .modelOptions, .configuredModelOptions, .sessionCwdSet, .sessionControlRead,
              .sessionControl, .groupsCapabilities, .clientCapabilities:
             valid = true

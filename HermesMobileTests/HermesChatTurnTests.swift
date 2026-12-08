@@ -912,6 +912,36 @@ import SwiftUI
         XCTAssertEqual(Set(chat.writes("prompt.cancel").compactMap { $0["admission_id"]?.text }), ["a2", "a3"])
     }
 
+    func testStopOnAHostThatHoldsTheQueueHoldsItInsteadOfCancellingIt() async {
+        var snapshot = canonicalSnapshot(running: true, generation: 1, pending: [
+            admission("a1", "started", "Run the quick check.", generation: 1), admission("a2", "queued", "Then the tests")
+        ]).fields ?? [:]
+        snapshot["queue_held"] = .bool(false)
+        let chat = await openChat(runtime: "tip", snapshot: .object(snapshot), canonical: true)
+        XCTAssertFalse(chat.model.stopNeedsConfirmation)
+
+        chat.host.next("session.interrupt", .init(result: .object(["execution_state": .string("running")])))
+        let stopped = await chat.model.cancelActiveStream()
+        XCTAssertTrue(stopped)
+        XCTAssertEqual(chat.writes("prompt.cancel"), [])
+        XCTAssertEqual(chat.writes("session.interrupt").map { $0["hold_queue"] }, [.bool(true)])
+    }
+
+    func testAHeldQueueResumesAndClearsWhenTheHostReleasesIt() async {
+        var snapshot = canonicalSnapshot(generation: 2, pending: [admission("a2", "queued", "Then the tests")]).fields ?? [:]
+        snapshot["queue_held"] = .bool(true)
+        let chat = await openChat(runtime: "tip", snapshot: .object(snapshot), canonical: true)
+        XCTAssertNotNil(chat.model.queuePause)
+
+        chat.host.next("prompt.resume_queue", .init(result: .object(["session_id": .string("tip")])))
+        await chat.model.resumeQueue()
+        XCTAssertEqual(chat.writes("prompt.resume_queue"), [["profile": .string("default"), "session_id": .string("tip")]])
+
+        chat.receive(event(1, "session.info", ["pending": .array([admission("a2", "queued", "Then the tests")]),
+                                               "queue_held": .bool(false)], runtime: "tip"))
+        XCTAssertNil(chat.model.queuePause)
+    }
+
     func testAWithdrawnCanonicalAdmissionIsNotTheRunningTurnsCompletion() async throws {
         let withdrawn = try canonical("canonical-withdrawn-complete")
         let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(), canonical: true)

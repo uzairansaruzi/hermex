@@ -11,7 +11,7 @@ extension HermesCall {
         case .promptSubmit(_, _, let fence, _, _):
             params["submission_id"] = .string(UUID().uuidString)
             if let fence { params["profile"] = .string(fence.profile) }
-        case .sessionSteer(_, _, let fence?), .sessionRedirect(_, _, let fence?), .sessionInterrupt(_, let fence?):
+        case .sessionSteer(_, _, let fence?), .sessionRedirect(_, _, let fence?), .sessionInterrupt(_, let fence?, _):
             params.merge(fence.params) { $1 }
         case .approvalRespond(_, let promptID, _, let fence?):
             params["request_id"] = nil

@@ -1402,7 +1402,8 @@ struct ChatView: View {
             } message: { folder in
                 Text(verbatim: String(localized: "Hermes will work in \(folder) from now on. Files aren't moved."))
             }
-            .modifier(StopConfirmationModifier(isPresented: $showsStopConfirmation) {
+            .modifier(StopConfirmationModifier(isPresented: $showsStopConfirmation,
+                                               discardsQueuedPrompts: viewModel.stopDiscardsQueuedPrompts) {
                 Task { await stopStream() }
             })
             .alert(
@@ -2336,6 +2337,8 @@ struct ChatView: View {
             queuedPrompts: viewModel.queuedPromptMessages,
             lostTurn: viewModel.lostTurn,
             onDiscardLostTurn: { Task { await viewModel.discardLostTurn() } },
+            queuePause: viewModel.queuePause,
+            onResumeQueue: { Task { await viewModel.resumeQueue() } },
             isCronRun: isCronRun,
             onCopyQueuedPrompt: { text in
                 UIPasteboard.general.string = text
@@ -3913,6 +3916,7 @@ struct ChatView: View {
         isUserInitiated: Bool = false
     ) {
         guard !viewModel.messages.isEmpty || !viewModel.queuedPromptMessages.isEmpty || viewModel.lostTurn != nil
+            || viewModel.queuePause != nil
             || viewModel.waitingSendMessage != nil || (delegatedWork?.activeCount ?? 0) > 0 else { return }
 
         scheduleFollowScroll(
@@ -4318,6 +4322,7 @@ private struct ClearConversationAlertModifier: ViewModifier {
 
 private struct StopConfirmationModifier: ViewModifier {
     @Binding var isPresented: Bool
+    let discardsQueuedPrompts: Bool
     let onStop: () -> Void
 
     func body(content: Content) -> some View {
@@ -4325,7 +4330,11 @@ private struct StopConfirmationModifier: ViewModifier {
             Button("Stop", role: .destructive, action: onStop)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Queued messages are discarded and the pending approval is denied.")
+            if discardsQueuedPrompts {
+                Text("Queued messages are discarded and the pending approval is denied.")
+            } else {
+                Text("The pending approval is denied.")
+            }
         }
     }
 }

@@ -108,6 +108,8 @@ struct ChatTranscriptView: View {
     var queuedPrompts: [ChatMessage] = []
     var lostTurn: ChatLostTurn? = nil
     var onDiscardLostTurn: () -> Void = {}
+    var queuePause: ChatQueuePause? = nil
+    var onResumeQueue: () -> Void = {}
     var isCronRun = false
     var onCopyQueuedPrompt: (String) -> Void = { _ in }
     var waitingSend: ChatMessage? = nil
@@ -140,7 +142,7 @@ struct ChatTranscriptView: View {
     var body: some View {
         switch Placeholder(isLoading: isLoading, errorMessage: errorMessage, isEmpty: messages.isEmpty,
                            showsTurnOutcome: turnOutcome != nil,
-                           showsQueuedPrompt: !queuedPrompts.isEmpty || lostTurn != nil || waitingSend != nil,
+                           showsQueuedPrompt: !queuedPrompts.isEmpty || lostTurn != nil || queuePause != nil || waitingSend != nil,
                            showsDelegatedWork: (delegatedWork?.activeCount ?? 0) > 0) {
         case .loading?:
             ChatTranscriptLoadingSkeletonView()
@@ -273,7 +275,7 @@ struct ChatTranscriptView: View {
                     }
                     releasingHold { onScrollToLatestContent(proxy, false) }
                 }
-                .onChange(of: queuedPrompts.map(\.content) + [lostTurn.map { _ in "lost" }, waitingSend?.content]) {
+                .onChange(of: queuedPrompts.map(\.content) + [lostTurn.map { _ in "lost" }, queuePause.map { _ in "paused" }, waitingSend?.content]) {
                     followLiveEndChange(proxy: proxy)
                 }
                 .onChange(of: delegatedWork?.activeCount) {
@@ -448,6 +450,11 @@ struct ChatTranscriptView: View {
                 ChatLostTurnRow(turn: lostTurn, onDiscard: onDiscardLostTurn)
                     .reportsReflowFrame(ChatLostTurn.rowID, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
                     .id(ChatLostTurn.rowID)
+            }
+            if let queuePause {
+                ChatQueuePauseRow(pause: queuePause, onResume: onResumeQueue)
+                    .reportsReflowFrame(ChatQueuePause.rowID, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
+                    .id(ChatQueuePause.rowID)
             }
             ForEach(queuedPrompts) { queuedPrompt in
                 ChatQueuedPromptRow(message: queuedPrompt, onCopy: onCopyQueuedPrompt)
@@ -921,6 +928,34 @@ private struct ChatLostTurnRow: View {
                 .multilineTextAlignment(.trailing)
                 .padding(.horizontal, 2)
         }
+    }
+}
+
+struct ChatQueuePause: Equatable {
+    static let rowID = "hermes-queue-pause"
+    let isResuming: Bool
+}
+
+private struct ChatQueuePauseRow: View {
+    let pause: ChatQueuePause
+    let onResume: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Paused")
+                .font(AppFont.caption(weight: .medium))
+                .foregroundStyle(.appSecondary)
+                .accessibilityHidden(true)
+            Button(action: onResume) {
+                if pause.isResuming { Text("Resuming…") } else { Text("Resume") }
+            }
+                .font(AppFont.caption(weight: .semibold))
+                .disabled(pause.isResuming)
+                .chatMinimumHitTarget(horizontalPadding: 12, verticalPadding: 14, in: Rectangle())
+                .accessibilityLabel(Text("Resume queued messages"))
+        }
+        .padding(.horizontal, 2)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 

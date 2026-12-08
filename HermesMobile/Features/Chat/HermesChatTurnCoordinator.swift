@@ -103,6 +103,8 @@ struct HermesLostTurn: Equatable {
     private(set) var successfulResponseCompletion: ChatStreamCoordinator.SuccessfulResponseCompletion?
     private(set) var queuedPrompts: [HermesQueuedPrompt] = []
     private(set) var lostTurn: HermesLostTurn?
+    private(set) var queueHeld = false
+    @ObservationIgnored private var holdsQueue = false
     @ObservationIgnored private var runningAdmission: String?
     @ObservationIgnored private var submittingText: String?
     @ObservationIgnored private var queuedImages: [String: [MessageAttachment]] = [:]
@@ -264,7 +266,8 @@ struct HermesLostTurn: Equatable {
         return keys
     }
 
-    var stopNeedsConfirmation: Bool { !queuedPrompts.isEmpty || requests.stopWithdrawsAnswers }
+    var stopDiscardsQueuedPrompts: Bool { !queuedPrompts.isEmpty && !holdsQueue }
+    var stopNeedsConfirmation: Bool { stopDiscardsQueuedPrompts || requests.stopWithdrawsAnswers }
 
     private var isCanonical: Bool { engine.wire.speaksCanonicalProtocol }
 
@@ -631,7 +634,7 @@ struct HermesLostTurn: Equatable {
         let attempt = engine.generation
         let fence = engine.fence
         do {
-            if isCanonical {
+            if isCanonical, !holdsQueue {
                 for admission in queuedPrompts.map(\.id) + hiddenQueuedAdmissions {
                     _ = try await engine.write(.promptCancel(profile: engine.target.profile, sessionID: runtime, admissionID: admission),
                                                attempt: attempt, runtime: runtime)
@@ -640,7 +643,8 @@ struct HermesLostTurn: Equatable {
                     queuedImages[admission] = nil
                 }
             }
-            _ = try await engine.write(.sessionInterrupt(sessionID: runtime, fence: fence), attempt: attempt, runtime: runtime)
+            _ = try await engine.write(.sessionInterrupt(sessionID: runtime, fence: fence, holdQueue: isCanonical && holdsQueue),
+                                       attempt: attempt, runtime: runtime)
         } catch {
             if let stale = error as? HermesFenceRefusal { engine.adoptGeneration(stale.generation) }
             stopRequested = false
@@ -1124,9 +1128,17 @@ struct HermesLostTurn: Equatable {
         if lostTurn == lost { lostTurn = nil }
     }
 
+    func resumeQueue() async throws {
+        guard queueHeld else { return }
+        guard engine.connectionState == .connected, let runtime = engine.runtime else { throw BotFailure.transport }
+        _ = try await engine.write(.promptResumeQueue(profile: engine.target.profile, sessionID: runtime),
+                                   attempt: engine.generation, runtime: runtime)
+    }
+
     private func applyInfo(_ info: BotJSON, live: Bool) {
         if let model = info["model"].text, !model.isEmpty { delegate?.hermesApplyModel(model) }
         if info["pending"].list != nil { applyPending(info["pending"]) }
+        if let held = info["queue_held"].flag { holdsQueue = true; queueHeld = held }
         engine.adoptStoredKey(info["stored_session_id"].text)
         syncLiveActivityPushKey()
         noteInfo(info)
@@ -1203,6 +1215,8 @@ struct HermesLostTurn: Equatable {
         let running = snapshot["running"].flag ?? snapshot["info"]["running"].flag ?? false
         let startedAt = snapshot["turn_started_at"].number ?? snapshot["inflight"]["started_at"].number
         hostRunning = running
+        holdsQueue = snapshot["queue_held"].flag != nil
+        queueHeld = snapshot["queue_held"].flag == true
         if snapshot["pending"].list != nil {
             applyPending(snapshot["pending"])
         } else {
@@ -1711,7 +1725,7 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
 extension HermesChatTurnCoordinator: HermesConversationOwner {
     func conversationDidFollowReplacedChat() {
         followedReplacements += 1
-        savedTurn = nil; completedFailed = false; queuedPrompts = []; hiddenQueuedAdmissions = []; queuedImages = [:]; lostTurn = nil; runningAdmission = nil
+        savedTurn = nil; completedFailed = false; queuedPrompts = []; hiddenQueuedAdmissions = []; queuedImages = [:]; lostTurn = nil; queueHeld = false; runningAdmission = nil
         turnBase = nil; screenUse = nil
         finish(.cancelled)
         sideTasks.forgetChat()
