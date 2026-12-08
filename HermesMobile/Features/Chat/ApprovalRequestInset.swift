@@ -49,7 +49,7 @@ extension BotApprovalRequest.Target {
         }
     }
 
-    static let alwaysConsequence = String(localized: "Hermes won’t ask again for it in any chat.")
+    static let alwaysConsequence = String(localized: "Hermes won’t ask again for it in any chat on this profile.")
 
     static func choiceTitle(_ choice: ApprovalChoice) -> String? {
         switch choice {
