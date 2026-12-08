@@ -130,12 +130,10 @@ import Observation
     }
 
     @discardableResult
-    func respond(_ action: HermesAnswerAction, choice: BotApprovalRequest.Choice, reason: String? = nil) async -> Bool {
+    func respond(_ action: HermesAnswerAction, choice: BotApprovalRequest.Choice) async -> Bool {
         guard case .approval(let approval)? = onScreen, approval.requestID == action.requestID,
               approval.choices.contains(choice), action == prepareAnswer() else { return false }
-        let said = String((reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(BotApprovalRequest.denyReasonLimit))
-        let sent = choice == .deny && approval.target != nil && !said.isEmpty ? said : nil
-        return await deliver(.approval(choice, reason: sent), action) == .answered
+        return await deliver(.approval(choice), action) == .answered
     }
 
     @discardableResult

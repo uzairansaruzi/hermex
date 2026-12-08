@@ -88,7 +88,6 @@ private struct BotApprovalRequestBody: View {
     let onApprove: (BotApprovalRequest.Choice) -> Void
     var summary: ApprovalSummaryPresentation? = nil
     @AppStorage(ApprovalSummaries.enabledKey) private var explainsApprovals = ApprovalSummaries.enabledByDefault
-    @State private var confirmingAlways = false
 
     var body: some View {
         HermesRequestHeader(
@@ -112,7 +111,7 @@ private struct BotApprovalRequestBody: View {
                 HStack(spacing: 8) {
                     ForEach(row, id: \.self) { choice in
                         Button(role: choice == .deny ? .destructive : nil) {
-                            if approval.target != nil, choice == .always { confirmingAlways = true } else { onApprove(choice) }
+                            onApprove(choice)
                         } label: {
                             Label(title(for: choice), systemImage: Self.symbol(for: choice))
                                 .frame(maxWidth: .infinity)
@@ -122,12 +121,6 @@ private struct BotApprovalRequestBody: View {
                     }
                 }
             }
-        }
-        .confirmationDialog(approval.target?.alwaysTitle ?? "", isPresented: $confirmingAlways, titleVisibility: .visible) {
-            Button("Always allow") { onApprove(.always) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(BotApprovalRequest.Target.alwaysConsequence)
         }
     }
 

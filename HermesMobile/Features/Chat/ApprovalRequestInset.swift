@@ -102,7 +102,7 @@ struct ApprovalRequestInset: View {
     let errorMessage: String?
     var summary: ApprovalSummaryPresentation? = nil
     let isHapticsEnabled: Bool
-    let onChoice: (ApprovalChoice, String?) -> Void
+    let onChoice: (ApprovalChoice) -> Void
     let onSkipAll: () -> Void
     let onStop: () -> Void
     let onDismissKeyboard: () -> Void
@@ -198,15 +198,13 @@ struct ApprovalRequestCard: View {
     let content: ApprovalRequestContent
     let isResponding: Bool
     let errorMessage: String?
-    let onChoice: (ApprovalChoice, String?) -> Void
+    let onChoice: (ApprovalChoice) -> Void
     let onSkipAll: () -> Void
     var summary: ApprovalSummaryPresentation? = nil
     var onCollapse: (() -> Void)? = nil
     @AppStorage(ApprovalSummaries.enabledKey) private var explainsApprovals = ApprovalSummaries.enabledByDefault
     @ScaledMetric(relativeTo: .body) private var collapseButtonSize: CGFloat = 28
     @State private var confirmingAlways = false
-    @State private var denying = false
-    @State private var denyReason = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -301,60 +299,30 @@ struct ApprovalRequestCard: View {
 
     private var actions: some View {
         VStack(spacing: 8) {
-            if denying {
-                denyReasonForm
-            } else {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: 8) {
-                        ForEach(row, id: \.self) { choice in
-                            approvalButton(choice)
-                        }
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 8) {
+                    ForEach(row, id: \.self) { choice in
+                        approvalButton(choice)
                     }
                 }
+            }
 
-                if content.target == nil {
-                    Button {
-                        onSkipAll()
-                    } label: {
-                        Label("Skip all this session", systemImage: "bolt.slash")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.chatDecision(.secondary))
-                    .disabled(isResponding)
+            if content.target == nil {
+                Button {
+                    onSkipAll()
+                } label: {
+                    Label("Skip all this session", systemImage: "bolt.slash")
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.chatDecision(.secondary))
+                .disabled(isResponding)
             }
         }
         .confirmationDialog(content.target?.alwaysTitle ?? "", isPresented: $confirmingAlways, titleVisibility: .visible) {
-            Button("Always allow") { onChoice(.always, nil) }
+            Button("Always allow") { onChoice(.always) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(BotApprovalRequest.Target.alwaysConsequence)
-        }
-    }
-
-    @ViewBuilder private var denyReasonForm: some View {
-        TextField("Tell Hermes why (optional)", text: $denyReason, axis: .vertical)
-            .textFieldStyle(.plain)
-            .lineLimit(1...4)
-            .pendingRequestFieldSurface()
-            .disabled(isResponding)
-        HStack(spacing: 8) {
-            Button {
-                denying = false
-                denyReason = ""
-            } label: {
-                Text("Cancel").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.chatDecision(.secondary))
-            .disabled(isResponding)
-
-            Button(role: .destructive) {
-                onChoice(.deny, denyReason)
-            } label: {
-                Label("Deny", systemImage: Self.symbol(for: .deny)).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.chatDecision(.destructive))
-            .disabled(isResponding)
         }
     }
 
@@ -366,11 +334,7 @@ struct ApprovalRequestCard: View {
 
     private func approvalButton(_ choice: ApprovalChoice) -> some View {
         Button(role: choice == .deny ? .destructive : nil) {
-            switch (content.target, choice) {
-            case (.some, .always): confirmingAlways = true
-            case (.some, .deny): denying = true
-            default: onChoice(choice, nil)
-            }
+            if content.target != nil, choice == .always { confirmingAlways = true } else { onChoice(choice) }
         } label: {
             Label(title(for: choice), systemImage: Self.symbol(for: choice))
                 .frame(maxWidth: .infinity)

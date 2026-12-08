@@ -78,8 +78,6 @@ struct BotApprovalRequest: Equatable {
         }
     }
 
-    static let denyReasonLimit = 500
-
     let requestID: String
     let command: String?
     let consequence: String?

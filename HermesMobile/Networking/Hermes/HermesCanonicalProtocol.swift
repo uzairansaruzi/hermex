@@ -13,7 +13,7 @@ extension HermesCall {
             if let fence { params["profile"] = .string(fence.profile) }
         case .sessionSteer(_, _, let fence?), .sessionRedirect(_, _, let fence?), .sessionInterrupt(_, let fence?):
             params.merge(fence.params) { $1 }
-        case .approvalRespond(_, let promptID, _, _, let fence?):
+        case .approvalRespond(_, let promptID, _, let fence?):
             params["request_id"] = nil
             params["prompt_id"] = .string(promptID)
             params.merge(fence.params) { $1 }

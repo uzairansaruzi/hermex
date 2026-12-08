@@ -533,17 +533,6 @@ import XCTest
         XCTAssertEqual(chat.requests.onScreen?.requestID, "srq-c1")
     }
 
-    func testDenyingAFolderRequestSendsTheTrimmedReason() async throws {
-        let folder = request("approval", id: "srq-f1", ["request_id": .string("f-1"), "kind": .string("access"),
-                                                         "path": .string("/srv"), "choices": .array([.string("once"), .string("deny")])])
-        let chat = await openChat(openRequests: [folder])
-        defer { chat.model.suspendStreamForBackground() }
-        chat.host.always("approval.respond", .init(result: .object(["resolved": .number(1)])))
-        let taken = await chat.requests.respond(try action(chat), choice: .deny, reason: "  Not this folder \n")
-        XCTAssertTrue(taken)
-        XCTAssertEqual(chat.writes("approval.respond").last?["reason"], .string("Not this folder"))
-    }
-
     func testALostAnswerIsNeverResent() async throws {
         let approval = approvalRequest(id: "srq-a1", requestID: "q-1")
         let chat = await openChat(openRequests: [approval], rpcDeadline: .milliseconds(50))
