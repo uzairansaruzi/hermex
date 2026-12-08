@@ -55,8 +55,10 @@ import SwiftUI
         XCTAssertEqual(chat.model.messages.filter { $0.role == "assistant" }.map(\.content), [text], "the delta streams in")
         XCTAssertEqual(chat.model.displayTitle, "fixture-redacted")
 
-        frames[completed...].forEach(chat.receive)
-        XCTAssertNil(chat.model.activeStreamID)
+        chat.receive(frames[completed])
+        XCTAssertNotNil(chat.model.activeStreamID, "message.complete alone does not make the chat idle")
+        frames[(completed + 1)...].forEach(chat.receive)
+        XCTAssertNil(chat.model.activeStreamID, "the idle session.info settles the turn")
         XCTAssertEqual(chat.model.latestRunOutcome?.ending, .completed)
         XCTAssertEqual(chat.model.messages.filter { $0.role == "assistant" }.map(\.content), [text])
     }
