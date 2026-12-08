@@ -952,7 +952,7 @@ struct ChatView: View {
                 }
             },
             onSkipAll: {
-                guard let action = requests.prepareAnswer() else { return }
+                guard let action = requests.prepareAnswer(), action.requestID == approval.requestID else { return }
                 Task {
                     if await requests.skipApprovals(action) {
                         ChatHaptics.approvalBypassEnabled(isEnabled: isHapticsEnabled)
