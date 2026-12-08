@@ -174,8 +174,8 @@ def make_home(stub_port, webapp_port=None):
     if webapp_port is not None:
         config["webapp"] = {"enabled": True, "host": "127.0.0.1", "port": webapp_port, "public_url": PUBLIC_URL}
     else:
-        # Since 1.0 an unset dashboard.sessions relays `hermes serve`'s sockets to a gateway, and none
-        # runs here, so the plain mode keeps every session in its own process.
+        # Since 1.0 an unset dashboard.sessions relays `hermes serve`'s sockets to a gateway; legacy
+        # keeps the plain mode on the in-process session protocol its fixtures capture.
         config["dashboard"] = {"sessions": "legacy"}
     (home / "config.yaml").write_text(json.dumps(config, indent=2) + "\n")
     (home / "install_id").write_text(INSTALL_ID + "\n")
