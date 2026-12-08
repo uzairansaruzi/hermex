@@ -512,7 +512,7 @@ final class ChatViewModel {
         isResumingQueue = true
         defer { isResumingQueue = false }
         do { try await hermesTurn.resumeQueue() } catch {
-            sendErrorMessage = failure
+            if hermesTurn.queueHeld { sendErrorMessage = failure }
         }
     }
     private var isResumingQueue = false
