@@ -5,10 +5,12 @@ import XCTest
     private let record = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://hermes.example")!,
                                        username: "user", password: "secret")
     private var sockets: [BotScriptedSocket] = []
+    private var upgrades: [URLRequest] = []
 
     override func tearDown() {
         HermesHostFixture.reset()
         sockets = []
+        upgrades = []
         super.tearDown()
     }
 
@@ -278,6 +280,42 @@ import XCTest
         do { try await work.connect(); XCTFail("the Webapp refused the ticket") }
         catch { XCTAssertEqual(error as? BotFailure, .ticketRefused(detail)) }
         work.close()
+    }
+
+    func testARelayedDashboardGivesEachProfileItsOwnSocket() async throws {
+        let relayReasons = ["parked": "gateway_unavailable: gateway_inaccessible:profile_parked", "flaky": "gateway_unavailable: dial_failed",
+                            "starting": "gateway_unavailable: gateway_starting:deadline"]
+        let http = connection(canonical: true, refuses: { Self.profile(of: $0).flatMap { relayReasons[$0] } != nil }, refusal: {
+            BotFailure(closeCode: 4513, reason: Self.profile(of: $0).flatMap { relayReasons[$0] } ?? "") ?? .upgradeRefused(403)
+        }) { request in
+            guard request.url?.path == "/api/status" else { return nil }
+            return .json(200, .object(["install_id": .string("install"), "auth_required": .bool(true),
+                                       "auth_providers": .array([.string("basic")]),
+                                       "session_relay": .object(["mode": .string("gateway"), "state": .string("ready")]),
+                                       "multiplex_standalone_reason": .string(Self.duplicateBots)]))
+        }
+        let inbox = BotClient(http: http), work = BotClient(http: http, profile: "work")
+        let alsoWork = BotClient(http: http, profile: "work"), home = BotClient(http: http, profile: "home")
+        for client in [inbox, work, alsoWork, home] { try await client.connect() }
+        defer { for client in [inbox, work, alsoWork, home] { client.close() } }
+        let parked = BotClient(http: http, profile: "parked")
+        do { try await parked.connect(); XCTFail("the relay closed the parked Profile's socket") }
+        catch { XCTAssertEqual(error as? BotFailure, .profileNotServed("parked", HermesStandaloneReason(hostText: Self.duplicateBots))) }
+        parked.close()
+        for profile in ["flaky", "starting"] {
+            let client = BotClient(http: http, profile: profile)
+            do { try await client.connect(); XCTFail("the relay refused \(profile) once") }
+            catch { XCTAssertEqual(error as? BotFailure, .transport, "\(profile) reconnects like a lost socket") }
+            client.close()
+        }
+
+        XCTAssertEqual(upgrades.map(Self.profile(of:)), [nil, "work", "home", "parked", "flaky", "starting"])
+        XCTAssertEqual(HermesHostFixture.count("/api/webapp/socket-ticket"), 0)
+        XCTAssertEqual(BotFailure(closeCode: 4514, reason: ""), .transport)
+    }
+
+    private nonisolated static func profile(of upgrade: URLRequest) -> String? {
+        upgrade.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "profile" }?.value }
     }
 
     private nonisolated static func canonicalReply(_ request: BotJSON) -> BotJSON {
@@ -684,13 +722,15 @@ import XCTest
 
     private func connection(rpcDeadline: Duration = .seconds(30), probeDeadline: Duration = .seconds(30), canonical: Bool = false,
                             refuses: @escaping (URLRequest) -> Bool = { _ in false },
+                            refusal: @escaping (URLRequest) -> BotFailure = { _ in .upgradeRefused(403) },
                             _ answer: @escaping (URLRequest) -> HermesHostFixture.Reply? = { _ in nil }) -> HermesConnection {
         let ready = canonical ? #"{"replay_epoch":"epoch","session_authority":true}"# : #"{"replay_epoch":"epoch"}"#
         return HermesConnection(connection: record, configuration: HermesHostFixture.configuration(answer),
                                 gateway: .init(rpcDeadline: rpcDeadline, probeDeadline: probeDeadline, socketFactory: { [weak self] upgrade in
                                     let socket = BotScriptedSocket(ready: ready)
-                                    if refuses(upgrade) { socket.receiveFailure = BotFailure.upgradeRefused(403) }
+                                    if refuses(upgrade) { socket.receiveFailure = refusal(upgrade) }
                                     self?.sockets.append(socket)
+                                    self?.upgrades.append(upgrade)
                                     return socket
                                 }))
     }

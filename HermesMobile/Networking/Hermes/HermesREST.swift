@@ -540,11 +540,14 @@ enum HermesREST: Equatable, Sendable {
         case pageToken(String)
     }
 
-    static func gatewayUpgrade(base: URL, pass: UpgradePass) throws -> URLRequest {
+    static func gatewayUpgrade(base: URL, pass: UpgradePass, profile: String? = nil) throws -> URLRequest {
         guard var parts = URLComponents(url: base.appendingPathComponent("api/ws"), resolvingAgainstBaseURL: false)
         else { throw BotFailure.unsupported }
         parts.scheme = base.scheme == "https" ? "wss" : "ws"
-        if case .pageToken(let token) = pass { parts.queryItems = [URLQueryItem(name: "token", value: token)] }
+        var query: [URLQueryItem] = []
+        if case .pageToken(let token) = pass { query.append(URLQueryItem(name: "token", value: token)) }
+        if let profile { query.append(URLQueryItem(name: "profile", value: profile)) }
+        if !query.isEmpty { parts.queryItems = query }
         guard let url = parts.url else { throw BotFailure.invalidAddress }
         var request = URLRequest(url: url)
         if case .ticket(let ticket) = pass {

@@ -35,7 +35,7 @@ struct ProfileServingSection: View {
             } header: {
                 Text("Profiles")
             } footer: {
-                Text("This Webapp opens chats only on the Profile it serves. Tap to serve every Profile.")
+                Text("This host opens chats only on the Profile it serves. Tap to serve every Profile.")
             }
         }
     }

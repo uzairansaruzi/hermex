@@ -283,8 +283,9 @@ its own sign-in inside the browser sheet.
 ## The gateway socket
 
 Each `HermesConnection` also owns the one gateway WebSocket its Bot screens share,
-`HermesGateway`; on a gateway's Webapp each Profile's chats use a socket of their own
-instead (`HermesConnection.gateway(profile:)`, § The canonical session protocol). Every screen holds its own `BotClient` handle on it: the inbox, each
+`HermesGateway`; on a gateway's Webapp or a relayed `hermes serve` / `hermes dashboard` each
+Profile's chats use a socket of their own instead (`HermesConnection.gateway(profile:)`,
+§ The canonical session protocol). Every screen holds its own `BotClient` handle on it: the inbox, each
 open chat (its controls and delegated work use the chat's), a room, the creator and
 the editor. The socket opens when the first screen connects and closes when the last
 one leaves, so it lives while any Bot screen is connected. Each screen leaves on
@@ -461,10 +462,24 @@ Hermex's adapter is `HermesCanonicalProtocol.swift`, where `HermesGateway.send` 
   starts (`HermesChatTurnCoordinator.queuedImages`).
 - Rooms fence Retry and Discard by member and generation, and seat only
   `seatable_profiles` (#1605).
-- Each Profile's chats get a socket of their own on a Webapp (`HermesConnection.gateway(profile:)`):
-  session ids repeat across Profiles and a canonical session's events don't name theirs.
-  Screens that aren't one session's (the inbox, rooms, Settings reads) keep the shared socket.
-- A Profile whose socket the Webapp refuses, while the shared one opens, is `.profileNotServed`:
+- From 1.0.0 `hermes serve` and `hermes dashboard` relay `/api/ws` to the gateway
+  (`dashboard.sessions: gateway`, the default; `hermes_cli/web_server_session_relay.py`), so
+  their sockets speak this protocol too. Their public `/api/status` says so with a
+  `session_relay` object (`HermesConnection.relaysSessions`); an older or `legacy` host has none.
+- Each Profile's chats get a socket of their own on a Webapp or a relayed dashboard
+  (`HermesConnection.gateway(profile:)`): session ids repeat across Profiles and a canonical
+  session's events don't name theirs. The Webapp binds the socket with a Profile ticket
+  (`/api/webapp/socket-ticket?profile=`); the relay has no such route and takes the plain ticket
+  plus `/api/ws?profile=` (`SessionRelay._home_for`). Screens that aren't one session's (the
+  inbox, rooms, Settings reads) keep the shared socket.
+- The relay accepts the socket before it dials the gateway and closes it with 4513 when it
+  can't (`.gatewayUnavailable`, including a Profile a single-Profile gateway parks; a one-off
+  `dial_failed`, `dial_refused`, `ticket_unavailable`, `gateway_starting` or `gateway_draining`
+  reason is `.transport` instead) and 4514 when the gateway's socket drops under it (`.transport`,
+  so screens reconnect). It may first
+  wait up to 60 s for a gateway it starts, so `gateway.ready` gets 75 s there (ADR 0086).
+- A Profile whose socket the Webapp refuses (403) or the relay closes (4513), while the shared
+  one opens, is `.profileNotServed`:
   the gateway serves only one Profile because its multiplex preflight found a blocker. The
   signed-in `/api/status` gives the host's reason as prose in `multiplex_standalone_reason`
   (the signed-out one leaves it out). `HermesStandaloneReason` summarizes it when every blocker

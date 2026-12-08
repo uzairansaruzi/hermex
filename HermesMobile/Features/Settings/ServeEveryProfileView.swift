@@ -38,7 +38,7 @@ import SwiftUI
     func openRecoveryChat(blockers: [String], server: URL, inbox: URL? = HermesShareDraft.containerURL()) throws {
         let who = profile.map { "the \($0) Profile's chats" } ?? "chats on every Profile but \(Self.servedProfile)"
         let prompt = """
-        Hermex, the iPhone app I use to reach you, can't open \(who) on this host's Webapp: its gateway \
+        Hermex, the iPhone app I use to reach you, can't open \(who) on this host: its gateway \
         serves only one Profile. The host says:
 
         \(blockers.joined(separator: "\n\n"))
@@ -175,8 +175,8 @@ struct ServeEveryProfileView: View {
                 progressSection(step)
             case .served:
                 Section {
-                    Label(model.profile.map { String(localized: "\($0) opens on this Webapp.") }
-                          ?? String(localized: "This Webapp serves every Profile."),
+                    Label(model.profile.map { String(localized: "\($0) opens on this host.") }
+                          ?? String(localized: "This host serves every Profile."),
                           systemImage: "checkmark.circle.fill")
                 }
             case .unconfirmed:

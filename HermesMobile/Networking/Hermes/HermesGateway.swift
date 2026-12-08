@@ -30,6 +30,9 @@ import OSLog
     private var detachCount = 0
     private var pending: [Int: Pending] = [:]
 
+    private static let silenceDeadline: Duration = .seconds(45)
+    private static let relaySettleDeadline: Duration = .seconds(75)
+
     private struct Consumer {
         let id: Int
         weak var client: BotClient?
@@ -274,7 +277,8 @@ import OSLog
                     if let record = handshakeAttempt { http.noteLiveHandshake(error, attempt: record) }
                     end(nil)
                 }
-                if let profile, case BotFailure.upgradeRefused(403) = error, await http.opensSharedSocket() {
+                let refusal = error as? BotFailure
+                if let profile, refusal == .upgradeRefused(403) || refusal == .gatewayUnavailable, await http.opensSharedSocket() {
                     let serving = try? await HermesProfileServing.read(on: http)
                     throw BotFailure.profileNotServed(profile, serving?.reason)
                 }
@@ -300,7 +304,8 @@ import OSLog
             socket = NativeBotSocket(task: task, label: label)
         }
         self.socket = socket
-        let ready = try await Self.receive(socket, label: label)
+        let ready = try await Self.receive(socket, label: label,
+                                           within: http.relaysSessions ? Self.relaySettleDeadline : Self.silenceDeadline)
         try check()
         guard ready["method"].text == "event", ready["params"]["type"].text == "gateway.ready",
               let epoch = ready["params"]["payload"]["replay_epoch"].text, !epoch.isEmpty
@@ -350,7 +355,8 @@ import OSLog
         }
     }
 
-    private static func receive(_ socket: any BotSocket, label: String) async throws -> BotJSON {
+    private static func receive(_ socket: any BotSocket, label: String,
+                                within deadline: Duration = silenceDeadline) async throws -> BotJSON {
         try await withThrowingTaskGroup(of: BotJSON.self) { group in
             group.addTask {
                 let frame = try await socket.receive()
@@ -363,8 +369,9 @@ import OSLog
                 return try JSONDecoder().decode(BotJSON.self, from: data)
             }
             group.addTask {
-                try await Task.sleep(for: .seconds(45))
-                HermesConnectionLog.logger.error("\(label, privacy: .public): no frame for 45 s; closing")
+                try await Task.sleep(for: deadline)
+                let seconds = deadline.components.seconds
+                HermesConnectionLog.logger.error("\(label, privacy: .public): no frame for \(seconds, privacy: .public) s; closing")
                 socket.cancel()
                 throw BotFailure.transport
             }
@@ -548,6 +555,8 @@ struct NativeBotSocket: BotSocket {
             let code = task.closeCode
             if code != .invalid, !isClosedHere.withLock({ $0 }) {
                 HermesConnectionLog.logger.error("\(label, privacy: .public) closed by the other end with code \(code.rawValue, privacy: .public)")
+                let reason = task.closeReason.map { String(decoding: $0, as: UTF8.self) } ?? ""
+                if let relayed = BotFailure(closeCode: code.rawValue, reason: reason) { throw relayed }
             }
             throw error
         }
@@ -560,6 +569,21 @@ struct NativeBotSocket: BotSocket {
 }
 
 extension BotFailure {
+    private static let transientRelayRefusals: Set<String> = [
+        "dial_failed", "dial_refused", "ticket_unavailable", "gateway_starting", "gateway_draining"
+    ]
+
+    init?(closeCode: Int, reason: String) {
+        switch closeCode {
+        case 4513:
+            let refusal = reason.split(separator: ":", maxSplits: 1).last?.split(separator: ":").first
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            self = refusal.map(Self.transientRelayRefusals.contains) == true ? .transport : .gatewayUnavailable
+        case 4514: self = .transport
+        default: return nil
+        }
+    }
+
     init?(upgradeStatus status: Int) {
         switch status {
         case 101: return nil

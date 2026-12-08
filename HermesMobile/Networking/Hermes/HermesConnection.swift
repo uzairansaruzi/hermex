@@ -11,6 +11,7 @@ import OSLog
     private(set) var serverVersion: String?
     private(set) var serverInstallID: String?
     private(set) var servesWebapp = false
+    private(set) var relaysSessions = false
     private(set) var unavailableMethods: Set<String> = []
     private(set) var attachedRuntimes: Set<String> = []
     private(set) var lastAttempt: HermesAttemptRecord?
@@ -69,7 +70,7 @@ import OSLog
     }
 
     func gateway(profile: String) -> HermesGateway {
-        guard servesWebapp else { return gateway }
+        guard servesWebapp || relaysSessions else { return gateway }
         if let live = profileGateways[profile]?.gateway { return live }
         let fresh = HermesGateway(http: self, options: gatewayOptions, profile: profile)
         profileGateways[profile] = WeakGateway(gateway: fresh)
@@ -144,6 +145,7 @@ import OSLog
                 serverVersion = status["version"].text
                 serverInstallID = BotConnection.installID(in: status)
                 servesWebapp = false
+                relaysSessions = status["session_relay"].fields != nil
                 update(record) { $0.reportedRelease = self.serverVersion }
                 if let version = serverVersion, !HermesCompatibility.isSupported(version) { throw BotFailure.outdated(version) }
                 try connection.requireSameInstall(serverInstallID)
@@ -362,8 +364,11 @@ import OSLog
     }
 
     func gatewayUpgrade(profile: String? = nil) async throws -> URLRequest {
-        try await upgrade(recordsLiveStages: true, ticket: profile.map { .profileTicket(profile: $0) } ?? .ticket) {
-            try HermesREST.gatewayUpgrade(base: connection.address, pass: $0)
+        try await signIn()
+        let ticket: HermesREST = if let profile, !relaysSessions { .profileTicket(profile: profile) } else { .ticket }
+        let relayedProfile = relaysSessions ? profile : nil
+        return try await upgrade(recordsLiveStages: true, ticket: ticket) {
+            try HermesREST.gatewayUpgrade(base: connection.address, pass: $0, profile: relayedProfile)
         }
     }
 
