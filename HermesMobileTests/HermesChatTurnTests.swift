@@ -896,6 +896,15 @@ import SwiftUI
         XCTAssertEqual(chat.model.messages.filter { $0.role == "user" }.map(\.content), ["Then the tests"])
     }
 
+    func testAHiddenCanonicalAdmissionIsNotAQueuedPrompt() async {
+        var hidden = admission("a2", "queued", "[widget intent]").fields ?? [:]
+        hidden["display_kind"] = .string("hidden")
+        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(running: true, generation: 1, pending: [
+            admission("a1", "started", "Run the quick check.", generation: 1), .object(hidden), admission("a3", "queued", "Then the tests")
+        ]), canonical: true)
+        XCTAssertEqual(chat.model.queuedPromptMessages.map(\.content), ["Then the tests"])
+    }
+
     func testAWithdrawnCanonicalAdmissionIsNotTheRunningTurnsCompletion() async throws {
         let withdrawn = try canonical("canonical-withdrawn-complete")
         let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(), canonical: true)

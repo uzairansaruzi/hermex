@@ -1097,7 +1097,7 @@ struct HermesLostTurn: Equatable {
     private func applyPending(_ rows: BotJSON) {
         let rows = rows.list ?? []
         queuedPrompts = rows.compactMap { row in
-            guard row["status"].text == "queued", row["steering"].flag != true,
+            guard row["status"].text == "queued", row["steering"].flag != true, row["display_kind"].text != "hidden",
                   let id = row["admission_id"].text, !id.isEmpty else { return nil }
             return HermesQueuedPrompt(id: id, text: BotMentions.displayText(row["text"].text ?? ""), images: queuedImages[id] ?? [])
         }
