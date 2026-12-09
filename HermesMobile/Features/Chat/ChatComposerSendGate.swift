@@ -173,6 +173,7 @@ struct ChatComposerSendHold {
 enum SessionChatPreferences {
     static let dismissKeyboardKey = "sessionChat.dismissKeyboardAfterSend"
     static let returnSendsKey = "sessionChat.returnSends"
+    static let showsPromptCacheTimerKey = "sessionChat.showsPromptCacheTimer"
     static let completionPositionKey = "sessionChat.completionPosition"
 
     enum CompletionPosition: String, CaseIterable {

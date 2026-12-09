@@ -424,6 +424,7 @@ final class ChatViewModel {
     }
     private(set) var hasOlderMessages = false
     private(set) var contextWindowSnapshot: ContextWindowSnapshot?
+    private(set) var promptCacheWarmUntil: Date?
     private(set) var responseCompletionHapticTrigger = 0
     private(set) var runEndTrigger = 0
     private(set) var runEndOutcome: ResponseCompletionOutcome = .completed
@@ -7755,6 +7756,7 @@ extension ChatViewModel: HermesChatTurnDelegate {
 
     func hermesBotChatWasReplaced() {
         messages = []
+        promptCacheWarmUntil = nil
         hasOlderMessages = false
         latestRunOutcome = nil
         transcriptRevision &+= 1
@@ -7905,6 +7907,11 @@ extension ChatViewModel: HermesChatTurnDelegate {
     func hermesApplyUsage(_ usage: ContextWindowSnapshot) {
         guard contextWindowSnapshot != usage else { return }
         contextWindowSnapshot = usage
+    }
+
+    func hermesApplyPromptCache(warmUntil: Date?) {
+        guard promptCacheWarmUntil != warmUntil else { return }
+        promptCacheWarmUntil = warmUntil
     }
 
     func hermesApplyModel(_ model: String) {

@@ -18,6 +18,7 @@ struct HermesUnservedProfile: Equatable {
     func hermesBotChatWasReplaced()
     func hermesDidIdentify(root: String)
     func hermesApplyUsage(_ usage: ContextWindowSnapshot)
+    func hermesApplyPromptCache(warmUntil: Date?)
     func hermesApplyModel(_ model: String)
     func hermesConnectionDidChange(failure: String?, unserved: HermesUnservedProfile?, mayRetry: Bool)
     func hermesDraftKeyDidChange(from: ChatDraftKey, to: ChatDraftKey)
@@ -78,6 +79,11 @@ struct HermesChatTranscript: Equatable {
                                                       activityOrder: $0.activityOrder) : $0
         }
     }
+}
+
+enum HermesPromptCacheReport: Equatable {
+    case warmUntil(Date)
+    case unknown
 }
 
 struct HermesQueuedPrompt: Equatable, Identifiable {
@@ -1040,6 +1046,7 @@ struct HermesLostTurn: Equatable {
             applyTitle(title)
         case "session.usage":
             if let usage = Self.contextWindow(payload["usage"]) { delegate?.hermesApplyUsage(usage) }
+            applyPromptCache(payload)
         case "session.info":
             applyInfo(payload, live: live)
         case "session.updated":
@@ -1168,6 +1175,7 @@ struct HermesLostTurn: Equatable {
 
     private func complete(_ payload: BotJSON, live: Bool) {
         endCompaction()
+        applyPromptCache(payload)
         guard activeStreamID != nil else {
             turnsStarted += 1
             turnBase = nil
@@ -1202,6 +1210,7 @@ struct HermesLostTurn: Equatable {
 
     private func noteInfo(_ info: BotJSON) {
         noteWorkspace(folder: Self.words(info["cwd"]), backend: Self.words(info["terminal_backend"]))
+        applyPromptCache(info)
         if let model = Self.words(info["model"]), let provider = Self.words(info["provider"]) {
             reportedModel = HermesCall.Model(id: model, provider: provider)
         }
@@ -1657,6 +1666,23 @@ struct HermesLostTurn: Equatable {
             isError: nil,
             stableID: payload["tool_id"].text
         )
+    }
+
+    private func applyPromptCache(_ frame: BotJSON) {
+        switch Self.promptCache(frame) {
+        case .warmUntil(let end): delegate?.hermesApplyPromptCache(warmUntil: end)
+        case .unknown: delegate?.hermesApplyPromptCache(warmUntil: nil)
+        case nil: break
+        }
+    }
+
+    static func promptCache(_ frame: BotJSON) -> HermesPromptCacheReport? {
+        let usage = frame["usage"]
+        if let end = frame["prompt_cache_warm_until"].number ?? usage["cache_warm_until"].number,
+           end.isFinite, end < Date.distantFuture.timeIntervalSince1970 {
+            return .warmUntil(Date(timeIntervalSince1970: end))
+        }
+        return usage["calls"].number == nil ? nil : .unknown
     }
 
     static func contextWindow(_ usage: BotJSON) -> ContextWindowSnapshot? {

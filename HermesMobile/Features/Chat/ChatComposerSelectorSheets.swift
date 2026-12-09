@@ -5,6 +5,7 @@ struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
     let isWorkspaceDisabled: Bool
     let profileNote: String?
     let contextSnapshot: ContextWindowSnapshot?
+    let promptCache: PromptCacheClock?
     @ViewBuilder let workspacePicker: () -> WorkspacePicker
     @ViewBuilder let profileControl: () -> ProfileControl
 
@@ -42,6 +43,12 @@ struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
                         if let contextSnapshot { Text(ContextWindowFormatter.tokensLabel(from: contextSnapshot)) }
                     } icon: {
                         Image(systemName: "gauge.with.dots.needle.33percent")
+                    }
+                }
+
+                if let promptCache {
+                    PromptCacheTimeline(clock: promptCache) { state in
+                        if let state { PromptCacheSettingsRow(clock: promptCache, state: state) }
                     }
                 }
             }
@@ -562,5 +569,28 @@ extension String {
     var lastPathComponentFallback: String {
         let component = (self as NSString).lastPathComponent
         return component.isEmpty ? self : component
+    }
+}
+
+private struct PromptCacheSettingsRow: View {
+    let clock: PromptCacheClock
+    let state: PromptCacheState
+
+    var body: some View {
+        LabeledContent {
+            Text(state.timeLeft ?? String(localized: "Cold"))
+                .monospacedDigit()
+                .accessibilityLabel(Text(verbatim: state.spokenTimeLeft ?? String(localized: "Cold")))
+        } label: {
+            Label {
+                Text("Prompt Cache")
+                switch state {
+                case .live: Text("Until \(clock.warmUntil, format: .dateTime.hour().minute())")
+                case .cold: Text("Next message re-processes the full prompt")
+                }
+            } icon: {
+                Image(systemName: state.systemImage).foregroundStyle(state.tint)
+            }
+        }
     }
 }

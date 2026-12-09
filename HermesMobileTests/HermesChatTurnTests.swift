@@ -989,6 +989,28 @@ import SwiftUI
         XCTAssertEqual(chat.writes("session.interrupt").count, 2, "only the second tap sent a second stop")
     }
 
+    func testThePromptCacheEndFollowsResumeUsageAndColdFrames() async throws {
+        let warmUntil = Date(timeIntervalSince1970: 1_790_000_300)
+        let chat = await openChat(snapshot: resume(running: false).replacing("info", with: .object([
+            "profile_name": .string("default"),
+            "usage": .object(["calls": .number(3), "cache_warm_until": .number(warmUntil.timeIntervalSince1970)])
+        ])))
+        defer { chat.model.suspendStreamForBackground() }
+        XCTAssertEqual(chat.model.promptCacheWarmUntil, warmUntil)
+
+        chat.receive(event(1, "session.usage", ["compression_count": .number(1)]))
+        XCTAssertEqual(chat.model.promptCacheWarmUntil, warmUntil, "a partial frame keeps the window")
+
+        chat.receive(event(2, "session.usage", ["prompt_cache_warm_until": .number(1e300)]))
+        XCTAssertEqual(chat.model.promptCacheWarmUntil, warmUntil, "an out-of-range end is ignored")
+
+        chat.receive(event(3, "session.usage", ["prompt_cache_warm_until": .number(0)]))
+        XCTAssertEqual(chat.model.promptCacheWarmUntil, Date(timeIntervalSince1970: 0))
+
+        chat.receive(event(4, "session.usage", ["usage": .object(["calls": .number(4)])]))
+        XCTAssertNil(chat.model.promptCacheWarmUntil, "a complete payload without a window means it is unknown")
+    }
+
     func testALostCanonicalTurnIsDiscardedWithItsOwnGeneration() async throws {
         let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(generation: 4, pending: [
             admission("lost", "unknown", "Run the quick check.", generation: 2), admission("next", "queued", "Then the tests")

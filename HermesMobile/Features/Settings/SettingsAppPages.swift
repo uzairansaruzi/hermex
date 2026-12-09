@@ -7,6 +7,7 @@ struct SettingsComposerPage: View {
     @AppStorage(ComposerSTTProviderPreference.storageKey) private var sttProviderPreferenceRawValue = ComposerSTTProviderPreference.defaultValue.rawValue
     @AppStorage(SectionVisibilitySettings.chatFilesKey) private var showsChatFilesButton = true
     @AppStorage(SectionVisibilitySettings.chatGitKey) private var showsChatGitControls = true
+    @AppStorage(SessionChatPreferences.showsPromptCacheTimerKey) private var showsPromptCacheTimer = false
 
     var body: some View {
         AppList {
@@ -55,6 +56,10 @@ struct SettingsComposerPage: View {
 
                 Toggle(isOn: $showsChatGitControls) {
                     SettingsLabel(title: String(localized: "Git Actions"), systemImage: "arrow.triangle.branch")
+                }
+
+                Toggle(isOn: $showsPromptCacheTimer) {
+                    SettingsLabel(title: String(localized: "Prompt Cache Timer"), systemImage: "flame")
                 }
             }
         }

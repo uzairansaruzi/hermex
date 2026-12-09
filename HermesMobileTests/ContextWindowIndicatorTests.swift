@@ -2,6 +2,16 @@ import XCTest
 @testable import HermesMobile
 
 final class ContextWindowIndicatorTests: XCTestCase {
+    func testPromptCacheTimelineStepsOncePerMinuteUntilCold() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        let clock = PromptCacheClock(warmUntil: start.addingTimeInterval(125))
+        let entries = Array(sequence(first: start) { clock.nextChange(after: $0) })
+        XCTAssertEqual(entries.map(clock.state(at:)),
+                       [.live(minutesLeft: 2), .live(minutesLeft: 1), .live(minutesLeft: 0), .cold])
+        XCTAssertEqual(entries.last.map { clock.state(at: $0.addingTimeInterval(-0.1)) }, .cold,
+                       "the last tick still reads cold when it wakes slightly early")
+    }
+
     func testPresentationBecomesInteractiveWhenPercentageLoads() {
         let snapshot = ContextWindowSnapshot(
             contextLength: 100_000,
