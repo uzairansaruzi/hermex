@@ -7,7 +7,7 @@ Security sections per release.
 
 ## [Unreleased]
 
-## [2.4.0] - Unreleased
+## [2.4.0] - 2026-12-09
 
 Stay in control while agents work across chats, Tasks, and branches. Answer
 vault sign-in prompts directly in chat with a cross-chat "needs you" banner,
