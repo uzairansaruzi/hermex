@@ -128,13 +128,23 @@ struct BotInboxSelection {
         }
     }
     var room: BotRoomKey? {
-        didSet { if room != nil { profile = nil; conversation = nil }; pick = UUID() }
+        didSet { if room != nil { profile = nil; conversation = nil }; roomDraft = ""; pick = UUID() }
     }
+    private(set) var roomDraft = ""
     var conversation: String? {
         didSet { chatContinuity = ChatContinuity() }
     }
     private(set) var chatContinuity = ChatContinuity()
     private(set) var pick = UUID()
+
+    mutating func open(room key: BotRoomKey, draft: String) {
+        room = key
+        roomDraft = draft
+    }
+
+    mutating func clearRoomDraft() {
+        roomDraft = ""
+    }
 
     @MainActor mutating func open(
         _ destination: BotDestination, connection: BotConnection?, profiles: [BotProfile]

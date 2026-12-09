@@ -46,10 +46,12 @@ struct HermesSessionListView: View {
     private let didRouteShare: (SharedImportReservation) -> Void
     private let didDeclineShare: (SharedImportReservation) -> Void
     private let didAbandonShare: (SharedImportReservation) -> Void
+    private let shareBots: HermesShareBots?
     private let shortcutReview: ShortcutTextReview
     private let isCoveredByHome: () -> Bool
     @State private var shareTransfer: Task<Void, Never>?
     @State private var failedShare: HermesShareFailure?
+    @State private var shareChoice: HermesShareChoice?
     @State private var viewModel: SessionListViewModel
     @State private var navigation: HermesSessionListNavigation
     @State private var actionToast = ActionToastState()
@@ -76,6 +78,7 @@ struct HermesSessionListView: View {
          didRouteShare: @escaping (SharedImportReservation) -> Void = { _ in },
          didDeclineShare: @escaping (SharedImportReservation) -> Void = { _ in },
          didAbandonShare: @escaping (SharedImportReservation) -> Void = { _ in },
+         shareBots: HermesShareBots? = nil,
          shortcutReview: ShortcutTextReview = ShortcutTextReview(),
          isCoveredByHome: @escaping () -> Bool = { false }) {
         _navigation = State(initialValue: navigation ?? HermesSessionListNavigation(searchText: entry.query))
@@ -89,6 +92,7 @@ struct HermesSessionListView: View {
         self.didRouteShare = didRouteShare
         self.didDeclineShare = didDeclineShare
         self.didAbandonShare = didAbandonShare
+        self.shareBots = shareBots
         self.shortcutReview = shortcutReview
         self.isCoveredByHome = isCoveredByHome
         _viewModel = State(initialValue: model)
@@ -313,6 +317,12 @@ struct HermesSessionListView: View {
                 ? String(localized: "Nothing was added. Discard deletes this saved share from Hermex.")
                 : String(localized: "Nothing was sent. Discard deletes this text from Hermex.")))
         }
+        .sheet(item: Binding(get: { shareChoice }, set: { if $0 == nil { declineShareChoice() } })) { choice in
+            HermesShareDestinationSheet(share: choice.share.sharedImport,
+                                        sessions: HermesShareDestinationSheet.sessions(from: viewModel.sessions),
+                                        inbox: shareBots?.inbox, pick: { route(choice, to: $0) },
+                                        cancel: declineShareChoice)
+        }
         .modifier(SessionActionConfirmations(
             viewModel: viewModel, showFailure: { actionToast.show(.failure($0)) }, sessionPendingDeletion: $navigation.covers.deleting, projectPendingDeletion: $navigation.covers.deletingProject,
             deleteSession: { session in Task { await delete(session) } },
@@ -339,6 +349,7 @@ struct HermesSessionListView: View {
             shareTransfer?.cancel()
             shareTransfer = nil
             queueFailedShareAgain()
+            declineShareChoice()
             actionToast.dismiss()
             if usesSplit { viewModel.closeHermes() } else { covers.listDisappeared(viewModel) }
         }
@@ -920,11 +931,15 @@ struct HermesSessionListView: View {
     }
 
     private func openPendingShare() {
-        guard shareTransfer == nil, let share = pendingShare,
+        guard shareTransfer == nil, shareChoice == nil, home?.tab.wrappedValue != .bots, let share = pendingShare,
               let opening = covers.open(share, on: entry, listed: profile, isLive: viewModel.isHermesLive) else {
             return
         }
         guard case .chat(let chat) = opening else { return didRouteShare(share) }
+        guard share.sharedImport.shortcut != nil else {
+            shareChoice = HermesShareChoice(share: share, newChat: chat)
+            return
+        }
         guard share.sharedImport.shortcut?.profile != nil else { return move(share, into: chat) }
         shareTransfer = Task {
             let confirmed = await share.confirmingProfile(of: chat, readProfiles: viewModel.readHostProfiles)
@@ -945,7 +960,41 @@ struct HermesSessionListView: View {
         }
     }
 
-    private func move(_ share: SharedImportReservation, into chat: HermesSessionChat) {
+    private func declineShareChoice() {
+        guard let choice = shareChoice else { return }
+        shareChoice = nil
+        didDeclineShare(choice.share)
+    }
+
+    private func route(_ choice: HermesShareChoice, to destination: HermesShareDestination) {
+        shareChoice = nil
+        switch destination {
+        case .newSession:
+            move(choice.share, into: choice.newChat)
+        case .session(let session):
+            guard var chat = session.hermesChat(on: entry.server, connection: entry.connection,
+                                                listedIn: choice.newChat.target.profile) else {
+                return didDeclineShare(choice.share)
+            }
+            chat.shareNotice = choice.newChat.shareNotice
+            move(choice.share, into: chat) { opened in
+                viewModel.beginViewing(session)
+                covers.bringForward()
+                covers.chat = opened
+            }
+        case .botChat(let profile):
+            let chat = HermesSessionChat(server: entry.server, connection: entry.connection,
+                                         target: .canonicalChat(profile: profile))
+            move(choice.share, into: chat) { _ in shareBots?.openBotChat(profile) }
+        case .room(let key):
+            guard claimShare(choice.share) else { return }
+            shareBots?.openRoom(key, HermesShareDestinationSheet.roomText(choice.share.sharedImport))
+            didRouteShare(choice.share)
+        }
+    }
+
+    private func move(_ share: SharedImportReservation, into chat: HermesSessionChat,
+                      open: ((HermesSessionChat) -> Void)? = nil) {
         guard claimShare(share) else { return }
         let isShortcut = share.sharedImport.shortcut != nil
         if isShortcut { shortcutReview.begin(chat.id) }
@@ -953,8 +1002,12 @@ struct HermesSessionListView: View {
             do {
                 try await share.transfer(into: chat, route: didRouteShare)
                 if !Task.isCancelled {
-                    covers.bringForward()
-                    covers.chat = chat
+                    if let open {
+                        open(chat)
+                    } else {
+                        covers.bringForward()
+                        covers.chat = chat
+                    }
                 } else if isShortcut {
                     shortcutReview.end(chat.id)
                 }

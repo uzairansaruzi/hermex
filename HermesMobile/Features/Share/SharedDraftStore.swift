@@ -179,6 +179,7 @@ enum HermesShareDraft {
     static let reservedItemsDirectoryName = "reserved"
     static let temporaryItemsDirectoryName = "temporary"
     static let reservationLifetime: TimeInterval = 15 * 60
+    static let reservationOwner = UUID().uuidString
     static let temporaryItemLifetime: TimeInterval = 24 * 60 * 60
     static let shortcutTextLifetime: TimeInterval = 24 * 60 * 60
     static let maximumShortcutTextBytes = 100 * 1_024
@@ -321,7 +322,8 @@ enum HermesShareDraft {
         fileManager: FileManager = .default,
         now: Date = Date(),
         reservationTimeout: TimeInterval = reservationLifetime,
-        kinds: SharedImportKinds = .all
+        kinds: SharedImportKinds = .all,
+        owner: String = reservationOwner
     ) throws -> SharedImportReservation? {
         try prepareInbox(in: directory, fileManager: fileManager)
         try migrateLegacyPendingImportIfNeeded(in: directory, fileManager: fileManager, now: now)
@@ -329,7 +331,8 @@ enum HermesShareDraft {
             in: directory,
             fileManager: fileManager,
             now: now,
-            reservationTimeout: reservationTimeout
+            reservationTimeout: reservationTimeout,
+            owner: owner
         )
         try cleanTemporaryItems(in: directory, fileManager: fileManager, now: now)
 
@@ -350,7 +353,8 @@ enum HermesShareDraft {
             let reservationID = UUID().uuidString
             let metadata = SharedReservationMetadata(
                 reservationID: reservationID,
-                reservedAt: now
+                reservedAt: now,
+                owner: owner
             )
 
             do {
@@ -471,10 +475,12 @@ enum HermesShareDraft {
     private struct SharedReservationMetadata: Codable {
         let reservationID: String?
         let reservedAt: Date?
+        let owner: String?
 
-        init(reservationID: String, reservedAt: Date) {
+        init(reservationID: String, reservedAt: Date, owner: String) {
             self.reservationID = reservationID
             self.reservedAt = reservedAt
+            self.owner = owner
         }
     }
 
@@ -630,7 +636,8 @@ enum HermesShareDraft {
         in directory: URL,
         fileManager: FileManager,
         now: Date,
-        reservationTimeout: TimeInterval
+        reservationTimeout: TimeInterval,
+        owner: String = reservationOwner
     ) throws {
         for reservedURL in try itemDirectoryURLs(at: reservedItemsURL(in: directory), fileManager: fileManager) {
             let metadata = try? JSONDecoder().decode(
@@ -640,7 +647,7 @@ enum HermesShareDraft {
             let fallbackDate = try? reservedURL.resourceValues(forKeys: [.contentModificationDateKey])
                 .contentModificationDate
             let reservedAt = metadata?.reservedAt ?? fallbackDate ?? .distantPast
-            guard now.timeIntervalSince(reservedAt) >= reservationTimeout else {
+            guard metadata?.owner != owner || now.timeIntervalSince(reservedAt) >= reservationTimeout else {
                 continue
             }
 
