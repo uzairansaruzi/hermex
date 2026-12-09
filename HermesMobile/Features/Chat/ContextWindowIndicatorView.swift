@@ -138,3 +138,85 @@ private struct ContextWindowInfoRow: View {
         }
     }
 }
+
+enum PromptCacheState: Equatable {
+    case live(minutesLeft: Int)
+    case cold
+
+    var systemImage: String {
+        switch self {
+        case .live: "flame.fill"
+        case .cold: "snowflake"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .live: .orange
+        case .cold: .cyan
+        }
+    }
+
+    var timeLeft: String? {
+        guard case .live(let minutes) = self else { return nil }
+        guard minutes > 0 else { return String(localized: "<1m") }
+        return Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+    }
+
+    var spokenTimeLeft: String? {
+        guard case .live(let minutes) = self else { return nil }
+        guard minutes > 0 else { return String(localized: "less than a minute") }
+        return Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+    }
+
+    var accessibilityValue: String {
+        spokenTimeLeft.map { String(localized: "Prompt cache, \($0) left") } ?? String(localized: "Prompt cache cold")
+    }
+}
+
+struct PromptCacheClock: Hashable {
+    let warmUntil: Date
+
+    func state(at now: Date) -> PromptCacheState {
+        let remaining = warmUntil.timeIntervalSince(now)
+        return remaining > 0 ? .live(minutesLeft: Int(remaining) / 60) : .cold
+    }
+
+    func nextChange(after date: Date) -> Date? {
+        guard case .live(let minutes) = state(at: date) else { return nil }
+        return warmUntil.addingTimeInterval(0.5 - Double(minutes * 60))
+    }
+}
+
+struct PromptCacheTimeline<Content: View>: View {
+    let clock: PromptCacheClock?
+    @ViewBuilder let content: (PromptCacheState?) -> Content
+    @State private var tick = Date()
+
+    var body: some View {
+        content(clock?.state(at: max(tick, Date())))
+            .task(id: clock) {
+                tick = Date()
+                while let next = clock?.nextChange(after: tick) {
+                    try? await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow)))
+                    guard !Task.isCancelled else { return }
+                    tick = Date()
+                }
+            }
+    }
+}
+
+struct PromptCacheTimerLabel: View {
+    let state: PromptCacheState
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: state.systemImage)
+                .imageScale(.small)
+                .foregroundStyle(state.tint)
+            if let timeLeft = state.timeLeft {
+                Text(timeLeft).monospacedDigit()
+            }
+        }
+    }
+}

@@ -106,9 +106,16 @@ struct ComposerModelLabelButton: View {
     let color: Color
     let controlFont: Font
     let chevronFont: Font
+    var promptCache: PromptCacheClock? = nil
     let onTap: () -> Void
 
     var body: some View {
+        PromptCacheTimeline(clock: promptCache) { cache in
+            button(cache: cache)
+        }
+    }
+
+    private func button(cache: PromptCacheState?) -> some View {
         Button(action: onTap) {
             HStack(spacing: 5) {
                 if ProviderGlyphKind.resolve(providerID: selection.modelProviderID) != nil {
@@ -127,6 +134,12 @@ struct ComposerModelLabelButton: View {
                         .layoutPriority(1)
                 }
 
+                if let cache {
+                    PromptCacheTimerLabel(state: cache)
+                        .font(controlFont)
+                        .fixedSize()
+                }
+
                 Image(systemName: "chevron.down")
                     .font(chevronFont)
             }
@@ -141,6 +154,7 @@ struct ComposerModelLabelButton: View {
         .buttonStyle(.chatTactile(.compactControl))
         .disabled(isDisabled)
         .accessibilityLabel(Text(verbatim: selection.accessibilityTitle))
+        .accessibilityValue(Text(verbatim: cache?.accessibilityValue ?? ""))
         .accessibilityHint(Text("Model settings"))
     }
 }

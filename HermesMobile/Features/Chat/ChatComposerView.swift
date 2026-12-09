@@ -148,6 +148,7 @@ struct MessageComposerView: View {
     @AppStorage(PrimaryActionTintSettings.isEnabledKey) private var tintsPrimaryActions = false
     @AppStorage(AppAppearanceSettings.accentHexKey) private var accentHex: String?
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
+    @AppStorage(SessionChatPreferences.showsPromptCacheTimerKey) private var showsPromptCacheTimer = false
     @ScaledMetric(relativeTo: .body) private var actionIconSize: CGFloat = 16
     @ScaledMetric(relativeTo: .body) private var plusIconSize: CGFloat = 20
 
@@ -167,6 +168,7 @@ struct MessageComposerView: View {
     let onFixError: (() -> Void)?
     let configurationErrorMessage: String?
     let contextWindowSnapshot: ContextWindowSnapshot?
+    var promptCacheWarmUntil: Date? = nil
     let gitViewModel: GitWorkspaceAvailabilityViewModel
     let modelGroups: [ModelCatalogGroup]
     let selectedModelID: String?
@@ -936,6 +938,11 @@ struct MessageComposerView: View {
         }
     }
 
+    private var composerPromptCache: PromptCacheClock? {
+        guard showsPromptCacheTimer, !isWaitingForStream else { return nil }
+        return promptCacheWarmUntil.map(PromptCacheClock.init)
+    }
+
     private var showsConfigurationControls: Bool {
         showsSessionControls || showsModelAndProfileControls
     }
@@ -946,6 +953,7 @@ struct MessageComposerView: View {
             isWorkspaceDisabled: isConfigurationControlDisabled,
             profileNote: nil,
             contextSnapshot: contextWindowSnapshot,
+            promptCache: promptCacheWarmUntil.map(PromptCacheClock.init),
             workspacePicker: { workspacePickerSheet(perform: closeChatSettings(then:)) },
             profileControl: {
                 profileSelector { profile in closeChatSettings { onSelectProfile(profile) } }
@@ -1206,7 +1214,8 @@ struct MessageComposerView: View {
             isDisabled: !controlGate.allowsModelSettings(approvals: approvals),
             color: metaControlColor,
             controlFont: metaControlFont,
-            chevronFont: metaChevronFont
+            chevronFont: metaChevronFont,
+            promptCache: composerPromptCache
         ) {
             isModelSettingsPresented.wrappedValue = true
         }

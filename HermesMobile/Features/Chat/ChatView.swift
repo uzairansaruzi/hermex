@@ -536,6 +536,7 @@ struct ChatView: View {
             configurationErrorMessage: viewModel.composerConfigurationErrorMessage
                 ?? viewModel.hermesSettings?.controls.errorMessage,
             contextWindowSnapshot: viewModel.contextWindowSnapshot,
+            promptCacheWarmUntil: viewModel.promptCacheWarmUntil,
             gitViewModel: gitAvailabilityViewModel,
             modelGroups: viewModel.composerModelGroups,
             selectedModelID: viewModel.selectedModelID,
