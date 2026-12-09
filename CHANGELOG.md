@@ -7,6 +7,92 @@ Security sections per release.
 
 ## [Unreleased]
 
+## [2.5.0] - Unreleased
+
+Ready for Hermes 1.0. Stop now pauses a chat's queued prompts so you can resume
+them, sandbox approvals name the folder or website they open, and a Settings
+update shows the work it is waiting for, with Cancel and Force. Start a new chat
+from Control Center, the Lock Screen or the Action Button, and send a share
+into a chat you already have open. ([#1913], [#1909], [#1911], [#1910],
+[#1887], [#1918])
+
+### Added
+- Start a new chat, or a new chat with voice, from Control Center, the Lock
+  Screen or the Action Button. ([#1887])
+- Send a share to an existing session, a Bot Chat or a group room instead of
+  always starting a new session. ([#1918])
+- On Hermes 1.0, Stop holds a chat's queued prompts instead of discarding them;
+  tap Resume to send them. ([#1909])
+- Folder and website approvals from the host's sandbox say which folder or site
+  they open. ([#1911])
+- A Hermes update started from Settings shows the running work it is waiting
+  for, with Cancel Update and Force Update. ([#1910])
+- See how long a Hermes chat's prompt cache stays warm: turn on Settings →
+  Composer → Prompt Cache Timer, or check Chat settings. ([#1919])
+- Connect to a Hermes host served under a URL path, such as
+  `https://example.com/hermes`. ([#1890])
+- Stop a stuck Kanban Card with Reclaim, or end its run with Terminate Run.
+  ([#1888])
+- A new host with no working model provider tells you to add one before the
+  first chat fails. ([#1893])
+
+### Changed
+- Tasks, Skills and the session list's projects update on their own when the
+  host changes them. ([#1885])
+- Thinking and tool activity now appear in the order each round happened.
+  ([#1877])
+- The attachment camera focuses up close and adds pinch zoom, flash and a
+  front/back flip. ([#1897])
+
+### Fixed
+- Conversations open on Hermes 1.0 hosts instead of failing with "Could Not
+  Load Messages". ([#1906])
+- Each Profile gets its own chat connection on Hermes 1.0 `hermes serve` and
+  `hermes dashboard` hosts, so chats on other Profiles open. ([#1907])
+- Internal queued prompts from Hermes Desktop no longer show as your messages.
+  ([#1905])
+- The Photos picker in the composer accepts taps on iOS 18 and drops the
+  keyboard when it opens. ([#1914], [#1896])
+- An open chat shows a prompt sent from another client and ends that turn when
+  the host does. ([#1881])
+- Tapping a staged file in a Hermes session previews it instead of showing "No
+  Preview". ([#1889])
+- A transcript picture retries after a dropped connection or busy host instead
+  of staying "Media unavailable". ([#1829])
+- Scrolling quickly past video replies no longer downloads every clip it
+  passes. ([#1830])
+- Drafts are no longer lost when the drafts file can't be read. ([#1880])
+- A bot's Live Activity shows its tool count while the chat is open. ([#1882])
+- Opt-in weekly usage reports send a week even when the app isn't opened the
+  next week, and count New Chat control taps. ([#1895], [#1894])
+
+[#1829]: https://github.com/uzairansaruzi/hermex/pull/1829
+[#1830]: https://github.com/uzairansaruzi/hermex/pull/1830
+[#1877]: https://github.com/uzairansaruzi/hermex/pull/1877
+[#1880]: https://github.com/uzairansaruzi/hermex/pull/1880
+[#1881]: https://github.com/uzairansaruzi/hermex/pull/1881
+[#1882]: https://github.com/uzairansaruzi/hermex/pull/1882
+[#1885]: https://github.com/uzairansaruzi/hermex/pull/1885
+[#1887]: https://github.com/uzairansaruzi/hermex/pull/1887
+[#1888]: https://github.com/uzairansaruzi/hermex/pull/1888
+[#1889]: https://github.com/uzairansaruzi/hermex/pull/1889
+[#1890]: https://github.com/uzairansaruzi/hermex/pull/1890
+[#1893]: https://github.com/uzairansaruzi/hermex/pull/1893
+[#1894]: https://github.com/uzairansaruzi/hermex/pull/1894
+[#1895]: https://github.com/uzairansaruzi/hermex/pull/1895
+[#1896]: https://github.com/uzairansaruzi/hermex/pull/1896
+[#1897]: https://github.com/uzairansaruzi/hermex/pull/1897
+[#1905]: https://github.com/uzairansaruzi/hermex/pull/1905
+[#1906]: https://github.com/uzairansaruzi/hermex/pull/1906
+[#1907]: https://github.com/uzairansaruzi/hermex/pull/1907
+[#1909]: https://github.com/uzairansaruzi/hermex/pull/1909
+[#1910]: https://github.com/uzairansaruzi/hermex/pull/1910
+[#1911]: https://github.com/uzairansaruzi/hermex/pull/1911
+[#1913]: https://github.com/uzairansaruzi/hermex/pull/1913
+[#1914]: https://github.com/uzairansaruzi/hermex/pull/1914
+[#1918]: https://github.com/uzairansaruzi/hermex/pull/1918
+[#1919]: https://github.com/uzairansaruzi/hermex/pull/1919
+
 ## [2.4.0] - 2026-12-09
 
 Stay in control while agents work across chats, Tasks, and branches. Answer
