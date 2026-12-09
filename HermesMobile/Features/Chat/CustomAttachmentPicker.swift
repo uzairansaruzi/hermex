@@ -246,6 +246,7 @@ struct HermexKeyboardRetainingOverlay<Overlay: View>: UIViewControllerRepresenta
 
     func makeUIViewController(context: Context) -> UIViewController {
         let controller = UIViewController()
+        controller.view = HermexKeyboardGuideAnchorView()
         controller.view.backgroundColor = .clear
         controller.view.isUserInteractionEnabled = false
         return controller
@@ -310,7 +311,6 @@ struct HermexKeyboardRetainingOverlay<Overlay: View>: UIViewControllerRepresenta
             host.view.accessibilityIdentifier = HermexAttachmentPickerPresentation.overlayHostAccessibilityIdentifier
 
             container.addSubview(host.view)
-            root.view.keyboardLayoutGuide.followsUndockedKeyboard = true
             let column = (anchor.parent ?? root).view.safeAreaLayoutGuide
             NSLayoutConstraint.activate([
                 host.view.topAnchor.constraint(equalTo: root.view.topAnchor),
@@ -331,6 +331,22 @@ struct HermexKeyboardRetainingOverlay<Overlay: View>: UIViewControllerRepresenta
             wantsPresentation = false
             removeOverlay()
         }
+    }
+}
+
+final class HermexKeyboardGuideAnchorView: UIView {
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        window?.rootViewController?.view.keyboardLayoutGuide.followsUndockedKeyboard = true
+    }
+}
+
+struct HermexAttachmentPanelClip: Shape {
+    var clipsToPanel: Bool
+
+    func path(in rect: CGRect) -> Path {
+        guard clipsToPanel else { return Path(rect.insetBy(dx: -10_000, dy: -10_000)) }
+        return RoundedRectangle(cornerRadius: 46, style: .continuous).path(in: rect)
     }
 }
 
@@ -434,7 +450,12 @@ struct HermexAttachmentPickerView: View {
         .frame(width: size.width, height: size.height)
         .modifier(HermexAttachmentPanelSurface(reduceTransparency: reduceTransparency))
         .compositingGroup()
-        .clipShape(.rect(cornerRadius: 46, style: .continuous))
+        .clipShape(HermexAttachmentPanelClip(clipsToPanel: panelClipsContent))
+    }
+
+    private var panelClipsContent: Bool {
+        if #available(iOS 27, *) { return true }
+        return mode != .photos
     }
 
     private var menuPanel: some View {

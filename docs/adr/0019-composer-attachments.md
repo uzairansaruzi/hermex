@@ -14,6 +14,18 @@ A `UIHostingController`'s root view does not support UIKit subviews. `CustomAtta
 
 Lives in: `HermesMobile/Features/Chat/CustomAttachmentPicker.swift`
 
+## Create the keyboard layout guide before the keyboard appears
+
+On iOS 18, a `keyboardLayoutGuide` first read while the keyboard is already on screen reports no keyboard until the keyboard hides and shows again, so the attachment menu opened behind it. The picker's anchor view creates the root view's guide as soon as it joins a window, before the composer can take focus.
+
+Lives in: `HermesMobile/Features/Chat/CustomAttachmentPicker.swift`
+
+## Leave the inline Photos picker unclipped before iOS 27
+
+On iOS 18, the inline `PhotosPicker`'s remote view is screen-sized inside its smaller frame. Clipping the panel to its rounded shape hid about 40% of that view, and the Photos service then drops every touch as occluded (#1886). Below iOS 27 the panel skips the clip in Photos mode and has square corners there. iOS 27 is verified with the clip; iOS 26 is unverified and uses the same workaround as iOS 18.
+
+Lives in: `HermesMobile/Features/Chat/CustomAttachmentPicker.swift`
+
 ## Detach the camera preview off the main thread
 
 Detaching the preview layer makes `AVCaptureSession` rebuild its graph and wait for it; on device that held the main thread for about 9 s after leaving the camera (#809). `HermexAttachmentCameraController.detachPreviewLayer` sets the layer's `session` to nil on its session queue, off the main thread.
