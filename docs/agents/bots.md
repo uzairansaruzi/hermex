@@ -1665,6 +1665,20 @@ Session, and a Profile picked before sending carries the draft into the new Prof
 its Open Next banner; the Hermes home has none, so it opens each share as it arrives
 (`SharedImportGate`), and each adds to whatever the same Profile's draft already holds.
 
+A share (not a Shortcut text) first opens the Share To sheet over the list (#1915,
+`HermesShareDestinationSheet`); New Session is the path above. An existing session, or a Bot Chat
+(`.canonicalChat(profile:)`), takes the same move into its own draft key, then opens there: a
+session over the list, a Bot Chat through `pendingBotDestination` on the Bots tab. A group room
+takes text only, since `groups.send` carries no files: its row is disabled for a share with files,
+and a text share is consumed as the room opens, its text handed over in memory
+(`BotInboxSelection.open(room:draft:)`) and cleared once the room shows, so a rebuilt room view
+never offers it again. Rooms list from the inbox's room list, cached rows included; the sheet opens the inbox if it is idle and closes it on dismiss unless it handed a room to Bots; a Bot Chat pick closes it before the draft move, so the Bots tab opens its own inbox and dismissal can't close that one. The sheet lists what the extension skipped, since Bot Chat and rooms show no share notice. A share queued behind a room pick waits while that room stays open (`sharedRoom`), then turns to Sessions once the user leaves it: in compact layout, turning to Sessions clears the Bots selection and the room's handed-over text with it. Cancel or swipe-down releases the share,
+which is offered again on the next foreground. A share stays reserved while the sheet is open, and the extension skips
+content already queued or reserved, so a reservation left by an earlier launch (the app quit or was
+killed over the sheet) returns to the queue on the next reserve (`reservationOwner`) instead of after
+`reservationLifetime`; only the app reserves, so no live owner loses it. The compact home's stack is keyed by tab, so a
+share that turns to Sessions also pops a pushed room or Bot Chat instead of opening under it.
+
 New Chat with Content's text (#1402) rides the same inbox as a Shortcut record bound to one Hermes
 server and, optionally, one Profile; it opens only there, switching servers or waiting for sign-in
 (`SharedImportQueue.shortcutRoute`). A named Profile is checked with a fresh `profiles.list` before

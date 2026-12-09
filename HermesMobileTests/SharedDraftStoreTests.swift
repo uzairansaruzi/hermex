@@ -255,6 +255,19 @@ final class SharedDraftStoreTests: XCTestCase {
         try HermesShareDraft.consume(recovered, from: directory)
     }
 
+    func testReservationFromEarlierLaunchReturnsAtOnce() throws {
+        let directory = try temporaryDirectory()
+        try HermesShareDraft.savePendingDraft("Left behind", in: directory)
+
+        let abandoned = try XCTUnwrap(
+            try HermesShareDraft.reserveNextPendingImport(from: directory, owner: "earlier launch")
+        )
+        let recovered = try XCTUnwrap(try HermesShareDraft.reserveNextPendingImport(from: directory))
+
+        XCTAssertEqual(recovered.itemID, abandoned.itemID)
+        XCTAssertNil(try HermesShareDraft.reserveNextPendingImport(from: directory))
+    }
+
     func testMissingAttachmentOnlyItemDoesNotBlockLaterShare() throws {
         let directory = try temporaryDirectory()
         let attachmentDate = Date(timeIntervalSince1970: 1_800_000_060)

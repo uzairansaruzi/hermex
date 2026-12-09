@@ -547,6 +547,7 @@ struct HermesServerHome: View {
     @State private var sessions: HermesSessionsSide?
     @State private var settings: HermesSettingsPresentation?
     @State private var isPresentingAddServer = false
+    @State private var sharedRoom: BotRoomKey?
 
     init(authManager: AuthManager, server: URL, pendingBotDestination: Binding<BotDestination?>,
          pendingSessionDestination: Binding<HermesSessionDestination?>, pendingNewChat: Binding<HermesNewChatDestination?>,
@@ -585,6 +586,7 @@ struct HermesServerHome: View {
                             SettingsView(authManager: authManager, server: server)
                         }
                 }
+                .id(tab)
             }
         }
         .sheet(isPresented: isPresenting(.sheet), onDismiss: readConnection) {
@@ -601,8 +603,14 @@ struct HermesServerHome: View {
         .modifier(HermesUpdateSignInModifier { authManager.hermesSignInRejected(server: server) })
         .onChange(of: tab) {
             readConnection()
+            if tab == .sessions { sharedRoom = nil }
             guard !usesSplit else { return }
             if tab == .sessions { inbox.selection = BotInboxSelection() } else { sessions?.navigation.covers.bringForward() }
+        }
+        .onChange(of: inbox.selection.room) {
+            guard let sharedRoom, inbox.selection.room != sharedRoom else { return }
+            self.sharedRoom = nil
+            if pendingShare != nil { tab = .sessions; settings = nil; isPresentingAddServer = false }
         }
         .onChange(of: pendingBotDestination, initial: true) {
             if pendingBotDestination != nil { tab = .bots; settings = nil }
@@ -623,7 +631,7 @@ struct HermesServerHome: View {
             tab = .sessions; settings = nil; isPresentingAddServer = false
         }
         .onChange(of: pendingShare?.reservationID, initial: true) {
-            guard let pendingShare else { return }
+            guard let pendingShare, sharedRoom == nil else { return }
             if sessions == nil { didDeclineShare(pendingShare); return }
             tab = .sessions; settings = nil; isPresentingAddServer = false
         }
@@ -649,7 +657,17 @@ struct HermesServerHome: View {
                                       pendingUsage: $pendingUsage,
                                       pendingShare: pendingShare, claimShare: claimShare,
                                       didRouteShare: didRouteShare, didDeclineShare: didDeclineShare,
-                                      didAbandonShare: didAbandonShare, shortcutReview: shortcutReview,
+                                      didAbandonShare: didAbandonShare,
+                                      shareBots: HermesShareBots(inbox: inbox, openBotChat: { profile in
+                                          pendingBotDestination = BotDestination(
+                                              server: server, connectionID: sessions.entry.connection.id, profile: profile
+                                          )
+                                      }, openRoom: { key, draft in
+                                          inbox.selection.open(room: key, draft: draft)
+                                          sharedRoom = key
+                                          tab = .bots
+                                      }),
+                                      shortcutReview: shortcutReview,
                                       isCoveredByHome: { settings != nil || isPresentingAddServer })
                     .id(sessions.entry.id)
             } else {

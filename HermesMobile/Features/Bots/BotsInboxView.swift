@@ -112,7 +112,7 @@ import SwiftUI
         if let profile = inbox.selection.profile, let connection = inbox.connection { chat(profile, connection) }
         else if let key = inbox.selection.room, let connection = inbox.connection, connection.id == key.connectionID,
                 let room = inbox.rooms.first(where: { $0.id == key.roomID }) {
-            BotRoomView(reader: BotRoomReader(key: key, connection: connection, room: room, initialSequence: roomSequence, onExpired: {
+            BotRoomView(reader: BotRoomReader(key: key, connection: connection, room: room, initialSequence: roomSequence, draft: inbox.selection.roomDraft, onExpired: {
                 inbox.expireRoom(key); inbox.selection.room = nil
                 toast = String(localized: "This room’s history is no longer available.")
             }, onChanged: { inbox.updateRoom($0, connectionID: key.connectionID) }, onDisbanded: {
@@ -120,7 +120,7 @@ import SwiftUI
             }), roster: inbox.profiles, avatars: inbox.avatars,
                 onUpdateSignIn: { inbox.noteRejectedSignIn(connection); inbox.selection.room = nil; updateSignIn() })
                 .id(key)
-                .onAppear { UsageReports.shared.record(.bots) }
+                .onAppear { UsageReports.shared.record(.bots); inbox.selection.clearRoomDraft() }
         } else { ContentUnavailableView("Select a Bot", systemImage: "bubble.left.and.bubble.right") }
     }
 
@@ -132,7 +132,7 @@ import SwiftUI
             .navigationDestination(item: $inbox.selection.room) { key in
                 if let connection = inbox.connection, connection.id == key.connectionID,
                    let room = inbox.rooms.first(where: { $0.id == key.roomID }) {
-                    BotRoomView(reader: BotRoomReader(key: key, connection: connection, room: room, initialSequence: roomSequence, onExpired: {
+                    BotRoomView(reader: BotRoomReader(key: key, connection: connection, room: room, initialSequence: roomSequence, draft: inbox.selection.roomDraft, onExpired: {
                         inbox.expireRoom(key); inbox.selection.room = nil
                         toast = String(localized: "This room’s history is no longer available.")
                     }, onChanged: { inbox.updateRoom($0, connectionID: key.connectionID) }, onDisbanded: {
@@ -140,7 +140,7 @@ import SwiftUI
                     }), roster: inbox.profiles, avatars: inbox.avatars,
                         onUpdateSignIn: { inbox.noteRejectedSignIn(connection); inbox.selection.room = nil; updateSignIn() })
                     .id(key)
-                    .onAppear { UsageReports.shared.record(.bots) }
+                    .onAppear { UsageReports.shared.record(.bots); inbox.selection.clearRoomDraft() }
                 }
             }
             .navigationDestination(item: $editSelection) { selection in

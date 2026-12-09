@@ -66,7 +66,7 @@ import Observation
     @ObservationIgnored private let reconnect: BotReconnectSchedule
 
     init(key: BotRoomKey, connection: BotConnection, room: BotGroupRoom,
-         cache: BotHistoryCache = .shared, initialSequence: Int? = nil,
+         cache: BotHistoryCache = .shared, initialSequence: Int? = nil, draft: String = "",
          makeWire: (@MainActor (BotConnection) -> any BotTransport)? = nil,
          onExpired: @escaping () -> Void = {},
          onChanged: @escaping (BotGroupRoom) -> Void = { _ in },
@@ -74,7 +74,7 @@ import Observation
          reconnectDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(16), .seconds(30)],
          isNetworkAvailable: @escaping @MainActor () -> Bool = { NetworkPathMonitor.shared.isSatisfied }) {
         self.key = key; self.connection = connection; self.room = room
-        self.cache = cache; self.initialSequence = initialSequence
+        self.cache = cache; self.initialSequence = initialSequence; self.draft = draft
         self.onChanged = onChanged; self.onDisbanded = onDisbanded
         self.makeWire = makeWire ?? { BotClient(saved: $0, server: key.server) }; self.onExpired = onExpired
         reconnect = BotReconnectSchedule(delays: reconnectDelays, limit: reconnectDelays.count,
