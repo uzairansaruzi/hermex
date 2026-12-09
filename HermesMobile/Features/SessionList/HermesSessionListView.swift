@@ -977,8 +977,11 @@ struct HermesSessionListView: View {
                 return didDeclineShare(choice.share)
             }
             chat.shareNotice = choice.newChat.shareNotice
-            viewModel.beginViewing(session)
-            move(choice.share, into: chat)
+            move(choice.share, into: chat) { opened in
+                viewModel.beginViewing(session)
+                covers.bringForward()
+                covers.chat = opened
+            }
         case .botChat(let profile):
             let chat = HermesSessionChat(server: entry.server, connection: entry.connection,
                                          target: .canonicalChat(profile: profile))
