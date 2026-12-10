@@ -107,6 +107,9 @@ the agent or use App Store Connect directly.
    - In one PR, date the changelog entry and bump every `MARKETING_VERSION`
      to the next open milestone. If there is none, stop and ask. Merge the
      PR once it is green.
+   - Open a uzairansar-site PR that sets `hermex.release` in `src/lib/site.ts`
+     to the new version and a few words from the changelog's headline, or
+     from its top Added items when there is none.
    - Close the milestone and post the release record on the release issue.
      Leave the issue open with two checkboxes: the day-2 and day-7 crash and
      feedback checks. It closes when both are ticked.
