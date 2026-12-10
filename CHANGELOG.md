@@ -7,7 +7,7 @@ Security sections per release.
 
 ## [Unreleased]
 
-## [2.5.0] - Unreleased
+## [2.5.0] - 2026-12-10
 
 Ready for Hermes 1.0. Stop now pauses a chat's queued prompts so you can resume
 them, sandbox approvals name the folder or website they open, and a Settings
