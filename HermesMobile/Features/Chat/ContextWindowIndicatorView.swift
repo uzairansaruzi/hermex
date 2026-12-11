@@ -89,7 +89,6 @@ private struct ContextWindowPopover: View {
     let snapshot: ContextWindowSnapshot?
     let loadBreakdown: (() async -> HermesContextBreakdown?)?
     @State private var breakdown = BreakdownState.loading
-    @State private var headlineIsEstimate = false
     private let popoverCornerRadius: CGFloat = 18
 
     private enum BreakdownState: Equatable {
@@ -113,10 +112,8 @@ private struct ContextWindowPopover: View {
         .clipShape(RoundedRectangle(cornerRadius: popoverCornerRadius, style: .continuous))
         .task {
             guard let loadBreakdown else { return }
-            let seedsHeadline = snapshot == nil
             let loaded = await loadBreakdown()
             guard !Task.isCancelled else { return }
-            headlineIsEstimate = seedsHeadline && loaded?.snapshot != nil && loaded?.isEstimated == true
             breakdown = loaded.map(BreakdownState.loaded) ?? .unavailable
         }
     }
@@ -181,6 +178,11 @@ private struct ContextWindowPopover: View {
         if let snapshot { return snapshot }
         if case .loaded(let loaded) = breakdown { return loaded.snapshot }
         return nil
+    }
+
+    private var headlineIsEstimate: Bool {
+        guard case .loaded(let loaded) = breakdown, loaded.isEstimated, let estimate = loaded.snapshot else { return false }
+        return shownSnapshot == estimate
     }
 
     private var headline: String {
