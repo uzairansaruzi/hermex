@@ -7,6 +7,41 @@ Security sections per release.
 
 ## [Unreleased]
 
+## [2.6.0] - Unreleased
+
+You can change a queued prompt without stopping the current reply. On a
+supported Hermes Webapp, edit the prompt, delete it, or use Steer Now to
+send it into the current turn. ([#1935])
+
+### Added
+- Edit or delete one queued prompt, or choose Steer Now while Hermes is
+  working. Saving an edit moves that prompt to the end of the queue. ([#1935])
+- Tap the context ring to see which categories and files use the most tokens
+  and which files Hermes skipped. ([#1933])
+- Expand a tool call to see the image it examined or created. Tap the image
+  to open it full screen. ([#1934])
+- Choose a model and Thinking level for one Kanban Card without changing the
+  other Cards that use the same Profile. ([#1932])
+- Use the VoiceOver Headings rotor to jump between prompts and replies.
+  VoiceOver reads new Hermes replies aloud when they finish while the chat
+  is open. ([#1936])
+
+### Fixed
+- Large Hermes videos now stream in chat, and you can export the original
+  even over a slow connection. ([#1942])
+- Approval requests no longer cover queued prompts while you type. ([#1941])
+- Chats on other Profiles reconnect after a Hermes restart changes how the
+  host routes sessions. ([#1931])
+
+[#1935]: https://github.com/uzairansaruzi/hermex/pull/1935
+[#1933]: https://github.com/uzairansaruzi/hermex/pull/1933
+[#1934]: https://github.com/uzairansaruzi/hermex/pull/1934
+[#1932]: https://github.com/uzairansaruzi/hermex/pull/1932
+[#1936]: https://github.com/uzairansaruzi/hermex/pull/1936
+[#1942]: https://github.com/uzairansaruzi/hermex/pull/1942
+[#1941]: https://github.com/uzairansaruzi/hermex/pull/1941
+[#1931]: https://github.com/uzairansaruzi/hermex/pull/1931
+
 ## [2.5.0] - 2026-12-10
 
 Ready for Hermes 1.0. Stop now pauses a chat's queued prompts so you can resume
