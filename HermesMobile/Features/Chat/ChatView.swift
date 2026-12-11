@@ -3757,6 +3757,7 @@ struct ChatView: View {
             endResponseCompletionBackgroundTask()
             Task {
                 await viewModel.reconnectStreamIfNeeded(modelContext: modelContext)
+                watchRun(replacing: nil, with: viewModel.activeStreamID)
 
                 if let lastError = viewModel.lastError {
                     onAPIError(lastError)
