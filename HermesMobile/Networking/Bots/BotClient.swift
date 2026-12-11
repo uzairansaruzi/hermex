@@ -67,7 +67,8 @@ import Foundation
         let id = UUID()
         let http = self.http
         let task = Task {
-            try await http.authorized(request, validateDispatch: { try self.checkOwner(attempt) }) { request, session in
+            try await http.authorized(request, deadline: limit == nil ? .transfer : .standard,
+                                      validateDispatch: { try self.checkOwner(attempt) }) { request, session in
                 try await BotArtifactDownload.data(session: session, request: request, limit: limit, allowsEmpty: limit == nil)
             }
         }

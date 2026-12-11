@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import SwiftUI
 
@@ -12,6 +13,9 @@ final class TranscriptMediaPreviewViewModel {
     private var originalData: Data?
     private var isPastPreviewCap = false
     private var temporaryVideoURL: URL?
+    private var mediaFile: HermesMediaFile?
+    private var originalFile: QuickLookTemporaryFile?
+    private var originalTransfer: Task<QuickLookTemporaryFile, Error>?
 
     private(set) var previewData: Data? {
         didSet { previewImage = previewData.flatMap(UIImage.init(data:)) }
@@ -19,6 +23,8 @@ final class TranscriptMediaPreviewViewModel {
     private(set) var previewImage: UIImage?
     private(set) var audioData: Data?
     private(set) var videoFileURL: URL?
+    private(set) var streamedVideo: AVURLAsset?
+    private(set) var transferProgress: Double?
     private(set) var originalByteCount: Int?
     private(set) var isLoading = false
     private(set) var errorMessage: String?
@@ -40,7 +46,7 @@ final class TranscriptMediaPreviewViewModel {
     }
 
     var canSaveVideoToPhotos: Bool {
-        videoFileURL != nil && originalData != nil
+        (videoFileURL != nil && originalData != nil) || streamedVideo != nil
     }
 
     var canSaveMediaToPhotos: Bool {
@@ -48,7 +54,7 @@ final class TranscriptMediaPreviewViewModel {
     }
 
     var canExportMedia: Bool {
-        originalData != nil || isPastPreviewCap
+        originalData != nil || isPastPreviewCap || streamedVideo != nil
     }
 
     func load(force: Bool = false) async {
@@ -63,10 +69,27 @@ final class TranscriptMediaPreviewViewModel {
         originalData = nil
         isPastPreviewCap = false
         removeTemporaryVideoFile()
+        endStreaming()
 
         guard reference.isRasterImageCandidate || reference.isVideoCandidate else {
             errorMessage = String(localized: "Preview is not available for this media type.")
             return
+        }
+
+        if reference.isVideoCandidate, case let .localPath(path) = reference.source, let files {
+            do {
+                if let media = try files.streamedMedia(path: path) {
+                    errorMessage = nil
+                    lastError = nil
+                    mediaFile = media
+                    streamedVideo = media.asset
+                    return
+                }
+            } catch {
+                lastError = error
+                errorMessage = error.localizedDescription
+                return
+            }
         }
 
         isLoading = true
@@ -149,6 +172,43 @@ final class TranscriptMediaPreviewViewModel {
         )
     }
 
+    func originalVideoFile() async throws -> URL {
+        if let originalFile { return originalFile.url }
+        guard let mediaFile else { throw BotArtifactFailure.unavailable }
+        let generation = loadGeneration
+        let name = TranscriptMediaExportSupport.videoFile(for: reference).filename
+        let transfer = originalTransfer ?? Task {
+            try await mediaFile.download(name: name) { [weak self] fraction in
+                guard let self, self.loadGeneration == generation, self.originalTransfer != nil else { return }
+                self.transferProgress = max(self.transferProgress ?? 0, fraction)
+            }
+        }
+        if originalTransfer == nil {
+            originalTransfer = transfer
+            transferProgress = 0
+        }
+        defer {
+            if loadGeneration == generation, originalTransfer == transfer {
+                originalTransfer = nil
+                transferProgress = nil
+            }
+        }
+        let file = try await transfer.value
+        guard loadGeneration == generation else { throw CancellationError() }
+        originalFile = file
+        return file.url
+    }
+
+    private func endStreaming() {
+        originalTransfer?.cancel()
+        originalTransfer = nil
+        transferProgress = nil
+        originalFile = nil
+        mediaFile?.cancel()
+        mediaFile = nil
+        streamedVideo = nil
+    }
+
     private func transcriptMediaData() async throws -> Data {
         switch reference.source {
         case let .localPath(path):
@@ -165,6 +225,7 @@ final class TranscriptMediaPreviewViewModel {
         audioData = nil
         removeTemporaryVideoFile()
         videoFileURL = nil
+        endStreaming()
     }
 
     private func writeTemporaryVideoFile(_ data: Data) throws -> URL {
@@ -195,7 +256,7 @@ final class TranscriptMediaPreviewViewModel {
             return .audio
         }
 
-        if videoFileURL != nil {
+        if videoFileURL != nil || streamedVideo != nil {
             return .video
         }
 

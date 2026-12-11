@@ -6,18 +6,27 @@ import UniformTypeIdentifiers
 struct ExportedFileDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
 
-    let data: Data
+    private let data: Data
+    private let fileURL: URL?
 
     init(data: Data) {
         self.data = data
+        fileURL = nil
+    }
+
+    init(fileURL: URL) {
+        data = Data()
+        self.fileURL = fileURL
     }
 
     init(configuration: ReadConfiguration) throws {
         data = configuration.file.regularFileContents ?? Data()
+        fileURL = nil
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+        if let fileURL { return try FileWrapper(url: fileURL) }
+        return FileWrapper(regularFileWithContents: data)
     }
 }
 

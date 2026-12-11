@@ -886,8 +886,10 @@ struct TranscriptMediaPreviewView: View {
                     imageContent(image)
                 } else if let audioData = viewModel.audioData {
                     audioContent(audioData)
+                } else if let asset = viewModel.streamedVideo {
+                    videoContent(asset)
                 } else if let videoURL = viewModel.videoFileURL {
-                    videoContent(videoURL)
+                    videoContent(AVURLAsset(url: videoURL))
                 } else {
                     unavailableContent()
                 }
@@ -1011,11 +1013,11 @@ struct TranscriptMediaPreviewView: View {
         .background(Color(.appCanvas))
     }
 
-    private func videoContent(_ url: URL) -> some View {
+    private func videoContent(_ asset: AVURLAsset) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             mediaHeader
 
-            TranscriptVideoPreviewPlayerView(url: url)
+            TranscriptVideoPreviewPlayerView(asset: asset)
                 .frame(maxWidth: .infinity)
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -1072,6 +1074,11 @@ struct TranscriptMediaPreviewView: View {
                     .font(AppFont.footnote())
                     .foregroundStyle(.appSecondary)
             }
+
+            if let transferProgress = viewModel.transferProgress {
+                ProgressView(value: transferProgress)
+                    .accessibilityLabel(String(localized: "Download \(item.reference.displayName)"))
+            }
         }
     }
 
@@ -1089,10 +1096,17 @@ struct TranscriptMediaPreviewView: View {
         }
 
         do {
-            let payload = try await viewModel.exportPayload()
-            exportDocument = ExportedFileDocument(data: payload.data)
-            exportContentType = payload.contentType
-            exportFilename = payload.filename
+            if viewModel.streamedVideo != nil {
+                let file = TranscriptMediaExportSupport.videoFile(for: item.reference)
+                exportDocument = ExportedFileDocument(fileURL: try await viewModel.originalVideoFile())
+                exportContentType = file.contentType
+                exportFilename = file.filename
+            } else {
+                let payload = try await viewModel.exportPayload()
+                exportDocument = ExportedFileDocument(data: payload.data)
+                exportContentType = payload.contentType
+                exportFilename = payload.filename
+            }
             isFileExporterPresented = true
         } catch {
             errorMessage = error.localizedDescription
@@ -1107,6 +1121,11 @@ struct TranscriptMediaPreviewView: View {
         }
 
         do {
+            if viewModel.streamedVideo != nil {
+                try await PhotoLibrarySaver.saveVideoFile(at: viewModel.originalVideoFile())
+                saveConfirmationMessage = String(localized: "Media saved to Photos.")
+                return
+            }
             let payload = try await viewModel.exportPayload()
             if payload.isImage {
                 guard UIImage(data: payload.data) != nil else {
@@ -1135,7 +1154,7 @@ struct TranscriptMediaPreviewView: View {
 }
 
 private struct TranscriptVideoPreviewPlayerView: View {
-    let url: URL
+    let asset: AVURLAsset
 
     @State private var player: AVPlayer?
 
@@ -1148,9 +1167,9 @@ private struct TranscriptVideoPreviewPlayerView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task(id: url) {
+        .task(id: asset.url) {
             player?.pause()
-            player = AVPlayer(url: url)
+            player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
         }
         .onDisappear {
             player?.pause()

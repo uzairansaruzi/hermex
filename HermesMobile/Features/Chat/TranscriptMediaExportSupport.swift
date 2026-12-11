@@ -25,6 +25,12 @@ enum TranscriptMediaExportSupport {
         )
     }
 
+    static func videoFile(for reference: TranscriptMediaReference) -> (filename: String, contentType: UTType) {
+        let fileExtension = reference.exportFileExtension ?? "mp4"
+        return (exportFilename(for: reference, fileExtension: fileExtension),
+                UTType(filenameExtension: fileExtension) ?? .mpeg4Movie)
+    }
+
     private static func exportDescriptor(
         for reference: TranscriptMediaReference,
         data: Data,

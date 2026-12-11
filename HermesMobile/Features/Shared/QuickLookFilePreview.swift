@@ -15,16 +15,26 @@ final class QuickLookTemporaryFile: Sendable {
 
     static func write(data: Data, name: String) async throws -> QuickLookTemporaryFile {
         try await Task.detached {
-            let directory = FileManager.default.temporaryDirectory
-                .appendingPathComponent("quick-look-\(UUID().uuidString)", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let filename = name.split(separator: "/").last.map(String.init) ?? ""
-            let file = QuickLookTemporaryFile(url: directory.appendingPathComponent(
-                filename.isEmpty || filename == "." || filename == ".." ? "File" : filename
-            ))
+            let file = try QuickLookTemporaryFile(named: name)
             try data.write(to: file.url, options: [.atomic, .completeFileProtectionUnlessOpen])
             return file
         }.value
+    }
+
+    static func adopting(_ download: URL, name: String) throws -> QuickLookTemporaryFile {
+        let file = try QuickLookTemporaryFile(named: name)
+        try FileManager.default.moveItem(at: download, to: file.url)
+        return file
+    }
+
+    private convenience init(named name: String) throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("quick-look-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let filename = name.split(separator: "/").last.map(String.init) ?? ""
+        self.init(url: directory.appendingPathComponent(
+            filename.isEmpty || filename == "." || filename == ".." ? "File" : filename
+        ))
     }
 }
 

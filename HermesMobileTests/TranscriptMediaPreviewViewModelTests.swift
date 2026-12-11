@@ -235,8 +235,11 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         await viewModel.load()
 
         XCTAssertNil(viewModel.errorMessage)
-        let videoFileURL = try XCTUnwrap(viewModel.videoFileURL)
-        XCTAssertEqual(try Data(contentsOf: videoFileURL), Data(#""video-bytes""#.utf8))
+        XCTAssertNotNil(viewModel.streamedVideo)
+        XCTAssertTrue(viewModel.canExportMedia)
+        XCTAssertTrue(HermesWorkspaceFileClientTests.fileRequests.isEmpty)
+        let original = try await viewModel.originalVideoFile()
+        XCTAssertEqual(try Data(contentsOf: original), Data(#""video-bytes""#.utf8))
         let download = try XCTUnwrap(HermesWorkspaceFileClientTests.fileRequests.last)
         XCTAssertEqual(URLComponents(url: try XCTUnwrap(download.url), resolvingAgainstBaseURL: false)?.queryItems, [
             URLQueryItem(name: "path", value: "/tmp/hermes/recording.mp4"), URLQueryItem(name: "profile", value: "research"),
@@ -244,6 +247,7 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         ])
         XCTAssertEqual(webui.requestCount, 0)
         viewModel.cleanupTemporaryFiles()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
     }
 
     func testAHermesMediaFilePastThePreviewCapStillExportsWhole() async throws {
