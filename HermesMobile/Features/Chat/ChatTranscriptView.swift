@@ -112,6 +112,8 @@ struct ChatTranscriptView: View {
     var onResumeQueue: () -> Void = {}
     var isCronRun = false
     var onCopyQueuedPrompt: (String) -> Void = { _ in }
+    var queuedPromptActions: [String: [HermesQueuedPrompt.Action]] = [:]
+    var onQueuedPromptAction: (String, HermesQueuedPrompt.Action) -> Void = { _, _ in }
     var waitingSend: ChatMessage? = nil
     var onCancelWaitingSend: () -> Void = {}
     var continuity: ChatContinuity? = nil
@@ -457,7 +459,8 @@ struct ChatTranscriptView: View {
                     .id(ChatQueuePause.rowID)
             }
             ForEach(queuedPrompts) { queuedPrompt in
-                ChatQueuedPromptRow(message: queuedPrompt, onCopy: onCopyQueuedPrompt)
+                ChatQueuedPromptRow(message: queuedPrompt, actions: queuedPromptActions[queuedPrompt.id] ?? [],
+                                    onCopy: onCopyQueuedPrompt) { onQueuedPromptAction(queuedPrompt.id, $0) }
                     .reportsReflowFrame(queuedPrompt.id, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
                     .id(queuedPrompt.id)
             }
@@ -884,7 +887,9 @@ struct LiveTranscriptActivityCards: View {
 
 private struct ChatQueuedPromptRow: View {
     let message: ChatMessage
+    let actions: [HermesQueuedPrompt.Action]
     let onCopy: (String) -> Void
+    let onAction: (HermesQueuedPrompt.Action) -> Void
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
@@ -892,7 +897,27 @@ private struct ChatQueuedPromptRow: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(Text("Queued"))
             ChatMessageMetaRow(isUserMessage: true, timeText: String(localized: "Queued"),
-                               onCopy: { onCopy(message.content ?? "") })
+                               onCopy: { onCopy(message.content ?? "") }) {
+                if !actions.isEmpty {
+                    Menu {
+                        ForEach(actions, id: \.self) { action in
+                            switch action {
+                            case .edit: Button("Edit", systemImage: "pencil") { onAction(.edit) }
+                            case .steerNow:
+                                Button("Steer Now", systemImage: "arrow.triangle.turn.up.right.circle") { onAction(.steerNow) }
+                            case .delete: Button("Delete", systemImage: "trash", role: .destructive) { onAction(.delete) }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 13, weight: .medium))
+                            .frame(width: 28, height: 28)
+                            .chatMinimumHitTarget(in: Rectangle())
+                    }
+                    .foregroundStyle(.appSecondary)
+                    .accessibilityLabel("Queued prompt actions")
+                }
+            }
         }
     }
 }

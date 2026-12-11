@@ -479,8 +479,45 @@ final class ChatViewModel {
         return String(localized: "Queued, sends when this run finishes")
     }
     var queuedPromptMessages: [ChatMessage] {
-        (hermesTurn?.queuedPrompts ?? []).map { Self.hermesPromptRow($0, id: "hermes-queued-prompt-\($0.id)", timestamp: nil) }
+        (hermesTurn?.queuedPrompts ?? []).map { Self.hermesPromptRow($0, id: Self.queuedPromptRowID($0), timestamp: nil) }
     }
+
+    var queuedPromptActions: [String: [HermesQueuedPrompt.Action]] {
+        guard let hermesTurn else { return [:] }
+        return Dictionary(hermesTurn.queuedPrompts.map { (Self.queuedPromptRowID($0), hermesTurn.actions(for: $0)) }) { $1 }
+    }
+
+    func queuedPrompt(rowID: String) -> HermesQueuedPrompt? {
+        hermesTurn?.queuedPrompts.first { Self.queuedPromptRowID($0) == rowID }
+    }
+
+    func steerQueuedPrompt(_ prompt: HermesQueuedPrompt) async {
+        await writeQueuedPrompt { try await $0.steerQueued(prompt) }
+    }
+
+    func replaceQueuedPrompt(_ prompt: HermesQueuedPrompt, text: String) async {
+        await writeQueuedPrompt { try await $0.replaceQueued(prompt, text: text) }
+    }
+
+    func deleteQueuedPrompt(_ prompt: HermesQueuedPrompt) async {
+        await writeQueuedPrompt { try await $0.deleteQueued(prompt) }
+    }
+
+    private func writeQueuedPrompt(_ write: (HermesChatTurnCoordinator) async throws -> Void) async {
+        guard let hermesTurn else { return }
+        sendErrorMessage = nil
+        do { try await write(hermesTurn) } catch {
+            guard self.hermesTurn === hermesTurn, error as? BotFailure != .stale else { return }
+            switch error {
+            case BotFailure.rejected, is HermesFenceRefusal:
+                sendErrorMessage = String(localized: "This prompt has already started or changed.")
+            default:
+                sendErrorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private static func queuedPromptRowID(_ prompt: HermesQueuedPrompt) -> String { "hermes-queued-prompt-\(prompt.id)" }
 
     var lostTurn: ChatLostTurn? {
         guard let lost = hermesTurn?.lostTurn else { return nil }

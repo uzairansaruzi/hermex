@@ -73,6 +73,8 @@ enum HermesCall: Equatable, Sendable {
     case sessionRedirect(sessionID: String, text: String, fence: Fence? = nil)
     case sessionInterrupt(sessionID: String, fence: Fence? = nil, holdQueue: Bool = false)
     case promptCancel(profile: String, sessionID: String, admissionID: String)
+    case promptSteerQueued(profile: String, sessionID: String, admissionID: String)
+    case promptReplaceQueued(profile: String, sessionID: String, admissionID: String, submissionID: String, text: String)
     case promptResumeQueue(profile: String, sessionID: String)
     case promptResolveUnknown(sessionID: String, admissionID: String, fence: Fence)
     case fileAttach(sessionID: String, name: String, dataURL: String)
@@ -340,6 +342,8 @@ enum HermesCall: Equatable, Sendable {
         case .sessionRedirect: return "session.redirect"
         case .sessionInterrupt: return "session.interrupt"
         case .promptCancel: return "prompt.cancel"
+        case .promptSteerQueued: return "prompt.steer_queued"
+        case .promptReplaceQueued: return "prompt.replace_queued"
         case .promptResumeQueue: return "prompt.resume_queue"
         case .promptResolveUnknown: return "prompt.resolve_unknown"
         case .clarifyRespond: return "clarify.respond"
@@ -539,8 +543,12 @@ enum HermesCall: Equatable, Sendable {
             return ["session_id": .string(sessionID)]
         case .fileAttach(let sessionID, let name, let dataURL):
             return ["session_id": .string(sessionID), "name": .string(name), "data_url": .string(dataURL)]
-        case .promptCancel(let profile, let sessionID, let admissionID):
+        case .promptCancel(let profile, let sessionID, let admissionID),
+             .promptSteerQueued(let profile, let sessionID, let admissionID):
             return ["profile": .string(profile), "session_id": .string(sessionID), "admission_id": .string(admissionID)]
+        case .promptReplaceQueued(let profile, let sessionID, let admissionID, let submissionID, let text):
+            return ["profile": .string(profile), "session_id": .string(sessionID), "admission_id": .string(admissionID),
+                    "submission_id": .string(submissionID), "text": .string(text)]
         case .promptResumeQueue(let profile, let sessionID):
             return ["profile": .string(profile), "session_id": .string(sessionID)]
         case .promptResolveUnknown(let sessionID, let admissionID, let fence):
@@ -757,6 +765,8 @@ enum HermesCall: Equatable, Sendable {
             valid = !sessionID.isEmpty && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && rowID > 0
         case .promptBtw(let sessionID, let text), .promptBackground(let sessionID, let text):
             valid = !sessionID.isEmpty && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .promptReplaceQueued(_, let sessionID, let admissionID, let submissionID, let text):
+            valid = !sessionID.isEmpty && !admissionID.isEmpty && !submissionID.isEmpty && !Self.isBlank(text)
         case .groupsList(let offset): valid = offset >= 0
         case .profileModelOptions(let profile, _): valid = !profile.isEmpty
         case .insightsGet(let days, let profile): valid = (1...365).contains(days) && !profile.isEmpty
@@ -782,7 +792,7 @@ enum HermesCall: Equatable, Sendable {
             valid = BotRoomRPC.validID(roomID) && BotRoomRPC.validID(eventID) && BotRoomRPC.validName(name)
         case .profilesList, .profilesGetAsset, .sessionList, .sessionResume, .sessionEventsSince, .sessionActiveList,
              .promptSubmit, .sessionSteer, .sessionRedirect, .sessionInterrupt, .fileAttach, .approvalRespond,
-             .promptCancel, .promptResumeQueue, .promptResolveUnknown, .clarifyRespond, .sessionMutate,
+             .promptCancel, .promptSteerQueued, .promptResumeQueue, .promptResolveUnknown, .clarifyRespond, .sessionMutate,
              .requestAnswer, .clarifyLock, .modelOptions, .configuredModelOptions, .sessionCwdSet, .sessionControlRead,
              .sessionContextBreakdown, .sessionControl, .groupsCapabilities, .clientCapabilities:
             valid = true

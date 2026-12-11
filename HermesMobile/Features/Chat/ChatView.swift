@@ -344,6 +344,8 @@ struct ChatView: View {
     @State private var editContext: MessageActionContext?
     @State private var editDraft = ""
     @State private var showEditSheet = false
+    @State private var editingQueuedPrompt: HermesQueuedPrompt?
+    @State private var queuedPromptDraft = ""
     @State private var showEditDiscardConfirmation = false
     @State private var regenerateContext: MessageActionContext?
     @State private var showRegenerateDiscardConfirmation = false
@@ -1324,6 +1326,15 @@ struct ChatView: View {
                         }
                     }
                 )
+            }
+            .sheet(item: $editingQueuedPrompt) { prompt in
+                EditMessageSheet(editDraft: $queuedPromptDraft, title: "Edit Prompt", submitTitle: "Save",
+                                 footer: "Saving moves this prompt to the end of the queue.") {
+                    guard editingQueuedPrompt != nil else { return }
+                    editingQueuedPrompt = nil
+                    let text = queuedPromptDraft
+                    Task { await viewModel.replaceQueuedPrompt(prompt, text: text) }
+                }
             }
     }
 
@@ -2357,6 +2368,8 @@ struct ChatView: View {
                 UIPasteboard.general.string = text
                 ChatHaptics.copied(isEnabled: isHapticsEnabled)
             },
+            queuedPromptActions: viewModel.queuedPromptActions,
+            onQueuedPromptAction: handleQueuedPromptAction,
             waitingSend: viewModel.waitingSendMessage,
             onCancelWaitingSend: viewModel.cancelWaitingSend,
             continuity: continuity,
@@ -4101,6 +4114,17 @@ struct ChatView: View {
             showEditDiscardConfirmation = true
         } else {
             showEditSheet = true
+        }
+    }
+
+    private func handleQueuedPromptAction(rowID: String, action: HermesQueuedPrompt.Action) {
+        guard let prompt = viewModel.queuedPrompt(rowID: rowID) else { return }
+        switch action {
+        case .edit:
+            queuedPromptDraft = prompt.rawText
+            editingQueuedPrompt = prompt
+        case .steerNow: Task { await viewModel.steerQueuedPrompt(prompt) }
+        case .delete: Task { await viewModel.deleteQueuedPrompt(prompt) }
         }
     }
 

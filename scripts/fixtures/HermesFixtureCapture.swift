@@ -93,7 +93,7 @@ struct Mode {
                                                 "kind", "choices", "command", "submission_id", "input_id", "outcome",
                                                 "reason", "message", "question", "description", "operation",
                                                 "branched_session_id", "deleted_ids", "headline", "key", "value", "scope",
-                                                "provider"])
+                                                "provider", "controls", "detail", "field"])
         }
         return local ? Sanitizer.keptStrings.union(["command", "description", "choices", "name", "request_id"]) : Sanitizer.keptStrings
     }
@@ -623,7 +623,8 @@ struct CanonicalCapture {
         ("canonical-withdrawn-complete.json", "withdrawn_complete"), ("canonical-stale-generation.json", "stale_generation"),
         ("canonical-second-turn-start.json", "second_turn_start"),
         ("canonical-clarify-lifecycle.json", "clarify_lifecycle"),
-        ("canonical-mutations.json", "mutations"), ("canonical-settings.json", "settings")
+        ("canonical-mutations.json", "mutations"), ("canonical-settings.json", "settings"),
+        ("canonical-queued-controls.json", "queued_controls")
     ]
 
     func run() async throws -> JSON {
@@ -693,6 +694,7 @@ struct CanonicalCapture {
         let turns = try await captureTurns()
         let mutations = try await captureMutations()
         let settings = try await captureSettings()
+        let queuedControls = try await captureQueuedControls()
 
         return .object([
             "status": status, "status_signed_in": signedIn, "refresh_refused": refused,
@@ -701,7 +703,7 @@ struct CanonicalCapture {
             "replay_gap": gap, "detach": .array([detached, stale]), "profile_create": sibling,
             "context_breakdown": .object(["unrun": unrunBreakdown, "ran": ranBreakdown]),
             "captured_at": .string(ISO8601DateFormatter().string(from: Date()))
-        ].merging(turns) { $1 }.merging(["mutations": mutations, "settings": settings]) { $1 })
+        ].merging(turns) { $1 }.merging(["mutations": mutations, "settings": settings, "queued_controls": queuedControls]) { $1 })
     }
 
     private func captureSettings() async throws -> JSON {
@@ -810,6 +812,57 @@ struct CanonicalCapture {
             "rename": renamed, "revision_conflict": conflict, "stale_generation": staleRewind, "branch": branched,
             "rewind": rewound, "compress": compacted, "busy_delete": busy, "delete": deleted, "titled_create": titled
         ])
+    }
+
+    private func captureQueuedControls() async throws -> JSON {
+        let profile = JSON.string(mode.profile)
+        guard let session = try await capture.call("session.create", ["profile": profile, "source": .string("gui")])["session_id"].text
+        else { throw Failure("session.create returned no session_id") }
+        func submit(_ text: String) async throws -> JSON {
+            try await capture.call("prompt.submit", ["profile": profile, "session_id": .string(session), "text": .string(text),
+                                                     "queued": .bool(true), "submission_id": .string(UUID().uuidString)])
+        }
+        func event(_ type: String, from start: Int, where match: (JSON) -> Bool = { _ in true }) async throws -> JSON {
+            let found = { (frame: JSON) in Self.event(frame, of: session) == type && match(frame["params"]) }
+            try await capture.readFrames(from: start, until: found)
+            guard let frame = capture.frames.dropFirst(start).first(where: found) else { throw Failure("no \(type)") }
+            return frame["params"]
+        }
+        let start = capture.frames.count
+        _ = try await submit(mode.prompt)
+        let approval = try await event("approval.request", from: start)
+        let edited = try await submit("Then the tests")
+        let steered = try await submit("And the docs")
+        let queued = try await capture.call("session.resume", ["profile": profile, "session_id": .string(session),
+                                                               "source": .string("gui"), "omit_messages": .bool(true)])
+        guard queued["pending"].list?.filter({ $0["status"].text == "queued" }).allSatisfy({ $0["controls"] == .array([.string("steer"), .string("replace")]) }) == true
+        else { throw Failure("the queued rows do not offer steer and replace") }
+        let replaced = try await capture.call("prompt.replace_queued", [
+            "profile": profile, "session_id": .string(session), "admission_id": edited["admission_id"],
+            "submission_id": .string(UUID().uuidString), "text": .string("Then the lint")
+        ])
+        let steer = try await capture.call("prompt.steer_queued", ["profile": profile, "session_id": .string(session),
+                                                                   "admission_id": steered["admission_id"]])
+        var asked = approval
+        var answered: Set<String> = []
+        while let prompt = asked["payload"]["prompt_id"].text, answered.insert(prompt).inserted {
+            _ = try await capture.call("approval.respond", [
+                "profile": profile, "session_id": .string(session), "execution_generation": asked["payload"]["execution_generation"],
+                "prompt_id": asked["payload"]["prompt_id"], "choice": .string("once")
+            ])
+            let next = try await event("approval.request", from: start) {
+                $0["admission_id"] == replaced["admission_id"] || !answered.contains($0["payload"]["prompt_id"].text ?? "")
+            }
+            guard next["admission_id"] != replaced["admission_id"] else { break }
+            asked = next
+        }
+        let refused = try await capture.reply("prompt.steer_queued", ["profile": profile, "session_id": .string(session),
+                                                                      "admission_id": replaced["admission_id"]])
+        guard refused["error"]["data"]["reason"].text == "admission_started" else { throw Failure("a started prompt's steer was not refused") }
+        let cancelled = try await capture.call("prompt.cancel", ["profile": profile, "session_id": .string(session),
+                                                                 "admission_id": replaced["admission_id"]])
+        return .object(["pending": queued["pending"], "replace": replaced, "steer": steer, "cancel": cancelled,
+                        "refusal": refused["error"]])
     }
 
     private func captureTurns() async throws -> [String: JSON] {
