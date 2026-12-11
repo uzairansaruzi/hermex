@@ -20,11 +20,10 @@ enum ToolCallImage {
         switch toolCall.name {
         case "vision_analyze": candidates.append(args["image_url"])
         case "image_generate": candidates += [result["image"], meta["image"]]
-        case "computer_use":
-            let summary = toolCall.preview?.replacingOccurrences(of: "\\/", with: "/")
-            candidates.append(summary?.firstMatch(of: shareableScreenshot).map { .string(String($0.1)) })
         default: break
         }
+        let summary = toolCall.preview?.replacingOccurrences(of: "\\/", with: "/")
+        candidates.append(summary?.firstMatch(of: shareableScreenshot).map { .string(String($0.1)) })
         candidates += resultImageKeys.flatMap { [result[$0], meta[$0]] }
         candidates += resultLinkKeys.map { result[$0] }
         candidates += argumentLinkKeys.map { args[$0] }
