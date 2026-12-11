@@ -1052,7 +1052,7 @@ struct TranscriptMediaPreviewView: View {
             mediaHeader
 
             TranscriptVideoPreviewPlayerView(asset: asset) { error in
-                guard viewModel.videoAsset.map({ $0 === asset }) ?? true else { return }
+                guard !viewModel.isLoading, viewModel.videoAsset.map({ $0 === asset }) ?? true else { return }
                 viewModel.playbackFailed(error)
                 if let error { onAPIError(error) }
             }
