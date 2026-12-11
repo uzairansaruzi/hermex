@@ -887,6 +887,17 @@ struct ChatView: View {
         return transcriptMediaSessionID.map { WebUIWorkspaceFileClient(sessionID: $0, workspace: session.workspace, server: server) }
     }
 
+    private var toolCallImageContext: ToolCallImageContext? {
+        guard isHermesSession else { return nil }
+        return ToolCallImageContext(
+            cacheNamespace: transcriptMediaCacheNamespace,
+            loadImage: { [viewModel, expectedNamespace = viewModel.hermesAttachmentCacheNamespace] reference in
+                try await viewModel.transcriptMediaThumbnail(for: reference, expectedHermesNamespace: expectedNamespace)
+            },
+            preview: { presentTranscriptMediaPreview($0, in: [$0]) }
+        )
+    }
+
     private var transcriptMediaCacheNamespace: String {
         viewModel.hermesAttachmentCacheNamespace
             ?? "\(server.absoluteString)|\(transcriptMediaSessionID ?? "local:\(session.id)")"
@@ -2368,6 +2379,7 @@ struct ChatView: View {
         .environment(\.chatWorkspaceRoot, viewModel.transcriptWorkspaceRoot(listedFolder: hermesRowWorkspace) ?? session.workspace)
         .environment(\.resolvesBareMediaPaths, isHermesSession)
         .environment(\.previewsHermesDocuments, isHermesSession)
+        .environment(\.toolCallImageContext, toolCallImageContext)
         .transcriptHTMLReports(loadKey: viewModel.attachmentLoadKey, load: isHermesSession ? { [viewModel] reference in
             try await viewModel.transcriptHTMLReportData(for: reference)
         } : nil)

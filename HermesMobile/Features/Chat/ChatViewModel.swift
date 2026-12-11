@@ -6624,7 +6624,8 @@ final class ChatViewModel {
                     args: payload.args,
                     duration: payload.duration,
                     isError: payload.isError,
-                    isCompleted: true
+                    isCompleted: true,
+                    imagePath: payload.imagePath
                 )
             )
             scheduleStreamingScrollTrigger()
@@ -8650,7 +8651,8 @@ private extension ToolCall {
             duration: payload.duration ?? duration,
             isError: payload.isError ?? isError,
             isCompleted: true,
-            startedAt: startedAt
+            startedAt: startedAt,
+            imagePath: payload.imagePath ?? imagePath
         )
     }
 }

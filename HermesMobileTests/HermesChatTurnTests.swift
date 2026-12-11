@@ -92,6 +92,18 @@ import SwiftUI
         XCTAssertNil(chat.model.activeStreamID)
     }
 
+    func testRecordedVisionToolCompletionKeepsTheImageItLookedAt() async throws {
+        let frames = try recorded("turn-vision-tool-frames")
+        let key = try XCTUnwrap(frames[0]["params"]["payload"]["stored_session_id"].text)
+        let runtime = try XCTUnwrap(frames[0]["params"]["session_id"].text)
+        let chat = await openChat(runtime: runtime, key: key, profile: "default")
+        let completion = try XCTUnwrap(frames.firstIndex { $0["params"]["type"].text == "tool.complete" })
+        frames[...completion].forEach(chat.receive)
+        chat.model.flushPendingStreamingContent()
+
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.imagePath), ["/fixture/workspace/shot.png"])
+    }
+
     func testATurnAnotherClientStartedShowsItsSavedPromptAndEndsWhenTheHostSettles() async {
         let earlier = [userRow("Earlier", id: 1), assistantRow("Hi", id: 2)]
         let prompt = userRow("From the desktop", id: 3, at: 1_790_000_100)

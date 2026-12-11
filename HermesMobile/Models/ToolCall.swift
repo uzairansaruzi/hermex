@@ -10,6 +10,7 @@ struct ToolCall: Identifiable, Equatable {
     var isError: Bool?
     var isCompleted: Bool
     let startedAt: Double
+    var imagePath: String?
 
     init(
         id: String = "live-tool-\(UUID().uuidString)",
@@ -20,7 +21,8 @@ struct ToolCall: Identifiable, Equatable {
         duration: Double? = nil,
         isError: Bool? = nil,
         isCompleted: Bool = false,
-        startedAt: Double = Date().timeIntervalSince1970
+        startedAt: Double = Date().timeIntervalSince1970,
+        imagePath: String? = nil
     ) {
         self.id = id
         self.presentationID = presentationID ?? id
@@ -31,6 +33,7 @@ struct ToolCall: Identifiable, Equatable {
         self.isError = isError
         self.isCompleted = isCompleted
         self.startedAt = startedAt
+        self.imagePath = imagePath
     }
 
     var displayName: String {
@@ -691,7 +694,8 @@ struct ToolCallGroup: Identifiable, Equatable {
             duration: existing.duration ?? fallback.duration,
             isError: mergedErrorState(existing.isError, fallback.isError),
             isCompleted: existing.isCompleted || fallback.isCompleted,
-            startedAt: min(existing.startedAt, fallback.startedAt)
+            startedAt: min(existing.startedAt, fallback.startedAt),
+            imagePath: existing.imagePath ?? fallback.imagePath
         )
     }
 

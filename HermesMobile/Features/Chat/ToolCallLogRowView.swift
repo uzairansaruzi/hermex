@@ -62,6 +62,7 @@ struct ToolCallLogRowView: View {
 struct ToolCallDetailBodyView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
+    @Environment(\.toolCallImageContext) private var imageContext
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCodeBlockLines = false
     @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
     @State private var showsAllDiffLines = false
@@ -75,6 +76,16 @@ struct ToolCallDetailBodyView: View {
         VStack(alignment: .leading, spacing: 7) {
             if let diff = displayContent.diff {
                 diffSection(diff)
+            }
+
+            if let imageContext, let image = ToolCallImage.reference(for: toolCall) {
+                TranscriptMediaContentView(
+                    segments: [.media(image)],
+                    cacheNamespace: imageContext.cacheNamespace,
+                    loadMediaImage: imageContext.loadImage,
+                    loadMediaData: nil,
+                    onPreviewMedia: imageContext.preview
+                )
             }
 
             if !displayContent.argumentRows.isEmpty {

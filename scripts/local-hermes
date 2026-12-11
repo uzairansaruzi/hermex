@@ -7,7 +7,7 @@ touches a real host. Every turn goes: "Let me run a quick check.", then a
 `terminal` call for `python3 -c "print(1)"` that waits for manual approval, then
 "The command returned: <first line of the result>." Approving really runs that
 command on this Mac. A prompt that mentions "clarify" asks one `clarify` question
-instead.
+instead, and one that names an absolute image path asks `vision_analyze` about it.
 
 The first run clones the commit on line 1 of HERMES_AGENT_TESTED_SHA into
 ~/Library/Caches/hermex-local-hermes/<sha>/ and installs it with uv; later runs
@@ -62,6 +62,7 @@ INSTALL_ID = "4865726d65784c6f63616c486f737431"
 PUBLIC_URL = "http://hermex-local.invalid"
 MODEL = "hermex-stub"
 COMMAND = 'python3 -c "print(1)"'
+IMAGE_PATH = re.compile(r"/\S+\.(?:png|jpe?g|gif|webp)\b", re.IGNORECASE)
 READY_TIMEOUT = 120
 # Loopback requests never go through a configured HTTP proxy.
 LOOPBACK = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -85,7 +86,7 @@ def first_line(text):
 
 
 def tool_summary(content):
-    """The first line of a terminal result's `output`, else of its `error` (a denial)."""
+    """The first line of a terminal result's `output`, a vision result's `analysis`, else of its `error` (a denial)."""
     if isinstance(content, list):
         content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
     try:
@@ -93,7 +94,7 @@ def tool_summary(content):
     except (TypeError, ValueError):
         result = None
     if isinstance(result, dict):
-        return first_line(result.get("output") or "") or first_line(result.get("error") or "")
+        return first_line(result.get("output") or result.get("analysis") or "") or first_line(result.get("error") or "")
     return first_line(content or "")
 
 
@@ -116,6 +117,9 @@ def stub_reply(body):
         if "clarify" in prompt:
             questions = [{"question": "Which check should I run?", "choices": ["Unit tests", "Lint"]}]
             return 200, completion("Let me ask first.", tool_call_id=call_id, tool=("clarify", {"questions": questions}))
+        if image := IMAGE_PATH.search(str(last.get("content") or "")):
+            args = {"image_url": image.group(0), "question": "What is in this image?"}
+            return 200, completion("Let me look at it.", tool_call_id=call_id, tool=("vision_analyze", args))
         return 200, completion("Let me run a quick check.", tool_call_id=call_id)
     if last.get("role") == "tool":
         return 200, completion("The command returned: %s." % tool_summary(last.get("content")).rstrip("."))

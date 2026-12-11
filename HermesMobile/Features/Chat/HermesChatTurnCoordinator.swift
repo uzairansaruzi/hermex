@@ -1664,7 +1664,8 @@ struct HermesLostTurn: Equatable {
             args: payload["args"].argumentDictionary,
             duration: completed ? payload["duration_s"].number : nil,
             isError: nil,
-            stableID: payload["tool_id"].text
+            stableID: payload["tool_id"].text,
+            imagePath: completed ? payload["image_path"].text : nil
         )
     }
 

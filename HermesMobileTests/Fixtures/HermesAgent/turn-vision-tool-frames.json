@@ -1,0 +1,245 @@
+{
+  "captured_at": "2026-12-11T03:32:35Z",
+  "frames": [
+    {
+      "jsonrpc": "2.0",
+      "method": "event",
+      "params": {
+        "payload": {
+          "running": true,
+          "stored_session_id": "20261210_223222_68f469"
+        },
+        "seq": 1,
+        "session_id": "4c7f23cf",
+        "type": "session.info"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "event",
+      "params": {
+        "payload": {
+          "turn_id": "fixture-redacted"
+        },
+        "seq": 2,
+        "session_id": "4c7f23cf",
+        "type": "message.start"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "event",
+      "params": {
+        "payload": {
+          "text": "(°ロ°) ruminating..."
+        },
+        "seq": 3,
+        "session_id": "4c7f23cf",
+        "type": "thinking.delta"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "event",
+      "params": {
+        "payload": {
+          "text": ""
+        },
+        "seq": 4,
+        "session_id": "4c7f23cf",
+        "type": "thinking.delta"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "event",
+      "params": {
+        "payload": {
+          "already_streamed": false,
+          "segment": 0,
+          "text": "Let me look at it.",
+          "turn_id": "fixture-redacted"
+        },
+        "seq": 5,
+        "session_id": "4c7f23cf",
+        "type": "message.interim"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "event",
+      "params": {
+        "payload": {
+          "args": {
+            "image_url": "/fixture/workspace/shot.png",
+            "question": "What is in this image?"
+          },
+          "context": "What is in this image?",
+          "name": "vision_analyze",
+          "tool_id": "call_2"
+        },
+        "seq": 6,
+        "session_id": "4c7f23cf",
+        "type": "tool.start"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "event",
+      "params": {
+        "payload": {
+          "args": {
+            "image_url": "/fixture/workspace/shot.png",
+            "question": "What is in this image?"
+          },
+          "duration_s": 0.04931187629699707,
+          "image_path": "/fixture/workspace/shot.png",
+          "name": "vision_analyze",
+          "result": {
+            "analysis": "OK.",
+            "success": true
+          },
+          "tool_id": "call_2"
+        },
+        "seq": 7,
+        "session_id": "4c7f23cf",
+        "type": "tool.complete"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "event",
+      "params": {
+        "payload": {
+          "text": "(｡•́︿•̀｡) synthesizing..."
+        },
+        "seq": 8,
+        "session_id": "4c7f23cf",
+        "type": "thinking.delta"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "event",
+      "params": {
+        "payload": {
+          "text": ""
+        },
+        "seq": 9,
+        "session_id": "4c7f23cf",
+        "type": "thinking.delta"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "event",
+      "params": {
+        "payload": {
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "status": "complete",
+          "text": "The command returned: OK.",
+          "usage": {
+            "calls": 2,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "seq": 10,
+        "session_id": "4c7f23cf",
+        "type": "message.complete"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "event",
+      "params": {
+        "payload": {
+          "running": false,
+          "stored_session_id": "20261210_223222_68f469"
+        },
+        "seq": 11,
+        "session_id": "4c7f23cf",
+        "type": "session.info"
+      }
+    }
+  ],
+  "hermes_agent_sha": "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "rows": [
+    {
+      "active": 1,
+      "content": "Look at /fixture/workspace/shot.png",
+      "display_kind": null,
+      "display_metadata": null,
+      "id": 1,
+      "role": "user",
+      "session_id": "20261210_223222_68f469",
+      "timestamp": 1796959942.9703512,
+      "tool_call_id": null,
+      "tool_calls": null,
+      "tool_name": null
+    },
+    {
+      "active": 1,
+      "content": "Let me look at it.",
+      "display_kind": null,
+      "display_metadata": null,
+      "id": 2,
+      "role": "assistant",
+      "session_id": "20261210_223222_68f469",
+      "timestamp": 1796959944.30015,
+      "tool_call_id": null,
+      "tool_calls": [
+        {
+          "call_id": "call_2",
+          "function": {
+            "arguments": "{\"image_url\": \"/fixture/workspace/shot.png\", \"question\": \"What is in this image?\"}",
+            "name": "vision_analyze"
+          },
+          "id": "call_2",
+          "type": "function"
+        }
+      ],
+      "tool_name": null
+    },
+    {
+      "active": 1,
+      "content": "{\n  \"success\": true,\n  \"analysis\": \"OK.\"\n}",
+      "display_kind": null,
+      "display_metadata": null,
+      "id": 3,
+      "role": "tool",
+      "session_id": "20261210_223222_68f469",
+      "timestamp": 1796959944.3626409,
+      "tool_call_id": "call_2",
+      "tool_calls": null,
+      "tool_name": "vision_analyze"
+    },
+    {
+      "active": 1,
+      "content": "The command returned: OK.",
+      "display_kind": null,
+      "display_metadata": null,
+      "id": 4,
+      "role": "assistant",
+      "session_id": "20261210_223222_68f469",
+      "timestamp": 1796959944.3780859,
+      "tool_call_id": null,
+      "tool_calls": null,
+      "tool_name": null
+    }
+  ],
+  "version": "1.0.0"
+}
