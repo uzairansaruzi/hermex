@@ -252,8 +252,9 @@ final class TranscriptMediaPreviewViewModel {
         isTransferring = false
         transferFraction = nil
         originalFile = nil
-        mediaFile?.stopStreaming()
+        let endedMedia = mediaFile
         mediaFile = nil
+        endedMedia?.end()
         videoAsset = nil
     }
 

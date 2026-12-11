@@ -779,7 +779,7 @@ struct ChatView: View {
         }
         let reference = TranscriptMediaReference(rawReference: path)
         presentPreviewRestoringComposerFocusIfNeeded {
-            if reference.isVideoCandidate {
+            if reference.isVideoCandidate, case .localPath = reference.source {
                 transcriptMediaPreviewItem = TranscriptMediaPreviewItem(reference: reference, name: attachment.name)
             } else {
                 hermesFilePreviewItem = HermesFilePreviewItem(reference: reference, name: attachment.name,
