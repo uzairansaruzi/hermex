@@ -1746,6 +1746,26 @@ struct ActiveProfilePickerRow: View {
     }
 }
 
+struct SessionNewChatProfileMenu: ViewModifier {
+    let profiles: [ProfileSummary]
+    let open: (String) -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if profiles.isEmpty {
+            content
+        } else {
+            content.contextMenu {
+                ForEach(profiles, id: \.normalizedName) { profile in
+                    if let name = profile.normalizedName {
+                        Button(profile.displayName) { open(name) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct ProjectFilterRow: View {
     let project: ProjectSummary
     let isSelected: Bool

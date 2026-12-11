@@ -101,6 +101,14 @@ final class SessionListViewModel {
     private(set) var activeProfileProvider: String?
     private(set) var profileOptions: [ProfileSummary] = []
     private(set) var isSingleProfileMode = false
+
+    var newChatProfiles: [ProfileSummary] {
+        guard !isSingleProfileMode else { return [] }
+
+        let named = profileOptions.filter { $0.normalizedName != nil }
+        return named.count > 1 ? named : []
+    }
+
     private(set) var isLoadingActiveProfile = false
     private(set) var isSwitchingActiveProfile = false
     private(set) var switchingActiveProfileName: String?
