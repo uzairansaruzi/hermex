@@ -787,6 +787,7 @@ import SwiftUI
             .replacing("queued", with: .object(["user": .string("Then the tests\n\n@file:/a/notes.txt")])))
         XCTAssertEqual(chat.model.queuedPromptMessages.first?.content, "Then the tests")
         XCTAssertEqual(chat.model.queuedPromptMessages.first?.attachments?.map(\.name), ["notes.txt"])
+        XCTAssertEqual(chat.model.queuedPromptActions.values.flatMap { $0 }, [], "a dashboard's merged slot offers Copy only")
 
         chat.receive(event(1, "message.start"))
         XCTAssertEqual(chat.model.messages.filter { $0.role == "user" }.map(\.content), ["Then the tests"])
@@ -889,6 +890,51 @@ import SwiftUI
         chat.receive(canonicalEvent(1, "message.start", admission: next, generation: 2))
         XCTAssertEqual(chat.model.queuedPromptMessages.map(\.content), ["And the docs"])
         XCTAssertEqual(chat.model.messages.filter { $0.role == "user" }.map(\.content), ["Then the tests"])
+    }
+
+    func testEachQueuedPromptOffersTheActionsItsRowAllows() async throws {
+        let rows = try XCTUnwrap(try canonical("canonical-queued-controls")["pending"].list)
+        let pending = rows + [admission("photo", "queued", "With a photo")]
+        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(running: true, pending: pending), canonical: true)
+        chat.receive(canonicalEvent(1, "message.start", admission: try XCTUnwrap(rows[0]["admission_id"].text), generation: 1))
+        let actions = chat.model.queuedPromptMessages.map { chat.model.queuedPromptActions[$0.id] ?? [] }
+        XCTAssertEqual(actions, [[.edit, .steerNow, .delete], [.edit, .steerNow, .delete], [.delete]])
+    }
+
+    func testQueuedPromptWritesNameOnlyTheirOwnAdmission() async throws {
+        let fixture = try canonical("canonical-queued-controls")
+        let rows = try XCTUnwrap(fixture["pending"].list)
+        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(running: true, pending: rows), canonical: true)
+        let first = try XCTUnwrap(chat.model.queuedPromptMessages.first.flatMap { chat.model.queuedPrompt(rowID: $0.id) })
+        let second = try XCTUnwrap(chat.model.queuedPromptMessages.last.flatMap { chat.model.queuedPrompt(rowID: $0.id) })
+
+        chat.host.next("prompt.steer_queued", .init(result: fixture["steer"]))
+        await chat.model.steerQueuedPrompt(second)
+        XCTAssertEqual(chat.writes("prompt.steer_queued").map { $0["admission_id"] }, [.string(second.id)])
+
+        chat.host.next("prompt.replace_queued", .init(result: fixture["replace"]))
+        await chat.model.replaceQueuedPrompt(first, text: "Then the lint @file:/a/notes.txt")
+        let replace = try XCTUnwrap(chat.writes("prompt.replace_queued").first)
+        XCTAssertEqual(replace["admission_id"], .string(first.id))
+        XCTAssertEqual(replace["text"], .string("Then the lint @file:/a/notes.txt"))
+        XCTAssertEqual(replace["submission_id"]?.text?.isEmpty, false)
+
+        chat.host.next("prompt.cancel", .init(result: fixture["cancel"]))
+        await chat.model.deleteQueuedPrompt(first)
+        XCTAssertEqual(chat.writes("prompt.cancel").map { $0["admission_id"] }, [.string(first.id)])
+        XCTAssertNil(chat.model.sendErrorMessage)
+    }
+
+    func testARefusedQueuedPromptWriteSaysThePromptMoved() async throws {
+        let fixture = try canonical("canonical-queued-controls")
+        let rows = try XCTUnwrap(fixture["pending"].list)
+        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(running: true, pending: rows), canonical: true)
+        let prompt = try XCTUnwrap(chat.model.queuedPromptMessages.first.flatMap { chat.model.queuedPrompt(rowID: $0.id) })
+        let refusal = fixture["refusal"]
+        chat.host.next("prompt.steer_queued", .init(error: refusal["code"].integer, message: refusal["message"].text ?? "",
+                                                    data: refusal["data"]))
+        await chat.model.steerQueuedPrompt(prompt)
+        XCTAssertEqual(chat.model.sendErrorMessage, "This prompt has already started or changed.")
     }
 
     func testAHiddenCanonicalAdmissionIsNotAQueuedPromptButStopStillCancelsIt() async {

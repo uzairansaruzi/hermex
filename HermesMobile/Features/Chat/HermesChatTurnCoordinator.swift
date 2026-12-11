@@ -87,9 +87,12 @@ enum HermesPromptCacheReport: Equatable {
 }
 
 struct HermesQueuedPrompt: Equatable, Identifiable {
+    enum Action: Hashable { case edit, steerNow, delete }
     static let dashboardSlot = "queued"
     let id: String
     let text: String
+    let rawText: String
+    var controls: Set<String> = []
     var images: [MessageAttachment] = []
 }
 
@@ -416,11 +419,11 @@ struct HermesLostTurn: Equatable {
                 if let listed = queuedPrompts.firstIndex(where: { $0.id == admission }) {
                     queuedPrompts[listed].images = chips
                 } else {
-                    queuedPrompts.append(HermesQueuedPrompt(id: admission, text: prompt, images: chips))
+                    queuedPrompts.append(HermesQueuedPrompt(id: admission, text: prompt, rawText: prompt + mentionNote, images: chips))
                 }
             } else {
                 let merged = queuedPrompts.first.map { "\($0.text)\n\n\(prompt)" } ?? prompt
-                queuedPrompts = [HermesQueuedPrompt(id: HermesQueuedPrompt.dashboardSlot, text: merged)]
+                queuedPrompts = [HermesQueuedPrompt(id: HermesQueuedPrompt.dashboardSlot, text: merged, rawText: merged)]
             }
         case .guidanceQueued, .redirected, .voiceStopped:
             break
@@ -1119,7 +1122,9 @@ struct HermesLostTurn: Equatable {
         hiddenQueuedAdmissions = queued.filter(hidden).compactMap { $0["admission_id"].text }.filter { !$0.isEmpty }
         queuedPrompts = queued.filter { !hidden($0) }.compactMap { row in
             guard let id = row["admission_id"].text, !id.isEmpty else { return nil }
-            return HermesQueuedPrompt(id: id, text: BotMentions.displayText(row["text"].text ?? ""), images: queuedImages[id] ?? [])
+            let text = row["text"].text ?? ""
+            return HermesQueuedPrompt(id: id, text: BotMentions.displayText(text), rawText: text,
+                                      controls: Set(row["controls"].list?.compactMap(\.text) ?? []), images: queuedImages[id] ?? [])
         }
         lostTurn = rows.lazy.compactMap { row -> HermesLostTurn? in
             guard row["status"].text == "unknown", let id = row["admission_id"].text, !id.isEmpty,
@@ -1137,6 +1142,35 @@ struct HermesLostTurn: Equatable {
             guard self?.lostTurn == lost else { throw BotFailure.stale }
         }
         if lostTurn == lost { lostTurn = nil }
+    }
+
+    func actions(for prompt: HermesQueuedPrompt) -> [HermesQueuedPrompt.Action] {
+        guard isCanonical, prompt.id != HermesQueuedPrompt.dashboardSlot else { return [] }
+        var actions: [HermesQueuedPrompt.Action] = []
+        if prompt.controls.contains("replace") { actions.append(.edit) }
+        if prompt.controls.contains("steer"), activeStreamID != nil { actions.append(.steerNow) }
+        return actions + [.delete]
+    }
+
+    func steerQueued(_ prompt: HermesQueuedPrompt) async throws {
+        try await writeQueued { .promptSteerQueued(profile: $0, sessionID: $1, admissionID: prompt.id) }
+    }
+
+    func replaceQueued(_ prompt: HermesQueuedPrompt, text: String) async throws {
+        let submission = UUID().uuidString
+        try await writeQueued {
+            .promptReplaceQueued(profile: $0, sessionID: $1, admissionID: prompt.id, submissionID: submission, text: text)
+        }
+    }
+
+    func deleteQueued(_ prompt: HermesQueuedPrompt) async throws {
+        try await writeQueued { .promptCancel(profile: $0, sessionID: $1, admissionID: prompt.id) }
+        queuedImages[prompt.id] = nil
+    }
+
+    private func writeQueued(_ call: (_ profile: String, _ runtime: String) -> HermesCall) async throws {
+        guard engine.connectionState == .connected, let runtime = engine.runtime else { throw BotFailure.transport }
+        _ = try await engine.write(call(engine.target.profile, runtime), attempt: engine.generation, runtime: runtime)
     }
 
     func resumeQueue() async throws {
@@ -1233,7 +1267,7 @@ struct HermesLostTurn: Equatable {
             applyPending(snapshot["pending"])
         } else {
             let queued = snapshot["queued"]["user"].text.flatMap { $0.isEmpty ? nil : BotMentions.displayText($0) }
-            queuedPrompts = queued.map { [HermesQueuedPrompt(id: HermesQueuedPrompt.dashboardSlot, text: $0)] } ?? []
+            queuedPrompts = queued.map { [HermesQueuedPrompt(id: HermesQueuedPrompt.dashboardSlot, text: $0, rawText: $0)] } ?? []
         }
         requests.didReadSnapshot(HermesCanonicalPrompts.projecting(snapshot, sessionID: engine.runtime ?? ""))
         if let model = snapshot["info"]["model"].text, !model.isEmpty { delegate?.hermesApplyModel(model) }

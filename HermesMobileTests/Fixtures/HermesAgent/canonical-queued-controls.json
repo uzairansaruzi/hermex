@@ -1,0 +1,115 @@
+{
+  "captured_at" : "2026-12-11T03:32:00Z",
+  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "reply" : {
+    "cancel" : {
+      "admission_id" : "e486b6ffe0da45658ff5e6f57b60110c",
+      "authority_epoch" : 1,
+      "execution_generation" : 2,
+      "outcome" : null,
+      "ref" : {
+        "profile_id" : "fixture-redacted",
+        "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+      },
+      "sequence" : 72,
+      "status" : "started"
+    },
+    "pending" : [
+      {
+        "admission_id" : "181a7f21acb64eaf88426f712a8f55af",
+        "authority_epoch" : 1,
+        "automation" : false,
+        "client" : null,
+        "controls" : [],
+        "display_kind" : null,
+        "execution_generation" : 1,
+        "input_id" : "9768FAA4-FD5B-4928-8FA3-02FAA021FE9F",
+        "outcome" : null,
+        "ref" : {
+          "profile_id" : "fixture-redacted",
+          "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+        },
+        "sequence" : 69,
+        "status" : "started",
+        "steering" : false,
+        "text" : "Run the quick check."
+      },
+      {
+        "admission_id" : "0bfcaba6fb3e4df4a8d5cc280fe08cad",
+        "authority_epoch" : 1,
+        "automation" : false,
+        "client" : null,
+        "controls" : [
+          "steer",
+          "replace"
+        ],
+        "display_kind" : null,
+        "execution_generation" : null,
+        "input_id" : "35853898-523A-4D17-A36E-9DFD936859D2",
+        "outcome" : null,
+        "ref" : {
+          "profile_id" : "fixture-redacted",
+          "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+        },
+        "sequence" : 70,
+        "status" : "queued",
+        "steering" : false,
+        "text" : "Then the tests"
+      },
+      {
+        "admission_id" : "c7832bafd4a54e8d9515d90f1fbfd5c4",
+        "authority_epoch" : 1,
+        "automation" : false,
+        "client" : null,
+        "controls" : [
+          "steer",
+          "replace"
+        ],
+        "display_kind" : null,
+        "execution_generation" : null,
+        "input_id" : "692A314E-F601-4D0D-AE48-6F5355E1C86B",
+        "outcome" : null,
+        "ref" : {
+          "profile_id" : "fixture-redacted",
+          "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+        },
+        "sequence" : 71,
+        "status" : "queued",
+        "steering" : false,
+        "text" : "And the docs"
+      }
+    ],
+    "refusal" : {
+      "code" : 4001,
+      "data" : {
+        "reason" : "admission_started"
+      },
+      "message" : "admission_started"
+    },
+    "replace" : {
+      "admission_id" : "e486b6ffe0da45658ff5e6f57b60110c",
+      "authority_epoch" : 1,
+      "execution_generation" : null,
+      "outcome" : null,
+      "ref" : {
+        "profile_id" : "fixture-redacted",
+        "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+      },
+      "sequence" : 72,
+      "status" : "queued"
+    },
+    "steer" : {
+      "admission_id" : "c7832bafd4a54e8d9515d90f1fbfd5c4",
+      "authority_epoch" : 1,
+      "execution_generation" : 1,
+      "outcome" : null,
+      "ref" : {
+        "profile_id" : "fixture-redacted",
+        "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+      },
+      "sequence" : 71,
+      "status" : "started"
+    }
+  },
+  "version" : "1.0.0"
+}

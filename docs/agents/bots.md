@@ -98,7 +98,13 @@ it failed when the host settles. Busy sends map through `BotPromptMode`: Queue i
 `session.steer` (a refusal keeps the draft and the run), and Stop & send is
 `session.redirect`. Stop is `session.interrupt`, confirmed first only when a queued prompt
 or an open request would be lost; any client's stop (an interrupted `message.complete`)
-clears the bubble. A Send
+clears the bubble. On a Webapp host each queued prompt is its own admission with a menu
+(#1743): Edit (`prompt.replace_queued`, needs `replace` in the row's `controls`; the edit
+goes to the back of the queue as a new admission, one `submission_id` per Save), Steer Now
+(`prompt.steer_queued`, needs `steer` and a running turn) and Delete (`prompt.cancel`, every
+row; on a row the queue just started it stops that turn). None is retried; the list follows
+the host's next `pending`. A refusal's `message` is only its reason code, so any refusal shows
+"This prompt has already started or changed." A dashboard's merged slot offers Copy only. A Send
 shows no model or reasoning change: no `config.set` or `session.cwd.set` goes out.
 Send and Queue carry staged files (#1012; see the attachments section below). New Session
 is the home's Sessions side (see Sessions list on Hermes below), on the server's picked

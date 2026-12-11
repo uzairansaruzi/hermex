@@ -188,6 +188,9 @@ struct EditMessageSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @Binding var editDraft: String
+    var title: LocalizedStringKey = "Edit Message"
+    var submitTitle: LocalizedStringKey = "Send"
+    var footer: LocalizedStringKey?
     let onSubmit: () -> Void
 
     var body: some View {
@@ -198,9 +201,16 @@ struct EditMessageSheet: View {
                     .padding()
                     .scrollContentBackground(.hidden)
                     .background(Color(.appGroupedCanvas))
+                if let footer {
+                    Text(footer)
+                        .font(AppFont.footnote())
+                        .foregroundStyle(.appSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
             }
             .themedPageBackground()
-            .navigationTitle("Edit Message")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -209,7 +219,7 @@ struct EditMessageSheet: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Send") {
+                    Button(submitTitle) {
                         dismiss()
                         onSubmit()
                     }
