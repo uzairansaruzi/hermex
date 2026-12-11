@@ -85,6 +85,9 @@ struct HermesKanbanClient: KanbanDataClient {
         body["parents"] = request.prerequisiteID.map { .array([.string($0)]) }
         body["skills"] = request.skills.map { .array($0.map(BotJSON.string)) }
         body["max_runtime_seconds"] = request.maxRuntimeSeconds.map { .number(Double($0)) }
+        body["model_override"] = request.modelOverride.map { .string($0.id) }
+        body["provider_override"] = request.modelOverride?.providerID.map(BotJSON.string)
+        body["reasoning_effort"] = request.reasoningEffort.map(BotJSON.string)
         return try await write(.kanbanCreateTask(board: request.board, body: body))
     }
 
@@ -96,6 +99,18 @@ struct HermesKanbanClient: KanbanDataClient {
         ]
         if request.changesAssignee { body["assignee"] = .string(request.assignee ?? "") }
         body["status"] = request.status.map(BotJSON.string)
+        switch request.modelOverride {
+        case .set(let model):
+            body["model_override"] = .string(model.id)
+            body["provider_override"] = model.providerID.map(BotJSON.string)
+        case .inherit: body["clear_model_override"] = .bool(true)
+        case nil: break
+        }
+        switch request.reasoningEffort {
+        case .set(let level): body["reasoning_effort"] = .string(level)
+        case .inherit: body["clear_reasoning_effort"] = .bool(true)
+        case nil: break
+        }
         return try await write(.kanbanUpdateTask(id: request.cardID, board: request.board, body: body))
     }
 
@@ -152,6 +167,10 @@ struct HermesKanbanClient: KanbanDataClient {
         case .archiveCards: body["archive"] = .bool(true)
         }
         return try await write(.kanbanBulk(board: request.board, body: body))
+    }
+
+    func kanbanModelOptions() async throws -> [ModelCatalogGroup] {
+        HermesModelCatalog(try JSONDecoder().decode(BotJSON.self, from: try await http.data(.kanbanModelOptions))).groups
     }
 
     func dispatchKanban(_ request: KanbanDispatchRequest) async throws -> KanbanDispatchResult {

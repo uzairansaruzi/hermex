@@ -92,10 +92,11 @@ route takes `?board=<slug>`; an unknown Board or Card is 404.
 | `/board?board=&tenant=&include_archived=` | `{columns: [{name, tasks}], tenants, assignees, latest_event_id, now}`. Columns are `triage, todo, scheduled, ready, running, blocked, review, done`, plus `archived` when included. No `changed`, no `read_only`, and no assignee or only-mine filter. |
 | `/tasks/{id}` | `{task, comments, events, attachments, links {parents, children}, link_tasks, child_results, runs}`. |
 | `/tasks/{id}/log?tail=` | `{task_id, path, exists, size_bytes, content, truncated}`; a Card that never ran is `exists: false`, not 404. |
+| `/model-options` | `{providers: [{slug, label, models: [string]}]}`; `{providers: []}` when the host fails to list them. |
 | `/stats`, `/assignees` | `{by_status, by_assignee: {name: {status: n}}, …}` and `{assignees: [{name, on_disk, counts}]}`. |
 | `/events?board=&since=&ticket=` (WebSocket) | `{events: [{id, task_id, run_id, kind, payload, created_at}], cursor}`, only when events after `since` exist, at most 200 a frame. No hello, no heartbeat, and client messages are ignored. A used, expired or missing ticket is HTTP 403 on the upgrade. |
-| `POST /tasks` | `{title, body?, assignee, tenant?, priority?, workspace_kind?, parents?, triage, idempotency_key, max_runtime_seconds?, skills?}` → `{task, warning?}`. No `status`: Triage is `triage: true`, otherwise the host starts the Card in To Do while a parent is open and Ready otherwise. `assignee: ""` is a 400, so none is null. `warning` is a Ready, assigned Card with no dispatcher running. |
-| `PATCH /tasks/{id}` | `{title, body, priority, assignee?, status?, block_reason?, result?}` → `{task}`. No tenant field. `assignee: ""` unassigns, and any `assignee` on a running, claimed Card is 409, so it is sent only when it changed. Block, unblock, Done, Archive and moves are all `status`. Done outside Review needs a non-blank `result`, or it is a 400; Done with an open parent is a 409. |
+| `POST /tasks` | `{title, body?, assignee, tenant?, priority?, workspace_kind?, parents?, triage, idempotency_key, max_runtime_seconds?, skills?, model_override?, provider_override?, reasoning_effort?}` → `{task, warning?}`. No `status`: Triage is `triage: true`, otherwise the host starts the Card in To Do while a parent is open and Ready otherwise. `assignee: ""` is a 400, so none is null. `warning` is a Ready, assigned Card with no dispatcher running. |
+| `PATCH /tasks/{id}` | `{title, body, priority, assignee?, status?, block_reason?, result?, model_override?, provider_override?, clear_model_override?, reasoning_effort?, clear_reasoning_effort?}` → `{task}`. No tenant field. A null override is "not sent", so inheriting again is the `clear_*` flag; `reasoning_effort: "none"` is Thinking off, a value; a provider without a model is ignored; an archived Card refuses both (400). A Card carries `model_override`, `provider_override` and `reasoning_effort`, null when inherited. `assignee: ""` unassigns, and any `assignee` on a running, claimed Card is 409, so it is sent only when it changed. Block, unblock, Done, Archive and moves are all `status`. Done outside Review needs a non-blank `result`, or it is a 400; Done with an open parent is a 409. |
 | `POST /tasks/{id}/comments` | `{body}` → `{ok: true}`, without the comment. |
 | `POST /links`, `DELETE /links?parent_id=&child_id=` | `{parent_id, child_id}` → `{ok, gated}`, and `{ok}` (200 `false` when there was no link). Neither echoes an id. A self-link, unknown id, running child or cycle is 400. |
 | `POST /tasks/bulk` | `{ids, status? \| assignee? \| priority? \| archive, result?}` → `{results: [{id, ok, error?}]}`, 200 with per-Card failures. `review` moves only a Ready or Running Card whose parents are done; `scheduled` a To Do, Ready, Running or Blocked one. |
@@ -138,6 +139,10 @@ How Hermex adapts it:
   Scratch nobody picked. An omitted kind is Scratch on a Board without a project, even one
   with a directory, and the project's worktree on a project Board. There is no workspace
   path: the host takes it from the Board's directory.
+  A Card's Model and Thinking start at the Profile default (inherited) and are offered only
+  when `/model-options` answers. Create sends one only when it is set; an edit sends one only
+  when it changed, as a model with its provider, a level, or its `clear_*` flag. Both stay
+  editable on a Running Card and apply on its next run.
 - **After a write.** No reply says what else changed, so every Card write reads the Board
   again (a gated or promoted dependent moves too); a comment reads the Card again. A 400 or
   409 `{detail}` shows the host's own words where the failure shows, and the Card stays

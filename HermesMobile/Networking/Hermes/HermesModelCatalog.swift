@@ -22,7 +22,7 @@ struct HermesModelCatalog {
                 return option
             }
             guard !options.isEmpty else { return nil }
-            return ModelCatalogGroup(id: provider, name: row["name"].text ?? provider,
+            return ModelCatalogGroup(id: provider, name: row["name"].text ?? row["label"].text ?? provider,
                                      providerID: provider, models: options)
         }
         self.capabilities = capabilities

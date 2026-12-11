@@ -203,6 +203,12 @@ private struct KanbanCardDetailContent: View {
                     Text(KanbanDurationFormatter.full(runtime))
                 }
             }
+            if let model = nonEmpty(card.modelOverride) {
+                LabeledContent("Model") { Text(verbatim: model).textSelection(.enabled) }
+            }
+            if let thinking = nonEmpty(card.reasoningEffort) {
+                LabeledContent("Thinking") { Text(verbatim: KanbanCardEditorState.thinkingTitle(thinking)) }
+            }
         }
     }
 

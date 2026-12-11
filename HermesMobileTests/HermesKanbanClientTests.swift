@@ -692,6 +692,48 @@ import XCTest
         XCTAssertEqual(body(of: "PATCH /api/plugins/kanban/tasks/t_2ad0ddc5")?["assignee"], .string(""))
     }
 
+    func testAnEditSendsOnlyTheOverridesThatChanged() async throws {
+        let id = "t_2ad0ddc5"
+        let overrideKeys: Set<String> = [
+            "model_override", "provider_override", "clear_model_override", "reasoning_effort", "clear_reasoning_effort"
+        ]
+        let cases: [(opened: (String?, String?), saved: (String?, String?), title: String,
+                     edit: (KanbanCardEditorState) -> Void, sent: [String: BotJSON])] = [
+            (("claude-opus-5-5", "high"), ("claude-opus-5-5", "high"), "Renamed", { $0.title = "Renamed" }, [:]),
+            (("claude-opus-5-5", "high"), ("claude-sonnet-5-5", "none"), "Ready card", { editor in
+                editor.modelOverride = editor.modelGroups?.first?.models.first { $0.id == "claude-sonnet-5-5" }
+                editor.thinking = "none"
+            }, ["model_override": .string("claude-sonnet-5-5"), "provider_override": .string("anthropic"),
+                "reasoning_effort": .string("none")]),
+            (("claude-sonnet-5-5", "none"), (nil, nil), "Ready card", { editor in
+                editor.modelOverride = nil
+                editor.thinking = nil
+            }, ["clear_model_override": .bool(true), "clear_reasoning_effort": .bool(true)])
+        ]
+        for (opened, saved, title, edit, sent) in cases {
+            HermesHostFixture.reset()
+            let reply = Self.overriding(Self.card(id, status: "ready"), saved)
+                .replacingOccurrences(of: #""title":"Ready card""#, with: #""title":""# + title + #"""#)
+            let client = HermesKanbanClient(http: host([
+                "/api/plugins/kanban/tasks/\(id)": .json(200, Self.json(Self.overriding(Self.detail(id, status: "ready"), opened))),
+                "PATCH /api/plugins/kanban/tasks/\(id)": .json(200, Self.json(reply))
+            ]))
+            let state = KanbanFeatureState(server: server, client: client)
+            await state.load()
+            let detail = try await client.kanbanCardDetail(KanbanCardDetailRequest(cardID: id, board: "default"))
+            let editor = try XCTUnwrap(state.makeEditCardEditorState(detail: detail))
+            await editor.loadModelOptions()
+            XCTAssertTrue(editor.offersModelOverrides)
+
+            edit(editor)
+            await editor.save(allowsMutation: state.canEditCards)
+
+            XCTAssertEqual(editor.submission, .succeeded(cardID: id), title)
+            XCTAssertEqual(body(of: "PATCH /api/plugins/kanban/tasks/\(id)")?.fields?.filter { overrideKeys.contains($0.key) },
+                           sent, title)
+        }
+    }
+
     func testArchiveUndoRestoresToAnOrdinaryDestination() async throws {
         for (id, from, restore) in [("t_04fba87e", "review", "ready" as String?), ("t_017edf3a", "triage", "triage"),
                                     ("t_ed0bb193", "done", nil)] {
@@ -717,7 +759,8 @@ import XCTest
             "/api/plugins/kanban/stats": Self.stats,
             "/api/plugins/kanban/assignees": Self.assignees,
             "/api/plugins/kanban/tasks/t_9b1c2d3e": Self.detail,
-            "/api/plugins/kanban/tasks/t_9b1c2d3e/log": Self.absentLog
+            "/api/plugins/kanban/tasks/t_9b1c2d3e/log": Self.absentLog,
+            "/api/plugins/kanban/model-options": Self.modelOptions
         ]
         var replies = pinned.mapValues { HermesHostFixture.Reply.json(200, Self.json($0)) }
             .merging(overrides) { _, override in override }
@@ -862,6 +905,18 @@ import XCTest
             + #""events":[],"attachments":[],"links":{"parents":["# + parents + #"],"children":[]},"link_tasks":[],"#
             + #""child_results":[],"runs":[]}"#
     }
+
+    private static func overriding(_ json: String, _ override: (model: String?, effort: String?)) -> String {
+        let quoted = { (value: String?) in value.map { "\"\($0)\"" } ?? "null" }
+        return json.replacingOccurrences(of: #""tenant":null"#, with: #""tenant":null,"model_override":"#
+            + quoted(override.model) + #","provider_override":"# + quoted(override.model.map { _ in "anthropic" })
+            + #","reasoning_effort":"# + quoted(override.effort))
+    }
+
+    private static let modelOptions = #"""
+    {"providers":[{"slug":"anthropic","label":"anthropic","models":["claude-opus-5-5","claude-sonnet-5-5"]},
+    {"slug":"custom","label":"custom","models":["hermex-stub"]}]}
+    """#
 
     private static let createdTriage = #"""
     {"task":{"id":"t_5ff898b1","title":"Shape the next slice","body":null,"assignee":null,"status":"triage","priority":0,
