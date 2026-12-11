@@ -6,6 +6,7 @@ struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
     let profileNote: String?
     let contextSnapshot: ContextWindowSnapshot?
     let promptCache: PromptCacheClock?
+    var loadContextBreakdown: (() async -> HermesContextBreakdown?)?
     @ViewBuilder let workspacePicker: () -> WorkspacePicker
     @ViewBuilder let profileControl: () -> ProfileControl
 
@@ -36,7 +37,7 @@ struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
                 }
 
                 LabeledContent {
-                    ContextWindowIndicatorView(snapshot: contextSnapshot)
+                    ContextWindowIndicatorView(snapshot: contextSnapshot, loadBreakdown: loadContextBreakdown)
                 } label: {
                     Label {
                         Text("Context")

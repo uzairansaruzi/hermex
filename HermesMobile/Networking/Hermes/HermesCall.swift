@@ -93,6 +93,7 @@ enum HermesCall: Equatable, Sendable {
     case configSet(sessionID: String, profile: String, setting: SessionSetting)
     case sessionCwdSet(sessionID: String, profile: String, cwd: String)
     case sessionControlRead(sessionID: String, profile: String)
+    case sessionContextBreakdown(sessionID: String, profile: String)
     case sessionControl(sessionID: String, profile: String, action: String)
 
     case commandsCatalog(sessionID: String)
@@ -359,6 +360,7 @@ enum HermesCall: Equatable, Sendable {
         case .configSet: return "config.set"
         case .sessionCwdSet: return "session.cwd.set"
         case .sessionControlRead: return "session.control.read"
+        case .sessionContextBreakdown: return "session.context_breakdown"
         case .sessionControl: return "session.control"
         case .commandsCatalog: return "commands.catalog"
         case .commandDispatch: return "command.dispatch"
@@ -557,7 +559,8 @@ enum HermesCall: Equatable, Sendable {
             if Self.predatesSessionOwner(hostVersion) { params["session_id"] = .string(sessionID) }
             else { params["owner"] = .object(["type": .string("session"), "session_id": .string(sessionID)]) }
             return params
-        case .modelOptions(let sessionID, let profile), .sessionControlRead(let sessionID, let profile):
+        case .modelOptions(let sessionID, let profile), .sessionControlRead(let sessionID, let profile),
+             .sessionContextBreakdown(let sessionID, let profile):
             return ["session_id": .string(sessionID), "profile": .string(profile)]
         case .configuredModelOptions: return ["include_unconfigured": .bool(false)]
         case .profileModelOptions(let profile, let refresh):
@@ -781,7 +784,7 @@ enum HermesCall: Equatable, Sendable {
              .promptSubmit, .sessionSteer, .sessionRedirect, .sessionInterrupt, .fileAttach, .approvalRespond,
              .promptCancel, .promptResumeQueue, .promptResolveUnknown, .clarifyRespond, .sessionMutate,
              .requestAnswer, .clarifyLock, .modelOptions, .configuredModelOptions, .sessionCwdSet, .sessionControlRead,
-             .sessionControl, .groupsCapabilities, .clientCapabilities:
+             .sessionContextBreakdown, .sessionControl, .groupsCapabilities, .clientCapabilities:
             valid = true
         }
         guard valid else { throw BotFailure.unsupported }

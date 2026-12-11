@@ -192,6 +192,22 @@ import XCTest
         XCTAssertEqual(settings["approval_mode"]["result"], .object(["key": .string("approvals.mode"), "value": .string("manual")]))
     }
 
+    func testCapturedContextBreakdownsAddUpToTheirEstimate() throws {
+        let legacy = try fixture("context-breakdown")
+        let canonical = try fixture("canonical-context-breakdown")
+        for reply in [legacy["fresh"]["result"], legacy["reopened"]["result"], canonical["ran"]["result"]] {
+            let breakdown = HermesContextBreakdown(reply: reply)
+            XCTAssertFalse(breakdown.categories.isEmpty)
+            XCTAssertEqual(breakdown.categories.map(\.tokens).reduce(0, +), reply["estimated_total"].integer)
+            XCTAssertEqual(breakdown.snapshot?.tokensUsed, reply["context_used"].integer)
+            XCTAssertTrue(breakdown.isEstimated)
+            XCTAssertEqual(breakdown.files.map(\.isLoaded), [true])
+        }
+        let unrun = HermesContextBreakdown(reply: canonical["unrun"]["result"])
+        XCTAssertEqual(unrun.categories, [])
+        XCTAssertNil(unrun.snapshot, "a session no agent has built yet has no window to show")
+    }
+
     private static let record = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://hermes.example")!,
                                               username: "user", password: "fixture")
 

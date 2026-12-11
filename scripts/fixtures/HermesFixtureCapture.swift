@@ -215,6 +215,7 @@ final class Capture {
             }
             _ = try await call("prompt.submit", submitted)
             try await waitForSettledTurn(runtime: runtime, from: firstFrame)
+            let freshBreakdown = mode.local ? try await reply("session.context_breakdown", ["session_id": .string(runtime)]) : .null
             let visible = try await listed(storedID, includeHidden: false)
             let listedWithHidden = try await listed(storedID, includeHidden: true)
             guard !visible, listedWithHidden else {
@@ -226,11 +227,14 @@ final class Capture {
             let resume = try await call("session.resume", resumed)
             if let id = resume["session_id"].text, !runtimes.contains(id) { runtimes.append(id) }
             guard resume["running"].flag == false else { throw Failure("session.resume reports the turn still running") }
+            let reopenedBreakdown = mode.local
+                ? try await reply("session.context_breakdown", ["session_id": resume["session_id"]]) : .null
             let analytics = mode.local ? try await readAnalytics() : .null
             try await cleanUp(runtimes: runtimes, stored: storedID, submission: submission)
             return (.object([
                 "status": status, "profiles": profiles, "resume": resume, "runtime_id": .string(runtime), "frames": .array(frames),
-                "analytics": analytics, "captured_at": .string(ISO8601DateFormatter().string(from: Date()))
+                "analytics": analytics, "context_breakdown": .object(["fresh": freshBreakdown, "reopened": reopenedBreakdown]),
+                "captured_at": .string(ISO8601DateFormatter().string(from: Date()))
             ]), ticket)
         } catch {
             do {
@@ -477,7 +481,8 @@ enum Sanitizer {
             let reads = analytics.mapValues { clean($0, transcript: false, mode: mode, keeping: ["day", "provider"]) }
             return [
                 "turn-tool-approval-frames.json": try HermesFixtureCapture.encode(.object(file)),
-                "analytics.json": try HermesFixtureCapture.encode(.object(stamp.merging(reads) { $1 }))
+                "analytics.json": try HermesFixtureCapture.encode(.object(stamp.merging(reads) { $1 })),
+                "context-breakdown.json": try contextBreakdown(raw, stamp: stamp, mode: mode)
             ]
         }
 
@@ -504,6 +509,14 @@ enum Sanitizer {
             "session-resume.json": try HermesFixtureCapture.encode(clean(raw["resume"], transcript: true, mode: mode)),
             "turn-frames.json": try HermesFixtureCapture.encode(clean(.array(turn), transcript: true, mode: mode))
         ]
+    }
+
+    static func contextBreakdown(_ raw: JSON, stamp: [String: JSON], mode: Mode) throws -> Data {
+        guard let reads = raw["context_breakdown"].fields, !reads.isEmpty, reads.values.allSatisfy({ $0 != .null }) else {
+            throw Failure("the capture has no context_breakdown; record it again")
+        }
+        let cleaned = reads.mapValues { clean($0, transcript: false, mode: mode, keeping: ["label", "context_source"]) }
+        return try HermesFixtureCapture.encode(.object(stamp.merging(cleaned) { $1 }))
     }
 
     static func settledTurn(_ frames: [JSON], runtime: String, mode: Mode) throws -> [JSON] {
@@ -636,6 +649,10 @@ struct CanonicalCapture {
             try await capture.call("session.resume", ["profile": profile, "session_id": .string(session),
                                                       "source": .string("gui"), "omit_messages": .bool(true)])
         }
+        func breakdown() async throws -> JSON {
+            try await capture.reply("session.context_breakdown", ["profile": profile, "session_id": .string(session)])
+        }
+        let unrunBreakdown = try await breakdown()
         let idle = try await resume()
         let repeated = try await resume()
         guard idle["subscription_id"] == repeated["subscription_id"] else { throw Failure("a second resume changed the subscription") }
@@ -658,6 +675,7 @@ struct CanonicalCapture {
             try await capture.call("session.events.since", ["profile": profile, "session_id": .string(session),
                                                             "last_seen": .number(Double(cursor)), "replay_epoch": epoch])
         }
+        let ranBreakdown = try await breakdown()
         let ownEpoch = running["replay_epoch"]
         let replayed = try await replay(ownEpoch, from: 0)
         let mismatch = try await replay(socketEpoch, from: 0)
@@ -681,6 +699,7 @@ struct CanonicalCapture {
             "ready": .object(ready), "create": create, "resume_idle": idle, "resume_repeat": repeated,
             "resume_running": running, "replay": replayed, "replay_epoch_mismatch": mismatch,
             "replay_gap": gap, "detach": .array([detached, stale]), "profile_create": sibling,
+            "context_breakdown": .object(["unrun": unrunBreakdown, "ran": ranBreakdown]),
             "captured_at": .string(ISO8601DateFormatter().string(from: Date()))
         ].merging(turns) { $1 }.merging(["mutations": mutations, "settings": settings]) { $1 })
     }
@@ -871,6 +890,7 @@ struct CanonicalCapture {
             let file = stamp.merging(["reply": Sanitizer.clean(raw[key], transcript: true, mode: mode)]) { $1 }
             files[name] = try HermesFixtureCapture.encode(.object(file))
         }
+        files["canonical-context-breakdown.json"] = try Sanitizer.contextBreakdown(raw, stamp: stamp, mode: mode)
         return files
     }
 }

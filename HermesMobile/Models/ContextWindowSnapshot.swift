@@ -131,3 +131,39 @@ extension Double {
         return String(format: "$%.4f", self)
     }
 }
+
+struct HermesContextBreakdown: Equatable {
+    struct Category: Equatable, Identifiable {
+        let id: String
+        let label: String
+        let tokens: Int
+    }
+
+    struct ContextFile: Equatable, Identifiable {
+        let id: Int
+        let label: String
+        let tokens: Int
+        let isLoaded: Bool
+    }
+
+    let categories: [Category]
+    let estimatedTotal: Int
+    let files: [ContextFile]
+    let snapshot: ContextWindowSnapshot?
+    let isEstimated: Bool
+
+    init(reply: BotJSON) {
+        categories = (reply["categories"].list ?? []).compactMap { row in
+            guard let id = row["id"].text, !id.isEmpty, let tokens = row["tokens"].integer, tokens >= 0 else { return nil }
+            return Category(id: id, label: row["label"].text.flatMap { $0.isEmpty ? nil : $0 } ?? id, tokens: tokens)
+        }
+        estimatedTotal = reply["estimated_total"].integer ?? categories.map(\.tokens).reduce(0, +)
+        let fileRows = (reply["context_files"].list ?? []).filter { $0["label"].text?.isEmpty == false }
+        files = fileRows.enumerated().map { index, row in
+            ContextFile(id: index, label: row["label"].text ?? "", tokens: max(row["est_tokens"].integer ?? 0, 0),
+                        isLoaded: row["loaded"].flag != false)
+        }
+        snapshot = HermesChatTurnCoordinator.contextWindow(reply)
+        isEstimated = reply["context_estimated"].flag == true
+    }
+}

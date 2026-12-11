@@ -1,0 +1,70 @@
+{
+  "captured_at" : "2026-12-11T03:30:09Z",
+  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "ran" : {
+    "id" : 9,
+    "jsonrpc" : "2.0",
+    "result" : {
+      "categories" : [
+        {
+          "color" : "fixture-redacted",
+          "id" : "system_prompt",
+          "label" : "System prompt",
+          "tokens" : 2954
+        },
+        {
+          "color" : "fixture-redacted",
+          "id" : "tool_definitions",
+          "label" : "Tool definitions",
+          "tokens" : 7425
+        },
+        {
+          "color" : "fixture-redacted",
+          "id" : "subagent_definitions",
+          "label" : "Subagent definitions",
+          "tokens" : 1131
+        },
+        {
+          "color" : "fixture-redacted",
+          "id" : "conversation",
+          "label" : "Conversation",
+          "tokens" : 200
+        }
+      ],
+      "context_estimated" : true,
+      "context_files" : [
+        {
+          "chars" : 663,
+          "est_tokens" : 167,
+          "label" : "SOUL.md",
+          "loaded" : true,
+          "path" : "/fixture/path",
+          "status" : "loaded"
+        }
+      ],
+      "context_max" : 256000,
+      "context_percent" : 5,
+      "context_source" : "local_estimate",
+      "context_used" : 11710,
+      "estimated_total" : 11710,
+      "model" : "fixture-redacted",
+      "prompt_cache" : null
+    }
+  },
+  "unrun" : {
+    "id" : 3,
+    "jsonrpc" : "2.0",
+    "result" : {
+      "categories" : [],
+      "context_estimated" : false,
+      "context_max" : 0,
+      "context_percent" : 0,
+      "context_source" : "provider_usage",
+      "context_used" : 0,
+      "estimated_total" : 0,
+      "model" : "fixture-redacted",
+      "prompt_cache" : null
+    }
+  },
+  "version" : "1.0.0"
+}

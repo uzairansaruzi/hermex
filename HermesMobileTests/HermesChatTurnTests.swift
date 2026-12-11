@@ -1871,6 +1871,42 @@ import SwiftUI
         XCTAssertEqual(chat.model.errorMessage, BotFailure.createRefused("cwd").localizedDescription)
     }
 
+    func testOpeningTheContextPopoverReadsTheBreakdownOnceAndSeedsAChatWithoutUsage() async throws {
+        guard let data = try? Data(contentsOf: Self.fixtures.appendingPathComponent("context-breakdown.json")) else {
+            throw XCTSkip("The source tree is not present (physical device or remote runner).")
+        }
+        let reply = try JSONDecoder().decode(BotJSON.self, from: data)["reopened"]["result"]
+        let chat = await openChat()
+        chat.host.always("session.context_breakdown", .init(result: reply))
+        XCTAssertNil(chat.model.contextWindowSnapshot)
+
+        let loaded = await chat.model.loadContextBreakdown()
+        let breakdown = try XCTUnwrap(loaded)
+        XCTAssertEqual(chat.writes("session.context_breakdown"), [["session_id": .string("runtime"), "profile": .string("default")]])
+        XCTAssertEqual(breakdown.categories.map(\.tokens).reduce(0, +), breakdown.estimatedTotal)
+        XCTAssertEqual(breakdown.estimatedTotal, reply["estimated_total"].integer)
+        XCTAssertEqual(breakdown.files.map(\.label), ["SOUL.md"])
+        XCTAssertEqual(chat.model.contextWindowSnapshot?.tokensUsed, reply["context_used"].integer)
+        XCTAssertEqual(chat.model.contextWindowSnapshot?.contextLength, reply["context_max"].integer)
+    }
+
+    func testABareOrFailedBreakdownStillShowsTheTotals() async throws {
+        let chat = await openChat()
+        chat.host.next("session.context_breakdown", .init(error: 5000))
+        chat.host.always("session.context_breakdown", .init(result: .object([
+            "context_used": .number(5_000), "context_max": .number(100_000)
+        ])))
+
+        let failed = await chat.model.loadContextBreakdown()
+        XCTAssertNil(failed)
+        XCTAssertNil(chat.model.contextWindowSnapshot)
+        let loaded = await chat.model.loadContextBreakdown()
+        let bare = try XCTUnwrap(loaded)
+        XCTAssertEqual(bare.categories, [])
+        XCTAssertEqual(bare.files, [])
+        XCTAssertEqual(chat.model.contextWindowSnapshot?.percentage, 0.05)
+    }
+
     private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
                                                   username: "user", password: "fixture")
     private static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
