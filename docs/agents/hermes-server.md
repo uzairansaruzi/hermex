@@ -468,7 +468,7 @@ Hermex's adapter is `HermesCanonicalProtocol.swift`, where `HermesGateway.send` 
   `session_relay` object (`HermesConnection.relaysSessions`); an older or `legacy` host has none.
 - Sign-in reads that shape once, but a host restart that keeps its secret (an upgrade to 1.0.0,
   a `dashboard.sessions` change, a Webapp swapped for a dashboard) can change it without a new
-  sign-in (#1908). After a lost socket, the next sign-in check re-reads public `/api/status`;
+  sign-in (#1908). After a lost or backgrounded socket, the next sign-in check re-reads public `/api/status`;
   when `session_relay` or the public `install_id` appeared or went, the connection signs in
   again, so the screens' reconnects pick each Profile's socket for the new shape. A read that
   fails is retried at the next check, one finishing after another sign-in is ignored, and an

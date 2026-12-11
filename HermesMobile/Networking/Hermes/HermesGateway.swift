@@ -96,6 +96,7 @@ import OSLog
         guard socket != nil || opening != nil else { return }
         let label = socketLabel(generation)
         HermesConnectionLog.logger.notice("\(label, privacy: .public) closed, app in background")
+        http.noteSocketDropped()
         end(nil)
     }
 
