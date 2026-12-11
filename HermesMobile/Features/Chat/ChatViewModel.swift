@@ -821,6 +821,12 @@ final class ChatViewModel {
 
     var hermesScreenUse: BotScreenUse? { hermesTurn?.screenUse }
 
+    func loadContextBreakdown() async -> HermesContextBreakdown? {
+        guard let breakdown = await hermesTurn?.readContextBreakdown() else { return nil }
+        if contextWindowSnapshot == nil, let snapshot = breakdown.snapshot { hermesApplyUsage(snapshot) }
+        return breakdown
+    }
+
     var composerReasoningEffort: String? {
         hermesSettings.map { $0.controls.effort } ?? selectedReasoningEffort
     }

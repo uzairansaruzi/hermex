@@ -2,9 +2,11 @@ import SwiftUI
 
 struct ContextWindowIndicatorPresentation: Equatable {
     let percentage: Double?
+    let loadsBreakdown: Bool
 
-    init(snapshot: ContextWindowSnapshot?) {
+    init(snapshot: ContextWindowSnapshot?, loadsBreakdown: Bool = false) {
         percentage = snapshot?.percentage
+        self.loadsBreakdown = loadsBreakdown
     }
 
     var percentageLabel: String {
@@ -13,12 +15,13 @@ struct ContextWindowIndicatorPresentation: Equatable {
     }
 
     var isInteractive: Bool {
-        percentage != nil
+        percentage != nil || loadsBreakdown
     }
 }
 
 struct ContextWindowIndicatorView: View {
     let snapshot: ContextWindowSnapshot?
+    var loadBreakdown: (() async -> HermesContextBreakdown?)?
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var showPopover = false
@@ -45,7 +48,7 @@ struct ContextWindowIndicatorView: View {
 
                 Text(presentation.percentageLabel)
                     .font(AppFont.fixed(size: 9, weight: .semibold))
-                    .foregroundStyle(presentation.isInteractive ? AnyShapeStyle(.appPrimary) : AnyShapeStyle(.appSecondary))
+                    .foregroundStyle(presentation.percentage != nil ? AnyShapeStyle(.appPrimary) : AnyShapeStyle(.appSecondary))
             }
             .frame(width: ringSize, height: ringSize)
             .frame(width: tapTargetSize, height: tapTargetSize)
@@ -54,10 +57,10 @@ struct ContextWindowIndicatorView: View {
         .buttonStyle(.plain)
         .disabled(!presentation.isInteractive)
         .accessibilityLabel(presentation.isInteractive ? "Context usage" : "Context usage loading")
-        .accessibilityValue(presentation.isInteractive ? "\(presentation.percentageLabel) percent" : "")
+        .accessibilityValue(presentation.percentage != nil ? "\(presentation.percentageLabel) percent" : "")
         .popover(isPresented: $showPopover) {
-            if let snapshot {
-                ContextWindowPopover(snapshot: snapshot)
+            if presentation.isInteractive {
+                ContextWindowPopover(snapshot: snapshot, loadBreakdown: loadBreakdown)
                     .presentationCompactAdaptation(.none)
                     .presentationBackground(.clear)
             }
@@ -65,7 +68,7 @@ struct ContextWindowIndicatorView: View {
     }
 
     private var presentation: ContextWindowIndicatorPresentation {
-        ContextWindowIndicatorPresentation(snapshot: snapshot)
+        ContextWindowIndicatorPresentation(snapshot: snapshot, loadsBreakdown: loadBreakdown != nil)
     }
 
     private func showContextDetails() {
@@ -83,33 +86,67 @@ struct ContextWindowIndicatorView: View {
 }
 
 private struct ContextWindowPopover: View {
-    let snapshot: ContextWindowSnapshot
+    let snapshot: ContextWindowSnapshot?
+    let loadBreakdown: (() async -> HermesContextBreakdown?)?
+    @State private var breakdown = BreakdownState.loading
     private let popoverCornerRadius: CGFloat = 18
+
+    private enum BreakdownState: Equatable {
+        case loading
+        case loaded(HermesContextBreakdown)
+        case unavailable
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(ContextWindowFormatter.tokensLabel(from: snapshot))
-                .font(AppFont.subheadline())
-                .fontWeight(.semibold)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(headline)
+                    .font(AppFont.subheadline())
+                    .fontWeight(.semibold)
+                if case .loaded(let loaded) = breakdown, loaded.isEstimated {
+                    Text("Estimated")
+                        .font(AppFont.caption())
+                        .foregroundStyle(.appSecondary)
+                }
+            }
 
-            Divider()
+            if !usageRows.isEmpty {
+                Divider()
+                ForEach(usageRows, id: \.label) { row in
+                    ContextWindowInfoRow(label: row.label, value: row.value)
+                }
+            }
 
-            ContextWindowInfoRow(
-                label: String(localized: "Input"),
-                value: ContextWindowFormatter.inputTokensLabel(from: snapshot)
-            )
-            ContextWindowInfoRow(
-                label: String(localized: "Output"),
-                value: ContextWindowFormatter.outputTokensLabel(from: snapshot)
-            )
-            ContextWindowInfoRow(
-                label: String(localized: "Threshold"),
-                value: ContextWindowFormatter.thresholdLabel(from: snapshot)
-            )
-            ContextWindowInfoRow(
-                label: String(localized: "Cost"),
-                value: ContextWindowFormatter.costLabel(from: snapshot)
-            )
+            switch breakdown {
+            case .loading:
+                EmptyView()
+            case .unavailable:
+                Divider()
+                Text("Breakdown unavailable")
+                    .font(AppFont.caption())
+                    .foregroundStyle(.appSecondary)
+            case .loaded(let loaded):
+                if !loaded.categories.isEmpty {
+                    Divider()
+                    ForEach(loaded.categories) { category in
+                        ContextWindowInfoRow(label: category.label, value: ContextWindowFormatter.formatTokens(category.tokens))
+                    }
+                }
+                if !loaded.files.isEmpty {
+                    Divider()
+                    Text("Context files")
+                        .font(AppFont.caption())
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.appSecondary)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(loaded.files) { file in
+                        ContextWindowInfoRow(
+                            label: file.label,
+                            value: file.isLoaded ? ContextWindowFormatter.formatTokens(file.tokens) : String(localized: "Not loaded")
+                        )
+                    }
+                }
+            }
         }
         .padding()
         .frame(width: 220)
@@ -119,6 +156,37 @@ private struct ContextWindowPopover: View {
             in: RoundedRectangle(cornerRadius: popoverCornerRadius, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: popoverCornerRadius, style: .continuous))
+        .task {
+            guard let loadBreakdown else { return }
+            let loaded = await loadBreakdown()
+            guard !Task.isCancelled else { return }
+            breakdown = loaded.map(BreakdownState.loaded) ?? .unavailable
+        }
+    }
+
+    private var shownSnapshot: ContextWindowSnapshot? {
+        if let snapshot { return snapshot }
+        if case .loaded(let loaded) = breakdown { return loaded.snapshot }
+        return nil
+    }
+
+    private var headline: String {
+        if let shownSnapshot { return ContextWindowFormatter.tokensLabel(from: shownSnapshot) }
+        return breakdown == .loading ? "–" : String(localized: "Unavailable")
+    }
+
+    private var usageRows: [(label: String, value: String)] {
+        guard let snapshot else { return [] }
+        guard loadBreakdown != nil else {
+            return [
+                (String(localized: "Input"), ContextWindowFormatter.inputTokensLabel(from: snapshot)),
+                (String(localized: "Output"), ContextWindowFormatter.outputTokensLabel(from: snapshot)),
+                (String(localized: "Threshold"), ContextWindowFormatter.thresholdLabel(from: snapshot)),
+                (String(localized: "Cost"), ContextWindowFormatter.costLabel(from: snapshot))
+            ]
+        }
+        return [(String(localized: "Input"), snapshot.inputTokens), (String(localized: "Output"), snapshot.outputTokens)]
+            .compactMap { label, tokens in tokens.map { (label, ContextWindowFormatter.formatTokens($0)) } }
     }
 }
 
@@ -136,6 +204,7 @@ private struct ContextWindowInfoRow: View {
                 .font(AppFont.caption())
                 .fontWeight(.medium)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 

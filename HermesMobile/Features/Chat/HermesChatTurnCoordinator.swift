@@ -552,6 +552,13 @@ struct HermesLostTurn: Equatable {
         return reply["text"].text ?? ""
     }
 
+    func readContextBreakdown() async -> HermesContextBreakdown? {
+        guard engine.connectionState == .connected, let runtime = engine.runtime,
+              let reply = try? await engine.request(.sessionContextBreakdown(sessionID: runtime, profile: engine.target.profile),
+                                                    attempt: engine.generation) else { return nil }
+        return HermesContextBreakdown(reply: reply)
+    }
+
     func completeFilePaths(_ query: String, as word: BotFilePathSearch.Word) async throws -> [ComposerFilePathSearch.Match] {
         guard engine.connectionState == .connected, let runtime = engine.runtime else { throw BotFailure.stale }
         let spelled = switch word {
@@ -1685,7 +1692,7 @@ struct HermesLostTurn: Equatable {
         return usage["calls"].number == nil ? nil : .unknown
     }
 
-    static func contextWindow(_ usage: BotJSON) -> ContextWindowSnapshot? {
+    nonisolated static func contextWindow(_ usage: BotJSON) -> ContextWindowSnapshot? {
         guard let used = usage["context_used"].integer, let length = usage["context_max"].integer, length > 0 else { return nil }
         return ContextWindowSnapshot(contextLength: length, thresholdTokens: nil, lastPromptTokens: used,
                                      inputTokens: usage["input"].integer, outputTokens: usage["output"].integer,

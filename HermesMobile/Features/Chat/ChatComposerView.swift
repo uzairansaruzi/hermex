@@ -169,6 +169,7 @@ struct MessageComposerView: View {
     let configurationErrorMessage: String?
     let contextWindowSnapshot: ContextWindowSnapshot?
     var promptCacheWarmUntil: Date? = nil
+    var loadContextBreakdown: (() async -> HermesContextBreakdown?)? = nil
     let gitViewModel: GitWorkspaceAvailabilityViewModel
     let modelGroups: [ModelCatalogGroup]
     let selectedModelID: String?
@@ -954,6 +955,7 @@ struct MessageComposerView: View {
             profileNote: nil,
             contextSnapshot: contextWindowSnapshot,
             promptCache: promptCacheWarmUntil.map(PromptCacheClock.init),
+            loadContextBreakdown: loadContextBreakdown,
             workspacePicker: { workspacePickerSheet(perform: closeChatSettings(then:)) },
             profileControl: {
                 profileSelector { profile in closeChatSettings { onSelectProfile(profile) } }

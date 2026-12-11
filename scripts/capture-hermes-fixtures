@@ -16,15 +16,16 @@
 # --local instead records the tool and approval turn from scripts/local-hermes on
 # this Mac (start it first): the scripted model asks to run `python3 -c "print(1)"`,
 # and the capture approves it once. Before deleting that session it also reads the
-# Profile's analytics (#1074). Only turn-tool-approval-frames.json and analytics.json
-# are written. It makes no model call and never touches the real host. It reads
+# Profile's analytics (#1074), and reads session.context_breakdown after the turn and
+# after the resume (#1745). Only turn-tool-approval-frames.json, analytics.json and
+# context-breakdown.json are written. It makes no model call and never touches the real host. It reads
 # 127.0.0.1:9199, or the port in HERMEX_LOCAL_HERMES_PORT for `local-hermes --port`.
 #
 # --local --gateway records the canonical session protocol (#1341) from
 # `scripts/local-hermes --gateway` instead, on 127.0.0.1:9121 unless
 # HERMEX_LOCAL_HERMES_PORT says otherwise: attach, replay and detach replies and one
-# approved turn, as HermesMobileTests/Fixtures/HermesAgent/canonical-*.json. Only those
-# files are written.
+# approved turn, and session.context_breakdown before and after that turn, as
+# HermesMobileTests/Fixtures/HermesAgent/canonical-*.json. Only those files are written.
 #
 # Usage: scripts/capture-hermes-fixtures [--local [--gateway]] [--keep-raw <file>]
 #        scripts/capture-hermes-fixtures [--local [--gateway]] --from-raw <file>

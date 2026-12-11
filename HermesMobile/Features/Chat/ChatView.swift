@@ -537,6 +537,7 @@ struct ChatView: View {
                 ?? viewModel.hermesSettings?.controls.errorMessage,
             contextWindowSnapshot: viewModel.contextWindowSnapshot,
             promptCacheWarmUntil: viewModel.promptCacheWarmUntil,
+            loadContextBreakdown: isHermesSession ? { await viewModel.loadContextBreakdown() } : nil,
             gitViewModel: gitAvailabilityViewModel,
             modelGroups: viewModel.composerModelGroups,
             selectedModelID: viewModel.selectedModelID,
