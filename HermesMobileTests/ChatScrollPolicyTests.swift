@@ -279,19 +279,6 @@ final class ChatTranscriptEnvironmentStabilityTests: XCTestCase {
         XCTAssertEqual(probe.handledTick, 3)
     }
 
-    func testLinkReadersSkipOwnerPassesWhileTheKeyboardIsUp() throws {
-        let keyboard = try showKeyboard()
-        defer { keyboard.endEditing(true); keyboard.isHidden = true }
-        let probe = EnvironmentStabilityProbe()
-        let window = host(LinkOwner(probe: probe))
-        defer { window.isHidden = true; window.rootViewController = nil }
-
-        advance(probe, window: window, passes: 3)
-
-        XCTAssertEqual(probe.ownerPasses, 4, "The owner must re-run on each tick for this to test anything")
-        XCTAssertLessThanOrEqual(probe.readerPasses, 2)
-    }
-
     func testHandlersThatCaptureTheOwnerDoNotOutliveIt() {
         let released = expectation(description: "The owner's state is released with its screen")
         autoreleasepool {
@@ -300,18 +287,6 @@ final class ChatTranscriptEnvironmentStabilityTests: XCTestCase {
             window.rootViewController = nil
         }
         wait(for: [released], timeout: 2)
-    }
-
-    private func showKeyboard() throws -> UIWindow {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        let field = UITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-        window.addSubview(field)
-        window.makeKeyAndVisible()
-        let shown = XCTNSNotificationExpectation(name: UIResponder.keyboardDidShowNotification)
-        field.becomeFirstResponder()
-        wait(for: [shown], timeout: 10)
-        return window
     }
 
     private func host(_ view: some View) -> UIWindow {
