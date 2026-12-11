@@ -7483,7 +7483,7 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     func streamCoordinatorDidCompleteCurrentResponse(needsTranscriptRefresh: Bool) {
         responseCompletionNeedsTranscriptRefresh = needsTranscriptRefresh
         responseCompletionHapticTrigger += 1
-        completedReply = hermesTurn == nil ? nil : turn.successfulResponseCompletion.flatMap { completion in
+        completedReply = hermesTurn?.completionArrivedLive != true ? nil : turn.successfulResponseCompletion.flatMap { completion in
             runReplyMessageID
                 .flatMap { id in messages.last { $0.messageId == id }?.content }
                 .flatMap(SpeechTextNormalizer.normalizedAssistantText)
