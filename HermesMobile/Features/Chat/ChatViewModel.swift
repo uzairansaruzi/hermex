@@ -504,6 +504,7 @@ final class ChatViewModel {
 
     private func writeQueuedPrompt(_ write: (HermesChatTurnCoordinator) async throws -> Void) async {
         guard let hermesTurn else { return }
+        sendErrorMessage = nil
         do { try await write(hermesTurn) } catch {
             guard self.hermesTurn === hermesTurn, error as? BotFailure != .stale else { return }
             switch error {
