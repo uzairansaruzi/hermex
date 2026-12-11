@@ -42,11 +42,14 @@ import UniformTypeIdentifiers
     }
 
     func download(name: String, progress: @escaping @MainActor @Sendable (Double) -> Void) async throws -> QuickLookTemporaryFile {
-        try await run { request, session in
+        let file = try await run { request, session in
             try await HermesFileDownload.file(session: session, request: request, name: name) { fraction in
                 Task { @MainActor in progress(fraction) }
             }
         }
+        let size = try file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size > 0 else { throw BotArtifactFailure.unavailable }
+        return file
     }
 
     func stopStreaming() { loader.cancelAll() }

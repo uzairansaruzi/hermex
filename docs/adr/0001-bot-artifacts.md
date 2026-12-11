@@ -34,8 +34,12 @@ The pinned host serves `/api/fs/download` with Starlette's range-capable `FileRe
 
 On iOS 27.2, AVPlayer retried a refused range roughly 400 times in two seconds while the item stayed ready. Surface a refusal only for a current request, since a seek can cancel a request during reauthentication. Leave transient network retries to the player. A failed seek or unsupported codec still permits exporting the original.
 
+Lives in: `HermesMobile/Networking/Hermes/HermesMediaFile.swift`, `HermesMobile/Networking/Bots/BotClient.swift`, `HermesMobile/Features/Chat/TranscriptMediaPreviewViewModel.swift`
+
 ## Transfer and retain originals
 
-The standard 30-second deadline cut off active downloads. Whole files use a 60-second idle timeout and the system's seven-day resource limit.
+The standard 30-second deadline cut off active downloads. Whole files, the Range probe and streamed ranges use a 60-second idle timeout and the system's seven-day resource limit, since an open-ended range stays open as long as playback reads it. An empty `200` for a video original is refused, as the capped path refused it.
 
 SwiftUI's `fileExporter` retained its last document after dismissal on iOS 27.2 and skipped completion on cancellation. Document copies share a releasable file lease so the picker can outlive the preview without pinning the original until the next export.
+
+Lives in: `HermesMobile/Networking/Hermes/HermesConnection.swift`, `HermesMobile/Networking/Hermes/HermesFileDownload.swift`, `HermesMobile/Features/Workspace/FileExportSupport.swift`
