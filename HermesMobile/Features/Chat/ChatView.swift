@@ -1129,6 +1129,7 @@ struct ChatView: View {
 
                     if viewModel.activeStreamID != nil {
                         handleActiveStreamChange()
+                        watchRun(replacing: nil, with: viewModel.activeStreamID)
                     }
 
                     if let lastError = viewModel.lastError {
