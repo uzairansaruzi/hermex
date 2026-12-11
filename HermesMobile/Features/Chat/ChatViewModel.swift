@@ -419,7 +419,7 @@ final class ChatViewModel {
     private(set) var liveActivitySegments: [LiveActivitySegment] = []
     private(set) var streamingAssistantMessageID: String? {
         didSet {
-            if let streamingAssistantMessageID { runReplyMessageID = streamingAssistantMessageID }
+            if hermesTurn != nil, let streamingAssistantMessageID { runReplyMessageID = streamingAssistantMessageID }
             guard oldValue != streamingAssistantMessageID else { return }
             recomputeDisplayedTranscriptMessages()
         }
@@ -7483,7 +7483,7 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     func streamCoordinatorDidCompleteCurrentResponse(needsTranscriptRefresh: Bool) {
         responseCompletionNeedsTranscriptRefresh = needsTranscriptRefresh
         responseCompletionHapticTrigger += 1
-        completedReply = turn.successfulResponseCompletion.flatMap { completion in
+        completedReply = hermesTurn == nil ? nil : turn.successfulResponseCompletion.flatMap { completion in
             runReplyMessageID
                 .flatMap { id in messages.last { $0.messageId == id }?.content }
                 .flatMap(SpeechTextNormalizer.normalizedAssistantText)
@@ -7535,7 +7535,6 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     func streamCoordinatorDidStartConnection(isReplay: Bool) {
         if !isReplay {
             streamingHapticPulseThrottle.reset()
-            runReplyMessageID = nil
         }
         activeStreamReplayMatchedPrefixLength = 0
         activeStreamReplayMatchedInterimLength = 0
@@ -7664,6 +7663,7 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
 extension ChatViewModel: HermesChatTurnDelegate {
     func hermesTurnDidStart(prompt: HermesQueuedPrompt?) {
         flushPendingStreamingContent()
+        runReplyMessageID = nil
         archiveLiveActivityForNewTurn()
         streamingAssistantMessageID = nil
         responseCompletionNeedsTranscriptRefresh = false
