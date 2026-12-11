@@ -116,6 +116,7 @@ struct ApprovalRequestInset: View {
     let onChoice: (ApprovalChoice) -> Void
     let onSkipAll: () -> Void
     let onStop: () -> Void
+    let isComposerFocused: Bool
     let onDismissKeyboard: () -> Void
     let onFootprintChange: (CGFloat) -> Void
 
@@ -128,10 +129,7 @@ struct ApprovalRequestInset: View {
         ClarificationRequestBar(
             summary: Self.barSummary(for: content),
             isStopping: isStopping,
-            onExpand: {
-                if !canFit { onDismissKeyboard() }
-                setExpanded(true)
-            },
+            onExpand: { setExpanded(true) },
             onStop: onStop,
             kind: .approval(pendingCount: content.pendingCount)
         )
@@ -154,6 +152,7 @@ struct ApprovalRequestInset: View {
         .onChange(of: canFit, initial: true) { _, canFit in
             if !canFit { setExpanded(false) }
         }
+        .collapsesWhileComposing(isComposerFocused, isExpanded: $isExpanded)
         .onAppear(perform: announceRequest)
     }
 
@@ -189,9 +188,7 @@ struct ApprovalRequestInset: View {
 
     private func setExpanded(_ expanded: Bool) {
         guard expanded != isExpanded else { return }
-        if !expanded {
-            onDismissKeyboard()
-        }
+        onDismissKeyboard()
         ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
         withAnimation(ChatMotion.clarificationToggle(reduceMotion: reduceMotion)) {
             isExpanded = expanded

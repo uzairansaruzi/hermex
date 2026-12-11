@@ -238,7 +238,7 @@ import XCTest
             content: ApprovalPromptState(sessionID: "s1", pending: pending, pendingCount: 1).requestContent,
             maximumExpandedHeight: 600, isResponding: false, isStopping: false, errorMessage: nil,
             isHapticsEnabled: false, onChoice: { _ in }, onSkipAll: {}, onStop: {},
-            onDismissKeyboard: {}, onFootprintChange: { _ in }
+            isComposerFocused: false, onDismissKeyboard: {}, onFootprintChange: { _ in }
         )
         let window = try show(VStack { Spacer(); inset }.environment(\.dynamicTypeSize, .accessibility5))
         defer { close(window) }

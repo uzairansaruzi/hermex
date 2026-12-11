@@ -10,6 +10,7 @@ struct ClarificationRequestInset: View {
     let isHapticsEnabled: Bool
     let onSubmit: (String) -> Void
     let onStop: () -> Void
+    let isComposerFocused: Bool
     let onDismissKeyboard: () -> Void
     let onFootprintChange: (CGFloat) -> Void
 
@@ -49,6 +50,7 @@ struct ClarificationRequestInset: View {
             }
             .clipped()
         }
+        .collapsesWhileComposing(isComposerFocused, isExpanded: $isExpanded)
         .onChange(of: prompt.id, initial: true) {
             announceRequest()
         }
@@ -56,9 +58,7 @@ struct ClarificationRequestInset: View {
 
     private func setExpanded(_ expanded: Bool) {
         guard expanded != isExpanded else { return }
-        if !expanded {
-            onDismissKeyboard()
-        }
+        onDismissKeyboard()
         ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
         withAnimation(ChatMotion.clarificationToggle(reduceMotion: reduceMotion)) {
             isExpanded = expanded
@@ -505,6 +505,7 @@ struct HermesRequestInset: View {
     let onCredential: (String) -> Void
     let onConnection: (BotConnectionOperation.Answer) -> Void
     let onStop: () -> Void
+    let isComposerFocused: Bool
     let onDismissKeyboard: () -> Void
     let onFootprintChange: (CGFloat) -> Void
 
@@ -518,10 +519,7 @@ struct HermesRequestInset: View {
         ClarificationRequestBar(
             summary: summary,
             isStopping: isStopping,
-            onExpand: {
-                if !canFit { onDismissKeyboard() }
-                setExpanded(true)
-            },
+            onExpand: { setExpanded(true) },
             onStop: onStop
         )
         .accessibilityHidden(isExpanded)
@@ -542,6 +540,7 @@ struct HermesRequestInset: View {
         .onChange(of: canFit, initial: true) { _, canFit in
             if !canFit { setExpanded(false) }
         }
+        .collapsesWhileComposing(isComposerFocused, isExpanded: $isExpanded)
     }
 
     private var availableScrollHeight: CGFloat { maximumExpandedHeight - collapseButtonSize - 8 }
@@ -596,13 +595,32 @@ struct HermesRequestInset: View {
 
     private func setExpanded(_ expanded: Bool) {
         guard expanded != isExpanded else { return }
-        if !expanded {
-            onDismissKeyboard()
-        }
+        onDismissKeyboard()
         ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
         withAnimation(ChatMotion.clarificationToggle(reduceMotion: reduceMotion)) {
             isExpanded = expanded
         }
+    }
+}
+
+private struct CollapsesWhileComposing: ViewModifier {
+    let isComposerFocused: Bool
+    @Binding var isExpanded: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.onChange(of: isComposerFocused, initial: true) { wasFocused, isFocused in
+            guard isFocused, isExpanded else { return }
+            withAnimation(wasFocused ? nil : ChatMotion.clarificationToggle(reduceMotion: reduceMotion)) {
+                isExpanded = false
+            }
+        }
+    }
+}
+
+extension View {
+    func collapsesWhileComposing(_ isComposerFocused: Bool, isExpanded: Binding<Bool>) -> some View {
+        modifier(CollapsesWhileComposing(isComposerFocused: isComposerFocused, isExpanded: isExpanded))
     }
 }
 

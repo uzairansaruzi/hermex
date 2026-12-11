@@ -934,6 +934,7 @@ struct ChatView: View {
             onStop: {
                 Task { await cancelStream() }
             },
+            isComposerFocused: composerIsFocused,
             onDismissKeyboard: dismissKeyboard,
             onFootprintChange: { height in
                 clarificationBarHeight = height
@@ -978,6 +979,7 @@ struct ChatView: View {
             onStop: {
                 Task { await cancelStream() }
             },
+            isComposerFocused: composerIsFocused,
             onDismissKeyboard: dismissKeyboard,
             onFootprintChange: { height in
                 clarificationBarHeight = height
@@ -1843,6 +1845,7 @@ struct ChatView: View {
                     onStop: {
                         Task { await cancelStream() }
                     },
+                    isComposerFocused: composerIsFocused,
                     onDismissKeyboard: dismissKeyboard,
                     onFootprintChange: { height in
                         clarificationBarHeight = height
@@ -1953,6 +1956,7 @@ struct ChatView: View {
             onStop: {
                 Task { await cancelStream() }
             },
+            isComposerFocused: composerIsFocused,
             onDismissKeyboard: dismissKeyboard,
             onFootprintChange: { height in
                 clarificationBarHeight = height
