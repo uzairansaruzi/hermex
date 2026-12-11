@@ -261,6 +261,8 @@ extension HermesAttemptRecord.Outcome {
     func respond(toRequest id: String, result: BotJSON, validateDispatch: (() throws -> Void)?) async throws
     func uploadImage(data: Data, filename: String, context: BotArtifactContext) async throws -> BotUploadedImage
     func artifactData(path: String, context: BotArtifactContext, limit: Int?) async throws -> Data
+    func mediaFile(path: String, context: BotArtifactContext,
+                   validate: @escaping @MainActor @Sendable () throws -> Void) throws -> HermesMediaFile
     func keepPlatformNote(profile: String) async
     func deleteProfile(_ name: String) async throws
     func currentProfile() async throws -> String
@@ -298,6 +300,11 @@ extension BotTransport {
     }
 
     func artifactData(path: String, context: BotArtifactContext, limit: Int?) async throws -> Data {
+        throw BotArtifactFailure.unavailable
+    }
+
+    func mediaFile(path: String, context: BotArtifactContext,
+                   validate: @escaping @MainActor @Sendable () throws -> Void) throws -> HermesMediaFile {
         throw BotArtifactFailure.unavailable
     }
 

@@ -10,11 +10,6 @@ protocol WorkspaceFileClient: Sendable {
     func imagePreviewData(path: String) async throws -> Data
     func mediaData(path: String) async throws -> Data
     func mediaExportData(path: String) async throws -> Data
-    @MainActor func streamedMedia(path: String) throws -> HermesMediaFile?
-}
-
-extension WorkspaceFileClient {
-    @MainActor func streamedMedia(path: String) throws -> HermesMediaFile? { nil }
 }
 
 struct WorkspaceFolderReadFailure: LocalizedError, Equatable {

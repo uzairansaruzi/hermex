@@ -777,11 +777,14 @@ struct ChatView: View {
             let items = pageable.map { ChatAttachmentPreviewItem(message: $0.attachment, localData: $0.localData) }
             return presentAttachmentPreview(items, at: index)
         }
+        let reference = TranscriptMediaReference(rawReference: path)
         presentPreviewRestoringComposerFocusIfNeeded {
-            hermesFilePreviewItem = HermesFilePreviewItem(
-                reference: TranscriptMediaReference(rawReference: path), name: attachment.name,
-                isSentAttachment: true
-            )
+            if reference.isVideoCandidate {
+                transcriptMediaPreviewItem = TranscriptMediaPreviewItem(reference: reference)
+            } else {
+                hermesFilePreviewItem = HermesFilePreviewItem(reference: reference, name: attachment.name,
+                                                              isSentAttachment: true)
+            }
         }
     }
 
@@ -814,6 +817,7 @@ struct ChatView: View {
         TranscriptMediaPreviewView(
             server: server,
             files: transcriptMediaFiles,
+            openMedia: hermesMediaOpener,
             item: item,
             onAPIError: onAPIError
         )
@@ -884,6 +888,12 @@ struct ChatView: View {
     private var workspaceFiles: (any WorkspaceFileClient)? {
         guard isHermesSession else { return WebUIWorkspaceFileClient(session: session, server: server) }
         return browsableHermesWorkspace == nil ? nil : viewModel.hermesWorkspaceFiles
+    }
+
+    private var hermesMediaOpener: (@MainActor (String) throws -> HermesMediaFile)? {
+        guard isHermesSession else { return nil }
+        let viewModel = viewModel
+        return { path in try viewModel.hermesMediaFile(path: path) }
     }
 
     private var transcriptMediaFiles: (any WorkspaceFileClient)? {

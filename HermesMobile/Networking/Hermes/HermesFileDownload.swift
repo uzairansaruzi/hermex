@@ -1,34 +1,68 @@
 import Foundation
 
+final class HermesTaskOutcome<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Value, Error>?
+    private var result: Result<Value, Error>?
+    private var isCancelled = false
+
+    func wait(for task: URLSessionTask) async throws -> Value {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let settled: Result<Value, Error>? = lock.withLock {
+                    if isCancelled, result == nil { result = .failure(CancellationError()) }
+                    if result == nil { self.continuation = continuation }
+                    return result
+                }
+                if let settled {
+                    task.cancel()
+                    continuation.resume(with: settled)
+                } else {
+                    task.resume()
+                }
+            }
+        } onCancel: {
+            lock.withLock { isCancelled = true }
+            task.cancel()
+        }
+    }
+
+    func finish(_ outcome: Result<Value, Error>) {
+        let waiting: CheckedContinuation<Value, Error>? = lock.withLock {
+            guard result == nil else { return nil }
+            result = outcome
+            defer { continuation = nil }
+            return continuation
+        }
+        waiting?.resume(with: outcome)
+    }
+
+    func finish(completing error: Error?, otherwise outcome: @autoclosure () -> Result<Value, Error>) {
+        guard let error else { return finish(outcome()) }
+        finish(.failure((error as? URLError)?.code == .cancelled ? CancellationError() : error))
+    }
+}
+
 enum HermesFileDownload {
     static func file(session: URLSession, request: URLRequest, name: String,
                      progress: @escaping @Sendable (Double) -> Void) async throws -> QuickLookTemporaryFile {
         let task = session.downloadTask(with: request)
         let receiver = Receiver(name: name, progress: progress)
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                receiver.begin(continuation)
-                task.delegate = receiver
-                task.resume()
-            }
-        } onCancel: { task.cancel() }
+        task.delegate = receiver
+        return try await receiver.outcome.wait(for: task)
     }
 
     private final class Receiver: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+        let outcome = HermesTaskOutcome<QuickLookTemporaryFile>()
         private let name: String
         private let progress: @Sendable (Double) -> Void
         private let lock = NSLock()
-        private var continuation: CheckedContinuation<QuickLookTemporaryFile, Error>?
-        private var outcome: Result<QuickLookTemporaryFile, Error>?
+        private var downloaded: Result<QuickLookTemporaryFile, Error>?
         private var reportedPercent = -1
 
         init(name: String, progress: @escaping @Sendable (Double) -> Void) {
             self.name = name
             self.progress = progress
-        }
-
-        func begin(_ continuation: CheckedContinuation<QuickLookTemporaryFile, Error>) {
-            lock.withLock { self.continuation = continuation }
         }
 
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
@@ -46,31 +80,27 @@ enum HermesFileDownload {
         }
 
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-            let outcome: Result<QuickLookTemporaryFile, Error>
+            let result: Result<QuickLookTemporaryFile, Error>
             if let response = downloadTask.response as? HTTPURLResponse {
                 if response.statusCode == 200 {
-                    outcome = Result { try QuickLookTemporaryFile.adopting(location, name: name) }
+                    result = Result { try QuickLookTemporaryFile.adopting(location, name: name) }
                 } else {
                     let body = [400, 403].contains(response.statusCode) ? Self.head(of: location) : nil
                     let detail = body.flatMap(BotArtifactDownload.refusalDetail)
-                    outcome = .failure(BotArtifactDownload.refusal(status: response.statusCode, detail: detail))
+                    result = .failure(BotArtifactDownload.refusal(status: response.statusCode, detail: detail))
                 }
             } else {
-                outcome = .failure(BotArtifactFailure.unavailable)
+                result = .failure(BotArtifactFailure.unavailable)
             }
-            lock.withLock { self.outcome = outcome }
+            lock.withLock { downloaded = result }
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-            let (continuation, outcome) = lock.withLock {
-                defer { self.continuation = nil; self.outcome = nil }
-                return (self.continuation, self.outcome)
+            let result = lock.withLock {
+                defer { downloaded = nil }
+                return downloaded
             }
-            if let error {
-                continuation?.resume(throwing: (error as? URLError)?.code == .cancelled ? CancellationError() : error)
-            } else {
-                continuation?.resume(with: outcome ?? .failure(BotArtifactFailure.unavailable))
-            }
+            outcome.finish(completing: error, otherwise: result ?? .failure(BotArtifactFailure.unavailable))
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,

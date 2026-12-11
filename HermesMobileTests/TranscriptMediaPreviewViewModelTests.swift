@@ -215,39 +215,24 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.canSaveMediaToPhotos)
     }
 
-    func testAHermesChatDownloadsMediaThroughItsHost() async throws {
+    func testAHermesVideoTheHostCannotRangePlaysFromItsDownloadedOriginal() async throws {
         defer { HermesHostFixture.reset() }
-        let webui = TranscriptMediaPreviewRequestRecorder()
-        let client = makeClient { request in
-            webui.record(request)
-            return self.response(statusCode: 404, data: Data(), for: request)
+        let viewModel = HermesMediaFileTests.viewModel { request in
+            request.url?.path == "/api/fs/download" ? .body(200, Data("video-bytes".utf8)) : nil
         }
-        let files = HermesWorkspaceFileClientTests.client { request in
-            request.url?.path == "/api/fs/download" ? .json(200, .string("video-bytes")) : nil
-        }
-        let viewModel = TranscriptMediaPreviewViewModel(
-            server: Self.baseURL,
-            files: files,
-            reference: .init(rawReference: "/tmp/hermes/recording.mp4"),
-            apiClient: client
-        )
 
         await viewModel.load()
 
         XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNotNil(viewModel.streamedVideo)
+        let played = try XCTUnwrap(viewModel.videoAsset?.url)
+        XCTAssertTrue(played.isFileURL)
+        XCTAssertEqual(try Data(contentsOf: played), Data("video-bytes".utf8))
         XCTAssertTrue(viewModel.canExportMedia)
-        XCTAssertTrue(HermesWorkspaceFileClientTests.fileRequests.isEmpty)
-        let original = try await viewModel.originalVideoFile()
-        XCTAssertEqual(try Data(contentsOf: original), Data(#""video-bytes""#.utf8))
-        let download = try XCTUnwrap(HermesWorkspaceFileClientTests.fileRequests.last)
-        XCTAssertEqual(URLComponents(url: try XCTUnwrap(download.url), resolvingAgainstBaseURL: false)?.queryItems, [
-            URLQueryItem(name: "path", value: "/tmp/hermes/recording.mp4"), URLQueryItem(name: "profile", value: "research"),
-            URLQueryItem(name: "session_id", value: "20261008_101500_abc123")
-        ])
-        XCTAssertEqual(webui.requestCount, 0)
+        let exported = try await viewModel.originalVideo().url
+        XCTAssertEqual(exported, played)
+        XCTAssertEqual(HermesHostFixture.count("/api/fs/download"), 2)
         viewModel.cleanupTemporaryFiles()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: played.path))
     }
 
     func testAHermesMediaFilePastThePreviewCapStillExportsWhole() async throws {

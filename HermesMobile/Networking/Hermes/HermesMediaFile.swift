@@ -7,13 +7,16 @@ import UniformTypeIdentifiers
     private let loader: HermesRangeLoader
     private let request: URLRequest
     private let http: HermesConnection
+    private let owner: @MainActor @Sendable () throws -> Void
 
-    init(request: URLRequest, fileExtension: String, http: HermesConnection) {
+    init(request: URLRequest, fileExtension: String, http: HermesConnection,
+         owner: @escaping @MainActor @Sendable () throws -> Void) {
         let typed = fileExtension.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
         let ext = typed.isEmpty ? "mp4" : typed
         self.request = request
         self.http = http
-        loader = HermesRangeLoader(request: request, http: http,
+        self.owner = owner
+        loader = HermesRangeLoader(request: request, http: http, owner: owner,
                                    contentType: UTType(filenameExtension: ext)?.identifier ?? UTType.mpeg4Movie.identifier)
         asset = AVURLAsset(url: URL(string: "hermex-media://\(UUID().uuidString)/media.\(ext)")!)
         asset.resourceLoader.setDelegate(loader, queue: loader.queue)
@@ -21,49 +24,50 @@ import UniformTypeIdentifiers
 
     deinit { loader.cancelAll() }
 
+    func servesRanges() async throws -> Bool {
+        var probe = request
+        probe.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        let ranged = try await http.authorized(probe, deadline: .transfer, validateDispatch: owner) { request, session in
+            let (bytes, response) = try await session.bytes(for: request, delegate: BotArtifactRedirectGuard())
+            defer { bytes.task.cancel() }
+            guard let response = response as? HTTPURLResponse else { throw BotArtifactFailure.unavailable }
+            switch response.statusCode {
+            case 206:
+                _ = try HermesByteRange.total(of: response.value(forHTTPHeaderField: "Content-Range"), start: 0, length: 2)
+                return true
+            case 200:
+                return false
+            default:
+                let detail = [400, 403].contains(response.statusCode) ? await BotArtifactDownload.refusalDetail(bytes) : nil
+                throw BotArtifactDownload.refusal(status: response.statusCode, detail: detail)
+            }
+        }
+        try owner()
+        return ranged
+    }
+
     func download(name: String, progress: @escaping @MainActor @Sendable (Double) -> Void) async throws -> QuickLookTemporaryFile {
-        try await http.authorized(request, deadline: .transfer) { request, session in
+        let file = try await http.authorized(request, deadline: .transfer, validateDispatch: owner) { request, session in
             try await HermesFileDownload.file(session: session, request: request, name: name) { fraction in
                 Task { @MainActor in progress(fraction) }
             }
         }
+        try owner()
+        return file
     }
 
     func cancel() { loader.cancelAll() }
 }
 
-struct HermesByteWindow: Equatable {
-    let skip: Int64
-    let total: Int64
-    let isRanged: Bool
-
-    init(status: Int, contentRange: String?, contentLength: Int64, requestedStart: Int64) throws {
-        switch status {
-        case 206:
-            guard let contentRange, let total = Self.total(contentRange, startingAt: requestedStart) else {
-                throw BotArtifactFailure.unavailable
-            }
-            self.init(skip: 0, total: total, isRanged: true)
-        case 200:
-            guard contentLength > requestedStart else { throw BotArtifactFailure.unavailable }
-            self.init(skip: requestedStart, total: contentLength, isRanged: false)
-        default:
-            throw BotArtifactDownload.refusal(status: status, detail: nil)
-        }
-    }
-
-    private init(skip: Int64, total: Int64, isRanged: Bool) {
-        self.skip = skip
-        self.total = total
-        self.isRanged = isRanged
-    }
-
-    private static func total(_ header: String, startingAt start: Int64) -> Int64? {
-        let parts = header.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1)
-        guard parts.count == 2, parts[0].lowercased() == "bytes" else { return nil }
-        let span = parts[1].split(separator: "/", maxSplits: 1)
-        guard span.count == 2, let first = span[0].split(separator: "-").first.flatMap({ Int64($0) }),
-              first == start, let total = Int64(span[1]), total > start else { return nil }
+enum HermesByteRange {
+    static func total(of contentRange: String?, start: Int64, length: Int64?) throws -> Int64 {
+        let parts = contentRange?.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1) ?? []
+        let span = parts.count == 2 && parts[0].lowercased() == "bytes" ? parts[1].split(separator: "/", maxSplits: 1) : []
+        let bounds = span.first?.split(separator: "-", maxSplits: 1) ?? []
+        guard span.count == 2, bounds.count == 2, let first = Int64(bounds[0]), let last = Int64(bounds[1]),
+              let total = Int64(span[1]), first == start, first <= last, last < total,
+              last >= (length.map { min(start + $0, total) } ?? total) - 1
+        else { throw BotArtifactFailure.unavailable }
         return total
     }
 }
@@ -72,115 +76,113 @@ final class HermesRangeLoader: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     let queue = DispatchQueue(label: "hermex.media-range")
     private let request: URLRequest
     private let http: HermesConnection
+    private let owner: @MainActor @Sendable () throws -> Void
     private let contentType: String
     private let lock = NSLock()
-    private var loads: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private var loads: [ObjectIdentifier: (token: UUID, task: Task<Void, Never>)] = [:]
+    private var isClosed = false
 
-    init(request: URLRequest, http: HermesConnection, contentType: String) {
+    init(request: URLRequest, http: HermesConnection, owner: @escaping @MainActor @Sendable () throws -> Void,
+         contentType: String) {
         self.request = request
         self.http = http
+        self.owner = owner
         self.contentType = contentType
     }
 
     func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
                         shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
-        let load = Load(loadingRequest)
+        let load = Load(loadingRequest, contentType: contentType)
         let id = ObjectIdentifier(loadingRequest)
+        let token = UUID()
         var ranged = request
         ranged.setValue(load.rangeHeader, forHTTPHeaderField: "Range")
-        let task = Task { [http, contentType, weak self] in
-            do {
-                try await http.authorized(ranged, deadline: .transfer) { request, session in
-                    try await Self.serve(load, request: request, session: session, contentType: contentType)
+        let accepted = lock.withLock {
+            guard !isClosed else { return false }
+            let task = Task { [http, owner, weak self] in
+                do {
+                    try await http.authorized(ranged, deadline: .transfer, validateDispatch: owner) { request, session in
+                        try await load.read(request, on: session)
+                    }
+                    load.finish(nil)
+                } catch {
+                    load.finish(error)
                 }
-                load.finish(nil)
-            } catch {
-                load.finish(error)
+                self?.forget(id, token: token)
             }
-            self?.forget(id)
+            loads[id] = (token, task)
+            return true
         }
-        lock.withLock { loads[id] = task }
+        if !accepted { load.finish(CancellationError()) }
         return true
     }
 
     func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest) {
-        lock.withLock { loads.removeValue(forKey: ObjectIdentifier(loadingRequest)) }?.cancel()
+        lock.withLock { loads.removeValue(forKey: ObjectIdentifier(loadingRequest)) }?.task.cancel()
     }
 
     func cancelAll() {
         let running = lock.withLock {
+            isClosed = true
             defer { loads.removeAll() }
-            return Array(loads.values)
+            return loads.values.map(\.task)
         }
         running.forEach { $0.cancel() }
     }
 
-    private func forget(_ id: ObjectIdentifier) {
-        lock.withLock { _ = loads.removeValue(forKey: id) }
-    }
-
-    private static func serve(_ load: Load, request: URLRequest, session: URLSession, contentType: String) async throws {
-        let (bytes, response) = try await session.bytes(for: request, delegate: BotArtifactRedirectGuard())
-        defer { bytes.task.cancel() }
-        guard let response = response as? HTTPURLResponse else { throw BotArtifactFailure.unavailable }
-        let window = try HermesByteWindow(status: response.statusCode,
-                                          contentRange: response.value(forHTTPHeaderField: "Content-Range"),
-                                          contentLength: response.expectedContentLength, requestedStart: load.start)
-        load.describe(window, contentType: contentType)
-        guard var remaining = load.byteCount(of: window) else { return }
-        var skip = window.skip
-        let chunkSize = 64 * 1024
-        var chunk = Data()
-        chunk.reserveCapacity(chunkSize)
-        for try await byte in bytes {
-            if skip > 0 { skip -= 1; continue }
-            chunk.append(byte)
-            guard chunk.count == chunkSize || Int64(chunk.count) == remaining else { continue }
-            try Task.checkCancellation()
-            load.respond(chunk)
-            remaining -= Int64(chunk.count)
-            chunk.removeAll(keepingCapacity: true)
-            if remaining == 0 { return }
+    private func forget(_ id: ObjectIdentifier, token: UUID) {
+        lock.withLock {
+            if loads[id]?.token == token { loads[id] = nil }
         }
-        try Task.checkCancellation()
-        if !chunk.isEmpty { load.respond(chunk) }
     }
 
     private final class Load: @unchecked Sendable {
         private let request: AVAssetResourceLoadingRequest
-        let start: Int64
+        private let contentType: String
+        private let start: Int64
         private let length: Int64?
-        private let toEnd: Bool
+        private let wantsData: Bool
 
-        init(_ request: AVAssetResourceLoadingRequest) {
+        init(_ request: AVAssetResourceLoadingRequest, contentType: String) {
             self.request = request
+            self.contentType = contentType
             if let data = request.dataRequest {
                 start = data.requestedOffset
-                length = Int64(data.requestedLength)
-                toEnd = data.requestsAllDataToEndOfResource
+                length = data.requestsAllDataToEndOfResource ? nil : Int64(max(data.requestedLength, 1))
+                wantsData = true
             } else {
                 start = 0
-                length = nil
-                toEnd = false
+                length = 2
+                wantsData = false
             }
         }
 
         var rangeHeader: String {
-            guard let length else { return "bytes=0-1" }
-            return toEnd ? "bytes=\(start)-" : "bytes=\(start)-\(start + max(length, 1) - 1)"
+            length.map { "bytes=\(start)-\(start + $0 - 1)" } ?? "bytes=\(start)-"
         }
 
-        func byteCount(of window: HermesByteWindow) -> Int64? {
-            guard let length else { return nil }
-            let end = toEnd ? window.total : min(window.total, start + length)
-            return max(0, end - start)
+        func read(_ urlRequest: URLRequest, on session: URLSession) async throws {
+            let task = session.dataTask(with: urlRequest)
+            let reader = Reader(load: self)
+            task.delegate = reader
+            try await reader.outcome.wait(for: task)
         }
 
-        func describe(_ window: HermesByteWindow, contentType: String) {
-            guard let info = request.contentInformationRequest else { return }
-            info.contentType = contentType
-            info.contentLength = window.total
-            info.isByteRangeAccessSupported = window.isRanged
+        func accept(_ response: HTTPURLResponse) throws -> Int64? {
+            guard response.statusCode == 206 else {
+                throw response.statusCode == 200
+                    ? BotArtifactFailure.unavailable
+                    : BotArtifactDownload.refusal(status: response.statusCode, detail: nil)
+            }
+            let total = try HermesByteRange.total(of: response.value(forHTTPHeaderField: "Content-Range"),
+                                                  start: start, length: length)
+            if let info = request.contentInformationRequest {
+                info.contentType = contentType
+                info.contentLength = total
+                info.isByteRangeAccessSupported = true
+            }
+            guard wantsData else { return nil }
+            return (length.map { min(start + $0, total) } ?? total) - start
         }
 
         func respond(_ data: Data) {
@@ -191,6 +193,52 @@ final class HermesRangeLoader: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         func finish(_ error: Error?) {
             guard !request.isCancelled, !request.isFinished else { return }
             if let error { request.finishLoading(with: error) } else { request.finishLoading() }
+        }
+    }
+
+    private final class Reader: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        let outcome = HermesTaskOutcome<Void>()
+        private let load: Load
+        private let lock = NSLock()
+        private var remaining: Int64 = 0
+
+        init(load: Load) { self.load = load }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            do {
+                guard let response = response as? HTTPURLResponse else { throw BotArtifactFailure.unavailable }
+                let expected = try load.accept(response) ?? 0
+                lock.withLock { remaining = expected }
+                if expected == 0 { outcome.finish(.success(())) }
+                completionHandler(expected > 0 ? .allow : .cancel)
+            } catch {
+                outcome.finish(.failure(error))
+                completionHandler(.cancel)
+            }
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            let (slice, isDone) = lock.withLock {
+                let slice = data.prefix(Int(min(remaining, Int64(data.count))))
+                remaining -= Int64(slice.count)
+                return (slice, remaining == 0)
+            }
+            if !slice.isEmpty { load.respond(Data(slice)) }
+            if isDone {
+                outcome.finish(.success(()))
+                dataTask.cancel()
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            let isShort = lock.withLock { remaining > 0 }
+            outcome.finish(completing: error, otherwise: isShort ? .failure(BotArtifactFailure.unavailable) : .success(()))
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
         }
     }
 }

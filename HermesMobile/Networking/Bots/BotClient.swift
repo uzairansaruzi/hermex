@@ -81,6 +81,20 @@ import Foundation
         } onCancel: { task.cancel() }
     }
 
+    func mediaFile(path: String, context: BotArtifactContext,
+                   validate: @escaping @MainActor @Sendable () throws -> Void) throws -> HermesMediaFile {
+        guard context.connectionID == http.connection.id, gateway.isAttached(consumerID) else { throw BotFailure.stale }
+        let attempt = self.attempt
+        let request = try HermesREST.downloadArtifact(path: path, profile: context.profile, sessionID: context.sessionID)
+            .request(base: http.connection.address)
+        return HermesMediaFile(request: request, fileExtension: URL(fileURLWithPath: path).pathExtension, http: http) {
+            [weak self] in
+            guard let self else { throw BotFailure.stale }
+            try self.checkOwner(attempt)
+            try validate()
+        }
+    }
+
     func keepPlatformNote(profile: String) async {
         await http.keepPlatformNote(profile: profile)
     }

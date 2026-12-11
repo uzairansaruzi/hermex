@@ -509,6 +509,15 @@ struct HermesLostTurn: Equatable {
         return data
     }
 
+    func mediaFile(path: String) throws -> HermesMediaFile {
+        guard engine.connectionState == .connected, let key = engine.storedKey else { throw BotFailure.stale }
+        let attempt = engine.generation
+        let context = BotArtifactContext(connectionID: engine.connection.id, profile: engine.target.profile,
+                                         sessionID: key, generation: attempt)
+        let engine = self.engine
+        return try engine.wire.mediaFile(path: path, context: context) { try engine.check(attempt) }
+    }
+
     var attachmentLoadKey: Int? {
         engine.connectionState == .connected && engine.storedKey != nil ? engine.generation : nil
     }

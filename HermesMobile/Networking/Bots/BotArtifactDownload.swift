@@ -62,7 +62,7 @@ enum BotArtifactDownload {
         (try? JSONDecoder().decode(BotJSON.self, from: body.prefix(1024)))?["detail"].text
     }
 
-    private static func refusalDetail(_ bytes: URLSession.AsyncBytes) async -> String? {
+    static func refusalDetail(_ bytes: URLSession.AsyncBytes) async -> String? {
         var body = Data()
         do {
             for try await byte in bytes {

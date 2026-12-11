@@ -77,11 +77,6 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         try await download(path, inSession: true, limit: nil, allowsEmpty: true)
     }
 
-    func streamedMedia(path: String) throws -> HermesMediaFile? {
-        HermesMediaFile(request: try downloadRequest(path, inSession: true),
-                        fileExtension: URL(fileURLWithPath: path).pathExtension, http: http)
-    }
-
     nonisolated static func hostPath(_ path: String, in cwd: String) throws -> String {
         let root = cwd.count > 1 && cwd.hasSuffix("/") ? String(cwd.dropLast()) : cwd
         if let last = (path == FileTree.rootPath ? root : path).unicodeScalars.last,
@@ -96,15 +91,12 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     }
 
     private func download(_ path: String, inSession: Bool, limit: Int?, allowsEmpty: Bool = false) async throws -> Data {
-        try await http.authorized(try downloadRequest(path, inSession: inSession),
-                                  deadline: limit == nil ? .transfer : .standard) { request, session in
+        let request = try HermesREST.downloadArtifact(path: path, profile: context.profile,
+                                                      sessionID: inSession ? context.storedKey : nil)
+            .request(base: http.connection.address)
+        return try await http.authorized(request, deadline: limit == nil ? .transfer : .standard) { request, session in
             try await BotArtifactDownload.data(session: session, request: request, limit: limit, allowsEmpty: allowsEmpty)
         }
-    }
-
-    private func downloadRequest(_ path: String, inSession: Bool) throws -> URLRequest {
-        try HermesREST.downloadArtifact(path: path, profile: context.profile, sessionID: inSession ? context.storedKey : nil)
-            .request(base: http.connection.address)
     }
 
     private func send(_ rest: HermesREST) async throws -> Data {

@@ -1,5 +1,6 @@
 import AVFoundation
 import AVKit
+import Combine
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -852,6 +853,7 @@ struct TranscriptMediaPreviewView: View {
     init(
         server: URL,
         files: (any WorkspaceFileClient)?,
+        openMedia: (@MainActor (String) throws -> HermesMediaFile)? = nil,
         item: TranscriptMediaPreviewItem,
         onAPIError: @escaping (Error) -> Void
     ) {
@@ -861,6 +863,7 @@ struct TranscriptMediaPreviewView: View {
             initialValue: TranscriptMediaPreviewViewModel(
                 server: server,
                 files: files,
+                openMedia: openMedia,
                 reference: item.reference
             )
         )
@@ -870,8 +873,16 @@ struct TranscriptMediaPreviewView: View {
         NavigationStack {
             Group {
                 if viewModel.isLoading && viewModel.previewData == nil {
-                    ProgressView("Loading media...")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Group {
+                        if let fraction = viewModel.transferFraction {
+                            ProgressView(value: fraction)
+                                .padding()
+                                .accessibilityLabel(String(localized: "Download \(item.reference.displayName)"))
+                        } else {
+                            ProgressView("Loading media...")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let errorMessage = viewModel.errorMessage, viewModel.previewData == nil {
                     ContentUnavailableView {
                         Label("Could Not Load Media", systemImage: "exclamationmark.triangle")
@@ -886,7 +897,7 @@ struct TranscriptMediaPreviewView: View {
                     imageContent(image)
                 } else if let audioData = viewModel.audioData {
                     audioContent(audioData)
-                } else if let asset = viewModel.streamedVideo {
+                } else if let asset = viewModel.videoAsset {
                     videoContent(asset)
                 } else if let videoURL = viewModel.videoFileURL {
                     videoContent(AVURLAsset(url: videoURL))
@@ -938,6 +949,7 @@ struct TranscriptMediaPreviewView: View {
                 contentType: exportContentType,
                 defaultFilename: exportFilename
             ) { result in
+                exportDocument.releaseFile()
                 if case let .failure(error) = result {
                     errorMessage = error.localizedDescription
                 }
@@ -977,6 +989,7 @@ struct TranscriptMediaPreviewView: View {
                 Text(errorMessage ?? "")
             }
             .onDisappear {
+                exportDocument.releaseFile()
                 viewModel.cleanupTemporaryFiles()
             }
         }
@@ -1017,7 +1030,10 @@ struct TranscriptMediaPreviewView: View {
         VStack(alignment: .leading, spacing: 16) {
             mediaHeader
 
-            TranscriptVideoPreviewPlayerView(asset: asset)
+            TranscriptVideoPreviewPlayerView(asset: asset) { error in
+                viewModel.playbackFailed(error)
+                if let error { onAPIError(error) }
+            }
                 .frame(maxWidth: .infinity)
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -1075,9 +1091,15 @@ struct TranscriptMediaPreviewView: View {
                     .foregroundStyle(.appSecondary)
             }
 
-            if let transferProgress = viewModel.transferProgress {
-                ProgressView(value: transferProgress)
-                    .accessibilityLabel(String(localized: "Download \(item.reference.displayName)"))
+            if viewModel.isTransferring {
+                Group {
+                    if let fraction = viewModel.transferFraction {
+                        ProgressView(value: fraction)
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .accessibilityLabel(String(localized: "Download \(item.reference.displayName)"))
             }
         }
     }
@@ -1096,11 +1118,11 @@ struct TranscriptMediaPreviewView: View {
         }
 
         do {
-            if viewModel.streamedVideo != nil {
-                let file = TranscriptMediaExportSupport.videoFile(for: item.reference)
-                exportDocument = ExportedFileDocument(fileURL: try await viewModel.originalVideoFile())
-                exportContentType = file.contentType
-                exportFilename = file.filename
+            if viewModel.exportsOriginalFile {
+                let target = TranscriptMediaExportSupport.videoFile(for: item.reference)
+                exportDocument = ExportedFileDocument(file: try await viewModel.originalVideo())
+                exportContentType = target.contentType
+                exportFilename = target.filename
             } else {
                 let payload = try await viewModel.exportPayload()
                 exportDocument = ExportedFileDocument(data: payload.data)
@@ -1121,8 +1143,10 @@ struct TranscriptMediaPreviewView: View {
         }
 
         do {
-            if viewModel.streamedVideo != nil {
-                try await PhotoLibrarySaver.saveVideoFile(at: viewModel.originalVideoFile())
+            if viewModel.exportsOriginalFile {
+                let file = try await viewModel.originalVideo()
+                try await PhotoLibrarySaver.saveVideoFile(at: file.url)
+                withExtendedLifetime(file) {}
                 saveConfirmationMessage = String(localized: "Media saved to Photos.")
                 return
             }
@@ -1155,6 +1179,7 @@ struct TranscriptMediaPreviewView: View {
 
 private struct TranscriptVideoPreviewPlayerView: View {
     let asset: AVURLAsset
+    let onFailure: (Error?) -> Void
 
     @State private var player: AVPlayer?
 
@@ -1169,7 +1194,13 @@ private struct TranscriptVideoPreviewPlayerView: View {
         }
         .task(id: asset.url) {
             player?.pause()
-            player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+            let item = AVPlayerItem(asset: asset)
+            player = AVPlayer(playerItem: item)
+            for await status in item.publisher(for: \.status).values where status == .failed {
+                guard !Task.isCancelled else { return }
+                onFailure(item.error)
+                return
+            }
         }
         .onDisappear {
             player?.pause()

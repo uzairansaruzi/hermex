@@ -8,25 +8,42 @@ struct ExportedFileDocument: FileDocument {
 
     private let data: Data
     private let fileURL: URL?
+    private let lease: ExportedFileLease?
 
     init(data: Data) {
         self.data = data
         fileURL = nil
+        lease = nil
     }
 
-    init(fileURL: URL) {
+    @MainActor init(file: QuickLookTemporaryFile) {
         data = Data()
-        self.fileURL = fileURL
+        fileURL = file.url
+        lease = ExportedFileLease(file: file)
     }
 
     init(configuration: ReadConfiguration) throws {
         data = configuration.file.regularFileContents ?? Data()
         fileURL = nil
+        lease = nil
+    }
+
+    @MainActor func releaseFile() {
+        lease?.file = nil
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
         if let fileURL { return try FileWrapper(url: fileURL) }
         return FileWrapper(regularFileWithContents: data)
+    }
+}
+
+@MainActor
+private final class ExportedFileLease {
+    var file: QuickLookTemporaryFile?
+
+    @MainActor init(file: QuickLookTemporaryFile) {
+        self.file = file
     }
 }
 
