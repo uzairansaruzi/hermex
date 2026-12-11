@@ -110,6 +110,7 @@ struct HermesLostTurn: Equatable {
     private(set) var activeRunStartedAt: Date?
     private(set) var latestRunEnding: ChatRunEnding?
     private(set) var successfulResponseCompletion: ChatStreamCoordinator.SuccessfulResponseCompletion?
+    @ObservationIgnored private(set) var completionArrivedLive = false
     private(set) var queuedPrompts: [HermesQueuedPrompt] = []
     private(set) var lostTurn: HermesLostTurn?
     private(set) var queueHold: Bool?
@@ -955,6 +956,7 @@ struct HermesLostTurn: Equatable {
         liveActivity = nil
         latestRunEnding = ChatRunEnding(startedAt: activeRunStartedAt ?? Date(), endedAt: endedAt ?? Date(), ending: ending,
                                         endedWhileWatching: endedAt != nil)
+        completionArrivedLive = endSeenAt != nil
         if ending == .completed {
             ratingPromptState.recordCompletedResponse()
             successfulResponseCompletion = .init(streamID: streamID, needsTranscriptRefresh: false)
