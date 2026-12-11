@@ -6,18 +6,42 @@ import UniformTypeIdentifiers
 struct ExportedFileDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
 
-    let data: Data
+    private let data: Data
+    private let fileURL: URL?
+    private let lease: ExportedFileLease?
 
     init(data: Data) {
         self.data = data
+        fileURL = nil
+        lease = nil
+    }
+
+    @MainActor init(file: QuickLookTemporaryFile) {
+        data = Data()
+        fileURL = file.url
+        lease = ExportedFileLease(file: file)
     }
 
     init(configuration: ReadConfiguration) throws {
-        data = configuration.file.regularFileContents ?? Data()
+        self.init(data: configuration.file.regularFileContents ?? Data())
+    }
+
+    @MainActor func releaseFile() {
+        lease?.file = nil
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+        if let fileURL { return try FileWrapper(url: fileURL) }
+        return FileWrapper(regularFileWithContents: data)
+    }
+}
+
+@MainActor
+private final class ExportedFileLease {
+    var file: QuickLookTemporaryFile?
+
+    init(file: QuickLookTemporaryFile) {
+        self.file = file
     }
 }
 

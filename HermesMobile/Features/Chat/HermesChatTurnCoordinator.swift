@@ -499,14 +499,22 @@ struct HermesLostTurn: Equatable {
 
     func cancelAttachmentUpload() { attachmentUpload?.cancel() }
 
-    func attachmentData(path: String, whole: Bool = false, limit: Int? = nil) async throws -> Data {
+    private func attachmentContext() throws -> BotArtifactContext {
         guard engine.connectionState == .connected, let key = engine.storedKey else { throw BotFailure.stale }
-        let attempt = engine.generation
-        let context = BotArtifactContext(connectionID: engine.connection.id, profile: engine.target.profile,
-                                         sessionID: key, generation: attempt)
+        return BotArtifactContext(connectionID: engine.connection.id, profile: engine.target.profile,
+                                  sessionID: key, generation: engine.generation)
+    }
+
+    func attachmentData(path: String, whole: Bool = false, limit: Int? = nil) async throws -> Data {
+        let context = try attachmentContext()
         let data = try await engine.wire.artifactData(path: path, context: context, limit: whole ? nil : min(limit ?? previewLimit, previewLimit))
-        try engine.check(attempt)
+        try engine.check(context.generation)
         return data
+    }
+
+    func mediaFile(path: String) throws -> HermesMediaFile {
+        let context = try attachmentContext()
+        return try engine.wire.mediaFile(path: path, context: context) { [engine] in try engine.check(context.generation) }
     }
 
     var attachmentLoadKey: Int? {

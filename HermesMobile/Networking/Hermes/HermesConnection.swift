@@ -5,6 +5,7 @@ import OSLog
     enum Deadline {
         case standard
         case provisioning
+        case transfer
     }
 
     private(set) var connection: BotConnection
@@ -30,6 +31,7 @@ import OSLog
     private var platformNoteChecks: [String: Task<Bool, Never>] = [:]
     let session: URLSession
     let provisioningSession: URLSession
+    let transferSession: URLSession
     private let headers: HermesHeaders
     private let redirectGuard: CrossOriginHeaderStripper
     private let gatewayOptions: HermesGateway.Options
@@ -69,8 +71,13 @@ import OSLog
         provisioning.timeoutIntervalForRequest = 120
         provisioning.timeoutIntervalForResource = 180
         provisioning.httpCookieStorage = standard.httpCookieStorage
+        let transfer = standard.copy() as? URLSessionConfiguration ?? .ephemeral
+        transfer.timeoutIntervalForRequest = 60
+        transfer.timeoutIntervalForResource = 7 * 24 * 60 * 60
+        transfer.httpCookieStorage = standard.httpCookieStorage
         session = URLSession(configuration: standard)
         provisioningSession = URLSession(configuration: provisioning)
+        transferSession = URLSession(configuration: transfer)
     }
 
     var gateway: HermesGateway {
@@ -147,7 +154,7 @@ import OSLog
             try checkCurrent()
         }
         if isSignedIn { return }
-        let attempt = signInTask ?? beginSignIn(on: session(for: deadline))
+        let attempt = signInTask ?? beginSignIn(on: deadline == .provisioning ? provisioningSession : session)
         do { try await attempt.value } catch { try checkCurrent(); throw error }
         try checkCurrent()
     }
@@ -526,7 +533,11 @@ import OSLog
     }
 
     private func session(for deadline: Deadline) -> URLSession {
-        deadline == .provisioning ? provisioningSession : session
+        switch deadline {
+        case .standard: session
+        case .provisioning: provisioningSession
+        case .transfer: transferSession
+        }
     }
 
     private nonisolated static func send(_ request: URLRequest, on session: URLSession, accepting accepted: Range<Int>,

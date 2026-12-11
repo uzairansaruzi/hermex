@@ -633,6 +633,8 @@
 		C8230A000000000000000003 /* HermesREST.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8230A000000000000000004 /* HermesREST.swift */; };
 		E1043000000000000000A001 /* HermesKanbanClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1043000000000000000A002 /* HermesKanbanClient.swift */; };
 		E1069000000000000000A001 /* HermesSkillsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1069000000000000000A002 /* HermesSkillsClient.swift */; };
+		F1917000000000000000B001 /* HermesMediaFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1917000000000000000C001 /* HermesMediaFile.swift */; };
+		F1917000000000000000B002 /* HermesFileDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1917000000000000000C002 /* HermesFileDownload.swift */; };
 		E1112000000000000000A001 /* HermesWorkspaceFileClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1112000000000000000A002 /* HermesWorkspaceFileClient.swift */; };
 		E1114000000000000000A001 /* HermesGitClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1114000000000000000A002 /* HermesGitClient.swift */; };
 		E1075000000000000000A001 /* HermesUpdateClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1075000000000000000A002 /* HermesUpdateClient.swift */; };
@@ -678,6 +680,7 @@
 		E1756000000000000000A003 /* HermesChangeFeedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1756000000000000000A004 /* HermesChangeFeedTests.swift */; };
 		E1043000000000000000A003 /* HermesKanbanClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1043000000000000000A004 /* HermesKanbanClientTests.swift */; };
 		E1069000000000000000A003 /* HermesSkillsClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1069000000000000000A004 /* HermesSkillsClientTests.swift */; };
+		F1917000000000000000B003 /* HermesMediaFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1917000000000000000C003 /* HermesMediaFileTests.swift */; };
 		E1112000000000000000A003 /* HermesWorkspaceFileClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1112000000000000000A004 /* HermesWorkspaceFileClientTests.swift */; };
 		E1075000000000000000A009 /* HermesUpdateClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1075000000000000000A00A /* HermesUpdateClientTests.swift */; };
 		E1075000000000000000A007 /* HermesUpdateMachineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1075000000000000000A008 /* HermesUpdateMachineTests.swift */; };
@@ -1411,6 +1414,8 @@
 		C8230A000000000000000004 /* HermesREST.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesREST.swift"; sourceTree = "<group>"; };
 		E1043000000000000000A002 /* HermesKanbanClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesKanbanClient.swift"; sourceTree = "<group>"; };
 		E1069000000000000000A002 /* HermesSkillsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesSkillsClient.swift"; sourceTree = "<group>"; };
+		F1917000000000000000C001 /* HermesMediaFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesMediaFile.swift"; sourceTree = "<group>"; };
+		F1917000000000000000C002 /* HermesFileDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesFileDownload.swift"; sourceTree = "<group>"; };
 		E1112000000000000000A002 /* HermesWorkspaceFileClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesWorkspaceFileClient.swift"; sourceTree = "<group>"; };
 		E1114000000000000000A002 /* HermesGitClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesGitClient.swift"; sourceTree = "<group>"; };
 		E1075000000000000000A002 /* HermesUpdateClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesUpdateClient.swift"; sourceTree = "<group>"; };
@@ -1456,6 +1461,7 @@
 		E1756000000000000000A004 /* HermesChangeFeedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesChangeFeedTests.swift; sourceTree = "<group>"; };
 		E1043000000000000000A004 /* HermesKanbanClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesKanbanClientTests.swift; sourceTree = "<group>"; };
 		E1069000000000000000A004 /* HermesSkillsClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesSkillsClientTests.swift; sourceTree = "<group>"; };
+		F1917000000000000000C003 /* HermesMediaFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesMediaFileTests.swift; sourceTree = "<group>"; };
 		E1112000000000000000A004 /* HermesWorkspaceFileClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesWorkspaceFileClientTests.swift; sourceTree = "<group>"; };
 		E1075000000000000000A00A /* HermesUpdateClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesUpdateClientTests.swift; sourceTree = "<group>"; };
 		E1075000000000000000A008 /* HermesUpdateMachineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesUpdateMachineTests.swift; sourceTree = "<group>"; };
@@ -1668,6 +1674,7 @@
 				E1582000000000000000A008 /* PluginsModelTests.swift */,
 				E1629000000000000000A008 /* ConnectedAppsModelTests.swift */,
 				E1112000000000000000A004 /* HermesWorkspaceFileClientTests.swift */,
+				F1917000000000000000C003 /* HermesMediaFileTests.swift */,
 				E1075000000000000000A00A /* HermesUpdateClientTests.swift */,
 				E1075000000000000000A008 /* HermesUpdateMachineTests.swift */,
 				E1074000000000000000A004 /* HermesInsightsClientTests.swift */,
@@ -1944,6 +1951,8 @@
 				E1582000000000000000A002 /* HermesPluginsClient.swift */,
 				E1582000000000000000A010 /* HermesPluginCatalog.swift */,
 				E1112000000000000000A002 /* HermesWorkspaceFileClient.swift */,
+				F1917000000000000000C002 /* HermesFileDownload.swift */,
+				F1917000000000000000C001 /* HermesMediaFile.swift */,
 				E1114000000000000000A002 /* HermesGitClient.swift */,
 				E1075000000000000000A002 /* HermesUpdateClient.swift */,
 				E1611000000000000000A002 /* HermesProfileServing.swift */,
@@ -2842,6 +2851,8 @@
 				E1582000000000000000A001 /* HermesPluginsClient.swift in Sources */,
 				E1582000000000000000A009 /* HermesPluginCatalog.swift in Sources */,
 				E1112000000000000000A001 /* HermesWorkspaceFileClient.swift in Sources */,
+				F1917000000000000000B002 /* HermesFileDownload.swift in Sources */,
+				F1917000000000000000B001 /* HermesMediaFile.swift in Sources */,
 				E1114000000000000000A001 /* HermesGitClient.swift in Sources */,
 				E1075000000000000000A001 /* HermesUpdateClient.swift in Sources */,
 				E1611000000000000000A001 /* HermesProfileServing.swift in Sources */,
@@ -3283,6 +3294,7 @@
 				E1582000000000000000A007 /* PluginsModelTests.swift in Sources */,
 				E1629000000000000000A007 /* ConnectedAppsModelTests.swift in Sources */,
 				E1112000000000000000A003 /* HermesWorkspaceFileClientTests.swift in Sources */,
+				F1917000000000000000B003 /* HermesMediaFileTests.swift in Sources */,
 				E1075000000000000000A009 /* HermesUpdateClientTests.swift in Sources */,
 				E1075000000000000000A007 /* HermesUpdateMachineTests.swift in Sources */,
 				E1074000000000000000A003 /* HermesInsightsClientTests.swift in Sources */,

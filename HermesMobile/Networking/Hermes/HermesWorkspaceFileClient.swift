@@ -94,7 +94,7 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         let request = try HermesREST.downloadArtifact(path: path, profile: context.profile,
                                                       sessionID: inSession ? context.storedKey : nil)
             .request(base: http.connection.address)
-        return try await http.authorized(request) { request, session in
+        return try await http.authorized(request, deadline: limit == nil ? .transfer : .standard) { request, session in
             try await BotArtifactDownload.data(session: session, request: request, limit: limit, allowsEmpty: allowsEmpty)
         }
     }

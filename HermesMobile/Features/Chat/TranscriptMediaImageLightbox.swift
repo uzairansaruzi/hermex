@@ -11,7 +11,7 @@ extension ImageLightboxGallery where Item == TranscriptMediaPreviewItem {
     init(tapped: TranscriptMediaReference, in replyMedia: [TranscriptMediaReference]) {
         self.init(
             tapped: TranscriptMediaPreviewItem(reference: tapped),
-            siblings: replyMedia.map(TranscriptMediaPreviewItem.init(reference:)),
+            siblings: replyMedia.map { TranscriptMediaPreviewItem(reference: $0) },
             isImage: \.reference.opensInImageLightbox
         )
     }

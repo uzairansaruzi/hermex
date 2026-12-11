@@ -1702,6 +1702,11 @@ final class ChatViewModel {
         return try await hermesTurn.attachmentData(path: path)
     }
 
+    func hermesMediaFile(path: String) throws -> HermesMediaFile {
+        guard let hermesTurn else { throw BotFailure.stale }
+        return try hermesTurn.mediaFile(path: path)
+    }
+
     var hermesAttachmentCacheNamespace: String? { hermesTurn?.attachmentCacheNamespace }
 
     var hermesWorkspace: HermesWorkspaceContext? { hermesTurn?.workspace }
