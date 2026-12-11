@@ -112,7 +112,9 @@ final class HermesRangeLoader: NSObject, AVAssetResourceLoaderDelegate, @uncheck
                     load.finish(nil)
                 } catch {
                     load.finish(error)
-                    if !(error is CancellationError), !(error is URLError) { self?.refuse(error) }
+                    if !Task.isCancelled, !load.isCancelled, !(error is CancellationError), !(error is URLError) {
+                        self?.refuse(error, id: id, token: token)
+                    }
                 }
                 self?.forget(id, token: token)
             }
@@ -140,8 +142,8 @@ final class HermesRangeLoader: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         lock.withLock { refusal = report }
     }
 
-    private func refuse(_ error: any Error) {
-        lock.withLock { isClosed ? nil : refusal }?(error)
+    private func refuse(_ error: any Error, id: ObjectIdentifier, token: UUID) {
+        lock.withLock { !isClosed && loads[id]?.token == token ? refusal : nil }?(error)
     }
 
     private func forget(_ id: ObjectIdentifier, token: UUID) {
@@ -199,6 +201,8 @@ final class HermesRangeLoader: NSObject, AVAssetResourceLoaderDelegate, @uncheck
             return (length.map { min(start + $0, total) } ?? total) - start
         }
 
+        var isCancelled: Bool { request.isCancelled }
+
         func respond(_ data: Data) {
             guard !request.isCancelled else { return }
             request.dataRequest?.respond(with: data)
@@ -211,10 +215,15 @@ final class HermesRangeLoader: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     }
 
     private final class Reader: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        private enum Body {
+            case media(remaining: Int64)
+            case refusal(status: Int, detail: Data)
+        }
+
         let outcome = HermesTaskOutcome<Void>()
         private let load: Load
         private let lock = NSLock()
-        private var remaining: Int64 = 0
+        private var body = Body.media(remaining: 0)
 
         init(load: Load) { self.load = load }
 
@@ -222,8 +231,12 @@ final class HermesRangeLoader: NSObject, AVAssetResourceLoaderDelegate, @uncheck
                         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
             do {
                 guard let response = response as? HTTPURLResponse else { throw BotArtifactFailure.unavailable }
+                if [400, 403].contains(response.statusCode) {
+                    lock.withLock { body = .refusal(status: response.statusCode, detail: Data()) }
+                    return completionHandler(.allow)
+                }
                 let expected = try load.accept(response) ?? 0
-                lock.withLock { remaining = expected }
+                lock.withLock { body = .media(remaining: expected) }
                 if expected == 0 { outcome.finish(.success(())) }
                 completionHandler(expected > 0 ? .allow : .cancel)
             } catch {
@@ -233,21 +246,39 @@ final class HermesRangeLoader: NSObject, AVAssetResourceLoaderDelegate, @uncheck
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-            let (slice, isDone) = lock.withLock {
-                let slice = data.prefix(Int(min(remaining, Int64(data.count))))
-                remaining -= Int64(slice.count)
-                return (slice, remaining == 0)
+            let (slice, ended) = lock.withLock { () -> (Data, Result<Void, Error>?) in
+                switch body {
+                case let .refusal(status, detail):
+                    let kept = detail + data.prefix(Self.detailLimit - detail.count)
+                    body = .refusal(status: status, detail: kept)
+                    return (Data(), kept.count < Self.detailLimit ? nil : .failure(Self.refusal(status, kept)))
+                case let .media(remaining):
+                    let slice = data.prefix(Int(min(remaining, Int64(data.count))))
+                    body = .media(remaining: remaining - Int64(slice.count))
+                    return (Data(slice), remaining == Int64(slice.count) ? .success(()) : nil)
+                }
             }
-            if !slice.isEmpty { load.respond(Data(slice)) }
-            if isDone {
-                outcome.finish(.success(()))
+            if !slice.isEmpty { load.respond(slice) }
+            if let ended {
+                outcome.finish(ended)
                 dataTask.cancel()
             }
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-            let isShort = lock.withLock { remaining > 0 }
-            outcome.finish(completing: error, otherwise: isShort ? .failure(BotArtifactFailure.unavailable) : .success(()))
+            let ended: Result<Void, Error> = lock.withLock {
+                switch body {
+                case let .refusal(status, detail): .failure(Self.refusal(status, detail))
+                case let .media(remaining): remaining > 0 ? .failure(BotArtifactFailure.unavailable) : .success(())
+                }
+            }
+            outcome.finish(completing: error, otherwise: ended)
+        }
+
+        private static let detailLimit = 1024
+
+        private static func refusal(_ status: Int, _ detail: Data) -> Error {
+            BotArtifactDownload.refusal(status: status, detail: BotArtifactDownload.refusalDetail(detail))
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,

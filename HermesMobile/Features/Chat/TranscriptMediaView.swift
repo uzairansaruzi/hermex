@@ -888,13 +888,17 @@ struct TranscriptMediaPreviewView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let errorMessage = viewModel.errorMessage, viewModel.previewData == nil {
-                    ContentUnavailableView {
-                        Label("Could Not Load Media", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(errorMessage)
-                    } actions: {
-                        Button("Try Again") {
-                            Task { await loadMedia(force: true) }
+                    VStack(spacing: 0) {
+                        transferProgress
+                            .padding()
+                        ContentUnavailableView {
+                            Label("Could Not Load Media", systemImage: "exclamationmark.triangle")
+                        } description: {
+                            Text(errorMessage)
+                        } actions: {
+                            Button("Try Again") {
+                                Task { await loadMedia(force: true) }
+                            }
                         }
                     }
                 } else if let image = viewModel.previewImage {
@@ -1112,16 +1116,21 @@ struct TranscriptMediaPreviewView: View {
                     .foregroundStyle(.appSecondary)
             }
 
-            if viewModel.isTransferring {
-                Group {
-                    if let fraction = viewModel.transferFraction {
-                        ProgressView(value: fraction)
-                    } else {
-                        ProgressView()
-                    }
+            transferProgress
+        }
+    }
+
+    @ViewBuilder
+    private var transferProgress: some View {
+        if viewModel.isTransferring {
+            Group {
+                if let fraction = viewModel.transferFraction {
+                    ProgressView(value: fraction)
+                } else {
+                    ProgressView()
                 }
-                .accessibilityLabel(String(localized: "Download \(title)"))
             }
+            .accessibilityLabel(String(localized: "Download \(title)"))
         }
     }
 
