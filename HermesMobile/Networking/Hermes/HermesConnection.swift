@@ -248,7 +248,11 @@ import OSLog
         let check = shapeCheck ?? Task {
             defer { shapeCheck = nil }
             let sentEpoch = epoch
-            let status = try await publicStatus(on: session)
+            let status: BotJSON
+            do { status = try await publicStatus(on: session) } catch {
+                guard isSignedIn, epoch == sentEpoch else { return }
+                throw error
+            }
             guard isSignedIn, epoch == sentEpoch else { return }
             rechecksShape = false
             guard SocketShape(status) != socketShape else { return }
