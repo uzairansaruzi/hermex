@@ -424,6 +424,7 @@ final class ChatViewModel {
     }
     private(set) var hasOlderMessages = false
     private(set) var contextWindowSnapshot: ContextWindowSnapshot?
+    @ObservationIgnored private var seededContextEstimate: ContextWindowSnapshot?
     private(set) var promptCacheWarmUntil: Date?
     private(set) var responseCompletionHapticTrigger = 0
     private(set) var runEndTrigger = 0
@@ -823,7 +824,10 @@ final class ChatViewModel {
 
     func loadContextBreakdown() async -> HermesContextBreakdown? {
         guard let breakdown = await hermesTurn?.readContextBreakdown() else { return nil }
-        if contextWindowSnapshot == nil, let snapshot = breakdown.snapshot { hermesApplyUsage(snapshot) }
+        if contextWindowSnapshot == nil || contextWindowSnapshot == seededContextEstimate, let snapshot = breakdown.snapshot {
+            seededContextEstimate = snapshot
+            hermesApplyUsage(snapshot)
+        }
         return breakdown
     }
 
