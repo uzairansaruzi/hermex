@@ -483,6 +483,27 @@ import SwiftUI
         XCTAssertEqual(rating.policy.completedResponses, 2)
     }
 
+    func testOnlyALiveCompletionCapturesTheReplyToReadAloud() async throws {
+        let turn = [
+            event(1, "message.start"),
+            event(2, "message.delta", ["text": .string("Sure.")]),
+            event(3, "message.complete", ["text": .string("Sure."), "status": .string("complete")])
+        ]
+
+        let live = await openChat()
+        live.receive(turn[0])
+        let runID = try XCTUnwrap(live.model.activeStreamID)
+        turn.dropFirst().forEach(live.receive)
+        XCTAssertEqual(live.model.completedReply, ChatViewModel.CompletedReply(streamID: runID, text: "Sure."))
+
+        let replayed = await openChat()
+        replayed.model.suspendStreamForBackground()
+        replayed.host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 3, events: turn)))
+        await replayed.model.reconnectStreamIfNeeded()
+        XCTAssertEqual(replayed.model.latestRunOutcome?.ending, .completed)
+        XCTAssertNil(replayed.model.completedReply)
+    }
+
     func testARunningTurnHoldsTheRatingRequestBack() async throws {
         let rating = isolatedRatingState()
         let chat = await openChat(ratingPromptState: rating)
