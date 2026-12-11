@@ -11,7 +11,18 @@ import OSLog
     private(set) var serverVersion: String?
     private(set) var serverInstallID: String?
     private(set) var servesWebapp = false
-    private(set) var relaysSessions = false
+    var relaysSessions: Bool { socketShape?.relays == true }
+    private struct SocketShape: Equatable {
+        let relays: Bool
+        let namesInstall: Bool
+        init(_ status: BotJSON) {
+            relays = status["session_relay"].fields != nil
+            namesInstall = BotConnection.installID(in: status) != nil
+        }
+    }
+    private var socketShape: SocketShape?
+    private var rechecksShape = false
+    private var shapeCheck: Task<Void, Never>?
     private(set) var unavailableMethods: Set<String> = []
     private(set) var attachedRuntimes: Set<String> = []
     private(set) var lastAttempt: HermesAttemptRecord?
@@ -125,8 +136,13 @@ import OSLog
         attachedRuntimes.remove(runtime)
     }
 
+    func noteSocketDropped() {
+        rechecksShape = true
+    }
+
     func signIn(deadline: Deadline = .standard) async throws {
         try checkCurrent()
+        if isSignedIn, rechecksShape { await recheckShape(); try checkCurrent() }
         if isSignedIn { return }
         let attempt = signInTask ?? beginSignIn(on: session(for: deadline))
         do { try await attempt.value } catch { try checkCurrent(); throw error }
@@ -145,7 +161,8 @@ import OSLog
                 serverVersion = status["version"].text
                 serverInstallID = BotConnection.installID(in: status)
                 servesWebapp = false
-                relaysSessions = status["session_relay"].fields != nil
+                socketShape = SocketShape(status)
+                rechecksShape = false
                 update(record) { $0.reportedRelease = self.serverVersion }
                 if let version = serverVersion, !HermesCompatibility.isSupported(version) { throw BotFailure.outdated(version) }
                 try connection.requireSameInstall(serverInstallID)
@@ -222,6 +239,20 @@ import OSLog
         }
         signInTask = attempt
         return attempt
+    }
+
+    private func recheckShape() async {
+        let check = shapeCheck ?? Task {
+            defer { shapeCheck = nil }
+            let sentEpoch = epoch
+            guard let status = try? await publicStatus(on: session), isSignedIn, epoch == sentEpoch else { return }
+            rechecksShape = false
+            guard SocketShape(status) != socketShape else { return }
+            HermesConnectionLog.logger.notice("c\(self.serial, privacy: .public): socket shape changed, signing in again")
+            isSignedIn = false
+        }
+        shapeCheck = check
+        await check.value
     }
 
     func signIn(browserCode code: String, verifier: String) async throws {
