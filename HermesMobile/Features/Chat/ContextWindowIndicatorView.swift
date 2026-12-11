@@ -89,6 +89,7 @@ private struct ContextWindowPopover: View {
     let snapshot: ContextWindowSnapshot?
     let loadBreakdown: (() async -> HermesContextBreakdown?)?
     @State private var breakdown = BreakdownState.loading
+    @State private var headlineIsEstimate = false
     private let popoverCornerRadius: CGFloat = 18
 
     private enum BreakdownState: Equatable {
@@ -98,12 +99,35 @@ private struct ContextWindowPopover: View {
     }
 
     var body: some View {
+        ScrollView {
+            content
+                .padding()
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 220)
+        .adaptiveGlass(
+            .regular,
+            fallbackMaterial: .regularMaterial,
+            in: RoundedRectangle(cornerRadius: popoverCornerRadius, style: .continuous)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: popoverCornerRadius, style: .continuous))
+        .task {
+            guard let loadBreakdown else { return }
+            let seedsHeadline = snapshot == nil
+            let loaded = await loadBreakdown()
+            guard !Task.isCancelled else { return }
+            headlineIsEstimate = seedsHeadline && loaded?.snapshot != nil && loaded?.isEstimated == true
+            breakdown = loaded.map(BreakdownState.loaded) ?? .unavailable
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(headline)
                     .font(AppFont.subheadline())
                     .fontWeight(.semibold)
-                if case .loaded(let loaded) = breakdown, loaded.isEstimated {
+                if headlineIsEstimate {
                     Text("Estimated")
                         .font(AppFont.caption())
                         .foregroundStyle(.appSecondary)
@@ -131,6 +155,8 @@ private struct ContextWindowPopover: View {
                     ForEach(loaded.categories) { category in
                         ContextWindowInfoRow(label: category.label, value: ContextWindowFormatter.formatTokens(category.tokens))
                     }
+                    ContextWindowInfoRow(label: String(localized: "Estimated"),
+                                         value: ContextWindowFormatter.formatTokens(loaded.estimatedTotal))
                 }
                 if !loaded.files.isEmpty {
                     Divider()
@@ -142,25 +168,12 @@ private struct ContextWindowPopover: View {
                     ForEach(loaded.files) { file in
                         ContextWindowInfoRow(
                             label: file.label,
-                            value: file.isLoaded ? ContextWindowFormatter.formatTokens(file.tokens) : String(localized: "Not loaded")
+                            value: file.isLoaded ? ContextWindowFormatter.formatTokens(file.tokens)
+                                : [ContextWindowFormatter.formatTokens(file.tokens), String(localized: "Not loaded")].joined(separator: " · ")
                         )
                     }
                 }
             }
-        }
-        .padding()
-        .frame(width: 220)
-        .adaptiveGlass(
-            .regular,
-            fallbackMaterial: .regularMaterial,
-            in: RoundedRectangle(cornerRadius: popoverCornerRadius, style: .continuous)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: popoverCornerRadius, style: .continuous))
-        .task {
-            guard let loadBreakdown else { return }
-            let loaded = await loadBreakdown()
-            guard !Task.isCancelled else { return }
-            breakdown = loaded.map(BreakdownState.loaded) ?? .unavailable
         }
     }
 

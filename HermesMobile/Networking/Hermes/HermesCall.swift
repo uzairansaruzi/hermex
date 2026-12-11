@@ -698,7 +698,6 @@ enum HermesCall: Equatable, Sendable {
              .rollbackList(let sessionID):
             valid = !sessionID.isEmpty
         case .rollbackDiff(let runtime, let hash): valid = !runtime.isEmpty && !Self.isBlank(hash)
-        case .sessionContextBreakdown(let sessionID, _): valid = !sessionID.isEmpty
         case .rollbackRestore(let runtime, let hash, let filePath):
             valid = !runtime.isEmpty && !Self.isBlank(hash) && filePath.map(Self.isBlank) != true
         case .sessionRename(let runtime, let title):
@@ -785,7 +784,7 @@ enum HermesCall: Equatable, Sendable {
              .promptSubmit, .sessionSteer, .sessionRedirect, .sessionInterrupt, .fileAttach, .approvalRespond,
              .promptCancel, .promptResumeQueue, .promptResolveUnknown, .clarifyRespond, .sessionMutate,
              .requestAnswer, .clarifyLock, .modelOptions, .configuredModelOptions, .sessionCwdSet, .sessionControlRead,
-             .sessionControl, .groupsCapabilities, .clientCapabilities:
+             .sessionContextBreakdown, .sessionControl, .groupsCapabilities, .clientCapabilities:
             valid = true
         }
         guard valid else { throw BotFailure.unsupported }
