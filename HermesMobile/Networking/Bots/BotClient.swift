@@ -8,6 +8,7 @@ import Foundation
     private var attempt = 0
     private var imageUploads: [UUID: Task<BotUploadedImage, Error>] = [:]
     private var artifactTasks: [UUID: Task<Data, Error>] = [:]
+    private let mediaFiles = NSHashTable<HermesMediaFile>.weakObjects()
     var replayEpoch: String? { gateway.replayEpoch }
     var speaksCanonicalProtocol: Bool { gateway.speaksCanonicalProtocol }
     var serverVersion: String? { http.serverVersion }
@@ -87,12 +88,14 @@ import Foundation
         let attempt = self.attempt
         let request = try HermesREST.downloadArtifact(path: path, profile: context.profile, sessionID: context.sessionID)
             .request(base: http.connection.address)
-        return HermesMediaFile(request: request, fileExtension: URL(fileURLWithPath: path).pathExtension, http: http) {
+        let media = HermesMediaFile(request: request, fileExtension: URL(fileURLWithPath: path).pathExtension, http: http) {
             [weak self] in
             guard let self else { throw BotFailure.stale }
             try self.checkOwner(attempt)
             try validate()
         }
+        mediaFiles.add(media)
+        return media
     }
 
     func keepPlatformNote(profile: String) async {
@@ -341,5 +344,7 @@ import Foundation
         imageUploads.removeAll()
         for task in artifactTasks.values { task.cancel() }
         artifactTasks.removeAll()
+        for media in mediaFiles.allObjects { media.end() }
+        mediaFiles.removeAllObjects()
     }
 }

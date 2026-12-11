@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
     private let request: URLRequest
     private let http: HermesConnection
     private let owner: @MainActor @Sendable () throws -> Void
+    private var operations: [UUID: () -> Void] = [:]
+    private var isEnded = false
 
     init(request: URLRequest, fileExtension: String, http: HermesConnection,
          owner: @escaping @MainActor @Sendable () throws -> Void) {
@@ -31,19 +33,22 @@ import UniformTypeIdentifiers
     func servesRanges() async throws -> Bool {
         var probe = request
         probe.setValue("bytes=0-1", forHTTPHeaderField: "Range")
-        let ranged = try await http.authorized(probe, deadline: .transfer, validateDispatch: owner) { request, session in
-            let (bytes, response) = try await session.bytes(for: request, delegate: BotArtifactRedirectGuard())
-            defer { bytes.task.cancel() }
-            guard let response = response as? HTTPURLResponse else { throw BotArtifactFailure.unavailable }
-            switch response.statusCode {
-            case 206:
-                _ = try HermesByteRange.total(of: response.value(forHTTPHeaderField: "Content-Range"), start: 0, length: 2)
-                return true
-            case 200:
-                return false
-            default:
-                let detail = [400, 403].contains(response.statusCode) ? await BotArtifactDownload.refusalDetail(bytes) : nil
-                throw BotArtifactDownload.refusal(status: response.statusCode, detail: detail)
+        let (http, owner) = (http, owner)
+        let ranged = try await run {
+            try await http.authorized(probe, deadline: .transfer, validateDispatch: owner) { request, session in
+                let (bytes, response) = try await session.bytes(for: request, delegate: BotArtifactRedirectGuard())
+                defer { bytes.task.cancel() }
+                guard let response = response as? HTTPURLResponse else { throw BotArtifactFailure.unavailable }
+                switch response.statusCode {
+                case 206:
+                    _ = try HermesByteRange.total(of: response.value(forHTTPHeaderField: "Content-Range"), start: 0, length: 2)
+                    return true
+                case 200:
+                    return false
+                default:
+                    let detail = [400, 403].contains(response.statusCode) ? await BotArtifactDownload.refusalDetail(bytes) : nil
+                    throw BotArtifactDownload.refusal(status: response.statusCode, detail: detail)
+                }
             }
         }
         try owner()
@@ -51,9 +56,12 @@ import UniformTypeIdentifiers
     }
 
     func download(name: String, progress: @escaping @MainActor @Sendable (Double) -> Void) async throws -> QuickLookTemporaryFile {
-        let file = try await http.authorized(request, deadline: .transfer, validateDispatch: owner) { request, session in
-            try await HermesFileDownload.file(session: session, request: request, name: name) { fraction in
-                Task { @MainActor in progress(fraction) }
+        let (http, owner, request) = (http, owner, request)
+        let file = try await run {
+            try await http.authorized(request, deadline: .transfer, validateDispatch: owner) { request, session in
+                try await HermesFileDownload.file(session: session, request: request, name: name) { fraction in
+                    Task { @MainActor in progress(fraction) }
+                }
             }
         }
         try owner()
@@ -61,6 +69,28 @@ import UniformTypeIdentifiers
     }
 
     func stopStreaming() { loader.cancelAll() }
+
+    func end() {
+        isEnded = true
+        let running = operations.values
+        operations.removeAll()
+        running.forEach { $0() }
+        loader.cancelAll()
+        onRefusal?(BotFailure.stale)
+    }
+
+    private func run<Value: Sendable>(_ work: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        guard !isEnded else { throw BotFailure.stale }
+        let task = Task { try await work() }
+        let id = UUID()
+        operations[id] = { task.cancel() }
+        defer { operations[id] = nil }
+        do {
+            return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+        } catch {
+            throw isEnded ? BotFailure.stale : error
+        }
+    }
 }
 
 enum HermesByteRange {
