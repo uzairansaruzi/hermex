@@ -287,7 +287,12 @@ final class ChatViewModel {
         turn.successfulResponseCompletion
     }
     var activeRunStartedAt: Date? { turn.activeRunStartedAt }
-    var latestRunEndedWhileWatching: Bool { turn.latestRunEnding?.endedWhileWatching == true }
+    struct CompletedReply: Equatable {
+        let streamID: String
+        let text: String
+    }
+    private(set) var completedReply: CompletedReply?
+    @ObservationIgnored private var runReplyMessageID: String?
     private(set) var latestRunOutcome: TranscriptTurnRunOutcome?
     var activeStreamRecoveryState: ActiveStreamRecoveryState { turn.recoveryState }
     var liveTokensPerSecond: Double? { turn.liveTokensPerSecond }
@@ -414,6 +419,7 @@ final class ChatViewModel {
     private(set) var liveActivitySegments: [LiveActivitySegment] = []
     private(set) var streamingAssistantMessageID: String? {
         didSet {
+            if let streamingAssistantMessageID { runReplyMessageID = streamingAssistantMessageID }
             guard oldValue != streamingAssistantMessageID else { return }
             recomputeDisplayedTranscriptMessages()
         }
@@ -7477,6 +7483,13 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     func streamCoordinatorDidCompleteCurrentResponse(needsTranscriptRefresh: Bool) {
         responseCompletionNeedsTranscriptRefresh = needsTranscriptRefresh
         responseCompletionHapticTrigger += 1
+        completedReply = turn.successfulResponseCompletion.flatMap { completion in
+            runReplyMessageID
+                .flatMap { id in messages.last { $0.messageId == id }?.content }
+                .flatMap(SpeechTextNormalizer.normalizedAssistantText)
+                .map { CompletedReply(streamID: completion.streamID, text: $0) }
+        }
+        runReplyMessageID = nil
         recordRunEnd(.completed)
     }
 
@@ -7522,6 +7535,7 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     func streamCoordinatorDidStartConnection(isReplay: Bool) {
         if !isReplay {
             streamingHapticPulseThrottle.reset()
+            runReplyMessageID = nil
         }
         activeStreamReplayMatchedPrefixLength = 0
         activeStreamReplayMatchedInterimLength = 0

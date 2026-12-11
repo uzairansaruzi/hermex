@@ -10,8 +10,10 @@ The heading is a separate 1 pt overlay element, not a trait on the row. A reply'
 
 Lives in: `HermesMobile/Features/Chat/TranscriptTurnFolding.swift`, `HermesMobile/Features/Chat/ChatTranscriptView.swift`
 
-## Read the reply once, when its run ends while watched
+## Read only replies to runs watched from start to finish
 
-When VoiceOver is running, `ChatView` reads the reply aloud when a run completes. It hooks into `handleRunEnd` instead of streaming, so it never reads tokens one by one. It reads only when the run ended while the chat was watching (`ChatRunEnding.endedWhileWatching`). History loaded on open, reattach or reconnect is never read. The chat must also be on screen in the active scene, and a stream ID is read at most once. The announcement is `.low` priority, so it waits for VoiceOver to finish what it is saying. The text is the final reply's row, cleaned up by `SpeechTextNormalizer`. On Hermes, that row still holds the whole live turn (interim text and the final answer) until the history refresh splits it.
+When VoiceOver is running, a reply is read aloud only if the chat saw its run start while on screen in the active scene and stayed that way until it ended. Leaving the chat or deactivating the scene (backgrounding or locking) forgets every watched run, so a completion found on reattach, after a foreground replay, or in frames buffered while away is never read. `ChatView` keeps the watched run IDs and checks VoiceOver, visibility and scene state again just before posting.
 
-Lives in: `HermesMobile/Features/Chat/ChatView.swift`
+The view model captures the run's ID and reply text in its completion callback (`ChatViewModel.completedReply`), before a queued next turn can start in the same handler. The text comes from the message that streamed during the run, not from a later lookup of the transcript's last reply, so a run with no text reads nothing. Each completion is read once, at `.low` priority, so VoiceOver finishes what it is saying first, and nothing is read per token. On Hermes, the streamed message holds the whole live turn (interim text and the final answer).
+
+Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`

@@ -330,7 +330,7 @@ struct ChatView: View {
     @State private var completionScrollPolicy = ChatCompletionScrollPolicy()
     @State private var completedResponseRenderID: String?
     @State private var hydratedCompletionStreamID: String?
-    @State private var announcedReplyStreamID: String?
+    @State private var watchedRunIDs: Set<String> = []
     @State private var composerFocusRevision = 0
     @State private var followScrollGeneration = 0
     @State private var isDisclosureSettling = false
@@ -1082,6 +1082,7 @@ struct ChatView: View {
             }
             .onDisappear {
                 isOnScreen = false
+                watchedRunIDs = []
                 ScreenShortcut.shared.withdraw(viewID)
                 toastState.dismiss()
                 composerFocusRevision += 1
@@ -1142,6 +1143,12 @@ struct ChatView: View {
             .onChange(of: viewModel.runEndTrigger) {
                 guard viewModel.runEndTrigger > 0 else { return }
                 handleRunEnd()
+            }
+            .onChange(of: viewModel.activeStreamID) { previousRunID, runID in
+                watchRun(replacing: previousRunID, with: runID)
+            }
+            .onChange(of: viewModel.completedReply) {
+                announceCompletedReply(viewModel.completedReply)
             }
             .onChange(of: viewModel.streamingHapticPulseTrigger, handleStreamingHapticPulse)
     }
@@ -3732,6 +3739,7 @@ struct ChatView: View {
 
     private func handleScenePhaseChange(_ phase: ScenePhase) {
         if phase != .active {
+            watchedRunIDs = []
             flushDraftsBestEffort()
         }
 
@@ -3829,7 +3837,6 @@ struct ChatView: View {
         let outcome = viewModel.runEndOutcome
         let runEndTrigger = viewModel.runEndTrigger
         let completion = viewModel.successfulResponseCompletion
-        let endedWhileWatching = viewModel.latestRunEndedWhileWatching
         let hermesLink = viewModel.hermesSessionLink
 
         Task { @MainActor in
@@ -3841,9 +3848,6 @@ struct ChatView: View {
             if isLatestRunEnd(), outcome == .completed {
                 hydratedCompletionStreamID = completion?.streamID
                 scrollToHydratedCompletionIfReady()
-                if endedWhileWatching, let streamID = completion?.streamID {
-                    announceCompletedReply(streamID: streamID)
-                }
             }
             await ResponseCompletionNotificationService.scheduleRunEndedIfAllowed(
                 outcome,
@@ -3861,16 +3865,17 @@ struct ChatView: View {
         }
     }
 
-    private func announceCompletedReply(streamID: String) {
-        guard UIAccessibility.isVoiceOverRunning, isOnScreen, scenePhase == .active,
-              announcedReplyStreamID != streamID,
-              let renderID = ChatCompletionScrollPolicy.finalResponseRenderID(
-                  in: displayedTranscriptMessages, terminalReplyRenderIDs: transcriptStructure.terminalReplyRenderIDs
-              ),
-              let content = displayedTranscriptMessages.last(where: { $0.renderID == renderID })?.message.content,
-              let reply = SpeechTextNormalizer.normalizedAssistantText(content) else { return }
-        announcedReplyStreamID = streamID
-        var announcement = AttributedString(reply)
+    private func watchRun(replacing previousRunID: String?, with runID: String?) {
+        watchedRunIDs.formIntersection([previousRunID].compactMap { $0 })
+        if let runID, isOnScreen, scenePhase == .active {
+            watchedRunIDs.insert(runID)
+        }
+    }
+
+    private func announceCompletedReply(_ reply: ChatViewModel.CompletedReply?) {
+        guard let reply, watchedRunIDs.remove(reply.streamID) != nil,
+              UIAccessibility.isVoiceOverRunning, isOnScreen, scenePhase == .active else { return }
+        var announcement = AttributedString(reply.text)
         announcement.accessibilitySpeechAnnouncementPriority = .low
         AccessibilityNotification.Announcement(announcement).post()
     }
