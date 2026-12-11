@@ -22,8 +22,10 @@ enum ToolCallImage {
         case "image_generate": candidates += [result["image"], meta["image"]]
         default: break
         }
-        let summary = toolCall.preview?.replacingOccurrences(of: "\\/", with: "/")
-        candidates.append(summary?.firstMatch(of: shareableScreenshot).map { .string(String($0.1)) })
+        if (toolCall.name ?? "").lowercased().replacingOccurrences(of: " ", with: "_") == "computer_use" {
+            let summary = toolCall.preview?.replacingOccurrences(of: "\\/", with: "/")
+            candidates.append(summary?.firstMatch(of: shareableScreenshot).map { .string(String($0.1)) })
+        }
         candidates += resultImageKeys.flatMap { [result[$0], meta[$0]] }
         candidates += resultLinkKeys.map { result[$0] }
         candidates += argumentLinkKeys.map { args[$0] }
