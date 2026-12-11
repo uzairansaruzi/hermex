@@ -220,8 +220,8 @@ struct EditMessageSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(submitTitle) {
-                        dismiss()
                         onSubmit()
+                        dismiss()
                     }
                     .disabled(editDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
