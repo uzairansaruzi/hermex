@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 @MainActor final class HermesMediaFile {
     let asset: AVURLAsset
+    var onRefusal: ((any Error) -> Void)?
     private let loader: HermesRangeLoader
     private let request: URLRequest
     private let http: HermesConnection
@@ -20,6 +21,9 @@ import UniformTypeIdentifiers
                                    contentType: UTType(filenameExtension: ext)?.identifier ?? UTType.mpeg4Movie.identifier)
         asset = AVURLAsset(url: URL(string: "hermex-media://\(UUID().uuidString)/media.\(ext)")!)
         asset.resourceLoader.setDelegate(loader, queue: loader.queue)
+        loader.onRefusal { [weak self] error in
+            Task { @MainActor in self?.onRefusal?(error) }
+        }
     }
 
     deinit { loader.cancelAll() }
@@ -56,7 +60,7 @@ import UniformTypeIdentifiers
         return file
     }
 
-    func cancel() { loader.cancelAll() }
+    func stopStreaming() { loader.cancelAll() }
 }
 
 enum HermesByteRange {
@@ -81,6 +85,7 @@ final class HermesRangeLoader: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     private let lock = NSLock()
     private var loads: [ObjectIdentifier: (token: UUID, task: Task<Void, Never>)] = [:]
     private var isClosed = false
+    private var refusal: (@Sendable (any Error) -> Void)?
 
     init(request: URLRequest, http: HermesConnection, owner: @escaping @MainActor @Sendable () throws -> Void,
          contentType: String) {
@@ -107,6 +112,7 @@ final class HermesRangeLoader: NSObject, AVAssetResourceLoaderDelegate, @uncheck
                     load.finish(nil)
                 } catch {
                     load.finish(error)
+                    if !(error is CancellationError), !(error is URLError) { self?.refuse(error) }
                 }
                 self?.forget(id, token: token)
             }
@@ -128,6 +134,14 @@ final class HermesRangeLoader: NSObject, AVAssetResourceLoaderDelegate, @uncheck
             return loads.values.map(\.task)
         }
         running.forEach { $0.cancel() }
+    }
+
+    func onRefusal(_ report: @escaping @Sendable (any Error) -> Void) {
+        lock.withLock { refusal = report }
+    }
+
+    private func refuse(_ error: any Error) {
+        lock.withLock { isClosed ? nil : refusal }?(error)
     }
 
     private func forget(_ id: ObjectIdentifier, token: UUID) {

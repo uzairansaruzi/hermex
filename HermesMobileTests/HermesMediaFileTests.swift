@@ -53,6 +53,23 @@ import XCTest
         XCTAssertNil(viewModel.errorMessage)
     }
 
+    func testAPlaybackFailureKeepsTheOriginalUnderItsAttachmentName() async throws {
+        let viewModel = Self.viewModel(name: "clip.mp4") { request in
+            request.url?.path == "/api/fs/download" ? .body(200, Data("whole".utf8)) : nil
+        }
+        await viewModel.load()
+        XCTAssertNotNil(viewModel.videoAsset)
+
+        viewModel.playbackFailed(URLError(.cannotDecodeContentData))
+
+        XCTAssertNotNil(viewModel.errorMessage)
+        XCTAssertTrue(viewModel.canExportMedia)
+        let original = try await viewModel.originalVideo()
+        XCTAssertEqual(original.url.lastPathComponent, "clip.mp4")
+        XCTAssertEqual(try Data(contentsOf: original.url), Data("whole".utf8))
+        XCTAssertEqual(HermesHostFixture.count("/api/fs/download"), 2)
+    }
+
     func testAnExportedOriginalIsDeletedOnceReleasedEvenIfACopyOfTheDocumentLives() throws {
         let download = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data("clip".utf8).write(to: download)
@@ -69,14 +86,15 @@ import XCTest
         withExtendedLifetime(presenterCopy) {}
     }
 
-    static func viewModel(_ script: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> TranscriptMediaPreviewViewModel {
+    static func viewModel(name: String? = nil,
+                          _ script: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> TranscriptMediaPreviewViewModel {
         let http = HermesConnection(connection: record, configuration: HermesHostFixture.configuration(script))
         let path = "/tmp/hermes/recording.mp4"
         return TranscriptMediaPreviewViewModel(server: record.address, files: nil, openMedia: { path in
             let request = try HermesREST.downloadArtifact(path: path, profile: "research", sessionID: "20261211_101500_abc123")
                 .request(base: record.address)
             return HermesMediaFile(request: request, fileExtension: "mp4", http: http) {}
-        }, reference: .init(rawReference: path))
+        }, reference: .init(rawReference: path), name: name)
     }
 
     private static let record = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://hermes.example")!,

@@ -25,10 +25,16 @@ enum TranscriptMediaExportSupport {
         )
     }
 
-    static func videoFile(for reference: TranscriptMediaReference) -> (filename: String, contentType: UTType) {
+    static func videoFile(for reference: TranscriptMediaReference, named name: String? = nil)
+        -> (filename: String, contentType: UTType) {
         let fileExtension = reference.exportFileExtension ?? "mp4"
-        return (exportFilename(for: reference, fileExtension: fileExtension),
-                UTType(filenameExtension: fileExtension) ?? .mpeg4Movie)
+        let given = name.map { URL(fileURLWithPath: $0).lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let filename = if let given, !given.isEmpty {
+            filename(base: given, fileExtension: fileExtension)
+        } else {
+            exportFilename(for: reference, fileExtension: fileExtension)
+        }
+        return (filename, UTType(filenameExtension: fileExtension) ?? .mpeg4Movie)
     }
 
     private static func exportDescriptor(
@@ -66,7 +72,10 @@ enum TranscriptMediaExportSupport {
     }
 
     private static func exportFilename(for reference: TranscriptMediaReference, fileExtension: String) -> String {
-        let baseName = reference.exportBaseName
+        filename(base: reference.exportBaseName, fileExtension: fileExtension)
+    }
+
+    private static func filename(base baseName: String, fileExtension: String) -> String {
         guard URL(fileURLWithPath: baseName).pathExtension.isEmpty else {
             return baseName
         }
