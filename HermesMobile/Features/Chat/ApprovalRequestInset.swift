@@ -150,7 +150,7 @@ struct ApprovalRequestInset: View {
             .clipped()
         }
         .onChange(of: canFit, initial: true) { _, canFit in
-            if !canFit { setExpanded(false) }
+            if !canFit, !isComposerFocused { setExpanded(false) }
         }
         .collapsesWhileComposing(isComposerFocused, isExpanded: $isExpanded)
         .onAppear(perform: announceRequest)
