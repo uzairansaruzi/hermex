@@ -1663,7 +1663,7 @@ struct HermesLostTurn: Equatable {
             preview: completed ? payload["result"].toolResultPreview : nil,
             args: payload["args"].argumentDictionary,
             duration: completed ? payload["duration_s"].number : nil,
-            isError: nil,
+            isError: completed && payload["is_error"].flag == true ? true : nil,
             stableID: payload["tool_id"].text,
             imagePath: completed ? payload["image_path"].text : nil
         )

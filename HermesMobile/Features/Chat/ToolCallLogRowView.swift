@@ -78,7 +78,7 @@ struct ToolCallDetailBodyView: View {
                 diffSection(diff)
             }
 
-            if let imageContext, let image = ToolCallImage.reference(for: toolCall) {
+            if let imageContext, let image = ToolCallImage.reference(for: toolCall, status: status) {
                 TranscriptMediaContentView(
                     segments: [.media(image)],
                     cacheNamespace: imageContext.cacheNamespace,

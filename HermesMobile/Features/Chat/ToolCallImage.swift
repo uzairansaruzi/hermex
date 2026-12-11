@@ -5,8 +5,11 @@ enum ToolCallImage {
     private static let resultLinkKeys = ["image_url", "url", "path", "image_path"]
     private static let argumentLinkKeys = ["image_url", "url", "path"]
 
-    static func reference(for toolCall: ToolCall) -> TranscriptMediaReference? {
-        guard ToolCallSummaryFormatter.row(for: toolCall, isLive: false)?.status == .success else { return nil }
+    private static let shareableScreenshot = #/\(shareable screenshot saved to (/[^\r\n]*?computer_use_[0-9a-f]{32}\.(?:png|jpe?g))\)/#
+        .ignoresCase()
+
+    static func reference(for toolCall: ToolCall, status: ToolCallLogRow.Status) -> TranscriptMediaReference? {
+        guard status == .success else { return nil }
 
         let args = toolCall.args ?? [:]
         let parsed = toolCall.preview.flatMap(ToolCallDisplayFormatter.parsedJSONValue(from:))
@@ -17,6 +20,9 @@ enum ToolCallImage {
         switch toolCall.name {
         case "vision_analyze": candidates.append(args["image_url"])
         case "image_generate": candidates += [result["image"], meta["image"]]
+        case "computer_use":
+            let summary = toolCall.preview?.replacingOccurrences(of: "\\/", with: "/")
+            candidates.append(summary?.firstMatch(of: shareableScreenshot).map { .string(String($0.1)) })
         default: break
         }
         candidates += resultImageKeys.flatMap { [result[$0], meta[$0]] }

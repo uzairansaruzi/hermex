@@ -104,6 +104,20 @@ import SwiftUI
         XCTAssertEqual(chat.model.liveToolCalls.map(\.imagePath), ["/fixture/workspace/shot.png"])
     }
 
+    func testAToolCompletionTheHostCallsFailedMarksTheRowFailed() async {
+        let chat = await openChat()
+        let tool: [String: BotJSON] = ["tool_id": .string("call_1"), "name": .string("vision_analyze"),
+                                       "args": .object(["image_url": .string("/srv/shot.png")])]
+        chat.receive(event(1, "message.start", ["turn_id": .string("t1")]))
+        chat.receive(event(2, "tool.start", tool))
+        chat.receive(event(3, "tool.complete", tool.merging([
+            "is_error": .bool(true), "result": .object(["success": .bool(false)])
+        ]) { $1 }))
+        chat.model.flushPendingStreamingContent()
+
+        XCTAssertEqual(chat.model.liveToolCalls.map(\.isError), [true])
+    }
+
     func testATurnAnotherClientStartedShowsItsSavedPromptAndEndsWhenTheHostSettles() async {
         let earlier = [userRow("Earlier", id: 1), assistantRow("Hi", id: 2)]
         let prompt = userRow("From the desktop", id: 3, at: 1_790_000_100)

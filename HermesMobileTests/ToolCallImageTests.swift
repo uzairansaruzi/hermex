@@ -13,14 +13,27 @@ final class ToolCallImageTests: XCTestCase {
         let toolCall = try XCTUnwrap(projected.toolCallGroups.first?.toolCalls.first)
 
         XCTAssertNil(toolCall.imagePath)
-        XCTAssertEqual(ToolCallImage.reference(for: toolCall)?.rawReference, "/fixture/workspace/shot.png")
+        XCTAssertEqual(reference(for: toolCall)?.rawReference, "/fixture/workspace/shot.png")
+    }
+
+    func testAStoredComputerUseRowShowsItsShareableScreenshot() {
+        let path = "/home/user/.hermes/cache/computer_use/computer_use_0123456789abcdef0123456789abcdef.png"
+        let content = BotJSON.array([
+            .object(["type": .string("text"),
+                     "text": .string("capture mode=som 1280x800\n3 interactable element(s):\n  (shareable screenshot saved to \(path))")]),
+            .object(["type": .string("image_url"), "image_url": .object(["url": .string("data:image/png;base64,AAAA")])])
+        ])
+        let toolCall = ToolCall(name: "computer_use", preview: content.toolResultPreview,
+                                args: ["action": .string("capture")], isCompleted: true)
+
+        XCTAssertEqual(reference(for: toolCall)?.rawReference, path)
     }
 
     func testReadingASourceFileShowsNoImage() {
         let toolCall = ToolCall(name: "read_file", preview: "print(1)", args: ["path": .string("/srv/app/main.py")],
                                 isCompleted: true)
 
-        XCTAssertNil(ToolCallImage.reference(for: toolCall))
+        XCTAssertNil(reference(for: toolCall))
     }
 
     func testAFailedCallShowsNoImage() {
@@ -28,6 +41,11 @@ final class ToolCallImageTests: XCTestCase {
                                 args: ["image_url": .string("/srv/shot.png")], isError: true, isCompleted: true,
                                 imagePath: "/srv/shot.png")
 
-        XCTAssertNil(ToolCallImage.reference(for: toolCall))
+        XCTAssertNil(reference(for: toolCall))
+    }
+
+    private func reference(for toolCall: ToolCall) -> TranscriptMediaReference? {
+        guard let row = ToolCallSummaryFormatter.row(for: toolCall, isLive: false) else { return nil }
+        return ToolCallImage.reference(for: toolCall, status: row.status)
     }
 }
