@@ -16,7 +16,7 @@ Lives in: `HermesMobileTests/HermesChatAttachmentTests.swift`
 
 ## Keep transcript environment closures stable
 
-The transcript's disclosure and link actions reach every row through the environment, and their owners rebuild those closures on each pass (every stream tick and keystroke). Readers behind a skipped boundary (the transcript's `.equatable()` rows) must not be re-evaluated by that, while a tap still runs the latest closure. On iOS 26 with the keyboard up, an `openURL` rewritten by a modifier whose body re-runs each pass re-ran every link reader while the user typed during a stream (#929). `ChatTranscriptEnvironmentStabilityTests` pins reader stability and latest-handler routing; it has no keyboard-up case, because on iOS 27, the only runtime CI runs, that regression does not reproduce and a real software keyboard is not guaranteed on a simulator (#1219).
+The transcript's disclosure and link actions reach every row through the environment, and their owners rebuild those closures on each pass (every stream tick and keystroke). Readers behind a skipped boundary (the transcript's `.equatable()` rows) must not be re-evaluated by that, while a tap still runs the latest closure. On iOS 26 with the keyboard up, an `openURL` rewritten by a modifier whose body re-runs each pass re-ran every link reader while the user typed during a stream (#929). `ChatTranscriptEnvironmentStabilityTests` pins reader stability and latest-handler routing; it has no keyboard-up case, because on iOS 27, the only runtime CI runs, a keyboard-up test passed even with that regression restored, and a real software keyboard is not guaranteed on a simulator (#1219).
 
 Lives in: `HermesMobileTests/ChatScrollPolicyTests.swift`
 
