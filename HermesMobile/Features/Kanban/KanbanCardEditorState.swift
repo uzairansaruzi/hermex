@@ -131,7 +131,7 @@ final class KanbanCardEditorState: Identifiable {
 
     var offersWorkspacePath: Bool { backend == .webui }
 
-    var offersModelOverrides: Bool { modelGroups != nil }
+    var offersModelOverrides: Bool { modelGroups != nil && originalStatus != "archived" }
 
     var overridesApplyOnNextRun: Bool { isEditing && originalStatus == "running" }
 
