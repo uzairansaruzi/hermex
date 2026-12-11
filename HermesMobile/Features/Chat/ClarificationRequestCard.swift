@@ -43,7 +43,7 @@ struct ClarificationRequestInset: View {
                         onSubmit: onSubmit,
                         onCollapse: { setExpanded(false) },
                         onDismissKeyboard: onDismissKeyboard,
-                        onCannotFit: { setExpanded(false) }
+                        onCannotFit: { if !isComposerFocused { setExpanded(false) } }
                     )
                     .transition(.move(edge: .bottom))
                 }
