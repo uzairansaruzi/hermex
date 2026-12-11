@@ -291,6 +291,22 @@ final class KanbanCardEditorStateTests: XCTestCase {
         XCTAssertEqual(state.title, "Changed remotely")
     }
 
+    func testACardsOverridesSeedTheEditor() {
+        let state = KanbanCardEditorState(mode: .edit(cardID: "CARD-1"), board: "main", client: CardEditorClient(),
+                                          card: .overridden)
+
+        XCTAssertEqual(state.modelOverride?.favoriteKey, ModelFavoriteKey(modelID: "claude-opus-5-5", providerID: "anthropic"))
+        XCTAssertEqual(state.thinking, "none")
+    }
+
+    func testAWebUIBackendOffersNoModelSection() async {
+        let state = makeEditState(client: CardEditorClient())
+
+        await state.loadModelOptions()
+
+        XCTAssertFalse(state.offersModelOverrides)
+    }
+
     private func makeCreateState(
         client: CardEditorClient,
         idempotencyKey: String = "intent"
@@ -403,6 +419,7 @@ private actor StaleEditorClient: KanbanDataClient {
 
 private extension KanbanCard {
     static let baseline: KanbanCard = decode(#"{"id":"CARD-1","title":"Original","body":"Body","status":"ready","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"worktree","workspace_path":"/workspace","skills":["swift"],"max_runtime_seconds":900}"#)
+    static let overridden: KanbanCard = decode(#"{"id":"CARD-1","title":"Original","status":"ready","model_override":"claude-opus-5-5","provider_override":"anthropic","reasoning_effort":"none"}"#)
     static let prerequisite: KanbanCard = decode(#"{"id":"CARD-0","title":"First","status":"done"}"#)
     static let runningBaseline: KanbanCard = decode(#"{"id":"CARD-1","title":"Original","body":"Body","status":"running","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"scratch"}"#)
 }

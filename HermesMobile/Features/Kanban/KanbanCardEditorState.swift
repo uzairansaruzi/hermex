@@ -58,7 +58,10 @@ final class KanbanCardEditorState: Identifiable {
     var skillsText = ""
     var maximumRuntimeText = ""
     var prerequisiteID = ""
+    var modelOverride: ModelCatalogOption?
+    var thinking: String?
 
+    private(set) var modelGroups: [ModelCatalogGroup]?
     private(set) var submission: KanbanCardEditorSubmission = .idle
     private(set) var remoteCard: KanbanCard?
     private(set) var failureMessage: String?
@@ -127,6 +130,27 @@ final class KanbanCardEditorState: Identifiable {
     var canEditTenant: Bool { !isEditing || backend == .webui }
 
     var offersWorkspacePath: Bool { backend == .webui }
+
+    var offersModelOverrides: Bool { modelGroups != nil && originalStatus != "archived" }
+
+    var overridesApplyOnNextRun: Bool { isEditing && originalStatus == "running" }
+
+    var thinkingLevels: [String] {
+        let levels = HermesModelCatalog.effortLevels
+        guard let thinking, !levels.contains(thinking) else { return levels }
+        return levels + [thinking]
+    }
+
+    static func thinkingTitle(_ level: String) -> String {
+        level == "none" ? String(localized: "Off") : ReasoningEffortOption.title(for: level)
+    }
+
+    func loadModelOptions() async {
+        guard backend == .hermes, modelGroups == nil else { return }
+        let groups = try? await client.kanbanModelOptions()
+        guard !Task.isCancelled else { return }
+        modelGroups = groups
+    }
 
     var needsReadyUnassignedConfirmation: Bool {
         !isEditing && status == "ready" && normalized(assignee) == nil
@@ -311,11 +335,14 @@ final class KanbanCardEditorState: Identifiable {
             skills: parsedSkills,
             maxRuntimeSeconds: Int(maximumRuntimeText),
             prerequisiteID: normalized(prerequisiteID),
-            idempotencyKey: idempotencyKey
+            idempotencyKey: idempotencyKey,
+            modelOverride: modelOverride,
+            reasoningEffort: thinking
         )
     }
 
     private func editRequest(cardID: String) -> KanbanEditCardRequest {
+        let current = remoteCard ?? baselineCard
         return KanbanEditCardRequest(
             cardID: cardID,
             board: board,
@@ -325,7 +352,10 @@ final class KanbanCardEditorState: Identifiable {
             priority: Int(priorityText)!,
             assignee: normalized(assignee),
             status: status == statusAtOpen ? nil : status,
-            changesAssignee: normalized(assignee) != normalized((remoteCard ?? baselineCard)?.assignee)
+            changesAssignee: normalized(assignee) != normalized(current?.assignee),
+            modelOverride: modelOverride?.favoriteKey == current.flatMap(Self.modelOverride)?.favoriteKey
+                ? nil : modelOverride.map { .set($0) } ?? .inherit,
+            reasoningEffort: thinking == normalized(current?.reasoningEffort) ? nil : thinking.map { .set($0) } ?? .inherit
         )
     }
 
@@ -404,6 +434,8 @@ final class KanbanCardEditorState: Identifiable {
                 && normalized(card.workspacePath) == normalized(request.workspacePath)
                 && (card.skills ?? []) == (request.skills ?? [])
                 && card.maxRuntimeSeconds == request.maxRuntimeSeconds
+                && Self.modelOverride(of: card)?.favoriteKey == request.modelOverride?.favoriteKey
+                && normalized(card.reasoningEffort) == request.reasoningEffort
         case let .edit(request):
             return normalized(card.title) == normalized(request.title)
                 && normalized(card.body) == normalized(request.body)
@@ -411,6 +443,8 @@ final class KanbanCardEditorState: Identifiable {
                 && normalized(card.tenant) == normalized(request.tenant)
                 && (card.priority ?? 0) == request.priority
                 && (request.status.map { backend.accepts(card.status?.rawValue, requested: $0, from: statusAtOpen) } ?? true)
+                && request.modelOverride.map { Self.modelOverride(of: card)?.favoriteKey == $0.value?.favoriteKey } ?? true
+                && request.reasoningEffort.map { normalized(card.reasoningEffort) == $0.value } ?? true
         }
     }
 
@@ -430,7 +464,10 @@ final class KanbanCardEditorState: Identifiable {
             normalized(card.workspaceKind) ?? "",
             normalized(card.workspacePath) ?? "",
             (card.skills ?? []).joined(separator: "\u{1F}"),
-            card.maxRuntimeSeconds.map(String.init) ?? ""
+            card.maxRuntimeSeconds.map(String.init) ?? "",
+            normalized(card.modelOverride) ?? "",
+            normalized(card.providerOverride) ?? "",
+            normalized(card.reasoningEffort) ?? ""
         ]
     }
 
@@ -447,6 +484,14 @@ final class KanbanCardEditorState: Identifiable {
         skillsText = (card.skills ?? []).joined(separator: ", ")
         maximumRuntimeText = card.maxRuntimeSeconds.map(String.init) ?? ""
         self.prerequisiteID = prerequisiteID ?? ""
+        modelOverride = Self.modelOverride(of: card)
+        thinking = normalized(card.reasoningEffort)
+    }
+
+    private static func modelOverride(of card: KanbanCard) -> ModelCatalogOption? {
+        guard let id = card.modelOverride?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
+        let provider = card.providerOverride?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ModelCatalogOption(id: id, displayName: id, providerID: provider?.isEmpty == false ? provider : nil)
     }
 
     private func isCurrent(_ attemptID: UUID) -> Bool {

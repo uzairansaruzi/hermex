@@ -10,6 +10,7 @@ struct KanbanCardEditorView: View {
     @State private var showsReadyWarning = false
     @State private var showsReloadConfirmation = false
     @State private var hasConfirmedReadyUnassigned = false
+    @State private var showsModelPicker = false
 
     private enum Field: Hashable {
         case title, body, tenant, priority, workspacePath, skills, maximumRuntime, prerequisite
@@ -20,6 +21,9 @@ struct KanbanCardEditorView: View {
             AppForm {
                 primaryFields
                 assignmentFields
+                if state.offersModelOverrides {
+                    modelFields
+                }
                 if state.isEditing {
                     createOnlyFields.disabled(true)
                 } else {
@@ -33,6 +37,8 @@ struct KanbanCardEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { editorToolbar }
             .interactiveDismissDisabled(state.submission.isInFlight)
+            .task { await state.loadModelOptions() }
+            .sheet(isPresented: $showsModelPicker) { modelPicker }
             .onChange(of: state.submission) { _, submission in
                 handle(submission)
             }
@@ -123,6 +129,60 @@ struct KanbanCardEditorView: View {
         } header: {
             Text("Assignment")
         }
+    }
+
+    private var modelFields: some View {
+        Section {
+            Button { showsModelPicker = true } label: {
+                LabeledContent("Model") {
+                    HStack(spacing: 6) {
+                        Text(verbatim: modelTitle).lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(AppFont.caption2(weight: .semibold))
+                            .foregroundStyle(.appTertiary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Picker("Thinking", selection: $state.thinking) {
+                Text("Profile default").tag(String?.none)
+                ForEach(state.thinkingLevels, id: \.self) { level in
+                    Text(verbatim: KanbanCardEditorState.thinkingTitle(level)).tag(Optional(level))
+                }
+            }
+        } header: {
+            Text("Model")
+        } appFooter: {
+            if state.overridesApplyOnNextRun {
+                Text("Applies the next time this Card runs.")
+            }
+        }
+    }
+
+    private var modelTitle: String {
+        state.modelOverride.map { ModelDisplayNames.displayLabel(for: $0.id, displayName: $0.displayName) }
+            ?? String(localized: "Profile default")
+    }
+
+    private var modelPicker: some View {
+        ModelPickerSheet(
+            configuration: ModelPickerConfiguration(
+                navigationTitle: "Choose Model", dismissTitle: "Done", dismissPlacement: .topBarTrailing,
+                customActionTitle: "Use Custom", requiresCustomProviderID: true,
+                showsCustomFavoriteStar: false, showsModelFavoriteStars: false,
+                showsCurrentCustomModelGroup: true, showsSavedCustomModelGroup: false, dismissesOnCommit: true
+            ),
+            modelGroups: state.modelGroups ?? [], selectedModelID: state.modelOverride?.id,
+            selectedModelProviderID: state.modelOverride?.providerID,
+            isSelected: { $0.matchesSelection(modelID: state.modelOverride?.id, providerID: state.modelOverride?.providerID) },
+            clearAction: ModelPickerClearAction(title: "Profile default", isSelected: state.modelOverride == nil) {
+                state.modelOverride = nil
+            },
+            onSelect: { state.modelOverride = $0 }
+        )
     }
 
     private var createOnlyFields: some View {

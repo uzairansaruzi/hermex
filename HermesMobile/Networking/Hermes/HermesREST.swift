@@ -124,6 +124,7 @@ enum HermesREST: Equatable, Sendable {
     case kanbanEditBoard(slug: String, body: [String: BotJSON])
     case kanbanArchiveBoard(slug: String)
     case kanbanSwitchBoard(slug: String)
+    case kanbanModelOptions
     case updateCheck(force: Bool)
     case updateApply
     case updateForce(actionID: String?)
@@ -521,6 +522,7 @@ enum HermesREST: Equatable, Sendable {
         case .kanbanSwitchBoard(let slug):
             guard Self.isSegment(slug) else { throw BotFailure.invalidAddress }
             return try Self.kanban(base, ["boards", slug, "switch"], [], "POST", [:])
+        case .kanbanModelOptions: return try Self.kanban(base, ["model-options"])
         }
     }
 

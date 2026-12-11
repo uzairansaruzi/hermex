@@ -54,6 +54,16 @@ struct KanbanBulkActionResult: Decodable, Equatable, Sendable {
     }
 }
 
+enum KanbanOverrideChange<Value: Equatable & Sendable>: Equatable, Sendable {
+    case set(Value)
+    case inherit
+
+    var value: Value? {
+        guard case .set(let value) = self else { return nil }
+        return value
+    }
+}
+
 struct KanbanCreateCardRequest: Equatable, Sendable {
     let board: String
     let title: String
@@ -68,6 +78,8 @@ struct KanbanCreateCardRequest: Equatable, Sendable {
     let maxRuntimeSeconds: Int?
     let prerequisiteID: String?
     let idempotencyKey: String
+    var modelOverride: ModelCatalogOption?
+    var reasoningEffort: String?
 
     var queryItems: [URLQueryItem] {
         [URLQueryItem(name: "board", value: board)]
@@ -84,6 +96,8 @@ struct KanbanEditCardRequest: Equatable, Sendable {
     let assignee: String?
     let status: String?
     var changesAssignee = true
+    var modelOverride: KanbanOverrideChange<ModelCatalogOption>?
+    var reasoningEffort: KanbanOverrideChange<String>?
 
     var queryItems: [URLQueryItem] {
         [URLQueryItem(name: "board", value: board)]
@@ -572,10 +586,14 @@ struct KanbanCard: Decodable, Equatable, Sendable {
     let claimLock: String?
     let claimExpires: String?
     let workerID: String?
+    let modelOverride: String?
+    let providerOverride: String?
+    let reasoningEffort: String?
 
     enum CodingKeys: String, CodingKey {
         case cardID = "id"
         case title, body, tenant, priority, commentCount, linkCounts, age, ageSeconds
+        case modelOverride, providerOverride, reasoningEffort
         case status
         case assignee
         case createdAt, updatedAt, workspaceKind, workspacePath, skills, maxRuntimeSeconds
@@ -605,7 +623,10 @@ struct KanbanCard: Decodable, Equatable, Sendable {
         currentRunID: String?,
         claimLock: String?,
         claimExpires: String?,
-        workerID: String?
+        workerID: String?,
+        modelOverride: String? = nil,
+        providerOverride: String? = nil,
+        reasoningEffort: String? = nil
     ) {
         self.cardID = cardID
         self.title = title
@@ -627,6 +648,9 @@ struct KanbanCard: Decodable, Equatable, Sendable {
         self.claimLock = claimLock
         self.claimExpires = claimExpires
         self.workerID = workerID
+        self.modelOverride = modelOverride
+        self.providerOverride = providerOverride
+        self.reasoningEffort = reasoningEffort
     }
 
     init(from decoder: Decoder) throws {
@@ -654,6 +678,9 @@ struct KanbanCard: Decodable, Equatable, Sendable {
         claimLock = container.decodeLossyStringIfPresent(forKey: .claimLock)
         claimExpires = container.decodeLossyStringIfPresent(forKey: .claimExpires)
         workerID = container.decodeLossyStringIfPresent(forKey: .workerID)
+        modelOverride = container.decodeLossyStringIfPresent(forKey: .modelOverride)
+        providerOverride = container.decodeLossyStringIfPresent(forKey: .providerOverride)
+        reasoningEffort = container.decodeLossyStringIfPresent(forKey: .reasoningEffort)
     }
 
     var ageSeconds: Double? {
@@ -695,7 +722,10 @@ struct KanbanCard: Decodable, Equatable, Sendable {
             currentRunID: status == "running" ? currentRunID : nil,
             claimLock: status == "running" ? claimLock : nil,
             claimExpires: status == "running" ? claimExpires : nil,
-            workerID: status == "running" ? workerID : nil
+            workerID: status == "running" ? workerID : nil,
+            modelOverride: modelOverride,
+            providerOverride: providerOverride,
+            reasoningEffort: reasoningEffort
         )
     }
 }
