@@ -13,10 +13,10 @@ struct BotArtifactBuffer {
     }
 }
 
-final class BotArtifactRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    func urlSession(_ session: URLSession, task: URLSessionTask,
-                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-                    completionHandler: @escaping (URLRequest?) -> Void) {
+class BotArtifactRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    final func urlSession(_ session: URLSession, task: URLSessionTask,
+                          willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                          completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
     }
 }
@@ -28,8 +28,7 @@ enum BotArtifactDownload {
         defer { bytes.task.cancel() }
         guard let response = response as? HTTPURLResponse else { throw BotArtifactFailure.unavailable }
         guard response.statusCode == 200 else {
-            let detail = [400, 403].contains(response.statusCode) ? await refusalDetail(bytes) : nil
-            throw refusal(status: response.statusCode, detail: detail)
+            throw await refusal(status: response.statusCode, bytes: bytes)
         }
         if let limit, response.expectedContentLength > Int64(limit) { throw BotArtifactFailure.tooLarge }
         var buffer = BotArtifactBuffer(limit: limit ?? .max)
@@ -49,8 +48,11 @@ enum BotArtifactDownload {
         return buffer.data
     }
 
-    static func refusal(status: Int, detail: String?) -> Error {
-        switch status {
+    static let detailLimit = 1024
+
+    static func refusal(status: Int, body: Data? = nil) -> Error {
+        let detail = body.flatMap { (try? JSONDecoder().decode(BotJSON.self, from: $0))?["detail"].text }
+        return switch status {
         case 401: BotFailure.rejected(401)
         case 403 where detail == nil: BotFailure.rejected(403)
         case 400 where detail == "Path points to a directory": BotArtifactFailure.folder
@@ -58,18 +60,15 @@ enum BotArtifactDownload {
         }
     }
 
-    static func refusalDetail(_ body: Data) -> String? {
-        (try? JSONDecoder().decode(BotJSON.self, from: body.prefix(1024)))?["detail"].text
-    }
-
-    static func refusalDetail(_ bytes: URLSession.AsyncBytes) async -> String? {
+    static func refusal(status: Int, bytes: URLSession.AsyncBytes) async -> Error {
+        guard status == 400 || status == 403 else { return refusal(status: status) }
         var body = Data()
         do {
             for try await byte in bytes {
                 body.append(byte)
-                if body.count == 1024 { break }
+                if body.count == detailLimit { break }
             }
-        } catch { return nil }
-        return refusalDetail(body)
+        } catch { return refusal(status: status) }
+        return refusal(status: status, body: body)
     }
 }

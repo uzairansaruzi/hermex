@@ -23,9 +23,7 @@ struct ExportedFileDocument: FileDocument {
     }
 
     init(configuration: ReadConfiguration) throws {
-        data = configuration.file.regularFileContents ?? Data()
-        fileURL = nil
-        lease = nil
+        self.init(data: configuration.file.regularFileContents ?? Data())
     }
 
     @MainActor func releaseFile() {
@@ -42,7 +40,7 @@ struct ExportedFileDocument: FileDocument {
 private final class ExportedFileLease {
     var file: QuickLookTemporaryFile?
 
-    @MainActor init(file: QuickLookTemporaryFile) {
+    init(file: QuickLookTemporaryFile) {
         self.file = file
     }
 }

@@ -5,10 +5,6 @@ import SwiftUI
 final class QuickLookTemporaryFile: Sendable {
     let url: URL
 
-    private init(url: URL) {
-        self.url = url
-    }
-
     deinit {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
@@ -27,14 +23,14 @@ final class QuickLookTemporaryFile: Sendable {
         return file
     }
 
-    private convenience init(named name: String) throws {
+    private init(named name: String) throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("quick-look-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let filename = name.split(separator: "/").last.map(String.init) ?? ""
-        self.init(url: directory.appendingPathComponent(
+        url = directory.appendingPathComponent(
             filename.isEmpty || filename == "." || filename == ".." ? "File" : filename
-        ))
+        )
     }
 }
 

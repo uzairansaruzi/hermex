@@ -60,11 +60,15 @@ import Foundation
         try await gateway.respond(toRequest: id, result: result, for: consumerID, validateDispatch: validateDispatch)
     }
 
-    func artifactData(path: String, context: BotArtifactContext, limit: Int?) async throws -> Data {
+    private func artifactRequest(path: String, context: BotArtifactContext) throws -> URLRequest {
         guard context.connectionID == http.connection.id, gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let request = try HermesREST.downloadArtifact(path: path, profile: context.profile, sessionID: context.sessionID)
+        return try HermesREST.downloadArtifact(path: path, profile: context.profile, sessionID: context.sessionID)
             .request(base: http.connection.address)
+    }
+
+    func artifactData(path: String, context: BotArtifactContext, limit: Int?) async throws -> Data {
+        let request = try artifactRequest(path: path, context: context)
+        let attempt = self.attempt
         let id = UUID()
         let http = self.http
         let task = Task {
@@ -84,10 +88,8 @@ import Foundation
 
     func mediaFile(path: String, context: BotArtifactContext,
                    validate: @escaping @MainActor @Sendable () throws -> Void) throws -> HermesMediaFile {
-        guard context.connectionID == http.connection.id, gateway.isAttached(consumerID) else { throw BotFailure.stale }
+        let request = try artifactRequest(path: path, context: context)
         let attempt = self.attempt
-        let request = try HermesREST.downloadArtifact(path: path, profile: context.profile, sessionID: context.sessionID)
-            .request(base: http.connection.address)
         let media = HermesMediaFile(request: request, fileExtension: URL(fileURLWithPath: path).pathExtension, http: http) {
             [weak self] in
             guard let self else { throw BotFailure.stale }

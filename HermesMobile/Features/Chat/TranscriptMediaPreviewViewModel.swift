@@ -16,7 +16,6 @@ final class TranscriptMediaPreviewViewModel {
     private var originalGeneration = 0
     private var originalData: Data?
     private var isPastPreviewCap = false
-    private var temporaryVideoURL: URL?
     private var mediaFile: HermesMediaFile?
     private var originalFile: QuickLookTemporaryFile?
     private var originalTransfer: Task<QuickLookTemporaryFile, Error>?
@@ -28,7 +27,7 @@ final class TranscriptMediaPreviewViewModel {
     private(set) var audioData: Data?
     private(set) var videoFileURL: URL?
     private(set) var videoAsset: AVURLAsset?
-    private(set) var isTransferring = false
+    var isTransferring: Bool { originalTransfer != nil }
     private(set) var transferFraction: Double?
     private(set) var originalByteCount: Int?
     private(set) var isLoading = false
@@ -81,11 +80,9 @@ final class TranscriptMediaPreviewViewModel {
         didLoad = true
         previewData = nil
         audioData = nil
-        videoFileURL = nil
         originalByteCount = nil
         originalData = nil
         isPastPreviewCap = false
-        removeTemporaryVideoFile()
         stopPlayback()
 
         guard reference.isRasterImageCandidate || reference.isVideoCandidate else {
@@ -102,32 +99,24 @@ final class TranscriptMediaPreviewViewModel {
             }
         }
 
-        if reference.isVideoCandidate, case let .localPath(path) = reference.source, let openMedia {
-            do {
+        do {
+            if reference.isVideoCandidate, case let .localPath(path) = reference.source, let openMedia {
                 let media = try openMedia(path)
                 media.onRefusal = { [weak self, weak media] error in
                     guard let self, let media, self.mediaFile === media, self.videoAsset != nil else { return }
                     self.playbackFailed(error)
                 }
                 mediaFile = media
-                if try await media.servesRanges() {
-                    guard loadGeneration == generation else { return }
-                    videoAsset = media.asset
+                let asset = if try await media.servesRanges() {
+                    media.asset
                 } else {
-                    let original = try await originalVideo()
-                    guard loadGeneration == generation else { return }
-                    videoAsset = AVURLAsset(url: original.url)
+                    AVURLAsset(url: try await originalVideo().url)
                 }
-            } catch {
                 guard !Task.isCancelled, loadGeneration == generation else { return }
-                stopPlayback()
-                lastError = error
-                errorMessage = error.localizedDescription
+                videoAsset = asset
+                return
             }
-            return
-        }
 
-        do {
             let data = try await transcriptMediaData()
             guard !Task.isCancelled, loadGeneration == generation else { return }
             originalData = data
@@ -139,7 +128,6 @@ final class TranscriptMediaPreviewViewModel {
                     try? FileManager.default.removeItem(at: fileURL)
                     return
                 }
-                temporaryVideoURL = fileURL
                 videoFileURL = fileURL
             } else if reference.isExtensionlessRemoteMediaCandidate, Self.isAudioData(data) {
                 audioData = data
@@ -153,9 +141,7 @@ final class TranscriptMediaPreviewViewModel {
                 } else {
                     guard !Task.isCancelled, loadGeneration == generation else { return }
                     if reference.isExtensionlessRemoteMediaCandidate {
-                        let fileURL = try writeTemporaryVideoFile(data)
-                        temporaryVideoURL = fileURL
-                        videoFileURL = fileURL
+                        videoFileURL = try writeTemporaryVideoFile(data)
                     } else {
                         errorMessage = String(localized: "Could not decode this image.")
                     }
@@ -163,9 +149,10 @@ final class TranscriptMediaPreviewViewModel {
             }
         } catch {
             guard !Task.isCancelled, loadGeneration == generation else { return }
+            stopPlayback()
             lastError = error
             errorMessage = error.localizedDescription
-            isPastPreviewCap = error as? BotArtifactFailure == .tooLarge
+            isPastPreviewCap = !exportsOriginalFile && error as? BotArtifactFailure == .tooLarge
         }
     }
 
@@ -207,20 +194,17 @@ final class TranscriptMediaPreviewViewModel {
         } else {
             guard let mediaFile else { throw BotArtifactFailure.unavailable }
             let filename = originalVideoTarget.filename
-            transfer = Task {
-                try await mediaFile.download(name: filename) { [weak self] fraction in
+            transfer = Task { [weak self] in
+                try await mediaFile.download(name: filename) { fraction in
                     guard let self, self.originalGeneration == generation, self.isTransferring else { return }
                     self.transferFraction = max(self.transferFraction ?? 0, fraction)
                 }
             }
             originalTransfer = transfer
-            isTransferring = true
-            transferFraction = nil
         }
         defer {
             if originalGeneration == generation, originalTransfer == transfer {
                 originalTransfer = nil
-                isTransferring = false
                 transferFraction = nil
             }
         }
@@ -233,28 +217,14 @@ final class TranscriptMediaPreviewViewModel {
     func playbackFailed(_ error: Error?) {
         loadGeneration += 1
         stopPlayback()
-        removeTemporaryVideoFile()
-        videoFileURL = nil
         isLoading = false
         lastError = error
         errorMessage = error?.localizedDescription ?? String(localized: "Could not load media.")
     }
 
     private func stopPlayback() {
+        removeTemporaryVideoFile()
         mediaFile?.stopStreaming()
-        videoAsset = nil
-    }
-
-    private func endStreaming() {
-        originalGeneration += 1
-        originalTransfer?.cancel()
-        originalTransfer = nil
-        isTransferring = false
-        transferFraction = nil
-        originalFile = nil
-        let endedMedia = mediaFile
-        mediaFile = nil
-        endedMedia?.end()
         videoAsset = nil
     }
 
@@ -273,8 +243,14 @@ final class TranscriptMediaPreviewViewModel {
         isLoading = false
         audioData = nil
         removeTemporaryVideoFile()
-        videoFileURL = nil
-        endStreaming()
+        originalGeneration += 1
+        originalTransfer?.cancel()
+        originalTransfer = nil
+        transferFraction = nil
+        originalFile = nil
+        videoAsset = nil
+        mediaFile?.end()
+        mediaFile = nil
     }
 
     private func writeTemporaryVideoFile(_ data: Data) throws -> URL {
@@ -286,10 +262,8 @@ final class TranscriptMediaPreviewViewModel {
     }
 
     private func removeTemporaryVideoFile() {
-        if let temporaryVideoURL {
-            try? FileManager.default.removeItem(at: temporaryVideoURL)
-        }
-        temporaryVideoURL = nil
+        if let videoFileURL { try? FileManager.default.removeItem(at: videoFileURL) }
+        videoFileURL = nil
     }
 
     private static func isAudioData(_ data: Data) -> Bool {

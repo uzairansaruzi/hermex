@@ -846,8 +846,6 @@ struct TranscriptMediaPreviewView: View {
     @State private var exportFilename = String(localized: "Hermes Media")
     @State private var isFileExporterPresented = false
     @State private var isExportingMedia = false
-    @State private var isSavingToPhotos = false
-    @State private var isPreparingShare = false
     @State private var sharedFile: QuickLookTemporaryFile?
     @State private var saveConfirmationMessage: String?
     @State private var errorMessage: String?
@@ -856,7 +854,7 @@ struct TranscriptMediaPreviewView: View {
     init(
         server: URL,
         files: (any WorkspaceFileClient)?,
-        openMedia: (@MainActor (String) throws -> HermesMediaFile)? = nil,
+        openMedia: (@MainActor (String) throws -> HermesMediaFile)?,
         item: TranscriptMediaPreviewItem,
         onAPIError: @escaping (Error) -> Void
     ) {
@@ -878,10 +876,8 @@ struct TranscriptMediaPreviewView: View {
             Group {
                 if viewModel.isLoading && viewModel.previewData == nil {
                     Group {
-                        if let fraction = viewModel.transferFraction {
-                            ProgressView(value: fraction)
-                                .padding()
-                                .accessibilityLabel(String(localized: "Download \(title)"))
+                        if viewModel.transferFraction != nil {
+                            transferProgress.padding()
                         } else {
                             ProgressView("Loading media...")
                         }
@@ -926,31 +922,31 @@ struct TranscriptMediaPreviewView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if viewModel.canSaveMediaToPhotos {
                         Button {
-                            Task { await saveMediaToPhotos() }
+                            performExport(saveMediaToPhotos)
                         } label: {
                             Image(systemName: "photo")
                         }
-                        .disabled(exportActionsAreDisabled)
+                        .disabled(viewModel.isLoading || isExportingMedia)
                         .accessibilityLabel("Save media to Photos")
                     }
 
                     if viewModel.canExportMedia {
                         Button {
-                            Task { await exportMedia() }
+                            performExport(exportMedia)
                         } label: {
                             Image(systemName: viewModel.exportsOriginalFile ? "square.and.arrow.down" : "square.and.arrow.up")
                         }
-                        .disabled(exportActionsAreDisabled)
+                        .disabled(viewModel.isLoading || isExportingMedia)
                         .accessibilityLabel("Export media")
                     }
 
                     if viewModel.exportsOriginalFile {
                         Button {
-                            Task { await shareOriginalVideo() }
+                            performExport { sharedFile = try await viewModel.originalVideo() }
                         } label: {
                             Image(systemName: "square.and.arrow.up")
                         }
-                        .disabled(exportActionsAreDisabled)
+                        .disabled(viewModel.isLoading || isExportingMedia)
                         .accessibilityLabel(String(localized: "Share \(title)"))
                     }
                 }
@@ -1145,81 +1141,53 @@ struct TranscriptMediaPreviewView: View {
         }
     }
 
-    private func exportMedia() async {
+    private func performExport(_ action: @escaping @MainActor () async throws -> Void) {
+        guard !isExportingMedia else { return }
         isExportingMedia = true
-        defer {
-            isExportingMedia = false
-        }
-
-        do {
-            if viewModel.exportsOriginalFile {
-                let target = viewModel.originalVideoTarget
-                exportDocument = ExportedFileDocument(file: try await viewModel.originalVideo())
-                exportContentType = target.contentType
-                exportFilename = target.filename
-            } else {
-                let payload = try await viewModel.exportPayload()
-                exportDocument = ExportedFileDocument(data: payload.data)
-                exportContentType = payload.contentType
-                exportFilename = payload.filename
+        Task {
+            defer { isExportingMedia = false }
+            do {
+                try await action()
+            } catch {
+                errorMessage = error.localizedDescription
+                onAPIError(error)
             }
-            isFileExporterPresented = true
-        } catch {
-            errorMessage = error.localizedDescription
-            onAPIError(error)
         }
     }
 
-    private func shareOriginalVideo() async {
-        isPreparingShare = true
-        defer { isPreparingShare = false }
-
-        do {
-            sharedFile = try await viewModel.originalVideo()
-        } catch {
-            errorMessage = error.localizedDescription
-            onAPIError(error)
+    private func exportMedia() async throws {
+        if viewModel.exportsOriginalFile {
+            let target = viewModel.originalVideoTarget
+            exportDocument = ExportedFileDocument(file: try await viewModel.originalVideo())
+            exportContentType = target.contentType
+            exportFilename = target.filename
+        } else {
+            let payload = try await viewModel.exportPayload()
+            exportDocument = ExportedFileDocument(data: payload.data)
+            exportContentType = payload.contentType
+            exportFilename = payload.filename
         }
+        isFileExporterPresented = true
     }
 
-    private func saveMediaToPhotos() async {
-        isSavingToPhotos = true
-        defer {
-            isSavingToPhotos = false
-        }
-
-        do {
-            if viewModel.exportsOriginalFile {
-                let file = try await viewModel.originalVideo()
-                try await PhotoLibrarySaver.saveVideoFile(at: file.url)
-                withExtendedLifetime(file) {}
-                saveConfirmationMessage = String(localized: "Media saved to Photos.")
-                return
-            }
+    private func saveMediaToPhotos() async throws {
+        if viewModel.exportsOriginalFile {
+            let file = try await viewModel.originalVideo()
+            try await PhotoLibrarySaver.saveVideoFile(at: file.url)
+            withExtendedLifetime(file) {}
+        } else {
             let payload = try await viewModel.exportPayload()
             if payload.isImage {
-                guard UIImage(data: payload.data) != nil else {
-                    throw PhotoLibrarySaveError.notImage
-                }
+                guard UIImage(data: payload.data) != nil else { throw PhotoLibrarySaveError.notImage }
                 try await PhotoLibrarySaver.saveImageData(payload.data)
             } else if payload.isVideo {
-                guard let videoFileURL = viewModel.videoFileURL else {
-                    throw PhotoLibrarySaveError.videoFileUnavailable
-                }
+                guard let videoFileURL = viewModel.videoFileURL else { throw PhotoLibrarySaveError.videoFileUnavailable }
                 try await PhotoLibrarySaver.saveVideoFile(at: videoFileURL)
             } else {
                 throw PhotoLibrarySaveError.notPhotosMedia
             }
-
-            saveConfirmationMessage = String(localized: "Media saved to Photos.")
-        } catch {
-            errorMessage = error.localizedDescription
-            onAPIError(error)
         }
-    }
-
-    private var exportActionsAreDisabled: Bool {
-        viewModel.isLoading || isSavingToPhotos || isExportingMedia || isPreparingShare
+        saveConfirmationMessage = String(localized: "Media saved to Photos.")
     }
 }
 

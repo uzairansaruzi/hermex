@@ -36,10 +36,9 @@ import XCTest
     func testClosingThePreviewCancelsTheDownloadOfAVideoTheHostCannotRange() async throws {
         let parked = expectation(description: "download started")
         HermesHostFixture.onPark = { parked.fulfill() }
-        let probes = Counter()
         let viewModel = Self.viewModel { request in
             guard request.url?.path == "/api/fs/download" else { return nil }
-            return probes.next() == 0 ? .body(200, Data("whole".utf8)) : .park
+            return request.value(forHTTPHeaderField: "Range") == nil ? .park : .body(200, Data("whole".utf8))
         }
 
         let loading = Task { await viewModel.load() }
@@ -53,27 +52,28 @@ import XCTest
         XCTAssertNil(viewModel.errorMessage)
     }
 
-    func testAPlaybackFailureKeepsTheOriginalUnderItsAttachmentName() async throws {
+    func testPlaybackFailureKeepsTheFallbackFileForExportUnderItsAttachmentName() async throws {
         let viewModel = Self.viewModel(name: "clip.mp4") { request in
             request.url?.path == "/api/fs/download" ? .body(200, Data("whole".utf8)) : nil
         }
         await viewModel.load()
-        XCTAssertNotNil(viewModel.videoAsset)
+        let played = try XCTUnwrap(viewModel.videoAsset?.url)
+        XCTAssertTrue(played.isFileURL)
+        XCTAssertEqual(try Data(contentsOf: played), Data("whole".utf8))
 
         viewModel.playbackFailed(URLError(.cannotDecodeContentData))
 
         XCTAssertNotNil(viewModel.errorMessage)
         XCTAssertTrue(viewModel.canExportMedia)
-        let original = try await viewModel.originalVideo()
-        XCTAssertEqual(original.url.lastPathComponent, "clip.mp4")
-        XCTAssertEqual(try Data(contentsOf: original.url), Data("whole".utf8))
-        XCTAssertEqual(HermesHostFixture.count("/api/fs/download"), 2)
+        let exported = try await viewModel.originalVideo().url
+        XCTAssertEqual(exported, played)
+        XCTAssertEqual(exported.lastPathComponent, "clip.mp4")
+        viewModel.cleanupTemporaryFiles()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: played.path))
     }
 
-    func testAnExportedOriginalIsDeletedOnceReleasedEvenIfACopyOfTheDocumentLives() throws {
-        let download = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try Data("clip".utf8).write(to: download)
-        var file: QuickLookTemporaryFile? = try QuickLookTemporaryFile.adopting(download, name: "clip.mp4")
+    func testAnExportedOriginalIsDeletedOnceReleasedEvenIfACopyOfTheDocumentLives() async throws {
+        var file: QuickLookTemporaryFile? = try await .write(data: Data("clip".utf8), name: "clip.mp4")
         let url = try XCTUnwrap(file?.url)
         let document = ExportedFileDocument(file: try XCTUnwrap(file))
         let presenterCopy = document
@@ -86,8 +86,8 @@ import XCTest
         withExtendedLifetime(presenterCopy) {}
     }
 
-    static func viewModel(name: String? = nil,
-                          _ script: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> TranscriptMediaPreviewViewModel {
+    private static func viewModel(name: String? = nil,
+                                  _ script: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> TranscriptMediaPreviewViewModel {
         let http = HermesConnection(connection: record, configuration: HermesHostFixture.configuration(script))
         let path = "/tmp/hermes/recording.mp4"
         return TranscriptMediaPreviewViewModel(server: record.address, files: nil, openMedia: { path in
@@ -99,10 +99,4 @@ import XCTest
 
     private static let record = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://hermes.example")!,
                                               username: "user", password: "secret")
-
-    private final class Counter: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value = 0
-        func next() -> Int { lock.withLock { defer { value += 1 }; return value } }
-    }
 }
