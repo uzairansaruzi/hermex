@@ -564,6 +564,7 @@ struct SessionListView: View {
             } actions: {
                 Button("New Chat", action: openNewChat)
                     .buttonStyle(.appProminent)
+                    .modifier(SessionNewChatProfileMenu(profiles: viewModel.newChatProfiles, open: openNewChat(in:)))
             }
         }
     }
@@ -807,6 +808,7 @@ struct SessionListView: View {
         .disabled(viewModel.isViewingCachedData || navigationState.isCreatingNewChat)
         .opacity(viewModel.isViewingCachedData ? 0.45 : 1)
         .accessibilityLabel("New Session")
+        .modifier(SessionNewChatProfileMenu(profiles: viewModel.newChatProfiles, open: openNewChat(in:)))
     }
 
     private var scheduledSessionGroups: ScheduledSessionGroups {
@@ -1422,6 +1424,10 @@ struct SessionListView: View {
 
     private func openNewChat() {
         selectDestination(PendingNewChatRoute(projectID: selectedProjectID))
+    }
+
+    private func openNewChat(in profileName: String) {
+        selectDestination(PendingNewChatRoute(profileName: profileName, projectID: selectedProjectID))
     }
 
     private func selectSession(_ session: SessionSummary) {
