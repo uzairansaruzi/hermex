@@ -55,6 +55,11 @@ class StubModelTests(unittest.TestCase):
         questions = json.loads(call["function"]["arguments"])["questions"]
         self.assertEqual([q["question"] for q in questions], ["Which check should I run?"])
 
+    def test_a_prompt_that_names_an_image_path_asks_vision_analyze_about_it(self):
+        call = self.answer({"tools": TOOLS, "messages": [{"role": "user", "content": "Look at /tmp/shot.png"}]})["message"]["tool_calls"][0]
+        self.assertEqual(call["function"]["name"], "vision_analyze")
+        self.assertEqual(json.loads(call["function"]["arguments"])["image_url"], "/tmp/shot.png")
+
     def test_a_tool_result_gets_the_closing_text_with_its_first_line(self):
         choice = self.answer({"tools": TOOLS, "messages": [
             {"role": "user", "content": "hi"},

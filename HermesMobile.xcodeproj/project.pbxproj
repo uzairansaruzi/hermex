@@ -331,6 +331,7 @@
 		C0AA05000000000000000B01 /* ChatMessageMeta.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA05000000000000000F01 /* ChatMessageMeta.swift */; };
 		C0AA0208000000000000B001 /* ChatMessageContextMenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA0208000000000000F001 /* ChatMessageContextMenuView.swift */; };
 		C0AA02000000000000000B01 /* ToolCallSummaryFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA02000000000000000F01 /* ToolCallSummaryFormatter.swift */; };
+		335938D4EE85D9D8E434F347 /* ToolCallImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFAB8314DE64A6B947734A1B /* ToolCallImage.swift */; };
 		C0AA13760000000000000B01 /* ToolCallGroupSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA13760000000000000F01 /* ToolCallGroupSummary.swift */; };
 		C12800000000000000000003 /* ChatTimelineAccessorySurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12800000000000000000004 /* ChatTimelineAccessorySurface.swift */; };
 		C12900000000000000000001 /* ChatActiveRunStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12900000000000000000002 /* ChatActiveRunStatusView.swift */; };
@@ -443,6 +444,7 @@
 		1D1FF0000000000000000B36 /* SourceFileViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1FF0000000000000000F36 /* SourceFileViewModelTests.swift */; };
 		C03120000000000000B008 /* TurnFileChangeAggregatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03120000000000000F008 /* TurnFileChangeAggregatorTests.swift */; };
 		C0AA02000000000000000B03 /* ToolCallSummaryFormatterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA02000000000000000F03 /* ToolCallSummaryFormatterTests.swift */; };
+		1F34ACB698972D916EFE78A8 /* ToolCallImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 942350A61A834D45EEDBA017 /* ToolCallImageTests.swift */; };
 		C0AA13760000000000000B02 /* ToolCallGroupSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA13760000000000000F02 /* ToolCallGroupSummaryTests.swift */; };
 		C0AA13780000000000000B02 /* ClarifyResultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA13780000000000000F02 /* ClarifyResultTests.swift */; };
 		C08640000000000000000003 /* ToolCallDiffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08640000000000000000004 /* ToolCallDiffTests.swift */; };
@@ -1097,6 +1099,7 @@
 		C0AA05000000000000000F01 /* ChatMessageMeta.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMessageMeta.swift; sourceTree = "<group>"; };
 		C0AA0208000000000000F001 /* ChatMessageContextMenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMessageContextMenuView.swift; sourceTree = "<group>"; };
 		C0AA02000000000000000F01 /* ToolCallSummaryFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallSummaryFormatter.swift; sourceTree = "<group>"; };
+		EFAB8314DE64A6B947734A1B /* ToolCallImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallImage.swift; sourceTree = "<group>"; };
 		C0AA13760000000000000F01 /* ToolCallGroupSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallGroupSummary.swift; sourceTree = "<group>"; };
 		C12800000000000000000004 /* ChatTimelineAccessorySurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTimelineAccessorySurface.swift; sourceTree = "<group>"; };
 		C12900000000000000000002 /* ChatActiveRunStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatActiveRunStatusView.swift; sourceTree = "<group>"; };
@@ -1209,6 +1212,7 @@
 		1D1FF0000000000000000F36 /* SourceFileViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceFileViewModelTests.swift; sourceTree = "<group>"; };
 		C03120000000000000F008 /* TurnFileChangeAggregatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurnFileChangeAggregatorTests.swift; sourceTree = "<group>"; };
 		C0AA02000000000000000F03 /* ToolCallSummaryFormatterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallSummaryFormatterTests.swift; sourceTree = "<group>"; };
+		942350A61A834D45EEDBA017 /* ToolCallImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallImageTests.swift; sourceTree = "<group>"; };
 		C0AA13760000000000000F02 /* ToolCallGroupSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallGroupSummaryTests.swift; sourceTree = "<group>"; };
 		C0AA13780000000000000F02 /* ClarifyResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClarifyResultTests.swift; sourceTree = "<group>"; };
 		C08640000000000000000004 /* ToolCallDiffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallDiffTests.swift; sourceTree = "<group>"; };
@@ -1827,6 +1831,7 @@
 				1D1FF0000000000000000F36 /* SourceFileViewModelTests.swift */,
 				C03120000000000000F008 /* TurnFileChangeAggregatorTests.swift */,
 				C0AA02000000000000000F03 /* ToolCallSummaryFormatterTests.swift */,
+				942350A61A834D45EEDBA017 /* ToolCallImageTests.swift */,
 				C0AA13760000000000000F02 /* ToolCallGroupSummaryTests.swift */,
 				C0AA13780000000000000F02 /* ClarifyResultTests.swift */,
 				C08640000000000000000004 /* ToolCallDiffTests.swift */,
@@ -2216,6 +2221,7 @@
 				C0AA05000000000000000F01 /* ChatMessageMeta.swift */,
 				C0AA0208000000000000F001 /* ChatMessageContextMenuView.swift */,
 				C0AA02000000000000000F01 /* ToolCallSummaryFormatter.swift */,
+				EFAB8314DE64A6B947734A1B /* ToolCallImage.swift */,
 				C0AA13760000000000000F01 /* ToolCallGroupSummary.swift */,
 				C12800000000000000000004 /* ChatTimelineAccessorySurface.swift */,
 				C12900000000000000000002 /* ChatActiveRunStatusView.swift */,
@@ -3107,6 +3113,7 @@
 				C0AA05000000000000000B01 /* ChatMessageMeta.swift in Sources */,
 				C0AA0208000000000000B001 /* ChatMessageContextMenuView.swift in Sources */,
 				C0AA02000000000000000B01 /* ToolCallSummaryFormatter.swift in Sources */,
+				335938D4EE85D9D8E434F347 /* ToolCallImage.swift in Sources */,
 				C0AA13760000000000000B01 /* ToolCallGroupSummary.swift in Sources */,
 				C12800000000000000000003 /* ChatTimelineAccessorySurface.swift in Sources */,
 				C12900000000000000000001 /* ChatActiveRunStatusView.swift in Sources */,
@@ -3436,6 +3443,7 @@
 				1D1FF0000000000000000B36 /* SourceFileViewModelTests.swift in Sources */,
 				C03120000000000000B008 /* TurnFileChangeAggregatorTests.swift in Sources */,
 				C0AA02000000000000000B03 /* ToolCallSummaryFormatterTests.swift in Sources */,
+				1F34ACB698972D916EFE78A8 /* ToolCallImageTests.swift in Sources */,
 				C0AA13760000000000000B02 /* ToolCallGroupSummaryTests.swift in Sources */,
 				C0AA13780000000000000B02 /* ClarifyResultTests.swift in Sources */,
 				C08640000000000000000003 /* ToolCallDiffTests.swift in Sources */,
