@@ -163,7 +163,7 @@ import OSLog
                 try checkCurrent()
                 serverVersion = status["version"].text
                 serverInstallID = BotConnection.installID(in: status)
-                servesWebapp = false
+                var webapp = false
                 socketShape = SocketShape(status)
                 rechecksShape = false
                 update(record) { $0.reportedRelease = self.serverVersion }
@@ -214,11 +214,12 @@ import OSLog
                     step = "install"
                     serverInstallID = BotConnection.installID(in: try await decoded(.status, on: session))
                     try checkCurrent()
-                    servesWebapp = serverInstallID != nil
+                    webapp = serverInstallID != nil
                     try connection.requireSameInstall(serverInstallID)
                 }
                 if stage == .identity { update(record) { $0[.identity] = .passed } }
                 if connection.installID == nil { connection.installID = serverInstallID }
+                servesWebapp = webapp
                 isSignedIn = true
                 epoch += 1
                 onSignedIn?(servesWebapp ? .webapp : .dashboard)
