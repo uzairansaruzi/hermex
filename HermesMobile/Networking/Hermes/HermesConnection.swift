@@ -22,7 +22,7 @@ import OSLog
     }
     private var socketShape: SocketShape?
     private var rechecksShape = false
-    private var shapeCheck: Task<Void, Never>?
+    private var shapeCheck: Task<Void, Error>?
     private(set) var unavailableMethods: Set<String> = []
     private(set) var attachedRuntimes: Set<String> = []
     private(set) var lastAttempt: HermesAttemptRecord?
@@ -142,7 +142,10 @@ import OSLog
 
     func signIn(deadline: Deadline = .standard) async throws {
         try checkCurrent()
-        if isSignedIn, rechecksShape { await recheckShape(); try checkCurrent() }
+        if isSignedIn, rechecksShape {
+            do { try await recheckShape() } catch { try checkCurrent(); throw error }
+            try checkCurrent()
+        }
         if isSignedIn { return }
         let attempt = signInTask ?? beginSignIn(on: session(for: deadline))
         do { try await attempt.value } catch { try checkCurrent(); throw error }
@@ -241,18 +244,20 @@ import OSLog
         return attempt
     }
 
-    private func recheckShape() async {
+    private func recheckShape() async throws {
         let check = shapeCheck ?? Task {
             defer { shapeCheck = nil }
             let sentEpoch = epoch
-            guard let status = try? await publicStatus(on: session), isSignedIn, epoch == sentEpoch else { return }
+            let status = try await publicStatus(on: session)
+            guard isSignedIn, epoch == sentEpoch else { return }
             rechecksShape = false
             guard SocketShape(status) != socketShape else { return }
             HermesConnectionLog.logger.notice("c\(self.serial, privacy: .public): socket shape changed, signing in again")
             isSignedIn = false
+            credential = nil
         }
         shapeCheck = check
-        await check.value
+        try await check.value
     }
 
     func signIn(browserCode code: String, verifier: String) async throws {

@@ -471,7 +471,7 @@ Hermex's adapter is `HermesCanonicalProtocol.swift`, where `HermesGateway.send` 
   sign-in (#1908). After a lost or backgrounded socket, the next sign-in check re-reads public `/api/status`;
   when `session_relay` or the public `install_id` appeared or went, the connection signs in
   again, so the screens' reconnects pick each Profile's socket for the new shape. A read that
-  fails is retried at the next check, one finishing after another sign-in is ignored, and an
+  fails fails that sign-in check, so no socket opens with the old shape, and is retried next time; one finishing after another sign-in is ignored, and an
   unchanged shape keeps the sign-in.
 - Each Profile's chats get a socket of their own on a Webapp or a relayed dashboard
   (`HermesConnection.gateway(profile:)`): session ids repeat across Profiles and a canonical
