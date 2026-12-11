@@ -96,6 +96,7 @@ import OSLog
         guard socket != nil || opening != nil else { return }
         let label = socketLabel(generation)
         HermesConnectionLog.logger.notice("\(label, privacy: .public) closed, app in background")
+        http.noteSocketDropped()
         end(nil)
     }
 
@@ -465,6 +466,7 @@ import OSLog
         } else if wasLive {
             let reason = HermesConnectionLog.reason(error), calls = interrupted.count, screens = lost.count
             HermesConnectionLog.logger.error("\(label, privacy: .public) dropped: \(reason, privacy: .public); calls failed: \(calls, privacy: .public), screens told: \(screens, privacy: .public)")
+            http.noteSocketDropped()
         }
         for client in lost { client.socketEnded(error) }
     }

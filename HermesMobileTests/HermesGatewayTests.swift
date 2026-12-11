@@ -314,6 +314,35 @@ import XCTest
         XCTAssertEqual(BotFailure(closeCode: 4514, reason: ""), .transport)
     }
 
+    func testAHostThatStartsRelayingAfterARestartGivesEachProfileItsOwnSocketOnReconnect() async throws {
+        var relays = false
+        let http = connection(canonical: true) { request in
+            guard request.url?.path == "/api/status" else { return nil }
+            let relay: [String: BotJSON] = relays ? ["session_relay": .object(["mode": .string("gateway")])] : [:]
+            return .json(200, .object(relay.merging(["install_id": .string("install"), "auth_required": .bool(true),
+                                                     "auth_providers": .array([.string("basic")])]) { $1 }))
+        }
+        let inbox = BotClient(http: http), work = BotClient(http: http, profile: "work")
+        try await inbox.connect()
+        try await work.connect()
+        defer { inbox.close(); work.close() }
+        XCTAssertEqual(sockets.count, 1)
+        let told = expectation(description: "both screens told")
+        told.expectedFulfillmentCount = 2
+        inbox.onDisconnect = { _ in told.fulfill() }
+        work.onDisconnect = { _ in told.fulfill() }
+
+        HermesHostFixture.script { relays = true }
+        try XCTUnwrap(sockets.first).cancel()
+        await fulfillment(of: [told], timeout: 2)
+        try await inbox.connect()
+        try await work.connect()
+
+        XCTAssertTrue(http.relaysSessions)
+        XCTAssertEqual(upgrades.map(Self.profile(of:)), [nil, nil, "work"])
+        XCTAssertEqual(HermesHostFixture.count("/auth/password-login"), 2)
+    }
+
     private nonisolated static func profile(of upgrade: URLRequest) -> String? {
         upgrade.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "profile" }?.value }
     }
