@@ -506,9 +506,10 @@ final class ChatViewModel {
         guard let hermesTurn else { return }
         do { try await write(hermesTurn) } catch {
             guard self.hermesTurn === hermesTurn, error as? BotFailure != .stale else { return }
-            if case BotFailure.rejected = error {
+            switch error {
+            case BotFailure.rejected, is HermesFenceRefusal:
                 sendErrorMessage = String(localized: "This prompt has already started or changed.")
-            } else {
+            default:
                 sendErrorMessage = error.localizedDescription
             }
         }

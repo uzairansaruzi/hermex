@@ -1145,7 +1145,8 @@ struct HermesLostTurn: Equatable {
     }
 
     func actions(for prompt: HermesQueuedPrompt) -> [HermesQueuedPrompt.Action] {
-        guard isCanonical, prompt.id != HermesQueuedPrompt.dashboardSlot else { return [] }
+        guard isCanonical, (engine.wire as? BotClient)?.http.servesWebapp == true,
+              prompt.id != HermesQueuedPrompt.dashboardSlot else { return [] }
         var actions: [HermesQueuedPrompt.Action] = []
         if prompt.controls.contains("replace") { actions.append(.edit) }
         if prompt.controls.contains("steer"), activeStreamID != nil { actions.append(.steerNow) }

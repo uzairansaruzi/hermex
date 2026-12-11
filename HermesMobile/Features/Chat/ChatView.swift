@@ -1318,6 +1318,8 @@ struct ChatView: View {
             .sheet(item: $editingQueuedPrompt) { prompt in
                 EditMessageSheet(editDraft: $queuedPromptDraft, title: "Edit Prompt", submitTitle: "Save",
                                  footer: "Saving moves this prompt to the end of the queue.") {
+                    guard editingQueuedPrompt != nil else { return }
+                    editingQueuedPrompt = nil
                     let text = queuedPromptDraft
                     Task { await viewModel.replaceQueuedPrompt(prompt, text: text) }
                 }

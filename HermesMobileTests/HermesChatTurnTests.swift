@@ -885,6 +885,7 @@ import SwiftUI
         let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(running: true, pending: rows), canonical: true)
         XCTAssertEqual(chat.model.queuedPromptMessages.map(\.content), ["Then the tests", "And the docs"])
         XCTAssertTrue(chat.model.stopNeedsConfirmation)
+        XCTAssertEqual(chat.model.queuedPromptActions.values.flatMap { $0 }, [], "a relayed dashboard offers Copy only")
 
         let next = try XCTUnwrap(rows[1]["admission_id"].text)
         chat.receive(canonicalEvent(1, "message.start", admission: next, generation: 2))
@@ -895,7 +896,8 @@ import SwiftUI
     func testEachQueuedPromptOffersTheActionsItsRowAllows() async throws {
         let rows = try XCTUnwrap(try canonical("canonical-queued-controls")["pending"].list)
         let pending = rows + [admission("photo", "queued", "With a photo")]
-        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(running: true, pending: pending), canonical: true)
+        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(running: true, pending: pending), canonical: true,
+                                  webapp: true)
         chat.receive(canonicalEvent(1, "message.start", admission: try XCTUnwrap(rows[0]["admission_id"].text), generation: 1))
         let actions = chat.model.queuedPromptMessages.map { chat.model.queuedPromptActions[$0.id] ?? [] }
         XCTAssertEqual(actions, [[.edit, .steerNow, .delete], [.edit, .steerNow, .delete], [.delete]])
@@ -904,7 +906,8 @@ import SwiftUI
     func testQueuedPromptWritesNameOnlyTheirOwnAdmission() async throws {
         let fixture = try canonical("canonical-queued-controls")
         let rows = try XCTUnwrap(fixture["pending"].list)
-        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(running: true, pending: rows), canonical: true)
+        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(running: true, pending: rows), canonical: true,
+                                  webapp: true)
         let first = try XCTUnwrap(chat.model.queuedPromptMessages.first.flatMap { chat.model.queuedPrompt(rowID: $0.id) })
         let second = try XCTUnwrap(chat.model.queuedPromptMessages.last.flatMap { chat.model.queuedPrompt(rowID: $0.id) })
 
@@ -928,7 +931,8 @@ import SwiftUI
     func testARefusedQueuedPromptWriteSaysThePromptMoved() async throws {
         let fixture = try canonical("canonical-queued-controls")
         let rows = try XCTUnwrap(fixture["pending"].list)
-        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(running: true, pending: rows), canonical: true)
+        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(running: true, pending: rows), canonical: true,
+                                  webapp: true)
         let prompt = try XCTUnwrap(chat.model.queuedPromptMessages.first.flatMap { chat.model.queuedPrompt(rowID: $0.id) })
         let refusal = fixture["refusal"]
         chat.host.next("prompt.steer_queued", .init(error: refusal["code"].integer, message: refusal["message"].text ?? "",
@@ -1952,7 +1956,7 @@ import SwiftUI
                           rpcDeadline: Duration = .seconds(30), completionDeadline: Duration? = nil, canonical: Bool = false,
                           botChatRoot: String? = nil, ratingPromptState: RatingPromptState? = nil,
                           replay: BotJSON? = nil, noticeTimer: HermesHostNotices.Timer? = nil,
-                          create: BotSocketHost.Reply? = nil) async -> Chat {
+                          create: BotSocketHost.Reply? = nil, webapp: Bool = false) async -> Chat {
         addTeardownBlock { HermesHostFixture.reset() }
         let host = BotSocketHost()
         host.always("subagent.list", .init(result: .object(["subagents": .array(subagents), "delegations": .array([])])))
@@ -1971,7 +1975,7 @@ import SwiftUI
         }
         let client = BotClient(http: host.connection(Self.connection, rpcDeadline: rpcDeadline,
                                                      callDeadline: callDeadline, canonical: canonical))
-        serveHistory(history, key: key)
+        serveHistory(history, key: key, webapp: webapp)
         let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
                                         target: target ?? .session(profile: profile, key: key), wire: client)
         let turn = HermesChatTurnCoordinator(engine: engine, botChatRoot: botChatRoot, lineageRoot: lineageRoot,
@@ -2173,10 +2177,19 @@ import SwiftUI
         .object(["id": .number(Double(id)), "role": .string("assistant"), "content": .string(text), "timestamp": .number(timestamp)])
     }
 
-    private func serveHistory(_ rows: [BotJSON], key: String = "tip") {
+    private func serveHistory(_ rows: [BotJSON], key: String = "tip", webapp: Bool = false) {
+        var statuses = 0
         _ = HermesHostFixture.configuration { request in
-            guard request.url?.path == "/api/sessions/\(key)/messages" else { return nil }
-            return .json(200, .object(["session_id": .string(key), "messages": .array(rows)]))
+            switch request.url?.path {
+            case "/api/sessions/\(key)/messages":
+                return .json(200, .object(["session_id": .string(key), "messages": .array(rows)]))
+            case "/api/status" where webapp:
+                statuses += 1
+                return statuses == 1 ? .json(200, .object(["auth_required": .bool(true), "version": .string("0.21.5"),
+                                                           "auth_providers": .array([.string("basic")])])) : nil
+            case "/api/webapp/socket-ticket": return .json(200, .object(["ticket": .string("ticket")]))
+            default: return nil
+            }
         }
     }
 
