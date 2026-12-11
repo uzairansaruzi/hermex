@@ -287,6 +287,7 @@ final class ChatViewModel {
         turn.successfulResponseCompletion
     }
     var activeRunStartedAt: Date? { turn.activeRunStartedAt }
+    var latestRunEndedWhileWatching: Bool { turn.latestRunEnding?.endedWhileWatching == true }
     private(set) var latestRunOutcome: TranscriptTurnRunOutcome?
     var activeStreamRecoveryState: ActiveStreamRecoveryState { turn.recoveryState }
     var liveTokensPerSecond: Double? { turn.liveTokensPerSecond }

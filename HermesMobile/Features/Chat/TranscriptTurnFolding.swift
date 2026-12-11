@@ -243,6 +243,36 @@ struct TranscriptTurnFoldRowView: View {
     }
 }
 
+enum TranscriptTurnSpeaker: Equatable {
+    case user
+    case agent
+}
+
+enum TranscriptTurnHeadings {
+    static func derive(
+        transcriptMessages: [TranscriptMessage],
+        activityAnchorIDs: Set<String>,
+        rendersBubble: (ChatMessage) -> Bool
+    ) -> [String: TranscriptTurnSpeaker] {
+        var headings: [String: TranscriptTurnSpeaker] = [:]
+        var awaitsAgentHeading = true
+        for transcriptMessage in transcriptMessages {
+            let message = transcriptMessage.message
+            if TranscriptTurnClassifier.isTurnBoundary(message) {
+                awaitsAgentHeading = true
+                if message.role == "user", rendersBubble(message) {
+                    headings[transcriptMessage.renderID] = .user
+                }
+            } else if awaitsAgentHeading, message.role == "assistant",
+                      rendersBubble(message) || activityAnchorIDs.contains(transcriptMessage.anchorID) {
+                headings[transcriptMessage.renderID] = .agent
+                awaitsAgentHeading = false
+            }
+        }
+        return headings
+    }
+}
+
 @MainActor
 final class TranscriptStructureMemo {
     struct Inputs: Equatable {
@@ -257,6 +287,7 @@ final class TranscriptStructureMemo {
     struct Structure {
         let folds: TranscriptTurnFolds
         let terminalReplyRenderIDs: Set<String>
+        let turnHeadings: [String: TranscriptTurnSpeaker]
     }
 
     private var last: (inputs: Inputs, structure: Structure)?

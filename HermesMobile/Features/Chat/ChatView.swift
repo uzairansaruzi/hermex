@@ -330,6 +330,7 @@ struct ChatView: View {
     @State private var completionScrollPolicy = ChatCompletionScrollPolicy()
     @State private var completedResponseRenderID: String?
     @State private var hydratedCompletionStreamID: String?
+    @State private var announcedReplyStreamID: String?
     @State private var composerFocusRevision = 0
     @State private var followScrollGeneration = 0
     @State private var isDisclosureSettling = false
@@ -2349,7 +2350,9 @@ struct ChatView: View {
             onCancelWaitingSend: viewModel.cancelWaitingSend,
             continuity: continuity,
             delegatedWork: delegatedWork,
-            onOpenDelegatedWork: openDelegatedWork
+            onOpenDelegatedWork: openDelegatedWork,
+            turnHeadings: structure.turnHeadings,
+            agentName: agentName
         )
         .onChange(of: viewModel.latestRunOutcome) {
             handleLatestRunOutcomeChange(viewModel.latestRunOutcome)
@@ -2527,6 +2530,10 @@ struct ChatView: View {
         viewModel.displayTitle
     }
 
+    private var agentName: String {
+        viewModel.hermesBotChat?.botProfile?.name ?? String(localized: "Assistant")
+    }
+
     private var headerSubtitle: String? {
         ChatToolbarSubtitleResolver.subtitle(
             workspacePath: viewModel.selectedWorkspacePath ?? hermesRowWorkspace,
@@ -2592,6 +2599,11 @@ struct ChatView: View {
                     rendersBubble: shouldRenderMessageRow,
                     isStreamActive: inputs.isStreamActive,
                     streamingAssistantMessageID: inputs.streamingAssistantMessageID
+                ),
+                turnHeadings: TranscriptTurnHeadings.derive(
+                    transcriptMessages: transcriptMessages,
+                    activityAnchorIDs: activityAnchorIDs,
+                    rendersBubble: shouldRenderMessageRow
                 )
             )
         }
@@ -3817,6 +3829,7 @@ struct ChatView: View {
         let outcome = viewModel.runEndOutcome
         let runEndTrigger = viewModel.runEndTrigger
         let completion = viewModel.successfulResponseCompletion
+        let endedWhileWatching = viewModel.latestRunEndedWhileWatching
         let hermesLink = viewModel.hermesSessionLink
 
         Task { @MainActor in
@@ -3828,6 +3841,9 @@ struct ChatView: View {
             if isLatestRunEnd(), outcome == .completed {
                 hydratedCompletionStreamID = completion?.streamID
                 scrollToHydratedCompletionIfReady()
+                if endedWhileWatching, let streamID = completion?.streamID {
+                    announceCompletedReply(streamID: streamID)
+                }
             }
             await ResponseCompletionNotificationService.scheduleRunEndedIfAllowed(
                 outcome,
@@ -3843,6 +3859,20 @@ struct ChatView: View {
                 endResponseCompletionBackgroundTask()
             }
         }
+    }
+
+    private func announceCompletedReply(streamID: String) {
+        guard UIAccessibility.isVoiceOverRunning, isOnScreen, scenePhase == .active,
+              announcedReplyStreamID != streamID,
+              let renderID = ChatCompletionScrollPolicy.finalResponseRenderID(
+                  in: displayedTranscriptMessages, terminalReplyRenderIDs: transcriptStructure.terminalReplyRenderIDs
+              ),
+              let content = displayedTranscriptMessages.last(where: { $0.renderID == renderID })?.message.content,
+              let reply = SpeechTextNormalizer.normalizedAssistantText(content) else { return }
+        announcedReplyStreamID = streamID
+        var announcement = AttributedString(reply)
+        announcement.accessibilitySpeechAnnouncementPriority = .low
+        AccessibilityNotification.Announcement(announcement).post()
     }
 
     private func scrollToHydratedCompletionIfReady() {

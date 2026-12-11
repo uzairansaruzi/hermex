@@ -118,6 +118,8 @@ struct ChatTranscriptView: View {
 
     var delegatedWork: HermesDelegatedWork? = nil
     var onOpenDelegatedWork: () -> Void = {}
+    var turnHeadings: [String: TranscriptTurnSpeaker] = [:]
+    var agentName = ""
 
     enum Placeholder: Equatable {
         case loading
@@ -412,7 +414,8 @@ struct ChatTranscriptView: View {
                                        toolCallAnchorMessageID: toolCallAnchorMessageID)
                         }
                         : [],
-                    archivedActivity: activitiesByAnchorID[transcriptMessage.anchorID] ?? []
+                    archivedActivity: activitiesByAnchorID[transcriptMessage.anchorID] ?? [],
+                    turnHeading: turnHeadings[transcriptMessage.renderID].map(turnHeadingLabel)
                 )
                 .equatable()
                 .reportsReflowFrame(transcriptMessage.renderID, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
@@ -504,6 +507,13 @@ struct ChatTranscriptView: View {
                 ChatVerticalScrollAxisGuard()
             }
             .accessibilityHidden(true)
+        }
+    }
+
+    private func turnHeadingLabel(_ speaker: TranscriptTurnSpeaker) -> String {
+        switch speaker {
+        case .user: String(localized: "You")
+        case .agent: agentName
         }
     }
 
@@ -683,6 +693,7 @@ struct ChatTranscriptMessageBlock: View, Equatable {
     var isCronRun = false
     var liveActivitySegments: [LiveActivitySegment] = []
     var archivedActivity: [TranscriptActivity] = []
+    var turnHeading: String?
 
     static func == (lhs: ChatTranscriptMessageBlock, rhs: ChatTranscriptMessageBlock) -> Bool {
         let isEqual = lhs.transcriptMessage == rhs.transcriptMessage &&
@@ -711,7 +722,8 @@ struct ChatTranscriptMessageBlock: View, Equatable {
             lhs.transcriptMediaCacheNamespace == rhs.transcriptMediaCacheNamespace &&
             lhs.isCronRun == rhs.isCronRun &&
             lhs.liveActivitySegments == rhs.liveActivitySegments &&
-            lhs.archivedActivity == rhs.archivedActivity
+            lhs.archivedActivity == rhs.archivedActivity &&
+            lhs.turnHeading == rhs.turnHeading
         RenderProbe.hit(.transcriptMessageBlockCompared)
         if !isEqual {
             RenderProbe.hit(.transcriptMessageBlockUnequal)
@@ -763,6 +775,19 @@ struct ChatTranscriptMessageBlock: View, Equatable {
                         .transition(foldTransition)
                 }
             }
+            .overlay(alignment: .top) {
+                if let turnHeading {
+                    Color.clear
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 1)
+                        .allowsHitTesting(false)
+                        .accessibilityElement()
+                        .accessibilityLabel(turnHeading)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilitySortPriority(1)
+                }
+            }
+            .accessibilityElement(children: .contain)
         }
     }
 
