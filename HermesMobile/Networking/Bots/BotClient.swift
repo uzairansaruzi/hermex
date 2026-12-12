@@ -3,6 +3,7 @@ import Foundation
 @MainActor final class BotClient: BotTransport {
     private var gateway: HermesGateway
     private let profile: String?
+    private let speechSocketFactory: ((URLRequest) -> any BotSocket)?
     let consumerID: Int
     let http: HermesConnection
     private var attempt = 0
@@ -17,6 +18,7 @@ import Foundation
     var lastAttempt: HermesAttemptRecord? { http.lastAttempt }
     var onEvent: ((BotJSON) -> Void)?
     var onDisconnect: ((Error) -> Void)?
+    var onSpeechInvalidated: (() -> Void)?
 
     convenience init(saved connection: BotConnection, server: URL, profile: String? = nil) {
         self.init(http: HermesConnections.shared.connection(for: connection, server: server), profile: profile)
@@ -29,9 +31,10 @@ import Foundation
             rpcDeadline: rpcDeadline, heartbeatInterval: heartbeatInterval, socketFactory: socketFactory)))
     }
 
-    init(http: HermesConnection, profile: String? = nil) {
+    init(http: HermesConnection, profile: String? = nil, speechSocketFactory: ((URLRequest) -> any BotSocket)? = nil) {
         self.http = http
         self.profile = profile
+        self.speechSocketFactory = speechSocketFactory
         gateway = http.gateway
         consumerID = http.makeConsumerID()
     }
@@ -140,21 +143,21 @@ import Foundation
         return messages
     }
 
-    func speech(text: String, profile: String) async throws -> Data {
-        let attempt = self.attempt
-        let request = try HermesREST.speak(text: text, profile: profile).request(base: http.connection.address)
-        return try await http.authorized(request, deadline: .provisioning,
-                                         validateDispatch: { try self.checkOwner(attempt) }) { request, session in
-            try Self.speechAudio(fromReply: try await BotArtifactDownload.data(session: session, request: request))
+    func speechSocket(profile: String) async throws -> any BotSocket {
+        guard !http.isRetired, self.profile == nil || self.profile == profile else {
+            onSpeechInvalidated?()
+            throw BotFailure.stale
         }
-    }
-
-    nonisolated static func speechAudio(fromReply body: Data) throws -> Data {
-        guard let url = (try? JSONDecoder().decode(BotJSON.self, from: body))?["data_url"].text,
-              url.hasPrefix("data:"), let comma = url.firstIndex(of: ","), url[..<comma].hasSuffix(";base64"),
-              let audio = Data(base64Encoded: String(url[url.index(after: comma)...])), !audio.isEmpty
-        else { throw BotFailure.unsupported }
-        return audio
+        http.trackSpeech(of: self)
+        let upgrade = try await http.speakStreamUpgrade(profile: profile)
+        try Task.checkCancellation()
+        guard !http.isRetired else { throw BotFailure.stale }
+        if let speechSocketFactory { return speechSocketFactory(upgrade) }
+        let task = http.transferSession.webSocketTask(with: upgrade)
+        task.delegate = BotArtifactRedirectGuard()
+        task.maximumMessageSize = 16 * 1024 * 1024
+        task.resume()
+        return NativeBotSocket(task: task, label: "c\(http.serial) speech")
     }
 
     func sessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage {

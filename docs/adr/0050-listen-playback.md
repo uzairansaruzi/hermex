@@ -20,6 +20,12 @@ iOS reads Now Playing's state from the audio itself, and a rate change mid-play 
 
 Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`
 
+## Commit a Hermes Listen seek when the slider settles
+
+On the iOS 27.2 simulator a drag on a long WAV delivered `onEditingChanged(true)` and updated the thumb, but the matching `false` arrived only after another tap. The player kept playing from its original position while the bar showed a frozen preview. Commit on release as usual and also when the last preview has been stable for 200 ms. Tying the task to the preview cancels it on the next value, a normal release, or dismissal of the bar.
+
+Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
+
 ## End Listen on an AVAudioPlayer decode error
 
 A mid-playback decode error fires `audioPlayerDecodeErrorDidOccur` instead of, or as well as, the finish callback; without handling it the Listen state stays stuck "listening" forever. `ListenAudioPlayer` routes it to `onFinish` too. A double fire is harmless because the completion handler drops callbacks from a player that is no longer active.

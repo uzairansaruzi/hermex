@@ -267,7 +267,8 @@ extension HermesAttemptRecord.Outcome {
     func deleteProfile(_ name: String) async throws
     func currentProfile() async throws -> String
     func sessionMessages(_ key: String, profile: String, offset: Int?) async throws -> [BotJSON]?
-    func speech(text: String, profile: String) async throws -> Data
+    var onSpeechInvalidated: (() -> Void)? { get set }
+    func speechSocket(profile: String) async throws -> any BotSocket
     func sessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage
     func scheduledSessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage
     func archivedSessionCount(profile: String) async throws -> Int
@@ -326,7 +327,12 @@ extension BotTransport {
         throw BotFailure.unsupported
     }
 
-    func speech(text: String, profile: String) async throws -> Data {
+    var onSpeechInvalidated: (() -> Void)? {
+        get { nil }
+        set {}
+    }
+
+    func speechSocket(profile: String) async throws -> any BotSocket {
         throw BotFailure.unsupported
     }
 

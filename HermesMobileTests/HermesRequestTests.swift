@@ -2,6 +2,37 @@ import XCTest
 @testable import HermesMobile
 
 final class HermesRequestTests: XCTestCase {
+    @MainActor func testSpeechUsesTheWebappSpeechTicketAndTheChatsProfile() async throws {
+        defer { HermesHostFixture.reset() }
+        let base = URL(string: "https://hermes.example/proxy")!
+        let record = BotConnection(id: UUID(), name: "Host", address: base, username: "user", password: "fixture",
+                                   headers: [CustomHeader(name: "X-Test", value: "speech")])
+        let http = HermesConnection(connection: record, configuration: HermesHostFixture.configuration { request in
+            switch request.url?.path {
+            case "/proxy/api/status" where !request.httpShouldHandleCookies:
+                return .json(200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")])]))
+            case "/proxy/api/status": return .json(200, .object(["install_id": .string("test-install")]))
+            case "/proxy/api/auth/me": return .json(200, .object(["provider": .string("basic")]))
+            case "/proxy/api/webapp/socket-ticket": return .json(200, .object(["ticket": .string("spoken")]))
+            default: return nil
+            }
+        })
+        let upgrade = try await http.speakStreamUpgrade(profile: "work")
+        let mint = try XCTUnwrap(HermesHostFixture.requests.last)
+        XCTAssertEqual(mint.httpMethod, "POST")
+        let mintQuery = URLComponents(url: try XCTUnwrap(mint.url), resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(mintQuery?.first { $0.name == "socket" }?.value, "speak-stream")
+        XCTAssertEqual(mintQuery?.first { $0.name == "profile" }?.value, "work")
+        let socket = try XCTUnwrap(URLComponents(url: try XCTUnwrap(upgrade.url), resolvingAgainstBaseURL: false))
+        XCTAssertEqual(socket.scheme, "wss")
+        XCTAssertEqual(socket.host, "hermes.example")
+        XCTAssertEqual(socket.path, "/proxy/api/audio/speak-stream")
+        XCTAssertEqual(socket.queryItems?.first { $0.name == "profile" }?.value, "work")
+        XCTAssertEqual(socket.queryItems?.first { $0.name == "ticket" }?.value, "spoken")
+        XCTAssertEqual(upgrade.value(forHTTPHeaderField: "X-Test"), "speech")
+        XCTAssertNil(upgrade.value(forHTTPHeaderField: "Sec-WebSocket-Protocol"))
+    }
+
     func testPromptSubmitCarriesBoundedTitlePreviewOutsidePromptText() throws {
         let preview = String(repeating: "😀", count: 1_500)
         let call = HermesCall.promptSubmit(sessionID: "runtime", text: "@file:pasted-text.txt", titlePreview: preview)
@@ -380,8 +411,6 @@ final class HermesRequestTests: XCTestCase {
             (.profileSoul(name: "research"), "GET", "https://hermes.example:9120/api/profiles/research/soul", nil, [:]),
             (.setProfileSoul(name: "research", content: "Be direct."), "PUT", "https://hermes.example:9120/api/profiles/research/soul",
              .object(["content": .string("Be direct.")]), json),
-            (.speak(text: "Hi there.", profile: "research"), "POST", "https://hermes.example:9120/api/audio/speak?profile=research",
-             .object(["text": .string("Hi there.")]), json),
             (.kanbanConfig, "GET", "https://hermes.example:9120/api/plugins/kanban/config", nil, [:]),
             (.kanbanBoards, "GET", "https://hermes.example:9120/api/plugins/kanban/boards", nil, [:]),
             (.kanbanBoard(board: "default", tenant: nil, includeArchived: false), "GET",
@@ -431,7 +460,7 @@ final class HermesRequestTests: XCTestCase {
         XCTAssertThrowsError(try HermesREST.downloadArtifact(path: "a.pdf", profile: "triage", sessionID: "").request(base: base))
         XCTAssertThrowsError(try HermesREST.sessionMessages(key: "../profiles", profile: "triage").request(base: base))
         XCTAssertThrowsError(try HermesREST.sessionMessages(key: "bg_1", profile: "").request(base: base))
-        XCTAssertThrowsError(try HermesREST.speak(text: "Hi.", profile: "").request(base: base))
+        XCTAssertThrowsError(try HermesREST.speakStreamUpgrade(base: base, profile: "", pass: .ticket("test")))
         XCTAssertThrowsError(try HermesREST.sessionRow(key: "../profiles", profile: "triage").request(base: base))
         XCTAssertThrowsError(try HermesREST.cronPause(id: "../profiles", profile: "research").request(base: base))
         XCTAssertThrowsError(try HermesREST.cronDelete(id: "", profile: "research").request(base: base))

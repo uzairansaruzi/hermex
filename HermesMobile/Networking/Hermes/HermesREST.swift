@@ -15,6 +15,11 @@ enum HermesREST: Equatable, Sendable {
     static let sessionSearchLimit = 50
     static let sessionSearchMaximum = 100
 
+    enum Socket: String, Sendable {
+        case gateway
+        case speakStream = "speak-stream"
+    }
+
     case status
     case dashboardPage
     case login(username: String, password: String)
@@ -23,7 +28,7 @@ enum HermesREST: Equatable, Sendable {
     case identity
     case profilesActive
     case ticket
-    case profileTicket(profile: String)
+    case profileTicket(profile: String, socket: Socket = .gateway)
     case deleteProfile(name: String)
     case uploadImage(profile: String, filename: String, dataURL: String)
     case transcribe(profile: String, dataURL: String, mimeType: String)
@@ -101,7 +106,6 @@ enum HermesREST: Equatable, Sendable {
     case setPlatformNote(profile: String)
     case profileSoul(name: String)
     case setProfileSoul(name: String, content: String)
-    case speak(text: String, profile: String)
     case analyticsUsage(days: Int, profile: String)
     case analyticsModels(days: Int, profile: String)
     case kanbanConfig
@@ -177,10 +181,10 @@ enum HermesREST: Equatable, Sendable {
         case .identity: return Self.get(base.appendingPathComponent("api/auth/me"))
         case .profilesActive: return Self.get(base.appendingPathComponent("api/profiles/active"))
         case .ticket: return try Self.send("POST", base.appendingPathComponent("api/auth/ws-ticket"), [:])
-        case .profileTicket(let profile):
+        case .profileTicket(let profile, let socket):
             guard var parts = URLComponents(url: base.appendingPathComponent("api/webapp/socket-ticket"),
                                             resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }
-            parts.queryItems = [URLQueryItem(name: "socket", value: "gateway"), URLQueryItem(name: "profile", value: profile)]
+            parts.queryItems = [URLQueryItem(name: "socket", value: socket.rawValue), URLQueryItem(name: "profile", value: profile)]
             guard let url = parts.url else { throw BotFailure.invalidAddress }
             return Self.bare("POST", url)
         case .deleteProfile(let name):
@@ -455,9 +459,6 @@ enum HermesREST: Equatable, Sendable {
         case .setProfileSoul(let name, let content):
             guard Self.isSegment(name) else { throw BotFailure.invalidAddress }
             return try Self.send("PUT", base.appendingPathComponent("api/profiles/\(name)/soul"), ["content": .string(content)])
-        case .speak(let text, let profile):
-            guard !profile.isEmpty else { throw BotFailure.invalidAddress }
-            return try Self.send("POST", try Self.url(base, "api/audio/speak", profile: profile), ["text": .string(text)])
         case .analyticsUsage(let days, let profile): return try Self.analytics(base, "usage", days: days, profile: profile)
         case .analyticsModels(let days, let profile): return try Self.analytics(base, "models", days: days, profile: profile)
         case .kanbanConfig: return try Self.kanban(base, ["config"])
@@ -548,6 +549,23 @@ enum HermesREST: Equatable, Sendable {
     enum UpgradePass: Equatable, Sendable {
         case ticket(String)
         case pageToken(String)
+
+        var queryItem: URLQueryItem {
+            switch self {
+            case .ticket(let ticket): URLQueryItem(name: "ticket", value: ticket)
+            case .pageToken(let token): URLQueryItem(name: "token", value: token)
+            }
+        }
+    }
+
+    static func speakStreamUpgrade(base: URL, profile: String, pass: UpgradePass) throws -> URLRequest {
+        guard !profile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              var parts = URLComponents(url: base.appendingPathComponent("api/audio/speak-stream"), resolvingAgainstBaseURL: false)
+        else { throw BotFailure.invalidAddress }
+        parts.scheme = base.scheme == "https" ? "wss" : "ws"
+        parts.queryItems = [URLQueryItem(name: "profile", value: profile), pass.queryItem]
+        guard let url = parts.url else { throw BotFailure.invalidAddress }
+        return URLRequest(url: url)
     }
 
     static func gatewayUpgrade(base: URL, pass: UpgradePass, profile: String? = nil) throws -> URLRequest {
@@ -571,12 +589,8 @@ enum HermesREST: Equatable, Sendable {
                                         resolvingAgainstBaseURL: false)
         else { throw BotFailure.invalidAddress }
         parts.scheme = base.scheme == "https" ? "wss" : "ws"
-        let credential = switch pass {
-        case .ticket(let ticket): URLQueryItem(name: "ticket", value: ticket)
-        case .pageToken(let token): URLQueryItem(name: "token", value: token)
-        }
         parts.queryItems = [URLQueryItem(name: "board", value: board), URLQueryItem(name: "since", value: String(max(0, since))),
-                            credential]
+                            pass.queryItem]
         guard let url = parts.url else { throw BotFailure.invalidAddress }
         return URLRequest(url: url)
     }
@@ -594,11 +608,7 @@ enum HermesREST: Equatable, Sendable {
         guard var parts = URLComponents(url: screenRoute(base, "stream"), resolvingAgainstBaseURL: false)
         else { throw BotFailure.invalidAddress }
         parts.scheme = base.scheme == "https" ? "wss" : "ws"
-        let credential = switch pass {
-        case .ticket(let ticket): URLQueryItem(name: "ticket", value: ticket)
-        case .pageToken(let token): URLQueryItem(name: "token", value: token)
-        }
-        parts.queryItems = [credential, URLQueryItem(name: "stream_ticket", value: streamTicket)]
+        parts.queryItems = [pass.queryItem, URLQueryItem(name: "stream_ticket", value: streamTicket)]
         guard let url = parts.url else { throw BotFailure.invalidAddress }
         return URLRequest(url: url)
     }
