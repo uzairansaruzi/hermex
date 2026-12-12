@@ -14,6 +14,16 @@ Text and attachment layout can settle over several run-loop passes after older r
 
 Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
 
+## Keep the live edge steady as a reply starts and ends
+
+Automatic follow and SwiftUI's size-change anchor both target the bottom of the transcript. The last user message can sit above a working row or queued messages. Scrolling to that message while SwiftUI follows the bottom moves the viewport twice. Only an explicit jump to the latest content can animate.
+
+The working row uses part of the space already reserved above the composer. When it disappears, the bottom anchor takes back that space so the final reply stays in place. Taller accessibility text can still expand the row.
+
+On reflow or handoff, the first measured row can be below the reading line. In that gap we preserve the offset relative to the top inset. Only a reader already at the top gets a top resync.
+
+Lives in: `HermesMobile/Features/Chat/ChatTranscriptView.swift`, `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
+
 ## Resync SwiftUI with its own scroll after reverting its offset
 
 When a hold has to undo an offset SwiftUI applied, SwiftUI's own notion of the offset is stale, and lazy rows it believes are off-screen stop hit-testing until a scroll SwiftUI performed itself resyncs it. `ChatScrollPositionController` sets `didRevertSwiftUIOffset` in that case, and `resyncAfterHold` is that scroll.

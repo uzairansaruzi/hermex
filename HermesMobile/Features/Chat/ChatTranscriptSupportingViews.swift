@@ -476,13 +476,16 @@ final class ChatScrollPositionController {
 
     private func place(in scrollView: UIScrollView) -> ChatScrollPolicy.ReadingPlace? {
         guard !rowFrames.isEmpty else { return nil }
-        let topInset = scrollView.adjustedContentInset.top
-        let readingLineY = scrollView.contentOffset.y + topInset - contentOriginY(in: scrollView)
-        return ChatScrollPolicy.reflowAnchor(
-            readingLineY: readingLineY,
-            isAtTop: scrollView.contentOffset.y <= -topInset + 0.5,
+        let offset = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+        let isAtTop = offset <= 0.5
+        if let anchor = ChatScrollPolicy.reflowAnchor(
+            readingLineY: offset - contentOriginY(in: scrollView),
+            isAtTop: isAtTop,
             rowFrames: rowFrames
-        ).map { .row($0) } ?? .top
+        ) {
+            return .row(anchor)
+        }
+        return isAtTop ? .top : .offsetFromTop(offset)
     }
 
     private func keep(_ place: ChatScrollPolicy.ReadingPlace, in scrollView: UIScrollView, undoesSwiftUIAnchors: Bool) {
@@ -729,8 +732,8 @@ final class ChatScrollPositionController {
         guard let baselineContentHeight, var baselineOffsetY else { return nil }
 
         switch reflowPlace {
-        case .top?:
-            baselineOffsetY = -scrollView.adjustedContentInset.top
+        case .offsetFromTop(let offset)?:
+            baselineOffsetY = offset - scrollView.adjustedContentInset.top
         case .row(let anchor)?:
             guard let frame = rowFrames[anchor.id] else { return nil }
             baselineOffsetY = ChatScrollPolicy.reflowReadingLineY(anchor: anchor, newFrame: frame)

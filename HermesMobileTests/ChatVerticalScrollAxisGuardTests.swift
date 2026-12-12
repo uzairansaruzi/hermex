@@ -293,6 +293,20 @@ final class ChatScrollPositionControllerTests: XCTestCase {
         XCTAssertEqual(scrollView.contentOffset.y, 100, accuracy: 0.001)
     }
 
+    func testReflowKeepsTheOffsetWhenTheFirstMeasuredRowIsBelowTheReader() {
+        let scrollView = makeScrollView()
+        let controller = ChatScrollPositionController()
+        controller.attach(to: scrollView)
+        let narrow = ChatScrollPositionController.Layout(contentWidth: 288, dynamicTypeSize: .large)
+        let wide = ChatScrollPositionController.Layout(contentWidth: 768, dynamicTypeSize: .large)
+        controller.rowFrameChanged(id: "reply", frame: CGRect(x: 0, y: 408, width: 288, height: 600), layout: narrow, isFollowing: false)
+        scrollView.contentOffset.y = 240
+
+        controller.rowFrameChanged(id: "reply", frame: CGRect(x: 0, y: 308, width: 768, height: 300), layout: wide, isFollowing: false)
+
+        XCTAssertEqual(scrollView.contentOffset.y, 240, accuracy: 0.001)
+    }
+
     func testReflowYieldsToFollowAndToAnInFlightPrepend() {
         let narrow = ChatScrollPositionController.Layout(contentWidth: 288, dynamicTypeSize: .large)
         let larger = ChatScrollPositionController.Layout(contentWidth: 288, dynamicTypeSize: .xxxLarge)
