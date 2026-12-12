@@ -64,7 +64,7 @@ struct FileBrowserView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $openedFile) { node in
             FilePreviewView(
-                files: files,
+                files: viewModel.files,
                 entry: node.entry,
                 prefetchedFile: openedFilePrefetch,
                 onAPIError: onAPIError,
@@ -201,17 +201,18 @@ struct FileBrowserView: View {
                     .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                     .listRowSeparator(.hidden)
-            case .unavailable:
+            case .openFoldersOnly, .unavailable:
                 HStack(spacing: 12) {
-                    Label("Workspace search unavailable", systemImage: "exclamationmark.triangle")
+                    Label("Workspace search unavailable", systemImage: state == .openFoldersOnly ? "magnifyingglass" : "exclamationmark.triangle")
                         .font(AppFont.footnote())
                         .foregroundStyle(.appSecondary)
 
-                    Spacer(minLength: 0)
-
-                    Button("Try Again") { searchAttempt += 1 }
-                        .font(AppFont.footnote(weight: .semibold))
-                        .buttonStyle(.borderless)
+                    if state == .unavailable {
+                        Spacer(minLength: 0)
+                        Button("Try Again") { searchAttempt += 1 }
+                            .font(AppFont.footnote(weight: .semibold))
+                            .buttonStyle(.borderless)
+                    }
                 }
                 .frame(minHeight: 42)
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))

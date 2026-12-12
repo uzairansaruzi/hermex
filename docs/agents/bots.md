@@ -1299,9 +1299,9 @@ Profile, stored key, and the `cwd` and `terminal_backend` the latest `session.in
 reports; a Move to Project changes `cwd`, and the open tree drops everything and lists the new
 folder. Files opens the chat's outputs once the session has a stored key and a working folder.
 Output previews use the same session-scoped downloads as transcript media. Workspace can
-browse local and SSH folders. When the shared gateway omits `terminal_backend`, or the chat
-reports SSH, the first workspace read checks the Profile's configured backend. Folder lists,
-text previews and downloads carry that Profile. Transcript workspace links, the composer's
+browse local and SSH folders. When the shared gateway omits `terminal_backend`, the first
+workspace read establishes which filesystem the Profile uses. Each folder list, text preview
+and download checks that the Profile still uses that backend. Transcript workspace links, the composer's
 `@` panel (#1113) and Git (#1114) still require an explicitly local workspace.
 
 - **Fence.** `/api/fs/*` reads any host path a signed-in client names, so the fence is the
@@ -1352,7 +1352,9 @@ text previews and downloads carry that Profile. Transcript workspace links, the 
 - **Files search (#1389).** A Files query the `@` panel would send as `@file:name` also asks
   that search, debounced, and lists the host's file hits (never folders) in a Workspace
   section above the loaded tree's matches ("Open Folders"), minus paths the tree already
-  shows. The legacy gateway uses `cwd`. The shared gateway requires the runtime ID to search
+  shows. SSH only supports filtering loaded files. Its empty completion response carries no
+  information about unopened folders, so Files skips the request and shows the limited scope
+  without a retry. The legacy gateway uses `cwd`. The shared gateway requires the runtime ID to search
   the chat's folder. A separate client joins the Profile's socket for one reply and leaves
   without reattaching the chat. Spaced names work too. One-character and path-shaped queries
   filter the loaded tree only. The section stays

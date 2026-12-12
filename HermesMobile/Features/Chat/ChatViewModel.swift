@@ -1721,8 +1721,7 @@ final class ChatViewModel {
     var hermesWorkspaceFiles: HermesWorkspaceFileClient? { hermesTurn?.workspaceFiles }
 
     var workspaceFileSearch: FileWorkspaceSearch? {
-        guard let hermesTurn, let workspace = hermesTurn.workspace,
-              workspace.isLocal || (workspace.terminalBackend == nil && hermesTurn.engine.wire.speaksCanonicalProtocol) else { return nil }
+        guard let hermesTurn, let workspace = hermesTurn.workspace, workspace.supportsFileBrowser else { return nil }
         return { [weak hermesTurn] query in
             guard let hermesTurn, hermesTurn.workspace == workspace else { throw BotFailure.stale }
             let rows = try await hermesTurn.searchWorkspaceFiles(query, in: workspace)

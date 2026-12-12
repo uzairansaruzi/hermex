@@ -17,25 +17,34 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     nonisolated let opensTopLevelFolders = false
     private let http: HermesConnection
     private let previewLimit: Int
-    private var verifiedProfile = false
+    private var expectedBackend: String?
 
     init(context: HermesWorkspaceContext, http: HermesConnection, previewLimit: Int = BotArtifactBuffer.maximumBytes) {
         self.context = context
+        expectedBackend = context.terminalBackend
         self.http = http
         self.previewLimit = previewLimit
         scope = "\(context.server.absoluteString)|hermes|\(context.profile)|\(context.storedKey)|\(context.cwd)"
     }
 
+    private func checkedBackend() async throws -> String {
+        let config = try Self.json(try await send(.config(profile: context.profile)))
+        try Task.checkCancellation()
+        guard let backend = config["terminal"]["backend"].text?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              backend == "local" || backend == "ssh",
+              expectedBackend == nil || expectedBackend == backend else { throw BotArtifactFailure.unavailable }
+        expectedBackend = backend
+        return backend
+    }
+
+    func allowsWorkspaceSearch() async throws -> Bool {
+        guard context.supportsFileBrowser, expectedBackend != "ssh" else { return false }
+        return try await checkedBackend() == "local"
+    }
+
     private func workspacePath(_ path: String) async throws -> String {
         let resolved = try Self.hostPath(path, in: context.cwd)
-        if (context.terminalBackend == nil || context.terminalBackend == "ssh") && !verifiedProfile {
-            let config = try Self.json(try await send(.config(profile: context.profile)))
-            try Task.checkCancellation()
-            let backend = config["terminal"]["backend"].text?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard backend == "local" || backend == "ssh",
-                  context.terminalBackend == nil || context.terminalBackend == backend else { throw BotArtifactFailure.unavailable }
-            verifiedProfile = true
-        }
+        if context.supportsFileBrowser { _ = try await checkedBackend() }
         return resolved
     }
 
@@ -128,8 +137,10 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     }
 
     private func send(_ rest: HermesREST) async throws -> Data {
+        var request = try rest.request(base: http.connection.address)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         let reply: (body: Data, status: Int)
-        do { reply = try await http.reply(rest) } catch let error as URLError { throw APIError.network(underlying: error) }
+        do { reply = try await http.reply(request) } catch let error as URLError { throw APIError.network(underlying: error) }
         do { return try HermesCronClient.accepted(reply) } catch let refusal as HermesCronRefusal {
             throw refusal.detail.contains(where: { $0 == "/" || $0 == "\\" }) ? BotArtifactFailure.unavailable : refusal
         }

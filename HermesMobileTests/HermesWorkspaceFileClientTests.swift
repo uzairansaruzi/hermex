@@ -42,6 +42,29 @@ import XCTest
         XCTAssertTrue(Self.fileRequests.isEmpty)
     }
 
+    func testProfileSwitchCannotOpenTheLocalNamesakeOfAnSSHFile() async throws {
+        var backend = "ssh"
+        let client = Self.client(context: Self.context(terminalBackend: nil)) { request in
+            switch request.url?.path {
+            case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string(backend)])]))
+            case "/api/fs/list": return Self.listing(Self.cwd, [("report.txt", false)])
+            case "/api/fs/download": return .body(200, Data("local copy".utf8))
+            default: return nil
+            }
+        }
+        let listing = try await client.directoryList(path: FileTree.rootPath)
+        let path = try XCTUnwrap(listing.entries?.first?.path)
+        HermesHostFixture.script { backend = "local" }
+
+        do {
+            _ = try await client.rawFileData(path: path)
+            XCTFail("The selected row belongs to the SSH workspace")
+        } catch {
+            XCTAssertEqual(error as? BotArtifactFailure, .unavailable)
+        }
+        XCTAssertEqual(HermesHostFixture.count("/api/fs/download"), 0)
+    }
+
     func testAListingComposesTheHostPathAndBuildsChildPathsFromNames() async throws {
         let client = Self.client { request in
             guard request.url?.path == "/api/fs/list" else { return nil }
@@ -356,9 +379,14 @@ import XCTest
 
     static func client(context: HermesWorkspaceContext = context(), previewLimit: Int = BotArtifactBuffer.maximumBytes,
                        _ script: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> HermesWorkspaceFileClient {
-        HermesWorkspaceFileClient(context: context,
-                                  http: HermesConnection(connection: record, configuration: HermesHostFixture.configuration(script)),
-                                  previewLimit: previewLimit)
+        let configuration = HermesHostFixture.configuration { request in
+            if request.url?.path == "/api/config", context.isLocal {
+                return .json(200, .object(["terminal": .object(["backend": .string("local")])]))
+            }
+            return script(request)
+        }
+        return HermesWorkspaceFileClient(context: context, http: HermesConnection(connection: record, configuration: configuration),
+                                         previewLimit: previewLimit)
     }
 
     nonisolated static func listing(_ directory: String, _ entries: [(String, Bool)]) -> HermesHostFixture.Reply {
