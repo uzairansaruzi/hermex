@@ -15,16 +15,20 @@ private struct ComposerStatusView: View {
     let onCancel: (() -> Void)?
     let onFix: (() -> Void)?
     let onDismiss: (() -> Void)?
+    let hasFailedAttachment: Bool
     @State private var didCopyFixPrompt = false
 
     var body: some View {
-        let layout = fixPrompt != nil && dynamicTypeSize.isAccessibilitySize
+        let layout = (fixPrompt != nil || onCancel != nil) && dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
         layout {
             Text(text)
                 .font(AppFont.caption())
                 .foregroundStyle(textColor)
+                .lineLimit(onCancel != nil ? 2 : hasFailedAttachment ? 3 : nil)
+                .truncationMode(.middle)
+                .accessibilityLabel(Text(text))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -38,6 +42,8 @@ private struct ComposerStatusView: View {
                 Button("Cancel", action: onCancel)
                     .font(AppFont.caption(weight: .semibold))
                     .buttonStyle(.borderless)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
             }
 
             if let onFix {
@@ -141,6 +147,7 @@ private struct ComposerQuoteDetailView: View {
 
 struct MessageComposerView: View {
     @Environment(\.composerViewportIsShort) private var viewportIsShort
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
@@ -193,6 +200,8 @@ struct MessageComposerView: View {
     let showsReasoningControl: Bool
     let isUpdatingConfiguration: Bool
     let pendingAttachments: [PendingAttachment]
+    var attachmentTransfer: AttachmentTransfer?
+    var sendingAttachmentIDs: Set<UUID> = []
     let isUploadingAttachment: Bool
     let attachmentUploadCount: Int
     let attachmentUploadGeneration: Int
@@ -461,7 +470,8 @@ struct MessageComposerView: View {
                     fixPrompt: composerStatus.fixPrompt,
                     onCancel: composerStatus.onCancel,
                     onFix: composerStatus.onFix,
-                    onDismiss: composerStatus.onDismiss
+                    onDismiss: composerStatus.onDismiss,
+                    hasFailedAttachment: attachmentTransfer?.failed != nil && composerStatus.text == errorMessage
                 )
             }
 
@@ -789,6 +799,9 @@ struct MessageComposerView: View {
             }
         }
         .onAppear { isCardOpen = isFocused }
+        .onChange(of: attachmentTransfer?.currentIndex != nil && dynamicTypeSize.isAccessibilitySize) { _, uploading in
+            if uploading { isFocused = false }
+        }
         .onChange(of: isFocused) { _, focused in
             cardFallback?.cancel()
             guard focused else {
@@ -833,6 +846,7 @@ struct MessageComposerView: View {
 
     private var isExpanded: Bool {
         isCardOpen
+            || (dynamicTypeSize.isAccessibilitySize && !pendingAttachments.isEmpty)
             || isDictating
             || !quotes.isEmpty
             || shouldRestoreFocusAfterPresentation
@@ -847,6 +861,8 @@ struct MessageComposerView: View {
             if isExpanded {
                 ComposerAttachmentStripView(
                     attachments: pendingAttachments,
+                    transfer: attachmentTransfer,
+                    sendingAttachmentIDs: sendingAttachmentIDs,
                     onRemove: onRemoveAttachment,
                     onPreview: onPreviewAttachment
                 )
@@ -891,7 +907,9 @@ struct MessageComposerView: View {
                 if !isExpanded {
                     ComposerAttachmentPillPreview(
                         attachments: pendingAttachments,
-                        onPreview: onPreviewAttachment
+                        transfer: attachmentTransfer,
+                        onPreview: onPreviewAttachment,
+                        onExpand: { isFocused = true }
                     )
 
                     if showsConfigurationControls {
@@ -1325,6 +1343,12 @@ struct MessageComposerView: View {
             return (String(localized: "Stopping response..."), false, nil, nil, nil, nil, nil)
         } else if isCompressingSession {
             return (String(localized: "Compressing context..."), false, nil, nil, nil, nil, nil)
+        } else if let transfer = attachmentTransfer, let index = transfer.currentIndex {
+            let file = transfer.files[index]
+            let status = file.mark == .preparing
+                ? String(localized: "Preparing \(index + 1) of \(transfer.files.count) · \(file.name)")
+                : String(localized: "Uploading \(index + 1) of \(transfer.files.count) · \(file.name)")
+            return (status, false, nil, nil, onCancelAttachmentUpload, nil, nil)
         } else if let uploadAttachmentErrorMessage {
             return (uploadAttachmentErrorMessage, true, nil, nil, nil, nil, onDismissUploadAttachmentError)
         } else if isSendingVoiceNote {

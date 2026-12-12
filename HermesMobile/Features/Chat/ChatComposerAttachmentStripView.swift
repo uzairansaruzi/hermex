@@ -3,12 +3,77 @@ import UIKit
 
 private let documentBadgeSize = CGSize(width: 58, height: 68)
 
+private extension AttachmentTransfer.Mark {
+    var symbol: String {
+        switch self {
+        case .waiting: "ellipsis"
+        case .preparing: "hourglass"
+        case .uploading: "arrow.up"
+        case .done: "checkmark"
+        case .failed: "exclamationmark"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .waiting: String(localized: "Waiting")
+        case .preparing: String(localized: "Preparing")
+        case .uploading: String(localized: "Uploading…")
+        case .done: String(localized: "Uploaded")
+        case .failed: String(localized: "Failed")
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .waiting: Color(white: 0.36)
+        case .preparing, .uploading: .accentColor
+        case .done: Color(red: 0.08, green: 0.5, blue: 0.29)
+        case .failed: Color(red: 0.85, green: 0.17, blue: 0.16)
+        }
+    }
+}
+
+private struct AttachmentBadge: ViewModifier {
+    let mark: AttachmentTransfer.Mark?
+    var compact = false
+    var filename: String?
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottomLeading) {
+                if let mark {
+                    let size: CGFloat = compact ? 15 : 19
+                    Image(systemName: mark.symbol)
+                        .font(.system(size: compact ? 9 : 11, weight: .bold))
+                        .foregroundStyle(mark == .preparing || mark == .uploading ? Color(.appOnAccent) : .white)
+                        .frame(width: size, height: size)
+                        .background(mark.color, in: Circle())
+                        .overlay(Circle().stroke(Color(.appCanvas), lineWidth: 1.5))
+                        .padding([.bottom, .leading], -3)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityValue(accessibilityValue)
+    }
+
+    private var accessibilityValue: String {
+        guard let mark else { return "" }
+        guard let filename else { return mark.label }
+        return String(localized: "\(filename), \(mark.label)")
+    }
+}
+
 struct ComposerAttachmentStripView: View {
     let attachments: [PendingAttachment]
+    let transfer: AttachmentTransfer?
+    let sendingAttachmentIDs: Set<UUID>
     let onRemove: (UUID) -> Void
     let onPreview: (PendingAttachment) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var position = ScrollPosition(idType: UUID.self)
 
     var body: some View {
         if !attachments.isEmpty {
@@ -17,17 +82,24 @@ struct ComposerAttachmentStripView: View {
                     ForEach(attachments) { attachment in
                         ComposerAttachmentThumbnailView(
                             attachment: attachment,
+                            mark: transfer?[attachment.id],
+                            isSending: sendingAttachmentIDs.contains(attachment.id),
                             onRemove: { onRemove(attachment.id) },
                             onOpen: { onPreview(attachment) }
                         )
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 4)
             }
             .frame(height: stripHeight)
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .scrollPosition($position)
+            .onChange(of: transfer?.highlightedFile?.id, initial: true) { _, id in
+                if let id, attachments.contains(where: { $0.id == id }) { position.scrollTo(id: id) }
+            }
         }
     }
 
@@ -38,7 +110,9 @@ struct ComposerAttachmentStripView: View {
 
 struct ComposerAttachmentPillPreview: View {
     let attachments: [PendingAttachment]
+    let transfer: AttachmentTransfer?
     let onPreview: (PendingAttachment) -> Void
+    let onExpand: () -> Void
 
     private let tileSize: CGFloat = 30
     private let visibleLimit = 3
@@ -50,26 +124,52 @@ struct ComposerAttachmentPillPreview: View {
                     Button {
                         onPreview(attachment)
                     } label: {
-                        tile(for: attachment)
+                        ComposerPillTile(attachment: attachment, tileSize: tileSize).equatable()
                     }
                     .buttonStyle(.chatTactile(.thumbnail))
                     .accessibilityLabel("Open attachment \(attachment.name)")
+                    .modifier(AttachmentBadge(mark: transfer?[attachment.id], compact: true))
                 }
 
                 if attachments.count > visibleLimit {
-                    Text("+\(attachments.count - visibleLimit)")
+                    let hidden = attachments.dropFirst(visibleLimit)
+                    let highlighted = transfer?.highlightedFile.flatMap { file in
+                        hidden.contains { $0.id == file.id } ? file : nil
+                    }
+                    let mark = highlighted?.mark ?? overflowMark(for: hidden)
+                    let count = Text("+\(hidden.count)")
                         .font(AppFont.fixed(size: 11, weight: .bold))
                         .foregroundStyle(Color(.appTextSecondary))
+                        .offset(y: mark == nil ? 0 : -2)
                         .frame(width: tileSize, height: tileSize)
                         .background(Color(.appFillTertiary), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .accessibilityLabel(Text("\(attachments.count - visibleLimit) more attachments"))
+                    Group {
+                        if mark != nil {
+                            Button(action: onExpand) { count }
+                                .buttonStyle(.chatTactile(.thumbnail))
+                        } else {
+                            count
+                        }
+                    }
+                    .accessibilityLabel(Text("\(hidden.count) more attachments"))
+                    .modifier(AttachmentBadge(mark: mark, compact: true, filename: highlighted?.name))
                 }
             }
         }
     }
 
-    @ViewBuilder
-    private func tile(for attachment: PendingAttachment) -> some View {
+    private func overflowMark(for hidden: ArraySlice<PendingAttachment>) -> AttachmentTransfer.Mark? {
+        guard let transfer else { return nil }
+        if hidden.contains(where: { transfer[$0.id] == .waiting }) { return .waiting }
+        return hidden.allSatisfy { transfer[$0.id] == .done } ? .done : nil
+    }
+}
+
+private struct ComposerPillTile: View, Equatable {
+    let attachment: PendingAttachment
+    let tileSize: CGFloat
+
+    var body: some View {
         Group {
             if attachment.isImage,
                let thumbnailData = attachment.thumbnailData,
@@ -129,6 +229,8 @@ private struct ComposerDocumentThumbnail<Content: View>: View {
 
 private struct ComposerAttachmentThumbnailView: View {
     let attachment: PendingAttachment
+    let mark: AttachmentTransfer.Mark?
+    let isSending: Bool
     let onRemove: () -> Void
     let onOpen: () -> Void
 
@@ -138,10 +240,12 @@ private struct ComposerAttachmentThumbnailView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Button(action: onOpen) {
-                thumbnailContent
+                ComposerAttachmentPreview(attachment: attachment, usesAccessibilityLayout: dynamicTypeSize.isAccessibilitySize)
+                    .equatable()
             }
             .buttonStyle(.chatTactile(.thumbnail))
             .accessibilityLabel("Open attachment \(attachment.name)")
+            .modifier(AttachmentBadge(mark: mark))
 
             Button(action: onRemove) {
                 Image(systemName: "xmark")
@@ -165,11 +269,16 @@ private struct ComposerAttachmentThumbnailView: View {
             ))
             .offset(x: RTLLayout.horizontalOffset(6, isRightToLeft: layoutDirection == .rightToLeft), y: -6)
             .accessibilityLabel("Remove attachment \(attachment.name)")
+            .disabled(isSending)
         }
     }
+}
 
-    @ViewBuilder
-    private var thumbnailContent: some View {
+private struct ComposerAttachmentPreview: View, Equatable {
+    let attachment: PendingAttachment
+    let usesAccessibilityLayout: Bool
+
+    var body: some View {
         if attachment.isImage {
             imagePreview
         } else {
@@ -305,10 +414,6 @@ private struct ComposerAttachmentThumbnailView: View {
         } else {
             fileExtensionLabel
         }
-    }
-
-    private var usesAccessibilityLayout: Bool {
-        dynamicTypeSize.isAccessibilitySize
     }
 
     private var imagePreviewSize: CGFloat {

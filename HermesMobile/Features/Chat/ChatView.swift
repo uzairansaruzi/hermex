@@ -325,6 +325,7 @@ struct ChatView: View {
 
     @State private var draftMessage = ""
     @State private var draftQuotes: [ComposerQuote] = []
+    @State private var isReconcilingAttachmentDraft = false
     @State private var draftRevision = 0
     @State private var isScrolledNearBottom = true
     @State private var completionScrollPolicy = ChatCompletionScrollPolicy()
@@ -513,6 +514,10 @@ struct ChatView: View {
         )
     }
 
+    private var attachmentSendInProgress: Bool {
+        isReconcilingAttachmentDraft || viewModel.stagedFilesAreSending
+    }
+
     private var messageComposer: some View {
         MessageComposerView(
             draftMessage: $draftMessage,
@@ -524,7 +529,7 @@ struct ChatView: View {
                     composerIsFocused = value
                 }
             ),
-            isSending: viewModel.isStartingChat || viewModel.isSendingVoiceNote || viewModel.isHermesSubmissionUncertain
+            isSending: viewModel.isStartingChat || viewModel.isSendingVoiceNote || attachmentSendInProgress
                 || viewModel.isUndoingExchange || viewModel.hermesRequests?.answeringRequestID != nil
                 || viewModel.isCachedCopyProvisional,
             isCompressingSession: viewModel.isCompressingSession,
@@ -565,6 +570,8 @@ struct ChatView: View {
             isUpdatingConfiguration: viewModel.isUpdatingComposerConfiguration
                 || viewModel.hermesSettings?.controls.isApplying == true || viewModel.pendingHermesFolder != nil,
             pendingAttachments: viewModel.pendingAttachments,
+            attachmentTransfer: viewModel.attachmentTransfer,
+            sendingAttachmentIDs: viewModel.sendingAttachmentIDs,
             isUploadingAttachment: viewModel.isUploadingAttachment || isRestoringDraftAttachments,
             attachmentUploadCount: viewModel.attachmentUploadCount,
             attachmentUploadGeneration: viewModel.attachmentUploadGeneration,
@@ -652,9 +659,7 @@ struct ChatView: View {
                 Task { await handlePastedImages(images) }
             },
             onRemoveAttachment: { id in
-                let removedAttachment = viewModel.pendingAttachments.first(where: { $0.id == id })
-                viewModel.removePendingAttachment(id: id)
-                if let file = removedAttachment?.draftFileName {
+                if let file = viewModel.removePendingAttachment(id: id)?.draftFileName {
                     syncDraftAttachments()
                     Task { await viewModel.deleteDraftAttachmentCopy(named: file, attachmentID: id) }
                 }
@@ -664,7 +669,7 @@ struct ChatView: View {
                     return presentPreviewRestoringComposerFocusIfNeeded {
                         stagedPasteItem = StagedPasteItem(
                             attachment: attachment,
-                            isSending: viewModel.stagedFilesAreSending || isRestoringDraftAttachments
+                            isSending: viewModel.isStagedPasteLocked(attachment.id) || isRestoringDraftAttachments
                         )
                     }
                 }
@@ -686,7 +691,7 @@ struct ChatView: View {
                 await viewModel.loadFileChipReferences(draft: draft)
             },
             onDraftEdit: { text in
-                viewModel.clearComposerErrors()
+                viewModel.clearComposerErrors(keepingAttachmentFailure: true)
                 persistDraftEdit(text)
             },
             recallLastSentText: { viewModel.lastSentText },
@@ -2863,6 +2868,7 @@ struct ChatView: View {
     }
 
     private func sendDraftMessage(behavior: StreamingSendBehavior?) async {
+        guard !attachmentSendInProgress else { return }
         viewModel.clearSteerFailure()
         let submittedContent = ComposerDraftContent(text: draftMessage, quotes: draftQuotes)
         let submittedDraft = submittedContent.text
@@ -3020,6 +3026,9 @@ struct ChatView: View {
         }
         let isPlainText = submittedContent.quotes.isEmpty && !hasStagedAttachments && !trimmedMessage.hasPrefix("/")
 
+        let sendingHermesAttachments = isHermesSession && hasStagedAttachments
+        if sendingHermesAttachments { isReconcilingAttachmentDraft = true }
+        defer { if sendingHermesAttachments { isReconcilingAttachmentDraft = false } }
         prepareTranscriptForExplicitSend()
 
         let sendReconciliation = ChatDraftSendReconciliation.outcome(
@@ -3042,7 +3051,7 @@ struct ChatView: View {
             current: ComposerDraftContent(text: draftMessage, quotes: draftQuotes),
             didStart: didStart,
             draftWasEdited: draftRevision != submittedDraftRevision,
-            preserveRejectedSubmission: viewModel.isCompressionRotated,
+            preserveRejectedSubmission: sendingHermesAttachments || viewModel.isCompressionRotated,
             for: draftKey
         )
         draftMessage = resolvedContent.text
