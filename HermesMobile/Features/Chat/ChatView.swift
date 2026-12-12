@@ -3051,7 +3051,7 @@ struct ChatView: View {
             current: ComposerDraftContent(text: draftMessage, quotes: draftQuotes),
             didStart: didStart,
             draftWasEdited: draftRevision != submittedDraftRevision,
-            preserveRejectedSubmission: viewModel.isCompressionRotated,
+            preserveRejectedSubmission: sendingHermesAttachments || viewModel.isCompressionRotated,
             for: draftKey
         )
         draftMessage = resolvedContent.text
