@@ -121,6 +121,28 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
         return window
     }
 
+    func testFindAddsASettledReplyWithoutMovingTheReader() async throws {
+        let stream = PacingSpySSEStreamingClient()
+        let model = try makeViewModel(settledReplies: 2, streamClient: stream, revealTick: ManualRevealTicks().tick)
+        await model.loadMessages()
+        _ = await model.sendMessage("Keep going")
+        let find = ChatFind()
+        find.open()
+        find.query = "Answer"
+        find.search()
+        let window = host(BudgetTranscriptHost(viewModel: model).environment(\.chatFind, find))
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await waitUntil("first result displayed") { find.revealedTarget != nil }
+        XCTAssertEqual(find.matches.count, 2)
+        find.step(1)
+        let reading = try XCTUnwrap(find.target)
+        await waitUntil("second result displayed") { find.revealedTarget == reading }
+        stream.emit(.token("Another answer."))
+        stream.emit(.cancelled)
+        await waitUntil("the settled reply is searchable") { find.matches.count == 3 }
+        XCTAssertEqual(find.target, reading)
+    }
+
     func testSteppingBetweenFindMatchesDoesNotRedrawUnrelatedMessages() async throws {
         let ticks = ManualRevealTicks()
         let model = try makeViewModel(settledReplies: 20, streamClient: PacingSpySSEStreamingClient(), revealTick: ticks.tick)

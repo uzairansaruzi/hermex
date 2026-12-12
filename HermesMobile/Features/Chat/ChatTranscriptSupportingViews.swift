@@ -55,6 +55,11 @@ extension EnvironmentValues {
         request = text.isEmpty ? nil : Request(text: text, immediate: immediate)
     }
 
+    func refresh() {
+        guard let request else { return }
+        self.request = Request(text: request.text, immediate: hasSearched || request.immediate)
+    }
+
     func run(_ input: Request, rows: [TranscriptMessage], streamingID: String?, hidesAttachmentPaths: Bool) async {
         guard isPresented, input == request else { return }
         if !input.immediate {
@@ -64,6 +69,10 @@ extension EnvironmentValues {
         guard !Task.isCancelled, isPresented, request == input else { return }
         matches = found
         hasSearched = true
+        if let target, let current = found.firstIndex(of: target.renderID) {
+            index = current
+            return
+        }
         index = 0
         target = matches.first.map { Target(renderID: $0) }
     }
@@ -86,9 +95,14 @@ extension EnvironmentValues {
                   streamingID == nil || message.messageId != streamingID,
                   let content = message.content, !content.isEmpty,
                   ChatMarkerMessageClassifier.classify(message) == nil else { continue }
-            let text = message.role == "user" && hidesAttachmentPaths
-                ? MessageAttachment.contentWithoutAttachedFilesMarker(in: content)
-                : content
+            let text: String
+            if message.isSteerMessage {
+                text = message.steerText
+            } else if message.role == "user" && hidesAttachmentPaths {
+                text = MessageAttachment.contentWithoutAttachedFilesMarker(in: content)
+            } else {
+                text = content
+            }
             if text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], locale: .current) != nil {
                 matches.append(row.renderID)
             }
@@ -190,6 +204,8 @@ struct ChatFindBar: View {
         .onChange(of: find.focusRequest, initial: true) { focused = true }
         .onDisappear { find.close() }
         .onChange(of: rows.first?.renderID) { find.search() }
+        .onChange(of: rows.count) { find.refresh() }
+        .onChange(of: streamingID) { find.refresh() }
         .onChange(of: hidesAttachmentPaths) { find.search() }
         .task(id: find.request) {
             if let request = find.request {

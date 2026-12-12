@@ -1366,6 +1366,7 @@ struct ChatView: View {
             .environment(\.chatFind, chatFind)
             .focusedSceneValue(\.findInChat, isOnScreen ? chatFind : nil)
             .onChange(of: session.sessionId) { chatFind.close() }
+            .onChange(of: viewModel.transcriptRevision) { chatFind.refresh() }
             .onChange(of: isOnScreen) { if !isOnScreen { chatFind.close() } }
             .alert(
                 "Discard Later Messages?",
