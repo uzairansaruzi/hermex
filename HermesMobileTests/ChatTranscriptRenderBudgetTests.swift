@@ -143,6 +143,31 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
         XCTAssertEqual(find.target, reading)
     }
 
+    func testFindKeepsItsSelectedMessageWhenEarlierHistoryLoads() async throws {
+        let model = try makeViewModel(settledReplies: 0, streamClient: PacingSpySSEStreamingClient(), revealTick: ManualRevealTicks().tick)
+        MockURLProtocol.requestHandler = { request in
+            let earlier = request.url?.query?.contains("msg_before") == true
+            return apiTestJSONResponse("""
+            {"session":{"session_id":"session-abc","messages":[
+                {"role":"assistant","content":"Answer \(earlier ? 1 : 2)","message_id":"\(earlier ? "old" : "new")"}
+            ],"_messages_truncated":\(!earlier),"_messages_offset":\(earlier ? 0 : 1)}}
+            """, for: request)
+        }
+        await model.loadMessages()
+        let find = ChatFind()
+        find.open()
+        find.query = "Answer"
+        find.search()
+        let window = host(BudgetTranscriptHost(viewModel: model).environment(\.chatFind, find))
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await waitUntil("the current answer is selected") { find.revealedTarget != nil }
+        let reading = try XCTUnwrap(find.target)
+        _ = await model.loadOlderMessages()
+        await waitUntil("the earlier answer is searchable") { find.matches.count == 2 }
+        XCTAssertEqual(find.target, reading)
+        XCTAssertEqual(find.index, 1)
+    }
+
     func testSteppingBetweenFindMatchesDoesNotRedrawUnrelatedMessages() async throws {
         let ticks = ManualRevealTicks()
         let model = try makeViewModel(settledReplies: 20, streamClient: PacingSpySSEStreamingClient(), revealTick: ticks.tick)

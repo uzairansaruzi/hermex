@@ -203,7 +203,7 @@ struct ChatFindBar: View {
         .frame(maxWidth: ChatReadingWidth.maximum)
         .onChange(of: find.focusRequest, initial: true) { focused = true }
         .onDisappear { find.close() }
-        .onChange(of: rows.first?.renderID) { find.search() }
+        .onChange(of: rows.first?.renderID) { find.refresh() }
         .onChange(of: rows.count) { find.refresh() }
         .onChange(of: streamingID) { find.refresh() }
         .onChange(of: hidesAttachmentPaths) { find.search() }
