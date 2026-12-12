@@ -137,6 +137,9 @@ final class GitWorkspaceAvailabilityViewModel {
     private(set) var supportsSync = false
     private var hasLoaded = false
     private(set) var isRetired = false
+    @ObservationIgnored private var statusGeneration = 0
+    @ObservationIgnored private var menuRead = 0
+    @ObservationIgnored private var appliedMenuRead = 0
     private var turnReview: (base: GitTurnBase, review: GitTurnReview)?
     private var turnReviewRead = 0
 
@@ -193,6 +196,11 @@ final class GitWorkspaceAvailabilityViewModel {
     var supportsWrites: Bool { git != nil }
 
     var supportsBranches: Bool { git != nil }
+
+    var canPush: Bool {
+        if git?.isHermes == true { return status?.isGit == true && status?.detached != true }
+        return branches?.detached != true
+    }
 
     @MainActor
     func loadIfNeeded() async {
@@ -285,6 +293,7 @@ final class GitWorkspaceAvailabilityViewModel {
     @MainActor
     func checkout(_ target: GitCheckoutTarget, stashingChanges: Bool = false) async -> GitCheckoutOutcome {
         guard let git, !isSwitchingBranch, git.writeLock?.acquire() ?? true else { return .failure }
+        statusGeneration &+= 1
         isSwitchingBranch = true
         actionErrorMessage = nil
         defer {
@@ -322,6 +331,7 @@ final class GitWorkspaceAvailabilityViewModel {
     func performRemoteAction(_ action: GitRemoteAction, expectedBranch: String? = nil) async -> Bool {
         if action == .createPullRequest { return await createPullRequest(expectedBranch: expectedBranch) }
         guard let call = remoteCall(action), runningRemoteAction == nil, git?.writeLock?.acquire() ?? true else { return false }
+        statusGeneration &+= 1
         runningRemoteAction = action
         actionErrorMessage = nil
         defer {
@@ -351,6 +361,7 @@ final class GitWorkspaceAvailabilityViewModel {
     @MainActor
     func createPullRequest(expectedBranch: String? = nil) async -> Bool {
         guard let git, canCreatePullRequest, runningRemoteAction == nil, git.writeLock?.acquire() ?? true else { return false }
+        statusGeneration &+= 1
         let branch = currentBranchName
         let confirmedBranch = expectedBranch ?? branch
         guard confirmedBranch == branch else {
@@ -416,6 +427,7 @@ final class GitWorkspaceAvailabilityViewModel {
         }
 
         guard git.writeLock?.acquire() ?? true else { return .failure }
+        statusGeneration &+= 1
         actionErrorMessage = nil
         setCommitPhase(.generatingMessage, notify: onPhase)
         defer {
@@ -482,17 +494,68 @@ final class GitWorkspaceAvailabilityViewModel {
 
     @MainActor
     func refreshAfterExternalMutation() async {
+        statusGeneration &+= 1
+        let generation = statusGeneration
+        let menu = appliedMenuRead
         let gate = supportsSync ? nil : git
         async let sync = gate?.supportsSync()
         await refreshGitInfo()
-        if let open = await sync { supportsSync = open }
+        let open = await sync
+        guard generation == statusGeneration, !isRetired else { return }
+        if let open { supportsSync = open }
         guard let git, hasRepository else { return }
         refreshPullRequest(force: true)
-        if let refreshed = try? await git.status() {
+        let refreshed = try? await git.status()
+        guard generation == statusGeneration, !isRetired else { return }
+        if menu == appliedMenuRead, let refreshed {
             status = refreshed
             statusError = nil
         }
         await loadBranches()
+    }
+
+    @MainActor @discardableResult
+    func refreshForMenu() async -> Bool {
+        guard let git, canReadMenu else { return false }
+        guard git.isHermes else {
+            refreshPullRequest()
+            return true
+        }
+        menuRead &+= 1
+        let read = menuRead
+        while canReadMenu && read == menuRead {
+            let generation = statusGeneration
+            let updated: GitStatus?
+            do {
+                updated = try await git.status()
+            } catch {
+                guard canReadMenu, read == menuRead else { return false }
+                guard generation == statusGeneration else { continue }
+                status = nil
+                statusError = error
+                return true
+            }
+            guard canReadMenu, read == menuRead else { return false }
+            guard generation == statusGeneration else { continue }
+            let oldBranch = currentBranchName
+            appliedMenuRead = read
+            status = updated
+            statusError = nil
+            if let updated {
+                hasRepository = updated.isGit == true
+                let untracked = updated.totals?.untracked ?? 0
+                gitInfo = GitInfo(branch: updated.branch, dirty: updated.changedCount,
+                                  modified: updated.changedCount - untracked, untracked: untracked,
+                                  ahead: updated.ahead, behind: updated.behind, isGit: updated.isGit)
+            }
+            refreshPullRequest(force: currentBranchName != oldBranch)
+            return hasRepository
+        }
+        return false
+    }
+
+    @MainActor private var canReadMenu: Bool {
+        hasRepository && !isRetired && !arePullRequestReadsSuspended && !Task.isCancelled && !isLoading && !isRunningGitAction
     }
 
     func clearActionError() {
@@ -516,7 +579,7 @@ final class GitWorkspaceAvailabilityViewModel {
 
     var canCreatePullRequest: Bool {
         let shipInfo = currentShipInfo
-        guard shipInfo.ghReady, shipInfo.pullRequest == nil, branches?.detached != true else { return false }
+        guard shipInfo.ghReady, shipInfo.pullRequest == nil, canPush else { return false }
         let branch = currentBranchName
         return branches?.local?.first { $0.name == branch }?.isDefault == false
     }
@@ -545,6 +608,8 @@ final class GitWorkspaceAvailabilityViewModel {
 
     @MainActor func suspendPullRequestReads() {
         arePullRequestReadsSuspended = true
+        menuRead &+= 1
+        statusGeneration &+= 1
         pullRequestFreshUntil = nil
         guard let pullRequestTask else { return }
         pullRequestTask.cancel()
@@ -564,8 +629,11 @@ final class GitWorkspaceAvailabilityViewModel {
     @MainActor
     private func refreshGitInfo() async {
         guard let git else { return }
+        let generation = statusGeneration
+        let menu = appliedMenuRead
         do {
             let info = try await git.info()
+            guard generation == statusGeneration, menu == appliedMenuRead, !isRetired else { return }
             gitInfo = info
             hasRepository = info?.isGit == true
         } catch {

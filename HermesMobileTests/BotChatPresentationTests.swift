@@ -704,7 +704,7 @@ private struct SessionChatPresentationFixture: View {
             onRemoveAttachment: { _ in }, onPreviewAttachment: { _ in }, onDismissUploadAttachmentError: {}, onDismissError: nil,
             onSelectFileReference: { _ in }, onFileReferenceCandidatesChange: { probe.scannedDrafts.append($0) },
             onDraftEdit: { probe.editedDrafts.append($0) },
-            onOpenFileReference: { _ in }, onSelectGitBranch: { _ in },
+            onOpenFileReference: { _ in }, onOpenGitBranches: {}, onSelectGitBranch: { _ in },
             onCreateGitBranch: { _ in }, onRefreshGitBranches: {},
             isChatSettingsPresented: $focus.isChatSettingsOpen
         )

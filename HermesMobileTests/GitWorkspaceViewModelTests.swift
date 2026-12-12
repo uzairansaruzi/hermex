@@ -903,6 +903,109 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     }
 
     @MainActor
+    func testReopeningTheHermesMenuPicksUpExternalEditsAndAChangedHead() async {
+        var detached = false
+        let git = HermesGitHost.client { request in
+            HermesGitHost.repositoryReply(request, detached: detached,
+                                          rows: detached ? [("notes.txt", 2, 0, "M", false)] : [])
+        }
+        let availability = GitWorkspaceAvailabilityViewModel(git: git)
+        await availability.load()
+        XCTAssertTrue(availability.canPush)
+
+        HermesHostFixture.script { detached = true }
+        await availability.refreshForMenu()
+
+        XCTAssertFalse(availability.canPush)
+        XCTAssertEqual(availability.status?.totalAdditions, 2)
+        XCTAssertEqual(availability.currentBranchName, "HEAD")
+
+        HermesHostFixture.script { detached = false }
+        await availability.refreshForMenu()
+        XCTAssertTrue(availability.canPush)
+        XCTAssertEqual(availability.status?.changedCount, 0)
+        XCTAssertEqual(availability.currentBranchName, "main")
+    }
+
+    @MainActor
+    func testATurnRefreshRecoversFromAnOverlappingFailedMenuRead() async throws {
+        var holdTurn = false
+        var failMenu = false
+        let git = HermesGitHost.client { request in
+            if holdTurn, request.url?.path == "/api/git/status" {
+                holdTurn = false
+                return .park
+            }
+            if failMenu, request.url?.path == "/api/git/review/list" { return .json(500, .null) }
+            return HermesGitHost.repositoryReply(request)
+        }
+        let model = GitWorkspaceAvailabilityViewModel(git: git)
+        await model.load()
+        let held = expectation(description: "turn is reading repository details")
+        HermesHostFixture.onPark = { held.fulfill() }
+        HermesHostFixture.script {
+            holdTurn = true
+            failMenu = true
+        }
+        let turn = Task { await model.refreshAfterExternalMutation() }
+        await fulfillment(of: [held], timeout: 3)
+        await model.refreshForMenu()
+        XCTAssertFalse(model.canPush)
+        let request = try XCTUnwrap(HermesGitHost.requests.last { $0.url?.path == "/api/git/status" })
+        HermesHostFixture.script { failMenu = false }
+        HermesHostFixture.releaseParked(HermesGitHost.repositoryReply(request), path: request.url?.path)
+        await turn.value
+        XCTAssertNil(model.statusError)
+        XCTAssertTrue(model.canPush)
+    }
+
+    @MainActor
+    func testAnOpeningMenuDoesNotOfferPushWhileATurnRefreshIsReadingADetachedHead() async throws {
+        var changed = false
+        var menuRead: XCTestExpectation?
+        var hold: String?
+        let git = HermesGitHost.client { request in
+            let path = request.url?.path
+            if path == "/api/git/status" { menuRead?.fulfill() }
+            if let pending = hold, path == pending {
+                hold = nil
+                return .park
+            }
+            return HermesGitHost.repositoryReply(request, detached: changed,
+                                                 rows: changed ? [("notes.txt", 2, 0, "M", false)] : [])
+        }
+        let model = GitWorkspaceAvailabilityViewModel(git: git)
+        await model.load()
+        let opened = expectation(description: "menu is reading status and changes")
+        opened.expectedFulfillmentCount = 2
+        HermesHostFixture.onPark = { opened.fulfill() }
+        HermesHostFixture.script {
+            menuRead = opened
+            hold = "/api/git/review/list"
+        }
+        let menu = Task { await model.refreshForMenu() }
+        await fulfillment(of: [opened], timeout: 3)
+        let refreshing = expectation(description: "turn-end refresh started")
+        HermesHostFixture.script {
+            menuRead = nil
+            changed = true
+            hold = "/api/git/status"
+        }
+        HermesHostFixture.onPark = { refreshing.fulfill() }
+        let turn = Task { await model.refreshAfterExternalMutation() }
+        await fulfillment(of: [refreshing], timeout: 3)
+        let requests = HermesGitHost.requests
+        let changes = try XCTUnwrap(requests.last { $0.url?.path == "/api/git/review/list" })
+        let status = try XCTUnwrap(requests.last { $0.url?.path == "/api/git/status" })
+        HermesHostFixture.releaseParked(HermesGitHost.repositoryReply(changes), path: changes.url?.path)
+        _ = await menu.value
+        XCTAssertFalse(model.canPush)
+        XCTAssertEqual(model.status?.totalAdditions, 2)
+        HermesHostFixture.releaseParked(HermesGitHost.repositoryReply(status, detached: true), path: status.url?.path)
+        await turn.value
+    }
+
+    @MainActor
     func testASlowPullRequestReadNeverHoldsTheChangesCount() async throws {
         let git = HermesGitHost.client { request in
             request.url?.path == "/api/git/review/ship-info" ? .park : Self.threeChanges(request)
@@ -1993,7 +2096,7 @@ extension GitWorkspaceViewModelTests {
         HermesGitHost.repositoryReply(request, branch: branch,
                                       rows: dirty ? [("notes.txt", 1, 0, "?", false)] : [],
                                       flags: dirty ? [("notes.txt", false, true, true, false)] : [],
-                                      branches: [("main", false), ("dev", false), ("origin/feature/x", true)])
+                                      branches: [("main", false), ("dev", false), ("origin", true), ("origin/feature/x", true)])
     }
 
     private static func stagedBranchHost(_ request: URLRequest) -> HermesHostFixture.Reply? {

@@ -209,7 +209,10 @@ struct GitCommitView: View {
 
             Toggle("Push after commit", isOn: $pushAfterCommit)
                 .font(AppFont.subheadline())
-                .disabled(writesDisabled || viewModel.isBusy)
+                .disabled(writesDisabled || viewModel.isBusy || viewModel.status?.detached == true)
+                .onChange(of: viewModel.status?.detached) {
+                    if viewModel.status?.detached == true { pushAfterCommit = false }
+                }
 
             HStack(spacing: 10) {
                 if viewModel.hasSelection {

@@ -696,6 +696,7 @@ struct ChatView: View {
             onOpenFileReference: { path in
                 openedFileReference = FileReference(path: path, line: nil, column: nil)
             },
+            onOpenGitBranches: { activeGitSheet = .branches },
             onSelectGitBranch: { target in
                 Task { await performGitCheckout(target) }
             },
@@ -1202,10 +1203,12 @@ struct ChatView: View {
                                 if showsBotChatSettingsButton { ChatToolbarActionSlot { botChatSettingsButton } }
                                 if viewModel.showsGoalControls { ChatToolbarActionSlot { goalControlMenu } }
                                 if showsFilesLink { ChatToolbarActionSlot { filesLink } }
-                                if showsGitMenu { ChatToolbarActionSlot { gitActionsMenu } }
                                 if let screenShortcut { ChatToolbarActionSlot { screenButton(screenShortcut) } }
                             }
                         }
+                    }
+                    if showsGitMenu {
+                        ToolbarItem(placement: .topBarTrailing) { gitActionsMenu }
                     }
                     delegatedWorkToolbarItem
                 }
@@ -1501,6 +1504,11 @@ struct ChatView: View {
         )
     }
 
+    private var canChangeGitBranch: Bool {
+        !session.isSessionReadOnly && !gitWriteAvailability.writesDisabled
+            && !gitAvailabilityViewModel.isRetired && !gitAvailabilityViewModel.isRunningGitAction
+    }
+
     @ViewBuilder
     private func gitSheet(_ sheet: ActiveGitSheet) -> some View {
         switch sheet {
@@ -1532,6 +1540,7 @@ struct ChatView: View {
                 onCreate: closeBranchPicker(checkingOut:),
                 onRefresh: { Task { await gitAvailabilityViewModel.loadBranches() } }
             )
+            .disabled(!canChangeGitBranch)
             .themedPageBackground()
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -1585,27 +1594,10 @@ struct ChatView: View {
 
     private var gitActionsMenu: some View {
         GitActionsMenuButton(
-            presentation: GitToolbarPresentation(
-                hasRepository: gitAvailabilityViewModel.hasRepository,
-                isLoading: gitAvailabilityViewModel.isLoading || gitAvailabilityViewModel.isStatusLoading,
-                info: gitAvailabilityViewModel.gitInfo,
-                status: gitAvailabilityViewModel.status,
-                statusFailed: gitAvailabilityViewModel.statusError != nil
-            ),
-            isEnabled: !viewModel.isViewingCachedData,
-            fetchDisabled: gitWriteAvailability.fetchDisabled,
-            writesDisabled: gitWriteAvailability.writesDisabled,
-            hidesSync: gitWriteAvailability.hidesSync,
-            pullRequest: gitAvailabilityViewModel.pullRequest,
-            isRunningAction: gitAvailabilityViewModel.isRunningGitAction,
-            branchesDisabled: session.isSessionReadOnly || viewModel.activeStreamID != nil
-                || gitAvailabilityViewModel.isWriteLocked
-                || gitAvailabilityViewModel.isLoadingBranches || gitAvailabilityViewModel.isSwitchingBranch,
-            onBranches: gitAvailabilityViewModel.supportsBranches ? { activeGitSheet = .branches } : nil,
-            onTap: {
-                HapticButtonHaptics.tap(isEnabled: isHapticsEnabled)
-                gitAvailabilityViewModel.refreshPullRequest()
-            },
+            git: gitAvailabilityViewModel,
+            availability: { gitWriteAvailability },
+            isReadOnly: session.isSessionReadOnly,
+            onBranches: { activeGitSheet = .branches },
             onOpenPullRequest: { SafariView.present($0) },
             onCopyPullRequestLink: { UIPasteboard.general.string = $0.absoluteString },
             onChanges: {
@@ -1627,11 +1619,10 @@ struct ChatView: View {
                 gitAlert = .confirmRemote(.pull)
             },
             onPush: {
+                guard gitAvailabilityViewModel.canPush else { return }
                 gitAlert = .confirmRemote(.push)
             },
-            onCreatePullRequest: gitAvailabilityViewModel.canCreatePullRequest ? {
-                gitAlert = .confirmCreatePullRequest(branch: gitAvailabilityViewModel.currentBranchName)
-            } : nil
+            onCreatePullRequest: { gitAlert = .confirmCreatePullRequest(branch: $0) }
         )
     }
 
@@ -1648,6 +1639,7 @@ struct ChatView: View {
         return ChatInlineCommitContext(
             runningPhase: gitAvailabilityViewModel.commitPhase,
             isDisabled: gitWriteAvailability.writesDisabled || gitAvailabilityViewModel.isWriteLocked
+                || !gitAvailabilityViewModel.canPush
         )
     }
 
@@ -1680,7 +1672,7 @@ struct ChatView: View {
     @MainActor
     private func performQuickCommit(push: Bool) async {
         let git = gitAvailabilityViewModel
-        guard !git.isCommitting, !git.isWriteLocked else { return }
+        guard !git.isCommitting, !git.isWriteLocked, !push || git.canPush else { return }
 
         let toastID = toastState.show(.gitProgress(GitCommitPhase.generatingMessage.progressTitle,
                                                    systemImage: GitCommitPhase.generatingMessage.systemImage,
@@ -1730,6 +1722,7 @@ struct ChatView: View {
 
     @MainActor
     private func performGitCheckout(_ target: GitCheckoutTarget, stashingChanges: Bool = false) async {
+        guard canChangeGitBranch, !Task.isCancelled else { return }
         let git = gitAvailabilityViewModel
         let outcome = await git.checkout(target, stashingChanges: stashingChanges)
         if outcome == .retired || git.isRetired {
@@ -2125,7 +2118,7 @@ struct ChatView: View {
     private var showsGitMenu: Bool { showsGitControls && gitAvailabilityViewModel.hasRepository }
 
     private var showsTrailingActions: Bool {
-        showsBotChatSettingsButton || viewModel.showsGoalControls || showsFilesLink || showsGitMenu
+        showsBotChatSettingsButton || viewModel.showsGoalControls || showsFilesLink
             || screenShortcut != nil
     }
 

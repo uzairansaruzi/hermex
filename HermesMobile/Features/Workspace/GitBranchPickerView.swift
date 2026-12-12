@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GitBranchPickerButton: View {
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     let currentBranch: String
     let branches: GitBranches?
@@ -9,6 +10,7 @@ struct GitBranchPickerButton: View {
     let isSwitching: Bool
     let isDisabled: Bool
     var allowsCreate = true
+    let onOpenSheet: () -> Void
     let onSelect: (GitCheckoutTarget) -> Void
     let onCreate: (GitCheckoutTarget) -> Void
     let onRefresh: () -> Void
@@ -17,7 +19,11 @@ struct GitBranchPickerButton: View {
     var body: some View {
         Button {
             HapticButtonHaptics.tap(isEnabled: isHapticsEnabled)
-            showsPicker = true
+            if horizontalSizeClass == .regular {
+                showsPicker = true
+            } else {
+                onOpenSheet()
+            }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.triangle.branch")
@@ -90,9 +96,11 @@ struct GitBranchPickerSheet: View {
     var body: some View {
         NavigationStack {
             AppList {
-                Section("Local") {
-                    ForEach(localBranches, id: \.name) { branch in
-                        branchButton(branch, mode: .local)
+                if !localBranches.isEmpty {
+                    Section("Local") {
+                        ForEach(localBranches, id: \.name) { branch in
+                            branchButton(branch, mode: .local)
+                        }
                     }
                 }
 

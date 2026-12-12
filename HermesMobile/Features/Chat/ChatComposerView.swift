@@ -238,6 +238,7 @@ struct MessageComposerView: View {
     var recallLastSentText: (() -> String?)? = nil
     var onPasteLargeText: ((String) -> Void)? = nil
     let onOpenFileReference: (String) -> Void
+    let onOpenGitBranches: () -> Void
     let onSelectGitBranch: (GitCheckoutTarget) -> Void
     let onCreateGitBranch: (GitCheckoutTarget) -> Void
     let onRefreshGitBranches: () -> Void
@@ -1166,6 +1167,7 @@ struct MessageComposerView: View {
                 isSwitching: gitViewModel.isSwitchingBranch,
                 isDisabled: holdsHostControls || isWaitingForStream || gitViewModel.isWriteLocked,
                 allowsCreate: gitViewModel.supportsSync,
+                onOpenSheet: onOpenGitBranches,
                 onSelect: { if !holdsHostControls { onSelectGitBranch($0) } },
                 onCreate: { if !holdsHostControls { onCreateGitBranch($0) } },
                 onRefresh: onRefreshGitBranches,
