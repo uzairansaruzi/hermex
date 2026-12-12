@@ -1007,8 +1007,9 @@ final class LiveActivityTests: XCTestCase {
     }
 
     @MainActor
-    func testReconcilerNeverNotifiesForAnotherServersOrphan() async {
+    func testReconcilerSkipsAnotherServersOrphanAndOnlyNotifiesForItsOwn() async {
         let now = Date(timeIntervalSince1970: 10_000)
+        var checked: [String] = []
         var notified: [String] = []
 
         await LiveActivityReconciler.reconcileOrphanedActivities(
@@ -1023,12 +1024,38 @@ final class LiveActivityTests: XCTestCase {
             server: Self.reconcilerServer,
             now: now,
             notifiesOnCompletion: true,
-            streamStatus: { _ in self.statusResponse(active: false, terminalState: "completed") },
+            streamStatus: { id in
+                checked.append(id)
+                return self.statusResponse(active: false, terminalState: "completed")
+            },
             endOrphan: { _, _ in true },
             notify: { orphan, _ in notified.append(orphan.sessionID) }
         )
 
+        XCTAssertFalse(checked.contains("other"))
         XCTAssertEqual(notified, ["s-own"])
+    }
+
+    func testStreamCanProgressAndEndWhileActivityKitIsReading() async {
+        let reading = XCTestExpectation(description: "Reading activities")
+        let resume = DispatchGroup()
+        resume.enter()
+        let manager = AgentLiveActivityManager(activitiesEnabled: { true }, activitySource: {
+            reading.fulfill()
+            XCTAssertEqual(resume.wait(timeout: .now() + 30), .success)
+            return []
+        })
+
+        manager.start(sessionID: "session", server: server, sessionTitle: "Run", streamID: "stream")
+        await awaitSignal(reading)
+        manager.update(.waitingForApproval)
+        XCTAssertEqual(manager.currentStateForTesting()?.status, .waitingForApproval)
+        manager.end(status: .complete, activity: "Done")
+        manager.update(.responding)
+        XCTAssertNil(manager.drivenSessionID)
+        resume.leave()
+        await manager.waitForActivityTasks()
+        XCTAssertNil(manager.currentStateForTesting())
     }
 
     @MainActor
@@ -1361,9 +1388,10 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertEqual(relaunched.drivenPushSessionIDForTesting, "tip-2")
     }
 
-    func testATurnEndingWithoutAnActivityForgetsItsMovedKey() throws {
+    func testATurnEndingWithoutAnActivityForgetsItsMovedKey() async throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "LiveActivityTests-\(UUID())"))
-        let manager = AgentLiveActivityManager(pushKeys: LiveActivityPushKeys(defaults: defaults))
+        let manager = AgentLiveActivityManager(pushKeys: LiveActivityPushKeys(defaults: defaults),
+                                               activitiesEnabled: { false }, activitySource: { [] })
         func savedKey(turn: String) -> String? {
             LiveActivityPushKeys(defaults: defaults).pushTarget(for: AgentRunActivityAttributes(
                 sessionID: "hermes:default:root", sessionTitle: "Run", streamID: turn, startedAt: .now,
@@ -1377,10 +1405,12 @@ final class LiveActivityTests: XCTestCase {
 
         drive(turn: "1000.0", movingTo: "tip-2")
         manager.end(status: .complete, activity: "Response complete")
+        await manager.waitForActivityTasks()
         XCTAssertEqual(savedKey(turn: "1000.0"), "tip")
 
         drive(turn: "2000.0", movingTo: "tip-3")
         drive(turn: "3000.0", movingTo: "tip-4")
+        await manager.waitForActivityTasks()
         XCTAssertEqual(savedKey(turn: "2000.0"), "tip", "a superseded turn releases its key")
         XCTAssertEqual(savedKey(turn: "3000.0"), "tip-4", "the newer driven turn keeps its key")
     }

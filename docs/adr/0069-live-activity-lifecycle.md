@@ -20,6 +20,14 @@ Lives in: `HermesMobile/LiveActivities/AgentLiveActivityManager.swift`
 
 Lives in: `HermesMobile/LiveActivities/AgentLiveActivityManager.swift`
 
+## Keep ActivityKit enumeration off the main actor
+
+Reading `Activity.activities` can stall for seconds (#1193). The manager takes ownership of a run on the main actor immediately, then reads the system list on the concurrent executor. Starts and ends run their ActivityKit work in order. Each start still owns cleanup of the activity it displaced, even if its own run ends before the lookup returns. A later start that reclaims the same run wins.
+
+An in-flight lookup can accept new state and a moved push key. When setup finishes without an activity, a reconnect may try again. The push handoff deadline includes the lookup so a stalled read cannot extend the background task.
+
+Lives in: `HermesMobile/LiveActivities/AgentLiveActivityManager.swift`
+
 ## Apply the snapshot title before starting the turn
 
 `HermesChatTurnCoordinator.reconcile(with:)` applies the snapshot's title before it begins or adopts the running turn, so the turn's Live Activity starts under the session's title.
