@@ -185,6 +185,18 @@ class LiveReasoningTextView: UITextView {
     private var followsTail = true
     private var previousOffsetY: CGFloat = 0
 
+    private var tailOffset: CGFloat {
+        max(0, contentSize.height + adjustedContentInset.bottom - bounds.height)
+    }
+
+    override var contentOffset: CGPoint {
+        didSet {
+            if !followsTail, isScrollEnabled, contentOffset.y > oldValue.y, contentOffset.y >= tailOffset - 0.5 {
+                followsTail = true
+            }
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         defer { previousOffsetY = contentOffset.y }
@@ -193,7 +205,6 @@ class LiveReasoningTextView: UITextView {
             return
         }
 
-        let tailOffset = max(0, contentSize.height + adjustedContentInset.bottom - bounds.height)
         let isAtTail = contentOffset.y >= tailOffset - 0.5
         if isAtTail {
             followsTail = true
