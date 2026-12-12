@@ -54,7 +54,8 @@ struct ReasoningBlockView: View {
     @ViewBuilder
     private func reasoningText(_ displayText: String) -> some View {
         if let liveStreamID {
-            LiveReasoningTextView(text: displayText)
+            StreamingReasoningTextView(text: displayText)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .id(liveStreamID)
         } else {
             Text(displayText)
@@ -180,13 +181,40 @@ enum StreamingReasoningTextStorageUpdate: Equatable {
     }
 }
 
-private struct LiveReasoningTextView: View {
-    let text: String
+class LiveReasoningTextView: UITextView {
+    private var followsTail = true
+    private var previousOffsetY: CGFloat = 0
 
-    var body: some View {
-        StreamingReasoningTextView(text: text)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .allowsHitTesting(false)
+    private var tailOffset: CGFloat {
+        max(0, contentSize.height + adjustedContentInset.bottom - bounds.height)
+    }
+
+    override var contentOffset: CGPoint {
+        didSet {
+            if !followsTail, isScrollEnabled, contentOffset.y > oldValue.y, contentOffset.y >= tailOffset - 0.5 {
+                followsTail = true
+            }
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        defer { previousOffsetY = contentOffset.y }
+        guard isScrollEnabled else {
+            followsTail = true
+            return
+        }
+
+        let isAtTail = contentOffset.y >= tailOffset - 0.5
+        if isAtTail {
+            followsTail = true
+        } else if isDragging, !isDecelerating, contentOffset.y < previousOffsetY {
+            followsTail = false
+        }
+        guard followsTail, !isTracking, !isDragging, !isDecelerating else { return }
+        if abs(contentOffset.y - tailOffset) > 0.5 {
+            contentOffset = CGPoint(x: contentOffset.x, y: tailOffset)
+        }
     }
 }
 
@@ -198,7 +226,7 @@ private struct StreamingReasoningTextView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UITextView {
-        let textView = TailPinnedTextView()
+        let textView = LiveReasoningTextView()
         textView.isEditable = false
         textView.isSelectable = false
         textView.isScrollEnabled = false
@@ -244,18 +272,6 @@ private struct StreamingReasoningTextView: UIViewRepresentable {
             uiView.isScrollEnabled = layout.scrolls
         }
         return CGSize(width: width, height: layout.frameHeight)
-    }
-
-    final class TailPinnedTextView: UITextView {
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            guard isScrollEnabled else { return }
-
-            let tailOffset = max(0, contentSize.height + adjustedContentInset.bottom - bounds.height)
-            if abs(contentOffset.y - tailOffset) > 0.5 {
-                contentOffset = CGPoint(x: contentOffset.x, y: tailOffset)
-            }
-        }
     }
 
     @MainActor

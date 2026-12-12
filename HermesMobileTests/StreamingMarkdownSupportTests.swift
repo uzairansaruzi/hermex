@@ -232,6 +232,55 @@ final class TableCellWidthCapTests: XCTestCase {
 }
 
 @MainActor final class ReasoningRenderingTests: XCTestCase {
+    func testLiveReasoningFollowsOnlyWhileReadingTheNewestLines() {
+        final class Reader: LiveReasoningTextView {
+            var readerDragging = false
+            var coasting = false
+            override var isDragging: Bool { readerDragging }
+            override var isDecelerating: Bool { coasting }
+        }
+
+        let view = Reader(frame: CGRect(x: 0, y: 0, width: 300, height: 120))
+        view.isEditable = false
+        view.isSelectable = false
+        var bottom: CGFloat { view.contentSize.height - view.bounds.height }
+        func appendLines() {
+            view.textStorage.append(NSAttributedString(string: String(repeating: "A thought\n", count: 20)))
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
+        }
+
+        appendLines()
+        XCTAssertGreaterThan(bottom, 60)
+        XCTAssertEqual(view.contentOffset.y, bottom, accuracy: 0.5)
+        view.readerDragging = true
+        view.contentOffset.y = 60
+        appendLines()
+        XCTAssertEqual(view.contentOffset.y, 60, accuracy: 0.5)
+        view.coasting = true
+        view.readerDragging = false
+        view.contentOffset.y = 40
+        appendLines()
+        XCTAssertEqual(view.contentOffset.y, 40, accuracy: 0.5)
+        view.coasting = false
+        appendLines()
+        XCTAssertEqual(view.contentOffset.y, 40, accuracy: 0.5)
+
+        for coasting in [true, false] {
+            view.readerDragging = !coasting
+            view.coasting = coasting
+            view.contentOffset.y = bottom + (coasting ? 0 : 20)
+            if !coasting { view.layoutIfNeeded() }
+            let reached = view.contentOffset.y
+            appendLines()
+            XCTAssertEqual(view.contentOffset.y, reached, accuracy: 0.5)
+            view.readerDragging = false
+            view.coasting = false
+            appendLines()
+            XCTAssertEqual(view.contentOffset.y, bottom, accuracy: 0.5)
+        }
+    }
+
     func testLiveReasoningShowsAppendsAndReplacements() async throws {
         let suite = "ReasoningRenderingTests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
