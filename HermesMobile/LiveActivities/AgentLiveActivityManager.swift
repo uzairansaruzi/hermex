@@ -36,6 +36,7 @@ struct OrphanedLiveActivity: Equatable {
     let sessionTitle: String
     let updatedAt: Date
     let server: URL?
+    var activityID: String? = nil
 }
 
 struct AgentRunActivityPushTarget: Equatable {
@@ -44,6 +45,17 @@ struct AgentRunActivityPushTarget: Equatable {
 }
 
 extension AgentRunActivityAttributes {
+    fileprivate func matchesRun(_ other: Self) -> Bool {
+        server == other.server && AgentLiveActivityReusePolicy.canReuseActivity(
+            existingSessionID: sessionID, existingStreamID: streamID,
+            requestedSessionID: other.sessionID, requestedStreamID: other.streamID
+        )
+    }
+
+    fileprivate func canReuse(for other: Self) -> Bool {
+        matchesRun(other) && bot?.pushSessionID == other.bot?.pushSessionID
+    }
+
     var pushTarget: AgentRunActivityPushTarget? {
         if let bot {
             guard let sessionID = bot.pushSessionID,
@@ -108,9 +120,9 @@ protocol AgentLiveActivityManaging: AnyObject {
     func update(_ event: AgentLiveActivityEvent)
     func markStale()
     func end(status: AgentRunActivityStatus, activity: String, errorSummary: String?)
-    func orphanedActivities() -> [OrphanedLiveActivity]
+    func orphanedActivities() async -> [OrphanedLiveActivity]
     @discardableResult
-    func endOrphanedActivity(streamID: String, status: AgentRunActivityStatus, activity: String) async -> Bool
+    func endOrphanedActivity(_ orphan: OrphanedLiveActivity, status: AgentRunActivityStatus, activity: String) async -> Bool
 }
 
 extension AgentLiveActivityManaging {
@@ -119,9 +131,9 @@ extension AgentLiveActivityManaging {
                       sessionTitle: String, turn: String, startedAt: Date) {}
     func movePushSession(to key: String) {}
     var drivenSessionID: String? { nil }
-    func orphanedActivities() -> [OrphanedLiveActivity] { [] }
+    func orphanedActivities() async -> [OrphanedLiveActivity] { [] }
     @discardableResult
-    func endOrphanedActivity(streamID: String, status: AgentRunActivityStatus, activity: String) async -> Bool { false }
+    func endOrphanedActivity(_ orphan: OrphanedLiveActivity, status: AgentRunActivityStatus, activity: String) async -> Bool { false }
 }
 
 @MainActor
@@ -129,11 +141,12 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
     static let shared = AgentLiveActivityManager(pushKeys: LiveActivityPushKeys(defaults: .standard))
 
     private let minimumUpdateInterval: TimeInterval
+    private let activitiesEnabled: () -> Bool
+    private let activitySource: @Sendable () -> [Activity<AgentRunActivityAttributes>]
+    private var activityTask: Task<Void, Never>?
     private var activity: Activity<AgentRunActivityAttributes>?
     private var currentState: AgentRunActivityAttributes.ContentState?
-    private var currentSessionID: String?
-    private var currentStreamID: String?
-    private var currentServer: URL?
+    private var currentAttributes: AgentRunActivityAttributes?
     private var drivenPushSessionID: String?
     private var drivenPushServer: URL?
     private let pushKeys: LiveActivityPushKeys
@@ -153,10 +166,20 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
     private let pushHandoffLimit: Duration = .seconds(10)
 
     init(minimumUpdateInterval: TimeInterval = 1.5, pushKeys: LiveActivityPushKeys = LiveActivityPushKeys(defaults: nil),
-         pushRegistrar: PushActivityRegistrar? = nil) {
+         pushRegistrar: PushActivityRegistrar? = nil,
+         activitiesEnabled: @escaping () -> Bool = { ActivityAuthorizationInfo().areActivitiesEnabled },
+         activitySource: @escaping @Sendable () -> [Activity<AgentRunActivityAttributes>] = {
+             Activity<AgentRunActivityAttributes>.activities
+         }) {
         self.minimumUpdateInterval = minimumUpdateInterval
+        self.activitiesEnabled = activitiesEnabled
+        self.activitySource = activitySource
         self.pushKeys = pushKeys
         self.injectedPushRegistrar = pushRegistrar
+    }
+
+    @concurrent private func activities() async -> sending [Activity<AgentRunActivityAttributes>] {
+        activitySource()
     }
 
     func start(sessionID: String, server: URL, sessionTitle: String, streamID: String?, startedAt: Date = Date()) {
@@ -190,13 +213,13 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
     }
 
     var drivenSessionID: String? {
-        currentState?.isFinal == false ? currentSessionID : nil
+        currentState?.isFinal == false ? currentAttributes?.sessionID : nil
     }
 
     private var drivenPushIdentity: LiveActivityPushKeys.Identity? {
-        guard let drivenPushServer, let currentSessionID else { return nil }
-        return LiveActivityPushKeys.Identity(server: drivenPushServer, sessionID: currentSessionID,
-                                             streamID: currentStreamID)
+        guard let drivenPushServer, let currentAttributes else { return nil }
+        return LiveActivityPushKeys.Identity(server: drivenPushServer, sessionID: currentAttributes.sessionID,
+                                             streamID: currentAttributes.streamID)
     }
 
     private func rememberPushKey() {
@@ -204,9 +227,9 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         pushKeys.record(drivenPushSessionID, for: identity)
     }
 
-    private func releasePushKey(_ identity: LiveActivityPushKeys.Identity?) {
+    private func releasePushKey(_ identity: LiveActivityPushKeys.Identity?, in existing: [Activity<AgentRunActivityAttributes>]) {
         guard let identity, currentState?.isFinal != false || drivenPushIdentity != identity,
-              !Activity<AgentRunActivityAttributes>.activities.contains(where: {
+              !existing.contains(where: {
                   $0.activityState != .ended && $0.activityState != .dismissed
                       && LiveActivityPushKeys.Identity(of: $0.attributes) == identity
               }) else { return }
@@ -214,8 +237,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
     }
 
     private func drives(_ attributes: AgentRunActivityAttributes) -> Bool {
-        drivenSessionID == attributes.sessionID
-            && currentStreamID == AgentLiveActivityReusePolicy.normalizedStreamID(attributes.streamID)
+        currentState?.isFinal == false && currentAttributes?.matchesRun(attributes) == true
     }
 
     private func start(sessionID: String, sessionTitle: String, streamID: String?, startedAt: Date,
@@ -224,15 +246,14 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         let normalizedSessionID = sessionID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedSessionID.isEmpty else { return }
         cancelPushHandoff()
-        let normalizedStreamID = AgentLiveActivityReusePolicy.normalizedStreamID(streamID)
-        activeConnectedStreamID = normalizedStreamID
+        let attributes = AgentRunActivityAttributes(
+            sessionID: normalizedSessionID, sessionTitle: sessionTitle, streamID: streamID, startedAt: startedAt,
+            bot: bot, server: server, destinationURL: destinationURL, pushSessionID: pushSessionID
+        )
+        activeConnectedStreamID = attributes.streamID
 
-        if currentSessionID == normalizedSessionID,
-           currentStreamID == normalizedStreamID,
-           currentState?.isFinal == false,
-           activity?.activityState != .ended, activity?.activityState != .dismissed,
-           currentServer == server,
-           activity?.attributes.bot?.pushSessionID == bot?.pushSessionID {
+        if currentAttributes?.canReuse(for: attributes) == true, currentState?.isFinal == false,
+           activity.map(Self.isFinished) != true {
             if let pushSessionID {
                 drivenPushSessionID = pushSessionID
                 rememberPushKey()
@@ -255,21 +276,16 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             return
         }
 
-        let replacedPushIdentity = activity == nil ? drivenPushIdentity : nil
+        let replacedPushIdentity = activity == nil && currentState?.isFinal == false ? drivenPushIdentity : nil
         activity = nil
-        pushTokenTask?.cancel()
-        pushStateTask?.cancel()
-        pushOwner = nil
+        stopObservingPush()
         pendingUpdateTask?.cancel()
         pendingUpdateTask = nil
         pendingAlertStatus = nil
         rawResponseText = ""
-        currentSessionID = normalizedSessionID
-        currentStreamID = normalizedStreamID
-        currentServer = server
+        currentAttributes = attributes
         drivenPushSessionID = pushSessionID ?? bot?.pushSessionID
         drivenPushServer = server ?? bot.flatMap { HermesDeepLink.botDestination(from: $0.destinationURL)?.server }
-        releasePushKey(replacedPushIdentity)
         rememberPushKey()
         let state = AgentRunActivityStateReducer.initialState(
             sessionID: normalizedSessionID,
@@ -281,23 +297,13 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         let lifecycle = nextLifecycleGeneration()
         _ = nextUpdateGeneration()
 
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            activity = nil
-            return
-        }
-
-        Task { [weak self, lifecycle] in
-            await self?.requestOrUpdateActivity(
-                sessionID: normalizedSessionID,
-                streamID: normalizedStreamID,
-                sessionTitle: state.sessionTitle,
-                bot: bot,
-                server: server,
-                destinationURL: destinationURL,
-                pushSessionID: pushSessionID,
-                state: state,
-                lifecycle: lifecycle
-            )
+        activityTask = Task { [weak self, previous = activityTask] in
+            await previous?.value
+            guard let self, replacedPushIdentity != nil || (lifecycle == lifecycleGeneration && activitiesEnabled()) else { return }
+            let existing = await activities()
+            releasePushKey(replacedPushIdentity, in: existing)
+            guard lifecycle == lifecycleGeneration, activitiesEnabled() else { return }
+            await requestOrUpdateActivity(attributes, state: state, existingActivities: existing, lifecycle: lifecycle)
         }
     }
 
@@ -305,12 +311,16 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         currentState
     }
 
+    func waitForActivityTasks() async {
+        await activityTask?.value
+    }
+
     var drivenPushSessionIDForTesting: String? { drivenPushSessionID }
 
     private(set) var immediateWriteCountForTesting = 0
 
     func update(_ event: AgentLiveActivityEvent) {
-        guard currentState != nil else { return }
+        guard currentState?.isFinal == false else { return }
 
         switch event {
         case .sessionTitle(let title):
@@ -380,13 +390,13 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
     func markStale() {
         activeConnectedStreamID = nil
         guard currentState?.isFinal == false else { return }
-        if let pushOwner, let registrar = pushRegistrar,
-           let attributes = activity?.attributes, canReceivePush(attributes) {
+        if let registrar = pushRegistrar, let attributes = activity?.attributes ?? currentAttributes,
+           canReceivePush(attributes) {
             pendingUpdateTask?.cancel()
             pendingUpdateTask = nil
             let generation = nextUpdateGeneration()
-            if !registrar.isRegistered(pushOwner) {
-                awaitPushHandoff(owner: pushOwner, registrar: registrar, generation: generation)
+            if pushOwner.map(registrar.isRegistered) != true {
+                awaitPushHandoff(registrar: registrar, generation: generation)
             }
             return
         }
@@ -396,9 +406,11 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         }
     }
 
-    private func awaitPushHandoff(owner: String, registrar: PushActivityRegistrar, generation: Int) {
+    private func awaitPushHandoff(registrar: PushActivityRegistrar, generation: Int) {
         cancelPushHandoff()
         let lifecycle = lifecycleGeneration
+        let deadline = ContinuousClock.now + pushHandoffLimit
+        let pending = activity == nil ? activityTask : nil
         var backgroundTask = UIBackgroundTaskIdentifier.invalid
         let endBackgroundTask = {
             guard backgroundTask != .invalid else { return }
@@ -407,7 +419,9 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         }
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Hermes Live Activity handoff") { [weak self] in
             Task { @MainActor in
-                self?.cancelPushHandoff()
+                if self?.lifecycleGeneration == lifecycle, self?.updateGeneration == generation {
+                    self?.cancelPushHandoff()
+                }
                 endBackgroundTask()
             }
         }
@@ -415,11 +429,15 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             updateCurrentState { state in AgentRunActivityStateReducer.stale(state: state) }
             return
         }
-        pushHandoffTask = Task { [weak self, pushHandoffLimit] in
+        pushHandoffTask = Task { [weak self] in
             defer { endBackgroundTask() }
-            let registered = await registrar.awaitRegistration(owner, limit: pushHandoffLimit)
-            guard let self, !registered, updateGeneration == generation,
-                  lifecycleGeneration == lifecycle, pushOwner == owner,
+            await pending?.value
+            guard let self, !Task.isCancelled, updateGeneration == generation, lifecycleGeneration == lifecycle else { return }
+            let owner = pushOwner
+            if let owner, await registrar.awaitRegistration(owner, limit: ContinuousClock.now.duration(to: deadline)) {
+                return
+            }
+            guard !Task.isCancelled, updateGeneration == generation, lifecycleGeneration == lifecycle, pushOwner == owner,
                   let state = currentState, !state.isFinal else { return }
             var stale = AgentRunActivityStateReducer.stale(state: state)
             stale.chips = state.chips
@@ -435,7 +453,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
 
     func end(status: AgentRunActivityStatus, activity activityLine: String, errorSummary: String? = nil) {
         activeConnectedStreamID = nil
-        guard let currentState else { return }
+        guard let currentState, !currentState.isFinal, let currentAttributes else { return }
 
         cancelPushHandoff()
         pendingUpdateTask?.cancel()
@@ -451,39 +469,44 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         finalState.chips = currentState.chips
         self.currentState = finalState
         let endingActivity = activity
-        let endingSessionID = currentSessionID
+        let endingIdentity = drivenPushIdentity
         let lifecycle = nextLifecycleGeneration()
         _ = nextUpdateGeneration()
         activity = nil
-        if endingActivity == nil { releasePushKey(drivenPushIdentity) }
+        stopObservingPush()
 
-        Task { [weak self, endingActivity, lifecycle] in
-            await self?.endActivity(
-                endingActivity,
-                with: finalState,
-                status: status,
-                endingSessionID: endingSessionID,
-                lifecycle: lifecycle
-            )
+        activityTask = Task { [weak self, previous = activityTask] in
+            await previous?.value
+            guard let self else { return }
+            var target = endingActivity
+            if target == nil {
+                let existing = await activities()
+                releasePushKey(endingIdentity, in: existing)
+                guard lifecycle == lifecycleGeneration else { return }
+                target = existing.first { !Self.isFinished($0) && $0.attributes.matchesRun(currentAttributes) }
+            }
+            await endActivity(target, with: finalState, status: status, lifecycle: lifecycle)
         }
     }
 
-    func orphanedActivities() -> [OrphanedLiveActivity] {
-        let all = Activity<AgentRunActivityAttributes>.activities
+    func orphanedActivities() async -> [OrphanedLiveActivity] {
+        let all = await activities()
+        guard !Task.isCancelled else { return [] }
         let result: [OrphanedLiveActivity] = all.compactMap { activity in
             guard activity.attributes.bot == nil, !activity.attributes.isHermesSession else { return nil }
             guard let streamID = AgentLiveActivityReusePolicy.normalizedStreamID(activity.attributes.streamID) else {
                 return nil
             }
             let state = activity.content.state
-            guard state.isFinal == false else { return nil }
+            guard !Self.isFinished(activity) else { return nil }
             guard streamID != activeConnectedStreamID else { return nil }
             return OrphanedLiveActivity(
                 streamID: streamID,
                 sessionID: state.sessionID,
                 sessionTitle: state.sessionTitle,
                 updatedAt: state.updatedAt,
-                server: activity.attributes.server
+                server: activity.attributes.server,
+                activityID: activity.id
             )
         }
         return result
@@ -495,11 +518,15 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
     }
 
     func settleActivitiesFromPreviousLaunch(checking hermes: HermesRunCheck? = nil) async {
-        let persisted = Activity<AgentRunActivityAttributes>.activities
-        pushKeys.prune(keeping: Set(persisted.compactMap { LiveActivityPushKeys.Identity(of: $0.attributes) }
-            + [drivenPushIdentity].compactMap { $0 }))
+        let lifecycle = lifecycleGeneration
+        let persisted = await activities()
+        guard !Task.isCancelled else { return }
+        if lifecycle == lifecycleGeneration {
+            pushKeys.prune(keeping: Set(persisted.compactMap { LiveActivityPushKeys.Identity(of: $0.attributes) }
+                + [drivenPushIdentity].compactMap { $0 }))
+        }
         func find(_ id: String) -> Activity<AgentRunActivityAttributes>? {
-            Activity<AgentRunActivityAttributes>.activities.first { $0.id == id }
+            persisted.first { $0.id == id }
         }
         await settle(
             persisted.filter { $0.id != activity?.id }.map {
@@ -533,11 +560,10 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         let held = activeConnectedStreamID == nil && currentState?.isFinal == false ? activity?.id : nil
         let lifecycle = lifecycleGeneration, generation = updateGeneration, pushKey = drivenPushSessionID
         let response = String(localized: "Response complete")
-        func find(_ id: String) -> Activity<AgentRunActivityAttributes>? {
-            Activity<AgentRunActivityAttributes>.activities.first { $0.id == id }
-        }
+        let persistedActivities = await activities()
+        guard !Task.isCancelled else { return }
         await endFinished(
-            Activity<AgentRunActivityAttributes>.activities
+            persistedActivities
                 .filter { !Self.isFinished($0) && ($0.id != activity?.id || $0.id == held) }
                 .map { leftover(id: $0.id, attributes: $0.attributes, isFinished: false) },
             held: held, checking: hermes,
@@ -548,7 +574,8 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             },
             end: { leftover in
                 @MainActor func unowned() -> Activity<AgentRunActivityAttributes>? {
-                    guard let persisted = find(leftover.id), !Self.isFinished(persisted), activity?.id != leftover.id,
+                    guard let persisted = persistedActivities.first(where: { $0.id == leftover.id }),
+                          !Self.isFinished(persisted), activity?.id != leftover.id,
                           !drives(leftover.attributes) else { return nil }
                     return persisted
                 }
@@ -568,6 +595,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             runningKeys: { await hermes.runningKeys($0) }
         )
         for (leftover, action) in zip(leftovers, actions) where action == .endComplete {
+            guard !Task.isCancelled else { return }
             if leftover.id == held { endHeld() } else { await end(leftover) }
         }
     }
@@ -582,7 +610,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             runningKeys: { await hermes?.runningKeys($0) }
         )
         func unchanged(_ snapshot: LeftoverLiveActivity) -> Bool {
-            guard activity?.id != snapshot.id, !drives(snapshot.attributes),
+            guard !Task.isCancelled, activity?.id != snapshot.id, !drives(snapshot.attributes),
                   let finished = isFinished(snapshot.id) else { return false }
             return finished == snapshot.isFinished
                 && pushKeys.pushTarget(for: snapshot.attributes)?.sessionID == snapshot.pushSessionID
@@ -621,10 +649,8 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
     @discardableResult
     func restoreOwnership(attributes: AgentRunActivityAttributes,
                           state: AgentRunActivityAttributes.ContentState) -> Bool {
-        guard currentSessionID == nil, attributes.bot != nil || attributes.isHermesSession, !state.isFinal else { return false }
-        currentSessionID = attributes.sessionID
-        currentStreamID = AgentLiveActivityReusePolicy.normalizedStreamID(attributes.streamID)
-        currentServer = attributes.server
+        guard currentAttributes == nil, attributes.bot != nil || attributes.isHermesSession, !state.isFinal else { return false }
+        currentAttributes = attributes
         drivenPushServer = attributes.pushTarget?.server
         drivenPushSessionID = pushKeys.pushTarget(for: attributes)?.sessionID
         currentState = state.presented(attributes: attributes, systemIsStale: false)
@@ -637,12 +663,12 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
 
     func dismissFinishedActivity(from url: URL) async {
         guard let requestedID = AgentRunTapTarget.activityID(from: url),
-              let tapped = Activity<AgentRunActivityAttributes>.activities.first(where: {
+              let tapped = await activities().first(where: {
                   AgentLiveActivityTapPolicy.shouldDismiss(
                     requestedID: requestedID, activityID: $0.id,
                     isFinal: $0.content.state.isFinal, activityState: $0.activityState
                   )
-              }) else { return }
+              }), !Task.isCancelled else { return }
         let lifecycle = lifecycleGeneration
         await tapped.end(nil, dismissalPolicy: .immediate)
         if lifecycleGeneration == lifecycle, activity?.id == tapped.id {
@@ -653,31 +679,28 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
 
     @discardableResult
     func endOrphanedActivity(
-        streamID: String,
+        _ orphan: OrphanedLiveActivity,
         status: AgentRunActivityStatus,
         activity activityLine: String
     ) async -> Bool {
-        guard let normalized = AgentLiveActivityReusePolicy.normalizedStreamID(streamID) else { return false }
-
-        var didEndRunningActivity = false
-        for persisted in Activity<AgentRunActivityAttributes>.activities
-        where AgentLiveActivityReusePolicy.normalizedStreamID(persisted.attributes.streamID) == normalized {
-            guard persisted.content.state.isFinal == false else { continue }
-            await endPersisted(persisted, status: status, activity: activityLine)
-            didEndRunningActivity = true
+        let lifecycle = lifecycleGeneration, generation = updateGeneration
+        guard let id = orphan.activityID, let persisted = await activities().first(where: { $0.id == id }) else {
+            return false
         }
-
-        if normalized == currentStreamID {
-            reset()
+        func canEnd() -> Bool {
+            !Task.isCancelled && !Self.isFinished(persisted) && orphan.streamID != activeConnectedStreamID
+                && (!drives(persisted.attributes) || activity?.id == id)
+                && lifecycle == lifecycleGeneration && generation == updateGeneration
         }
-
-        return didEndRunningActivity
-    }
-
-    private func endPersisted(_ persisted: Activity<AgentRunActivityAttributes>,
-                              status: AgentRunActivityStatus, activity activityLine: String) async {
+        guard canEnd() else { return false }
         await retirePush(persisted)
+        guard canEnd() else {
+            if activity?.id == id { observePush(persisted) }
+            return false
+        }
         await finishPersisted(persisted, status: status, activity: activityLine)
+        if lifecycle == lifecycleGeneration, generation == updateGeneration, activity?.id == id { reset() }
+        return true
     }
 
     private func finishPersisted(_ persisted: Activity<AgentRunActivityAttributes>,
@@ -691,33 +714,14 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
     }
 
     private func requestOrUpdateActivity(
-        sessionID: String,
-        streamID: String?,
-        sessionTitle: String,
-        bot: AgentRunActivityBot?,
-        server: URL?,
-        destinationURL: URL?,
-        pushSessionID: String?,
+        _ attributes: AgentRunActivityAttributes,
         state: AgentRunActivityAttributes.ContentState,
+        existingActivities: [Activity<AgentRunActivityAttributes>],
         lifecycle: Int
     ) async {
-        guard lifecycle == lifecycleGeneration else { return }
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            return
-        }
-
         do {
-            let existingActivities = Activity<AgentRunActivityAttributes>.activities
             let reusableActivity = existingActivities.first { existing in
-                existing.activityState != .ended && existing.activityState != .dismissed
-                && existing.attributes.bot?.pushSessionID == bot?.pushSessionID
-                && existing.attributes.server == server
-                && AgentLiveActivityReusePolicy.canReuseActivity(
-                    existingSessionID: existing.attributes.sessionID,
-                    existingStreamID: existing.attributes.streamID,
-                    requestedSessionID: sessionID,
-                    requestedStreamID: streamID
-                )
+                !Self.isFinished(existing) && existing.attributes.canReuse(for: attributes)
             }
 
             for staleActivity in existingActivities {
@@ -732,7 +736,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             }
             guard lifecycle == lifecycleGeneration else { return }
 
-            if let existing = reusableActivity {
+            if let existing = reusableActivity, !Self.isFinished(existing) {
                 activity = existing
                 observePush(existing)
                 let latestState = Self.keepingRelayCounts(currentState ?? state, on: existing)
@@ -741,32 +745,18 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
                     alertConfiguration: firstWriteAlert(shown: existing.content.state.status,
                                                         latest: latestState, on: existing)
                 )
-                lastSentUpdateAt = Date()
+                if lifecycle == lifecycleGeneration { lastSentUpdateAt = Date() }
                 return
             }
 
-            let wantsPushToken = bot != nil || server.map(isPaired) == true
-            let attributes = AgentRunActivityAttributes(
-                sessionID: sessionID,
-                sessionTitle: sessionTitle,
-                streamID: streamID,
-                startedAt: state.startedAt,
-                bot: bot,
-                server: server,
-                destinationURL: destinationURL,
-                pushSessionID: pushSessionID,
-                requestedPush: wantsPushToken ? true : nil
-            )
+            let wantsPushToken = attributes.bot != nil || attributes.server.map(isPaired) == true
+            var attributes = attributes
+            attributes.requestedPush = wantsPushToken ? true : nil
             let requestedActivity = try Activity.request(
                 attributes: attributes,
                 content: ActivityContent(state: state, staleDate: staleDate(for: state)),
                 pushType: wantsPushToken ? .token : nil
             )
-            guard lifecycle == lifecycleGeneration else {
-                await requestedActivity.end(nil, dismissalPolicy: .immediate)
-                releasePushKey(LiveActivityPushKeys.Identity(of: attributes))
-                return
-            }
             activity = requestedActivity
             UsageReports.shared.record(.liveActivity)
             observePush(requestedActivity)
@@ -777,7 +767,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
                                                         on: requestedActivity)
                 )
             }
-            lastSentUpdateAt = Date()
+            if lifecycle == lifecycleGeneration { lastSentUpdateAt = Date() }
         } catch {
             activity = nil
         }
@@ -794,7 +784,10 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         self.currentState = updatedState
         if immediate { immediateWriteCountForTesting += 1 }
 
-        guard let activity else { return }
+        guard let activity else {
+            _ = nextUpdateGeneration()
+            return
+        }
         pendingAlertStatus = AgentLiveActivityAlertPolicy.pending(
             pendingAlertStatus, previous: currentState.status, next: updatedState.status,
             canReceivePush: canReceivePush(activity.attributes),
@@ -869,18 +862,17 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         let alert = pendingAlertStatus.map { Self.alert(for: $0, title: state.sessionTitle) }
         pendingAlertStatus = nil
         await activity.update(ActivityContent(state: state, staleDate: staleDate), alertConfiguration: alert)
-        lastSentUpdateAt = Date()
+        if generation == updateGeneration { lastSentUpdateAt = Date() }
     }
 
     private func endActivity(
         _ endingActivity: Activity<AgentRunActivityAttributes>?,
         with finalState: AgentRunActivityAttributes.ContentState,
         status: AgentRunActivityStatus,
-        endingSessionID: String?,
         lifecycle: Int
     ) async {
         guard let endingActivity else {
-            resetIfStillCurrent(endingSessionID: endingSessionID, finalState: finalState)
+            if lifecycle == lifecycleGeneration { reset() }
             return
         }
 
@@ -889,7 +881,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         let shownState = Self.keepingRelayCounts(finalState, on: endingActivity)
 
         await endingActivity.update(ActivityContent(state: shownState, staleDate: nil))
-        if status == .complete {
+        if status == .complete, lifecycle == lifecycleGeneration {
             try? await Task.sleep(nanoseconds: 600_000_000)
         }
 
@@ -902,7 +894,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             ActivityContent(state: shownState, staleDate: nil),
             dismissalPolicy: policy
         )
-        resetIfStillCurrent(endingSessionID: endingSessionID, finalState: finalState)
+        if lifecycle == lifecycleGeneration { reset() }
     }
 
     private func dismissalPolicy(for status: AgentRunActivityStatus) -> ActivityUIDismissalPolicy {
@@ -973,16 +965,18 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         token.map { String(format: "%02x", $0) }.joined()
     }
 
+    private func stopObservingPush() {
+        pushTokenTask?.cancel()
+        pushStateTask?.cancel()
+        pushTokenTask = nil
+        pushStateTask = nil
+        pushOwner = nil
+    }
+
     private func retirePush(_ retiring: Activity<AgentRunActivityAttributes>) async {
-        if pushOwner == retiring.id {
-            pushTokenTask?.cancel()
-            pushStateTask?.cancel()
-            pushTokenTask = nil
-            pushStateTask = nil
-            pushOwner = nil
-        }
+        if pushOwner == retiring.id { stopObservingPush() }
         await retireRoute(owner: retiring.id, attributes: retiring.attributes)
-        if retiring.activityState == .ended || retiring.activityState == .dismissed {
+        if activity?.id == retiring.id, retiring.activityState == .ended || retiring.activityState == .dismissed {
             pushKeys.forget(retiring.attributes)
         } else {
             forgetPushKey(owner: retiring.id, attributes: retiring.attributes)
@@ -1001,11 +995,10 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
 
     private func reset() {
         cancelPushHandoff()
+        stopObservingPush()
         activity = nil
         currentState = nil
-        currentSessionID = nil
-        currentStreamID = nil
-        currentServer = nil
+        currentAttributes = nil
         drivenPushSessionID = nil
         drivenPushServer = nil
         activeConnectedStreamID = nil
@@ -1026,18 +1019,6 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
     private func nextLifecycleGeneration() -> Int {
         lifecycleGeneration += 1
         return lifecycleGeneration
-    }
-
-    private func resetIfStillCurrent(
-        endingSessionID: String?,
-        finalState: AgentRunActivityAttributes.ContentState
-    ) {
-        guard currentSessionID == endingSessionID,
-              currentState == finalState else {
-            return
-        }
-
-        reset()
     }
 }
 
@@ -1071,7 +1052,7 @@ enum LiveActivityReconciler {
         manager: (any AgentLiveActivityManaging)? = nil
     ) async {
         let manager = manager ?? AgentLiveActivityManager.shared
-        let orphans = manager.orphanedActivities()
+        let orphans = await manager.orphanedActivities()
         guard !orphans.isEmpty else { return }
         liveActivityReconcilerLogger.notice("Checking \(orphans.count, privacy: .public) persisted Live Activity(ies) against server status")
 
@@ -1087,7 +1068,7 @@ enum LiveActivityReconciler {
             endOrphan: { orphan, outcome in
                 liveActivityReconcilerLogger.notice("Ending orphaned Live Activity \(orphan.streamID, privacy: .public) — server reports the run is over (\(outcome.status.rawValue, privacy: .public))")
                 return await manager.endOrphanedActivity(
-                    streamID: orphan.streamID,
+                    orphan,
                     status: outcome.status,
                     activity: outcome.activity
                 )
