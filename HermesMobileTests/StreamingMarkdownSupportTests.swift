@@ -267,7 +267,7 @@ final class TableCellWidthCapTests: XCTestCase {
         XCTAssertEqual(view.contentOffset.y, 40, accuracy: 0.5)
 
         for coasting in [true, false] {
-            view.readerDragging = true
+            view.readerDragging = !coasting
             view.coasting = coasting
             view.contentOffset.y = bottom + (coasting ? 0 : 20)
             if !coasting { view.layoutIfNeeded() }
