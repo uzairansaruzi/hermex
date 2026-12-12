@@ -1503,6 +1503,11 @@ struct ChatView: View {
         )
     }
 
+    private var canChangeGitBranch: Bool {
+        !session.isSessionReadOnly && !gitWriteAvailability.writesDisabled
+            && !gitAvailabilityViewModel.isRetired && !gitAvailabilityViewModel.isRunningGitAction
+    }
+
     @ViewBuilder
     private func gitSheet(_ sheet: ActiveGitSheet) -> some View {
         switch sheet {
@@ -1534,6 +1539,7 @@ struct ChatView: View {
                 onCreate: closeBranchPicker(checkingOut:),
                 onRefresh: { Task { await gitAvailabilityViewModel.loadBranches() } }
             )
+            .disabled(!canChangeGitBranch)
             .themedPageBackground()
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -1715,6 +1721,7 @@ struct ChatView: View {
 
     @MainActor
     private func performGitCheckout(_ target: GitCheckoutTarget, stashingChanges: Bool = false) async {
+        guard canChangeGitBranch, !Task.isCancelled else { return }
         let git = gitAvailabilityViewModel
         let outcome = await git.checkout(target, stashingChanges: stashingChanges)
         if outcome == .retired || git.isRetired {

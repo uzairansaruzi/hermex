@@ -44,9 +44,9 @@ struct GitActionsMenuButton: UIViewRepresentable {
             coordinator.pendingMenu = Task { @MainActor in
                 let git = coordinator.owner.git
                 HapticButtonHaptics.tap(isEnabled: coordinator.owner.isHapticsEnabled)
-                await git.refreshForMenu()
+                let refreshed = await git.refreshForMenu()
                 let current = coordinator.owner
-                guard !Task.isCancelled, git === current.git, git.hasRepository,
+                guard refreshed, !Task.isCancelled, git === current.git, git.hasRepository,
                       !git.isRetired, !current.availability().isViewingCachedData else {
                     completion([])
                     return
