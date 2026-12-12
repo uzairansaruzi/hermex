@@ -724,6 +724,7 @@ struct ChatView: View {
                 }
             },
             isChatSettingsPresented: $showsChatSettings,
+            promptJump: viewModel.promptJump,
             isModelSettingsPresented: $showsModelSettings,
             modelConfirmationControls: viewModel.hermesSettings?.controls,
             approvals: viewModel.composerApprovals,
@@ -2247,59 +2248,62 @@ struct ChatView: View {
         }
     }
 
-    @ViewBuilder
-    private var messageContent: some View {
-        let structure = transcriptStructure
-        ChatTranscriptView(
-            isLoading: viewModel.isLoading,
-            errorMessage: viewModel.errorMessage,
-            errorMayRetry: viewModel.errorMayRetry,
-            errorHostReason: viewModel.errorUnserved?.hostReason,
-            onServeEveryProfile: viewModel.errorUnserved == nil ? nil : { servingProfile = viewModel.errorUnserved?.profile },
-            messages: viewModel.messages,
-            displayedTranscriptMessages: displayedTranscriptMessages,
-            compressionReferenceCard: viewModel.compressionReferenceCard,
-            reasoningGroupsByAnchorID: viewModel.reasoningGroupsByAnchorID,
+    private func transcript(history: HermesPromptPageContext? = nil) -> some View {
+        let page = history?.page
+        let live = page == nil ? viewModel : nil
+        let structure = history?.structure ?? transcriptStructure
+        let isScrolledNearBottom = live != nil && self.isScrolledNearBottom
+        return ChatTranscriptView(
+            isLoading: live?.isLoading == true,
+            errorMessage: live?.errorMessage,
+            errorMayRetry: live?.errorMayRetry == true,
+            errorHostReason: live?.errorUnserved?.hostReason,
+            onServeEveryProfile: live?.errorUnserved == nil ? nil : { servingProfile = viewModel.errorUnserved?.profile },
+            messages: page?.messages ?? viewModel.messages,
+            displayedTranscriptMessages: page?.rows ?? displayedTranscriptMessages,
+            compressionReferenceCard: page?.compression ?? live?.compressionReferenceCard,
+            reasoningGroupsByAnchorID: page?.reasoning ?? viewModel.reasoningGroupsByAnchorID,
             completedToolCallGroupsForAnchor: { anchorMessageID in
-                viewModel.completedToolCallGroupsForAnchor(anchorMessageID)
+                if let page { return page.tools[anchorMessageID] ?? [] }
+                return viewModel.completedToolCallGroupsForAnchor(anchorMessageID)
             },
-            liveActivitySegments: viewModel.liveActivitySegments,
-            activitiesByAnchorID: viewModel.activitiesByAnchorID,
-            liveReasoningText: viewModel.liveReasoningText,
-            reasoningAnchorMessageID: viewModel.reasoningAnchorMessageID,
-            liveToolCalls: viewModel.liveToolCalls,
-            isReplayingLiveToolCalls: viewModel.isActiveStreamReplayConnection,
-            toolCallAnchorMessageID: viewModel.toolCallAnchorMessageID,
-            streamingAssistantMessageID: viewModel.streamingAssistantMessageID,
-            liveTokensPerSecond: viewModel.liveTokensPerSecond,
-            activeStreamRecoveryState: viewModel.activeStreamRecoveryState,
-            clarificationPromptID: requestInsetID,
+            liveActivitySegments: live?.liveActivitySegments ?? [],
+            activitiesByAnchorID: live?.activitiesByAnchorID ?? [:],
+            liveReasoningText: live?.liveReasoningText ?? "",
+            reasoningAnchorMessageID: live?.reasoningAnchorMessageID,
+            liveToolCalls: live?.liveToolCalls ?? [],
+            isReplayingLiveToolCalls: live?.isActiveStreamReplayConnection == true,
+            toolCallAnchorMessageID: live?.toolCallAnchorMessageID,
+            streamingAssistantMessageID: live?.streamingAssistantMessageID,
+            liveTokensPerSecond: live?.liveTokensPerSecond,
+            activeStreamRecoveryState: live?.activeStreamRecoveryState ?? .idle,
+            clarificationPromptID: live == nil ? nil : requestInsetID,
             hidesRunStatusAccessibility: activeRunStatusPresentation != nil,
             showsThinkingAndToolCards: thinkingAndToolCards.showsCards,
-            workingRowStartedAt: workingRowStartedAt,
-            isCompacting: viewModel.isCompacting,
-            requestWithdrawal: viewModel.hermesRequests?.withdrawal,
-            showsScrollToBottomButton: showsScrollToBottomButton,
-            shouldFollowLatestMessage: shouldFollowLatestMessage,
+            workingRowStartedAt: live == nil ? nil : workingRowStartedAt,
+            isCompacting: live?.isCompacting == true,
+            requestWithdrawal: live?.hermesRequests?.withdrawal,
+            showsScrollToBottomButton: live != nil && showsScrollToBottomButton,
+            shouldFollowLatestMessage: live != nil && shouldFollowLatestMessage,
             isDisclosureSettling: isDisclosureSettling,
             latestTranscriptMessageRole: latestTranscriptMessageRole,
             isScrolledNearBottom: isScrolledNearBottom,
-            activeStreamID: viewModel.activeStreamID,
-            streamingScrollTrigger: { viewModel.streamingScrollTrigger },
-            transcriptRelayoutScrollToken: viewModel.transcriptRelayoutScrollToken,
-            completedResponseRenderID: completedResponseRenderID,
+            activeStreamID: live?.activeStreamID,
+            streamingScrollTrigger: { live?.streamingScrollTrigger ?? 0 },
+            transcriptRelayoutScrollToken: live?.transcriptRelayoutScrollToken ?? 0,
+            completedResponseRenderID: live == nil ? nil : completedResponseRenderID,
             bottomAnchorID: bottomAnchorID,
             transcriptSpacing: transcriptSpacing,
             transcriptBottomInsetHeight: transcriptBottomInsetHeight,
             scrollToBottomButtonBottomPadding: scrollToBottomButtonBottomPadding,
-            localAttachmentPreviews: viewModel.localAttachmentPreviews,
+            localAttachmentPreviews: live?.localAttachmentPreviews ?? [:],
             listeningMessageID: viewModel.listeningMessageID,
-            isViewingCachedData: viewModel.isViewingCachedData,
-            hasOlderMessages: viewModel.hasOlderMessages,
-            isLoadingOlderMessages: viewModel.isLoadingOlderMessages,
-            isRegeneratingMessage: viewModel.isRegeneratingMessage,
-            isEditingMessage: viewModel.isEditingMessage,
-            isForkingMessage: viewModel.isForkingMessage,
+            isViewingCachedData: live?.isViewingCachedData == true,
+            hasOlderMessages: live?.hasOlderMessages == true,
+            isLoadingOlderMessages: live?.isLoadingOlderMessages == true,
+            isRegeneratingMessage: live?.isRegeneratingMessage == true,
+            isEditingMessage: live?.isEditingMessage == true,
+            isForkingMessage: live?.isForkingMessage == true,
             loadAttachmentImage: { path in
                 await viewModel.attachmentImageData(path: path)
             },
@@ -2319,22 +2323,25 @@ struct ChatView: View {
             },
             transcriptMediaCacheNamespace: transcriptMediaCacheNamespace,
             actionContext: { message, visibleIndex in
-                viewModel.actionContext(for: message, visibleIndex: visibleIndex)
+                if let live { return live.actionContext(for: message, visibleIndex: visibleIndex) }
+                guard !message.isSteerMessage else { return nil }
+                return MessageActionContext(message: message, visibleIndex: visibleIndex, messagesOffset: nil,
+                                            offersHistoryActions: false, offersFork: false)
             },
-            shouldRenderMessageRow: shouldRenderMessageRow,
+            shouldRenderMessageRow: ChatViewModel.hasTranscriptMessageRowContent,
             onLoadMessages: {
                 await loadMessages()
             },
             onLoadOlderMessages: {
                 await loadOlderMessages()
             },
-            onUpdateScrollMetrics: updateScrollMetrics,
-            onFollowEvent: handleFollowEvent,
-            onDisclosureToggle: handleDisclosureToggle,
+            onUpdateScrollMetrics: { if live != nil { updateScrollMetrics($0) } },
+            onFollowEvent: { if live != nil { handleFollowEvent($0) } },
+            onDisclosureToggle: { if live != nil { handleDisclosureToggle() } },
             turnFolds: structure.folds,
             terminalReplyRenderIDs: structure.terminalReplyRenderIDs,
-            expandedTurnKeys: viewModel.expandedTurnKeys,
-            onToggleTurnFold: toggleTurnFold,
+            expandedTurnKeys: history?.expanded ?? viewModel.expandedTurnKeys,
+            onToggleTurnFold: history?.toggle ?? toggleTurnFold,
             onDismissKeyboard: dismissKeyboard,
             onScrollToBottom: scrollToBottom,
             onScrollToLatestTranscriptMessage: { proxy in
@@ -2354,47 +2361,72 @@ struct ChatView: View {
             onFork: { context in
                 Task { await forkFromMessage(context) }
             },
-            onCopy: { context in
-                UIPasteboard.general.string = context.copyText
-                ChatHaptics.copied(isEnabled: isHapticsEnabled)
-            },
-            inlineCommitContext: inlineCommitContext,
+            onCopy: copyTranscriptMessage,
+            inlineCommitContext: live == nil ? nil : inlineCommitContext,
             onInlineCommit: {
                 Task { await performQuickCommit(push: true) }
             },
-            turnChangesSummary: turnChangesRecapSummary,
+            turnChangesSummary: live == nil ? nil : turnChangesRecapSummary,
             onOpenTurnDiff: {
                 presentTurnDiff(for: turnChangesRecapSummary)
             },
             onOpenTurnFileDiff: { file in
                 turnDiffPresentation = TurnDiffPresentation(turnChangesRecapSummary, initial: file)
             },
-            forkOrigin: shownForkOrigin,
+            forkOrigin: live == nil ? nil : shownForkOrigin,
             onOpenForkParent: openForkParent,
-            settledPlan: viewModel.hermesActivity?.settledPlan?.plan,
-            settledPlanAfterRenderID: settledPlanAfterRenderID,
-            turnOutcome: hermesTurnOutcome,
-            screenCard: botScreenCard,
-            queuedPrompts: viewModel.queuedPromptMessages,
-            lostTurn: viewModel.lostTurn,
+            settledPlan: live?.hermesActivity?.settledPlan?.plan,
+            settledPlanAfterRenderID: live == nil ? nil : settledPlanAfterRenderID,
+            turnOutcome: live == nil ? nil : hermesTurnOutcome,
+            screenCard: live == nil ? nil : botScreenCard,
+            queuedPrompts: live?.queuedPromptMessages ?? [],
+            lostTurn: live?.lostTurn,
             onDiscardLostTurn: { Task { await viewModel.discardLostTurn() } },
-            queuePause: viewModel.queuePause,
+            queuePause: live?.queuePause,
             onResumeQueue: { Task { await viewModel.resumeQueue() } },
             isCronRun: isCronRun,
             onCopyQueuedPrompt: { text in
                 UIPasteboard.general.string = text
                 ChatHaptics.copied(isEnabled: isHapticsEnabled)
             },
-            queuedPromptActions: viewModel.queuedPromptActions,
+            queuedPromptActions: live?.queuedPromptActions ?? [:],
             onQueuedPromptAction: handleQueuedPromptAction,
-            waitingSend: viewModel.waitingSendMessage,
+            waitingSend: live?.waitingSendMessage,
             onCancelWaitingSend: viewModel.cancelWaitingSend,
-            continuity: continuity,
-            delegatedWork: delegatedWork,
+            continuity: live == nil ? nil : continuity,
+            promptJump: live?.promptJump,
+            promptPage: history,
+            delegatedWork: live == nil ? nil : delegatedWork,
             onOpenDelegatedWork: openDelegatedWork,
             turnHeadings: structure.turnHeadings,
             agentName: agentName
         )
+    }
+
+    private var messageContent: some View {
+        VStack(spacing: 0) {
+            if let jump = viewModel.promptJump, let page = jump.page {
+                HermesPromptPageView(
+                    jump: jump, page: page, showsCards: thinkingAndToolCards.showsCards, foldsTurns: foldsSettledTurns
+                ) { history in
+                    transcript(history: history)
+                }
+                .id(page.id)
+            } else {
+                transcript()
+            }
+        }
+        .onChange(of: completedResponseRenderID) { _, destination in
+            guard destination != nil, let jump = viewModel.promptJump, jump.page != nil else { return }
+            jump.backToLatest()
+            viewModel.followLatch = .init(isFollowing: false)
+        }
+        .onChange(of: viewModel.promptJump?.page?.id) { _, pageID in
+            followScrollGeneration += 1
+            if pageID != nil { completedResponseRenderID = nil }
+            hydratedCompletionStreamID = nil
+            completionScrollPolicy.readerDidInteract()
+        }
         .onChange(of: viewModel.latestRunOutcome) {
             handleLatestRunOutcomeChange(viewModel.latestRunOutcome)
         }
@@ -2591,12 +2623,9 @@ struct ChatView: View {
         )
     }
 
-    private func shouldRenderMessageRow(_ message: ChatMessage) -> Bool {
-        if message.content?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-            return true
-        }
-
-        return message.role == "user" && message.attachments?.isEmpty == false
+    private func copyTranscriptMessage(_ context: MessageActionContext) {
+        UIPasteboard.general.string = context.copyText
+        ChatHaptics.copied(isEnabled: isHapticsEnabled)
     }
 
     private var transcriptMessages: [TranscriptMessage] {
@@ -2623,31 +2652,7 @@ struct ChatView: View {
             latestRunOutcome: viewModel.latestRunOutcome
         )
         return transcriptStructureMemo.structure(for: inputs) {
-            TranscriptStructureMemo.Structure(
-                folds: foldsSettledTurns ? TranscriptTurnFolds.derive(
-                    transcriptMessages: transcriptMessages,
-                    messages: viewModel.messages,
-                    messageOffset: viewModel.messagesOffset,
-                    activityAnchorIDs: activityAnchorIDs,
-                    rendersBubble: shouldRenderMessageRow,
-                    isStreamActive: inputs.isStreamActive,
-                    streamingAssistantMessageID: inputs.streamingAssistantMessageID,
-                    latestRunOutcome: inputs.latestRunOutcome
-                ) : .none,
-                terminalReplyRenderIDs: TranscriptMessageMetaPolicy.terminalReplyRenderIDs(
-                    transcriptMessages: transcriptMessages,
-                    messages: viewModel.messages,
-                    messageOffset: viewModel.messagesOffset,
-                    rendersBubble: shouldRenderMessageRow,
-                    isStreamActive: inputs.isStreamActive,
-                    streamingAssistantMessageID: inputs.streamingAssistantMessageID
-                ),
-                turnHeadings: TranscriptTurnHeadings.derive(
-                    transcriptMessages: transcriptMessages,
-                    activityAnchorIDs: activityAnchorIDs,
-                    rendersBubble: shouldRenderMessageRow
-                )
-            )
+            inputs.derive(rows: transcriptMessages, messages: viewModel.messages, offset: viewModel.messagesOffset)
         }
     }
 
@@ -3917,7 +3922,7 @@ struct ChatView: View {
     }
 
     private func scrollToHydratedCompletionIfReady() {
-        guard isOnScreen, viewModel.activeStreamID == nil,
+        guard isOnScreen, viewModel.promptJump?.page == nil, viewModel.activeStreamID == nil,
               viewModel.errorMessage == nil,
               let streamID = hydratedCompletionStreamID,
               viewModel.successfulResponseCompletion?.streamID == streamID,

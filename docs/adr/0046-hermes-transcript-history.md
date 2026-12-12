@@ -8,6 +8,18 @@ Area: chat-transcript
 
 Lives in: `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`
 
+## Keep Jump to Prompt outside the live history
+
+Both the pinned dashboard and gateway Webapp serve `timeline` and `messages/around` ([#1742](https://github.com/uzairansaruzi/hermex/issues/1742)). The pin's `persistence/sqlite/conversation/_store/timeline.py` can keep a prompt's original row as its cursor while returning the current copy's `row_id` after compaction. Follow `next_cursor` verbatim.
+
+A page can end before the answer to its last prompt. Continue uses the display offset from `messages/around` with `messages?order=oldest&include_compacted=true`. Both reads include the same lineage. Check the last displayed row’s ID before dropping the overlap. If a rewind or compaction moved the boundary, leave the current page in place. Carry the final assistant’s tool declarations so a result on the next page retains its arguments.
+
+Oldest-first reads on the pinned host omit the total and any indication of more rows. The total from the initial jump can go stale while a turn streams. Read one overlap, up to 120 new rows and one extra row. Offer Continue only when that extra row is present. If the host now returns only the overlap, keep the current page and remove Continue.
+
+Resolve an already displayed prompt to its current render ID just before scrolling, since a prepend shifts the indices. Otherwise render one independent page of up to 120 rows. Adding it to the newest rows would count the gap incorrectly in `nextOffset` and could make a later cache write or rewind treat those rows as contiguous. A send, leaving the chat or Back to Latest invalidates pending reads even if the connection stays up. A changed attach or stored key invalidates the page too.
+
+Lives in: `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`, `HermesMobileTests/Fixtures/HermesAgent/prompt-jump.json`
+
 ## Restart history from the newest page after a compaction
 
 `/compress` and `/compact` (#1050) send `session.compress` on the runtime once, with the Profile and any `focus`; a busy host refuses it (4009), and a rotated stored key in the reply's `info` is adopted first. Once the host removed rows, `HermesChatTurnCoordinator` starts the history again from the newest page, since the compaction archived or re-numbered every row held, and that page replaces the transcript, compaction card included; Load earlier reaches the rest. After a lost or unreadable answer, merging the newest page into the rows held could show turns twice, so `forgetHistoryUntilRebuild` resets the history and sets `needsRebuild`: the next attach, whether the recovery reattaches now or the chat already left, reads the newest page and rebuilds the transcript from it.

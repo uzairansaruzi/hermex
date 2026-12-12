@@ -252,6 +252,7 @@ struct MessageComposerView: View {
     var mayChangeFastMode = false
     var onSelectFastMode: (Bool) -> Void = { _ in }
     var isChatSettingsPresented: Binding<Bool> = .constant(false)
+    var promptJump: HermesPromptJump?
     var isModelSettingsPresented: Binding<Bool> = .constant(false)
     var modelConfirmationControls: BotChatControls?
     var approvals: ComposerApprovals?
@@ -270,6 +271,7 @@ struct MessageComposerView: View {
     @State private var showsWorkspaceSheet = false
     @State private var showsGitBranchPicker = false
     @State private var afterChatSettingsDismiss: (() -> Void)?
+    @State private var showsPromptJump = false
     @State private var optimisticWorkspacePath: String?
     @State private var favoriteModelKeys: [ModelFavoriteKey] = []
     @State private var recentModelKeys: [ModelFavoriteKey] = []
@@ -698,6 +700,9 @@ struct MessageComposerView: View {
         .onChange(of: isChatSettingsPresented.wrappedValue) { _, isPresented in
             if isPresented { prepareForComposerPresentation() }
         }
+        .sheet(isPresented: $showsPromptJump) {
+            if let promptJump { HermesPromptSheet(jump: promptJump) }
+        }
         .sheet(item: $selectedQuote, onDismiss: restoreFocusAfterPresentationIfNeeded) { quote in
             ComposerQuoteDetailView(
                 quote: quote,
@@ -956,6 +961,11 @@ struct MessageComposerView: View {
             contextSnapshot: contextWindowSnapshot,
             promptCache: promptCacheWarmUntil.map(PromptCacheClock.init),
             loadContextBreakdown: loadContextBreakdown,
+            promptJump: promptJump,
+            onJumpToPrompt: {
+                shouldRestoreFocusAfterPresentation = false
+                closeChatSettings { showsPromptJump = true }
+            },
             workspacePicker: { workspacePickerSheet(perform: closeChatSettings(then:)) },
             profileControl: {
                 profileSelector { profile in closeChatSettings { onSelectProfile(profile) } }
