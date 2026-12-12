@@ -42,12 +42,14 @@ Lives in: `HermesMobile/Features/Bots/BotArtifactPreview.swift`, `HermesMobile/N
 
 ## Keep chat outputs available across terminal backends
 
-Files opens the outputs from the current chat (#1747). A session-scoped download lets the host resolve an output in the right session. A directory listing uses the dashboard's filesystem and could show an unrelated folder with the same path when the terminal runs elsewhere. The browser therefore gets a workspace client only when `terminal_backend` is `local`. If the backend is remote or unknown, Files opens directly to the chat's outputs.
+Files opens the outputs from the current chat (#1747). Those downloads carry the stored session key. Workspace lists the working folder independently, including in chats with no outputs.
 
-Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Workspace/FileBrowserView.swift`
+The shared gateway returns `info.cwd` without `terminal_backend` on create and resume (`gateway/session_local.py`). The dashboard can browse a local filesystem or the Profile's SSH filesystem (`hermes_cli/web_routers/files.py`). When the backend is omitted or SSH, the first workspace read checks `terminal.backend` in that Profile's configuration. Only local and SSH are supported, and an explicit SSH session must match the Profile. A sandbox may have a folder with the same path on the dashboard host, so a successful listing alone cannot establish that the folder belongs to the chat. Listing, text preview and download all name the Profile.
+
+Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Workspace/FileBrowserView.swift`, `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`
 
 ## Search workspace files on a client of its own
 
-Workspace search (#1389) uses the `@` panel's whole-folder `complete.path` word. It names the folder explicitly, so it can run independently of the chat's runtime. `HermesChatTurnCoordinator.searchWorkspaceFiles` joins the shared socket with a separate client for each search and leaves when it answers. A search cancelled while the socket opens leaves at once, so a socket only it wanted closes.
+Workspace search (#1389) uses the `@` panel's whole-folder `complete.path` word. The legacy gateway uses the explicit folder. The shared gateway resolves the session's own folder and returns no hits without the runtime ID (`gateway/session_complete_path.py`). `HermesChatTurnCoordinator.searchWorkspaceFiles` joins the Profile's socket with a separate client for each search and leaves when it answers. A search cancelled while the socket opens leaves at once, so a socket only it wanted closes.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`

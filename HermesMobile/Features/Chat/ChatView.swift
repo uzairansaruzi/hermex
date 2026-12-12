@@ -2165,7 +2165,7 @@ struct ChatView: View {
            let namespace = viewModel.hermesAttachmentCacheNamespace {
             NavigationStack {
                 FileBrowserView(
-                    files: files.context.isLocal ? files : nil,
+                    files: files.context.supportsFileBrowser ? files : nil,
                     search: viewModel.workspaceFileSearch,
                     chatOutputs: ChatOutputsView(chat: viewModel, files: files, namespace: namespace,
                                                  navigation: outputNavigation,

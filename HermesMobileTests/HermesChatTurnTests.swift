@@ -1230,6 +1230,19 @@ import SwiftUI
         XCTAssertFalse(chat.model.filePathSearch.isLoading)
     }
 
+    func testFilesSearchUsesTheCanonicalSessionWhenTheSnapshotOmitsTheTerminalBackend() async throws {
+        var snapshot = try XCTUnwrap(canonicalSnapshot().fields)
+        snapshot["info"] = .object(["profile_name": .string("default"), "cwd": .string("/work/app")])
+        let chat = await openChat(runtime: "tip", snapshot: .object(snapshot), canonical: true)
+        let search = try XCTUnwrap(chat.model.workspaceFileSearch)
+        chat.host.next("complete.path", .init(result: completions(["@file:Notes/Route timing.txt": "Notes"])))
+
+        let rows = try await search("Route timing")
+
+        XCTAssertEqual(rows.map(\.path), ["Notes/Route timing.txt"])
+        XCTAssertEqual(chat.writes("complete.path").first?["session_id"], .string("tip"))
+    }
+
     func testFilesSearchesTheWholeFolderAfterTheChatDetachesForIt() async throws {
         let chat = await openChat()
         chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("docker")]))

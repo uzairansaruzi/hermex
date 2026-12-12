@@ -102,7 +102,7 @@ enum HermesCall: Equatable, Sendable {
     case commandDispatch(name: String, argument: String, sessionID: String)
     case completePath(word: String, sessionID: String, profile: String, timesOutLocally: Bool = false)
     case completeFolder(word: String, profile: String)
-    case completeWorkspacePath(word: String, cwd: String, profile: String)
+    case completeWorkspacePath(word: String, cwd: String, profile: String, sessionID: String?)
     case completeSlash(text: String, sessionID: String)
     case slashExec(sessionID: String, command: String)
 
@@ -604,8 +604,10 @@ enum HermesCall: Equatable, Sendable {
         case .completePath(let word, let sessionID, let profile, _):
             return ["word": .string(word), "session_id": .string(sessionID), "profile": .string(profile)]
         case .completeFolder(let word, let profile): return ["word": .string(word), "profile": .string(profile)]
-        case .completeWorkspacePath(let word, let cwd, let profile):
-            return ["word": .string(word), "cwd": .string(cwd), "profile": .string(profile)]
+        case .completeWorkspacePath(let word, let cwd, let profile, let sessionID):
+            var params: [String: BotJSON] = ["word": .string(word), "cwd": .string(cwd), "profile": .string(profile)]
+            if let sessionID { params["session_id"] = .string(sessionID) }
+            return params
         case .completeSlash(let text, let sessionID): return ["text": .string(text), "session_id": .string(sessionID)]
         case .slashExec(let sessionID, let command): return ["session_id": .string(sessionID), "command": .string(command)]
         case .insightsGet(let days, let profile): return ["days": .number(Double(days)), "profile": .string(profile)]
@@ -746,8 +748,8 @@ enum HermesCall: Equatable, Sendable {
             valid = !sessionID.isEmpty && Self.isSlashLine(command) && command.dropFirst().first?.isWhitespace == false
         case .completePath(let word, let sessionID, let profile, _):
             valid = !word.isEmpty && !word.contains(where: \.isWhitespace) && !sessionID.isEmpty && !profile.isEmpty
-        case .completeWorkspacePath(let word, let cwd, let profile):
-            valid = !word.isEmpty && !word.contains(where: \.isNewline) && !Self.isBlank(cwd) && !profile.isEmpty
+        case .completeWorkspacePath(let word, let cwd, let profile, let sessionID):
+            valid = !word.isEmpty && !word.contains(where: \.isNewline) && !Self.isBlank(cwd) && !profile.isEmpty && sessionID?.isEmpty != true
         case .subagentTail(let sessionID, let subagentID), .subagentInterrupt(let sessionID, let subagentID):
             valid = !sessionID.isEmpty && !subagentID.isEmpty
         case .subagentSteer(let sessionID, let subagentID, let text):

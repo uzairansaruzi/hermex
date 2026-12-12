@@ -1298,10 +1298,11 @@ through `HermesWorkspaceFileClient` (#1112), the `WorkspaceFileClient` beside we
 Profile, stored key, and the `cwd` and `terminal_backend` the latest `session.info` or attach
 reports; a Move to Project changes `cwd`, and the open tree drops everything and lists the new
 folder. Files opens the chat's outputs once the session has a stored key and a working folder.
-Previews use the same session-scoped downloads as transcript media. Only a confirmed `local`
-backend offers the Workspace picker, folder search and transcript workspace links. Other
-backends can keep their files on a different machine from the dashboard. The composer's
-`@` panel (#1113) and Git (#1114) still require a local workspace.
+Output previews use the same session-scoped downloads as transcript media. Workspace can
+browse local and SSH folders. When the shared gateway omits `terminal_backend`, or the chat
+reports SSH, the first workspace read checks the Profile's configured backend. Folder lists,
+text previews and downloads carry that Profile. Transcript workspace links, the composer's
+`@` panel (#1113) and Git (#1114) still require an explicitly local workspace.
 
 - **Fence.** `/api/fs/*` reads any host path a signed-in client names, so the fence is the
   client's rule, not a security boundary. Paths across the seam are workspace-relative; only the
@@ -1351,17 +1352,17 @@ backends can keep their files on a different machine from the dashboard. The com
 - **Files search (#1389).** A Files query the `@` panel would send as `@file:name` also asks
   that search, debounced, and lists the host's file hits (never folders) in a Workspace
   section above the loaded tree's matches ("Open Folders"), minus paths the tree already
-  shows. Pushing Files detaches the chat (#902), so the search names the folder as `cwd`
-  instead of the chat's runtime and runs on a client of its own that joins the shared socket
-  for one reply and leaves; it never reattaches the chat. A spaced name searches like any
-  other; one-character and path-shaped queries filter the loaded tree only. The section stays
+  shows. The legacy gateway uses `cwd`. The shared gateway requires the runtime ID to search
+  the chat's folder. A separate client joins the Profile's socket for one reply and leaves
+  without reattaching the chat. Spaced names work too. One-character and path-shaped queries
+  filter the loaded tree only. The section stays
   up while the root listing loads or fails, under its error bar and Try Again. Opening a hit
   opens its preview without listing or expanding a folder above it. A reply that lands after
   the `cwd` moved is stale; a failed search shows "Workspace search unavailable" with Try
   Again, never No Matches.
 - **Git reads (#1114).** The Git menu, Changes sheet, diffs and turn-changes card read
   through `HermesGitClient`, the `GitDataClient` beside webui's `WebUIGitClient`, mapped into
-  webui's Git models. Same `local` gate as Files; a folder outside a repository hides Git. It
+  webui's Git models. A folder outside a repository hides Git. It
   shows the whole repository holding the `cwd`: `GET /api/fs/git-root?path=<cwd>` resolves the
   root once per folder, and `git/status`, `git/review/list?scope=uncommitted` and
   `git/review/diff` all take `path=<root>`, since their paths are root-relative. Rows are

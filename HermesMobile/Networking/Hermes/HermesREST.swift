@@ -70,8 +70,8 @@ enum HermesREST: Equatable, Sendable {
     case skills(profile: String?)
     case setSkill(name: String, enabled: Bool, profile: String?)
     case skillContent(name: String, profile: String?)
-    case fsList(path: String)
-    case fsReadText(path: String)
+    case fsList(path: String, profile: String? = nil)
+    case fsReadText(path: String, profile: String? = nil)
     case gitRoot(path: String)
     case gitStatus(repository: String)
     case gitChanges(repository: String)
@@ -357,20 +357,10 @@ enum HermesREST: Equatable, Sendable {
             parts.queryItems = [URLQueryItem(name: "name", value: name)] + (parts.queryItems ?? [])
             guard let url = parts.url else { throw BotFailure.invalidAddress }
             return Self.get(url)
-        case .fsList(let path):
-            guard var parts = URLComponents(url: base.appendingPathComponent("api/fs/list"), resolvingAgainstBaseURL: false)
-            else { throw BotFailure.invalidAddress }
-            parts.queryItems = [URLQueryItem(name: "path", value: path)]
-            parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.get(url)
-        case .fsReadText(let path):
-            guard var parts = URLComponents(url: base.appendingPathComponent("api/fs/read-text"), resolvingAgainstBaseURL: false)
-            else { throw BotFailure.invalidAddress }
-            parts.queryItems = [URLQueryItem(name: "path", value: path)]
-            parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.get(url)
+        case .fsList(let path, let profile):
+            return try Self.fileQuery(base, "api/fs/list", path: path, profile: profile)
+        case .fsReadText(let path, let profile):
+            return try Self.fileQuery(base, "api/fs/read-text", path: path, profile: profile)
         case .gitRoot(let path):
             return try Self.pathQuery(base, "api/fs/git-root", [URLQueryItem(name: "path", value: path)])
         case .gitStatus(let repository):
@@ -625,6 +615,12 @@ enum HermesREST: Equatable, Sendable {
         guard !repository.isEmpty else { throw BotFailure.invalidAddress }
         return try send("POST", base.appendingPathComponent("api/plugins/hermex-push/git").appendingPathComponent(route),
                         fields.merging(["path": .string(repository)]) { $1 })
+    }
+
+    private static func fileQuery(_ base: URL, _ route: String, path: String, profile: String?) throws -> URLRequest {
+        var items = [URLQueryItem(name: "path", value: path)]
+        if let profile { items.append(URLQueryItem(name: "profile", value: profile)) }
+        return try pathQuery(base, route, items)
     }
 
     private static func pathQuery(_ base: URL, _ route: String, _ items: [URLQueryItem]) throws -> URLRequest {
