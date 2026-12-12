@@ -1297,9 +1297,11 @@ through `HermesWorkspaceFileClient` (#1112), the `WorkspaceFileClient` beside we
 `WebUIWorkspaceFileClient`. The chat's workspace (`HermesWorkspaceContext`) is its server,
 Profile, stored key, and the `cwd` and `terminal_backend` the latest `session.info` or attach
 reports; a Move to Project changes `cwd`, and the open tree drops everything and lists the new
-folder. Files and file links show only on a `local` backend, where the folder is on the host the
-dashboard reads; any other backend, or no `session.info` yet, hides them. The composer's `@`
-panel (#1113) and Git (#1114) read the same context.
+folder. Files opens the chat's outputs once the session has a stored key and a working folder.
+Previews use the same session-scoped downloads as transcript media. Only a confirmed `local`
+backend offers the Workspace picker, folder search and transcript workspace links. Other
+backends can keep their files on a different machine from the dashboard. The composer's
+`@` panel (#1113) and Git (#1114) still require a local workspace.
 
 - **Fence.** `/api/fs/*` reads any host path a signed-in client names, so the fence is the
   client's rule, not a security boundary. Paths across the seam are workspace-relative; only the
@@ -1317,8 +1319,8 @@ panel (#1113) and Git (#1114) read the same context.
   subfolder that row's failure; `EACCES` is a permission failure. None reports an error.
 - **Lazy folders.** The host lists one folder at a time, and a macOS-protected folder (Desktop,
   Documents, Downloads, …) can block 6–11 s before answering `Interrupted system call`. So a
-  Hermes chat's Files opens with every folder closed and lists one only when tapped; webui opens
-  its top-level folders (#1138).
+  Hermes chat lists the workspace root only after Workspace is selected. Each folder stays
+  closed until tapped. Webui opens its top-level folders (#1138).
 - **Hidden folders.** The listing hides `.git .hg .svn .cache .next .turbo .venv __pycache__
   build dist node_modules target venv` and credential files, as Desktop does; the app adds no
   workaround. A symlinked folder lists as a file, so it is not browsable and opens the preview's

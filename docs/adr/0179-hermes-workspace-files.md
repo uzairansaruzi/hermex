@@ -38,8 +38,14 @@ The host decodes text with replacement characters, so the preview is not the fil
 
 Lives in: `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`, `HermesMobileTests/HermesWorkspaceFileClientTests.swift`
 
+## Keep chat outputs available across terminal backends
+
+Files opens the outputs from the current chat (#1747). A session-scoped download lets the host resolve an output in the right session. A directory listing uses the dashboard's filesystem and could show an unrelated folder with the same path when the terminal runs elsewhere. The browser therefore gets a workspace client only when `terminal_backend` is `local`. If the backend is remote or unknown, Files opens directly to the chat's outputs.
+
+Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Workspace/FileBrowserView.swift`
+
 ## Search workspace files on a client of its own
 
-Files' workspace search (#1389) runs over the workspace's folder with the `@` panel's whole-folder `complete.path` word, named by its folder rather than the chat's runtime. Files is pushed over the chat, which detaches as it goes (#902), so `HermesChatTurnCoordinator.searchWorkspaceFiles` joins the connection's shared socket on a client of its own for each search and leaves when it answers; the chat stays detached. A search cancelled while the socket opens leaves at once, so a socket only it wanted closes.
+Workspace search (#1389) uses the `@` panel's whole-folder `complete.path` word. It names the folder explicitly, so it can run independently of the chat's runtime. `HermesChatTurnCoordinator.searchWorkspaceFiles` joins the shared socket with a separate client for each search and leaves when it answers. A search cancelled while the socket opens leaves at once, so a socket only it wanted closes.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`

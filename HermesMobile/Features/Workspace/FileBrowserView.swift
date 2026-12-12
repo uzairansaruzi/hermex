@@ -34,7 +34,7 @@ struct FileBrowserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if chatOutputs != nil {
+            if chatOutputs != nil, files != nil {
                 Picker("Files", selection: $scope) {
                     Text("This Chat").tag(Scope.chat)
                     Text("Workspace").tag(Scope.workspace)
@@ -44,7 +44,7 @@ struct FileBrowserView: View {
                 .padding(.horizontal)
                 .padding(.vertical, 8)
             }
-            if let chatOutputs, scope == .chat {
+            if let chatOutputs, files == nil || scope == .chat {
                 chatOutputs
             } else {
                 workspace

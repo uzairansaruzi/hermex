@@ -2124,8 +2124,7 @@ struct ChatView: View {
     private var showsFilesLink: Bool {
         guard showsFilesButton else { return false }
         guard isHermesSession else { return true }
-        return !viewModel.showsOfflineCache && (browsableHermesWorkspace != nil
-            || hermesRowWorkspace != nil && viewModel.hermesWorkspace == nil)
+        return !viewModel.showsOfflineCache && (viewModel.hermesWorkspace != nil || hermesRowWorkspace != nil)
     }
 
     private var showsGitMenu: Bool { showsGitControls && gitAvailabilityViewModel.hasRepository }
@@ -2149,7 +2148,7 @@ struct ChatView: View {
                 outputNavigation.selection = nil
                 showsChatFiles = true
             }
-            .disabled(viewModel.isViewingCachedData || browsableHermesWorkspace == nil)
+            .disabled(viewModel.isViewingCachedData || viewModel.hermesWorkspace == nil)
         } else {
             NavigationLink {
                 FileBrowserView(files: workspaceFiles, onAPIError: onAPIError, onAddToPrompt: reviewCommentHook)
@@ -2162,11 +2161,11 @@ struct ChatView: View {
     }
 
     @ContentBuilder private var chatFiles: some View {
-        if let files = viewModel.hermesWorkspaceFiles, files.context.isLocal,
+        if let files = viewModel.hermesWorkspaceFiles,
            let namespace = viewModel.hermesAttachmentCacheNamespace {
             NavigationStack {
                 FileBrowserView(
-                    files: files,
+                    files: files.context.isLocal ? files : nil,
                     search: viewModel.workspaceFileSearch,
                     chatOutputs: ChatOutputsView(chat: viewModel, files: files, namespace: namespace,
                                                  navigation: outputNavigation,
