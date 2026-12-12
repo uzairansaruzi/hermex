@@ -48,7 +48,6 @@ struct ChatTranscriptView: View {
     let showsScrollToBottomButton: Bool
     let shouldFollowLatestMessage: Bool
     let isDisclosureSettling: Bool
-    let latestTranscriptMessageRole: String?
     let isScrolledNearBottom: Bool
     let activeStreamID: String?
     let streamingScrollTrigger: () -> Int
@@ -84,8 +83,7 @@ struct ChatTranscriptView: View {
     let onToggleTurnFold: (String) -> Void
     let onDismissKeyboard: () -> Void
     let onScrollToBottom: (ScrollViewProxy) -> Void
-    let onScrollToLatestTranscriptMessage: (ScrollViewProxy) -> Void
-    let onScrollToLatestContent: (ScrollViewProxy, Bool) -> Void
+    let onScrollToLatestContent: (ScrollViewProxy) -> Void
     let onPreviewAttachment: (MessageAttachmentPreview, [MessageAttachmentPreview]) -> Void
     let onPreviewTranscriptMedia: (TranscriptMediaReference, [TranscriptMediaReference]) -> Void
     let onAskHermex: (String) -> Void
@@ -189,6 +187,12 @@ struct ChatTranscriptView: View {
         }
     }
 
+    private static let workingRowHeight: CGFloat = 28
+
+    private var workingRowSpace: CGFloat {
+        min(transcriptBottomInsetHeight, Self.workingRowHeight + transcriptSpacing)
+    }
+
     private var transcriptScrollView: some View {
         ScrollViewReader { proxy in
             GeometryReader { viewport in
@@ -225,7 +229,7 @@ struct ChatTranscriptView: View {
                     .scrollDismissesKeyboard(.interactively)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         Color.clear
-                            .frame(height: transcriptBottomInsetHeight)
+                            .frame(height: transcriptBottomInsetHeight - workingRowSpace)
                             .accessibilityHidden(true)
                     }
                     .adaptiveSoftScrollEdges()
@@ -253,7 +257,7 @@ struct ChatTranscriptView: View {
                 .background {
                     StreamingFollowTrigger(trigger: streamingScrollTrigger) {
                         if isFollowingLatestContent {
-                            releasingHold { onScrollToLatestContent(proxy, true) }
+                            releasingHold { onScrollToLatestContent(proxy) }
                         }
                     }
                 }
@@ -265,19 +269,10 @@ struct ChatTranscriptView: View {
                 }
                 .onChange(of: messages.count) {
                     guard isFollowingLatestContent else { return }
-
-                    if latestTranscriptMessageRole == "user" {
-                        releasingHold { onScrollToLatestTranscriptMessage(proxy) }
-                    } else {
-                        releasingHold { onScrollToLatestContent(proxy, true) }
-                    }
+                    releasingHold { onScrollToLatestContent(proxy) }
                 }
                 .onChange(of: transcriptRelayoutScrollToken) {
-                    guard isFollowingLatestContent else {
-                        pinReader(proxy: proxy)
-                        return
-                    }
-                    releasingHold { onScrollToLatestContent(proxy, false) }
+                    followLiveEndChange(proxy: proxy)
                 }
                 .onChange(of: queuedPrompts.map(\.content) + [lostTurn.map { _ in "lost" }, queuePause.map { _ in "paused" }, waitingSend?.content]) {
                     followLiveEndChange(proxy: proxy)
@@ -291,7 +286,7 @@ struct ChatTranscriptView: View {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                     if isScrolledNearBottom {
-                        releasingHold { onScrollToBottom(proxy) }
+                        onScrollToLatestContent(proxy)
                     }
                 }
                 .onAppear {
@@ -310,7 +305,7 @@ struct ChatTranscriptView: View {
             pinReader(proxy: proxy)
             return
         }
-        releasingHold { onScrollToLatestContent(proxy, false) }
+        releasingHold { onScrollToLatestContent(proxy) }
     }
 
     private var isFollowingLatestContent: Bool {
@@ -475,6 +470,7 @@ struct ChatTranscriptView: View {
 
             Color.clear
                 .frame(height: 1)
+                .padding(.top, workingRowStartedAt == nil ? workingRowSpace : 0)
                 .id(bottomAnchorID)
                 .allowsHitTesting(false)
         }
@@ -605,7 +601,7 @@ struct ChatTranscriptView: View {
     private var workingRow: some View {
         if let workingRowStartedAt {
             ChatWorkingRowView(startedAt: workingRowStartedAt, isCompacting: isCompacting)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: Self.workingRowHeight, alignment: .leading)
                 .accessibilityHidden(hidesRunStatusAccessibility)
         }
     }
