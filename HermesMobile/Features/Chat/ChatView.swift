@@ -325,6 +325,7 @@ struct ChatView: View {
 
     @State private var draftMessage = ""
     @State private var draftQuotes: [ComposerQuote] = []
+    @State private var isReconcilingAttachmentDraft = false
     @State private var draftRevision = 0
     @State private var isScrolledNearBottom = true
     @State private var completionScrollPolicy = ChatCompletionScrollPolicy()
@@ -513,6 +514,10 @@ struct ChatView: View {
         )
     }
 
+    private var attachmentSendInProgress: Bool {
+        isReconcilingAttachmentDraft || viewModel.stagedFilesAreSending
+    }
+
     private var messageComposer: some View {
         MessageComposerView(
             draftMessage: $draftMessage,
@@ -524,7 +529,7 @@ struct ChatView: View {
                     composerIsFocused = value
                 }
             ),
-            isSending: viewModel.isStartingChat || viewModel.isSendingVoiceNote || viewModel.stagedFilesAreSending
+            isSending: viewModel.isStartingChat || viewModel.isSendingVoiceNote || attachmentSendInProgress
                 || viewModel.isUndoingExchange || viewModel.hermesRequests?.answeringRequestID != nil
                 || viewModel.isCachedCopyProvisional,
             isCompressingSession: viewModel.isCompressingSession,
@@ -2863,7 +2868,7 @@ struct ChatView: View {
     }
 
     private func sendDraftMessage(behavior: StreamingSendBehavior?) async {
-        guard !viewModel.stagedFilesAreSending else { return }
+        guard !attachmentSendInProgress else { return }
         viewModel.clearSteerFailure()
         let submittedContent = ComposerDraftContent(text: draftMessage, quotes: draftQuotes)
         let submittedDraft = submittedContent.text
@@ -3021,6 +3026,8 @@ struct ChatView: View {
         }
         let isPlainText = submittedContent.quotes.isEmpty && !hasStagedAttachments && !trimmedMessage.hasPrefix("/")
 
+        if hasStagedAttachments { isReconcilingAttachmentDraft = true }
+        defer { if hasStagedAttachments { isReconcilingAttachmentDraft = false } }
         prepareTranscriptForExplicitSend()
 
         let sendReconciliation = ChatDraftSendReconciliation.outcome(
