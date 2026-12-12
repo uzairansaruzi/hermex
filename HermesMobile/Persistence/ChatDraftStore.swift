@@ -832,7 +832,7 @@ final class ChatDraftStore {
         for key: ChatDraftKey
     ) -> ComposerDraftContent {
         if !didStart, preserveRejectedSubmission {
-            let text = current.text.isEmpty || current.text == submitted.text
+            let text = current.text.isEmpty || (!draftWasEdited && current.text == submitted.text)
                 ? submitted.text
                 : [submitted.text, current.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
             let quotes = submitted.quotes + current.quotes.filter { !submitted.quotes.contains($0) }
@@ -890,7 +890,8 @@ final class ChatDraftStore {
         if preserveRejectedSubmission {
             return resolveSubmission(
                 submitted: submitted, current: current, didStart: false,
-                draftWasEdited: draftWasEdited, preserveRejectedSubmission: true, for: key
+                draftWasEdited: draftWasEdited && current.text != submitted.text,
+                preserveRejectedSubmission: true, for: key
             )
         }
         guard !draftWasEdited, current == submitted else { return current }
