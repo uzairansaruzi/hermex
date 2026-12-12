@@ -8,6 +8,12 @@ The agent may have edited files during a turn, so once the response finishes `Ch
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`
 
+## Read the workspace when opening Git actions
+
+An editor or shell can change the working tree between turns. On iOS 27 the navigation bar can open a SwiftUI menu without firing its simultaneous tap gesture. The Git button occupies its own toolbar item so UIKit can request the menu each time it opens. Its deferred menu waits for the Hermes status and changed files together. Pull request metadata keeps its separate freshness window so a slow provider cannot hold up local changes. The same status disables push actions on a detached HEAD. The client still checks the branch again at dispatch.
+
+On compact screens the composer uses the same searchable branch sheet as the toolbar. This lets search take keyboard focus without losing the lower rows behind the keyboard. Regular-width screens keep the anchored popover.
+
 ## Derive a turn's changed files from its tool calls, not git status
 
 The in-chat "N files changed" recap (#316, Workspace git Slice D) takes its file list from an assistant turn's tool-call metadata: which file-mutating tools ran, and on which paths. A `git/status` snapshot can't isolate a single turn's edits from accumulated uncommitted or external changes. Each path is then joined to the rows of one range for the `+N −M` counts and status chip: `git/status` on webui and for a Hermes turn without a base, or a Hermes turn's range since the HEAD its send read (#1392), which keeps work the agent committed. It is read-only over data the chat already has, and mirrors webui's aggregation in `static/workspace.js` (mutation tool-name set, path-arg keys, path normalization, ignore filter).
