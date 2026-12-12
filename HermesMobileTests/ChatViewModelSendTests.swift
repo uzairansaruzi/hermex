@@ -9159,16 +9159,22 @@ final class ChatViewModelSendTests: XCTestCase {
         var players = [before, after]
         let speech = SpyOnDeviceSpeech()
         var sockets: [BotScriptedSocket] = []
+        let tail = (1...16).map { Data([UInt8($0), 0]) }
         let firstAudio = expectation(description: "The first sentence played before the tool started")
         before.onPlay = { firstAudio.fulfill() }
+        after.onPlay = { XCTAssertTrue(before.didCompletePlayback) }
         let model = await openHermesChat(speech: speech, target: .canonicalChat(profile: "work"), socket: { _ in
             let socket = BotScriptedSocket(ready: nil)
+            let first = sockets.isEmpty
             sockets.append(socket)
             socket.withholdReply = { [weak socket] frame in
                 if let text = frame["text"].text {
                     socket?.enqueue(.string(#"{"type":"start","sample_rate":24000,"channels":1}"#))
                     socket?.enqueue(.data(Data(text.utf8)))
                 } else if frame["done"].flag == true {
+                    if first {
+                        for packet in tail { socket?.enqueue(.data(packet)) }
+                    }
                     socket?.enqueue(.string(#"{"type":"end"}"#))
                 }
                 return true
@@ -9190,18 +9196,19 @@ final class ChatViewModelSendTests: XCTestCase {
         engine.wire.onEvent?(event(7, "message.delta", "One."))
         engine.wire.onEvent?(event(7, "message.delta", "One."))
         await fulfillment(of: [firstAudio], timeout: 3)
+        before.onPlay = nil
         XCTAssertEqual(model.listenPlaybackPhase, .live)
         XCTAssertEqual(model.listeningMessageID, model.streamingAssistantMessageID)
         engine.wire.onEvent?(event(8, "tool.start"))
-        await fulfillment(of: [before.finished], timeout: 3)
         engine.wire.onEvent?(event(9, "tool.complete", "Output"))
         engine.wire.onEvent?(event(10, "message.delta", "Two."))
         engine.wire.onEvent?(event(11, "message.complete", "Two."))
         XCTAssertNil(model.completedReply)
-        XCTAssertTrue(after.audio.isEmpty)
+        await fulfillment(of: [before.finished], timeout: 3)
+        XCTAssertFalse(before.stopped)
         before.completePlayback()
         await fulfillment(of: [after.finished], timeout: 3)
-        XCTAssertEqual(before.audio, [Data("One.".utf8)])
+        XCTAssertEqual(before.audio.reduce(Data(), +), tail.reduce(Data("One.".utf8), +))
         XCTAssertEqual(after.audio, [Data("Two.".utf8)])
         XCTAssertEqual(sockets.count, 2)
         XCTAssertEqual(speech.spokenStrings, [])
@@ -9634,6 +9641,7 @@ private final class ListenCallRecorder {
 @MainActor private final class SpyReplyPlayer: HermesSpeechPlaying {
     private(set) var audio: [Data] = []
     private(set) var stopped = false
+    private(set) var didCompletePlayback = false
     var onPlay: (() -> Void)?
     let finished = XCTestExpectation(description: "All audio received")
     private var completion: (@MainActor () -> Void)?
@@ -9653,7 +9661,10 @@ private final class ListenCallRecorder {
         finished.fulfill()
     }
 
-    func completePlayback() { completion?() }
+    func completePlayback() {
+        didCompletePlayback = true
+        completion?()
+    }
     func stop() { stopped = true }
 }
 
