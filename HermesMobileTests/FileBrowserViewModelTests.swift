@@ -494,6 +494,29 @@ final class FileBrowserViewModelTests: APIClientTestCase {
     }
 
     @MainActor
+    func testSSHSearchKeepsLoadedMatchesWithoutClaimingToSearchUnopenedFolders() async {
+        let context = HermesWorkspaceFileClientTests.context(terminalBackend: nil)
+        let files = HermesWorkspaceFileClientTests.client(context: context) { request in
+            switch request.url?.path {
+            case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string("ssh")])]))
+            case "/api/fs/list": return HermesWorkspaceFileClientTests.listing(context.cwd, [("Notes", true), ("report.txt", false)])
+            default: return nil
+            }
+        }
+        let viewModel = FileBrowserViewModel(files: files, defaults: defaults, searchDebounce: {})
+        await viewModel.loadInitialRootIfNeeded()
+
+        await viewModel.searchWorkspace("report", in: files.scope) { _ in
+            XCTFail("The gateway returns empty completions for SSH folders")
+            return []
+        }
+
+        let shown = viewModel.visibleNodes(matching: "report")
+        XCTAssertEqual(shown.map(\.node.path), ["report.txt"])
+        XCTAssertEqual(viewModel.workspaceSearchState(for: "report", in: files.scope, hiding: shown), .openFoldersOnly)
+    }
+
+    @MainActor
     func testAFailedWorkspaceSearchIsUnavailableNotEmpty() async {
         let viewModel = searchingViewModel()
 

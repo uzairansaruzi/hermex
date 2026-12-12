@@ -5,25 +5,26 @@ import UniformTypeIdentifiers
 
 @MainActor @Observable final class BotArtifactPreviewModel {
     struct Export {
-        let data: Data
-        let filename: String
-        let contentType: UTType
+        let file: QuickLookTemporaryFile
+        var filename: String { file.url.lastPathComponent }
+        var contentType: UTType { UTType(filenameExtension: file.url.pathExtension) ?? .data }
     }
 
-    private var loaded: (file: QuickLookTemporaryFile, data: Data)?
-    var fileURL: URL? { loaded?.file.url }
+    private(set) var export: Export?
+    private(set) var fileURL: URL?
     private(set) var html: String?
     private(set) var errorMessage: String?
     private var generation = 0
 
-    var export: Export? {
-        guard let loaded else { return nil }
-        let url = loaded.file.url
-        return Export(
-            data: loaded.data,
-            filename: url.lastPathComponent,
-            contentType: UTType(filenameExtension: url.pathExtension) ?? .data
-        )
+    func prepareExport(using download: (() async throws -> QuickLookTemporaryFile)?) async throws -> Export {
+        if let export { return export }
+        guard let download else { throw BotArtifactFailure.unavailable }
+        let owner = generation
+        let file = try await download()
+        guard owner == generation, !Task.isCancelled else { throw CancellationError() }
+        let original = Export(file: file)
+        export = original
+        return original
     }
 
     func load(name: String, decodesHTML: Bool = false, download: () async throws -> Data) async {
@@ -36,7 +37,8 @@ import UniformTypeIdentifiers
             guard owner == generation else { return }
             let written = try await QuickLookTemporaryFile.write(data: data, name: name)
             guard !Task.isCancelled, owner == generation else { return }
-            loaded = (written, data)
+            export = Export(file: written)
+            fileURL = written.url
             if decodesHTML { html = String(decoding: data, as: UTF8.self) }
         } catch {
             guard !Task.isCancelled, owner == generation else { return }
@@ -46,19 +48,26 @@ import UniformTypeIdentifiers
 
     func cleanup() {
         generation += 1
-        loaded = nil
+        fileURL = nil
+        export = nil
         html = nil
     }
 
 }
 
 struct BotArtifactPreview: View {
+    private enum Destination { case save, share }
+
     let reference: TranscriptMediaReference
     var title: String? = nil
+    var downloadOriginal: (() async throws -> QuickLookTemporaryFile)? = nil
     let download: () async throws -> Data
     @Environment(\.dismiss) private var dismiss
     @State private var model = BotArtifactPreviewModel()
     @State private var attempt = 0
+    @State private var destination: Destination?
+    @State private var sharedFile: QuickLookTemporaryFile?
+    @State private var exportDocument: ExportedFileDocument?
     @State private var isFileExporterPresented = false
     @State private var exportErrorMessage: String?
 
@@ -76,6 +85,7 @@ struct BotArtifactPreview: View {
                         Text(error)
                     } actions: {
                         Button("Try Again") { attempt += 1 }
+                            .disabled(destination != nil)
                     }
                 } else {
                     Text("Loading file...").foregroundStyle(.appSecondary)
@@ -87,30 +97,42 @@ struct BotArtifactPreview: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if let url = model.fileURL {
+                    if model.export != nil || (model.errorMessage != nil && downloadOriginal != nil) {
                         Button {
-                            isFileExporterPresented = true
+                            destination = .save
                         } label: {
                             Image(systemName: "square.and.arrow.down")
                         }
+                        .disabled(destination != nil)
                         .accessibilityLabel(String(localized: "Save \(name) to Files"))
-                        ShareLink(item: url) {
+                        Button {
+                            destination = .share
+                        } label: {
                             Image(systemName: "square.and.arrow.up")
                         }
+                        .disabled(destination != nil)
                         .accessibilityLabel(String(localized: "Share \(name)"))
                     }
                 }
             }
         }
+        .sheet(item: $sharedFile) { file in
+            FileShareSheet(fileURL: file.url)
+                .presentationDetents([.medium, .large])
+                .ignoresSafeArea()
+        }
         .fileExporter(
             isPresented: $isFileExporterPresented,
-            document: model.export.map { ExportedFileDocument(data: $0.data) },
-            contentType: model.export?.contentType ?? .data,
+            document: exportDocument,
+            contentTypes: [model.export?.contentType ?? .data],
             defaultFilename: model.export?.filename
         ) { result in
+            exportDocument?.releaseFile()
             if case let .failure(error) = result {
                 exportErrorMessage = error.localizedDescription
             }
+        } onCancellation: {
+            exportDocument?.releaseFile()
         }
         .alert(
             "Export Failed",
@@ -126,7 +148,28 @@ struct BotArtifactPreview: View {
         .task(id: attempt) {
             await model.load(name: name, decodesHTML: reference.isHTMLReportCandidate, download: download)
         }
-        .onDisappear { model.cleanup() }
+        .task(id: destination) {
+            guard let destination else { return }
+            defer { if !Task.isCancelled { self.destination = nil } }
+            do {
+                let original = try await model.prepareExport(using: downloadOriginal)
+                guard !Task.isCancelled else { return }
+                switch destination {
+                case .save:
+                    exportDocument = ExportedFileDocument(file: original.file)
+                    isFileExporterPresented = true
+                case .share:
+                    sharedFile = original.file
+                }
+            } catch {
+                guard !Task.isCancelled, !(error is CancellationError) else { return }
+                exportErrorMessage = error.localizedDescription
+            }
+        }
+        .onDisappear {
+            destination = nil
+            model.cleanup()
+        }
     }
 
     private var name: String { title ?? reference.displayName }

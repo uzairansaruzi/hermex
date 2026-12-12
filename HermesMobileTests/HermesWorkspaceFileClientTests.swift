@@ -2,6 +2,69 @@ import XCTest
 @testable import HermesMobile
 
 @MainActor final class HermesWorkspaceFileClientTests: XCTestCase {
+    func testWorkspaceReadsUseTheChatProfileForGatewayAndSSHChats() async throws {
+        for (reported, configured) in [(nil as String?, "local"), ("ssh", "ssh")] {
+            let context = Self.context(terminalBackend: reported)
+            let client = Self.client(context: context) { request in
+                guard Self.query(request)?.contains(URLQueryItem(name: "profile", value: context.profile)) == true else { return nil }
+                switch request.url?.path {
+                case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string(configured)])]))
+                case "/api/fs/list": return Self.listing(context.cwd, [("a+b.txt", false)])
+                case "/api/fs/read-text" where Self.queryPath(request) == context.cwd + "/a+b.txt":
+                    return .json(200, .object(["text": .string("From this workspace")]))
+                default: return nil
+                }
+            }
+
+            XCTAssertTrue(context.supportsFileBrowser)
+            let root = try await client.directoryList(path: FileTree.rootPath)
+            let file = try await client.file(path: XCTUnwrap(root.entries?.first?.path))
+            XCTAssertEqual(file.content, "From this workspace")
+        }
+    }
+
+    func testMissingSessionBackendCannotExposeHostFilesFromASandbox() async {
+        let client = Self.client(context: Self.context(terminalBackend: nil)) { request in
+            request.url?.path == "/api/config" ? .json(200, .object(["terminal": .object(["backend": .string("docker")])])) : nil
+        }
+        do {
+            _ = try await client.directoryList(path: FileTree.rootPath)
+            XCTFail("A sandbox can have the same folder name as the dashboard host")
+        } catch {
+            XCTAssertEqual(error as? BotArtifactFailure, .unavailable)
+        }
+        do {
+            _ = try await client.file(path: "Notes/result.txt")
+            XCTFail("A search hit can open before the root listing finishes")
+        } catch {
+            XCTAssertEqual(error as? BotArtifactFailure, .unavailable)
+        }
+        XCTAssertTrue(Self.fileRequests.isEmpty)
+    }
+
+    func testProfileSwitchCannotOpenTheLocalNamesakeOfAnSSHFile() async throws {
+        var backend = "ssh"
+        let client = Self.client(context: Self.context(terminalBackend: nil)) { request in
+            switch request.url?.path {
+            case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string(backend)])]))
+            case "/api/fs/list": return Self.listing(Self.cwd, [("report.txt", false)])
+            case "/api/fs/download": return .body(200, Data("local copy".utf8))
+            default: return nil
+            }
+        }
+        let listing = try await client.directoryList(path: FileTree.rootPath)
+        let path = try XCTUnwrap(listing.entries?.first?.path)
+        HermesHostFixture.script { backend = "local" }
+
+        do {
+            _ = try await client.rawFileData(path: path)
+            XCTFail("The selected row belongs to the SSH workspace")
+        } catch {
+            XCTAssertEqual(error as? BotArtifactFailure, .unavailable)
+        }
+        XCTAssertEqual(HermesHostFixture.count("/api/fs/download"), 0)
+    }
+
     func testAListingComposesTheHostPathAndBuildsChildPathsFromNames() async throws {
         let client = Self.client { request in
             guard request.url?.path == "/api/fs/list" else { return nil }
@@ -187,6 +250,29 @@ import XCTest
         }
     }
 
+    func testChatOutputsExportWholeFilesWhenPreviewsRejectTheirSize() async throws {
+        let context = Self.context(terminalBackend: "docker")
+        for (name, bytes) in [("empty.txt", Data()), ("large.csv", Data("a,b,c".utf8))] {
+            let path = "/workspace/" + name
+            let client = Self.client(context: context, previewLimit: 3) { request in
+                request.url?.path == "/api/fs/download" ? .body(200, bytes) : nil
+            }
+            let model = BotArtifactPreviewModel()
+            await model.load(name: name) { try await client.mediaData(path: path) }
+            XCTAssertNotNil(model.errorMessage)
+
+            let original = try await model.prepareExport {
+                try await client.mediaExportFile(path: path, name: name)
+            }
+
+            XCTAssertEqual(try Data(contentsOf: original.file.url), bytes)
+            XCTAssertEqual(original.filename, name)
+            XCTAssertNil(model.fileURL)
+            let query = try XCTUnwrap(Self.fileRequests.last.flatMap(Self.query))
+            XCTAssertTrue(query.contains(URLQueryItem(name: "session_id", value: context.storedKey)))
+        }
+    }
+
     func testOnlyAnUnexplainedRefusalBlamesTheProxy() async {
         func failures(_ client: HermesWorkspaceFileClient) async -> (read: Error?, download: Error?) {
             var read: Error?, download: Error?
@@ -293,9 +379,14 @@ import XCTest
 
     static func client(context: HermesWorkspaceContext = context(), previewLimit: Int = BotArtifactBuffer.maximumBytes,
                        _ script: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> HermesWorkspaceFileClient {
-        HermesWorkspaceFileClient(context: context,
-                                  http: HermesConnection(connection: record, configuration: HermesHostFixture.configuration(script)),
-                                  previewLimit: previewLimit)
+        let configuration = HermesHostFixture.configuration { request in
+            if request.url?.path == "/api/config", context.isLocal {
+                return .json(200, .object(["terminal": .object(["backend": .string("local")])]))
+            }
+            return script(request)
+        }
+        return HermesWorkspaceFileClient(context: context, http: HermesConnection(connection: record, configuration: configuration),
+                                         previewLimit: previewLimit)
     }
 
     nonisolated static func listing(_ directory: String, _ entries: [(String, Bool)]) -> HermesHostFixture.Reply {

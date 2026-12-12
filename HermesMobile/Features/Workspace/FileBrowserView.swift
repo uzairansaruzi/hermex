@@ -1,11 +1,16 @@
 import SwiftUI
 
 struct FileBrowserView: View {
+    private enum Scope { case chat, workspace }
+
     let onAPIError: (Error) -> Void
     let onAddToPrompt: ((String) -> Void)?
 
     private let files: (any WorkspaceFileClient)?
     private let search: FileWorkspaceSearch?
+    private let chatOutputs: ChatOutputsView?
+    @State private var scope = Scope.chat
+    @State private var hasOpenedWorkspace = false
     @State private var viewModel: FileBrowserViewModel
     @State private var searchText = ""
     @State private var searchAttempt = 0
@@ -15,11 +20,13 @@ struct FileBrowserView: View {
     init(
         files: (any WorkspaceFileClient)?,
         search: FileWorkspaceSearch? = nil,
+        chatOutputs: ChatOutputsView? = nil,
         onAPIError: @escaping (Error) -> Void,
         onAddToPrompt: ((String) -> Void)? = nil
     ) {
         self.files = files
         self.search = search
+        self.chatOutputs = chatOutputs
         self.onAPIError = onAPIError
         self.onAddToPrompt = onAddToPrompt
         _viewModel = State(initialValue: FileBrowserViewModel(files: files))
@@ -27,18 +34,37 @@ struct FileBrowserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            searchBar
-
-            content
-                .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.workspace)
+            if chatOutputs != nil, files != nil {
+                Picker("Files", selection: $scope) {
+                    Text("This Chat").tag(Scope.chat)
+                    Text("Workspace").tag(Scope.workspace)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+            }
+            if let chatOutputs, files == nil || scope == .chat {
+                chatOutputs
+            } else {
+                workspace
+            }
         }
         .themedPageBackground()
+        .task(id: WorkspaceLoadKey(scope: files?.scope, requested: hasOpenedWorkspace)) {
+            guard hasOpenedWorkspace else { return }
+            await viewModel.switchWorkspace(to: files)
+            guard !Task.isCancelled else { return }
+            await viewModel.loadInitialRootIfNeeded()
+            guard !Task.isCancelled else { return }
+            handleLastError()
+        }
         .navigationTitle("Files")
         .onAppear { UsageReports.shared.record(.workspace) }
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $openedFile) { node in
             FilePreviewView(
-                files: files,
+                files: viewModel.files,
                 entry: node.entry,
                 prefetchedFile: openedFilePrefetch,
                 onAPIError: onAPIError,
@@ -51,11 +77,15 @@ struct FileBrowserView: View {
             openedFilePrefetch?.cancel()
             openedFilePrefetch = nil
         }
-        .task(id: files?.scope) {
-            await viewModel.switchWorkspace(to: files)
-            await viewModel.loadInitialRootIfNeeded()
-            handleLastError()
+    }
+
+    private var workspace: some View {
+        VStack(spacing: 0) {
+            searchBar
+            content
+                .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.workspace)
         }
+        .onAppear { hasOpenedWorkspace = true }
         .task(id: WorkspaceSearchKey(query: searchText, scope: files?.scope, attempt: searchAttempt)) {
             await viewModel.searchWorkspace(searchText, in: files?.scope, using: search)
         }
@@ -171,17 +201,18 @@ struct FileBrowserView: View {
                     .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                     .listRowSeparator(.hidden)
-            case .unavailable:
+            case .openFoldersOnly, .unavailable:
                 HStack(spacing: 12) {
-                    Label("Workspace search unavailable", systemImage: "exclamationmark.triangle")
+                    Label("Workspace search unavailable", systemImage: state == .openFoldersOnly ? "magnifyingglass" : "exclamationmark.triangle")
                         .font(AppFont.footnote())
                         .foregroundStyle(.appSecondary)
 
-                    Spacer(minLength: 0)
-
-                    Button("Try Again") { searchAttempt += 1 }
-                        .font(AppFont.footnote(weight: .semibold))
-                        .buttonStyle(.borderless)
+                    if state == .unavailable {
+                        Spacer(minLength: 0)
+                        Button("Try Again") { searchAttempt += 1 }
+                            .font(AppFont.footnote(weight: .semibold))
+                            .buttonStyle(.borderless)
+                    }
                 }
                 .frame(minHeight: 42)
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
@@ -263,6 +294,11 @@ struct FileBrowserView: View {
             onAPIError(error)
         }
     }
+}
+
+private struct WorkspaceLoadKey: Equatable {
+    let scope: String?
+    let requested: Bool
 }
 
 private struct WorkspaceSearchKey: Equatable {

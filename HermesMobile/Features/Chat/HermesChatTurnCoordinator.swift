@@ -685,15 +685,18 @@ struct HermesLostTurn: Equatable {
 
     func searchWorkspaceFiles(_ query: String, in workspace: HermesWorkspaceContext) async throws -> [ComposerFilePathSearch.Match] {
         guard let http = (engine.wire as? BotClient)?.http, !Task.isCancelled else { throw BotFailure.stale }
-        let client = BotClient(http: http)
+        let client = BotClient(http: http, profile: workspace.profile)
         defer { client.close() }
         try await withTaskCancellationHandler {
             try await client.connect()
         } onCancel: {
             Task { @MainActor in client.close() }
         }
+        guard self.workspace == workspace, !Task.isCancelled else { throw BotFailure.stale }
+        let sessionID = client.speaksCanonicalProtocol ? engine.runtime : nil
+        guard !client.speaksCanonicalProtocol || sessionID != nil else { throw BotFailure.stale }
         let reply = try await client.call(.completeWorkspacePath(word: BotFilePathSearch.panelWord(for: query),
-                                                                 cwd: workspace.cwd, profile: workspace.profile))
+                                                                 cwd: workspace.cwd, profile: workspace.profile, sessionID: sessionID))
         return BotFilePathSearch.matches(from: reply, browsing: true)
     }
 

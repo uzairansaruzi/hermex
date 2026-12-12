@@ -1324,9 +1324,12 @@ through `HermesWorkspaceFileClient` (#1112), the `WorkspaceFileClient` beside we
 `WebUIWorkspaceFileClient`. The chat's workspace (`HermesWorkspaceContext`) is its server,
 Profile, stored key, and the `cwd` and `terminal_backend` the latest `session.info` or attach
 reports; a Move to Project changes `cwd`, and the open tree drops everything and lists the new
-folder. Files and file links show only on a `local` backend, where the folder is on the host the
-dashboard reads; any other backend, or no `session.info` yet, hides them. The composer's `@`
-panel (#1113) and Git (#1114) read the same context.
+folder. Files opens the chat's outputs once the session has a stored key and a working folder.
+Output previews use the same session-scoped downloads as transcript media. Workspace can
+browse local and SSH folders. When the shared gateway omits `terminal_backend`, the first
+workspace read establishes which filesystem the Profile uses. Each folder list, text preview
+and download checks that the Profile still uses that backend. Transcript workspace links, the composer's
+`@` panel (#1113) and Git (#1114) still require an explicitly local workspace.
 
 - **Fence.** `/api/fs/*` reads any host path a signed-in client names, so the fence is the
   client's rule, not a security boundary. Paths across the seam are workspace-relative; only the
@@ -1344,8 +1347,8 @@ panel (#1113) and Git (#1114) read the same context.
   subfolder that row's failure; `EACCES` is a permission failure. None reports an error.
 - **Lazy folders.** The host lists one folder at a time, and a macOS-protected folder (Desktop,
   Documents, Downloads, …) can block 6–11 s before answering `Interrupted system call`. So a
-  Hermes chat's Files opens with every folder closed and lists one only when tapped; webui opens
-  its top-level folders (#1138).
+  Hermes chat lists the workspace root only after Workspace is selected. Each folder stays
+  closed until tapped. Webui opens its top-level folders (#1138).
 - **Hidden folders.** The listing hides `.git .hg .svn .cache .next .turbo .venv __pycache__
   build dist node_modules target venv` and credential files, as Desktop does; the app adds no
   workaround. A symlinked folder lists as a file, so it is not browsable and opens the preview's
@@ -1376,17 +1379,19 @@ panel (#1113) and Git (#1114) read the same context.
 - **Files search (#1389).** A Files query the `@` panel would send as `@file:name` also asks
   that search, debounced, and lists the host's file hits (never folders) in a Workspace
   section above the loaded tree's matches ("Open Folders"), minus paths the tree already
-  shows. Pushing Files detaches the chat (#902), so the search names the folder as `cwd`
-  instead of the chat's runtime and runs on a client of its own that joins the shared socket
-  for one reply and leaves; it never reattaches the chat. A spaced name searches like any
-  other; one-character and path-shaped queries filter the loaded tree only. The section stays
+  shows. SSH only supports filtering loaded files. Its empty completion response carries no
+  information about unopened folders, so Files skips the request and shows the limited scope
+  without a retry. The legacy gateway uses `cwd`. The shared gateway requires the runtime ID to search
+  the chat's folder. A separate client joins the Profile's socket for one reply and leaves
+  without reattaching the chat. Spaced names work too. One-character and path-shaped queries
+  filter the loaded tree only. The section stays
   up while the root listing loads or fails, under its error bar and Try Again. Opening a hit
   opens its preview without listing or expanding a folder above it. A reply that lands after
   the `cwd` moved is stale; a failed search shows "Workspace search unavailable" with Try
   Again, never No Matches.
 - **Git reads (#1114).** The Git menu, Changes sheet, diffs and turn-changes card read
   through `HermesGitClient`, the `GitDataClient` beside webui's `WebUIGitClient`, mapped into
-  webui's Git models. Same `local` gate as Files; a folder outside a repository hides Git. It
+  webui's Git models. A folder outside a repository hides Git. It
   shows the whole repository holding the `cwd`: `GET /api/fs/git-root?path=<cwd>` resolves the
   root once per folder, and `git/status`, `git/review/list?scope=uncommitted` and
   `git/review/diff` all take `path=<root>`, since their paths are root-relative. Rows are

@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 struct TranscriptMediaPreviewItem: Identifiable, Equatable {
     let reference: TranscriptMediaReference
     var name: String? = nil
+    var displayPath: String? = nil
 
     var id: String {
         reference.id
@@ -1077,7 +1078,7 @@ struct TranscriptMediaPreviewView: View {
                 if let message {
                     Text(message)
                 }
-                Text(item.reference.rawReference)
+                Text(item.displayPath ?? item.reference.rawReference)
                     .font(AppFont.footnote())
                     .fontDesign(.monospaced)
                     .foregroundStyle(.appSecondary)
@@ -1101,7 +1102,7 @@ struct TranscriptMediaPreviewView: View {
 
     private var mediaHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(item.reference.rawReference)
+            Text(item.displayPath ?? item.reference.rawReference)
                 .font(AppFont.caption())
                 .fontDesign(.monospaced)
                 .foregroundStyle(.appSecondary)

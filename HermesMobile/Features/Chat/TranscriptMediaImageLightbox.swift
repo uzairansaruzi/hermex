@@ -52,7 +52,7 @@ struct TranscriptMediaImageLightbox: View {
         ImageLightboxView(
             content: content,
             title: item.reference.displayName,
-            path: item.reference.rawReference,
+            path: item.displayPath ?? item.reference.rawReference,
             imageAccessibilityLabel: item.reference.accessibilityName,
             page: page,
             onRetry: { Task { await loadMedia(force: true) } }

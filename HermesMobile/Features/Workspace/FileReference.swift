@@ -17,6 +17,33 @@ struct FileReference: Hashable, Identifiable {
         return "\(name):\(line):\(column)"
     }
 
+    static func resolvedLocalFile(_ raw: String, workspaceRoot: String) -> (absolute: String, display: String)? {
+        let path: String
+        if let url = URL(string: raw), url.scheme != nil {
+            guard let resolved = localLinkPath(url, workspaceRoot: workspaceRoot) else { return nil }
+            path = resolved
+        } else {
+            path = raw
+        }
+        guard let end = path.unicodeScalars.last, !end.properties.isWhitespace, !(0x1C...0x1F).contains(end.value),
+              !path.hasSuffix("/"), !path.hasPrefix("//"), !path.contains("://"),
+              !path.contains("\\"), !path.contains("\0"),
+              let last = path.split(separator: "/").last, last != ".", last != "..",
+              let root = pathComponents(ofAbsolutePath: workspaceRoot),
+              let parts = absolutePath(for: path, rootComponents: root),
+              let name = parts.last, parts != root else { return nil }
+        let display = !root.isEmpty && parts.starts(with: root)
+            ? parts.dropFirst(root.count).joined(separator: "/") : name
+        return ("/" + parts.joined(separator: "/"), display)
+    }
+
+    static func localLinkPath(_ url: URL, workspaceRoot: String) -> String? {
+        guard url.host?.isEmpty != false || url.isFileURL && url.host == "localhost",
+              !url.hasDirectoryPath, !url.path().isEmpty else { return nil }
+        return parse(url.absoluteString, workspaceRoot: workspaceRoot)?.path
+            ?? absoluteMediaPath(url.absoluteString, workspaceRoot: workspaceRoot, resolvesBarePaths: true)
+    }
+
     static func absoluteMediaPath(_ destination: String, workspaceRoot: String?, resolvesBarePaths: Bool = false) -> String? {
         var normalized = destination.trimmingCharacters(in: .whitespacesAndNewlines)
         if normalized.hasPrefix("<"), normalized.hasSuffix(">"), normalized.count >= 2 {

@@ -88,9 +88,9 @@ import UniformTypeIdentifiers
         let pdf = Data("%PDF-fixture".utf8)
         var downloads = 0
         await model.load(name: "Quarter One.pdf") { downloads += 1; return pdf }
-        let export = try XCTUnwrap(model.export)
+        let export = try await model.prepareExport { throw BotArtifactFailure.unavailable }
         XCTAssertEqual(downloads, 1)
-        XCTAssertEqual(export.data, pdf)
+        XCTAssertEqual(try Data(contentsOf: export.file.url), pdf)
         XCTAssertEqual(export.filename, "Quarter One.pdf")
         XCTAssertEqual(export.contentType, .pdf)
         XCTAssertEqual(model.fileURL?.lastPathComponent, "Quarter One.pdf")
@@ -103,7 +103,7 @@ import UniformTypeIdentifiers
         XCTAssertEqual(model.export?.contentType, .data)
     }
 
-    func testPreviewHasNothingToExportAfterAFailedOrOversizedDownload() async throws {
+    func testFailedPreviewDropsThePreviousFilesExport() async throws {
         let model = BotArtifactPreviewModel()
         await model.load(name: "report.pdf") { Data("%PDF-fixture".utf8) }
         XCTAssertEqual(model.export?.filename, "report.pdf")

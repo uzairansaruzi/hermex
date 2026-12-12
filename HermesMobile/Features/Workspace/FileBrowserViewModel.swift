@@ -5,13 +5,14 @@ typealias FileWorkspaceSearch = @MainActor (String) async throws -> [ComposerFil
 enum WorkspaceSearchState: Equatable {
     case searching
     case found([ComposerFilePathSearch.Match])
+    case openFoldersOnly
     case unavailable
 }
 
 @MainActor
 @Observable
 final class FileBrowserViewModel {
-    @ObservationIgnored private var files: (any WorkspaceFileClient)?
+    @ObservationIgnored private(set) var files: (any WorkspaceFileClient)?
     private let defaults: UserDefaults
     @ObservationIgnored private var expansionStore: FileTreeExpansionStore?
 
@@ -246,7 +247,12 @@ final class FileBrowserViewModel {
         let state: WorkspaceSearchState
         do {
             try await searchDebounce()
-            state = .found(try await search(query).filter { !$0.isDirectory })
+            if try await files?.allowsWorkspaceSearch() == false {
+                state = .openFoldersOnly
+            } else {
+                guard generation == searchGeneration, !Task.isCancelled else { return }
+                state = .found(try await search(query).filter { !$0.isDirectory })
+            }
         } catch {
             state = .unavailable
         }

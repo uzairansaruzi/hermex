@@ -8,6 +8,7 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     let terminalBackend: String?
 
     var isLocal: Bool { terminalBackend == "local" }
+    var supportsFileBrowser: Bool { !profile.isEmpty && (terminalBackend == nil || isLocal || terminalBackend == "ssh") }
 }
 
 @MainActor final class HermesWorkspaceFileClient: WorkspaceFileClient {
@@ -16,16 +17,41 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     nonisolated let opensTopLevelFolders = false
     private let http: HermesConnection
     private let previewLimit: Int
+    private var expectedBackend: String?
 
     init(context: HermesWorkspaceContext, http: HermesConnection, previewLimit: Int = BotArtifactBuffer.maximumBytes) {
         self.context = context
+        expectedBackend = context.terminalBackend
         self.http = http
         self.previewLimit = previewLimit
         scope = "\(context.server.absoluteString)|hermes|\(context.profile)|\(context.storedKey)|\(context.cwd)"
     }
 
+    private func checkedBackend() async throws -> String {
+        let config = try Self.json(try await send(.config(profile: context.profile)))
+        try Task.checkCancellation()
+        guard let backend = config["terminal"]["backend"].text?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              backend == "local" || backend == "ssh",
+              expectedBackend == nil || expectedBackend == backend else { throw BotArtifactFailure.unavailable }
+        expectedBackend = backend
+        return backend
+    }
+
+    func allowsWorkspaceSearch() async throws -> Bool {
+        guard context.supportsFileBrowser, expectedBackend != "ssh" else { return false }
+        return try await checkedBackend() == "local"
+    }
+
+    private func workspacePath(_ path: String) async throws -> String {
+        let resolved = try Self.hostPath(path, in: context.cwd)
+        if context.supportsFileBrowser { _ = try await checkedBackend() }
+        return resolved
+    }
+
     func directoryList(path: String) async throws -> DirectoryListResponse {
-        let reply = try Self.json(try await send(.fsList(path: try Self.hostPath(path, in: context.cwd))))
+        guard context.supportsFileBrowser else { throw BotArtifactFailure.unavailable }
+        let folder = try await workspacePath(path)
+        let reply = try Self.json(try await send(.fsList(path: folder, profile: context.profile)))
         if let code = reply["error"].text, !code.isEmpty { throw WorkspaceFolderReadFailure(code: code) }
         guard let rows = reply["entries"].list else { throw APIError.decoding(underlying: BotFailure.unsupported) }
         let entries = rows.compactMap { row -> WorkspaceEntry? in
@@ -41,7 +67,8 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         let name = path.split(separator: "/").last.map(String.init)
         let body: Data
         do {
-            body = try await send(.fsReadText(path: try Self.hostPath(path, in: context.cwd)))
+            let file = try await workspacePath(path)
+            body = try await send(.fsReadText(path: file, profile: context.profile))
         } catch let refusal as HermesCronRefusal where refusal.detail == "Path points to a directory" {
             throw BotArtifactFailure.folder
         }
@@ -58,11 +85,11 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     }
 
     func rawFileData(path: String) async throws -> Data {
-        try await download(try Self.hostPath(path, in: context.cwd), inSession: false, limit: nil, allowsEmpty: true)
+        try await download(workspacePath(path), inSession: false, limit: nil, allowsEmpty: true)
     }
 
     func rawFilePreviewData(path: String) async throws -> Data {
-        try await download(try Self.hostPath(path, in: context.cwd), inSession: false, limit: previewLimit)
+        try await download(workspacePath(path), inSession: false, limit: previewLimit)
     }
 
     func imagePreviewData(path: String) async throws -> Data {
@@ -75,6 +102,13 @@ struct HermesWorkspaceContext: Hashable, Sendable {
 
     func mediaExportData(path: String) async throws -> Data {
         try await download(path, inSession: true, limit: nil, allowsEmpty: true)
+    }
+
+    func mediaExportFile(path: String, name: String) async throws -> QuickLookTemporaryFile {
+        let request = try downloadRequest(path, inSession: true)
+        return try await http.authorized(request, deadline: .transfer) { request, session in
+            try await HermesFileDownload.file(session: session, request: request, name: name) { _ in }
+        }
     }
 
     nonisolated static func hostPath(_ path: String, in cwd: String) throws -> String {
@@ -90,18 +124,23 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         return (root == "/" ? "" : root) + "/" + path
     }
 
-    private func download(_ path: String, inSession: Bool, limit: Int?, allowsEmpty: Bool = false) async throws -> Data {
-        let request = try HermesREST.downloadArtifact(path: path, profile: context.profile,
-                                                      sessionID: inSession ? context.storedKey : nil)
+    private func downloadRequest(_ path: String, inSession: Bool) throws -> URLRequest {
+        try HermesREST.downloadArtifact(path: path, profile: context.profile, sessionID: inSession ? context.storedKey : nil)
             .request(base: http.connection.address)
+    }
+
+    private func download(_ path: String, inSession: Bool, limit: Int?, allowsEmpty: Bool = false) async throws -> Data {
+        let request = try downloadRequest(path, inSession: inSession)
         return try await http.authorized(request, deadline: limit == nil ? .transfer : .standard) { request, session in
             try await BotArtifactDownload.data(session: session, request: request, limit: limit, allowsEmpty: allowsEmpty)
         }
     }
 
     private func send(_ rest: HermesREST) async throws -> Data {
+        var request = try rest.request(base: http.connection.address)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         let reply: (body: Data, status: Int)
-        do { reply = try await http.reply(rest) } catch let error as URLError { throw APIError.network(underlying: error) }
+        do { reply = try await http.reply(request) } catch let error as URLError { throw APIError.network(underlying: error) }
         do { return try HermesCronClient.accepted(reply) } catch let refusal as HermesCronRefusal {
             throw refusal.detail.contains(where: { $0 == "/" || $0 == "\\" }) ? BotArtifactFailure.unavailable : refusal
         }

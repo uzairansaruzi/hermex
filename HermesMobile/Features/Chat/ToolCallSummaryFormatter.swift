@@ -241,11 +241,14 @@ enum ToolCallSummaryFormatter {
     }
 
     static func changedPaths(args: [String: JSONValue]) -> [String] {
+        var seen = Set<String>()
+        return rawChangedPaths(args: args).compactMap { nonEmpty($0) }.filter { seen.insert($0).inserted }
+    }
+
+    static func rawChangedPaths(args: [String: JSONValue]) -> [String] {
         var paths: [String] = []
         func append(_ value: JSONValue?) {
-            if let string = string(value), !paths.contains(string) {
-                paths.append(string)
-            }
+            if case let .string(path)? = value { paths.append(path) }
         }
 
         for key in ["path", "file_path", "file", "target", "destination", "name"] {
@@ -307,6 +310,12 @@ enum ToolCallSummaryFormatter {
             return value
         }
         return String(value.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func completedSuccessfully(_ toolCall: ToolCall) -> Bool {
+        guard toolCall.isCompleted else { return false }
+        return status(for: toolCall, kind: kind(forToolNamed: toolCall.name),
+                      resultText: resultText(for: toolCall), isLive: false) == .success
     }
 
     private static func status(
