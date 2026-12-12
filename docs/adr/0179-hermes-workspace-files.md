@@ -36,7 +36,9 @@ Lives in: `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`, `Her
 
 The host decodes text with replacement characters, so the preview is not the file. Save and Share download the file's own bytes instead of re-encoding the preview.
 
-Lives in: `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`, `HermesMobileTests/HermesWorkspaceFileClientTests.swift`
+In This Chat, a successful document preview already has the original file on disk. Save and Share reuse it. If the preview rejects an empty or oversized file, an explicit export downloads the original to a temporary file with the same session key. The download bypasses the preview size limit and never feeds the exported bytes back into Quick Look or the HTML renderer.
+
+Lives in: `HermesMobile/Features/Bots/BotArtifactPreview.swift`, `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`, `HermesMobileTests/HermesWorkspaceFileClientTests.swift`
 
 ## Keep chat outputs available across terminal backends
 

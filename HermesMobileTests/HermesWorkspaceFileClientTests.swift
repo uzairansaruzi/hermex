@@ -187,6 +187,29 @@ import XCTest
         }
     }
 
+    func testChatOutputsExportWholeFilesWhenPreviewsRejectTheirSize() async throws {
+        let context = Self.context(terminalBackend: "docker")
+        for (name, bytes) in [("empty.txt", Data()), ("large.csv", Data("a,b,c".utf8))] {
+            let path = "/workspace/" + name
+            let client = Self.client(context: context, previewLimit: 3) { request in
+                request.url?.path == "/api/fs/download" ? .body(200, bytes) : nil
+            }
+            let model = BotArtifactPreviewModel()
+            await model.load(name: name) { try await client.mediaData(path: path) }
+            XCTAssertNotNil(model.errorMessage)
+
+            let original = try await model.prepareExport {
+                try await client.mediaExportFile(path: path, name: name)
+            }
+
+            XCTAssertEqual(try Data(contentsOf: original.file.url), bytes)
+            XCTAssertEqual(original.filename, name)
+            XCTAssertNil(model.fileURL)
+            let query = try XCTUnwrap(Self.fileRequests.last.flatMap(Self.query))
+            XCTAssertTrue(query.contains(URLQueryItem(name: "session_id", value: context.storedKey)))
+        }
+    }
+
     func testOnlyAnUnexplainedRefusalBlamesTheProxy() async {
         func failures(_ client: HermesWorkspaceFileClient) async -> (read: Error?, download: Error?) {
             var read: Error?, download: Error?

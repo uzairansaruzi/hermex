@@ -78,7 +78,12 @@ struct ChatOutputsView: View {
                     item: output.preview, onAPIError: onAPIError
                 )
             } else {
-                BotArtifactPreview(reference: output.reference) {
+                BotArtifactPreview(reference: output.reference, downloadOriginal: {
+                    guard isCurrent else { throw BotFailure.stale }
+                    let file = try await files.mediaExportFile(path: output.reference.rawReference, name: output.name)
+                    guard isCurrent else { throw CancellationError() }
+                    return file
+                }) {
                     guard isCurrent else { throw BotFailure.stale }
                     return try await files.mediaData(path: output.reference.rawReference)
                 }
