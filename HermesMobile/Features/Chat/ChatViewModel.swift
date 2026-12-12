@@ -302,11 +302,13 @@ final class ChatViewModel {
     private(set) var sendErrorMessage: String? {
         didSet {
             sendErrorIsFromStreamRecovery = false
+            sendErrorAttachmentID = nil
             errorUnserved = nil
             if sendErrorMessage != oldValue, sendErrorRuntimeStale != nil { sendErrorRuntimeStale = nil }
         }
     }
     @ObservationIgnored private var sendErrorIsFromStreamRecovery = false
+    @ObservationIgnored private var sendErrorAttachmentID: UUID?
     private(set) var sendErrorRuntimeStale: AgentRuntimeStale?
     private(set) var messageActionErrorMessage: String?
     private(set) var cacheErrorMessage: String?
@@ -474,6 +476,7 @@ final class ChatViewModel {
     private(set) var isUpdatingComposerConfiguration = false
     private(set) var composerConfigurationErrorMessage: String?
     var pendingAttachments: [PendingAttachment] { attachmentCoordinator.pendingAttachments }
+    var attachmentTransfer: AttachmentTransfer? { hermesTurn?.attachmentTransfer }
     var isUploadingAttachment: Bool { attachmentCoordinator.isUploadingAttachment || isSendingAttachments }
     var isSendingAttachments: Bool { hermesTurn?.isUploadingAttachments == true }
     var attachmentUploadCount: Int { attachmentCoordinator.uploadInFlightCount }
@@ -1655,7 +1658,10 @@ final class ChatViewModel {
 
     func saveStagedPaste(_ attachment: PendingAttachment, text: String) async -> String? {
         guard !stagedFilesAreSending else { return StagedPasteText.sendingNotice }
-        return await attachmentCoordinator.replaceStagedPaste(attachment, with: text)
+        let transfer = attachmentTransfer
+        let error = await attachmentCoordinator.replaceStagedPaste(attachment, with: text)
+        if error == nil, transfer === attachmentTransfer { discardAttachmentFailure(for: attachment.id) }
+        return error
     }
 
     @discardableResult
@@ -1665,6 +1671,7 @@ final class ChatViewModel {
 
     func clearPendingAttachments() {
         attachmentCoordinator.clearPendingAttachments()
+        discardAttachmentFailure()
     }
 
     func protectDraftAttachments(for key: ChatDraftKey, restoring records: [ChatDraftAttachment] = []) {
@@ -1678,6 +1685,12 @@ final class ChatViewModel {
 
     func removePendingAttachment(id: UUID) {
         attachmentCoordinator.removePendingAttachment(id: id)
+        discardAttachmentFailure(for: id)
+    }
+
+    private func discardAttachmentFailure(for id: UUID? = nil) {
+        if let failed = attachmentTransfer?.failed, id == nil || id == failed.id { hermesTurn?.discardAttachmentFailure() }
+        if let sendErrorAttachmentID, id == nil || id == sendErrorAttachmentID { sendErrorMessage = nil }
     }
 
     func appendPendingAttachments(_ attachments: [PendingAttachment]) {
@@ -2847,6 +2860,8 @@ final class ChatViewModel {
     var isHermesSession: Bool { hermesTurn != nil }
 
     @ObservationIgnored private var isSubmittingHermesPrompt = false
+    @ObservationIgnored private var latestHermesPromptID: String?
+    @ObservationIgnored private var submissionMarkOwner: String?
     private(set) var isHermesSubmissionUncertain = false
     @ObservationIgnored private(set) var submissionMarkRelease: Task<Void, Never>?
     private(set) var waitingSend: HermesWaitingSend?
@@ -2978,6 +2993,11 @@ final class ChatViewModel {
         lastError = nil
         if !files.isEmpty { attachmentCoordinator.setUploadAttachmentError(nil) }
         let promptID = "local-\(UUID().uuidString)"
+        if mode.startsTurn {
+            latestHermesPromptID = promptID
+            isStartingChat = mode == .send
+        }
+        let superseded = { [weak self] in !files.isEmpty && self?.latestHermesPromptID != promptID }
         let prompt = ChatMessage(
             role: "user", content: shown ?? text, timestamp: Date().timeIntervalSince1970, messageId: promptID,
             attachments: files.isEmpty ? nil : files.map {
@@ -2986,32 +3006,39 @@ final class ChatViewModel {
         )
         attachmentCoordinator.keepLocalPreviews(of: files, forMessageID: promptID)
         if mode == .send {
-            isStartingChat = true
             archiveLiveActivityForNewTurn()
             messages.append(prompt)
         }
-        defer { if mode == .send { isStartingChat = false } }
+        defer { if mode == .send, !superseded() { isStartingChat = false } }
 
-        var marked = false
+        func clearSubmissionMark() {
+            guard submissionMarkOwner == promptID else { return }
+            submissionMarkOwner = nil
+            drafts.setBotSubmissionUncertain(false, for: hermes.currentDraftKey)
+        }
+
         let outcome: BotPromptOutcome
         do {
             isSubmittingHermesPrompt = true
-            defer { isSubmittingHermesPrompt = false }
+            defer { if !superseded() { isSubmittingHermesPrompt = false } }
             outcome = try await hermes.submit(text, mode: mode, attachments: attachmentCoordinator.outgoingAttachments(files)) {
                 [drafts] in
                 let key = hermes.currentDraftKey
                 _ = await drafts.draft(for: key)
+                guard !superseded() else { throw BotFailure.stale }
                 drafts.setBotSubmissionUncertain(true, for: key)
-                marked = true
+                submissionMarkOwner = promptID
                 try await drafts.flush()
             } stillCurrent: { [weak self] in
+                guard !superseded() else { throw BotFailure.stale }
                 guard let delivering else { return }
                 guard self?.waitingSendGoes(delivering) == true else { throw BotFailure.stale }
             }
         } catch {
             rollbackOptimisticMessage(id: promptID)
             if let notSent = error as? HermesChatTurnCoordinator.NotSent {
-                if marked { drafts.setBotSubmissionUncertain(false, for: hermes.currentDraftKey) }
+                clearSubmissionMark()
+                guard !superseded() else { return .kept }
                 if let delivering, HermesWaitingSend.waitsForConnection(notSent) || !waitingSendGoes(delivering) {
                     return .waiting
                 }
@@ -3020,17 +3047,23 @@ final class ChatViewModel {
                     return await holdForConnection(draft, on: hermes, owner: waitingOwner)
                 }
                 if notSent.duringUpload {
-                    sendErrorMessage = Self.uploadFailureMessage(notSent.underlying)
+                    let failed = attachmentTransfer?.failed
+                    sendErrorMessage = Self.uploadFailureMessage(notSent.underlying, filename: failed?.name)
+                    if let failed, pendingAttachments.contains(where: { $0.id == failed.id }) {
+                        sendErrorAttachmentID = failed.id
+                    } else {
+                        hermes.discardAttachmentFailure()
+                    }
                 } else if notSent.followedReplacedChat {
                     sendErrorMessage = Self.notSentToReplacedChat
                 } else {
                     sendErrorMessage = String(localized: "Reconnect to the server to send a message.")
                 }
             } else if error is HermesFenceRefusal {
-                drafts.setBotSubmissionUncertain(false, for: hermes.currentDraftKey)
+                clearSubmissionMark()
                 sendErrorMessage = String(localized: "The reply moved on before your message reached it. Send it again.")
             } else if mode.definitelyRejected(error) {
-                drafts.setBotSubmissionUncertain(false, for: hermes.currentDraftKey)
+                clearSubmissionMark()
                 sendErrorMessage = String(localized: "Hermes did not accept this message. Your draft is still here.")
             } else {
                 sendErrorMessage = String(localized: "Hermes did not confirm this message. Your draft is still here.")
@@ -3038,7 +3071,7 @@ final class ChatViewModel {
             }
             return .kept
         }
-        if outcome != .unknown { drafts.setBotSubmissionUncertain(false, for: hermes.currentDraftKey) }
+        if outcome != .unknown { clearSubmissionMark() }
 
         switch outcome {
         case .started:
@@ -3211,12 +3244,16 @@ final class ChatViewModel {
         }
     }
 
-    private static func uploadFailureMessage(_ error: Error) -> String {
+    private static func uploadFailureMessage(_ error: Error, filename: String?) -> String {
         if error is CancellationError || error as? BotFailure == .stale {
             return String(localized: "Upload cancelled. Your message and attachments are still here.")
         }
-        if let error = error as? BotAttachmentFailure { return error.localizedDescription }
-        return String(localized: "Couldn't upload the attachments. Your message and attachments are still here.")
+        guard let filename else {
+            return String(localized: "Couldn't upload the attachments. Your message and attachments are still here.")
+        }
+        let message = String(localized: "Couldn’t upload \(filename).")
+        if let error = error as? BotAttachmentFailure { return message + " " + error.localizedDescription }
+        return message
     }
 
     func cancelAttachmentUpload() {
@@ -3822,8 +3859,11 @@ final class ChatViewModel {
         steerFailureMessage = nil
     }
 
-    func clearComposerErrors() {
-        if sendErrorMessage != nil, errorUnserved == nil, sendErrorRuntimeStale == nil { sendErrorMessage = nil }
+    func clearComposerErrors(keepingAttachmentFailure: Bool = false) {
+        if sendErrorMessage != nil, errorUnserved == nil, sendErrorRuntimeStale == nil,
+           !keepingAttachmentFailure || sendErrorAttachmentID == nil {
+            sendErrorMessage = nil
+        }
         if composerConfigurationErrorMessage != nil { composerConfigurationErrorMessage = nil }
         hermesSettings?.controls.clearError()
     }

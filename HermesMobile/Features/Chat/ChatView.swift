@@ -565,6 +565,7 @@ struct ChatView: View {
             isUpdatingConfiguration: viewModel.isUpdatingComposerConfiguration
                 || viewModel.hermesSettings?.controls.isApplying == true || viewModel.pendingHermesFolder != nil,
             pendingAttachments: viewModel.pendingAttachments,
+            attachmentTransfer: viewModel.attachmentTransfer,
             isUploadingAttachment: viewModel.isUploadingAttachment || isRestoringDraftAttachments,
             attachmentUploadCount: viewModel.attachmentUploadCount,
             attachmentUploadGeneration: viewModel.attachmentUploadGeneration,
@@ -686,7 +687,7 @@ struct ChatView: View {
                 await viewModel.loadFileChipReferences(draft: draft)
             },
             onDraftEdit: { text in
-                viewModel.clearComposerErrors()
+                viewModel.clearComposerErrors(keepingAttachmentFailure: true)
                 persistDraftEdit(text)
             },
             recallLastSentText: { viewModel.lastSentText },

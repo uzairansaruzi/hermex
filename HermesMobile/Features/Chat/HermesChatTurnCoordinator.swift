@@ -102,6 +102,28 @@ struct HermesLostTurn: Equatable {
     let text: String
 }
 
+@MainActor @Observable final class AttachmentTransfer {
+    enum Mark { case waiting, preparing, uploading, done, failed }
+
+    struct File: Identifiable {
+        let id: UUID
+        let name: String
+        var mark = Mark.waiting
+    }
+
+    fileprivate(set) var files: [File]
+
+    fileprivate init(_ attachments: [HermesChatTurnCoordinator.OutgoingAttachment]) {
+        files = attachments.map { File(id: $0.id, name: $0.name) }
+    }
+
+    var currentIndex: Int? { files.firstIndex { $0.mark == .preparing || $0.mark == .uploading } }
+    var failed: File? { files.first { $0.mark == .failed } }
+    var highlightedFile: File? { failed ?? currentIndex.map { files[$0] } }
+
+    subscript(id: UUID) -> Mark? { files.first { $0.id == id }?.mark }
+}
+
 @MainActor @Observable final class HermesChatTurnCoordinator {
     let engine: HermesConversation
     @ObservationIgnored private weak var delegate: (any HermesChatTurnDelegate)?
@@ -340,6 +362,7 @@ struct HermesLostTurn: Equatable {
     }
 
     struct OutgoingAttachment {
+        let id: UUID
         let name: String
         let mime: String
         let isImage: Bool
@@ -347,22 +370,34 @@ struct HermesLostTurn: Equatable {
         let data: () async throws -> Data
     }
 
-    private(set) var isUploadingAttachments = false
-    @ObservationIgnored private var attachmentUpload: Task<(references: [String], images: [UploadedImage], titlePreview: String?), Error>?
+    private(set) var attachmentTransfer: AttachmentTransfer?
+    private var attachmentUpload: Task<(references: [String], images: [UploadedImage], titlePreview: String?), Error>?
+    var isUploadingAttachments: Bool { attachmentUpload != nil }
 
     func submit(_ text: String, mode: BotPromptMode, attachments: [OutgoingAttachment] = [],
                 beforePrompt: () async throws -> Void = {},
                 stillCurrent: @escaping () throws -> Void = {}) async throws -> BotPromptOutcome {
         submitsInFlight += 1
         defer { submitsInFlight -= 1 }
+        if mode.startsTurn { resetAttachmentTransfer() }
         let runtime = try await attachForWrite()
         guard attachments.isEmpty || mode.startsTurn else { throw NotSent(underlying: BotFailure.unsupported) }
         let attempt = engine.generation
+        let transfer = attachments.isEmpty ? nil : AttachmentTransfer(attachments)
         let references: [String], images: [UploadedImage], titlePreview: String?
-        do {
-            (references, images, titlePreview) = try await upload(attachments, runtime: runtime, attempt: attempt, canonical: isCanonical)
-        } catch {
-            throw NotSent(underlying: error, duringUpload: true)
+        if let transfer {
+            do {
+                try stillCurrent()
+                (references, images, titlePreview) = try await upload(attachments, transfer: transfer, runtime: runtime,
+                                                                     attempt: attempt, canonical: isCanonical)
+            } catch {
+                throw NotSent(underlying: error, duringUpload: true)
+            }
+        } else {
+            (references, images, titlePreview) = ([], [], nil)
+        }
+        defer {
+            if let transfer, attachmentTransfer === transfer, engine.generation == attempt { attachmentTransfer = nil }
         }
         if mode == .steer || mode == .queue {
             do { try await requests.continueConnection(runtime: runtime, attempt: attempt) } catch { throw NotSent(underlying: error) }
@@ -373,7 +408,14 @@ struct HermesLostTurn: Equatable {
             do { try Task.checkCancellation(); try engine.check(attempt) } catch { throw NotSent(underlying: error) }
             head = sha.map { (sha: $0, workspace: workspace) }
         }
-        do { try await beforePrompt() } catch { throw NotSent(underlying: error) }
+        func checkTransfer() throws {
+            if let transfer, attachmentTransfer !== transfer { throw BotFailure.stale }
+        }
+        do {
+            try checkTransfer()
+            try await beforePrompt()
+            try checkTransfer()
+        } catch { throw NotSent(underlying: error) }
         let prompt = ([text] + references).filter { !$0.isEmpty }.joined(separator: "\n\n")
         let mentionNote = mentions?.annotation(for: text) ?? ""
         let startsBefore = turnsStarted
@@ -397,7 +439,12 @@ struct HermesLostTurn: Equatable {
         do {
             reply = try await engine.write(mode.call(runtime: runtime, text: prompt + mentionNote, fence: engine.fence,
                                                      images: images.map(\.stored), titlePreview: titlePreview),
-                                           attempt: attempt, runtime: runtime) { try stillCurrent(); dispatched = true; self.promptSent = true }
+                                           attempt: attempt, runtime: runtime) {
+                try checkTransfer()
+                try stillCurrent()
+                dispatched = true
+                self.promptSent = true
+            }
         } catch {
             if let stale = error as? HermesFenceRefusal { engine.adoptGeneration(stale.generation) }
             if case BotFailure.rejected(4001) = error { reattach() }
@@ -449,24 +496,31 @@ struct HermesLostTurn: Equatable {
         let chip: MessageAttachment
     }
 
-    private func upload(_ attachments: [OutgoingAttachment], runtime: String, attempt: Int,
+    private func upload(_ attachments: [OutgoingAttachment], transfer: AttachmentTransfer, runtime: String, attempt: Int,
                         canonical: Bool) async throws -> (references: [String], images: [UploadedImage], titlePreview: String?) {
-        guard !attachments.isEmpty else { return ([], [], nil) }
         guard let key = engine.storedKey else { throw BotFailure.stale }
         let context = BotArtifactContext(connectionID: engine.connection.id, profile: engine.target.profile,
                                          sessionID: key, generation: attempt)
+        attachmentTransfer = transfer
+        func checkOwner() throws {
+            try engine.check(attempt)
+            guard attachmentTransfer === transfer else { throw BotFailure.stale }
+        }
         let task = Task { [engine] in
             var references: [String] = [], images: [UploadedImage] = []
             var titlePreview: String?
-            for attachment in attachments {
-                try engine.check(attempt)
+            for (index, attachment) in attachments.enumerated() {
+                try checkOwner()
+                transfer.files[index].mark = .preparing
                 let data = try await attachment.data()
+                try checkOwner()
                 if titlePreview == nil, attachment.isClipboardPaste {
                     titlePreview = String(decoding: data.prefix(HermesCompatibility.titlePreviewLimit * 4), as: UTF8.self)
                 }
-                try engine.check(attempt)
+                transfer.files[index].mark = .uploading
                 if attachment.isImage {
                     let stored = try await engine.wire.uploadImage(data: data, filename: attachment.name, context: context)
+                    try checkOwner()
                     let path = try BotAttachmentUpload.verifiedPath(stored.path)
                     if canonical {
                         images.append(UploadedImage(stored: stored, chip: MessageAttachment(
@@ -477,27 +531,52 @@ struct HermesLostTurn: Equatable {
                 } else {
                     let call = await BotAttachmentUpload.fileAttach(data: data, runtime: runtime,
                                                                     filename: attachment.name, mime: attachment.mime)
-                    let reply = try await engine.write(call, attempt: attempt, runtime: runtime)
+                    try checkOwner()
+                    let reply = try await engine.write(call, attempt: attempt, runtime: runtime, stillCurrent: checkOwner)
+                    try checkOwner()
                     guard reply["attached"].flag == true, let ref = reply["ref_text"].text, ref.hasPrefix("@file:"),
                           !ref.contains("\n"), !ref.contains("\r") else { throw BotFailure.unsupported }
                     _ = try BotAttachmentUpload.verifiedPath(reply["path"].text)
                     references.append(ref)
                 }
+                transfer.files[index].mark = .done
             }
-            try engine.check(attempt)
             return (references: references, images: images, titlePreview: titlePreview)
         }
         attachmentUpload = task
-        isUploadingAttachments = true
-        defer { attachmentUpload = nil; isUploadingAttachments = false }
+        defer {
+            if attachmentTransfer === transfer, engine.generation == attempt { attachmentUpload = nil }
+        }
         do {
-            return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+            let result = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+            try checkOwner()
+            return result
         } catch {
-            throw task.isCancelled ? CancellationError() : error
+            guard attachmentTransfer === transfer, engine.generation == attempt else { throw BotFailure.stale }
+            let cancelled = task.isCancelled || Task.isCancelled
+            if cancelled || error is CancellationError || error as? BotFailure == .stale {
+                resetAttachmentTransfer()
+                throw cancelled ? CancellationError() : error
+            }
+            if let index = transfer.currentIndex { transfer.files[index].mark = .failed }
+            throw error
         }
     }
 
-    func cancelAttachmentUpload() { attachmentUpload?.cancel() }
+    private func resetAttachmentTransfer() {
+        guard attachmentTransfer != nil else { return }
+        attachmentUpload?.cancel()
+        attachmentUpload = nil
+        attachmentTransfer = nil
+    }
+
+    func cancelAttachmentUpload() {
+        if isUploadingAttachments { resetAttachmentTransfer() }
+    }
+
+    func discardAttachmentFailure() {
+        if attachmentTransfer?.failed != nil { attachmentTransfer = nil }
+    }
 
     private func attachmentContext() throws -> BotArtifactContext {
         guard engine.connectionState == .connected, let key = engine.storedKey else { throw BotFailure.stale }
@@ -1821,6 +1900,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
     }
 
     func conversationDidReset() {
+        resetAttachmentTransfer()
         endCompaction()
         requests.reset()
         settings.disconnect()

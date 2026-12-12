@@ -713,9 +713,8 @@ the session cwd; that warning does not reject the prompt. The path remains
 available to agent tools. Actual document interpretation depends on the host's
 tools and file format.
 
-These upload handlers were rechecked against installed Hermes Agent 0.21.2 source
-on 2026-09-14, together with prompt preprocessing and text-mode image routing.
-No live upload or prompt was executed. The compatibility pin is unchanged.
+Both upload handlers were checked against the 1.0.0 pin (`2e0157dd`) and a
+disposable local host with a synthetic image and PDF. Neither reports byte progress.
 Missing methods/routes fail visibly and preserve the draft; removing attachments
 leaves the existing text-only path available. Cancellation and partial failure
 never submit the partial set. Files already uploaded remain host-owned; there is
@@ -723,6 +722,15 @@ no verified session-scoped delete API, and the client never deletes guessed path
 Cancel upload retains the local draft. A lost prompt acknowledgment preserves text
 and local copies; recovery silently restores them to the ordinary composer.
 Accepted sends clear the durable record before deleting local copies.
+
+On Send or Queue, the composer tracks staged files by ID in upload order
+([#1419](https://github.com/uzairansaruzi/hermex/issues/1419)). It names the file
+being read or uploaded and checks off each acknowledgment. If the active or
+failed file falls past the first three tiles, its badge appears on the collapsed
+count. Tap the count to reveal that file in the strip. Cancel and a stale attach
+clear the marks. A failure keeps the draft and marks the file until it’s removed,
+replaced or sent again. A retry uploads the whole set on the current attach,
+including earlier successes.
 
 A Hermes chat takes this path (#1012). `ChatAttachmentCoordinator`
 stages only the local copy under the same limits and image conversion, under the

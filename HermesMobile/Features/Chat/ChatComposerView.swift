@@ -193,6 +193,7 @@ struct MessageComposerView: View {
     let showsReasoningControl: Bool
     let isUpdatingConfiguration: Bool
     let pendingAttachments: [PendingAttachment]
+    var attachmentTransfer: AttachmentTransfer?
     let isUploadingAttachment: Bool
     let attachmentUploadCount: Int
     let attachmentUploadGeneration: Int
@@ -847,6 +848,7 @@ struct MessageComposerView: View {
             if isExpanded {
                 ComposerAttachmentStripView(
                     attachments: pendingAttachments,
+                    transfer: attachmentTransfer,
                     onRemove: onRemoveAttachment,
                     onPreview: onPreviewAttachment
                 )
@@ -891,7 +893,9 @@ struct MessageComposerView: View {
                 if !isExpanded {
                     ComposerAttachmentPillPreview(
                         attachments: pendingAttachments,
-                        onPreview: onPreviewAttachment
+                        transfer: attachmentTransfer,
+                        onPreview: onPreviewAttachment,
+                        onExpand: { isFocused = true }
                     )
 
                     if showsConfigurationControls {
@@ -1325,6 +1329,12 @@ struct MessageComposerView: View {
             return (String(localized: "Stopping response..."), false, nil, nil, nil, nil, nil)
         } else if isCompressingSession {
             return (String(localized: "Compressing context..."), false, nil, nil, nil, nil, nil)
+        } else if let transfer = attachmentTransfer, let index = transfer.currentIndex {
+            let file = transfer.files[index]
+            let status = file.mark == .preparing
+                ? String(localized: "Preparing \(index + 1) of \(transfer.files.count) · \(file.name)")
+                : String(localized: "Uploading \(index + 1) of \(transfer.files.count) · \(file.name)")
+            return (status, false, nil, nil, onCancelAttachmentUpload, nil, nil)
         } else if let uploadAttachmentErrorMessage {
             return (uploadAttachmentErrorMessage, true, nil, nil, nil, nil, onDismissUploadAttachmentError)
         } else if isSendingVoiceNote {
