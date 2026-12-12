@@ -10,6 +10,21 @@ final class SteerMessageTests: XCTestCase {
         "\(steerOpenLine)\n\(text)\n\(steerCloseLine)"
     }
 
+    @MainActor
+    func testFindMatchesTheSteeringHintWithoutItsDeliveryWrapper() async throws {
+        let hidden = ChatMessage(role: "user", content: Self.wrapped("Use tabs"), timestamp: nil, messageId: "first")
+        let visible = ChatMessage(role: "user", content: Self.wrapped("Check the delivery date"), timestamp: nil, messageId: "second")
+        let find = ChatFind()
+        find.open()
+        find.query = "delivery"
+        find.search()
+        let rows = [hidden, visible].enumerated().map { index, message in
+            TranscriptMessage(loadedIndex: index, renderID: "row-\(index)", anchorID: message.id, message: message)
+        }
+        await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: nil, hidesAttachmentPaths: true)
+        XCTAssertEqual(find.matches, ["row-1"])
+    }
+
     func testDisplayKindDecodesFromSnakeCaseWireFormat() throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
