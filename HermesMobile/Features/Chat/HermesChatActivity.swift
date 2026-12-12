@@ -258,11 +258,11 @@ struct HermesBackgroundProcess: Identifiable, Equatable, Sendable {
     let uptime: Int?
     private(set) var status: Status
     fileprivate(set) var exitCode: Int?
-    private var tail: String
+    private var filter = ANSIEscapeFilter.text
+    private(set) var output = ""
 
     var id: String { identity.id }
     var command: String { identity.command }
-    var output: String { tail.strippingANSIEscapes() }
 
     init(id: String, entry: BotJSON) {
         let command = entry["command"].text?.strippingANSIEscapes().trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -279,17 +279,26 @@ struct HermesBackgroundProcess: Identifiable, Equatable, Sendable {
             uptime = nil
         }
         let output = entry["output_tail"].text ?? ""
-        tail = Self.bounded(output.isEmpty ? entry["output_preview"].text ?? "" : output)
+        append(output.isEmpty ? entry["output_preview"].text ?? "" : output)
     }
 
     mutating func append(_ chunk: String) {
-        tail = Self.bounded(tail + Self.bounded(chunk))
+        output = Self.bounded(output + Self.bounded(filter.consume(chunk)))
+    }
+
+    mutating func preserveLiveOutput(from live: Self) {
+        if output != live.output, live.output.isEmpty || output.contains(live.output) { return }
+        output = live.output
+        filter = live.filter
     }
 
     mutating func finish(_ reply: BotJSON) {
         status = reply["status"].text == "killed" ? .stopped : .exited
         exitCode = reply["exit_code"].integer
-        if let output = reply["output"].text, !output.isEmpty { tail = Self.bounded(output) }
+        if let result = reply["output"].text, !result.isEmpty {
+            filter = .text
+            output = Self.bounded(filter.consume(result))
+        }
     }
 
     private static func bounded(_ text: String) -> String {
@@ -323,6 +332,7 @@ struct HermesBackgroundProcess: Identifiable, Equatable, Sendable {
     @ObservationIgnored private var requestID = UUID()
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var refreshAfterStop = false
+    @ObservationIgnored private var updatedOutputs = Set<HermesBackgroundProcess.Identity>()
 
     init(wire: any BotTransport) {
         self.wire = wire
@@ -339,6 +349,7 @@ struct HermesBackgroundProcess: Identifiable, Equatable, Sendable {
         refreshTask = nil
         refreshAfterStop = false
         requestID = UUID()
+        updatedOutputs.removeAll()
         context = nil
         processes = []
         runningCount = nil
@@ -370,6 +381,7 @@ struct HermesBackgroundProcess: Identifiable, Equatable, Sendable {
         guard let id = payload["process_id"].text, let chunk = payload["chunk"].text, !chunk.isEmpty,
               let index = processes.firstIndex(where: { $0.id == id && $0.status == .running }) else { return }
         processes[index].append(chunk)
+        if isRefreshing { updatedOutputs.insert(processes[index].identity) }
     }
 
     func prepareStop(_ process: HermesBackgroundProcess) -> StopAction? {
@@ -441,6 +453,7 @@ struct HermesBackgroundProcess: Identifiable, Equatable, Sendable {
         let request = UUID()
         requestID = request
         isRefreshing = true
+        updatedOutputs.removeAll()
         defer { if requestID == request { isRefreshing = false } }
         do {
             let result = try await wire.call(.processList(sessionID: owner.runtime)) { [weak self] in
@@ -477,7 +490,12 @@ struct HermesBackgroundProcess: Identifiable, Equatable, Sendable {
                 guard let id = entry["session_id"].text, !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       seen.insert(id).inserted else { continue }
                 if active { running += 1 }
-                if rows.count < Self.maximumRows { rows.append(HermesBackgroundProcess(id: id, entry: entry)) }
+                guard rows.count < Self.maximumRows else { continue }
+                var row = HermesBackgroundProcess(id: id, entry: entry)
+                if updatedOutputs.contains(row.identity), let live = processes.first(where: { $0.identity == row.identity }) {
+                    row.preserveLiveOutput(from: live)
+                }
+                rows.append(row)
             }
         }
         processes = rows

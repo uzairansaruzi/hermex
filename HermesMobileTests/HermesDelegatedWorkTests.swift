@@ -450,6 +450,40 @@ import Observation
         XCTAssertEqual(model.processes.compactMap(model.prepareStop).map(\.process.id), ["server"])
     }
 
+    func testRefreshKeepsOnlyNewOutputBeyondTheSnapshotForTheSameProcess() async {
+        let wire = HermesDelegatedWorkWire()
+        let model = HermesBackgroundProcesses(wire: wire)
+        var row = running.fields ?? [:]
+        row["output_tail"] = .string("A")
+        wire.handler = { _, _ in .object(["processes": .array([.object(row)])]) }
+        await model.connect(context)
+        wire.handler = { [weak model] _, _ in
+            model?.receiveOutput(.object(["process_id": .string("server"), "chunk": .string("B")]))
+            row["output_tail"] = .string("AB")
+            model?.receiveOutput(.object(["process_id": .string("server"), "chunk": .string("C")]))
+            return .object(["processes": .array([.object(row)])])
+        }
+        await model.refresh()
+        XCTAssertEqual(model.processes.first?.output, "ABC")
+
+        wire.handler = { [weak model] _, _ in
+            model?.receiveOutput(.object(["process_id": .string("server"), "chunk": .string("D")]))
+            row["started_epoch"] = .number(2)
+            row["output_tail"] = .string("restart")
+            return .object(["processes": .array([.object(row)])])
+        }
+        await model.refresh()
+        XCTAssertEqual(model.processes.first?.output, "restart")
+    }
+
+    func testOutputLimitDoesNotExposeSplitTerminalControlSequences() {
+        var process = HermesBackgroundProcess(id: "server", entry: running)
+        process.append("\u{1B}[3")
+        process.append("1m" + String(repeating: "x", count: 16_383))
+        XCTAssertEqual(process.output.first, "x")
+        XCTAssertEqual(process.output.utf8.count, 16_383)
+    }
+
     func testReattachDiscardsAnOldReadAndConfirmationEvenWhenTheProcessIDMatches() async throws {
         let wire = HermesDelegatedWorkWire()
         let model = HermesBackgroundProcesses(wire: wire)
