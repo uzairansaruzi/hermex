@@ -181,6 +181,28 @@ enum StreamingReasoningTextStorageUpdate: Equatable {
     }
 }
 
+class LiveReasoningTextView: UITextView {
+    private var followsTail = true
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard isScrollEnabled else {
+            followsTail = true
+            return
+        }
+
+        let tailOffset = max(0, contentSize.height + adjustedContentInset.bottom - bounds.height)
+        let isAtTail = contentOffset.y >= tailOffset - 0.5
+        if isDragging || isAtTail {
+            followsTail = isAtTail
+        }
+        guard followsTail, !isTracking, !isDragging, !isDecelerating else { return }
+        if abs(contentOffset.y - tailOffset) > 0.5 {
+            contentOffset = CGPoint(x: contentOffset.x, y: tailOffset)
+        }
+    }
+}
+
 private struct StreamingReasoningTextView: UIViewRepresentable {
     let text: String
 
@@ -189,7 +211,7 @@ private struct StreamingReasoningTextView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UITextView {
-        let textView = TailPinnedTextView()
+        let textView = LiveReasoningTextView()
         textView.isEditable = false
         textView.isSelectable = false
         textView.isScrollEnabled = false
@@ -235,28 +257,6 @@ private struct StreamingReasoningTextView: UIViewRepresentable {
             uiView.isScrollEnabled = layout.scrolls
         }
         return CGSize(width: width, height: layout.frameHeight)
-    }
-
-    final class TailPinnedTextView: UITextView {
-        private var followsTail = true
-
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            guard isScrollEnabled else {
-                followsTail = true
-                return
-            }
-
-            let tailOffset = max(0, contentSize.height + adjustedContentInset.bottom - bounds.height)
-            let isAtTail = contentOffset.y >= tailOffset - 0.5
-            if isDragging || isAtTail {
-                followsTail = isAtTail
-            }
-            guard followsTail, !isTracking, !isDragging, !isDecelerating else { return }
-            if abs(contentOffset.y - tailOffset) > 0.5 {
-                contentOffset = CGPoint(x: contentOffset.x, y: tailOffset)
-            }
-        }
     }
 
     @MainActor
