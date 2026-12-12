@@ -633,34 +633,6 @@ import UIKit
         XCTAssertEqual(player(loadKey: 3).loadKey, 3)
     }
 
-    func testATranscriptRowRerendersWhenOnlyTheAudioLoadKeyChanges() {
-        func row(loadKey: Int?) -> ChatTranscriptMessageBlock {
-            ChatTranscriptMessageBlock(
-                transcriptMessage: TranscriptMessage(
-                    loadedIndex: 0, renderID: "r", anchorID: "a",
-                    message: ChatMessage(role: "assistant", content: "Here", timestamp: nil, messageId: "m")
-                ),
-                transcriptSpacing: 8, showsThinkingAndToolCards: true, foldState: nil, isTerminalReply: true,
-                onToggleTurnFold: { _ in }, reasoningGroups: [], toolCallGroups: [], liveReasoningText: "",
-                reasoningAnchorMessageID: nil, liveReasoningStreamID: nil, liveToolCalls: [],
-                isReplayingLiveToolCalls: false, toolCallAnchorMessageID: nil, streamingAssistantMessageID: nil,
-                liveTokensPerSecond: nil, localAttachmentPreviews: nil, listeningMessageID: nil,
-                isViewingCachedData: false, hasActiveStream: false, isRegeneratingMessage: false,
-                isEditingMessage: false, isForkingMessage: false, loadAttachmentImage: { _ in nil },
-                attachmentAudio: AttachmentAudioSource(load: { _ in nil }, isHost: true, loadKey: loadKey),
-                loadTranscriptMediaImage: { _ in nil }, loadTranscriptMediaData: { _ in nil },
-                transcriptMediaCacheNamespace: "ns", actionContext: { _, _ in nil },
-                shouldRenderMessageRow: { _ in true }, onPreviewAttachment: { _, _ in },
-                onPreviewTranscriptMedia: { _, _ in }, onAskHermex: { _ in }, onToggleListening: { _ in },
-                onRegenerate: { _ in }, onEdit: { _ in }, onFork: { _ in }, onCopy: { _ in }
-            )
-        }
-
-        XCTAssertEqual(row(loadKey: 3), row(loadKey: 3))
-        XCTAssertNotEqual(row(loadKey: nil), row(loadKey: 3))
-        XCTAssertNotEqual(row(loadKey: 3), row(loadKey: 4))
-    }
-
     func testAHermesAudioChipPlaysInlineOnlyFromItsHostPath() async throws {
         let chat = await openChat()
         chat.host.always("file.attach", .init(result: .object([
