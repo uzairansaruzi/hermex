@@ -1102,6 +1102,7 @@ struct ChatView: View {
             }
             .onDisappear {
                 isOnScreen = false
+                followScrollGeneration += 1
                 watchedRunIDs = []
                 ScreenShortcut.shared.withdraw(viewID)
                 toastState.dismiss()
@@ -2282,7 +2283,6 @@ struct ChatView: View {
             showsScrollToBottomButton: showsScrollToBottomButton,
             shouldFollowLatestMessage: shouldFollowLatestMessage,
             isDisclosureSettling: isDisclosureSettling,
-            latestTranscriptMessageRole: latestTranscriptMessageRole,
             isScrolledNearBottom: isScrolledNearBottom,
             activeStreamID: viewModel.activeStreamID,
             streamingScrollTrigger: { viewModel.streamingScrollTrigger },
@@ -2337,12 +2337,7 @@ struct ChatView: View {
             onToggleTurnFold: toggleTurnFold,
             onDismissKeyboard: dismissKeyboard,
             onScrollToBottom: scrollToBottom,
-            onScrollToLatestTranscriptMessage: { proxy in
-                scrollToLatestTranscriptMessage(proxy)
-            },
-            onScrollToLatestContent: { proxy, animated in
-                scrollToLatestContent(proxy, animated: animated)
-            },
+            onScrollToLatestContent: { scrollToLatestContent($0) },
             onPreviewAttachment: presentSentAttachmentPreview,
             onPreviewTranscriptMedia: presentTranscriptMediaPreview,
             onAskHermex: addSelectedPassageToDraft,
@@ -2663,10 +2658,6 @@ struct ChatView: View {
     private func handleLatestRunOutcomeChange(_ outcome: TranscriptTurnRunOutcome?) {
         guard let outcome, outcome.ending != .completed else { return }
         viewModel.expandedTurnKeys.insert(outcome.turnKey)
-    }
-
-    private var latestTranscriptMessageID: String? {
-        transcriptMessages.last?.id
     }
 
     private var latestTranscriptMessageRole: String? {
@@ -3959,54 +3950,14 @@ struct ChatView: View {
 
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
         ChatHaptics.scrolledToLatest(isEnabled: isHapticsEnabled)
-        scrollToLatestContent(
-            proxy,
-            animated: viewModel.activeStreamID == nil,
-            isUserInitiated: true
-        )
+        scrollToLatestContent(proxy, isUserInitiated: true)
     }
 
-    private func scrollToLatestTranscriptMessage(
-        _ proxy: ScrollViewProxy,
-        animated: Bool = true,
-        isUserInitiated: Bool = false
-    ) {
-        guard let latestTranscriptMessageID else { return }
-
-        scheduleFollowScroll(
-            proxy,
-            targetID: latestTranscriptMessageID,
-            anchor: .bottom,
-            animated: animated,
-            isUserInitiated: isUserInitiated
-        )
-    }
-
-    private func scrollToLatestContent(
-        _ proxy: ScrollViewProxy,
-        animated: Bool = true,
-        isUserInitiated: Bool = false
-    ) {
+    private func scrollToLatestContent(_ proxy: ScrollViewProxy, isUserInitiated: Bool = false) {
         guard !viewModel.messages.isEmpty || !viewModel.queuedPromptMessages.isEmpty || viewModel.lostTurn != nil
             || viewModel.queuePause != nil
             || viewModel.waitingSendMessage != nil || (delegatedWork?.activeCount ?? 0) > 0 else { return }
 
-        scheduleFollowScroll(
-            proxy,
-            targetID: bottomAnchorID,
-            anchor: .bottom,
-            animated: animated,
-            isUserInitiated: isUserInitiated
-        )
-    }
-
-    private func scheduleFollowScroll(
-        _ proxy: ScrollViewProxy,
-        targetID: String,
-        anchor: UnitPoint,
-        animated: Bool,
-        isUserInitiated: Bool
-    ) {
         if isUserInitiated {
             handleFollowEvent(.reset)
         } else if !isFollowingLatestContent {
@@ -4019,16 +3970,16 @@ struct ChatView: View {
         Task { @MainActor in
             await Task.yield()
             try? await Task.sleep(nanoseconds: 16_000_000)
-            guard !Task.isCancelled, generation == followScrollGeneration else { return }
-            if !isUserInitiated, !isFollowingLatestContent { return }
+            guard !Task.isCancelled, isOnScreen, generation == followScrollGeneration,
+                  shouldFollowLatestMessage, isUserInitiated || !isDisclosureSettling else { return }
 
             let isCacheFirstSnapWindow = cacheFirstSnapUntil.map { Date() < $0 } ?? false
-            if animated, !isCacheFirstSnapWindow, viewModel.activeStreamID == nil {
+            if isUserInitiated, !isCacheFirstSnapWindow, viewModel.activeStreamID == nil {
                 withAnimation(ChatMotion.scrollToLatest(reduceMotion: reduceMotion)) {
-                    proxy.scrollTo(targetID, anchor: anchor)
+                    proxy.scrollTo(bottomAnchorID, anchor: .bottom)
                 }
             } else {
-                proxy.scrollTo(targetID, anchor: anchor)
+                proxy.scrollTo(bottomAnchorID, anchor: .bottom)
             }
         }
     }

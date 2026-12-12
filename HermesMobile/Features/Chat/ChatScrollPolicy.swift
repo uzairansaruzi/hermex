@@ -114,12 +114,14 @@ enum ChatScrollPolicy {
     }
 
     enum ReadingPlace: Equatable {
-        case top
+        case offsetFromTop(CGFloat)
         case row(ReflowAnchor)
+
+        static let top = Self.offsetFromTop(0)
 
         func dependsOnFrame(of id: String) -> Bool {
             switch self {
-            case .top: true
+            case .offsetFromTop: true
             case .row(let anchor): anchor.id == id
             }
         }
