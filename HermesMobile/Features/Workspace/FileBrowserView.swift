@@ -1,11 +1,15 @@
 import SwiftUI
 
 struct FileBrowserView: View {
+    private enum Scope { case chat, workspace }
+
     let onAPIError: (Error) -> Void
     let onAddToPrompt: ((String) -> Void)?
 
     private let files: (any WorkspaceFileClient)?
     private let search: FileWorkspaceSearch?
+    private let chatOutputs: ChatOutputsView?
+    @State private var scope = Scope.chat
     @State private var viewModel: FileBrowserViewModel
     @State private var searchText = ""
     @State private var searchAttempt = 0
@@ -15,11 +19,13 @@ struct FileBrowserView: View {
     init(
         files: (any WorkspaceFileClient)?,
         search: FileWorkspaceSearch? = nil,
+        chatOutputs: ChatOutputsView? = nil,
         onAPIError: @escaping (Error) -> Void,
         onAddToPrompt: ((String) -> Void)? = nil
     ) {
         self.files = files
         self.search = search
+        self.chatOutputs = chatOutputs
         self.onAPIError = onAPIError
         self.onAddToPrompt = onAddToPrompt
         _viewModel = State(initialValue: FileBrowserViewModel(files: files))
@@ -27,10 +33,21 @@ struct FileBrowserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            searchBar
-
-            content
-                .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.workspace)
+            if chatOutputs != nil {
+                Picker("Files", selection: $scope) {
+                    Text("This Chat").tag(Scope.chat)
+                    Text("Workspace").tag(Scope.workspace)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+            }
+            if let chatOutputs, scope == .chat {
+                chatOutputs
+            } else {
+                workspace
+            }
         }
         .themedPageBackground()
         .navigationTitle("Files")
@@ -50,6 +67,14 @@ struct FileBrowserView: View {
             openedFile = nil
             openedFilePrefetch?.cancel()
             openedFilePrefetch = nil
+        }
+    }
+
+    private var workspace: some View {
+        VStack(spacing: 0) {
+            searchBar
+            content
+                .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.workspace)
         }
         .task(id: files?.scope) {
             await viewModel.switchWorkspace(to: files)

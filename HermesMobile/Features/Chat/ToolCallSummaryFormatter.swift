@@ -309,6 +309,12 @@ enum ToolCallSummaryFormatter {
         return String(value.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    static func completedSuccessfully(_ toolCall: ToolCall) -> Bool {
+        guard toolCall.isCompleted else { return false }
+        return status(for: toolCall, kind: kind(forToolNamed: toolCall.name),
+                      resultText: resultText(for: toolCall), isLive: false) == .success
+    }
+
     private static func status(
         for toolCall: ToolCall,
         kind: Kind,
