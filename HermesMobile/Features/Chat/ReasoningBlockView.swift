@@ -193,7 +193,7 @@ class LiveReasoningTextView: UITextView {
 
         let tailOffset = max(0, contentSize.height + adjustedContentInset.bottom - bounds.height)
         let isAtTail = contentOffset.y >= tailOffset - 0.5
-        if isDragging || isAtTail {
+        if isAtTail || (isDragging && !isDecelerating) {
             followsTail = isAtTail
         }
         guard followsTail, !isTracking, !isDragging, !isDecelerating else { return }
