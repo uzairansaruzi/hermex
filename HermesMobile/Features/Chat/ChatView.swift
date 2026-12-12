@@ -288,6 +288,8 @@ struct ChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.hermesUpdateSignIn) private var updateHermesSignIn
     @Environment(\.openBotScreen) private var openBotScreen
@@ -1195,6 +1197,14 @@ struct ChatView: View {
 
                 if #available(iOS 27.1, *), hasVerticalBar {
                     chatActionRailItems
+                } else if usesWorkOverflow {
+                    if showsFilesLink {
+                        ToolbarItem(placement: .topBarTrailing) { filesLink }
+                    }
+                    if showsGitMenu {
+                        ToolbarItem(placement: .topBarTrailing) { gitActionsMenu }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) { workOverflow }
                 } else {
                     if showsTrailingActions {
                         ToolbarItem(placement: .topBarTrailing) {
@@ -2196,6 +2206,34 @@ struct ChatView: View {
         }
     }
 
+    private var usesWorkOverflow: Bool {
+        guard horizontalSizeClass == .compact else { return false }
+        let workers = (delegatedWork?.activeCount ?? 0) > 0
+        let processes = visibleProcesses != nil
+        guard workers || processes else { return false }
+        let actions = [showsBotChatSettingsButton, viewModel.showsGoalControls, showsFilesLink, showsGitMenu,
+                       screenShortcut != nil, workers, processes]
+        return actions.count(where: { $0 }) > (dynamicTypeSize.isAccessibilitySize ? 2 : 3)
+    }
+
+    private var workOverflow: some View {
+        Menu("More", systemImage: "ellipsis") {
+            if showsBotChatSettingsButton { botChatSettingsButton }
+            if viewModel.showsGoalControls { goalControlMenu }
+            if let screenShortcut { screenButton(screenShortcut) }
+            if let work = delegatedWork, work.activeCount > 0 {
+                Button(workerCountLabel(work.activeCount), systemImage: "person.2", action: openDelegatedWork)
+            }
+            if let processes = visibleProcesses {
+                if let count = processes.runningCount {
+                    Button("Processes, \(count) running", systemImage: "terminal") { showsProcesses = true }
+                } else {
+                    Button("Processes", systemImage: "terminal") { showsProcesses = true }
+                }
+            }
+        }
+    }
+
     @ToolbarContentBuilder
     private var delegatedWorkToolbarItem: some ToolbarContent {
         if (delegatedWork?.activeCount ?? 0) > 0 || visibleProcesses != nil {
@@ -2209,9 +2247,14 @@ struct ChatView: View {
         }
     }
 
+    private func workerCountLabel(_ count: Int) -> String {
+        let title = String(localized: "Active workers")
+        return String(localized: "\(title), \(count.formatted())")
+    }
+
     private func workerButton(_ count: Int) -> some View {
         HermesWorkCountButton(symbol: "person.2", count: count, action: openDelegatedWork)
-            .accessibilityLabel("Delegated work, \(count) active workers")
+            .accessibilityLabel(workerCountLabel(count))
             .accessibilityHint(Text("Shows worker status, recent output, and interrupt controls."))
     }
 

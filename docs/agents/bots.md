@@ -460,7 +460,8 @@ pin in `gateway/wake.py`, `hermes_state_messages.py` and
 `tui_gateway/session_history.py`.
 
 **Background processes.** The count beside workers shows how many processes
-are running. It stays available while the host lists finished rows. Hosts
+are running. On a crowded compact toolbar, More lists workers and processes
+together. The count stays available while the host lists finished rows. Hosts
 without process support show no button. For other initial read failures,
 the button opens Refresh without claiming a count. Hermex
 reads `process.list` on attach, at turn end, on opening the sheet and on manual

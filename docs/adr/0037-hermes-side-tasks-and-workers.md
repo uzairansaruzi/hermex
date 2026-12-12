@@ -28,6 +28,14 @@ been reused; the gateway then resolves the authorized live record at dispatch ti
 
 Lives in: `HermesMobile/Features/Chat/HermesDelegatedWork.swift`
 
+## Keep work controls reachable when the toolbar fills
+
+On a compact iPhone, putting Goal, Files, Git and both work counts in the
+navigation bar hid the title and left an empty system overflow button.
+The title opens chat settings. Keep it, Files and Git reachable by putting
+the work counts and remaining actions in a native More menu when the bar
+is crowded. The vertical bar still gets individual items.
+
 ## Confirm process identity again before Stop
 
 In [#1420](https://github.com/uzairansaruzi/hermex/issues/1420), the process row's
