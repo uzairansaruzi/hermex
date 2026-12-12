@@ -1,0 +1,45 @@
+{
+  "timeline" : {
+    "entries" : [
+      {"preview": "Train route 1", "row_id": 1, "timestamp": 1700000000.0},
+      {"preview": "Train route 2", "row_id": 3, "timestamp": 1700043200.0}
+    ],
+    "pagination" : {"after_row_id": 0, "has_more": true, "limit": 2, "next_cursor": 3, "returned": 2, "total": 4},
+    "profile" : "default",
+    "session_id" : "tip"
+  },
+  "next" : {
+    "entries" : [
+      {"preview": "Train route 3", "row_id": 5, "timestamp": 1700086400.0},
+      {"preview": "Train route 4", "row_id": 7, "timestamp": 1700129600.0}
+    ],
+    "pagination" : {"after_row_id": 3, "has_more": false, "limit": 2, "returned": 2, "total": 4},
+    "profile" : "default",
+    "session_id" : "tip"
+  },
+  "around" : {
+    "messages" : [
+      {"active": 1, "compacted": 0, "content": "Train route 1", "id": 1, "observed": 0, "role": "user", "session_id": "tip", "timestamp": 1700000000.0},
+      {"active": 1, "compacted": 0, "content": "Route 1 starts at the bridge.", "id": 2, "observed": 0, "role": "assistant", "session_id": "tip", "timestamp": 1700000002.0},
+      {"active": 1, "compacted": 0, "content": "Train route 2", "id": 3, "observed": 0, "role": "user", "session_id": "tip", "timestamp": 1700043200.0},
+      {"active": 1, "compacted": 0, "content": "Route 2 starts at the bridge.", "id": 4, "observed": 0, "role": "assistant", "session_id": "tip", "timestamp": 1700043202.0}
+    ],
+    "pagination" : {"has_newer": true, "has_older": false, "limit": 4, "offset": 0, "order": "oldest", "returned": 4, "row_id": 1, "total": 8},
+    "profile" : "default",
+    "session_id" : "tip"
+  },
+  "continued" : {
+    "messages" : [
+      {"active": 1, "compacted": 0, "content": "Train route 3", "id": 5, "observed": 0, "role": "user", "session_id": "tip", "timestamp": 1700086400.0},
+      {"active": 1, "compacted": 0, "content": "Route 3 starts at the bridge.", "id": 6, "observed": 0, "role": "assistant", "session_id": "tip", "timestamp": 1700086402.0},
+      {"active": 1, "compacted": 0, "content": "Train route 4", "id": 7, "observed": 0, "role": "user", "session_id": "tip", "timestamp": 1700129600.0},
+      {"active": 1, "compacted": 0, "content": "Route 4 starts at the bridge.", "id": 8, "observed": 0, "role": "assistant", "session_id": "tip", "timestamp": 1700129602.0}
+    ],
+    "pagination" : {"has_newer": false, "has_older": true, "limit": 4, "offset": 4, "order": "oldest", "returned": 4, "row_id": 5, "total": 8},
+    "profile" : "default",
+    "session_id" : "tip"
+  },
+  "stale" : {
+    "detail" : "Prompt not found"
+  }
+}

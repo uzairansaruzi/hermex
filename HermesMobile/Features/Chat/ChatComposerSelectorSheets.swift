@@ -7,6 +7,8 @@ struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
     let contextSnapshot: ContextWindowSnapshot?
     let promptCache: PromptCacheClock?
     var loadContextBreakdown: (() async -> HermesContextBreakdown?)?
+    var promptJump: HermesPromptJump?
+    var onJumpToPrompt: () -> Void = {}
     @ViewBuilder let workspacePicker: () -> WorkspacePicker
     @ViewBuilder let profileControl: () -> ProfileControl
 
@@ -52,6 +54,11 @@ struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
                         if let state { PromptCacheSettingsRow(clock: promptCache, state: state) }
                     }
                 }
+
+                if let promptJump, promptJump.isAvailable {
+                    Button("Jump to Prompt", systemImage: "text.bubble", action: onJumpToPrompt)
+                        .disabled(promptJump.source == nil)
+                }
             }
             .themedPageBackground()
             .navigationTitle("Chat settings")
@@ -66,6 +73,149 @@ struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
         .themedPageBackground()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+}
+
+struct HermesPromptSheet: View {
+    let jump: HermesPromptJump
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let source = jump.source {
+                    HermesPromptList(jump: jump, source: source, query: query) { dismiss() }
+                        .id(source)
+                } else {
+                    ContentUnavailableView("Not connected", systemImage: "wifi.slash")
+                }
+            }
+            .themedPageBackground()
+            .navigationTitle("Jump to Prompt")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Filter prompts")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Close", systemImage: "xmark") {
+                        jump.cancelNavigation()
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .themedPageBackground()
+    }
+}
+
+private struct HermesPromptList: View {
+    let jump: HermesPromptJump
+    let source: HermesPromptJump.Source
+    let query: String
+    let onOpen: () -> Void
+    @Environment(\.calendar) private var calendar
+    @State private var timeline: HermesPromptJump.Timeline?
+    @State private var failed = false
+    @State private var retry = 0
+    @State private var selection: HermesPrompt?
+    @State private var alert: String?
+
+    var body: some View {
+        let days = timeline?.days(matching: query, calendar: calendar) ?? []
+        AppList {
+            ForEach(days) { day in
+                Section {
+                    ForEach(day.prompts) { prompt in
+                        promptButton(prompt)
+                    }
+                } header: {
+                    if let date = day.id {
+                        if calendar.isDateInToday(date) {
+                            Text("Today")
+                        } else if calendar.isDateInYesterday(date) {
+                            Text("Yesterday")
+                        } else {
+                            Text(date, format: .dateTime.month().day().year())
+                        }
+                    } else {
+                        Text("Unknown Date")
+                    }
+                }
+            }
+        }
+        .overlay {
+            if failed {
+                ContentUnavailableView {
+                    Label("Could Not Load Prompts", systemImage: "exclamationmark.triangle")
+                } actions: {
+                    if jump.isAvailable { Button("Try Again") { retry += 1 } }
+                }
+            } else if timeline == nil {
+                Text("Loading…").foregroundStyle(.appSecondary)
+            } else if timeline?.prompts.isEmpty == true {
+                ContentUnavailableView("No prompts", systemImage: "text.bubble")
+            } else if days.isEmpty {
+                ContentUnavailableView("No matching prompts", systemImage: "magnifyingglass")
+            }
+        }
+        .task(id: retry) { await load() }
+        .task(id: selection?.id) { await openSelection() }
+        .alert(Text(verbatim: alert ?? ""), isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {}
+    }
+
+    private func promptButton(_ prompt: HermesPrompt) -> some View {
+        Button { selection = prompt } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: prompt.preview)
+                        .foregroundStyle(.appPrimary)
+                        .multilineTextAlignment(.leading)
+                    if let date = prompt.date {
+                        Text(date, style: .time)
+                            .font(AppFont.caption())
+                            .foregroundStyle(.appSecondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if selection == prompt {
+                    Text("Loading…").font(AppFont.caption())
+                } else {
+                    Image(systemName: "chevron.forward")
+                        .font(AppFont.caption(weight: .semibold))
+                        .foregroundStyle(.appTertiary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(.rect)
+            .accessibilityElement(children: .combine)
+        }
+        .disabled(selection != nil)
+    }
+
+    private func load() async {
+        guard !Task.isCancelled, timeline == nil else { return }
+        failed = false
+        do {
+            let loaded = try await jump.timeline(for: source)
+            guard !Task.isCancelled, jump.source == source else { return }
+            timeline = loaded
+        } catch {
+            guard !Task.isCancelled, jump.source == source else { return }
+            failed = true
+        }
+    }
+
+    private func openSelection() async {
+        guard let selection, let timeline else { return }
+        do {
+            try await jump.select(selection, in: timeline)
+            guard !Task.isCancelled, jump.source == source else { return }
+            onOpen()
+        } catch {
+            guard !Task.isCancelled, jump.source == source else { return }
+            self.selection = nil
+            if !(error is CancellationError) { alert = HermesPromptJump.message(for: error) }
+        }
     }
 }
 

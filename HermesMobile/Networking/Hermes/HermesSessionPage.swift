@@ -110,6 +110,95 @@ struct HermesSessionRow: Decodable, Equatable {
     }
 }
 
+struct HermesPrompt: Identifiable, Equatable, Sendable {
+    let id: Int
+    let preview: String
+    let date: Date?
+
+    init?(_ entry: BotJSON) {
+        guard let id = entry["row_id"].integer, id > 0,
+              let preview = entry["preview"].text?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !preview.isEmpty else { return nil }
+        self.id = id
+        self.preview = preview
+        date = Self.date(entry)
+    }
+
+    static func date(_ entry: BotJSON) -> Date? {
+        entry["timestamp"].number.flatMap { stamp in
+            guard stamp.isFinite, stamp > Date.distantPast.timeIntervalSince1970,
+                  stamp < Date.distantFuture.timeIntervalSince1970 else { return nil }
+            return Date(timeIntervalSince1970: stamp)
+        }
+    }
+}
+
+struct HermesPromptTimelinePage: Sendable {
+    let entries: [HermesPrompt]
+    let nextCursor: Int?
+
+    init(_ reply: BotJSON) throws {
+        guard let entries = reply["entries"].list else { throw BotFailure.unsupported }
+        self.entries = entries.compactMap(HermesPrompt.init)
+        let pagination = reply["pagination"]
+        let cursor = pagination["next_cursor"].integer
+        if pagination["has_more"].flag ?? (cursor != nil) {
+            guard let cursor, cursor > 0 else { throw BotFailure.unsupported }
+            nextCursor = cursor
+        } else {
+            nextCursor = nil
+        }
+    }
+}
+
+struct HermesPromptWindow: Sendable {
+    enum Start: Sendable {
+        case prompt(Int)
+        case after(rowID: Int, offset: Int)
+    }
+
+    let rows: [BotJSON]
+    let next: Start?
+
+    init(_ reply: BotJSON, start: Start) throws {
+        guard let messages = reply["messages"].list, let first = messages.first else { throw HermesPromptReadError.missing }
+        let pagination = reply["pagination"]
+        let offset: Int?
+        let page: ArraySlice<BotJSON>
+        let hasNewer: Bool
+        var seen = Set<Int>()
+        switch start {
+        case .prompt(let id):
+            guard first["id"].integer == id, first["role"].text == "user" else { throw HermesPromptReadError.missing }
+            page = messages.prefix(HermesREST.promptPageSize)
+            offset = pagination["offset"].integer
+            hasNewer = pagination["has_newer"].flag ?? (messages.count >= HermesREST.promptPageSize)
+        case .after(let id, let anchor):
+            guard first["id"].integer == id, anchor >= 0, anchor < Int.max else { throw HermesPromptReadError.missing }
+            page = messages.dropFirst().prefix(HermesREST.promptPageSize)
+            seen.insert(id)
+            offset = anchor + 1
+            hasNewer = messages.count > page.count + 1
+        }
+        rows = page.filter { row in
+            guard let id = row["id"].integer, id > 0 else { return false }
+            return seen.insert(id).inserted
+        }
+        guard !rows.isEmpty || page.isEmpty else { throw HermesPromptReadError.missing }
+        if hasNewer, let offset, offset >= 0, offset <= Int.max - page.count,
+           let last = page.last?["id"].integer, last > 0 {
+            next = .after(rowID: last, offset: offset + page.count - 1)
+        } else {
+            next = nil
+        }
+    }
+}
+
+enum HermesPromptReadError: Error, Equatable {
+    case unavailable
+    case missing
+}
+
 struct HermesSessionSearch: Decodable, Equatable {
     let results: [HermesSessionSearchResult]
 
