@@ -10,6 +10,7 @@ struct FileBrowserView: View {
     private let search: FileWorkspaceSearch?
     private let chatOutputs: ChatOutputsView?
     @State private var scope = Scope.chat
+    @State private var hasOpenedWorkspace = false
     @State private var viewModel: FileBrowserViewModel
     @State private var searchText = ""
     @State private var searchAttempt = 0
@@ -50,6 +51,14 @@ struct FileBrowserView: View {
             }
         }
         .themedPageBackground()
+        .task(id: WorkspaceLoadKey(scope: files?.scope, requested: hasOpenedWorkspace)) {
+            guard hasOpenedWorkspace else { return }
+            await viewModel.switchWorkspace(to: files)
+            guard !Task.isCancelled else { return }
+            await viewModel.loadInitialRootIfNeeded()
+            guard !Task.isCancelled else { return }
+            handleLastError()
+        }
         .navigationTitle("Files")
         .onAppear { UsageReports.shared.record(.workspace) }
         .navigationBarTitleDisplayMode(.inline)
@@ -76,11 +85,7 @@ struct FileBrowserView: View {
             content
                 .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.workspace)
         }
-        .task(id: files?.scope) {
-            await viewModel.switchWorkspace(to: files)
-            await viewModel.loadInitialRootIfNeeded()
-            handleLastError()
-        }
+        .onAppear { hasOpenedWorkspace = true }
         .task(id: WorkspaceSearchKey(query: searchText, scope: files?.scope, attempt: searchAttempt)) {
             await viewModel.searchWorkspace(searchText, in: files?.scope, using: search)
         }
@@ -288,6 +293,11 @@ struct FileBrowserView: View {
             onAPIError(error)
         }
     }
+}
+
+private struct WorkspaceLoadKey: Equatable {
+    let scope: String?
+    let requested: Bool
 }
 
 private struct WorkspaceSearchKey: Equatable {

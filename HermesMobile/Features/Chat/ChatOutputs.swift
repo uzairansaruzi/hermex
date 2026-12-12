@@ -1,11 +1,25 @@
 import Foundation
 
+@MainActor
+@Observable
+final class ChatOutputNavigation {
+    var page: ChatOutputs.Page?
+    var selection: ChatOutputs.Item?
+}
+
 struct ChatOutputs {
+    struct Page {
+        let id: ObjectIdentifier
+        let rows: [TranscriptMessage]
+        let toolGroups: [ToolCallGroup]
+    }
+
     struct Item: Identifiable, Equatable {
         let reference: TranscriptMediaReference
         let displayPath: String
         let anchorID: String?
         let toolRenderID: String?
+        let pageID: ObjectIdentifier?
 
         var id: String { reference.id }
         var name: String { reference.displayName }
@@ -21,6 +35,25 @@ struct ChatOutputs {
             case .video: "Video"
             case .unsupported: reference.isHTMLReportCandidate ? "Report" : "File"
             }
+        }
+
+        func destination(
+            in rows: [TranscriptMessage], showsCards: Bool, headings: [String: TranscriptTurnSpeaker],
+            terminalReplies: Set<String>, folds: TranscriptTurnFolds, expanded: Set<String>, bottom: String
+        ) -> (renderID: String, expand: String?)? {
+            var row = rows.first { $0.anchorID == anchorID }
+            guard row != nil || anchorID == nil else { return nil }
+            let tool = showsCards ? toolRenderID : nil
+            if toolRenderID != nil, !showsCards {
+                let limit = row?.loadedIndex ?? Int.max
+                row = rows.last { candidate in
+                    guard candidate.loadedIndex < limit || (candidate.loadedIndex == limit && candidate.message.role == "assistant")
+                    else { return false }
+                    return headings[candidate.renderID] != nil || terminalReplies.contains(candidate.renderID)
+                } ?? rows.first { headings[$0.renderID] != nil }
+            }
+            let turn = row.flatMap { folds.turnHidingOutput(at: $0.renderID, tool: tool != nil, expanded: expanded) }
+            return (tool ?? row?.renderID ?? bottom, turn)
         }
     }
 
@@ -43,7 +76,8 @@ struct ChatOutputs {
         toolGroups: [ToolCallGroup],
         workspaceRoot: String,
         streamingAssistantID: String? = nil,
-        liveTools: LiveTools? = nil
+        liveTools: LiveTools? = nil,
+        page: Page? = nil
     ) async throws -> Self {
         try Task.checkCancellation()
         var outputs = Self()
@@ -56,13 +90,13 @@ struct ChatOutputs {
                                             toolCalls: Array(liveTools.calls[segment.range])))
             }
         }
-        let tools = ToolCallGroupAnchorLookup(groups: groups)
+        var pageID: ObjectIdentifier?
 
         func append(_ path: String, anchorID: String?, toolRenderID: String? = nil) {
             guard let file = FileReference.resolvedLocalFile(path, workspaceRoot: workspaceRoot),
                   seen.insert(file.absolute).inserted else { return }
             let item = Item(reference: .init(rawReference: file.absolute), displayPath: file.display,
-                            anchorID: anchorID, toolRenderID: toolRenderID)
+                            anchorID: anchorID, toolRenderID: toolRenderID, pageID: pageID)
             if item.reference.isRasterImageCandidate {
                 outputs.images.append(item)
             } else {
@@ -70,7 +104,7 @@ struct ChatOutputs {
             }
         }
 
-        func appendTools(at anchorID: String?) throws {
+        func appendTools(at anchorID: String?, in tools: ToolCallGroupAnchorLookup) throws {
             for group in tools.groups(anchorMessageID: anchorID).reversed() {
                 for call in group.toolCalls.reversed() {
                     try Task.checkCancellation()
@@ -85,7 +119,7 @@ struct ChatOutputs {
         func appendReply(_ text: String, anchorID: String) throws {
             let segments = TranscriptMediaSegmentCache.segments(
                 in: text, workspaceRoot: workspaceRoot, resolvesBarePaths: true,
-                isStreaming: anchorID == streamingAssistantID
+                isStreaming: pageID == nil && anchorID == streamingAssistantID
             )
             for segment in segments {
                 try Task.checkCancellation()
@@ -103,13 +137,22 @@ struct ChatOutputs {
             }
         }
 
-        try appendTools(at: nil)
-        for row in messages.reversed() {
-            try Task.checkCancellation()
-            if row.message.role == "assistant", let text = row.message.content {
-                try appendReply(text, anchorID: row.anchorID)
+        func appendRows(_ rows: [TranscriptMessage], groups: [ToolCallGroup]) throws {
+            let tools = ToolCallGroupAnchorLookup(groups: groups)
+            try appendTools(at: nil, in: tools)
+            for row in rows.reversed() {
+                try Task.checkCancellation()
+                if row.message.role == "assistant", let text = row.message.content {
+                    try appendReply(text, anchorID: row.anchorID)
+                }
+                try appendTools(at: row.anchorID, in: tools)
             }
-            try appendTools(at: row.anchorID)
+        }
+
+        try appendRows(messages, groups: groups)
+        if let page {
+            pageID = page.id
+            try appendRows(page.rows, groups: page.toolGroups)
         }
         return outputs
     }
@@ -122,17 +165,17 @@ struct ChatOutputs {
     private static func outputPaths(for tool: ToolCall) -> [String] {
         guard isOutputCandidate(tool), ToolCallSummaryFormatter.completedSuccessfully(tool),
               !ToolCallDiff.resultReportsNoChange(for: tool) else { return [] }
-        let result = tool.preview.flatMap(ToolCallDisplayFormatter.parsedJSONValue(from:))
         if tool.name == "image_generate" {
-            if let path = tool.imagePath { return [path] }
-            guard case let .object(fields)? = result else { return [] }
-            if case let .string(path)? = fields["image"] { return [path] }
-            if case let .object(meta)? = fields["meta"], case let .string(path)? = meta["image"] { return [path] }
-            return []
-        }
-        if case let .object(fields)? = result, case let .string(path)? = fields["resolved_path"], !path.isEmpty {
+            guard let image = ToolCallImage.reference(for: tool, status: .success),
+                  case let .localPath(path) = image.source else { return [] }
             return [path]
         }
-        return ToolCallSummaryFormatter.rawChangedPaths(args: tool.args ?? [:])
+        let paths = ToolCallSummaryFormatter.rawChangedPaths(args: tool.args ?? [:])
+        if Set(paths).count <= 1, let preview = tool.preview,
+           case let .object(fields)? = ToolCallDisplayFormatter.parsedJSONValue(from: preview),
+           case let .string(path)? = fields["resolved_path"], !path.isEmpty {
+            return [path]
+        }
+        return paths
     }
 }

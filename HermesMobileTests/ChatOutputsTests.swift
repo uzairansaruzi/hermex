@@ -14,7 +14,7 @@ final class ChatOutputsTests: XCTestCase {
         let group = ToolCallGroup(anchorMessageID: "first", toolCalls: [
             ToolCall(name: "patch", preview: nil, args: ["path": .string("Notes/route.txt")], isCompleted: true),
             ToolCall(name: "write_file", preview: nil, args: ["path": .string("\(root)/Reports/report.html")], isCompleted: true),
-            ToolCall(name: "image_generate", preview: #"{"success":true,"image":"/tmp/sunset.png"}"#, args: nil, isCompleted: true)
+            ToolCall(name: "image_generate", preview: #"{"success":true,"image_path":"/tmp/sunset.png"}"#, args: nil, isCompleted: true)
         ])
 
         let outputs = try await ChatOutputs.build(messages: ChatViewModel.transcriptMessages(from: messages),
@@ -73,10 +73,28 @@ final class ChatOutputsTests: XCTestCase {
         XCTAssertTrue(outputs.files.isEmpty)
     }
 
+    func testVisibleHistoryPageContributesItsOwnOutputsWithoutReplacingANewerWrite() async throws {
+        let live = ChatMessage(role: "assistant", content: "[Map](./map.png)", timestamp: nil, messageId: "latest")
+        let older = ChatMessage(role: "assistant", content: "[Map](./map.png)", timestamp: nil, messageId: "earlier")
+        let write = ToolCall(name: "write_file", preview: nil, args: ["path": .string("packing-list.txt")], isCompleted: true)
+        let group = ToolCallGroup(anchorMessageID: "earlier", toolCalls: [write])
+        let page = ChatOutputs.Page(id: ObjectIdentifier(self), rows: ChatViewModel.transcriptMessages(from: [older]),
+                                    toolGroups: [group])
+        let outputs = try await ChatOutputs.build(messages: ChatViewModel.transcriptMessages(from: [live]),
+                                                  toolGroups: [], workspaceRoot: root, page: page)
+
+        XCTAssertEqual(outputs.images.map(\.anchorID), ["latest"])
+        XCTAssertNil(outputs.images.first?.pageID)
+        let file = try XCTUnwrap(outputs.files.first)
+        XCTAssertEqual(file.displayPath, "packing-list.txt")
+        XCTAssertEqual(file.pageID, page.id)
+        XCTAssertEqual(file.toolRenderID, group.transcriptRenderID(for: write))
+    }
+
     func testMultiFileWritesIncludeEachChangedPathOnce() async throws {
         let calls = [
             ToolCall(name: "write_file", preview: nil, args: ["file_path": .string("route.txt")], isCompleted: true),
-            ToolCall(name: "patch", preview: nil, args: [
+            ToolCall(name: "patch", preview: #"{"resolved_path":"/home/agent/trails/map.png"}"#, args: [
                 "paths": .array([.string("map.png"), .string("trails.txt")]),
                 "edits": .array([.object(["path": .string("notes.txt")]), .object(["path": .string("trails.txt")])])
             ], isCompleted: true)

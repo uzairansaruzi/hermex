@@ -237,6 +237,29 @@ final class ChatScrollPositionControllerTests: XCTestCase {
         XCTAssertEqual(scrollView.contentOffset.y, 240, accuracy: 0.001)
     }
 
+    func testPrependDoesNotReturnToFirstRowAfterANewerJump() async {
+        let scrollView = makeScrollView()
+        let controller = ChatScrollPositionController()
+        controller.attach(to: scrollView)
+        let layout = ChatScrollPositionController.Layout(contentWidth: 288, dynamicTypeSize: .large)
+        let prompt = CGRect(x: 0, y: 420, width: 288, height: 100)
+        controller.rowFrameChanged(id: "prompt", frame: prompt, layout: layout, isFollowing: false)
+
+        let loaded = await controller.loadOlderMessagesPreservingPosition {
+            controller.cancelPreservation()
+            scrollView.contentOffset.y = 420
+            return true
+        } fallback: {
+            scrollView.contentOffset.y = 0
+        }
+
+        XCTAssertTrue(loaded)
+        XCTAssertEqual(scrollView.contentOffset.y, 420, accuracy: 0.001)
+        scrollView.contentSize.height += 640
+        controller.rowFrameChanged(id: "prompt", frame: prompt.offsetBy(dx: 0, dy: 640), layout: layout, isFollowing: false)
+        XCTAssertEqual(scrollView.contentOffset.y, 1_060, accuracy: 0.001)
+    }
+
     func testPrependDoesNotOverrideMovementWhileRequestIsInFlight() {
         let scrollView = makeScrollView()
         scrollView.contentOffset = CGPoint(x: 0, y: 240)

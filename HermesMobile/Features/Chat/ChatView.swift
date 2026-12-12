@@ -358,6 +358,7 @@ struct ChatView: View {
     @State private var attachmentImageGallery: ImageLightboxGallery<ChatAttachmentPreviewItem>?
     @State private var hermesFilePreviewItem: HermesFilePreviewItem?
     @State private var showsChatFiles = false
+    @State private var outputNavigation = ChatOutputNavigation()
     @State private var openedFileReference: FileReference?
     @State private var pendingProfileSelection: ProfileSummary?
     @State private var showProfileNewSessionConfirmation = false
@@ -2145,6 +2146,7 @@ struct ChatView: View {
         if isHermesSession {
             Button("Files", systemImage: "folder") {
                 completedResponseRenderID = nil
+                outputNavigation.selection = nil
                 showsChatFiles = true
             }
             .disabled(viewModel.isViewingCachedData || browsableHermesWorkspace == nil)
@@ -2167,6 +2169,7 @@ struct ChatView: View {
                     files: files,
                     search: viewModel.workspaceFileSearch,
                     chatOutputs: ChatOutputsView(chat: viewModel, files: files, namespace: namespace,
+                                                 navigation: outputNavigation,
                                                  onAPIError: onAPIError, loadEarlier: loadEarlierChatOutputs,
                                                  showInChat: showChatOutput),
                     onAPIError: onAPIError,
@@ -2207,32 +2210,25 @@ struct ChatView: View {
 
     private func showChatOutput(_ item: ChatOutputs.Item) {
         guard showsChatFiles else { return }
-        let rows = displayedTranscriptMessages
-        var row = rows.first { $0.anchorID == item.anchorID }
-        guard row != nil || item.anchorID == nil else { return }
-        let toolID = thinkingAndToolCards.showsCards ? item.toolRenderID : nil
-        if item.toolRenderID != nil, toolID == nil {
-            let structure = transcriptStructure
-            let limit = row?.loadedIndex ?? Int.max
-            row = rows.last { candidate in
-                guard candidate.loadedIndex < limit || (candidate.loadedIndex == limit && candidate.message.role == "assistant")
-                else { return false }
-                return structure.turnHeadings[candidate.renderID] != nil || structure.terminalReplyRenderIDs.contains(candidate.renderID)
-            } ?? rows.first { structure.turnHeadings[$0.renderID] != nil }
+        if let pageID = item.pageID {
+            guard outputNavigation.page?.id == pageID else { return }
+            shouldRestoreComposerFocusAfterPreview = false
+            showsChatFiles = false
+            outputNavigation.selection = item
+            return
         }
-        if let row,
-           let fold = transcriptStructure.folds.rowState(for: row.renderID, expandedTurnKeys: viewModel.expandedTurnKeys),
-           (fold.hidesActivity && toolID != nil) || fold.hidesBubble {
-            let turns = TranscriptTurnClassifier.assistantTurnKeysByAnchorID(
-                viewModel.messages, messageOffset: viewModel.messagesOffset
-            )
-            if let turn = turns[row.anchorID] { viewModel.expandedTurnKeys.insert(turn) }
-        }
+        let structure = transcriptStructure
+        guard let target = item.destination(
+            in: displayedTranscriptMessages, showsCards: thinkingAndToolCards.showsCards, headings: structure.turnHeadings,
+            terminalReplies: structure.terminalReplyRenderIDs, folds: structure.folds,
+            expanded: viewModel.expandedTurnKeys, bottom: bottomAnchorID
+        ) else { return }
+        if let turn = target.expand { viewModel.expandedTurnKeys.insert(turn) }
         shouldRestoreComposerFocusAfterPreview = false
         showsChatFiles = false
         continuity.visibleTranscript?.cancelPreservation()
         handleFollowEvent(.userScrollBegin)
-        completedResponseRenderID = toolID ?? row?.renderID ?? bottomAnchorID
+        completedResponseRenderID = target.renderID
     }
 
     @available(iOS 27.1, *)
@@ -2478,6 +2474,7 @@ struct ChatView: View {
             delegatedWork: delegatedWork,
             onOpenDelegatedWork: openDelegatedWork,
             turnHeadings: structure.turnHeadings,
+            outputNavigation: outputNavigation,
             agentName: agentName
         )
         .onChange(of: viewModel.latestRunOutcome) {

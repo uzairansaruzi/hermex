@@ -4,6 +4,7 @@ struct ChatOutputsView: View {
     let chat: ChatViewModel
     let files: HermesWorkspaceFileClient
     let namespace: String
+    let navigation: ChatOutputNavigation
     let onAPIError: (Error) -> Void
     let loadEarlier: () async -> Bool
     let showInChat: (ChatOutputs.Item) -> Void
@@ -14,13 +15,14 @@ struct ChatOutputsView: View {
         let outcome: TranscriptTurnRunOutcome?
         let completedTools: [ToolCall]
         let liveSelection: String?
+        let pageID: ObjectIdentifier?
     }
 
     private var snapshotID: SnapshotID {
         let streamingID = chat.streamingAssistantMessageID
         return SnapshotID(revision: chat.transcriptRevision, streamingAssistantID: streamingID,
                           outcome: chat.latestRunOutcome, completedTools: chat.liveToolCalls.filter(ChatOutputs.isOutputCandidate),
-                          liveSelection: streamingID == nil ? nil : pendingReveal)
+                          liveSelection: streamingID == nil ? nil : pendingReveal, pageID: navigation.page?.id)
     }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -209,7 +211,8 @@ struct ChatOutputsView: View {
         guard let result = try? await ChatOutputs.build(
             messages: chat.displayedTranscriptMessages, toolGroups: chat.completedToolCallGroups,
             workspaceRoot: files.context.cwd, streamingAssistantID: source.streamingAssistantID,
-            liveTools: .init(anchorID: chat.toolCallAnchorMessageID, calls: chat.liveToolCalls, segments: chat.liveActivitySegments)
+            liveTools: .init(anchorID: chat.toolCallAnchorMessageID, calls: chat.liveToolCalls, segments: chat.liveActivitySegments),
+            page: navigation.page
         ), !Task.isCancelled, isCurrent, source == snapshotID else { return }
         snapshot = (source, result)
         if let pendingReveal {

@@ -408,6 +408,7 @@ final class ChatScrollPositionController {
     private weak var contentView: UIView?
     private var mode = Mode.prepend
     private var hasPrependCapture = false
+    private var preservationGeneration = 0
     private var baselineContentHeight: CGFloat?
     private var baselineOffsetY: CGFloat?
     private var contentSizeObservation: NSKeyValueObservation?
@@ -529,15 +530,30 @@ final class ChatScrollPositionController {
     @discardableResult
     func loadOlderMessagesPreservingPosition(
         _ load: () async -> Bool,
-        fallback: () async -> Void = {}
+        fallback: () -> Void = {}
     ) async -> Bool {
         guard !Task.isCancelled else { return false }
         let captured = capture()
-        guard await load(), !Task.isCancelled else {
+        let generation = preservationGeneration
+        weak var viewport = scrollView
+        let loaded = await load()
+        guard generation == preservationGeneration else {
+            if loaded, !Task.isCancelled, let viewport, viewport === scrollView {
+                armReflow(isFollowing: false)
+            }
+            return loaded && !Task.isCancelled
+        }
+        guard loaded, !Task.isCancelled else {
             cancelPreservation()
             return false
         }
-        if !captured || !restoreAfterPrepend() { await fallback() }
+        if captured {
+            if !restoreAfterPrepend() { armReflow(isFollowing: false) }
+        } else {
+            await Task.yield()
+            guard !Task.isCancelled else { return false }
+            if generation == preservationGeneration { fallback() }
+        }
         return true
     }
 
@@ -651,6 +667,7 @@ final class ChatScrollPositionController {
     }
 
     func cancelPreservation() {
+        preservationGeneration &+= 1
         mode = .prepend
         hasPrependCapture = false
         contentSizeObservation = nil
