@@ -2,21 +2,21 @@
 
 Area: performance
 
-## Keep settled transcript rows equatable
+## Keep settled transcript rows stable
 
-While a reply streams, a text-only reveal tick re-renders the streaming row and none of the settled rows above it. Settled rows skip their bodies through `ChatTranscriptMessageBlock`'s `.equatable()`. A new non-`Equatable` input, or a value handed to every row, breaks that and makes every row re-render per tick. `ChatTranscriptRenderBudgetTests` counts passes with `RenderProbe`, driving ticks by hand and laying out each one before the next.
+Text ticks update the streaming reply and reasoning ticks update the activity anchor. `ChatTranscriptRenderBudgetTests` drives each tick by hand, lays it out and checks that `RenderProbe` counted no settled-row body evaluations. It also checks that a settled reply routes Ask Hermex to the current handler without rendering again.
 
 Lives in: `HermesMobileTests/ChatTranscriptRenderBudgetTests.swift`
 
-## Include the audio load key in transcript row equality
+## Refresh transcript rows on audio reattachment
 
-Transcript rows (`ChatTranscriptMessageBlock`) skip re-rendering while their inputs compare equal, so the attach generation used as the inline audio player's load key must be one of the compared inputs. Leave it out and an unchanged row's player never learns of a new attach generation.
+`TranscriptRowStore` compares the audio source, including the attach generation used as the inline player's load key. An unchanged message needs a new render when the chat attaches or reattaches so its player can retry the load.
 
-Lives in: `HermesMobileTests/HermesChatAttachmentTests.swift`
+Lives in: `HermesMobileTests/ChatTranscriptRenderBudgetTests.swift`
 
 ## Keep transcript environment closures stable
 
-The transcript's disclosure and link actions reach every row through the environment, and their owners rebuild those closures on each pass (every stream tick and keystroke). Readers behind a skipped boundary (the transcript's `.equatable()` rows) must not be re-evaluated by that, while a tap still runs the latest closure. On iOS 26 with the keyboard up, an `openURL` rewritten by a modifier whose body re-runs each pass re-ran every link reader while the user typed during a stream (#929). `ChatTranscriptEnvironmentStabilityTests` pins reader stability and latest-handler routing; it has no keyboard-up case, because on iOS 27, the only runtime CI runs, a keyboard-up test passed even with that regression restored, and a real software keyboard is not guaranteed on a simulator (#1219).
+The transcript's disclosure and link actions reach every row through the environment, and their owners rebuild those closures on each pass (every stream tick and keystroke). Settled readers must skip those updates while a tap still runs the latest closure. On iOS 26 with the keyboard up, an `openURL` rewritten by a modifier whose body re-runs each pass re-ran every link reader while the user typed during a stream (#929). `ChatTranscriptEnvironmentStabilityTests` pins reader stability and latest-handler routing. It has no keyboard-up case, because on iOS 27, the only runtime CI runs, a keyboard-up test passed even with that regression restored, and a real software keyboard is not guaranteed on a simulator (#1219).
 
 Lives in: `HermesMobileTests/ChatScrollPolicyTests.swift`
 
