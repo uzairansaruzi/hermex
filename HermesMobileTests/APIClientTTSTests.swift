@@ -67,68 +67,72 @@ final class APIClientTTSTests: APIClientTestCase {
     }
 }
 
-@MainActor final class HermesSpeakTests: XCTestCase {
-    private let record = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://hermes.example")!,
-                                       username: "user", password: "secret")
-
-
-    func testSpeechIsTheTextSpokenInTheProfilesVoice() async throws {
-        let client = try await connectedClient()
-        defer { client.close() }
-        var sent: URLRequest?
-        _ = HermesHostFixture.configuration { request in
-            guard request.url?.path == "/api/audio/speak" else { return nil }
-            sent = request
-            return .json(200, .object(["ok": .bool(true), "data_url": .string("data:audio/ogg;base64,T2dnUwACAA=="),
-                                       "mime_type": .string("audio/ogg"), "provider": .string("openai")]))
-        }
-
-        let audio = try await client.speech(text: "Hi there.", profile: "research")
-
-        XCTAssertEqual(audio, Data([0x4F, 0x67, 0x67, 0x53, 0x00, 0x02, 0x00]))
-        XCTAssertEqual(sent?.httpMethod, "POST")
-        XCTAssertEqual(sent?.url?.query, "profile=research")
-        XCTAssertEqual(try sent.flatMap(apiTestBodyData).map { try JSONDecoder().decode(BotJSON.self, from: $0) },
-                       .object(["text": .string("Hi there.")]), "The host takes no voice, engine or rate")
-    }
-
-    func testARefusalOrAnUnreadableReplyThrows() async throws {
-        let client = try await connectedClient()
-        defer { client.close() }
-        let refusals: [(String, HermesHostFixture.Reply)] = [
-            ("empty text", .json(400, .object(["detail": .string("Text is required")]))),
-            ("provider failure", .json(500, .object(["detail": .string("Speech synthesis failed")])))
-        ]
-        let unreadable: [(String, String?)] = [
-            ("not base64", "data:audio/mpeg;base64,not*base64"),
-            ("not base64-encoded", "data:audio/mpeg,T2dnUw=="),
-            ("not a data URL", "https://hermes.example/speech.mp3"),
-            ("no audio", "data:audio/mpeg;base64,"),
-            ("no data_url", nil)
-        ]
-        let replies: [(String, HermesHostFixture.Reply)] = refusals + unreadable.map { label, url in
-            var body: [String: BotJSON] = ["ok": .bool(true)]
-            body["data_url"] = url.map(BotJSON.string)
-            return (label, .json(200, .object(body)))
-        }
-        for (label, reply) in replies {
-            _ = HermesHostFixture.configuration { $0.url?.path == "/api/audio/speak" ? reply : nil }
-            do {
-                _ = try await client.speech(text: "Hi.", profile: "research")
-                XCTFail("\(label): expected a throw")
-            } catch {
-                if refusals.contains(where: { $0.0 == label }) {
-                    XCTAssertEqual(error as? BotArtifactFailure, .unavailable, label)
-                } else {
-                    XCTAssertEqual(error as? BotFailure, .unsupported, label)
-                }
+@MainActor final class HermesSpeechStreamTests: XCTestCase {
+    func testDeltasAreSentInOrderAndAnOddFrameBoundaryPreservesBothSamples() async throws {
+        let socket = BotScriptedSocket(ready: nil)
+        socket.withholdReply = { [weak socket] request in
+            if request["done"].flag == true {
+                socket?.enqueue(.string(#"{"type":"start","sample_rate":22050,"channels":1}"#))
+                socket?.enqueue(.data(Data([1, 2, 3])))
+                socket?.enqueue(.data(Data([4])))
+                socket?.enqueue(.string(#"{"type":"end"}"#))
             }
+            return true
         }
+        let stream = HermesSpeechStream { socket }
+        stream.feed("First. ")
+        stream.feed("Second.")
+        stream.finish()
+        var audio = Data()
+        for try await frame in stream.frames {
+            guard case .pcm(let bytes, let rate) = frame else { return XCTFail("Unexpected fallback") }
+            XCTAssertEqual(rate, 22050)
+            audio.append(bytes)
+        }
+        XCTAssertEqual(audio, Data([1, 2, 3, 4]))
+        XCTAssertEqual(socket.outbound.compactMap { $0["text"].text }, ["First. ", "Second."])
+        XCTAssertEqual(socket.outbound.last?["done"].flag, true)
     }
 
-    private func connectedClient() async throws -> BotClient {
-        let client = BotClient(http: BotSocketHost().connection(record))
-        try await client.connect()
-        return client
+    func testStopDiscardsLateAudioAndDoesNotRequestFallback() async throws {
+        let socket = BotScriptedSocket(ready: nil)
+        let sent = expectation(description: "Host received the first words")
+        let stopped = expectation(description: "The host was asked to stop")
+        socket.withholdReply = { request in
+            if request["text"].text != nil { sent.fulfill() }
+            if request["stop"].flag == true { stopped.fulfill() }
+            return true
+        }
+        let stream = HermesSpeechStream { socket }
+        stream.feed("Before stop.")
+        await fulfillment(of: [sent], timeout: 2)
+        stream.stop()
+        socket.enqueue(.string(#"{"type":"start","sample_rate":24000,"channels":1}"#))
+        socket.enqueue(.data(Data([1, 2])))
+        do {
+            for try await _ in stream.frames { XCTFail("A stopped stream must be silent") }
+        } catch is CancellationError {}
+        await fulfillment(of: [stopped], timeout: 2)
+    }
+
+    func testAClosedSocketAfterAudioNeverSpeaksTheTextAgain() async throws {
+        let socket = BotScriptedSocket(ready: nil)
+        socket.withholdReply = { [weak socket] _ in
+            socket?.enqueue(.string(#"{"type":"start","sample_rate":24000,"channels":1}"#))
+            socket?.enqueue(.data(Data([0, 1])))
+            return true
+        }
+        let stream = HermesSpeechStream { socket }
+        stream.feed("Already spoken.")
+        var audio = Data()
+        do {
+            for try await frame in stream.frames {
+                guard case .pcm(let bytes, _) = frame else { return XCTFail("Repeated speech") }
+                audio.append(bytes)
+                socket.cancel()
+            }
+        } catch BotFailure.transport {}
+        XCTAssertEqual(audio, Data([0, 1]))
+        XCTAssertFalse(stream.acceptsText)
     }
 }

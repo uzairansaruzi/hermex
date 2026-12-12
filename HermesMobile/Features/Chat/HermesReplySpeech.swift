@@ -1,0 +1,181 @@
+import AVFoundation
+
+@MainActor final class HermesReplySpeech {
+    static let enabledKey = "Chat.readRepliesAloud"
+
+    private let makeStream: () -> HermesSpeechStream
+    private let makePlayer: () -> any HermesSpeechPlaying
+    private let render: (String) async throws -> Data
+    private var streams: [(messageID: String, stream: HermesSpeechStream)] = []
+    private var playback: Task<Void, Never>?
+    private var player: (any HermesSpeechPlaying)?
+    var onMessage: ((String?) -> Void)?
+    var onInterruption: (() -> Void)?
+
+    init(makeStream: @escaping () -> HermesSpeechStream, render: @escaping (String) async throws -> Data,
+         makePlayer: @escaping () -> any HermesSpeechPlaying) {
+        self.makeStream = makeStream
+        self.render = render
+        self.makePlayer = makePlayer
+    }
+
+    isolated deinit {
+        stop()
+    }
+
+    func feed(_ text: String, messageID: String) {
+        if streams.last?.stream.acceptsText != true {
+            let stream = makeStream()
+            streams.append((messageID, stream))
+            if streams.count == 1 { playNext() }
+        }
+        streams.last?.stream.feed(text)
+    }
+
+    func replaceMessageID(_ old: String, with new: String) {
+        guard streams.contains(where: { $0.messageID == old }) else { return }
+        for index in streams.indices where streams[index].messageID == old {
+            streams[index].messageID = new
+        }
+        onMessage?(streams.first?.messageID)
+    }
+
+    func finish() {
+        streams.last?.stream.finish()
+    }
+
+    func stop() {
+        playback?.cancel()
+        playback = nil
+        streams.forEach { $0.stream.stop() }
+        streams.removeAll()
+        player?.stop()
+        player = nil
+    }
+
+    private func playNext() {
+        onMessage?(streams.first?.messageID)
+        guard let stream = streams.first?.stream else { return }
+        let player = makePlayer()
+        self.player = player
+        playback = Task { [weak self, render] in
+            var frames = stream.frames.makeAsyncIterator()
+            do {
+                while let frame = try? await frames.next() {
+                    try Task.checkCancellation()
+                    switch frame {
+                    case .pcm(let bytes, let rate):
+                        try player.enqueue(bytes, sampleRate: rate)
+                    case .fallback(let text):
+                        guard let text = SpeechTextNormalizer.normalizedAssistantText(text) else { continue }
+                        let audio = try await render(text)
+                        try Task.checkCancellation()
+                        try player.playFallback(audio)
+                    }
+                }
+            } catch {
+                if !Task.isCancelled { self?.onInterruption?() }
+                return
+            }
+            guard !Task.isCancelled else { return }
+            player.finish { [weak self] in self?.didFinish(stream) }
+        }
+    }
+
+    private func didFinish(_ stream: HermesSpeechStream) {
+        guard streams.first?.stream === stream else { return }
+        streams.removeFirst()
+        player?.stop()
+        player = nil
+        playback = nil
+        playNext()
+    }
+}
+
+@MainActor protocol HermesSpeechPlaying: AnyObject {
+    func enqueue(_ bytes: Data, sampleRate: Int) throws
+    func playFallback(_ audio: Data) throws
+    func finish(_ completion: @escaping @MainActor () -> Void)
+    func stop()
+}
+
+@MainActor final class HermesSpeechPlayer: HermesSpeechPlaying {
+    private var engine: AVAudioEngine?
+    private let node = AVAudioPlayerNode()
+    private var fallback: ListenAudioPlayer?
+    private var pending = 0
+    private var onEnd: (@MainActor () -> Void)?
+    private var active = false
+
+    private func activate() throws {
+        guard !ComposerAudioCaptureState.shared.isCapturing else { throw CancellationError() }
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.soloAmbient, mode: .default)
+        try session.setActive(true)
+        active = true
+    }
+
+    func enqueue(_ bytes: Data, sampleRate: Int) throws {
+        let count = bytes.count / 2
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: Double(sampleRate), channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
+              let samples = buffer.floatChannelData?[0] else { throw BotFailure.unsupported }
+        buffer.frameLength = buffer.frameCapacity
+        bytes.withUnsafeBytes { raw in
+            for index in 0..<count {
+                let sample = raw.loadUnaligned(fromByteOffset: 2 * index, as: Int16.self)
+                samples[index] = Float(Int16(littleEndian: sample)) / 32768
+            }
+        }
+        if engine == nil {
+            try activate()
+            let engine = AVAudioEngine()
+            engine.attach(node)
+            engine.connect(node, to: engine.mainMixerNode, format: format)
+            try engine.start()
+            self.engine = engine
+        }
+        guard engine?.isRunning == true else { throw CancellationError() }
+        pending += 1
+        node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            Task { @MainActor in self?.played() }
+        }
+        if !node.isPlaying { node.play() }
+    }
+
+    func playFallback(_ audio: Data) throws {
+        let player = try ListenAudioPlayer(data: audio)
+        player.onFinish = { [weak self] in self?.played() }
+        try activate()
+        guard player.play() else { throw BotFailure.unsupported }
+        pending = 1
+        fallback = player
+    }
+
+    func finish(_ completion: @escaping @MainActor () -> Void) {
+        if pending == 0 { completion() } else { onEnd = completion }
+    }
+
+    private func played() {
+        guard pending > 0 else { return }
+        pending -= 1
+        if pending == 0 { onEnd?() }
+    }
+
+    func stop() {
+        onEnd = nil
+        pending = 0
+        fallback?.stop()
+        fallback = nil
+        if let engine {
+            node.stop()
+            engine.stop()
+            self.engine = nil
+        }
+        guard active else { return }
+        active = false
+        if !ComposerAudioCaptureState.shared.isCapturing, AVAudioSession.sharedInstance().category == .soloAmbient {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+}

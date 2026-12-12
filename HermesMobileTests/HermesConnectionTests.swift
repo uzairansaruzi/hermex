@@ -837,6 +837,8 @@ import XCTest
         HermesHostFixture.script { token = "token-2" }
         let reconnect = try await http.gatewayUpgrade()
         XCTAssertEqual(reconnect.url?.absoluteString, "wss://hermes.example/api/ws?token=token-2")
+        let speech = try await http.speakStreamUpgrade(profile: "home")
+        XCTAssertEqual(speech.url?.absoluteString, "wss://hermes.example/api/audio/speak-stream?profile=home&token=token-2")
     }
 
     func testASavedSignInThatNoLongerMatchesTheHostAsksForANewSignIn() async throws {

@@ -762,15 +762,6 @@ final class ChatViewModelSendTests: XCTestCase {
     func testServerTTSPolicyRoutesByServerTextCap() {
         XCTAssertTrue(ServerTTSPolicy.shouldUseServerTTS(for: String(repeating: "a", count: 5000)))
         XCTAssertFalse(ServerTTSPolicy.shouldUseServerTTS(for: String(repeating: "a", count: 5001)))
-        XCTAssertTrue(ServerTTSPolicy.shouldUseServerTTS(for: String(repeating: "a", count: 4000), onHermes: true))
-        XCTAssertFalse(ServerTTSPolicy.shouldUseServerTTS(for: String(repeating: "a", count: 4001), onHermes: true))
-    }
-
-    func testServerTTSPolicyCountsHermesTextInUnicodeScalars() {
-        let accented = "e\u{301}"
-        XCTAssertTrue(ServerTTSPolicy.shouldUseServerTTS(for: String(repeating: accented, count: 2000), onHermes: true))
-        XCTAssertFalse(ServerTTSPolicy.shouldUseServerTTS(for: String(repeating: accented, count: 2001), onHermes: true))
-        XCTAssertTrue(ServerTTSPolicy.shouldUseServerTTS(for: String(repeating: accented, count: 2001)))
     }
 
     @MainActor
@@ -9149,6 +9140,7 @@ final class ChatViewModelSendTests: XCTestCase {
                                                   username: "user", password: "fixture")
 
     private var engine: HermesConversation?
+    private let host = BotSocketHost()
 
     override func tearDown() {
         engine?.suspend()
@@ -9157,135 +9149,243 @@ final class ChatViewModelSendTests: XCTestCase {
         super.tearDown()
     }
 
-    func testAHermesReplyPlaysInTheHostsVoice() async throws {
+    func testOnlyLiveReplyTextPlaysAndEachToolBoundaryDrainsInOrder() async throws {
+        let before = SpyReplyPlayer(), after = SpyReplyPlayer()
+        var players = [before, after]
+        let speech = SpyOnDeviceSpeech()
+        var sockets: [BotScriptedSocket] = []
+        let firstAudio = expectation(description: "The first sentence played before the tool started")
+        before.onPlay = { firstAudio.fulfill() }
+        let model = await openHermesChat(speech: speech, target: .canonicalChat(profile: "work"), socket: { _ in
+            let socket = BotScriptedSocket(ready: nil)
+            sockets.append(socket)
+            socket.withholdReply = { [weak socket] frame in
+                if let text = frame["text"].text {
+                    socket?.enqueue(.string(#"{"type":"start","sample_rate":24000,"channels":1}"#))
+                    socket?.enqueue(.data(Data(text.utf8)))
+                } else if frame["done"].flag == true {
+                    socket?.enqueue(.string(#"{"type":"end"}"#))
+                }
+                return true
+            }
+            return socket
+        }, livePlayer: { players.isEmpty ? SpyReplyPlayer() : players.removeFirst() })
+        let engine = try XCTUnwrap(engine)
+        model.suspendStreamForBackground()
+        host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 3, events: [
+            event(1, "message.start"), event(2, "message.delta", "Old."), event(3, "message.complete", "Old.")
+        ])))
+        await model.reconnectStreamIfNeeded()
+        XCTAssertEqual(model.listenPlaybackPhase, .idle)
+        XCTAssertEqual(model.latestRunOutcome?.ending, .completed)
+
+        engine.wire.onEvent?(event(4, "message.start"))
+        engine.wire.onEvent?(event(5, "reasoning.delta", "Thoughts"))
+        engine.wire.onEvent?(event(6, "message.interim", "Progress"))
+        engine.wire.onEvent?(event(7, "message.delta", "One."))
+        engine.wire.onEvent?(event(7, "message.delta", "One."))
+        await fulfillment(of: [firstAudio], timeout: 3)
+        XCTAssertEqual(model.listenPlaybackPhase, .live)
+        XCTAssertEqual(model.listeningMessageID, model.streamingAssistantMessageID)
+        engine.wire.onEvent?(event(8, "tool.start"))
+        await fulfillment(of: [before.finished], timeout: 3)
+        engine.wire.onEvent?(event(9, "tool.complete", "Output"))
+        engine.wire.onEvent?(event(10, "message.delta", "Two."))
+        engine.wire.onEvent?(event(11, "message.complete", "Two."))
+        XCTAssertNil(model.completedReply)
+        XCTAssertTrue(after.audio.isEmpty)
+        before.completePlayback()
+        await fulfillment(of: [after.finished], timeout: 3)
+        XCTAssertEqual(before.audio, [Data("One.".utf8)])
+        XCTAssertEqual(after.audio, [Data("Two.".utf8)])
+        XCTAssertEqual(sockets.count, 2)
+        XCTAssertEqual(speech.spokenStrings, [])
+        XCTAssertEqual(model.listenPlaybackPhase, .live)
+        after.completePlayback()
+        XCTAssertEqual(model.listenPlaybackPhase, .idle)
+        XCTAssertNil(model.listeningMessageID)
+    }
+
+    func testAHostFallbackSpeaksOnceAndAnInterruptionSilencesTheRestOfTheTurn() async throws {
+        let speech = SpyOnDeviceSpeech(), player = SpyReplyPlayer()
+        let model = await openHermesChat(speech: speech, socket: { _ in
+            let socket = BotScriptedSocket(ready: nil)
+            socket.withholdReply = { [weak socket] frame in
+                if frame["done"].flag == true { socket?.enqueue(.string(#"{"type":"fallback"}"#)) }
+                return true
+            }
+            return socket
+        }, livePlayer: { player })
+        let engine = try XCTUnwrap(engine)
+        engine.wire.onEvent?(event(1, "message.start"))
+        engine.wire.onEvent?(event(2, "message.delta", "# A short "))
+        engine.wire.onEvent?(event(3, "message.delta", "reply."))
+        engine.wire.onEvent?(event(4, "tool.start"))
+        await fulfillment(of: [player.finished], timeout: 3)
+        XCTAssertEqual(speech.spokenStrings, ["A short reply."])
+        XCTAssertEqual(player.audio, [SpyOnDeviceSpeech.audio])
+
+        for type in [AVAudioSession.InterruptionType.began, .ended] {
+            NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil,
+                                            userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue])
+        }
+        engine.wire.onEvent?(event(5, "message.delta", "Stay quiet."))
+        XCTAssertTrue(player.stopped)
+        XCTAssertEqual(model.listenPlaybackPhase, .idle)
+        XCTAssertNil(model.listeningMessageID)
+    }
+
+    func testBackgroundFinishesSpeechButRetiringItsConnectionStopsTheQueuedAudio() async throws {
+        let speech = SpyOnDeviceSpeech(), player = SpyReplyPlayer()
+        let model = await openHermesChat(speech: speech, socket: { _ in
+            let socket = BotScriptedSocket(ready: nil)
+            socket.receiveFailure = BotFailure.transport
+            return socket
+        }, livePlayer: { player })
+        let engine = try XCTUnwrap(engine)
+        engine.wire.onEvent?(event(1, "message.start"))
+        engine.wire.onEvent?(event(2, "message.delta", "Out of range."))
+        model.suspendStreamForBackground()
+        await fulfillment(of: [player.finished], timeout: 3)
+        XCTAssertFalse(engine.isActive)
+        XCTAssertEqual(speech.spokenStrings, ["Out of range."])
+        XCTAssertEqual(model.listenPlaybackPhase, .live)
+        try XCTUnwrap(engine.wire as? BotClient).http.retire()
+        XCTAssertTrue(player.stopped)
+        XCTAssertEqual(model.listenPlaybackPhase, .idle)
+    }
+
+    func testTurningSpeechOffOrLeavingStopsTheReplyBeforeTheSocketOpens() async throws {
+        let model = await openHermesChat(speech: SpyOnDeviceSpeech(), socket: { _ in
+            XCTFail("Speech was cancelled before opening")
+            return BotScriptedSocket(ready: nil)
+        }, livePlayer: { SpyReplyPlayer() })
+        let engine = try XCTUnwrap(engine)
+        engine.wire.onEvent?(event(1, "message.start"))
+        engine.wire.onEvent?(event(2, "message.delta", "Start."))
+        XCTAssertEqual(model.listenPlaybackPhase, .live)
+        model.setReadRepliesAloud(false)
+        engine.wire.onEvent?(event(3, "message.delta", "Stay quiet."))
+        XCTAssertEqual(model.listenPlaybackPhase, .idle)
+        engine.wire.onEvent?(event(4, "message.complete"))
+        model.setReadRepliesAloud(true)
+        engine.wire.onEvent?(event(5, "message.start"))
+        engine.wire.onEvent?(event(6, "message.delta", "Another reply."))
+        XCTAssertEqual(model.listenPlaybackPhase, .live)
+        model.suspendStreamForNavigation()
+        XCTAssertNil(model.listeningMessageID)
+        XCTAssertEqual(model.listenPlaybackPhase, .idle)
+    }
+
+    private func event(_ sequence: Int, _ type: String, _ text: String = "") -> BotJSON {
+        .object(["session_id": .string("runtime"), "seq": .number(Double(sequence)), "type": .string(type),
+                 "payload": .object(["text": .string(text)])])
+    }
+
+    func testLongHermesListenPlaysTheEntireHostClipEvenWhileChatReconnects() async throws {
         let speech = SpyOnDeviceSpeech()
         let player = SpyListenAudioPlayer()
-        var played: [Data] = []
-        let model = await openHermesChat(speech: speech) { played.append($0); return player }
-        let audio = Data([0xFF, 0xF3, 0x18, 0xC4])
-        var sent: [URLRequest] = []
-        _ = HermesHostFixture.configuration { request in
-            guard request.url?.path == "/api/audio/speak" else { return nil }
-            sent.append(request)
-            return .json(200, .object(["ok": .bool(true), "data_url": .string("data:audio/mpeg;base64," + audio.base64EncodedString()),
-                                       "mime_type": .string("audio/mpeg"), "provider": .string("edge")]))
+        let text = String(repeating: "A sample. ", count: 999) + "Final one."
+        let socket = BotScriptedSocket(ready: nil)
+        socket.withholdReply = { [weak socket] request in
+            if request["done"].flag == true {
+                socket?.enqueue(.string(#"{"type":"start","sample_rate":22050,"channels":1}"#))
+                socket?.enqueue(.data(Data(repeating: 0, count: 22_050)))
+                socket?.enqueue(.data(Data(repeating: 1, count: 22_050)))
+                socket?.enqueue(.string(#"{"type":"end"}"#))
+            }
+            return true
         }
-
-        model.toggleListening(to: try Self.reply("Hello from the host."))
+        var request: URLRequest?
+        var played: Data?
+        let model = await openHermesChat(speech: speech, player: { played = $0; return player },
+                                         socket: { request = $0; return socket })
+        let engine = try XCTUnwrap(engine)
+        engine.disconnect(BotFailure.transport)
+        XCTAssertTrue(engine.isReconnecting)
+        model.toggleListening(to: try Self.reply(text))
         await model.listenPreparationTask?.value
 
-        let request = try XCTUnwrap(sent.first)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(request.httpMethod, "POST")
-        XCTAssertEqual(request.url?.query, "profile=work")
-        XCTAssertEqual(try apiTestBodyData(from: request).map { try JSONDecoder().decode(BotJSON.self, from: $0) },
-                       .object(["text": .string("Hello from the host.")]))
-        XCTAssertEqual(played, [audio])
+        XCTAssertEqual(request?.url?.absoluteString, "ws://hermes.local:9120/api/audio/speak-stream?profile=work&ticket=ticket")
+        XCTAssertEqual(socket.outbound.compactMap { $0["text"].text }.joined(), text)
+        let clip = try AVAudioPlayer(data: XCTUnwrap(played))
+        XCTAssertEqual(clip.duration, 1, accuracy: 0.001)
         XCTAssertEqual(player.playCount, 1)
         XCTAssertEqual(model.listenPlaybackPhase, .playing)
         XCTAssertEqual(speech.spokenStrings, [])
-        XCTAssertNil(model.messageActionErrorMessage)
+        model.stopListening()
     }
 
-    func testAHermesReplyTheHostCannotVoiceIsSpokenOnDeviceSilently() async throws {
-        let ogg = HermesHostFixture.Reply.json(200, .object([
-            "ok": .bool(true), "data_url": .string("data:audio/ogg;base64,T2dnUw=="), "mime_type": .string("audio/ogg")
-        ]))
-        let scenarios: [(label: String, text: String, reply: HermesHostFixture.Reply, requests: Int, decodes: Int)] = [
-            ("refused", "Refused.", .json(400, .object(["detail": .string("Speech synthesis failed")])), 1, 0),
-            ("timed out", "Timed out.", .fail(URLError(.timedOut)), 1, 0),
-            ("undecodable", "Ogg.", ogg, 1, 1),
-            ("over the ceiling", String(repeating: "a", count: ServerTTSPolicy.maximumHermesTextLength + 1), ogg, 0, 0)
-        ]
-        for scenario in scenarios {
-            let speech = SpyOnDeviceSpeech()
-            var decodes = 0
-            let model = await openHermesChat(speech: speech) { data in
-                guard data == SpyOnDeviceSpeech.audio else {
-                    decodes += 1
-                    throw URLError(.cannotDecodeContentData)
+    func testHermesListenFallsBackOnDeviceInsteadOfPlayingAPartialClip() async throws {
+        for failsAfterAudio in [false, true] {
+            let socket = BotScriptedSocket(ready: nil)
+            socket.withholdReply = { [weak socket] request in
+                if request["done"].flag == true {
+                    if failsAfterAudio {
+                        socket?.enqueue(.string(#"{"type":"start","sample_rate":24000,"channels":1}"#))
+                        socket?.enqueue(.data(Data([0, 1])))
+                        socket?.enqueue(.data(Data([2])))
+                        socket?.enqueue(.string(#"{"type":"end"}"#))
+                    } else {
+                        socket?.enqueue(.string(#"{"type":"fallback"}"#))
+                    }
                 }
+                return true
+            }
+            let speech = SpyOnDeviceSpeech()
+            let model = await openHermesChat(speech: speech, player: { data in
+                XCTAssertEqual(data, SpyOnDeviceSpeech.audio)
                 return SpyListenAudioPlayer()
-            }
-            var sent = 0
-            _ = HermesHostFixture.configuration { request in
-                guard request.url?.path == "/api/audio/speak" else { return nil }
-                sent += 1
-                return scenario.reply
-            }
-
-            model.toggleListening(to: try Self.reply(scenario.text))
+            }, socket: { _ in socket })
+            model.toggleListening(to: try Self.reply("Keep the whole answer."))
             await model.listenPreparationTask?.value
-
-            XCTAssertEqual(sent, scenario.requests, scenario.label)
-            XCTAssertEqual(decodes, scenario.decodes, scenario.label)
-            XCTAssertEqual(speech.spokenStrings, [scenario.text], scenario.label)
-            XCTAssertEqual(model.listeningMessageID, "reply", scenario.label)
-            XCTAssertEqual(model.listenPlaybackPhase, .playing, scenario.label)
-            XCTAssertNil(model.messageActionErrorMessage, scenario.label)
+            XCTAssertEqual(speech.spokenStrings, ["Keep the whole answer."])
+            XCTAssertEqual(model.listenPlaybackPhase, .playing)
+            XCTAssertNil(model.messageActionErrorMessage)
             model.stopListening()
         }
     }
 
-    func testAHermesReplyPlaysInTheHostsVoiceWhileTheChatReconnects() async throws {
+    func testStoppingListenCancelsTheHostAndDiscardsLateAudio() async throws {
         let speech = SpyOnDeviceSpeech()
-        let player = SpyListenAudioPlayer()
-        let model = await openHermesChat(speech: speech) { _ in player }
-        let engine = try XCTUnwrap(engine)
-        engine.disconnect(BotFailure.transport)
-        XCTAssertTrue(engine.isReconnecting)
-        var sent = 0
-        _ = HermesHostFixture.configuration { request in
-            guard request.url?.path == "/api/audio/speak" else { return nil }
-            sent += 1
-            return .json(200, .object(["ok": .bool(true), "data_url": .string("data:audio/mpeg;base64,//MYxA=="),
-                                       "mime_type": .string("audio/mpeg"), "provider": .string("edge")]))
+        let requested = expectation(description: "Listen text sent")
+        let stopped = expectation(description: "Listen cancelled at the host")
+        let socket = BotScriptedSocket(ready: nil)
+        socket.withholdReply = { request in
+            if request["done"].flag == true { requested.fulfill() }
+            if request["stop"].flag == true { stopped.fulfill() }
+            return true
         }
-
-        model.toggleListening(to: try Self.reply("Hello while reconnecting."))
-        await model.listenPreparationTask?.value
-
-        XCTAssertEqual(sent, 1)
-        XCTAssertEqual(player.playCount, 1)
-        XCTAssertEqual(speech.spokenStrings, [])
-    }
-
-    func testStoppingWhileTheHostSpeaksPlaysNothingWhenTheAudioArrives() async throws {
-        let speech = SpyOnDeviceSpeech()
-        let requested = expectation(description: "speech requested")
-        var deliver: CheckedContinuation<Void, Never>?
         let model = await openHermesChat(speech: speech, player: { _ in
             XCTFail("A stopped Listen must not create a player")
             return SpyListenAudioPlayer()
-        }, synthesize: { _ in
-            await withCheckedContinuation { deliver = $0; requested.fulfill() }
-            return Data([0xFF, 0xF3])
-        })
-
+        }, socket: { _ in socket })
         model.toggleListening(to: try Self.reply("Stop me."))
         let pending = model.listenPreparationTask
         await fulfillment(of: [requested], timeout: 3)
         model.stopListening()
-        deliver?.resume()
+        socket.enqueue(.string(#"{"type":"start","sample_rate":24000,"channels":1}"#))
+        socket.enqueue(.data(Data([0, 1])))
         await pending?.value
-
+        await fulfillment(of: [stopped], timeout: 3)
         XCTAssertEqual(speech.spokenStrings, [])
         XCTAssertNil(model.listeningMessageID)
         XCTAssertEqual(model.listenPlaybackPhase, .idle)
     }
 
     private func openHermesChat(speech: SpyOnDeviceSpeech,
-                                player: @escaping @MainActor (Data) throws -> any ListenAudioPlaying,
-                                synthesize: (@MainActor (String) async throws -> Data?)? = nil) async -> ChatViewModel {
-        let host = BotSocketHost()
+                                target: ConversationTarget = .session(profile: "work", key: "tip"),
+                                player: @escaping @MainActor (Data) throws -> any ListenAudioPlaying = { _ in SpyListenAudioPlayer() },
+                                socket: @escaping (URLRequest) -> any BotSocket,
+                                livePlayer: (@MainActor () -> any HermesSpeechPlaying)? = nil) async -> ChatViewModel {
         host.always("session.resume", .init(result: .object([
             "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
             "messages": .array([]), "info": .object(["profile_name": .string("work")])
         ])))
         host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
+        let client = BotClient(http: host.connection(Self.connection), profile: target.profile, speechSocketFactory: socket)
         let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
-                                        target: .session(profile: "work", key: "tip"),
-                                        wire: BotClient(http: host.connection(Self.connection)),
+                                        target: target, wire: client,
                                         // test-wait: a reconnect waits until the test ends; none is expected.
                                         reconnectDelay: { _ in try await Task.sleep(for: .seconds(3600)) })
         self.engine = engine
@@ -9293,10 +9393,11 @@ final class ChatViewModelSendTests: XCTestCase {
             session: SessionSummary(profile: "work"), server: URL(string: "https://hermes.example")!,
             streamingScrollCoalescingDelayNanoseconds: 0, renderOnDeviceSpeech: speech.render,
             listenAudioSession: SpyListenAudioSession(), listenRemoteControlCenter: SpyListenRemoteControlCenter(),
-            listenAudioPlayerFactory: player, synthesizeListenAudio: synthesize,
+            listenAudioPlayerFactory: player, speechPlayerFactory: livePlayer ?? { SpyReplyPlayer() },
             draftStore: ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60)),
             backend: .hermes(HermesChatTurnCoordinator(engine: engine, isNetworkAvailable: { true }))
         )
+        model.setReadRepliesAloud(livePlayer != nil)
         await model.loadMessages()
         XCTAssertEqual(engine.connectionState, .connected)
         return model
@@ -9412,6 +9513,32 @@ private final class SpyChatLiveActivityManager: AgentLiveActivityManaging {
 private final class ListenCallRecorder {
     private(set) var events: [String] = []
     func record(_ event: String) { events.append(event) }
+}
+
+@MainActor private final class SpyReplyPlayer: HermesSpeechPlaying {
+    private(set) var audio: [Data] = []
+    private(set) var stopped = false
+    var onPlay: (() -> Void)?
+    let finished = XCTestExpectation(description: "All audio received")
+    private var completion: (@MainActor () -> Void)?
+
+    func enqueue(_ bytes: Data, sampleRate: Int) throws {
+        audio.append(bytes)
+        onPlay?()
+    }
+
+    func playFallback(_ audio: Data) throws {
+        self.audio.append(audio)
+        onPlay?()
+    }
+
+    func finish(_ completion: @escaping @MainActor () -> Void) {
+        self.completion = completion
+        finished.fulfill()
+    }
+
+    func completePlayback() { completion?() }
+    func stop() { stopped = true }
 }
 
 @MainActor

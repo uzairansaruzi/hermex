@@ -261,6 +261,7 @@ struct MessageComposerView: View {
     var uploadsAttachmentsOnSend = false
     var onCancelAttachmentUpload: (() -> Void)?
     var hermesTranscriber: ComposerTranscriber?
+    var onVoiceInputStart: (() -> Void)?
 
     @State private var textFieldHeight: CGFloat = 0
     @State private var textInputHeight: CGFloat = 22
@@ -1560,6 +1561,7 @@ struct MessageComposerView: View {
     @MainActor
     private func toggleVoiceInput() {
         guard !voiceNoteRecorder.isRecording else { return }
+        if !voiceInput.isListening { onVoiceInputStart?() }
         voiceInput.transcribe = hermesTranscriber ?? apiClient?.dictationTranscriber
         voiceInput.providerPreference = ComposerSTTProviderPreference.storedValue(sttProviderPreferenceRawValue)
         restoresFocusAfterDictation = isFocused
@@ -1590,6 +1592,7 @@ struct MessageComposerView: View {
     @MainActor
     private func startVoiceNoteRecording(isHeld: Bool = true) {
         guard !isVoiceNoteRecordingDisabled, !voiceNoteRecorder.isRecording else { return }
+        onVoiceInputStart?()
         voiceNoteIsHeld = isHeld
 
         if voiceInput.isListening {
