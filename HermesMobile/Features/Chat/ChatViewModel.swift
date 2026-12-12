@@ -654,7 +654,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private let synthesizeListenAudio: @MainActor (String) async throws -> ListenAudioSource?
     private let replySpeech: HermesReplySpeech?
     @ObservationIgnored private var readRepliesAloud = false
-    @ObservationIgnored private var suppressReplyAnnouncement = false
+    @ObservationIgnored private var spokenRunID: String?
     @ObservationIgnored private var listenInterruption: NSObjectProtocol?
     @ObservationIgnored private var listenRouteChange: NSObjectProtocol?
     private var listenAudioPlayer: (any ListenAudioPlaying)?
@@ -7600,18 +7600,20 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     func streamCoordinatorDidCompleteCurrentResponse(needsTranscriptRefresh: Bool) {
         responseCompletionNeedsTranscriptRefresh = needsTranscriptRefresh
         responseCompletionHapticTrigger += 1
-        let shouldAnnounce = hermesTurn?.completionArrivedLive == true && !suppressReplyAnnouncement && listenPlaybackPhase != .live
-        completedReply = shouldAnnounce ? turn.successfulResponseCompletion.flatMap { completion in
-            runReplyMessageID
+        completedReply = turn.successfulResponseCompletion.flatMap { completion in
+            guard hermesTurn?.completionArrivedLive == true, completion.streamID != spokenRunID else { return nil }
+            return runReplyMessageID
                 .flatMap { id in messages.last { $0.messageId == id }?.content }
                 .flatMap(SpeechTextNormalizer.normalizedAssistantText)
                 .map { CompletedReply(streamID: completion.streamID, text: $0) }
-        } : nil
+        }
         runReplyMessageID = nil
         recordRunEnd(.completed)
     }
 
     func streamCoordinatorDidFinishStream() {
+        replySpeech?.endTurn()
+        spokenRunID = nil
         if listenPlaybackPhase == .idle { ChatAudioPlaybackCenter.shared.release(self) }
         flushPendingStreamingContent()
         dismissSteeringConfirmation()
@@ -7781,7 +7783,6 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
 
 extension ChatViewModel: HermesChatTurnDelegate {
     func hermesTurnDidStart(prompt: HermesQueuedPrompt?) {
-        suppressReplyAnnouncement = false
         if readRepliesAloud { _ = ChatAudioPlaybackCenter.shared.claim(self, automatic: true) }
         flushPendingStreamingContent()
         runReplyMessageID = nil
@@ -7810,9 +7811,9 @@ extension ChatViewModel: HermesChatTurnDelegate {
 
     func hermesReadReply(_ delta: String) {
         guard readRepliesAloud, ChatAudioPlaybackCenter.shared.active === self,
-              let replySpeech, let streamingAssistantMessageID,
+              let replySpeech, let activeStreamID, let streamingAssistantMessageID,
               listenPlaybackPhase == .idle || listenPlaybackPhase == .live else { return }
-        suppressReplyAnnouncement = true
+        spokenRunID = activeStreamID
         replySpeech.feed(delta, messageID: streamingAssistantMessageID)
     }
 

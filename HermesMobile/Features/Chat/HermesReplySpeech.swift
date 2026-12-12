@@ -7,6 +7,8 @@ import AVFoundation
     private let makePlayer: () -> any HermesSpeechPlaying
     private let render: (String) async throws -> Data
     private var streams: [(messageID: String, stream: HermesSpeechStream)] = []
+    private var turnMessageID: String?
+    private var listeningMessageID: String? { streams.first?.messageID ?? turnMessageID }
     private var playback: Task<Void, Never>?
     private var player: (any HermesSpeechPlaying)?
     var onMessage: ((String?) -> Void)?
@@ -25,6 +27,7 @@ import AVFoundation
 
     func feed(_ text: String, messageID: String) {
         if streams.last?.stream.acceptsText != true {
+            turnMessageID = messageID
             let stream = makeStream()
             streams.append((messageID, stream))
             if streams.count == 1 { playNext() }
@@ -33,18 +36,26 @@ import AVFoundation
     }
 
     func replaceMessageID(_ old: String, with new: String) {
-        guard streams.contains(where: { $0.messageID == old }) else { return }
+        let isListening = listeningMessageID == old
+        if turnMessageID == old { turnMessageID = new }
         for index in streams.indices where streams[index].messageID == old {
             streams[index].messageID = new
         }
-        onMessage?(streams.first?.messageID)
+        if isListening { onMessage?(new) }
     }
 
     func finish() {
         streams.last?.stream.finish()
     }
 
+    func endTurn() {
+        guard turnMessageID != nil else { return }
+        turnMessageID = nil
+        if streams.isEmpty { onMessage?(nil) }
+    }
+
     func stop() {
+        turnMessageID = nil
         playback?.cancel()
         playback = nil
         streams.forEach { $0.stream.stop() }
@@ -54,14 +65,13 @@ import AVFoundation
     }
 
     private func playNext() {
-        onMessage?(streams.first?.messageID)
+        onMessage?(listeningMessageID)
         guard let stream = streams.first?.stream else { return }
         let player = makePlayer()
         self.player = player
         playback = Task { [weak self, render] in
-            var frames = stream.frames.makeAsyncIterator()
             do {
-                while let frame = try? await frames.next() {
+                for try await frame in stream.frames {
                     try Task.checkCancellation()
                     switch frame {
                     case .pcm(let bytes, let rate):

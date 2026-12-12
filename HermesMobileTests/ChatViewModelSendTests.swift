@@ -9211,8 +9211,7 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertNil(model.listeningMessageID)
     }
 
-    func testAHostFallbackSpeaksOnceAndAnInterruptionSilencesTheRestOfTheTurn() async throws {
-        let speech = SpyOnDeviceSpeech(), player = SpyReplyPlayer()
+    private func openChatDuringTool(speech: SpyOnDeviceSpeech, player: SpyReplyPlayer) async throws -> (ChatViewModel, HermesConversation) {
         let model = await openHermesChat(speech: speech, socket: { _ in
             let socket = BotScriptedSocket(ready: nil)
             socket.withholdReply = { [weak socket] frame in
@@ -9227,6 +9226,12 @@ final class ChatViewModelSendTests: XCTestCase {
         engine.wire.onEvent?(event(3, "message.delta", "reply."))
         engine.wire.onEvent?(event(4, "tool.start"))
         await fulfillment(of: [player.finished], timeout: 3)
+        return (model, engine)
+    }
+
+    func testAHostFallbackSpeaksOnceAndAnInterruptionSilencesTheRestOfTheTurn() async throws {
+        let speech = SpyOnDeviceSpeech(), player = SpyReplyPlayer()
+        let (model, engine) = try await openChatDuringTool(speech: speech, player: player)
         XCTAssertEqual(speech.spokenStrings, ["A short reply."])
         XCTAssertEqual(player.audio, [SpyOnDeviceSpeech.audio])
 
@@ -9242,23 +9247,64 @@ final class ChatViewModelSendTests: XCTestCase {
 
     func testRemovingHeadphonesBetweenStretchesSilencesTheRestOfTheReply() async throws {
         let player = SpyReplyPlayer()
-        let model = await openHermesChat(speech: SpyOnDeviceSpeech(), socket: { _ in
-            let socket = BotScriptedSocket(ready: nil)
-            socket.withholdReply = { [weak socket] frame in
-                if frame["done"].flag == true { socket?.enqueue(.string(#"{"type":"fallback"}"#)) }
-                return true
-            }
-            return socket
-        }, livePlayer: { player })
-        let engine = try XCTUnwrap(engine)
-        engine.wire.onEvent?(event(1, "message.start"))
-        engine.wire.onEvent?(event(2, "message.delta", "Working."))
-        engine.wire.onEvent?(event(3, "tool.start"))
-        await fulfillment(of: [player.finished], timeout: 3)
+        let (model, engine) = try await openChatDuringTool(speech: SpyOnDeviceSpeech(), player: player)
+        player.completePlayback()
+        removeHeadphones()
+        engine.wire.onEvent?(event(5, "message.delta", "Private result."))
+        XCTAssertEqual(model.listenPlaybackPhase, .idle)
+        XCTAssertNil(model.listeningMessageID)
+        engine.wire.onEvent?(event(6, "message.complete", "Private result."))
+        XCTAssertEqual(model.latestRunOutcome?.ending, .completed)
+        XCTAssertNil(model.completedReply)
+    }
+
+    func testStopListeningStaysAvailableDuringAQuietToolUntilTheTurnEnds() async throws {
+        let player = SpyReplyPlayer()
+        let (model, engine) = try await openChatDuringTool(speech: SpyOnDeviceSpeech(), player: player)
+        player.completePlayback()
+        XCTAssertEqual(model.listenPlaybackPhase, .live)
+        XCTAssertEqual(model.listeningMessageID, try XCTUnwrap(model.streamingAssistantMessageID))
+        engine.wire.onEvent?(event(5, "tool.complete"))
+        engine.wire.onEvent?(event(6, "message.complete"))
+        XCTAssertEqual(model.listenPlaybackPhase, .idle)
+        XCTAssertNil(model.listeningMessageID)
+    }
+
+    func testAReplyWithoutDeltasGetsAnnouncedWhileThePreviousReplyStillPlays() async throws {
+        let player = SpyReplyPlayer()
+        let (model, engine) = try await openChatDuringTool(speech: SpyOnDeviceSpeech(), player: player)
+        let playing = try XCTUnwrap(model.listeningMessageID)
+        engine.wire.onEvent?(event(5, "tool.complete"))
+        engine.wire.onEvent?(event(6, "message.complete"))
+        engine.wire.onEvent?(event(7, "message.start"))
+        let nextRun = try XCTUnwrap(model.activeStreamID)
+        engine.wire.onEvent?(event(8, "message.complete", "Only at completion."))
+        XCTAssertEqual(model.completedReply, .init(streamID: nextRun, text: "Only at completion."))
+        XCTAssertEqual(model.listeningMessageID, playing)
         player.completePlayback()
         XCTAssertEqual(model.listenPlaybackPhase, .idle)
-        removeHeadphones()
-        engine.wire.onEvent?(event(4, "message.delta", "Private result."))
+    }
+
+    func testAClosedSpeechSocketAfterAudioStopsTheReplyWithoutRepeatingIt() async throws {
+        let speech = SpyOnDeviceSpeech(), player = SpyReplyPlayer()
+        let socket = BotScriptedSocket(ready: nil)
+        socket.withholdReply = { [weak socket] request in
+            if request["text"].text != nil {
+                socket?.enqueue(.string(#"{"type":"start","sample_rate":24000,"channels":1}"#))
+                socket?.enqueue(.data(Data([0, 1])))
+            }
+            return true
+        }
+        player.onPlay = { socket.cancel() }
+        let model = await openHermesChat(speech: speech, socket: { _ in socket }, livePlayer: { player })
+        let engine = try XCTUnwrap(engine)
+        engine.wire.onEvent?(event(1, "message.start"))
+        engine.wire.onEvent?(event(2, "message.delta", "Already spoken."))
+        await waitUntil("Playback stopped after losing the speech socket") { model.listenPlaybackPhase == .idle }
+        XCTAssertTrue(player.stopped)
+        XCTAssertEqual(player.audio, [Data([0, 1])])
+        XCTAssertEqual(speech.spokenStrings, [])
+        engine.wire.onEvent?(event(3, "message.delta", "More text."))
         XCTAssertNil(model.listeningMessageID)
     }
 
@@ -9362,7 +9408,13 @@ final class ChatViewModelSendTests: XCTestCase {
         model.toggleListening(to: try Self.reply(text))
         await model.listenPreparationTask?.value
 
-        XCTAssertEqual(request?.url?.absoluteString, "ws://hermes.local:9120/api/audio/speak-stream?profile=work&ticket=ticket")
+        let upgrade = try XCTUnwrap(URLComponents(url: try XCTUnwrap(request?.url), resolvingAgainstBaseURL: false))
+        XCTAssertEqual(upgrade.scheme, "ws")
+        XCTAssertEqual(upgrade.host, "hermes.local")
+        XCTAssertEqual(upgrade.port, 9120)
+        XCTAssertEqual(upgrade.path, "/api/audio/speak-stream")
+        XCTAssertEqual(upgrade.queryItems?.first { $0.name == "profile" }?.value, "work")
+        XCTAssertEqual(upgrade.queryItems?.first { $0.name == "ticket" }?.value, "ticket")
         XCTAssertEqual(socket.outbound.compactMap { $0["text"].text }.joined(), text)
         let url = try XCTUnwrap(file)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
@@ -9375,12 +9427,12 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 
-    func testHermesListenFallsBackOnDeviceInsteadOfPlayingAPartialClip() async throws {
-        for failsAfterAudio in [false, true] {
+    func testHermesListenRendersOnDeviceForMissingOrMalformedHostAudio() async throws {
+        for malformedAudio in [false, true] {
             let socket = BotScriptedSocket(ready: nil)
             socket.withholdReply = { [weak socket] request in
                 if request["done"].flag == true {
-                    if failsAfterAudio {
+                    if malformedAudio {
                         socket?.enqueue(.string(#"{"type":"start","sample_rate":24000,"channels":1}"#))
                         socket?.enqueue(.data(Data([0, 1])))
                         socket?.enqueue(.data(Data([2])))
@@ -9393,7 +9445,10 @@ final class ChatViewModelSendTests: XCTestCase {
             }
             let speech = SpyOnDeviceSpeech()
             let model = await openHermesChat(speech: speech, player: { source in
-                guard case .data(let data) = source else { throw BotFailure.unsupported }
+                guard case .data(let data) = source else {
+                    XCTFail("A partial host clip reached the player")
+                    throw BotFailure.unsupported
+                }
                 XCTAssertEqual(data, SpyOnDeviceSpeech.audio)
                 return SpyListenAudioPlayer()
             }, socket: { _ in socket })

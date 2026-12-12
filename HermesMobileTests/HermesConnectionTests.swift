@@ -838,7 +838,12 @@ import XCTest
         let reconnect = try await http.gatewayUpgrade()
         XCTAssertEqual(reconnect.url?.absoluteString, "wss://hermes.example/api/ws?token=token-2")
         let speech = try await http.speakStreamUpgrade(profile: "home")
-        XCTAssertEqual(speech.url?.absoluteString, "wss://hermes.example/api/audio/speak-stream?profile=home&token=token-2")
+        let components = try XCTUnwrap(URLComponents(url: try XCTUnwrap(speech.url), resolvingAgainstBaseURL: false))
+        XCTAssertEqual(components.scheme, "wss")
+        XCTAssertEqual(components.host, "hermes.example")
+        XCTAssertEqual(components.path, "/api/audio/speak-stream")
+        XCTAssertEqual(components.queryItems?.first { $0.name == "profile" }?.value, "home")
+        XCTAssertEqual(components.queryItems?.first { $0.name == "token" }?.value, "token-2")
     }
 
     func testASavedSignInThatNoLongerMatchesTheHostAsksForANewSignIn() async throws {

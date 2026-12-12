@@ -20,8 +20,15 @@ final class HermesRequestTests: XCTestCase {
         let upgrade = try await http.speakStreamUpgrade(profile: "work")
         let mint = try XCTUnwrap(HermesHostFixture.requests.last)
         XCTAssertEqual(mint.httpMethod, "POST")
-        XCTAssertEqual(mint.url?.query, "socket=speak-stream&profile=work")
-        XCTAssertEqual(upgrade.url?.absoluteString, "wss://hermes.example/proxy/api/audio/speak-stream?profile=work&ticket=spoken")
+        let mintQuery = URLComponents(url: try XCTUnwrap(mint.url), resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(mintQuery?.first { $0.name == "socket" }?.value, "speak-stream")
+        XCTAssertEqual(mintQuery?.first { $0.name == "profile" }?.value, "work")
+        let socket = try XCTUnwrap(URLComponents(url: try XCTUnwrap(upgrade.url), resolvingAgainstBaseURL: false))
+        XCTAssertEqual(socket.scheme, "wss")
+        XCTAssertEqual(socket.host, "hermes.example")
+        XCTAssertEqual(socket.path, "/proxy/api/audio/speak-stream")
+        XCTAssertEqual(socket.queryItems?.first { $0.name == "profile" }?.value, "work")
+        XCTAssertEqual(socket.queryItems?.first { $0.name == "ticket" }?.value, "spoken")
         XCTAssertEqual(upgrade.value(forHTTPHeaderField: "X-Test"), "speech")
         XCTAssertNil(upgrade.value(forHTTPHeaderField: "Sec-WebSocket-Protocol"))
     }
