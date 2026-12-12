@@ -5,6 +5,7 @@ struct SettingsComposerPage: View {
     @AppStorage(SessionChatPreferences.dismissKeyboardKey) private var dismissKeyboardAfterSend = false
     @AppStorage(SessionChatPreferences.returnSendsKey) private var returnSends = false
     @AppStorage(ComposerSTTProviderPreference.storageKey) private var sttProviderPreferenceRawValue = ComposerSTTProviderPreference.defaultValue.rawValue
+    @AppStorage(HermesReplySpeech.enabledKey) private var readRepliesAloud = false
     @AppStorage(SectionVisibilitySettings.chatFilesKey) private var showsChatFilesButton = true
     @AppStorage(SectionVisibilitySettings.chatGitKey) private var showsChatGitControls = true
     @AppStorage(SessionChatPreferences.showsPromptCacheTimerKey) private var showsPromptCacheTimer = false
@@ -46,6 +47,10 @@ struct SettingsComposerPage: View {
                         title: String(localized: "Dictation Provider"),
                         systemImage: "mic"
                     )
+                }
+
+                Toggle(isOn: $readRepliesAloud) {
+                    SettingsLabel(title: String(localized: "Read replies aloud"), systemImage: "speaker.wave.2")
                 }
             }
 

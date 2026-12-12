@@ -615,6 +615,7 @@
 		10FE23BFDDEDB030826B9CD2 /* BotScreenCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D9EC5B8C3594AF5C70C49F /* BotScreenCard.swift */; };
 		C8780A000000000000000003 /* HermesTurnOutcomeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8780A000000000000000004 /* HermesTurnOutcomeRow.swift */; };
 		E1139000000000000000A001 /* HermesChatActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1139000000000000000A002 /* HermesChatActivity.swift */; };
+		E1740000000000000000B001 /* HermesReplySpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1740000000000000000B002 /* HermesReplySpeech.swift */; };
 		E1139000000000000000A003 /* HermesPlanViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1139000000000000000A004 /* HermesPlanViews.swift */; };
 		E1141000000000000000A001 /* HermesRequestCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1141000000000000000A002 /* HermesRequestCards.swift */; };
 		A4750000000000000000B0A1 /* BotPendingRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4750000000000000000B0A2 /* BotPendingRequest.swift */; };
@@ -631,6 +632,7 @@
 		E1756000000000000000A001 /* HermesChangeFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1756000000000000000A002 /* HermesChangeFeed.swift */; };
 		C8780A000000000000000001 /* HermesTurnOutcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8780A000000000000000002 /* HermesTurnOutcome.swift */; };
 		C8230A000000000000000003 /* HermesREST.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8230A000000000000000004 /* HermesREST.swift */; };
+		E1740000000000000000A003 /* HermesSpeechStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1740000000000000000A004 /* HermesSpeechStream.swift */; };
 		E1043000000000000000A001 /* HermesKanbanClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1043000000000000000A002 /* HermesKanbanClient.swift */; };
 		E1069000000000000000A001 /* HermesSkillsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1069000000000000000A002 /* HermesSkillsClient.swift */; };
 		F1917000000000000000B001 /* HermesMediaFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1917000000000000000C001 /* HermesMediaFile.swift */; };
@@ -1396,6 +1398,7 @@
 		F3D9EC5B8C3594AF5C70C49F /* BotScreenCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Bots/BotScreenCard.swift"; sourceTree = "<group>"; };
 		C8780A000000000000000004 /* HermesTurnOutcomeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesTurnOutcomeRow.swift; sourceTree = "<group>"; };
 		E1139000000000000000A002 /* HermesChatActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesChatActivity.swift; sourceTree = "<group>"; };
+		E1740000000000000000B002 /* HermesReplySpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesReplySpeech.swift; sourceTree = "<group>"; };
 		E1139000000000000000A004 /* HermesPlanViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesPlanViews.swift; sourceTree = "<group>"; };
 		E1141000000000000000A002 /* HermesRequestCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesRequestCards.swift; sourceTree = "<group>"; };
 		A4750000000000000000B0A2 /* BotPendingRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Bots/BotPendingRequest.swift"; sourceTree = "<group>"; };
@@ -1412,6 +1415,7 @@
 		E1756000000000000000A002 /* HermesChangeFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesChangeFeed.swift"; sourceTree = "<group>"; };
 		C8780A000000000000000002 /* HermesTurnOutcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesTurnOutcome.swift"; sourceTree = "<group>"; };
 		C8230A000000000000000004 /* HermesREST.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesREST.swift"; sourceTree = "<group>"; };
+		E1740000000000000000A004 /* HermesSpeechStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesSpeechStream.swift"; sourceTree = "<group>"; };
 		E1043000000000000000A002 /* HermesKanbanClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesKanbanClient.swift"; sourceTree = "<group>"; };
 		E1069000000000000000A002 /* HermesSkillsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesSkillsClient.swift"; sourceTree = "<group>"; };
 		F1917000000000000000C001 /* HermesMediaFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesMediaFile.swift"; sourceTree = "<group>"; };
@@ -1944,6 +1948,7 @@
 				E1756000000000000000A002 /* HermesChangeFeed.swift */,
 				C8780A000000000000000002 /* HermesTurnOutcome.swift */,
 				C8230A000000000000000004 /* HermesREST.swift */,
+				E1740000000000000000A004 /* HermesSpeechStream.swift */,
 				E1043000000000000000A002 /* HermesKanbanClient.swift */,
 				E1069000000000000000A002 /* HermesSkillsClient.swift */,
 				E1318000000000000000A002 /* HermesEnvironmentClient.swift */,
@@ -2274,6 +2279,7 @@
 					E1727000000000000000A002 /* HermesThemeRequest.swift */,
 					E1013000000000000000A002 /* HermesChatSideTasks.swift */,
 					E1139000000000000000A002 /* HermesChatActivity.swift */,
+					E1740000000000000000B002 /* HermesReplySpeech.swift */,
 					E1139000000000000000A004 /* HermesPlanViews.swift */,
 					E1141000000000000000A002 /* HermesRequestCards.swift */,
 					C8780A000000000000000004 /* HermesTurnOutcomeRow.swift */,
@@ -2844,6 +2850,7 @@
 				E1756000000000000000A001 /* HermesChangeFeed.swift in Sources */,
 				C8780A000000000000000001 /* HermesTurnOutcome.swift in Sources */,
 				C8230A000000000000000003 /* HermesREST.swift in Sources */,
+				E1740000000000000000A003 /* HermesSpeechStream.swift in Sources */,
 				E1043000000000000000A001 /* HermesKanbanClient.swift in Sources */,
 				E1069000000000000000A001 /* HermesSkillsClient.swift in Sources */,
 				E1318000000000000000A001 /* HermesEnvironmentClient.swift in Sources */,
@@ -3184,6 +3191,7 @@
 					E1727000000000000000A001 /* HermesThemeRequest.swift in Sources */,
 					E1013000000000000000A001 /* HermesChatSideTasks.swift in Sources */,
 					E1139000000000000000A001 /* HermesChatActivity.swift in Sources */,
+					E1740000000000000000B001 /* HermesReplySpeech.swift in Sources */,
 					E1139000000000000000A003 /* HermesPlanViews.swift in Sources */,
 					E1141000000000000000A001 /* HermesRequestCards.swift in Sources */,
 					E1036000000000000000A001 /* HermesSlashCommands.swift in Sources */,

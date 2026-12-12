@@ -163,19 +163,28 @@ private struct ListenPlaybackBar: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                playPauseButton
+                if phase == .live {
+                    Button(action: onStop) {
+                        Label("Stop Listening", systemImage: "speaker.slash")
+                            .font(AppFont.subheadline().weight(.medium))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                } else {
+                    playPauseButton
 
-                VStack(alignment: .leading, spacing: 4) {
-                    scrubber
-                    timeRow
+                    VStack(alignment: .leading, spacing: 4) {
+                        scrubber
+                        timeRow
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    speedMenu
+                    stopButton
                 }
-                .frame(maxWidth: .infinity)
-
-                speedMenu
-                stopButton
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 9)
+            .padding(.vertical, phase == .live ? 2 : 9)
 
             Divider()
         }
@@ -300,6 +309,7 @@ struct ChatView: View {
     @AppStorage(StreamingSendBehavior.storageKey) private var streamingSendBehaviorRawValue = StreamingSendBehavior.steer.rawValue
     @AppStorage(ResponseCompletionNotifications.isEnabledKey) private var isResponseCompletionNotificationsEnabled = false
     @AppStorage(AgentRunLiveActivityPrivacy.showsResponseExcerptsKey) private var showsLiveActivityResponseExcerpts = false
+    @AppStorage(HermesReplySpeech.enabledKey) private var readRepliesAloud = false
     @AppStorage(ChatTranscriptDisplaySettings.thinkingAndToolCardsKey) private var thinkingAndToolCards = ThinkingAndToolCards.collapsed
     @AppStorage(ChatTranscriptDisplaySettings.foldsSettledTurnsKey) private var foldsSettledTurns = true
     @AppStorage(ChatTranscriptDisplaySettings.rtlChatLayoutEnabledKey) private var rtlChatLayoutEnabled = ChatTranscriptDisplaySettings.rtlChatLayoutDefaultEnabled
@@ -1026,7 +1036,8 @@ struct ChatView: View {
                     messageContent
                         .environment(\.layoutDirection, chatLayoutDirection)
                 }
-                .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: viewModel.showsListenPlaybackBar)
+                .animation(ChatMotion.quickState(reduceMotion: reduceMotion),
+                           value: viewModel.showsListenPlaybackBar && viewModel.listenPlaybackPhase != .live)
 
                 composerAccessoryStack
 
@@ -1110,6 +1121,9 @@ struct ChatView: View {
             .onChange(of: showsLiveActivityResponseExcerpts) {
                 viewModel.setShowsLiveActivityResponseExcerpts(showsLiveActivityResponseExcerpts)
             }
+            .onChange(of: readRepliesAloud) {
+                if isOnScreen { viewModel.setReadRepliesAloud(readRepliesAloud) }
+            }
             .onChange(of: screenShortcut.map(ObjectIdentifier.init)) {
                 if isOnScreen { ScreenShortcut.shared.offer(screenShortcut, from: viewID) }
             }
@@ -1134,7 +1148,6 @@ struct ChatView: View {
                 activeStreamStatusRefreshTask = nil
                 if chatLeft {
                     viewModel.cancelPastedTextStaging()
-                    viewModel.stopListening()
                     viewModel.suspendStreamForNavigation()
                     viewModel.cleanupPollingTasks()
                 }
@@ -1150,6 +1163,7 @@ struct ChatView: View {
                 }
                 viewModel.protectDraftAttachments(for: draftKey)
                 isOnScreen = true
+                viewModel.setReadRepliesAloud(readRepliesAloud)
                 ScreenShortcut.shared.offer(screenShortcut, from: viewID)
                 gitAvailabilityViewModel.resumePullRequestReads()
                 appearanceTask?.cancel()
@@ -1545,7 +1559,12 @@ struct ChatView: View {
                     viewModel.setListenPlaybackSpeed(speed)
                 }
             )
-            .transition(ChatMotion.disclosureTransition(reduceMotion: reduceMotion))
+            .task(id: viewModel.listenPlaybackScrubTime) {
+                guard isHermesSession, viewModel.listenPlaybackScrubTime != nil else { return }
+                guard (try? await Task.sleep(for: .milliseconds(200))) != nil, !Task.isCancelled else { return }
+                viewModel.setListenPlaybackScrubbing(false)
+            }
+            .transition(viewModel.listenPlaybackPhase == .live ? .identity : ChatMotion.disclosureTransition(reduceMotion: reduceMotion))
         }
     }
 

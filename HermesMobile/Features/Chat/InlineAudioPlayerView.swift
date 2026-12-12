@@ -127,19 +127,30 @@ struct InlineAudioPlayerView: View {
     }
 }
 
-@MainActor
-final class AudioAttachmentPlaybackCenter {
-    static let shared = AudioAttachmentPlaybackCenter()
+@MainActor protocol ChatAudioPlaybackOwner: AnyObject {
+    func interruptPlayback()
+}
 
-    private weak var active: InlineAudioPlayerModel?
+@MainActor
+final class ChatAudioPlaybackCenter {
+    static let shared = ChatAudioPlaybackCenter()
+
+    private(set) weak var active: (any ChatAudioPlaybackOwner)?
 
     private init() {}
 
-    func playbackWillBegin(for model: InlineAudioPlayerModel) {
-        if let active, active !== model {
-            active.pauseForExternalRequest()
+    func claim(_ owner: any ChatAudioPlaybackOwner, automatic: Bool = false) -> Bool {
+        guard !ComposerAudioCaptureState.shared.isCapturing else { return false }
+        if let active, active !== owner {
+            guard !automatic else { return false }
+            active.interruptPlayback()
         }
-        active = model
+        active = owner
+        return true
+    }
+
+    func release(_ owner: any ChatAudioPlaybackOwner) {
+        if active === owner { active = nil }
     }
 }
 
@@ -153,13 +164,16 @@ final class ComposerAudioCaptureState {
 
     func setCapturing(_ capturing: Bool) {
         isCapturing = capturing
-        if capturing { UsageReports.shared.record(.voiceInput) }
+        if capturing {
+            ChatAudioPlaybackCenter.shared.active?.interruptPlayback()
+            UsageReports.shared.record(.voiceInput)
+        }
     }
 }
 
 @MainActor
 @Observable
-final class InlineAudioPlayerModel {
+final class InlineAudioPlayerModel: ChatAudioPlaybackOwner {
     enum Phase: Equatable {
         case idle
         case loading
@@ -228,11 +242,13 @@ final class InlineAudioPlayerModel {
         if isPlaying {
             pause()
         } else {
-            AudioAttachmentPlaybackCenter.shared.playbackWillBegin(for: self)
+            guard ChatAudioPlaybackCenter.shared.claim(self) else { return }
             activateSession()
             if player.play() {
                 isPlaying = true
                 startTicker()
+            } else {
+                deactivateSession()
             }
         }
     }
@@ -244,7 +260,7 @@ final class InlineAudioPlayerModel {
         deactivateSession()
     }
 
-    func pauseForExternalRequest() {
+    func interruptPlayback() {
         pause()
     }
 
@@ -266,7 +282,6 @@ final class InlineAudioPlayerModel {
         pause()
         player?.currentTime = 0
         currentTime = 0
-        deactivateSession()
     }
 
     private func handlePlaybackFinished() {
@@ -285,14 +300,14 @@ final class InlineAudioPlayerModel {
     }
 
     private func activateSession() {
-        guard !ComposerAudioCaptureState.shared.isCapturing else { return }
-
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default)
         try? session.setActive(true)
     }
 
     private func deactivateSession() {
+        guard ChatAudioPlaybackCenter.shared.active === self else { return }
+        ChatAudioPlaybackCenter.shared.release(self)
         guard !ComposerAudioCaptureState.shared.isCapturing else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }

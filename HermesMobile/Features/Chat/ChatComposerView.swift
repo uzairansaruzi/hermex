@@ -1603,6 +1603,7 @@ struct MessageComposerView: View {
     @MainActor
     private func toggleVoiceInput() {
         guard !voiceNoteRecorder.isRecording else { return }
+        if !voiceInput.isListening { ChatAudioPlaybackCenter.shared.active?.interruptPlayback() }
         voiceInput.transcribe = hermesTranscriber ?? apiClient?.dictationTranscriber
         voiceInput.providerPreference = ComposerSTTProviderPreference.storedValue(sttProviderPreferenceRawValue)
         restoresFocusAfterDictation = isFocused
@@ -1633,6 +1634,7 @@ struct MessageComposerView: View {
     @MainActor
     private func startVoiceNoteRecording(isHeld: Bool = true) {
         guard !isVoiceNoteRecordingDisabled, !voiceNoteRecorder.isRecording else { return }
+        ChatAudioPlaybackCenter.shared.active?.interruptPlayback()
         voiceNoteIsHeld = isHeld
 
         if voiceInput.isListening {

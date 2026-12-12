@@ -37,9 +37,3 @@ Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobileTests/C
 iOS shows Now Playing as Stopped right after a mid-play playback-rate change, so the Lock Screen would offer a dead play button. `ChatViewModel.setListenPlaybackSpeed` sends Now Playing again once that settles (`listenSpeedChangeSettleDelay`).
 
 Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobileTests/ChatViewModelSendTests.swift`
-
-## Measure Hermes TTS length in Unicode scalars
-
-A Hermes host splits text by Python's `len`, which counts Unicode scalars. `ServerTTSPolicy.shouldUseServerTTS` therefore measures a reply on a Hermes host in scalars, not Swift's `count`, so a reply whose characters combine several scalars ("é" as e + U+0301) is measured as the host measures it.
-
-Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobileTests/ChatViewModelSendTests.swift`
