@@ -121,6 +121,7 @@ struct ChatTranscriptView: View {
     var delegatedWork: HermesDelegatedWork? = nil
     var onOpenDelegatedWork: () -> Void = {}
     var turnHeadings: [String: TranscriptTurnSpeaker] = [:]
+    var outputNavigation: ChatOutputNavigation? = nil
     var agentName = ""
 
     enum Placeholder: Equatable {
@@ -229,6 +230,9 @@ struct ChatTranscriptView: View {
                             .accessibilityHidden(true)
                     }
                     .adaptiveSoftScrollEdges()
+                    .onAppear(perform: attachOutputPage)
+                    .onDisappear(perform: detachOutputPage)
+                    .task(id: pageSelection) { await revealPageOutput(proxy: proxy) }
                     .simultaneousGesture(
                         TapGesture().onEnded {
                             onDismissKeyboard()
@@ -496,6 +500,7 @@ struct ChatTranscriptView: View {
             )
         }
         .id(transcriptContentID)
+        .environment(\.revealedToolRenderID, pageSelection?.toolRenderID ?? completedResponseRenderID)
         .coordinateSpace(.named(Self.contentCoordinateSpace))
         .background {
             ZStack {
@@ -532,6 +537,40 @@ struct ChatTranscriptView: View {
         MarkerMessageCardView(kind: .compressionReference, content: card.referenceText)
     }
 
+    private var pageSelection: ChatOutputs.Item? {
+        guard continuity == nil, let item = outputNavigation?.selection,
+              item.pageID == ObjectIdentifier(scrollPositionController) else { return nil }
+        return item
+    }
+
+    private func attachOutputPage() {
+        guard continuity == nil, let outputNavigation else { return }
+        var groups = completedToolCallGroupsForAnchor(nil)
+        for row in displayedTranscriptMessages {
+            groups += completedToolCallGroupsForAnchor(row.anchorID)
+        }
+        outputNavigation.page = .init(id: ObjectIdentifier(scrollPositionController),
+                                      rows: displayedTranscriptMessages, toolGroups: groups)
+    }
+
+    private func detachOutputPage() {
+        guard let outputNavigation, outputNavigation.page?.id == ObjectIdentifier(scrollPositionController) else { return }
+        outputNavigation.page = nil
+        outputNavigation.selection = nil
+    }
+
+    private func revealPageOutput(proxy: ScrollViewProxy) async {
+        guard let item = pageSelection, let target = item.destination(
+            in: displayedTranscriptMessages, showsCards: showsThinkingAndToolCards, headings: turnHeadings,
+            terminalReplies: terminalReplyRenderIDs, folds: turnFolds, expanded: expandedTurnKeys, bottom: bottomAnchorID
+        ) else { return }
+        if let turn = target.expand { onToggleTurnFold(turn) }
+        await Task.yield()
+        guard !Task.isCancelled, pageSelection == item else { return }
+        scrollPositionController.stopMomentum()
+        releasingHold { proxy.scrollTo(target.renderID, anchor: .top) }
+    }
+
     private var transcriptHorizontalPadding: CGFloat {
         dynamicTypeSize.isAccessibilitySize ? 20 : 16
     }
@@ -550,23 +589,11 @@ struct ChatTranscriptView: View {
     }
 
     private func loadOlderMessagesPreservingPosition(proxy: ScrollViewProxy) async {
-        let capturedExactPosition = scrollPositionController.capture()
         let renderID = displayedTranscriptMessages.first?.renderID
-        let didLoad = await onLoadOlderMessages()
-        guard didLoad else {
-            scrollPositionController.cancelPreservation()
-            return
+        await scrollPositionController.loadOlderMessagesPreservingPosition(onLoadOlderMessages) {
+            guard let renderID else { return }
+            proxy.scrollTo(renderID, anchor: .top)
         }
-
-        if capturedExactPosition,
-           scrollPositionController.restoreAfterPrepend() {
-            return
-        }
-
-        guard let renderID else { return }
-
-        await Task.yield()
-        proxy.scrollTo(renderID, anchor: .top)
     }
 
     @ViewBuilder

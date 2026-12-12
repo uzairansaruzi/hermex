@@ -178,6 +178,12 @@ struct TranscriptTurnFolds: Equatable {
         )
     }
 
+    func turnHidingOutput(at renderID: String, tool: Bool, expanded: Set<String>) -> String? {
+        guard let row = membershipByRenderID[renderID], row.foldsBubble || (tool && row.foldsActivity) else { return nil }
+        let key = folds[row.foldIndex].turnKey
+        return expanded.contains(key) ? nil : key
+    }
+
     private static func elapsedSeconds(
         rows: [ChatMessage],
         startTimestamp: Double?,

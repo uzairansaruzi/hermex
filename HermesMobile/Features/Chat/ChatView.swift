@@ -286,6 +286,7 @@ struct ChatView: View {
     private let composerMaximumWidth = ChatReadingWidth.maximumWidth(horizontalPadding: 16)
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
@@ -356,6 +357,8 @@ struct ChatView: View {
     @State private var transcriptImageGallery: ImageLightboxGallery<TranscriptMediaPreviewItem>?
     @State private var attachmentImageGallery: ImageLightboxGallery<ChatAttachmentPreviewItem>?
     @State private var hermesFilePreviewItem: HermesFilePreviewItem?
+    @State private var showsChatFiles = false
+    @State private var outputNavigation = ChatOutputNavigation()
     @State private var openedFileReference: FileReference?
     @State private var pendingProfileSelection: ProfileSummary?
     @State private var showProfileNewSessionConfirmation = false
@@ -1289,8 +1292,10 @@ struct ChatView: View {
                 }
             }
             .sheet(item: $openedFileReference, content: fileReferenceSheet)
+            .sheet(isPresented: $showsChatFiles) { chatFiles }
             .onChange(of: viewModel.hermesWorkspace) {
                 openedFileReference = nil
+                showsChatFiles = false
                 pendingBranchCheckout = nil
                 activeGitSheet = nil
                 turnDiffPresentation = nil
@@ -1574,7 +1579,7 @@ struct ChatView: View {
     }
 
     private var presentsWorkspaceSheet: Bool {
-        activeGitSheet != nil || turnDiffPresentation != nil || openedFileReference != nil
+        activeGitSheet != nil || turnDiffPresentation != nil || openedFileReference != nil || showsChatFiles
     }
 
     private func closeGitPresentation() {
@@ -2117,8 +2122,10 @@ struct ChatView: View {
     private var showsBotChatSettingsButton: Bool { viewModel.hermesBotChat != nil }
 
     private var showsFilesLink: Bool {
-        showsFilesButton && (!isHermesSession || browsableHermesWorkspace != nil
-                             || hermesRowWorkspace != nil && viewModel.hermesWorkspace == nil)
+        guard showsFilesButton else { return false }
+        guard isHermesSession else { return true }
+        return !viewModel.showsOfflineCache && (browsableHermesWorkspace != nil
+            || hermesRowWorkspace != nil && viewModel.hermesWorkspace == nil)
     }
 
     private var showsGitMenu: Bool { showsGitControls && gitAvailabilityViewModel.hasRepository }
@@ -2135,19 +2142,93 @@ struct ChatView: View {
         .accessibilityLabel("Chat settings")
     }
 
-    private var filesLink: some View {
-        NavigationLink {
-            FileBrowserView(
-                files: workspaceFiles,
-                search: viewModel.workspaceFileSearch,
-                onAPIError: onAPIError,
-                onAddToPrompt: reviewCommentHook
-            )
-        } label: {
-            Label("Files", systemImage: "folder")
+    @ContentBuilder private var filesLink: some View {
+        if isHermesSession {
+            Button("Files", systemImage: "folder") {
+                completedResponseRenderID = nil
+                outputNavigation.selection = nil
+                showsChatFiles = true
+            }
+            .disabled(viewModel.isViewingCachedData || browsableHermesWorkspace == nil)
+        } else {
+            NavigationLink {
+                FileBrowserView(files: workspaceFiles, onAPIError: onAPIError, onAddToPrompt: reviewCommentHook)
+            } label: {
+                Label("Files", systemImage: "folder")
+            }
+            .disabled(viewModel.isViewingCachedData)
+            .accessibilityLabel("Files")
         }
-        .disabled(viewModel.isViewingCachedData || isHermesSession && browsableHermesWorkspace == nil)
-        .accessibilityLabel("Files")
+    }
+
+    @ContentBuilder private var chatFiles: some View {
+        if let files = viewModel.hermesWorkspaceFiles, files.context.isLocal,
+           let namespace = viewModel.hermesAttachmentCacheNamespace {
+            NavigationStack {
+                FileBrowserView(
+                    files: files,
+                    search: viewModel.workspaceFileSearch,
+                    chatOutputs: ChatOutputsView(chat: viewModel, files: files, namespace: namespace,
+                                                 navigation: outputNavigation,
+                                                 onAPIError: onAPIError, loadEarlier: loadEarlierChatOutputs,
+                                                 showInChat: showChatOutput),
+                    onAPIError: onAPIError,
+                    onAddToPrompt: reviewCommentHook
+                )
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Close", systemImage: "xmark") { showsChatFiles = false }
+                    }
+                }
+            }
+            .id(files.context)
+            .preferredColorScheme(colorScheme)
+            .adaptivePagePresentation()
+            .onChange(of: viewModel.isViewingCachedData) {
+                if viewModel.isViewingCachedData { showsChatFiles = false }
+            }
+        }
+    }
+
+    private func loadEarlierChatOutputs() async -> Bool {
+        guard viewModel.hasOlderMessages, !viewModel.isLoadingOlderMessages else { return false }
+        guard !viewModel.followLatch.isFollowing, let transcript = continuity.visibleTranscript else {
+            return await viewModel.loadOlderMessages()
+        }
+        var place = transcript.readingPlace
+        if place == .top, let first = displayedTranscriptMessages.first {
+            place = .row(.init(id: first.renderID, fractionWithinRow: 0))
+        }
+        return await transcript.loadOlderMessagesPreservingPosition {
+            await viewModel.loadOlderMessages()
+        } fallback: {
+            guard showsChatFiles, !viewModel.followLatch.isFollowing, continuity.visibleTranscript === transcript,
+                  let place else { return }
+            transcript.restore(place)
+        }
+    }
+
+    private func showChatOutput(_ item: ChatOutputs.Item) {
+        guard showsChatFiles else { return }
+        if let pageID = item.pageID {
+            guard outputNavigation.page?.id == pageID else { return }
+            shouldRestoreComposerFocusAfterPreview = false
+            showsChatFiles = false
+            outputNavigation.selection = item
+            return
+        }
+        let structure = transcriptStructure
+        guard let target = item.destination(
+            in: displayedTranscriptMessages, showsCards: thinkingAndToolCards.showsCards, headings: structure.turnHeadings,
+            terminalReplies: structure.terminalReplyRenderIDs, folds: structure.folds,
+            expanded: viewModel.expandedTurnKeys, bottom: bottomAnchorID
+        ) else { return }
+        if let turn = target.expand { viewModel.expandedTurnKeys.insert(turn) }
+        shouldRestoreComposerFocusAfterPreview = false
+        showsChatFiles = false
+        continuity.visibleTranscript?.cancelPreservation()
+        handleFollowEvent(.userScrollBegin)
+        completedResponseRenderID = target.renderID
     }
 
     @available(iOS 27.1, *)
@@ -2393,6 +2474,7 @@ struct ChatView: View {
             delegatedWork: delegatedWork,
             onOpenDelegatedWork: openDelegatedWork,
             turnHeadings: structure.turnHeadings,
+            outputNavigation: outputNavigation,
             agentName: agentName
         )
         .onChange(of: viewModel.latestRunOutcome) {
