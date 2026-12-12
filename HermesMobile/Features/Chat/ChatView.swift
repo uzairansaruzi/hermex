@@ -396,6 +396,7 @@ struct ChatView: View {
     @State private var textBeforeHiddenRemoval: (text: String, origin: ImportedTextOrigin)?
     @State private var shortcutNoticeHeight: CGFloat = 0
     @State private var showsDelegatedWork = false
+    @State private var showsProcesses = false
     @State private var showsBotProfileEditor = false
     @State private var showsChatSettings = false
     @State private var showsModelSettings = false
@@ -1206,7 +1207,7 @@ struct ChatView: View {
                             }
                         }
                     }
-                    delegatedWorkToolbarItem
+                    workToolbarItem
                 }
             }
             .navigationDestination(item: $pushedSession) { session in
@@ -1320,6 +1321,11 @@ struct ChatView: View {
                         .themedPageBackground()
                         .presentationDetents([.medium, .large])
                         .presentationDragIndicator(.visible)
+                }
+            }
+            .sheet(isPresented: $showsProcesses) {
+                if let processes = viewModel.hermesActivity?.processes {
+                    HermesBackgroundProcessesView(model: processes)
                 }
             }
             .sheet(item: $servingProfile, content: serveEveryProfileSheet)
@@ -2114,6 +2120,10 @@ struct ChatView: View {
         viewModel.isViewingCachedData ? nil : viewModel.hermesActivity?.delegatedWork
     }
 
+    private var processCount: Int? {
+        viewModel.isViewingCachedData ? nil : viewModel.hermesActivity?.processes.runningCount
+    }
+
     private var showsBotChatSettingsButton: Bool { viewModel.hermesBotChat != nil }
 
     private var showsFilesLink: Bool {
@@ -2172,20 +2182,40 @@ struct ChatView: View {
         }
         if let work = delegatedWork, work.activeCount > 0 {
             ToolbarItem(placement: .topBarTrailing) {
-                HermesDelegatedWorkButton(count: work.activeCount, action: openDelegatedWork)
+                workerButton(work.activeCount)
+            }
+            .axisBehavior(.verticalPreferred)
+        }
+        if let processCount {
+            ToolbarItem(placement: .topBarTrailing) {
+                processButton(processCount)
             }
             .axisBehavior(.verticalPreferred)
         }
     }
 
     @ToolbarContentBuilder
-    private var delegatedWorkToolbarItem: some ToolbarContent {
-        if let work = delegatedWork, work.activeCount > 0 {
+    private var workToolbarItem: some ToolbarContent {
+        if (delegatedWork?.activeCount ?? 0) > 0 || processCount != nil {
             if #available(iOS 26, *), showsTrailingActions { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             ToolbarItem(placement: .topBarTrailing) {
-                HermesDelegatedWorkButton(count: work.activeCount, action: openDelegatedWork)
+                ChatToolbarActionCluster {
+                    if let work = delegatedWork, work.activeCount > 0 { workerButton(work.activeCount) }
+                    if let processCount { processButton(processCount) }
+                }
             }
         }
+    }
+
+    private func workerButton(_ count: Int) -> some View {
+        HermesWorkCountButton(symbol: "person.2", count: count, action: openDelegatedWork)
+            .accessibilityLabel("Delegated work, \(count) active workers")
+            .accessibilityHint(Text("Shows worker status, recent output, and interrupt controls."))
+    }
+
+    private func processButton(_ count: Int) -> some View {
+        HermesWorkCountButton(symbol: "terminal", count: count) { showsProcesses = true }
+            .accessibilityLabel("Processes, \(count) running")
     }
 
     private func openDelegatedWork() {

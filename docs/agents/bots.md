@@ -251,9 +251,9 @@ chat's rewind (`promptRewind`) with that text, from a tap only. A failed turn sh
 Its delegated workers are `HermesChatActivity.delegatedWork` (#1140), a
 `HermesDelegatedWork` (below) on the chat's own socket and attach: listed once connected, on a tap
 of the button or the sheet's refresh, and after coalesced `subagent.*` lifecycle frames, never
-polled; a reset or leaving drops it. While it counts a worker, `ChatView` shows its own glass
-toolbar button after the action cluster (`person.2` and a plain count; hidden on the offline
-cache's copy) that opens `HermesDelegatedWorkView`. A history row with
+polled; a reset or leaving drops it. While it counts a worker, the `person.2` button in
+`ChatView` opens `HermesDelegatedWorkView`. It shares a toolbar group with the count from
+`HermesChatActivity.processes`. The offline copy hides both buttons. A history row with
 `display_kind: "async_delegation_complete"` draws as `HermesDelegationCompletionCard`; live, it
 arrives with the newest rows the delivery's turn re-reads when it ends.
 
@@ -439,7 +439,7 @@ may not see it and Hermex parses no extra state. `rejected` reads as no longer
 taking steering and never shows "Steer sent". Steer is sent once, never retried,
 and only while the worker is still in the roster for the same attach; a lost
 reply has an unknown outcome. Pausing new spawns is host-wide and has no
-control here. Every wider delegation, process, spawn-tree and verification RPC
+control here. Every wider delegation, spawn-tree and verification RPC
 remains outside the BotClient allowlist.
 
 Completed async delegation is durable transcript history, not user authorship.
@@ -458,6 +458,16 @@ The three method names, exact parameters and result shapes were verified against
 validation. The completion display kind and metadata were verified at the same
 pin in `gateway/wake.py`, `hermes_state_messages.py` and
 `tui_gateway/session_history.py`.
+
+**Background processes.** The count beside workers shows how many processes
+are running. It stays available while the host lists finished rows. Hermex
+reads `process.list` on attach, at turn end, on opening the sheet and on manual
+refresh. Live `agent.terminal.output` chunks extend the matching running row.
+The sheet keeps up to 64 rows, running first, with up to 16 KiB of output each.
+No process state is cached offline. After confirmation, Hermex re-lists and
+sends `process.kill` once with the attached runtime as `session_id` and the
+row's `session_id` as `process_id`. Never send `process.stop`. Its dashboard
+handler calls `kill_all()` across the registry, including other sessions.
 
 A blocking request is whatever has parked the bot. The gateway sends JSON-RPC
 server requests with string ids; at the pin the methods are `clarify`,

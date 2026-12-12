@@ -1,26 +1,180 @@
 import SwiftUI
 import UIKit
 
-struct HermesDelegatedWorkButton: View {
+struct HermesWorkCountButton: View {
+    let symbol: String
     let count: Int
     let action: () -> Void
 
     var body: some View {
-        ChatToolbarActionCluster {
-            Button(action: action) {
-                HStack(spacing: 4) {
-                    Image(systemName: "person.2")
-                    Text(min(count, 99), format: .number)
-                        .font(AppFont.subheadline(weight: .semibold))
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: symbol)
+                Text(verbatim: count > 99 ? 99.formatted() + "+" : count.formatted())
+                    .font(AppFont.subheadline(weight: .semibold))
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 6)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+    }
+}
+
+struct HermesBackgroundProcessesView: View {
+    let model: HermesBackgroundProcesses
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        NavigationStack {
+            AppList {
+                if let error = model.errorMessage {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.appSecondary)
+                        ProcessRefreshButton(model: model)
+                    }
+                }
+                if model.processes.isEmpty {
+                    if model.errorMessage == nil {
+                        ContentUnavailableView {
+                            Label("No processes", systemImage: "terminal")
+                        } actions: {
+                            ProcessRefreshButton(model: model)
+                        }
+                    }
+                } else {
+                    Section {
+                        ForEach(model.processes, id: \.identity) { process in
+                            HermesProcessRow(process: process, model: model)
+                        }
+                    } appFooter: {
+                        if model.totalCount > model.processes.count {
+                            Text("Showing \(model.processes.count) of \(model.totalCount) processes")
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .themedPageBackground()
+            .navigationTitle("Processes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                }
+            }
+            .task { await model.refresh() }
+            .refreshable { await model.refresh() }
+            .onChange(of: model.context) { dismiss() }
+        }
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+private struct ProcessRefreshButton: View {
+    let model: HermesBackgroundProcesses
+
+    var body: some View {
+        Button { model.requestRefresh() } label: {
+            Text("Refresh").frame(minHeight: 44)
+        }
+        .buttonStyle(.borderless)
+        .disabled(model.isRefreshing || model.stoppingID != nil)
+    }
+}
+
+private struct HermesProcessRow: View {
+    let process: HermesBackgroundProcess
+    let model: HermesBackgroundProcesses
+
+    @State private var stopAction: HermesBackgroundProcesses.StopAction?
+    @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
+
+    var body: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 8) {
+                output
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        ProcessRefreshButton(model: model)
+                        Spacer()
+                        stopButton
+                    }
+                    VStack(alignment: .leading) {
+                        ProcessRefreshButton(model: model)
+                        stopButton
+                    }
+                }
+                .alert("Stop “\(process.command)”?", item: $stopAction) { action in
+                    Button("Stop", role: .destructive) { Task { await model.stop(action) } }
+                    Button("Cancel", role: .cancel) {}
+                }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: process.command)
+                    .font(AppFont.mono(style: .subheadline, weight: .medium))
+                    .foregroundStyle(.appPrimary)
+                HStack(spacing: 6) {
+                    if process.status == .running {
+                        Circle().fill(.green).frame(width: 7, height: 7).accessibilityHidden(true)
+                    }
+                    Text(verbatim: summary)
+                        .font(AppFont.footnote())
+                        .foregroundStyle(.appSecondary)
                         .monospacedDigit()
                 }
-                .padding(.horizontal, 6)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
             }
-            .accessibilityLabel("Delegated work, \(count) active workers")
-            .accessibilityHint(Text("Shows worker status, recent output, and interrupt controls."))
+            .accessibilityElement(children: .combine)
         }
+    }
+
+    @ViewBuilder private var stopButton: some View {
+        if process.status == .running {
+            Button(role: .destructive) {
+                stopAction = model.prepareStop(process)
+            } label: {
+                Text(model.stoppingID == process.id ? "Stopping…" : "Stop")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.borderless)
+            .disabled(model.stoppingID != nil)
+        }
+    }
+
+    private var summary: String {
+        let status = switch process.status {
+        case .running: String(localized: "Running")
+        case .exited: String(localized: "Exited")
+        case .stopped: String(localized: "Stopped")
+        case .other(let value): value.isEmpty ? String(localized: "Unknown Status") : value
+        }
+        if let code = process.exitCode { return status + " · " + String(localized: "Exit code: \(code)") }
+        if process.status == .running, let uptime = process.uptime {
+            return status + " · " + Duration.seconds(uptime).formatted(
+                .units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2)
+            )
+        }
+        return status
+    }
+
+    private var output: some View {
+        let text = process.output
+        return ScrollView {
+            Text(verbatim: text.isEmpty ? String(localized: "No output yet.") : SourceFileRows.lines(in: text).joined(separator: "\n"))
+                .font(AppFont.code(style: .footnote, customSize: customCodeSize))
+                .foregroundStyle(.appPrimary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: 240)
+        .padding(12)
+        .background(.quaternary, in: .rect(cornerRadius: 10))
     }
 }
 
