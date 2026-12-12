@@ -928,6 +928,38 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     }
 
     @MainActor
+    func testATurnRefreshRecoversFromAnOverlappingFailedMenuRead() async throws {
+        var holdTurn = false
+        var failMenu = false
+        let git = HermesGitHost.client { request in
+            if holdTurn, request.url?.path == "/api/git/status" {
+                holdTurn = false
+                return .park
+            }
+            if failMenu, request.url?.path == "/api/git/review/list" { return .json(500, .null) }
+            return HermesGitHost.repositoryReply(request)
+        }
+        let model = GitWorkspaceAvailabilityViewModel(git: git)
+        await model.load()
+        let held = expectation(description: "turn is reading repository details")
+        HermesHostFixture.onPark = { held.fulfill() }
+        HermesHostFixture.script {
+            holdTurn = true
+            failMenu = true
+        }
+        let turn = Task { await model.refreshAfterExternalMutation() }
+        await fulfillment(of: [held], timeout: 3)
+        await model.refreshForMenu()
+        XCTAssertFalse(model.canPush)
+        let request = try XCTUnwrap(HermesGitHost.requests.last { $0.url?.path == "/api/git/status" })
+        HermesHostFixture.script { failMenu = false }
+        HermesHostFixture.releaseParked(HermesGitHost.repositoryReply(request), path: request.url?.path)
+        await turn.value
+        XCTAssertNil(model.statusError)
+        XCTAssertTrue(model.canPush)
+    }
+
+    @MainActor
     func testAnOpeningMenuDoesNotOfferPushWhileATurnRefreshIsReadingADetachedHead() async throws {
         var changed = false
         var menuRead: XCTestExpectation?

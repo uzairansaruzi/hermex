@@ -139,6 +139,7 @@ final class GitWorkspaceAvailabilityViewModel {
     private(set) var isRetired = false
     @ObservationIgnored private var statusGeneration = 0
     @ObservationIgnored private var menuRead = 0
+    @ObservationIgnored private var appliedMenuRead = 0
     private var turnReview: (base: GitTurnBase, review: GitTurnReview)?
     private var turnReviewRead = 0
 
@@ -495,7 +496,7 @@ final class GitWorkspaceAvailabilityViewModel {
     func refreshAfterExternalMutation() async {
         statusGeneration &+= 1
         let generation = statusGeneration
-        let menu = menuRead
+        let menu = appliedMenuRead
         let gate = supportsSync ? nil : git
         async let sync = gate?.supportsSync()
         await refreshGitInfo()
@@ -506,7 +507,7 @@ final class GitWorkspaceAvailabilityViewModel {
         refreshPullRequest(force: true)
         let refreshed = try? await git.status()
         guard generation == statusGeneration, !isRetired else { return }
-        if menu == menuRead, let refreshed {
+        if menu == appliedMenuRead, let refreshed {
             status = refreshed
             statusError = nil
         }
@@ -537,6 +538,7 @@ final class GitWorkspaceAvailabilityViewModel {
             guard canReadMenu, read == menuRead else { return false }
             guard generation == statusGeneration else { continue }
             let oldBranch = currentBranchName
+            appliedMenuRead = read
             status = updated
             statusError = nil
             if let updated {
@@ -628,10 +630,10 @@ final class GitWorkspaceAvailabilityViewModel {
     private func refreshGitInfo() async {
         guard let git else { return }
         let generation = statusGeneration
-        let menu = menuRead
+        let menu = appliedMenuRead
         do {
             let info = try await git.info()
-            guard generation == statusGeneration, menu == menuRead, !isRetired else { return }
+            guard generation == statusGeneration, menu == appliedMenuRead, !isRetired else { return }
             gitInfo = info
             hasRepository = info?.isGit == true
         } catch {
