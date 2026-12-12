@@ -398,6 +398,7 @@ struct ChatView: View {
     @State private var showsDelegatedWork = false
     @State private var showsBotProfileEditor = false
     @State private var showsChatSettings = false
+    @State private var chatFind = ChatFind()
     @State private var showsModelSettings = false
     @State private var pinnedNoticeStackHeight: CGFloat = 0
     @State private var hostNoticeHeight: CGFloat = 0
@@ -712,6 +713,7 @@ struct ChatView: View {
                 await viewModel.hermesSlashCommands?.complete(text)
             },
             showsModelAndProfileControls: isHermesSession,
+            onFindInChat: openFind,
             configurationNotice: viewModel.composerConfigurationNotice,
             sentReasoningEffort: viewModel.composerSentReasoningEffort,
             fastMode: viewModel.composerFastMode,
@@ -1353,8 +1355,28 @@ struct ChatView: View {
             }
     }
 
-    var body: some View {
+    private func openFind() {
+        guard isOnScreen, !AppLock.shared.isLocked else { return }
+        chatFind.open()
+    }
+
+    private var chatWithFind: some View {
         chatContent
+            .environment(\.chatFind, chatFind)
+            .focusedSceneValue(\.findInChat, isOnScreen ? chatFind : nil)
+            .onChange(of: chatFind.focusRequest) {
+                if composerIsFocused { composerFocusRevision += 1 }
+                composerIsFocused = false
+                completionScrollPolicy.readerDidInteract()
+                completedResponseRenderID = nil
+            }
+            .onChange(of: session.sessionId) { chatFind.close() }
+            .onChange(of: viewModel.transcriptRevision) { chatFind.refresh() }
+            .onChange(of: isOnScreen) { if !isOnScreen { chatFind.close() } }
+    }
+
+    var body: some View {
+        chatWithFind
             .alert(
                 "Discard Later Messages?",
                 isPresented: $showEditDiscardConfirmation
@@ -3926,7 +3948,8 @@ struct ChatView: View {
               ),
               completionScrollPolicy.consumeCompletion(
                   streamID: streamID,
-                  enabled: SessionChatPreferences.CompletionPosition.storedValue(completionPositionRawValue) == .beginning,
+                  enabled: !chatFind.isPresented
+                      && SessionChatPreferences.CompletionPosition.storedValue(completionPositionRawValue) == .beginning,
                   sceneIsActive: scenePhase == .active
               ) else { return }
         hydratedCompletionStreamID = nil

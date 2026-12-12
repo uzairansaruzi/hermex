@@ -6,6 +6,7 @@ struct MessageBubbleView: View {
     @State private var userBubbleIsExpanded = false
     @State private var settledReplyMedia = SettledReplyMedia()
     @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
+    @Environment(\.chatFindMatch) private var chatFindMatch
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appAppearance) private var appearance
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
@@ -116,6 +117,9 @@ struct MessageBubbleView: View {
         .background {
             if mayFold {
                 Color.clear
+                    .onChange(of: chatFindMatch, initial: true) {
+                        if chatFindMatch != nil { userBubbleIsExpanded = true }
+                    }
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth in
                         measureUserBubbleFold(text, rowWidth: rowWidth, bodyFont: bodyFont)
                     }

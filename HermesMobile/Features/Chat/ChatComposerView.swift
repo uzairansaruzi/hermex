@@ -246,6 +246,7 @@ struct MessageComposerView: View {
     var hostSlashCompletion: HermesSlashCompletion?
     var onCompleteHostSlashArgument: (String?) async -> Void = { _ in }
     var showsModelAndProfileControls = false
+    var onFindInChat: (() -> Void)?
     var configurationNotice: String?
     var sentReasoningEffort: String?
     var fastMode: Bool?
@@ -952,6 +953,12 @@ struct MessageComposerView: View {
         ChatSettingsSheet(
             workspaceTitle: workspaceTitle,
             isWorkspaceDisabled: isConfigurationControlDisabled,
+            onFind: onFindInChat.map { action in
+                {
+                    shouldRestoreFocusAfterPresentation = false
+                    closeChatSettings(then: action)
+                }
+            },
             profileNote: nil,
             contextSnapshot: contextWindowSnapshot,
             promptCache: promptCacheWarmUntil.map(PromptCacheClock.init),

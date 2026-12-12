@@ -15,6 +15,8 @@ private struct HermexSceneActionsKey: FocusedValueKey {
 }
 
 extension FocusedValues {
+    @Entry var findInChat: ChatFind?
+
     var hermexSceneActions: HermexSceneActions? {
         get { self[HermexSceneActionsKey.self] }
         set { self[HermexSceneActionsKey.self] = newValue }
@@ -23,6 +25,7 @@ extension FocusedValues {
 
 struct HermexCommands: Commands {
     @FocusedValue(\.hermexSceneActions) private var focusedActions
+    @FocusedValue(\.findInChat) private var findInChat
 
     @MainActor private var actions: HermexSceneActions? {
         AppLock.shared.isLocked ? nil : focusedActions
@@ -50,6 +53,12 @@ struct HermexCommands: Commands {
             }
             .keyboardShortcut("f", modifiers: .command)
             .disabled(actions == nil)
+
+            Button("Find in Chat") {
+                if !AppLock.shared.isLocked { findInChat?.open() }
+            }
+            .keyboardShortcut("f", modifiers: [.command, .shift])
+            .disabled(findInChat == nil || AppLock.shared.isLocked)
         }
 
         CommandGroup(after: .sidebar) {

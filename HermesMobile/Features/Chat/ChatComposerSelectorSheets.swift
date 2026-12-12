@@ -3,6 +3,7 @@ import SwiftUI
 struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
     let workspaceTitle: String
     let isWorkspaceDisabled: Bool
+    var onFind: (() -> Void)?
     let profileNote: String?
     let contextSnapshot: ContextWindowSnapshot?
     let promptCache: PromptCacheClock?
@@ -45,6 +46,10 @@ struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
                     } icon: {
                         Image(systemName: "gauge.with.dots.needle.33percent")
                     }
+                }
+
+                if let onFind {
+                    Button("Find in Chat", systemImage: "magnifyingglass", action: onFind)
                 }
 
                 if let promptCache {
