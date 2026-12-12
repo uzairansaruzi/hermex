@@ -35,6 +35,20 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(clearedWhileSending, submitted)
     }
 
+    func testRejectedSendKeepsRetypedTextButDoesNotRepeatUnclearedInput() {
+        let store = ChatDraftStore(persistence: RecordingChatDraftPersistence(), debounceDuration: .seconds(10))
+        let key = ChatDraftKey(serverID: "https://example.com", context: .session("chat"))
+        let message = ComposerDraftContent(text: "Again", quotes: [])
+        let retyped = store.resolveSubmission(submitted: message, current: message, didStart: false,
+                                              draftWasEdited: true, preserveRejectedSubmission: true, for: key)
+        XCTAssertEqual(retyped.text, "Again\n\nAgain")
+
+        let quoted = ComposerDraftContent(text: message.text, quotes: [ComposerQuote(text: "Quote")])
+        let retained = store.resolveConsumedInput(submitted: message, current: quoted, draftWasEdited: true,
+                                                  preserveRejectedSubmission: true, for: key)
+        XCTAssertEqual(retained, quoted)
+    }
+
     func testQuotesAreOrderedAndIsolatedByServerAndSession() async throws {
         let persistence = RecordingChatDraftPersistence()
         let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
