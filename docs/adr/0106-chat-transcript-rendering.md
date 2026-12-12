@@ -4,13 +4,15 @@ Area: performance
 
 ## Pass stable inputs to non-streaming transcript rows
 
-`ChatTranscriptView` scopes live-streaming state to the row that actually displays it. Non-anchor, non-streaming rows receive stable empty or nil values so their inputs don't change on every ~16 ms flush; combined with the `.equatable()` wrapper, SwiftUI then skips re-evaluating their markdown-heavy bodies while a response streams in.
+`ChatTranscriptView` scopes streaming state to the reply or activity anchor that displays it. Other rows receive empty or nil values so their inputs stay stable between ticks.
 
 Lives in: `HermesMobile/Features/Chat/ChatTranscriptView.swift`
 
-## Compare transcript rows by value inputs only
+## Reuse unchanged rows and refresh their actions
 
-`ChatTranscriptMessageBlock` defines equality over its value inputs only. The closures are pure functions of these values (for example `actionContext` is determined by `transcriptMessage`, and in a Hermes session by the observed set of rows that can rewind, whose change invalidates the row itself), so two blocks that compare equal render identically. This lets `.equatable()` skip rows whose data is unchanged even though their closure props are recreated on every parent body pass.
+SwiftUI sometimes reran every row without consulting `.equatable()` ([#1516](https://github.com/uzairansaruzi/hermex/issues/1516)). `TranscriptRowStore` compares each row's display values with the previous pass and reuses the same reference when they match. The position is a lookup hint. The comparison includes the render ID and loaded index, and SwiftUI still identifies rows by render ID.
+
+`TranscriptRows` owns the store in a child view because the callbacks capture the parent transcript (see [ADR 0115](0115-stable-environment-actions.md)). Rows share a reference to the latest callbacks. A tap or media request looks up its handler when it fires. A change of media namespace or audio source identity starts a new set of actions so an older request retains its original scope. The row still derives the action context in its body, where it observes changes to the set of Hermes messages that can rewind.
 
 Lives in: `HermesMobile/Features/Chat/ChatTranscriptView.swift`
 

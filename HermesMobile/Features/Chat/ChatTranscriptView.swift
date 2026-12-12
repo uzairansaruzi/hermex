@@ -324,7 +324,7 @@ struct ChatTranscriptView: View {
     private static let compressionCardFrameID = "compression-reference-card"
 
     private func pinReader(proxy: ScrollViewProxy) {
-        scrollPositionController.holdPosition {
+        scrollPositionController.holdPosition { [transcriptContentID] in
             proxy.scrollTo(transcriptContentID, anchor: .top)
         }
     }
@@ -342,6 +342,27 @@ struct ChatTranscriptView: View {
         let now = Date()
         let layout = ChatScrollPositionController.Layout(contentWidth: contentWidth, dynamicTypeSize: dynamicTypeSize)
         let isFollowing = isFollowingLatestContent
+        let handlers = TranscriptRowActions.Handlers(
+            onToggleTurnFold: { turnKey in
+                pinReader(proxy: proxy)
+                onToggleTurnFold(turnKey)
+            },
+            loadAttachmentImage: loadAttachmentImage,
+            attachmentAudio: attachmentAudio,
+            loadTranscriptMediaImage: loadTranscriptMediaImage,
+            loadTranscriptMediaData: loadTranscriptMediaData,
+            transcriptMediaCacheNamespace: transcriptMediaCacheNamespace,
+            actionContext: actionContext,
+            shouldRenderMessageRow: shouldRenderMessageRow,
+            onPreviewAttachment: onPreviewAttachment,
+            onPreviewTranscriptMedia: onPreviewTranscriptMedia,
+            onAskHermex: onAskHermex,
+            onToggleListening: onToggleListening,
+            onRegenerate: onRegenerate,
+            onEdit: onEdit,
+            onFork: onFork,
+            onCopy: onCopy
+        )
 
         return VStack(spacing: transcriptSpacing) {
             if let forkOrigin {
@@ -355,7 +376,7 @@ struct ChatTranscriptView: View {
                     .reportsReflowFrame(Self.compressionCardFrameID, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
             }
 
-            ForEach(displayedTranscriptMessages) { transcriptMessage in
+            TranscriptRows(messages: displayedTranscriptMessages, handlers: handlers) { transcriptMessage in
                 let isReasoningAnchor = reasoningAnchorMessageID == transcriptMessage.anchorID
                 let isToolCallAnchor = toolCallAnchorMessageID == transcriptMessage.anchorID
                 let isStreamingRow = streamingAssistantMessageID != nil
@@ -365,16 +386,13 @@ struct ChatTranscriptView: View {
                     expandedTurnKeys: expandedTurnKeys
                 )
 
-                ChatTranscriptMessageBlock(
+                return TranscriptRowContent(
+                    reduceMotion: reduceMotion,
                     transcriptMessage: transcriptMessage,
                     transcriptSpacing: transcriptSpacing,
                     showsThinkingAndToolCards: showsThinkingAndToolCards,
                     foldState: foldState,
                     isTerminalReply: terminalReplyRenderIDs.contains(transcriptMessage.renderID),
-                    onToggleTurnFold: { turnKey in
-                        pinReader(proxy: proxy)
-                        onToggleTurnFold(turnKey)
-                    },
                     reasoningGroups: reasoningGroupsByAnchorID[transcriptMessage.anchorID] ?? [],
                     toolCallGroups: completedToolCallGroupsForAnchor(transcriptMessage.anchorID),
                     liveReasoningText: isReasoningAnchor ? liveReasoningText : "",
@@ -393,21 +411,6 @@ struct ChatTranscriptView: View {
                     isRegeneratingMessage: isRegeneratingMessage,
                     isEditingMessage: isEditingMessage,
                     isForkingMessage: isForkingMessage,
-                    loadAttachmentImage: loadAttachmentImage,
-                    attachmentAudio: attachmentAudio,
-                    loadTranscriptMediaImage: loadTranscriptMediaImage,
-                    loadTranscriptMediaData: loadTranscriptMediaData,
-                    transcriptMediaCacheNamespace: transcriptMediaCacheNamespace,
-                    actionContext: actionContext,
-                    shouldRenderMessageRow: shouldRenderMessageRow,
-                    onPreviewAttachment: onPreviewAttachment,
-                    onPreviewTranscriptMedia: onPreviewTranscriptMedia,
-                    onAskHermex: onAskHermex,
-                    onToggleListening: onToggleListening,
-                    onRegenerate: onRegenerate,
-                    onEdit: onEdit,
-                    onFork: onFork,
-                    onCopy: onCopy,
                     isCronRun: isCronRun,
                     liveActivitySegments: isReasoningAnchor || isToolCallAnchor
                         ? liveActivitySegments.filter {
@@ -419,10 +422,12 @@ struct ChatTranscriptView: View {
                     archivedActivity: activitiesByAnchorID[transcriptMessage.anchorID] ?? [],
                     turnHeading: turnHeadings[transcriptMessage.renderID].map(turnHeadingLabel)
                 )
-                .equatable()
-                .reportsReflowFrame(transcriptMessage.renderID, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
-                .transition(rowEntryTransition(for: transcriptMessage.message, now: now))
-                .id(transcriptMessage.renderID)
+            } render: { row in
+                let transcriptMessage = row.content.transcriptMessage
+                ChatTranscriptMessageBlock(row: row)
+                    .reportsReflowFrame(transcriptMessage.renderID, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
+                    .transition(rowEntryTransition(for: transcriptMessage.message, now: now))
+                    .id(transcriptMessage.renderID)
 
                 if let compressionReferenceCard,
                    compressionReferenceCard.afterRenderID == transcriptMessage.renderID {
@@ -652,15 +657,123 @@ struct StreamingFollowTrigger: View {
     }
 }
 
-struct ChatTranscriptMessageBlock: View, Equatable {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+@MainActor
+private final class TranscriptRowActions {
+    struct Handlers {
+        let onToggleTurnFold: (String) -> Void
+        let loadAttachmentImage: (String) async -> Data?
+        let attachmentAudio: AttachmentAudioSource?
+        let loadTranscriptMediaImage: TranscriptMediaImageLoader
+        let loadTranscriptMediaData: (TranscriptMediaReference) async -> Data?
+        let transcriptMediaCacheNamespace: String
+        let actionContext: (ChatMessage, Int) -> MessageActionContext?
+        let shouldRenderMessageRow: (ChatMessage) -> Bool
+        let onPreviewAttachment: (MessageAttachmentPreview, [MessageAttachmentPreview]) -> Void
+        let onPreviewTranscriptMedia: (TranscriptMediaReference, [TranscriptMediaReference]) -> Void
+        let onAskHermex: (String) -> Void
+        let onToggleListening: (MessageActionContext) -> Void
+        let onRegenerate: (MessageActionContext) -> Void
+        let onEdit: (MessageActionContext) -> Void
+        let onFork: (MessageActionContext) -> Void
+        let onCopy: (MessageActionContext) -> Void
+    }
 
+    var handlers: Handlers
+
+    init(_ handlers: Handlers) {
+        self.handlers = handlers
+    }
+
+    var attachmentAudio: AttachmentAudioSource? {
+        handlers.attachmentAudio.map { source in
+            AttachmentAudioSource(load: { [self] in await handlers.attachmentAudio?.load($0) },
+                                  isHost: source.isHost, loadKey: source.loadKey)
+        }
+    }
+}
+
+private struct TranscriptRows<Content: View>: View {
+    let messages: [TranscriptMessage]
+    let handlers: TranscriptRowActions.Handlers
+    let content: (TranscriptMessage) -> TranscriptRowContent
+    @ViewBuilder let render: (TranscriptRowStore.Row) -> Content
+    @State private var store = TranscriptRowStore()
+
+    var body: some View {
+        ForEach(store.update(messages, handlers: handlers, content: content), content: render)
+    }
+}
+
+@MainActor
+private final class TranscriptRowStore {
+    final class Row: Identifiable {
+        let content: TranscriptRowContent
+        let actions: TranscriptRowActions
+
+        var id: String { content.transcriptMessage.renderID }
+
+        init(content: TranscriptRowContent, actions: TranscriptRowActions) {
+            self.content = content
+            self.actions = actions
+        }
+    }
+
+    private var rows: [Row] = []
+
+    func update(
+        _ messages: [TranscriptMessage],
+        handlers: TranscriptRowActions.Handlers,
+        content: (TranscriptMessage) -> TranscriptRowContent
+    ) -> [Row] {
+        let actions: TranscriptRowActions
+        if let current = rows.first?.actions,
+           current.handlers.transcriptMediaCacheNamespace == handlers.transcriptMediaCacheNamespace,
+           current.handlers.attachmentAudio == handlers.attachmentAudio {
+            current.handlers = handlers
+            actions = current
+        } else {
+            actions = TranscriptRowActions(handlers)
+        }
+
+        rows = messages.enumerated().map { index, message in
+            let value = content(message)
+            if rows.indices.contains(index) {
+                let previous = rows[index]
+                RenderProbe.hit(.transcriptMessageBlockCompared)
+                if previous.actions === actions, previous.content == value { return previous }
+                RenderProbe.hit(.transcriptMessageBlockUnequal)
+            }
+            return Row(content: value, actions: actions)
+        }
+        return rows
+    }
+}
+
+struct ChatTranscriptMessageBlock: View {
+    fileprivate let row: TranscriptRowStore.Row
+
+    var body: some View {
+        let _ = RenderProbe.hit(.transcriptMessageBlock, renderID: row.id)
+        row.content.view(actions: row.actions)
+    }
+
+    static func foldedQuestionLines(
+        in toolCallGroups: [ToolCallGroup],
+        foldState: TranscriptTurnFoldRowState?,
+        showsThinkingAndToolCards: Bool
+    ) -> [ClarifyResult.Line] {
+        guard showsThinkingAndToolCards, foldState?.hidesActivity == true else { return [] }
+        return ClarifyResult.lines(in: toolCallGroups)
+    }
+}
+
+private struct TranscriptRowContent: Equatable {
+    let reduceMotion: Bool
     let transcriptMessage: TranscriptMessage
     let transcriptSpacing: CGFloat
     let showsThinkingAndToolCards: Bool
     let foldState: TranscriptTurnFoldRowState?
     let isTerminalReply: Bool
-    let onToggleTurnFold: (String) -> Void
     let reasoningGroups: [ReasoningGroup]
     let toolCallGroups: [ToolCallGroup]
     let liveReasoningText: String
@@ -678,65 +791,17 @@ struct ChatTranscriptMessageBlock: View, Equatable {
     let isRegeneratingMessage: Bool
     let isEditingMessage: Bool
     let isForkingMessage: Bool
-    let loadAttachmentImage: (String) async -> Data?
-    let attachmentAudio: AttachmentAudioSource?
-    let loadTranscriptMediaImage: TranscriptMediaImageLoader
-    let loadTranscriptMediaData: (TranscriptMediaReference) async -> Data?
-    let transcriptMediaCacheNamespace: String
-    let actionContext: (ChatMessage, Int) -> MessageActionContext?
-    let shouldRenderMessageRow: (ChatMessage) -> Bool
-    let onPreviewAttachment: (MessageAttachmentPreview, [MessageAttachmentPreview]) -> Void
-    let onPreviewTranscriptMedia: (TranscriptMediaReference, [TranscriptMediaReference]) -> Void
-    let onAskHermex: (String) -> Void
-    let onToggleListening: (MessageActionContext) -> Void
-    let onRegenerate: (MessageActionContext) -> Void
-    let onEdit: (MessageActionContext) -> Void
-    let onFork: (MessageActionContext) -> Void
-    let onCopy: (MessageActionContext) -> Void
-    var isCronRun = false
-    var liveActivitySegments: [LiveActivitySegment] = []
-    var archivedActivity: [TranscriptActivity] = []
-    var turnHeading: String?
+    let isCronRun: Bool
+    let liveActivitySegments: [LiveActivitySegment]
+    let archivedActivity: [TranscriptActivity]
+    let turnHeading: String?
 
-    static func == (lhs: ChatTranscriptMessageBlock, rhs: ChatTranscriptMessageBlock) -> Bool {
-        let isEqual = lhs.transcriptMessage == rhs.transcriptMessage &&
-            lhs.transcriptSpacing == rhs.transcriptSpacing &&
-            lhs.showsThinkingAndToolCards == rhs.showsThinkingAndToolCards &&
-            lhs.foldState == rhs.foldState &&
-            lhs.isTerminalReply == rhs.isTerminalReply &&
-            lhs.reasoningGroups == rhs.reasoningGroups &&
-            lhs.toolCallGroups == rhs.toolCallGroups &&
-            lhs.liveReasoningText == rhs.liveReasoningText &&
-            lhs.reasoningAnchorMessageID == rhs.reasoningAnchorMessageID &&
-            lhs.liveReasoningStreamID == rhs.liveReasoningStreamID &&
-            lhs.liveToolCalls == rhs.liveToolCalls &&
-            lhs.isReplayingLiveToolCalls == rhs.isReplayingLiveToolCalls &&
-            lhs.toolCallAnchorMessageID == rhs.toolCallAnchorMessageID &&
-            lhs.streamingAssistantMessageID == rhs.streamingAssistantMessageID &&
-            lhs.liveTokensPerSecond == rhs.liveTokensPerSecond &&
-            lhs.localAttachmentPreviews == rhs.localAttachmentPreviews &&
-            lhs.listeningMessageID == rhs.listeningMessageID &&
-            lhs.isViewingCachedData == rhs.isViewingCachedData &&
-            lhs.hasActiveStream == rhs.hasActiveStream &&
-            lhs.isRegeneratingMessage == rhs.isRegeneratingMessage &&
-            lhs.isEditingMessage == rhs.isEditingMessage &&
-            lhs.isForkingMessage == rhs.isForkingMessage &&
-            lhs.attachmentAudio == rhs.attachmentAudio &&
-            lhs.transcriptMediaCacheNamespace == rhs.transcriptMediaCacheNamespace &&
-            lhs.isCronRun == rhs.isCronRun &&
-            lhs.liveActivitySegments == rhs.liveActivitySegments &&
-            lhs.archivedActivity == rhs.archivedActivity &&
-            lhs.turnHeading == rhs.turnHeading
-        RenderProbe.hit(.transcriptMessageBlockCompared)
-        if !isEqual {
-            RenderProbe.hit(.transcriptMessageBlockUnequal)
-        }
-        return isEqual
-    }
-
-    var body: some View {
-        let _ = RenderProbe.hit(.transcriptMessageBlock, renderID: transcriptMessage.renderID)
-        let foldedQuestions = Self.foldedQuestionLines(
+    @MainActor
+    @ViewBuilder
+    func view(actions: TranscriptRowActions) -> some View {
+        let showsBubble = foldState?.hidesBubble != true && actions.handlers.shouldRenderMessageRow(transcriptMessage.message)
+        let hasVisibleContent = foldState?.fold != nil || (showsActivity && rendersActivity) || showsBubble
+        let foldedQuestions = ChatTranscriptMessageBlock.foldedQuestionLines(
             in: toolCallGroups + (liveToolCalls.isEmpty ? [] : [ToolCallGroup.live(anchorMessageID: toolCallAnchorMessageID,
                                                                                  toolCalls: liveToolCalls)]),
             foldState: foldState,
@@ -748,7 +813,7 @@ struct ChatTranscriptMessageBlock: View, Equatable {
                     TranscriptTurnFoldRowView(
                         fold: fold,
                         isExpanded: foldState?.isExpanded == true,
-                        onToggle: { onToggleTurnFold(fold.turnKey) }
+                        onToggle: { actions.handlers.onToggleTurnFold(fold.turnKey) }
                     )
                 }
 
@@ -774,7 +839,7 @@ struct ChatTranscriptMessageBlock: View, Equatable {
                 }
 
                 if showsBubble {
-                    messageRow
+                    messageRow(actions: actions)
                         .transition(foldTransition)
                 }
             }
@@ -802,10 +867,6 @@ struct ChatTranscriptMessageBlock: View, Equatable {
         foldState?.hidesActivity != true
     }
 
-    private var showsBubble: Bool {
-        foldState?.hidesBubble != true && shouldRenderMessageRow(transcriptMessage.message)
-    }
-
     private var rendersActivity: Bool {
         let hasArchivedActivity = showsThinkingAndToolCards
             && (!toolCallGroups.isEmpty
@@ -813,57 +874,32 @@ struct ChatTranscriptMessageBlock: View, Equatable {
         return hasArchivedActivity || showsThinkingAndToolCards && !liveActivitySegments.isEmpty
     }
 
-    static func foldedQuestionLines(
-        in toolCallGroups: [ToolCallGroup],
-        foldState: TranscriptTurnFoldRowState?,
-        showsThinkingAndToolCards: Bool
-    ) -> [ClarifyResult.Line] {
-        guard showsThinkingAndToolCards, foldState?.hidesActivity == true else { return [] }
-        return ClarifyResult.lines(in: toolCallGroups)
+    @MainActor
+    private func messageRow(actions: TranscriptRowActions) -> some View {
+        ChatTranscriptMessageRow(
+            message: transcriptMessage.message,
+            visibleIndex: transcriptMessage.loadedIndex,
+            actionContext: actions.handlers.actionContext(transcriptMessage.message, transcriptMessage.loadedIndex),
+            isTerminalReply: isTerminalReply,
+            localAttachmentPreviews: localAttachmentPreviews,
+            listeningMessageID: listeningMessageID,
+            isViewingCachedData: isViewingCachedData,
+            hasActiveStream: hasActiveStream,
+            isStreaming: ChatTranscriptDisplaySettings.shouldUseStreamingBubbleRendering(
+                hasActiveStream: hasActiveStream,
+                messageRole: transcriptMessage.message.role,
+                messageID: transcriptMessage.message.messageId,
+                streamingAssistantMessageID: streamingAssistantMessageID
+            ),
+            liveTokensPerSecond: liveTokensPerSecond,
+            transcriptSpacing: transcriptSpacing,
+            isRegeneratingMessage: isRegeneratingMessage,
+            isEditingMessage: isEditingMessage,
+            isForkingMessage: isForkingMessage,
+            actions: actions,
+            isCronRun: isCronRun
+        )
     }
-
-    private var hasVisibleContent: Bool {
-        foldState?.fold != nil || (showsActivity && rendersActivity) || showsBubble
-    }
-
-    private var messageRow: some View {
-                ChatTranscriptMessageRow(
-                    message: transcriptMessage.message,
-                    visibleIndex: transcriptMessage.loadedIndex,
-                    actionContext: actionContext(transcriptMessage.message, transcriptMessage.loadedIndex),
-                    isTerminalReply: isTerminalReply,
-                    localAttachmentPreviews: localAttachmentPreviews,
-                    listeningMessageID: listeningMessageID,
-                    isViewingCachedData: isViewingCachedData,
-                    hasActiveStream: hasActiveStream,
-                    isStreaming: ChatTranscriptDisplaySettings.shouldUseStreamingBubbleRendering(
-                        hasActiveStream: hasActiveStream,
-                        messageRole: transcriptMessage.message.role,
-                        messageID: transcriptMessage.message.messageId,
-                        streamingAssistantMessageID: streamingAssistantMessageID
-                    ),
-                    liveTokensPerSecond: liveTokensPerSecond,
-                    transcriptSpacing: transcriptSpacing,
-                    isRegeneratingMessage: isRegeneratingMessage,
-                    isEditingMessage: isEditingMessage,
-                    isForkingMessage: isForkingMessage,
-                    loadAttachmentImage: loadAttachmentImage,
-                    attachmentAudio: attachmentAudio,
-                    loadTranscriptMediaImage: loadTranscriptMediaImage,
-                    loadTranscriptMediaData: loadTranscriptMediaData,
-                    transcriptMediaCacheNamespace: transcriptMediaCacheNamespace,
-                    onPreviewAttachment: onPreviewAttachment,
-                    onPreviewTranscriptMedia: onPreviewTranscriptMedia,
-                    onAskHermex: onAskHermex,
-                    onToggleListening: onToggleListening,
-                    onRegenerate: onRegenerate,
-                    onEdit: onEdit,
-                    onFork: onFork,
-                    onCopy: onCopy,
-                    isCronRun: isCronRun
-                )
-    }
-
 }
 
 private struct TranscriptActivityCards: View {
@@ -1050,19 +1086,7 @@ private struct ChatTranscriptMessageRow: View {
     let isRegeneratingMessage: Bool
     let isEditingMessage: Bool
     let isForkingMessage: Bool
-    let loadAttachmentImage: (String) async -> Data?
-    let attachmentAudio: AttachmentAudioSource?
-    let loadTranscriptMediaImage: TranscriptMediaImageLoader
-    let loadTranscriptMediaData: (TranscriptMediaReference) async -> Data?
-    let transcriptMediaCacheNamespace: String
-    let onPreviewAttachment: (MessageAttachmentPreview, [MessageAttachmentPreview]) -> Void
-    let onPreviewTranscriptMedia: (TranscriptMediaReference, [TranscriptMediaReference]) -> Void
-    let onAskHermex: (String) -> Void
-    let onToggleListening: (MessageActionContext) -> Void
-    let onRegenerate: (MessageActionContext) -> Void
-    let onEdit: (MessageActionContext) -> Void
-    let onFork: (MessageActionContext) -> Void
-    let onCopy: (MessageActionContext) -> Void
+    let actions: TranscriptRowActions
     let isCronRun: Bool
 
     var body: some View {
@@ -1072,7 +1096,7 @@ private struct ChatTranscriptMessageRow: View {
             HermesDelegationCompletionCard(completion: completion)
         } else if isCronRun, let prompt = CronRunPrompt(message) {
             VStack(alignment: .trailing, spacing: metaRowSpacing) {
-                CronRunPromptCard(prompt: prompt, onCopy: actionContext.map { context in { onCopy(context) } })
+                CronRunPromptCard(prompt: prompt, onCopy: copyAction)
                 if let metaTimeText {
                     ChatMessageMetaRow(isUserMessage: true, timeText: metaTimeText, onCopy: nil)
                 }
@@ -1085,9 +1109,7 @@ private struct ChatTranscriptMessageRow: View {
                     ChatMessageMetaRow(
                         isUserMessage: isUserMessage,
                         timeText: metaTimeText,
-                        onCopy: actionContext.map { context -> () -> Void in
-                            { onCopy(context) }
-                        },
+                        onCopy: copyAction,
                         actionMenu: isUserMessage ? nil : actionMenu
                     )
                 }
@@ -1097,6 +1119,12 @@ private struct ChatTranscriptMessageRow: View {
 
     private var isUserMessage: Bool {
         message.role == "user"
+    }
+
+    private var copyAction: (() -> Void)? {
+        actionContext.map { context in
+            { [actions] in actions.handlers.onCopy(context) }
+        }
     }
 
     private var metaRowSpacing: CGFloat {
@@ -1118,17 +1146,17 @@ private struct ChatTranscriptMessageRow: View {
     private var bubble: some View {
         MessageBubbleView(
             message: message,
-            loadAttachmentImage: loadAttachmentImage,
-            attachmentAudio: attachmentAudio,
-            loadTranscriptMediaImage: loadTranscriptMediaImage,
-            loadTranscriptMediaData: loadTranscriptMediaData,
-            transcriptMediaCacheNamespace: transcriptMediaCacheNamespace,
+            loadAttachmentImage: { [actions] in await actions.handlers.loadAttachmentImage($0) },
+            attachmentAudio: actions.attachmentAudio,
+            loadTranscriptMediaImage: { [actions] in try await actions.handlers.loadTranscriptMediaImage($0) },
+            loadTranscriptMediaData: { [actions] in await actions.handlers.loadTranscriptMediaData($0) },
+            transcriptMediaCacheNamespace: actions.handlers.transcriptMediaCacheNamespace,
             localAttachmentPreviews: localAttachmentPreviews,
-            onPreviewAttachment: onPreviewAttachment,
-            onPreviewTranscriptMedia: onPreviewTranscriptMedia,
+            onPreviewAttachment: { [actions] in actions.handlers.onPreviewAttachment($0, $1) },
+            onPreviewTranscriptMedia: { [actions] in actions.handlers.onPreviewTranscriptMedia($0, $1) },
             isStreaming: isStreaming,
             liveTokensPerSecond: liveTokensPerSecond,
-            onAskHermex: onAskHermex,
+            onAskHermex: { [actions] in actions.handlers.onAskHermex($0) },
             contextMenuActions: isUserMessage && !message.isSteerMessage ? (actionMenu?.items ?? []) : []
         )
     }
@@ -1143,11 +1171,11 @@ private struct ChatTranscriptMessageRow: View {
             isRegeneratingMessage: isRegeneratingMessage,
             isEditingMessage: isEditingMessage,
             isForkingMessage: isForkingMessage,
-            onToggleListening: onToggleListening,
-            onRegenerate: onRegenerate,
-            onEdit: onEdit,
-            onFork: onFork,
-            onCopy: onCopy
+            onToggleListening: { [actions] in actions.handlers.onToggleListening($0) },
+            onRegenerate: { [actions] in actions.handlers.onRegenerate($0) },
+            onEdit: { [actions] in actions.handlers.onEdit($0) },
+            onFork: { [actions] in actions.handlers.onFork($0) },
+            onCopy: { [actions] in actions.handlers.onCopy($0) }
         )
     }
 }

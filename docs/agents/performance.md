@@ -9,7 +9,7 @@ limit, so read the value there.
 
 | Invariant | Lives in | Guard |
 |---|---|---|
-| Settled transcript rows skip re-evaluation while a reply streams: live-stream inputs reach only the anchor or streaming row, and rows compare by value | `ChatTranscriptView.transcriptScrollContent`, `.equatable()` on each `ChatTranscriptMessageBlock`, `ChatTranscriptMessageBlock.==` | `ChatTranscriptRenderBudgetTests` (zero settled-row body evaluations across text-only reveal ticks, counted by `RenderProbe`; local only, since PR CI skips it until #1516); `ChatTranscriptEnvironmentStabilityTests` (environment closures don't invalidate skipped rows) |
+| Settled transcript rows skip re-evaluation while a reply streams. Live inputs reach only the activity anchor or streaming row | `ChatTranscriptView.transcriptScrollContent`, `TranscriptRowStore`, `TranscriptRowContent` | `ChatTranscriptRenderBudgetTests` (zero settled-row body evaluations across text and reasoning ticks, counted by `RenderProbe`), `ChatTranscriptEnvironmentStabilityTests` (environment closures don't invalidate skipped rows) |
 | A text-only stream tick doesn't re-derive transcript structure: it patches the reply's row, and the chat reuses its turn folds and end-of-turn rows until `transcriptStructureRevision` or another memo input changes (#1417). Reasoning, a first visible reply, and every non-text change take the full path | `ChatViewModel.replaceStreamingReply(at:with:)`, `ChatViewModel.transcriptStructureRevision`, `TranscriptStructureMemo` | `ChatViewModelStreamingPaceTests` (`testTextOnlyTicksPatchTheReplyWithoutReDerivingTheTranscript`, `testATickThatCompletesInTextReasoningReDerivesTheTranscript`). The memo's inputs are review only. |
 | Transcript media loads only once it scrolls into view, and an admitted load is never cancelled by scrolling away (#1370). Video posters are the exception: each downloads a whole clip, so its load is cancelled once it is more than two screens away (#1830) | `View.loadsOnceVisible(id:admit:)` on images, MEDIA probes, audio, and link previews; `View.loadsUntilFar(id:admit:)` on video posters | `TranscriptMediaVisibilityTests`, `ResponseSelectionVisibilityTests`. Link previews are gated but untested: `LPMetadataProvider` has no loader seam. |
 | A web view in a transcript row is live only while on screen. An HTML report downloads once its reply is first visible, measures its height once and locks it, and becomes a still image when its reply scrolls away, which releases its web view and web process (#1623) | `TranscriptHTMLReportView`, `HTMLReportCache`, `HTMLReportWebView` | Review only. The live/still switch follows the whole reply's visibility (`ResponseSelectionScope.collectsGlyphs`), so a reply with several reports keeps all of them live while any part of it is on screen. |
@@ -51,9 +51,9 @@ gating, signpost privacy, the Release compile-out, and animations.
 
 ## Before you change the transcript
 
-1. Make every new `ChatTranscriptMessageBlock` input `Equatable` and add it to
-   `==`. A closure may stay out of `==` only if it is a pure function of values
-   that are compared.
+1. Put display inputs in `TranscriptRowContent` so its synthesized equality
+   includes them. Route actions through `TranscriptRowActions` and look up
+   the current handler when the action fires.
 2. Pass a value to every row only if a stream tick doesn't change it. Scope live
    values to the anchor or streaming row, as `transcriptScrollContent` does.
 3. Load new media or network content in a row through `loadsOnceVisible(id:admit:)`,

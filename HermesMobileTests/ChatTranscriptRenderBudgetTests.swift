@@ -11,8 +11,6 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
     }
 
     func testTextOnlyTicksReRenderOnlyTheStreamingRow() async throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["HERMEX_CI"] != nil,
-                      "Local-only until #1516 makes the row skip deterministic")
         let streamClient = PacingSpySSEStreamingClient()
         let ticks = ManualRevealTicks()
         let viewModel = try makeViewModel(settledReplies: 20, streamClient: streamClient, revealTick: ticks.tick)
@@ -22,7 +20,7 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
 
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let window = host(BudgetTranscriptHost(viewModel: viewModel))
-        defer { window.isHidden = true; window.rootViewController = nil }
+        defer { window.isHidden = true; window.rootViewController = nil; streamClient.emit(.cancelled) }
 
         let didStart = await viewModel.sendMessage("Stream a long reply")
         XCTAssertTrue(didStart)
@@ -51,13 +49,12 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
     }
 
     func testReasoningTicksReRenderOnlyTheActivityAnchor() async throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["HERMEX_CI"] != nil,
-                      "Local-only until #1516 makes the row skip deterministic")
         let streamClient = PacingSpySSEStreamingClient()
         let ticks = ManualRevealTicks()
         let viewModel = try makeViewModel(settledReplies: 20, streamClient: streamClient, revealTick: ticks.tick)
         await viewModel.loadMessages()
         let settledRenderIDs = viewModel.displayedTranscriptMessages.map(\.renderID)
+        XCTAssertEqual(settledRenderIDs.count, 40, "Each settled turn must show its prompt and reply")
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let window = host(BudgetTranscriptHost(viewModel: viewModel))
         defer { window.isHidden = true; window.rootViewController = nil; streamClient.emit(.cancelled) }
@@ -85,6 +82,48 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
         XCTAssertGreaterThan(RenderProbe.count(renderID: anchor), 0)
         XCTAssertEqual(settledRenderIDs.reduce(0) { $0 + RenderProbe.count(renderID: $1) }, 0)
         XCTAssertEqual(viewModel.liveActivitySegments.map(\.kind), [.tools, .reasoning])
+    }
+
+    func testSettledReplyUsesTheLatestAskHermexHandlerWithoutRerendering() async throws {
+        let controls = TranscriptHostControls()
+        controls.attachmentLoadKey = 3
+        let (window, row) = try await hostSettledReply(controls: controls)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let reply = try XCTUnwrap(replies(in: window).first)
+        reply.selectAll(nil)
+        let selection = try XCTUnwrap(reply.selectedTextRange)
+        let passage = try XCTUnwrap(reply.text(in: selection))
+
+        RenderProbe.reset()
+        var quoted: String?
+        controls.onAskHermex = { quoted = $0 }
+        window.rootViewController?.view.setNeedsLayout()
+        window.layoutIfNeeded()
+        reply.askHermex(nil)
+
+        XCTAssertEqual(quoted, passage)
+        XCTAssertEqual(RenderProbe.count(renderID: row), 0)
+    }
+
+    func testATranscriptRowRerendersWhenOnlyTheAudioLoadKeyChanges() async throws {
+        let controls = TranscriptHostControls()
+        let (window, row) = try await hostSettledReply(controls: controls)
+        defer { window.isHidden = true; window.rootViewController = nil }
+
+        for key in [3, 4] {
+            RenderProbe.reset()
+            controls.attachmentLoadKey = key
+            window.rootViewController?.view.setNeedsLayout()
+            window.layoutIfNeeded()
+            XCTAssertGreaterThan(RenderProbe.count(renderID: row), 0)
+        }
+    }
+
+    private func hostSettledReply(controls: TranscriptHostControls) async throws -> (UIWindow, String) {
+        let viewModel = try makeViewModel(settledReplies: 1, streamClient: PacingSpySSEStreamingClient(), revealTick: {})
+        await viewModel.loadMessages()
+        let row = try XCTUnwrap(viewModel.displayedTranscriptMessages.last?.renderID)
+        return (host(BudgetTranscriptHost(viewModel: viewModel, controls: controls)), row)
     }
 
     private func revealTick(
@@ -163,6 +202,8 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
 @MainActor
 private final class TranscriptHostControls {
     var dynamicTypeSize = DynamicTypeSize.large
+    var attachmentLoadKey: Int?
+    var onAskHermex: (String) -> Void = { _ in }
     var proxy: ScrollViewProxy?
     var settledPlan: HermesPlan?
     var settledPlanAfterRenderID: String?
@@ -223,7 +264,9 @@ private struct BudgetTranscriptHost: View {
             isEditingMessage: viewModel.isEditingMessage,
             isForkingMessage: viewModel.isForkingMessage,
             loadAttachmentImage: { _ in nil },
-            attachmentAudio: nil,
+            attachmentAudio: AttachmentAudioSource(
+                load: { await viewModel.attachmentRawData(path: $0) }, isHost: true, loadKey: controls.attachmentLoadKey
+            ),
             loadTranscriptMediaImage: { _ in nil },
             loadTranscriptMediaData: { _ in nil },
             transcriptMediaCacheNamespace: "render-budget",
@@ -251,7 +294,7 @@ private struct BudgetTranscriptHost: View {
             onScrollToLatestContent: { _, _ in },
             onPreviewAttachment: { _, _ in },
             onPreviewTranscriptMedia: { _, _ in },
-            onAskHermex: { _ in },
+            onAskHermex: controls.onAskHermex,
             onToggleListening: { _ in },
             onRegenerate: { _ in },
             onEdit: { _ in },
@@ -262,6 +305,11 @@ private struct BudgetTranscriptHost: View {
         )
         .environment(\.dynamicTypeSize, controls.dynamicTypeSize)
     }
+}
+
+@MainActor
+private func replies(in view: UIView) -> [ResponseSelectionInput] {
+    [view as? ResponseSelectionInput].compactMap { $0 } + view.subviews.flatMap(replies(in:))
 }
 
 private struct WidthCrossingHome: View {
@@ -484,10 +532,6 @@ final class ChatTranscriptReflowTests: XCTestCase {
             animated: false
         )
         await settle(window) { self.replyAtReadingLine(in: window)?.hasPrefix(prefix) == true }
-    }
-
-    private func replies(in view: UIView) -> [ResponseSelectionInput] {
-        [view as? ResponseSelectionInput].compactMap { $0 } + view.subviews.flatMap(replies(in:))
     }
 
     private func text(of reply: ResponseSelectionInput) -> String? {
