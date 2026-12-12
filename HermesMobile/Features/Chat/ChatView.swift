@@ -724,6 +724,7 @@ struct ChatView: View {
                 }
             },
             isChatSettingsPresented: $showsChatSettings,
+            promptJump: viewModel.promptJump,
             isModelSettingsPresented: $showsModelSettings,
             modelConfirmationControls: viewModel.hermesSettings?.controls,
             approvals: viewModel.composerApprovals,
@@ -2248,7 +2249,7 @@ struct ChatView: View {
     }
 
     @ViewBuilder
-    private var messageContent: some View {
+    private var liveTranscript: some View {
         let structure = transcriptStructure
         ChatTranscriptView(
             isLoading: viewModel.isLoading,
@@ -2321,7 +2322,7 @@ struct ChatView: View {
             actionContext: { message, visibleIndex in
                 viewModel.actionContext(for: message, visibleIndex: visibleIndex)
             },
-            shouldRenderMessageRow: shouldRenderMessageRow,
+            shouldRenderMessageRow: ChatViewModel.hasTranscriptMessageRowContent,
             onLoadMessages: {
                 await loadMessages()
             },
@@ -2354,10 +2355,7 @@ struct ChatView: View {
             onFork: { context in
                 Task { await forkFromMessage(context) }
             },
-            onCopy: { context in
-                UIPasteboard.general.string = context.copyText
-                ChatHaptics.copied(isEnabled: isHapticsEnabled)
-            },
+            onCopy: copyTranscriptMessage,
             inlineCommitContext: inlineCommitContext,
             onInlineCommit: {
                 Task { await performQuickCommit(push: true) }
@@ -2390,11 +2388,39 @@ struct ChatView: View {
             waitingSend: viewModel.waitingSendMessage,
             onCancelWaitingSend: viewModel.cancelWaitingSend,
             continuity: continuity,
+            promptJump: viewModel.promptJump,
             delegatedWork: delegatedWork,
             onOpenDelegatedWork: openDelegatedWork,
             turnHeadings: structure.turnHeadings,
             agentName: agentName
         )
+    }
+
+    private var messageContent: some View {
+        VStack(spacing: 0) {
+            if let jump = viewModel.promptJump, let page = jump.page {
+                HermesPromptPageView(
+                    jump: jump, page: page, model: viewModel,
+                    spacing: transcriptSpacing, bottomInset: transcriptBottomInsetHeight,
+                    showsCards: thinkingAndToolCards.showsCards, foldsTurns: foldsSettledTurns,
+                    isCronRun: isCronRun, agentName: agentName, mediaNamespace: transcriptMediaCacheNamespace,
+                    onDismissKeyboard: dismissKeyboard,
+                    onPreviewAttachment: presentSentAttachmentPreview,
+                    onPreviewMedia: presentTranscriptMediaPreview,
+                    onAskHermex: addSelectedPassageToDraft,
+                    onCopy: copyTranscriptMessage
+                )
+                .id(page.id)
+            } else {
+                liveTranscript
+            }
+        }
+        .onChange(of: viewModel.promptJump?.page?.id) {
+            followScrollGeneration += 1
+            completedResponseRenderID = nil
+            hydratedCompletionStreamID = nil
+            completionScrollPolicy.readerDidInteract()
+        }
         .onChange(of: viewModel.latestRunOutcome) {
             handleLatestRunOutcomeChange(viewModel.latestRunOutcome)
         }
@@ -2591,12 +2617,9 @@ struct ChatView: View {
         )
     }
 
-    private func shouldRenderMessageRow(_ message: ChatMessage) -> Bool {
-        if message.content?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-            return true
-        }
-
-        return message.role == "user" && message.attachments?.isEmpty == false
+    private func copyTranscriptMessage(_ context: MessageActionContext) {
+        UIPasteboard.general.string = context.copyText
+        ChatHaptics.copied(isEnabled: isHapticsEnabled)
     }
 
     private var transcriptMessages: [TranscriptMessage] {
@@ -2623,31 +2646,7 @@ struct ChatView: View {
             latestRunOutcome: viewModel.latestRunOutcome
         )
         return transcriptStructureMemo.structure(for: inputs) {
-            TranscriptStructureMemo.Structure(
-                folds: foldsSettledTurns ? TranscriptTurnFolds.derive(
-                    transcriptMessages: transcriptMessages,
-                    messages: viewModel.messages,
-                    messageOffset: viewModel.messagesOffset,
-                    activityAnchorIDs: activityAnchorIDs,
-                    rendersBubble: shouldRenderMessageRow,
-                    isStreamActive: inputs.isStreamActive,
-                    streamingAssistantMessageID: inputs.streamingAssistantMessageID,
-                    latestRunOutcome: inputs.latestRunOutcome
-                ) : .none,
-                terminalReplyRenderIDs: TranscriptMessageMetaPolicy.terminalReplyRenderIDs(
-                    transcriptMessages: transcriptMessages,
-                    messages: viewModel.messages,
-                    messageOffset: viewModel.messagesOffset,
-                    rendersBubble: shouldRenderMessageRow,
-                    isStreamActive: inputs.isStreamActive,
-                    streamingAssistantMessageID: inputs.streamingAssistantMessageID
-                ),
-                turnHeadings: TranscriptTurnHeadings.derive(
-                    transcriptMessages: transcriptMessages,
-                    activityAnchorIDs: activityAnchorIDs,
-                    rendersBubble: shouldRenderMessageRow
-                )
-            )
+            inputs.derive(rows: transcriptMessages, messages: viewModel.messages, offset: viewModel.messagesOffset)
         }
     }
 
@@ -3917,7 +3916,7 @@ struct ChatView: View {
     }
 
     private func scrollToHydratedCompletionIfReady() {
-        guard isOnScreen, viewModel.activeStreamID == nil,
+        guard isOnScreen, viewModel.promptJump?.page == nil, viewModel.activeStreamID == nil,
               viewModel.errorMessage == nil,
               let streamID = hydratedCompletionStreamID,
               viewModel.successfulResponseCompletion?.streamID == streamID,

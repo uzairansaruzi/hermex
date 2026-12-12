@@ -12,6 +12,7 @@ enum HermesREST: Equatable, Sendable {
 
     static let sessionPageSize = 100
     static let transcriptPageSize = 100
+    static let promptPageSize = 120
     static let sessionSearchLimit = 50
     static let sessionSearchMaximum = 100
 
@@ -49,6 +50,8 @@ enum HermesREST: Equatable, Sendable {
     case restartDashboard
     case pluginsHub
     case sessionMessages(key: String, profile: String, offset: Int? = nil)
+    case sessionTimeline(key: String, profile: String, after: Int)
+    case sessionMessagesAround(key: String, profile: String, rowID: Int)
     case sessionList(profile: String, offset: Int, archived: Bool = false, scheduled: Bool = false, limit: Int? = nil)
     case sessionScan(profile: String, offset: Int)
     case updateSession(key: String, profile: String, change: HermesSessionChange, identity: HermesSessionWriteIdentity?)
@@ -266,6 +269,20 @@ enum HermesREST: Equatable, Sendable {
             }
             guard let url = parts.url else { throw BotFailure.invalidAddress }
             return Self.get(url)
+        case .sessionTimeline(let key, let profile, let after):
+            guard Self.isSegment(key), !profile.isEmpty, after >= 0 else { throw BotFailure.invalidAddress }
+            return try Self.pathQuery(base, "api/sessions/\(key)/timeline", [
+                URLQueryItem(name: "profile", value: profile),
+                URLQueryItem(name: "after_row_id", value: String(after)),
+                URLQueryItem(name: "limit", value: "500")
+            ])
+        case .sessionMessagesAround(let key, let profile, let rowID):
+            guard Self.isSegment(key), !profile.isEmpty, rowID > 0 else { throw BotFailure.invalidAddress }
+            return try Self.pathQuery(base, "api/sessions/\(key)/messages/around", [
+                URLQueryItem(name: "profile", value: profile),
+                URLQueryItem(name: "row_id", value: String(rowID)),
+                URLQueryItem(name: "limit", value: String(Self.promptPageSize))
+            ])
         case .sessionList(let profile, let offset, let archived, let scheduled, let limit):
             guard !profile.isEmpty, offset >= 0,
                   var parts = URLComponents(url: base.appendingPathComponent("api/sessions"), resolvingAgainstBaseURL: false)

@@ -140,6 +140,35 @@ import Foundation
         return messages
     }
 
+    func sessionTimeline(_ key: String, profile: String, after: Int) async throws -> HermesPromptTimelinePage {
+        let reply = try await promptRead(.sessionTimeline(key: key, profile: profile, after: after), profile: profile)
+        return try HermesPromptTimelinePage(reply)
+    }
+
+    func sessionMessagesAround(_ key: String, profile: String, rowID: Int) async throws -> HermesPromptWindow {
+        let reply = try await promptRead(.sessionMessagesAround(key: key, profile: profile, rowID: rowID), profile: profile)
+        return try HermesPromptWindow(reply, rowID: rowID)
+    }
+
+    private func promptRead(_ request: HermesREST, profile: String) async throws -> BotJSON {
+        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
+        let attempt = self.attempt
+        let reply = try await http.reply(request, validateDispatch: { try self.checkOwner(attempt) })
+        try checkOwner(attempt)
+        let body = try? JSONDecoder().decode(BotJSON.self, from: reply.body)
+        if reply.status == 404 {
+            if body?["detail"].text?.hasPrefix("No such API endpoint") == true
+                || body?["error"].text?.hasPrefix("Headless backend") == true {
+                throw HermesPromptReadError.unavailable
+            }
+            throw HermesPromptReadError.missing
+        }
+        guard reply.status == 200 else { throw BotFailure.rejected(reply.status) }
+        guard let body else { throw BotFailure.unsupported }
+        if let owner = body["profile"].text, owner != profile { throw BotFailure.wrongIdentity }
+        return body
+    }
+
     func speech(text: String, profile: String) async throws -> Data {
         let attempt = self.attempt
         let request = try HermesREST.speak(text: text, profile: profile).request(base: http.connection.address)

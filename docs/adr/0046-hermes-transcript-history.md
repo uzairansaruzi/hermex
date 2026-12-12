@@ -8,6 +8,14 @@ Area: chat-transcript
 
 Lives in: `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`
 
+## Keep Jump to Prompt outside the live history
+
+Both the pinned dashboard and gateway Webapp serve `timeline` and `messages/around` ([#1742](https://github.com/uzairansaruzi/hermex/issues/1742)). The pin's `persistence/sqlite/conversation/_store/timeline.py` can keep a prompt's original row as its cursor while returning the current copy's `row_id` after compaction. Follow `next_cursor` verbatim. Continue uses the next prompt in display order after the last prompt represented on the page. Comparing row numbers can skip a prompt or go backwards.
+
+Resolve an already displayed prompt to its current render ID just before scrolling, since a prepend shifts the indices. Otherwise render one independent page of up to 120 rows. Adding it to the newest rows would count the gap incorrectly in `nextOffset` and could make a later cache write or rewind treat those rows as contiguous. A send, leaving the chat or Back to Latest invalidates pending reads even if the connection stays up. A changed attach or stored key invalidates the page too.
+
+Lives in: `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`, `HermesMobileTests/Fixtures/HermesAgent/prompt-jump.json`
+
 ## Restart history from the newest page after a compaction
 
 `/compress` and `/compact` (#1050) send `session.compress` on the runtime once, with the Profile and any `focus`; a busy host refuses it (4009), and a rotated stored key in the reply's `info` is adopted first. Once the host removed rows, `HermesChatTurnCoordinator` starts the history again from the newest page, since the compaction archived or re-numbered every row held, and that page replaces the transcript, compaction card included; Load earlier reaches the rest. After a lost or unreadable answer, merging the newest page into the rows held could show turns twice, so `forgetHistoryUntilRebuild` resets the history and sets `needsRebuild`: the next attach, whether the recovery reattaches now or the chat already left, reads the newest page and rebuilds the transcript from it.

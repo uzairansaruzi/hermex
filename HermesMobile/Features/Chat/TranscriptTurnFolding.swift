@@ -282,6 +282,25 @@ final class TranscriptStructureMemo {
         let isStreamActive: Bool
         let streamingAssistantMessageID: String?
         let latestRunOutcome: TranscriptTurnRunOutcome?
+
+        func derive(rows: [TranscriptMessage], messages: [ChatMessage], offset: Int?) -> Structure {
+            let rendersBubble = ChatViewModel.hasTranscriptMessageRowContent
+            return Structure(
+                folds: foldsSettledTurns ? TranscriptTurnFolds.derive(
+                    transcriptMessages: rows, messages: messages, messageOffset: offset,
+                    activityAnchorIDs: activityAnchorIDs, rendersBubble: rendersBubble,
+                    isStreamActive: isStreamActive, streamingAssistantMessageID: streamingAssistantMessageID,
+                    latestRunOutcome: latestRunOutcome
+                ) : .none,
+                terminalReplyRenderIDs: TranscriptMessageMetaPolicy.terminalReplyRenderIDs(
+                    transcriptMessages: rows, messages: messages, messageOffset: offset, rendersBubble: rendersBubble,
+                    isStreamActive: isStreamActive, streamingAssistantMessageID: streamingAssistantMessageID
+                ),
+                turnHeadings: TranscriptTurnHeadings.derive(
+                    transcriptMessages: rows, activityAnchorIDs: activityAnchorIDs, rendersBubble: rendersBubble
+                )
+            )
+        }
     }
 
     struct Structure {

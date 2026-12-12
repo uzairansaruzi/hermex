@@ -633,6 +633,7 @@ final class ChatViewModel {
     private let streamCoordinator: ChatStreamCoordinator
     private let turn: any ChatTurnCoordinating
     private let hermesTurn: HermesChatTurnCoordinator?
+    @ObservationIgnored private(set) lazy var promptJump = hermesTurn.map { HermesPromptJump(engine: $0.engine, chat: self) }
     private let drafts: ChatDraftStore
     private let pendingActionCoordinator: ChatPendingActionCoordinator
     private let attachmentCoordinator: ChatAttachmentCoordinator
@@ -2974,6 +2975,7 @@ final class ChatViewModel {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let files = mode.startsTurn && shown == nil && delivering == nil ? attachmentCoordinator.pendingAttachments : []
         guard !text.isEmpty || !files.isEmpty, !isHermesSubmissionUncertain else { return .kept }
+        promptJump?.backToLatest()
         sendErrorMessage = nil
         lastError = nil
         if !files.isEmpty { attachmentCoordinator.setUploadAttachmentError(nil) }
@@ -3458,6 +3460,7 @@ final class ChatViewModel {
         guard !args.isEmpty else { return false }
 
         if let hermesTurn {
+            promptJump?.backToLatest()
             return await submitHermesGoal(args, to: hermesTurn)
         }
 
@@ -4030,6 +4033,7 @@ final class ChatViewModel {
 
     func runHermesSlashCommand(_ draft: String, modelContext: ModelContext? = nil) async -> SlashCommandExecutionResult? {
         guard let hermesTurn, let invocation = BotSlashCatalog.invocation(in: draft) else { return nil }
+        promptJump?.backToLatest()
         return await runHermesSlashCommand(invocation, line: draft.trimmingCharacters(in: .whitespacesAndNewlines),
                                            on: hermesTurn, followsAlias: false, modelContext: modelContext)
     }
@@ -6111,6 +6115,7 @@ final class ChatViewModel {
     }
 
     private func suspendActiveStreamConnection() {
+        promptJump?.backToLatest()
         turn.suspendActiveStreamConnection()
     }
 
@@ -7842,6 +7847,7 @@ extension ChatViewModel: HermesChatTurnDelegate {
 
     func hermesDidIdentify(root: String) {
         guard let engine = hermesTurn?.engine else { return }
+        promptJump?.backToLatest()
         hermesCacheEpoch = CacheStore.hermesCacheEpoch(serverURL: engine.server)
         guard case .canonicalChat(let profile) = engine.target else { return }
         let cachedRoot = hermesCacheRoot ?? hermesCache.flatMap {
@@ -8444,7 +8450,7 @@ extension ChatViewModel {
             .union(toolCallGroups.compactMap(\.anchorMessageID))
     }
 
-    nonisolated private static func hasTranscriptMessageRowContent(_ message: ChatMessage) -> Bool {
+    nonisolated static func hasTranscriptMessageRowContent(_ message: ChatMessage) -> Bool {
         if message.content?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
             return true
         }

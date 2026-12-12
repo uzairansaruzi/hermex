@@ -117,6 +117,7 @@ struct ChatTranscriptView: View {
     var waitingSend: ChatMessage? = nil
     var onCancelWaitingSend: () -> Void = {}
     var continuity: ChatContinuity? = nil
+    var promptJump: HermesPromptJump? = nil
 
     var delegatedWork: HermesDelegatedWork? = nil
     var onOpenDelegatedWork: () -> Void = {}
@@ -263,6 +264,15 @@ struct ChatTranscriptView: View {
                     guard !Task.isCancelled else { return }
                     releasingHold { proxy.scrollTo(renderID, anchor: .top) }
                 }
+                .task(id: promptJump?.pendingScroll) {
+                    guard let promptJump, let request = promptJump.pendingScroll else { return }
+                    await Task.yield()
+                    guard let renderID = promptJump.takeScroll(request) else { return }
+                    scrollPositionController.cancelPreservation()
+                    scrollPositionController.stopMomentum()
+                    onFollowEvent(.userScrollBegin)
+                    proxy.scrollTo(renderID, anchor: .top)
+                }
                 .onChange(of: messages.count) {
                     guard isFollowingLatestContent else { return }
 
@@ -298,7 +308,9 @@ struct ChatTranscriptView: View {
                     scrollPositionController.resyncToTop = { [transcriptContentID] in
                         proxy.scrollTo(transcriptContentID, anchor: .top)
                     }
-                    continuity?.transcriptAppeared(scrollPositionController, isFollowing: shouldFollowLatestMessage)
+                    continuity?.transcriptAppeared(
+                        scrollPositionController, isFollowing: shouldFollowLatestMessage || promptJump?.pendingScroll != nil
+                    )
                 }
                 .onDisappear { continuity?.transcriptDisappeared(scrollPositionController) }
             }
@@ -640,6 +652,162 @@ struct ChatTranscriptView: View {
         return displayedTranscriptMessages.contains { $0.anchorID == anchorID }
     }
 
+}
+
+struct HermesPromptPageView: View {
+    let jump: HermesPromptJump
+    let page: HermesPromptJump.Page
+    let model: ChatViewModel
+    let spacing: CGFloat
+    let bottomInset: CGFloat
+    let showsCards: Bool
+    let foldsTurns: Bool
+    let isCronRun: Bool
+    let agentName: String
+    let mediaNamespace: String
+    let onDismissKeyboard: () -> Void
+    let onPreviewAttachment: (MessageAttachmentPreview, [MessageAttachmentPreview]) -> Void
+    let onPreviewMedia: (TranscriptMediaReference, [TranscriptMediaReference]) -> Void
+    let onAskHermex: (String) -> Void
+    let onCopy: (MessageActionContext) -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var expanded: Set<String> = []
+    @State private var advancing = false
+    @State private var alert: String?
+    @State private var memo = TranscriptStructureMemo()
+
+    var body: some View {
+        let structure = structure
+        VStack(spacing: 0) {
+            header
+            Divider()
+            GeometryReader { viewport in
+                let padding: CGFloat = dynamicTypeSize.isAccessibilitySize ? 20 : 16
+                let viewportWidth = max(0, viewport.size.width)
+                let width = ChatReadingWidth.contentWidth(viewportWidth: viewportWidth, horizontalPadding: padding)
+                ScrollView {
+                    rows(structure: structure)
+                        .frame(width: width, alignment: .leading)
+                        .padding(.horizontal, padding)
+                        .padding(.top, 16)
+                        .frame(width: viewportWidth)
+                        .clipped()
+                        .background { ChatVerticalScrollAxisGuard().accessibilityHidden(true) }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    Color.clear.frame(height: bottomInset).accessibilityHidden(true)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .adaptiveSoftScrollEdges()
+                .simultaneousGesture(TapGesture().onEnded { onDismissKeyboard() })
+            }
+        }
+        .background(Color(.appCanvas))
+        .task(id: advancing) { if advancing { await advance() } }
+        .alert(Text(verbatim: alert ?? ""), isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {}
+    }
+
+    private func rows(structure: TranscriptStructureMemo.Structure) -> some View {
+        VStack(spacing: spacing) {
+            ForEach(page.rows) { row in
+                message(row, structure: structure)
+                    .equatable()
+                if let card = page.compression, card.afterRenderID == row.renderID {
+                    MarkerMessageCardView(kind: .compressionReference, content: card.referenceText)
+                }
+            }
+            if showsCards {
+                TranscriptActivityCards(activities: TranscriptActivity.ordered(
+                    reasoning: page.reasoning[nil] ?? [], tools: page.tools[nil] ?? []
+                ))
+            }
+            if page.next != nil {
+                Button { advancing = true } label: {
+                    HStack {
+                        if advancing { Text("Loading…") } else { Text("Continue") }
+                        Image(systemName: "chevron.forward").accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                }
+                .disabled(advancing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private var header: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            if let date = page.prompt.date {
+                Text(date, format: .dateTime.month().day().hour().minute())
+                    .font(AppFont.subheadline())
+                    .foregroundStyle(.appSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button(action: jump.backToLatest) {
+                HStack {
+                    Text("Back to Latest")
+                    Image(systemName: "arrow.down").accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        .frame(maxWidth: ChatReadingWidth.maximum, alignment: .trailing)
+        .padding(.horizontal, 16)
+    }
+
+    private func advance() async {
+        do {
+            try await jump.advance(from: page)
+        } catch {
+            guard !Task.isCancelled, jump.page?.id == page.id else { return }
+            advancing = false
+            if !(error is CancellationError) { alert = HermesPromptJump.message(for: error) }
+        }
+    }
+
+    private var structure: TranscriptStructureMemo.Structure {
+        let inputs = TranscriptStructureMemo.Inputs(
+            structureRevision: 0, activityAnchorIDs: showsCards ? page.activityAnchorIDs : [], foldsSettledTurns: foldsTurns,
+            isStreamActive: false, streamingAssistantMessageID: nil, latestRunOutcome: nil
+        )
+        return memo.structure(for: inputs) {
+            inputs.derive(rows: page.rows, messages: page.messages, offset: nil)
+        }
+    }
+
+    private func message(_ row: TranscriptMessage, structure: TranscriptStructureMemo.Structure) -> ChatTranscriptMessageBlock {
+        ChatTranscriptMessageBlock(
+            transcriptMessage: row, transcriptSpacing: spacing, showsThinkingAndToolCards: showsCards,
+            foldState: structure.folds.rowState(for: row.renderID, expandedTurnKeys: expanded),
+            isTerminalReply: structure.terminalReplyRenderIDs.contains(row.renderID),
+            onToggleTurnFold: { key in if !expanded.insert(key).inserted { expanded.remove(key) } },
+            reasoningGroups: page.reasoning[row.anchorID] ?? [], toolCallGroups: page.tools[row.anchorID] ?? [],
+            liveReasoningText: "", reasoningAnchorMessageID: nil, liveReasoningStreamID: nil, liveToolCalls: [],
+            isReplayingLiveToolCalls: false, toolCallAnchorMessageID: nil, streamingAssistantMessageID: nil,
+            liveTokensPerSecond: nil, localAttachmentPreviews: nil, listeningMessageID: model.listeningMessageID,
+            isViewingCachedData: false, hasActiveStream: false, isRegeneratingMessage: false,
+            isEditingMessage: false, isForkingMessage: false,
+            loadAttachmentImage: { await model.attachmentImageData(path: $0) },
+            attachmentAudio: AttachmentAudioSource(load: { await model.attachmentRawData(path: $0) },
+                                                    isHost: true, loadKey: model.attachmentLoadKey),
+            loadTranscriptMediaImage: { try await model.transcriptMediaThumbnail(for: $0, expectedHermesNamespace: mediaNamespace) },
+            loadTranscriptMediaData: { await model.transcriptMediaData(for: $0) },
+            transcriptMediaCacheNamespace: mediaNamespace,
+            actionContext: { message, index in
+                message.isSteerMessage ? nil : MessageActionContext(message: message, visibleIndex: index, messagesOffset: nil,
+                                                                  offersHistoryActions: false, offersFork: false)
+            },
+            shouldRenderMessageRow: ChatViewModel.hasTranscriptMessageRowContent,
+            onPreviewAttachment: onPreviewAttachment, onPreviewTranscriptMedia: onPreviewMedia,
+            onAskHermex: onAskHermex, onToggleListening: model.toggleListening(to:),
+            onRegenerate: { _ in }, onEdit: { _ in }, onFork: { _ in }, onCopy: onCopy, isCronRun: isCronRun,
+            turnHeading: structure.turnHeadings[row.renderID].map { $0 == .user ? String(localized: "You") : agentName }
+        )
+    }
 }
 
 struct StreamingFollowTrigger: View {

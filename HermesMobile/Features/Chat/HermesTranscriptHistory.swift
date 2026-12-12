@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 struct HermesTranscriptHistory: Equatable {
     private(set) var rows: [BotJSON] = []
@@ -63,6 +64,193 @@ struct HermesTranscriptHistory: Equatable {
     }
 
     static func id(_ row: BotJSON) -> Int? { row["id"].integer }
+}
+
+@MainActor @Observable final class HermesPromptJump {
+    struct Source: Hashable {
+        let owner: ObjectIdentifier
+        let generation: Int
+        let key: String
+        let profile: String
+    }
+
+    struct Timeline {
+        let source: Source
+        let prompts: [HermesPrompt]
+
+        struct Day: Identifiable {
+            let id: Date?
+            var prompts: [HermesPrompt]
+        }
+
+        func days(matching search: String, calendar: Calendar) -> [Day] {
+            let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+            var days: [Day] = []
+            var indices: [Date?: Int] = [:]
+            for prompt in prompts where query.isEmpty || prompt.preview.localizedStandardContains(query) {
+                let day = prompt.date.map(calendar.startOfDay(for:))
+                if let index = indices[day] {
+                    days[index].prompts.append(prompt)
+                } else {
+                    indices[day] = days.count
+                    days.append(Day(id: day, prompts: [prompt]))
+                }
+            }
+            return days
+        }
+    }
+
+    struct Page: Identifiable {
+        let id = UUID()
+        let timeline: Timeline
+        let prompt: HermesPrompt
+        let next: HermesPrompt?
+        let messages: [ChatMessage]
+        let rows: [TranscriptMessage]
+        let reasoning: [String?: [ReasoningGroup]]
+        let tools: [String?: [ToolCallGroup]]
+        let activityAnchorIDs: Set<String>
+        let compression: CompressionReferenceCard?
+
+        @MainActor init(window: HermesPromptWindow, start: HermesPrompt, timeline: Timeline) throws {
+            self.timeline = timeline
+            prompt = start
+            let ids = Set(window.rows.compactMap(HermesTranscriptHistory.id))
+            if window.hasNewer != false, let last = timeline.prompts.firstIndex(where: { ids.contains($0.id) }), last > 0 {
+                next = timeline.prompts[last - 1]
+            } else {
+                next = nil
+            }
+
+            let projection = HermesTranscriptProjection.project(window.rows, root: timeline.source.key)
+            let messages = projection.messages.map(HermesChatTurnCoordinator.displayed)
+            self.messages = messages
+            let groups = ChatViewModel.reasoningDisplayGroups(messages: messages, archivedGroups: projection.reasoningGroups)
+            reasoning = Dictionary(grouping: groups, by: \.anchorMessageID)
+            tools = Dictionary(grouping: projection.toolCallGroups, by: \.anchorMessageID)
+            activityAnchorIDs = Set(groups.compactMap(\.anchorMessageID)).union(projection.toolCallGroups.compactMap(\.anchorMessageID))
+            let rows = ChatViewModel.transcriptMessages(from: messages, renderedActivityAnchorIDs: activityAnchorIDs)
+            guard rows.first?.message.rowID == start.id else { throw HermesPromptReadError.missing }
+            self.rows = rows
+            compression = projection.compaction.map {
+                ChatViewModel.hermesCompressionReferenceCard($0, messages: messages, transcriptMessages: rows)
+            }
+        }
+    }
+
+    struct Scroll: Equatable {
+        let source: Source
+        let rowID: Int
+        let revision: Int
+    }
+
+    private let engine: HermesConversation
+    @ObservationIgnored private weak var chat: ChatViewModel?
+    @ObservationIgnored private var revision = 0
+    private var opened: Page?
+    private(set) var pendingScroll: Scroll?
+    private(set) var isAvailable = true
+
+    init(engine: HermesConversation, chat: ChatViewModel) {
+        self.engine = engine
+        self.chat = chat
+    }
+
+    var source: Source? {
+        guard chat?.isViewingCachedData == false, engine.isActive, engine.connectionState == .connected,
+              let key = engine.storedKey else { return nil }
+        return Source(owner: ObjectIdentifier(engine), generation: engine.generation, key: key, profile: engine.target.profile)
+    }
+
+    var page: Page? {
+        guard let opened, opened.timeline.source == source else { return nil }
+        return opened
+    }
+
+    static func message(for error: Error) -> String {
+        switch error {
+        case HermesPromptReadError.missing: String(localized: "This prompt is no longer in the chat.")
+        case HermesPromptReadError.unavailable: String(localized: "Could Not Load Prompts")
+        default: String(localized: "Could Not Load Messages")
+        }
+    }
+
+    func timeline(for source: Source) async throws -> Timeline {
+        var prompts: [HermesPrompt] = []
+        var seen = Set<Int>()
+        var cursors = Set<Int>()
+        var after = 0
+        while true {
+            guard cursors.insert(after).inserted else { throw BotFailure.unsupported }
+            let page = try await read(from: source) {
+                try await engine.wire.sessionTimeline(source.key, profile: source.profile, after: after)
+            }
+            prompts.append(contentsOf: page.entries.filter { seen.insert($0.id).inserted })
+            guard let cursor = page.nextCursor else { break }
+            after = cursor
+        }
+        return Timeline(source: source, prompts: prompts.reversed())
+    }
+
+    func select(_ prompt: HermesPrompt, in timeline: Timeline) async throws {
+        guard !Task.isCancelled, source == timeline.source else { throw CancellationError() }
+        cancelNavigation()
+        if renderID(for: prompt.id) != nil {
+            opened = nil
+            chat?.followLatch = .init(isFollowing: false)
+            pendingScroll = Scroll(source: timeline.source, rowID: prompt.id, revision: revision)
+        } else {
+            try await showPage(startingAt: prompt, in: timeline)
+        }
+    }
+
+    func takeScroll(_ request: Scroll) -> String? {
+        guard !Task.isCancelled, pendingScroll == request else { return nil }
+        pendingScroll = nil
+        guard request.source == source else { return nil }
+        return renderID(for: request.rowID)
+    }
+
+    private func renderID(for rowID: Int) -> String? {
+        chat?.displayedTranscriptMessages.first { $0.message.role == "user" && $0.message.rowID == rowID }?.renderID
+    }
+
+    func advance(from page: Page) async throws {
+        guard self.page?.id == page.id, let next = page.next, !Task.isCancelled else { throw CancellationError() }
+        cancelNavigation()
+        try await showPage(startingAt: next, in: page.timeline)
+    }
+
+    func cancelNavigation() {
+        revision &+= 1
+        pendingScroll = nil
+    }
+
+    func backToLatest() {
+        cancelNavigation()
+        guard opened != nil else { return }
+        opened = nil
+        chat?.followLatch = .init()
+    }
+
+    private func showPage(startingAt prompt: HermesPrompt, in timeline: Timeline) async throws {
+        let source = timeline.source
+        let window = try await read(from: source) {
+            try await engine.wire.sessionMessagesAround(source.key, profile: source.profile, rowID: prompt.id)
+        }
+        opened = try Page(window: window, start: prompt, timeline: timeline)
+    }
+
+    private func read<T>(from owner: Source, _ fetch: () async throws -> T) async throws -> T {
+        guard !Task.isCancelled, owner == source else { throw CancellationError() }
+        let request = revision
+        let result: Result<T, Error>
+        do { result = .success(try await fetch()) }
+        catch { result = .failure(error) }
+        guard !Task.isCancelled, owner == source, request == revision else { throw CancellationError() }
+        if case .failure(HermesPromptReadError.unavailable) = result { isAvailable = false }
+        return try result.get()
+    }
 }
 
 enum HermesNewestCoverage: Equatable {
