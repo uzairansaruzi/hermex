@@ -204,7 +204,10 @@ its `display` when the host names one (#508). A new goal waits for a running tur
 webui; the control verbs (the host's `is_goal_control`) run mid-turn, since a goal's own
 turns keep the session busy, and a resume's message then joins the host's queue. A 4004
 refusal keeps the host's message, a 4001 reattaches, and a typed `/goal` that fails keeps
-its draft. The goal menu reads `session.control.read`
+its draft. Goal Details shows the goal’s status, waiting or pause reason, turn budget,
+completion criteria, checks and subgoals from the current attach. It shares the goal
+menu’s control snapshot, including updates that only change checks or wait conditions.
+The goal menu reads `session.control.read`
 on each attach and every `session.control.update`, and lists the loop and heartbeat beside
 the goal (#1142): Pause or Resume, behind one confirmation, is one `session.control
 {action: "loop.pause"…}` whose reply snapshot shows unless a control frame came first, and

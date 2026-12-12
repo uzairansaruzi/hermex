@@ -1,0 +1,38 @@
+{
+  "control": {
+    "goal": {
+      "title": "Prepare the route notes",
+      "status": "active",
+      "turns_used": 0,
+      "max_turns": 20,
+      "contract": {
+        "outcome": "Produce a route for the morning train.",
+        "verification": "Check the timetable against the map.",
+        "constraints": "Keep the trip under two hours.",
+        "boundaries": "Use the local timetable only.",
+        "stop_when": "A station has no departure time."
+      },
+      "subgoals": [
+        "Check the departure platform",
+        "Compare arrival times"
+      ],
+      "gates": [
+        {
+          "command": "test -s Notebook.txt",
+          "timeout_seconds": 300,
+          "max_retries": 3,
+          "attempts": 0,
+          "last_exit_code": null
+        }
+      ],
+      "created_at": 1797036481.524812,
+      "wait_barrier": {
+        "type": "until",
+        "until_at": 1797041881.8472462,
+        "reason": "The next timetable is due this evening."
+      }
+    },
+    "loop": null,
+    "heartbeat": null
+  }
+}
