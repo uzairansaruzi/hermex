@@ -52,9 +52,6 @@ struct SettingsComposerPage: View {
                 Toggle(isOn: $readRepliesAloud) {
                     SettingsLabel(title: String(localized: "Read replies aloud"), systemImage: "speaker.wave.2")
                 }
-            } appFooter: {
-                let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
-                Text("Speaks new replies in Hermes chats. Silent when your \(device) is on silent.")
             }
 
             Section {
