@@ -259,7 +259,10 @@ enum HermesSideTaskFailure: Error, Equatable {
 
     func didReplay(_ frames: [BotJSON], lostFrames: Bool) {
         guard lostFrames else { return }
-        frames.forEach { receive($0) }
+        controlAttempt = nil
+        for frame in frames where frame["type"].text != "session.control.update" {
+            receive(frame)
+        }
         if let btw, btw.state == .waiting { update(btw.id) { $0.state = .unavailable } }
         needsResultRead = true
     }

@@ -125,6 +125,25 @@ import Observation
         XCTAssertNil(latest.reason)
     }
 
+    func testIncompleteReplayDoesNotRestoreAnOldGoalWhenTheControlReadFails() async {
+        let goal = Self.control(goal: "check the train", status: "active")
+        let chat = await openChat(control: Self.control(heartbeat: "active"))
+        await waitUntil("initial controls") { !chat.sideTasks.automations.isEmpty }
+        chat.model.suspendStreamForNavigation()
+        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 600, truncated: true, events: [
+            event(599, "session.control.update", ["control": goal])
+        ])))
+        chat.host.next("session.control.read", .init(error: 5000, message: "busy"))
+        let read = expectation(description: "control snapshot requested")
+        chat.host.expect(read, onNext: "session.control.read")
+        await chat.model.reconnectStreamIfNeeded()
+        await fulfillment(of: [read], timeout: 5)
+        XCTAssertNil(chat.sideTasks.goalDetails)
+
+        chat.receive(event(601, "session.control.update", ["control": goal]))
+        XCTAssertEqual(chat.sideTasks.goalDetails?.goal.goal, "check the train")
+    }
+
     func testGoalStateFollowsTheSessionsControlSnapshots() async {
         let chat = await openChat(control: Self.control(goal: "write three haiku", status: "active"))
         await waitUntil("read") { chat.model.currentGoal?.status == "active" }
