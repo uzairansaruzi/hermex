@@ -31,6 +31,70 @@ enum HermesGoalReply: Equatable {
     case send(notice: String?, message: String, display: String?)
 }
 
+struct HermesGoalDetails: Equatable {
+    enum Wait: Equatable {
+        case until(Date)
+        case session
+        case process
+    }
+
+    struct Check: Equatable {
+        let command: String
+        let attempts: Int?
+        let retries: Int?
+        let timeout: Int?
+        let exitCode: Int?
+    }
+
+    let goal: SubmittedGoal
+    let wait: Wait?
+    let reason: String?
+    let outcome: String?
+    let verification: String?
+    let constraints: String?
+    let boundaries: String?
+    let stopWhen: String?
+    let checks: [Check]
+    let subgoals: [String]
+
+    init?(_ snapshot: BotJSON) {
+        func text(_ value: BotJSON) -> String? {
+            guard let string = value.text?.trimmingCharacters(in: .whitespacesAndNewlines), !string.isEmpty else { return nil }
+            return string
+        }
+
+        guard let title = text(snapshot["title"]) else { return nil }
+        goal = SubmittedGoal(goal: title, status: text(snapshot["status"]), turnsUsed: snapshot["turns_used"].integer,
+                             maxTurns: snapshot["max_turns"].integer, lastVerdict: text(snapshot["last_verdict"]),
+                             lastReason: text(snapshot["last_reason"]), pausedReason: text(snapshot["paused_reason"]))
+        let barrier = snapshot["wait_barrier"]
+        switch barrier["type"].text {
+        case "until":
+            wait = barrier["until_at"].number.flatMap { seconds in
+                guard seconds.isFinite, seconds > 0 else { return nil }
+                return .until(Date(timeIntervalSince1970: seconds))
+            }
+        case "session": wait = .session
+        case "pid": wait = .process
+        default: wait = nil
+        }
+        reason = wait == nil ? nil : text(barrier["reason"])
+
+        let contract = snapshot["contract"]
+        outcome = text(contract["outcome"])
+        verification = text(contract["verification"])
+        constraints = text(contract["constraints"])
+        boundaries = text(contract["boundaries"])
+        stopWhen = text(contract["stop_when"])
+        checks = (snapshot["gates"].list ?? []).compactMap { gate in
+            guard let command = text(gate["command"]) else { return nil }
+            return Check(command: command, attempts: gate["attempts"].integer, retries: gate["max_retries"].integer,
+                         timeout: gate["timeout_seconds"].integer, exitCode: gate["last_exit_code"].integer)
+        }
+        subgoals = (snapshot["subgoals"].list ?? []).compactMap(text)
+    }
+}
+
 enum HermesSideTaskFailure: Error, Equatable {
     case notSent
     case refused
@@ -45,7 +109,7 @@ enum HermesSideTaskFailure: Error, Equatable {
 
     private(set) var btw: HermesBtw?
     private(set) var backgroundTasks: [HermesBackgroundTask] = []
-    private(set) var goal: SubmittedGoal?
+    private var controlGoal: HermesGoalDetails?
     private(set) var automations: [BotSessionControl] = []
     private(set) var pendingAutomation: BotSessionControl?
     private(set) var isChangingAutomation = false
@@ -62,6 +126,10 @@ enum HermesSideTaskFailure: Error, Equatable {
     }
 
     var isAsking: Bool { btw?.state == .waiting }
+
+    var goalDetails: HermesGoalDetails? {
+        controlAttempt == engine.generation ? controlGoal : nil
+    }
 
     static func isGoalControl(_ argument: String) -> Bool {
         let normalized = argument.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -142,6 +210,10 @@ enum HermesSideTaskFailure: Error, Equatable {
     func closeBtw() { btw = nil }
 
     func forgetChat() {
+        if controlGoal != nil {
+            controlGoal = nil
+            onGoalChange(nil)
+        }
         btw = nil; backgroundTasks = []
         unclaimed = [:]; needsResultRead = false
     }
@@ -187,7 +259,10 @@ enum HermesSideTaskFailure: Error, Equatable {
 
     func didReplay(_ frames: [BotJSON], lostFrames: Bool) {
         guard lostFrames else { return }
-        frames.forEach { receive($0) }
+        controlAttempt = nil
+        for frame in frames where frame["type"].text != "session.control.update" {
+            receive(frame)
+        }
         if let btw, btw.state == .waiting { update(btw.id) { $0.state = .unavailable } }
         needsResultRead = true
     }
@@ -300,17 +375,11 @@ enum HermesSideTaskFailure: Error, Equatable {
         if controlAttempt != attempt { controlAttempt = attempt }
         let automations = BotSessionControl.read(control).filter { $0.kind != .goal }
         if automations != self.automations { self.automations = automations }
-        let goal = Self.goal(control["goal"])
-        guard goal != self.goal else { return }
-        self.goal = goal
-        onGoalChange(goal)
-    }
-
-    private static func goal(_ goal: BotJSON) -> SubmittedGoal? {
-        guard goal.fields != nil, let title = goal["title"].text else { return nil }
-        return SubmittedGoal(goal: title, status: goal["status"].text, turnsUsed: goal["turns_used"].integer,
-                             maxTurns: goal["max_turns"].integer, lastVerdict: goal["last_verdict"].text,
-                             lastReason: goal["last_reason"].text, pausedReason: goal["paused_reason"].text)
+        let details = HermesGoalDetails(control["goal"])
+        guard details != controlGoal else { return }
+        let previous = controlGoal?.goal
+        controlGoal = details
+        if previous != details?.goal { onGoalChange(details?.goal) }
     }
 
     private static func text(_ content: BotJSON) -> String? {

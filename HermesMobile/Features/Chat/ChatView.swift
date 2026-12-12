@@ -362,6 +362,7 @@ struct ChatView: View {
     @State private var pendingClearConfirmation: PendingClearConfirmation?
     @State private var goalDraft = ""
     @State private var showsGoalSheet = false
+    @State private var showsGoalDetails = false
     @State private var servingProfile: String?
     @State private var activeGitSheet: ActiveGitSheet?
     @State private var pendingBranchCheckout: GitCheckoutTarget?
@@ -1323,6 +1324,14 @@ struct ChatView: View {
                 }
             }
             .sheet(item: $servingProfile, content: serveEveryProfileSheet)
+            .sheet(isPresented: $showsGoalDetails) {
+                if let tasks = viewModel.hermesSideTasks {
+                    HermesGoalDetailsSheet(tasks: tasks)
+                }
+            }
+            .onChange(of: canShowGoalDetails) { _, available in
+                if !available { showsGoalDetails = false }
+            }
             .sheet(isPresented: $showsGoalSheet) {
                 GoalSubmissionSheet(
                     goalDraft: $goalDraft,
@@ -2748,9 +2757,14 @@ struct ChatView: View {
         await availabilityViewModel.loadIfNeeded()
     }
 
+    private var canShowGoalDetails: Bool {
+        !viewModel.isViewingCachedData && viewModel.hermesSideTasks?.goalDetails != nil
+    }
+
     private var goalControlMenu: some View {
         GoalControlsMenu(
             currentGoal: viewModel.currentGoal,
+            onOpenDetails: canShowGoalDetails ? { if canShowGoalDetails { showsGoalDetails = true } } : nil,
             isViewingCachedData: viewModel.isViewingCachedData,
             isSetGoalDisabled: isGoalActionDisabled,
             isActionDisabled: isHermesSession

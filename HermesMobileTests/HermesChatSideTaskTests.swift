@@ -99,11 +99,57 @@ import Observation
                        "reattaching only reads")
     }
 
+    func testGoalDetailsFollowWaitAndCheckChangesWithoutANewGoal() async throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/HermesAgent/session-goal.json")
+        guard let data = try? Data(contentsOf: url) else { throw XCTSkip("The fixture requires the source checkout.") }
+        let control = try JSONDecoder().decode(BotJSON.self, from: data)["control"]
+        let chat = await openChat(control: control)
+        await waitUntil("goal details") { chat.sideTasks.goalDetails != nil }
+        let initial = try XCTUnwrap(chat.sideTasks.goalDetails)
+        let seconds = try XCTUnwrap(control["goal"]["wait_barrier"]["until_at"].number)
+        XCTAssertEqual(initial.wait, .until(Date(timeIntervalSince1970: seconds)))
+        XCTAssertEqual(initial.reason, "The next timetable is due this evening.")
+        XCTAssertEqual(initial.verification, "Check the timetable against the map.")
+        XCTAssertEqual(initial.subgoals, ["Check the departure platform", "Compare arrival times"])
+        XCTAssertEqual(initial.checks.first?.command, "test -s Notebook.txt")
+
+        var updated = try XCTUnwrap(control["goal"].fields)
+        updated["wait_barrier"] = .object(["type": .string("future"), "reason": .string("irrelevant")])
+        updated["gates"] = .array([.null, .object(["command": .string("test -s Notebook.txt"), "last_exit_code": .number(1)])])
+        chat.receive(event(1, "session.control.update", ["control": .object(["goal": .object(updated)])]))
+        let latest = try XCTUnwrap(chat.sideTasks.goalDetails)
+        XCTAssertEqual(latest.goal, initial.goal)
+        XCTAssertEqual(latest.checks.first?.exitCode, 1)
+        XCTAssertNil(latest.wait)
+        XCTAssertNil(latest.reason)
+    }
+
+    func testIncompleteReplayDoesNotRestoreAnOldGoalWhenTheControlReadFails() async {
+        let goal = Self.control(goal: "check the train", status: "active")
+        let chat = await openChat(control: Self.control(heartbeat: "active"))
+        await waitUntil("initial controls") { !chat.sideTasks.automations.isEmpty }
+        chat.model.suspendStreamForNavigation()
+        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 600, truncated: true, events: [
+            event(599, "session.control.update", ["control": goal])
+        ])))
+        chat.host.next("session.control.read", .init(error: 5000, message: "busy"))
+        let read = expectation(description: "control snapshot requested")
+        chat.host.expect(read, onNext: "session.control.read")
+        await chat.model.reconnectStreamIfNeeded()
+        await fulfillment(of: [read], timeout: 5)
+        XCTAssertNil(chat.sideTasks.goalDetails)
+
+        chat.receive(event(601, "session.control.update", ["control": goal]))
+        XCTAssertEqual(chat.sideTasks.goalDetails?.goal.goal, "check the train")
+    }
+
     func testGoalStateFollowsTheSessionsControlSnapshots() async {
         let chat = await openChat(control: Self.control(goal: "write three haiku", status: "active"))
         await waitUntil("read") { chat.model.currentGoal?.status == "active" }
         XCTAssertEqual(chat.model.currentGoal?.goal, "write three haiku")
         XCTAssertEqual(chat.model.currentGoal?.maxTurns, 20)
+        XCTAssertEqual(chat.sideTasks.goalDetails?.goal, chat.model.currentGoal)
         XCTAssertTrue(chat.model.hasActivatedGoalCommand, "the goal menu shows")
         XCTAssertEqual(chat.writes("session.control.read"), [["session_id": .string("runtime"), "profile": .string("default")]])
 
@@ -112,6 +158,7 @@ import Observation
 
         chat.receive(event(2, "session.control.update", ["control": .object(["goal": .null, "revision": .string("")])]))
         XCTAssertNil(chat.model.currentGoal)
+        XCTAssertNil(chat.sideTasks.goalDetails)
         XCTAssertTrue(chat.model.hasActivatedGoalCommand)
     }
 
