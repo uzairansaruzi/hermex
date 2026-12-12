@@ -54,7 +54,8 @@ struct ReasoningBlockView: View {
     @ViewBuilder
     private func reasoningText(_ displayText: String) -> some View {
         if let liveStreamID {
-            LiveReasoningTextView(text: displayText)
+            StreamingReasoningTextView(text: displayText)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .id(liveStreamID)
         } else {
             Text(displayText)
@@ -180,16 +181,6 @@ enum StreamingReasoningTextStorageUpdate: Equatable {
     }
 }
 
-private struct LiveReasoningTextView: View {
-    let text: String
-
-    var body: some View {
-        StreamingReasoningTextView(text: text)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .allowsHitTesting(false)
-    }
-}
-
 private struct StreamingReasoningTextView: UIViewRepresentable {
     let text: String
 
@@ -247,11 +238,21 @@ private struct StreamingReasoningTextView: UIViewRepresentable {
     }
 
     final class TailPinnedTextView: UITextView {
+        private var followsTail = true
+
         override func layoutSubviews() {
             super.layoutSubviews()
-            guard isScrollEnabled else { return }
+            guard isScrollEnabled else {
+                followsTail = true
+                return
+            }
 
             let tailOffset = max(0, contentSize.height + adjustedContentInset.bottom - bounds.height)
+            let isAtTail = contentOffset.y >= tailOffset - 0.5
+            if isDragging || isAtTail {
+                followsTail = isAtTail
+            }
+            guard followsTail, !isTracking, !isDragging, !isDecelerating else { return }
             if abs(contentOffset.y - tailOffset) > 0.5 {
                 contentOffset = CGPoint(x: contentOffset.x, y: tailOffset)
             }
