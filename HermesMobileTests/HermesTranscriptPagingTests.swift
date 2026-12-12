@@ -642,6 +642,37 @@ import Observation
         XCTAssertEqual(chat.pages.offsets, [0])
     }
 
+    func testContinueRetainsToolArgumentsAndReachesRepliesAddedAfterTheJump() async throws {
+        let declaration = row(2, "assistant", "Let me check.", [
+            "tool_calls": .array([call("files", "terminal", #"{"command":"ls"}"#)])
+        ])
+        let start = [row(1, "user", "List the files"), declaration]
+        let (chat, jump, timeline, _) = try await promptChat { _ in
+            .json(200, .object(["messages": .array(start), "pagination": .object([
+                "offset": .number(0), "total": .number(3), "has_newer": .bool(true)
+            ])]))
+        }
+        try await jump.select(XCTUnwrap(timeline.prompts.last), in: timeline)
+        let result = row(3, "tool", "a.txt", ["tool_call_id": .string("files"), "tool_name": .string("terminal")])
+        let grown = start + [result] + (4...125).map { row($0, "assistant", "Reply \($0)") }
+        _ = HermesHostFixture.configuration { request in
+            guard let url = request.url, let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                  let offset = query.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
+                  let limit = query.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return .json(400, .null) }
+            return .json(200, .object(["messages": .array(Array(grown.dropFirst(offset).prefix(limit)))]))
+        }
+        try await jump.advance(from: XCTUnwrap(jump.page))
+        let page = try XCTUnwrap(jump.page)
+        let tool = try XCTUnwrap(page.tools.values.flatMap { $0 }.flatMap(\.toolCalls).first)
+        XCTAssertEqual(tool.args, ["command": .string("ls")])
+        XCTAssertNotNil(page.next)
+        try await jump.advance(from: page)
+        let last = try XCTUnwrap(jump.page)
+        XCTAssertEqual((page.messages + last.messages).compactMap(\.rowID), Array(4...125))
+        XCTAssertNil(last.next)
+        XCTAssertEqual(chat.pages.offsets, [0])
+    }
+
     func testContinueKeepsTheCurrentPageWhenARewindMovedTheBoundary() async throws {
         let (chat, jump, timeline, fixture) = try await promptChat()
         try await jump.select(XCTUnwrap(timeline.prompts.last), in: timeline)
@@ -652,6 +683,11 @@ import Observation
             XCTFail("The first row no longer matches the end of the displayed page")
         } catch HermesPromptReadError.missing {}
         XCTAssertEqual(jump.page?.id, first.id)
+        let anchor = try XCTUnwrap(fixture["around"]["messages"].list?.last)
+        _ = HermesHostFixture.configuration { _ in .json(200, .object(["messages": .array([anchor])])) }
+        try await jump.advance(from: first)
+        XCTAssertEqual(jump.page?.id, first.id)
+        XCTAssertNil(jump.page?.next)
         XCTAssertEqual(chat.model.messages.compactMap(\.rowID), [7, 8])
     }
 

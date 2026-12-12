@@ -104,7 +104,8 @@ struct HermesTranscriptHistory: Equatable {
         let id = UUID()
         let source: Source
         let date: Date?
-        let next: HermesPromptWindow.Start?
+        var next: HermesPromptWindow.Start?
+        let trailingCalls: HermesTranscriptProjection.Calls
         let messages: [ChatMessage]
         let rows: [TranscriptMessage]
         let reasoning: [String?: [ReasoningGroup]]
@@ -112,11 +113,14 @@ struct HermesTranscriptHistory: Equatable {
         let activityAnchorIDs: Set<String>
         let compression: CompressionReferenceCard?
 
-        @MainActor init(window: HermesPromptWindow, start: HermesPromptWindow.Start, source: Source) throws {
+        @MainActor init(window: HermesPromptWindow, start: HermesPromptWindow.Start, source: Source,
+                        precedingCalls: HermesTranscriptProjection.Calls) throws {
             self.source = source
             date = window.rows.first.flatMap(HermesPrompt.date)
             next = window.next
-            let projection = HermesTranscriptProjection.project(window.rows, root: source.key)
+            var calls = precedingCalls
+            let projection = HermesTranscriptProjection.project(window.rows, root: source.key, carrying: &calls)
+            trailingCalls = calls
             let messages = projection.messages.map(HermesChatTurnCoordinator.displayed)
             self.messages = messages
             let groups = ChatViewModel.reasoningDisplayGroups(messages: messages, archivedGroups: projection.reasoningGroups)
@@ -212,7 +216,7 @@ struct HermesTranscriptHistory: Equatable {
     func advance(from page: Page) async throws {
         guard self.page?.id == page.id, let next = page.next, !Task.isCancelled else { throw CancellationError() }
         cancelNavigation()
-        try await showPage(startingAt: next, source: page.source)
+        try await showPage(startingAt: next, source: page.source, precedingCalls: page.trailingCalls)
     }
 
     func cancelNavigation() {
@@ -227,11 +231,16 @@ struct HermesTranscriptHistory: Equatable {
         chat?.followLatch = .init()
     }
 
-    private func showPage(startingAt start: HermesPromptWindow.Start, source: Source) async throws {
+    private func showPage(startingAt start: HermesPromptWindow.Start, source: Source,
+                          precedingCalls: HermesTranscriptProjection.Calls = [:]) async throws {
         let window = try await read(from: source) {
             try await engine.wire.promptWindow(source.key, profile: source.profile, start: start)
         }
-        opened = try Page(window: window, start: start, source: source)
+        guard !window.rows.isEmpty else {
+            opened?.next = nil
+            return
+        }
+        opened = try Page(window: window, start: start, source: source, precedingCalls: precedingCalls)
     }
 
     private func read<T>(from owner: Source, _ fetch: () async throws -> T) async throws -> T {
@@ -297,6 +306,8 @@ struct HermesCompaction: Equatable {
 }
 
 enum HermesTranscriptProjection {
+    typealias Calls = [String: (name: String?, args: [String: JSONValue]?)]
+
     struct Result: Equatable {
         var messages: [ChatMessage] = []
         var toolCallGroups: [ToolCallGroup] = []
@@ -305,11 +316,16 @@ enum HermesTranscriptProjection {
     }
 
     static func project(_ rows: [BotJSON], root: String) -> Result {
+        var calls = Calls()
+        return project(rows, root: root, carrying: &calls)
+    }
+
+    static func project(_ rows: [BotJSON], root: String, carrying trailingCalls: inout Calls) -> Result {
         var result = Result()
         var tools: [ToolCall] = []
         var reasoning: [String] = []
         var pendingStart: Int?
-        var calls: [String: (name: String?, args: [String: JSONValue]?)] = [:]
+        var calls = trailingCalls
         var unanchoredTools = 0
         var unanchoredReasoning = 0
 
@@ -364,10 +380,12 @@ enum HermesTranscriptProjection {
                 ))
             case "assistant", "user":
                 flushRound()
+                trailingCalls.removeAll(keepingCapacity: true)
                 if role == "assistant" {
                     for call in row["tool_calls"].list ?? [] {
                         guard let id = call["id"].text ?? call["call_id"].text else { continue }
                         calls[id] = (toolName(call, labels: row["tool_call_labels"][id]), arguments(call["function"]["arguments"]))
+                        trailingCalls[id] = calls[id]
                     }
                     let thought = row["display_reasoning"].text ?? row["reasoning"].text ?? row["reasoning_content"].text
                     if let thought, !thought.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

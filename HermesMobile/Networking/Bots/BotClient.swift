@@ -130,7 +130,7 @@ import Foundation
     func promptWindow(_ key: String, profile: String, start: HermesPromptWindow.Start) async throws -> HermesPromptWindow {
         let request: HermesREST = switch start {
         case .prompt(let id): .sessionMessagesAround(key: key, profile: profile, rowID: id)
-        case .after(_, let offset, _): .sessionMessagesForward(key: key, profile: profile, offset: offset)
+        case .after(_, let offset): .sessionMessagesForward(key: key, profile: profile, offset: offset)
         }
         let reply = try await promptRead(request, key: key, profile: profile)
         return try HermesPromptWindow(reply, start: start)

@@ -154,7 +154,7 @@ struct HermesPromptTimelinePage: Sendable {
 struct HermesPromptWindow: Sendable {
     enum Start: Sendable {
         case prompt(Int)
-        case after(rowID: Int, offset: Int, total: Int?)
+        case after(rowID: Int, offset: Int)
     }
 
     let rows: [BotJSON]
@@ -164,30 +164,30 @@ struct HermesPromptWindow: Sendable {
         guard let messages = reply["messages"].list, let first = messages.first else { throw HermesPromptReadError.missing }
         let pagination = reply["pagination"]
         let offset: Int?
-        let total: Int?
-        var page = messages.prefix(HermesREST.promptPageSize)
+        let page: ArraySlice<BotJSON>
+        let hasNewer: Bool
         var seen = Set<Int>()
         switch start {
         case .prompt(let id):
             guard first["id"].integer == id, first["role"].text == "user" else { throw HermesPromptReadError.missing }
+            page = messages.prefix(HermesREST.promptPageSize)
             offset = pagination["offset"].integer
-            total = pagination["total"].integer
-        case .after(let id, let anchor, let count):
+            hasNewer = pagination["has_newer"].flag ?? (messages.count >= HermesREST.promptPageSize)
+        case .after(let id, let anchor):
             guard first["id"].integer == id, anchor >= 0, anchor < Int.max else { throw HermesPromptReadError.missing }
-            page = page.dropFirst()
+            page = messages.dropFirst().prefix(HermesREST.promptPageSize)
             seen.insert(id)
             offset = anchor + 1
-            total = count
+            hasNewer = messages.count > page.count + 1
         }
         rows = page.filter { row in
             guard let id = row["id"].integer, id > 0 else { return false }
             return seen.insert(id).inserted
         }
-        guard !rows.isEmpty else { throw HermesPromptReadError.missing }
-        if let offset, offset >= 0, offset <= Int.max - page.count,
-           let last = page.last?["id"].integer, last > 0,
-           pagination["has_newer"].flag ?? total.map({ offset + page.count < $0 }) ?? (messages.count >= HermesREST.promptPageSize) {
-            next = .after(rowID: last, offset: offset + page.count - 1, total: total)
+        guard !rows.isEmpty || page.isEmpty else { throw HermesPromptReadError.missing }
+        if hasNewer, let offset, offset >= 0, offset <= Int.max - page.count,
+           let last = page.last?["id"].integer, last > 0 {
+            next = .after(rowID: last, offset: offset + page.count - 1)
         } else {
             next = nil
         }

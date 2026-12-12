@@ -275,7 +275,7 @@ enum HermesREST: Equatable, Sendable {
             return try Self.pathQuery(base, "api/sessions/\(key)/messages", [
                 URLQueryItem(name: "profile", value: profile),
                 URLQueryItem(name: "order", value: "oldest"),
-                URLQueryItem(name: "limit", value: String(Self.promptPageSize)),
+                URLQueryItem(name: "limit", value: String(Self.promptPageSize + 2)),
                 URLQueryItem(name: "offset", value: String(offset)),
                 URLQueryItem(name: "include_compacted", value: "true")
             ])

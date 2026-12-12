@@ -306,7 +306,7 @@ final class HermesRequestTests: XCTestCase {
             (.sessionMessagesAround(key: "tip", profile: "triage", rowID: 71), "GET",
              "https://hermes.example:9120/api/sessions/tip/messages/around?profile=triage&row_id=71&limit=120", nil, [:]),
             (.sessionMessagesForward(key: "tip", profile: "triage", offset: 129), "GET",
-             "https://hermes.example:9120/api/sessions/tip/messages?profile=triage&order=oldest&limit=120&offset=129&include_compacted=true", nil, [:]),
+             "https://hermes.example:9120/api/sessions/tip/messages?profile=triage&order=oldest&limit=122&offset=129&include_compacted=true", nil, [:]),
             (.sessionList(profile: "triage", offset: 100, archived: true), "GET",
              "https://hermes.example:9120/api/sessions?profile=triage&order=recent&archived=only&limit=100&offset=100&exclude_sources=kanban,oneshot,subagent,tool",
              nil, [:]),
