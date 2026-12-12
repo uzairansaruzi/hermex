@@ -73,6 +73,20 @@ final class ChatOutputsTests: XCTestCase {
         XCTAssertTrue(outputs.files.isEmpty)
     }
 
+    func testMultiFileWritesIncludeEachChangedPathOnce() async throws {
+        let calls = [
+            ToolCall(name: "write_file", preview: nil, args: ["file_path": .string("route.txt")], isCompleted: true),
+            ToolCall(name: "patch", preview: nil, args: [
+                "paths": .array([.string("map.png"), .string("trails.txt")]),
+                "edits": .array([.object(["path": .string("notes.txt")]), .object(["path": .string("trails.txt")])])
+            ], isCompleted: true)
+        ]
+        let outputs = try await ChatOutputs.build(messages: [], toolGroups: [.init(anchorMessageID: nil, toolCalls: calls)],
+                                                  workspaceRoot: root)
+        XCTAssertEqual(outputs.images.map(\.displayPath), ["map.png"])
+        XCTAssertEqual(outputs.files.map(\.displayPath), ["trails.txt", "notes.txt", "route.txt"])
+    }
+
     func testResolvedPathsKeepDistinctFilesWithoutDisclosingHostFolders() async throws {
         let message = ChatMessage(role: "assistant", content: "[Report](./Reports/day%20one.pdf)",
                                   timestamp: nil, messageId: "reply")

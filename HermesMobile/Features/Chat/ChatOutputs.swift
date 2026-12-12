@@ -74,7 +74,8 @@ struct ChatOutputs {
             for group in tools.groups(anchorMessageID: anchorID).reversed() {
                 for call in group.toolCalls.reversed() {
                     try Task.checkCancellation()
-                    if let path = outputPath(for: call) {
+                    for path in outputPaths(for: call) {
+                        try Task.checkCancellation()
                         append(path, anchorID: anchorID, toolRenderID: group.transcriptRenderID(for: call))
                     }
                 }
@@ -118,19 +119,20 @@ struct ChatOutputs {
             || ToolCallSummaryFormatter.kind(forToolNamed: tool.name) == .write)
     }
 
-    private static func outputPath(for tool: ToolCall) -> String? {
+    private static func outputPaths(for tool: ToolCall) -> [String] {
         guard isOutputCandidate(tool), ToolCallSummaryFormatter.completedSuccessfully(tool),
-              !ToolCallDiff.resultReportsNoChange(for: tool) else { return nil }
+              !ToolCallDiff.resultReportsNoChange(for: tool) else { return [] }
         let result = tool.preview.flatMap(ToolCallDisplayFormatter.parsedJSONValue(from:))
         if tool.name == "image_generate" {
-            if let path = tool.imagePath { return path }
-            guard case let .object(fields)? = result else { return nil }
-            if case let .string(path)? = fields["image"] { return path }
-            if case let .object(meta)? = fields["meta"], case let .string(path)? = meta["image"] { return path }
-            return nil
+            if let path = tool.imagePath { return [path] }
+            guard case let .object(fields)? = result else { return [] }
+            if case let .string(path)? = fields["image"] { return [path] }
+            if case let .object(meta)? = fields["meta"], case let .string(path)? = meta["image"] { return [path] }
+            return []
         }
-        if case let .object(fields)? = result, case let .string(path)? = fields["resolved_path"] { return path }
-        guard case let .string(path)? = tool.args?["path"] else { return nil }
-        return path
+        if case let .object(fields)? = result, case let .string(path)? = fields["resolved_path"], !path.isEmpty {
+            return [path]
+        }
+        return ToolCallSummaryFormatter.rawChangedPaths(args: tool.args ?? [:])
     }
 }
