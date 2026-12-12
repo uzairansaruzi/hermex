@@ -480,7 +480,7 @@ private extension HermesCall {
     var isCancellationSafe: Bool {
         switch self {
         case .fileAttach, .completePath, .completeFolder, .completeWorkspacePath, .completeSlash, .subagentList, .subagentTail,
-             .subagentRoster,
+             .subagentRoster, .processList,
              .sessionActiveList, .approvalPending, .sessionMostRecent, .setupStatus, .profilesList, .profileModelOptions,
              .projectsTree,
              .commitMessage, .approvalSummary, .displayStatus, .displayObserve, .pluginsList, .rollbackList,
@@ -492,7 +492,7 @@ private extension HermesCall {
     var timesOutLocally: Bool {
         switch self {
         case .subagentList, .subagentTail, .subagentRoster, .sessionActiveList, .approvalPending, .sessionMostRecent,
-             .setupStatus, .completeSlash, .slashExec,
+             .setupStatus, .processList, .completeSlash, .slashExec,
              .profileModelOptions, .projectsTree, .completeFolder, .completeWorkspacePath, .commitMessage,
              .approvalSummary, .displayStatus, .displayObserve, .displayLeaseAcquire, .displayLeaseRelease,
              .displayStart, .displayStop, .pluginsList, .pluginsToggle, .pluginsInstall, .pluginsRemove, .pluginsUpdate,

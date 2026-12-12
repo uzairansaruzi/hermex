@@ -561,6 +561,15 @@ branch, a rewind, a compaction, a busy and a settled delete, a titled create), a
 session settings (a `model` edit, Fast, reasoning, personality and approval mode, and the
 `config.set model` and scoped Fast refusals).
 
+`process-list.json` is a separate manual capture from both modes of
+`scripts/local-hermes`. In a disposable workspace, have the stub model call
+`terminal` in the background with a marker script that prints two short chunks
+and runs `sleep 600`. Save that runtime's `agent.terminal.output` payloads and
+`process.list` result. Verify the marker's command and id before calling
+`process.kill` on just that row. Capture the reply and one more list, then
+delete the disposable session. Replace ids, paths, PID and timestamps before
+saving the fixture. `HermesChatTurnTests` exercises both host shapes.
+
 ## Reconnect contract
 
 `HermesConversation` (`bots.md`) runs one path for every attach and reattach, so a first

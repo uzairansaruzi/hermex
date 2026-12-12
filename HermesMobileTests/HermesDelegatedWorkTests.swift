@@ -403,6 +403,222 @@ import Observation
     }
 }
 
+@MainActor final class HermesBackgroundProcessesTests: XCTestCase {
+    private let context = HermesBackgroundProcesses.Context(connectionID: UUID(), runtime: "runtime", generation: 1)
+    private let running: BotJSON = .object(["session_id": .string("server"), "status": .string("running"),
+                                           "command": .string("serve"), "started_epoch": .number(1)])
+
+    func testFirstListFailureOffersRefreshWithoutReportingAZeroCount() async {
+        let wire = HermesDelegatedWorkWire()
+        let model = HermesBackgroundProcesses(wire: wire)
+        wire.handler = { _, _ in throw BotFailure.transport }
+        await model.connect(context)
+        XCTAssertTrue(model.showsButton)
+        XCTAssertNil(model.runningCount)
+
+        wire.handler = { _, _ in .object(["processes": .array([])]) }
+        await model.refresh()
+        XCTAssertFalse(model.showsButton)
+
+        wire.handler = { _, _ in throw BotFailure.rejected(-32601) }
+        await model.refresh()
+        XCTAssertFalse(model.showsButton)
+    }
+
+    func testMixedListKeepsInspectableTailsAndOffersStopOnlyForRunningProcesses() async throws {
+        let wire = HermesDelegatedWorkWire()
+        let longTail = String(repeating: "文", count: 6_000) + "\u{1B}[31mcomplete\u{1B}[0m"
+        let rows: [BotJSON] = [
+            .object(["session_id": .string("build"), "status": .string("exited"), "exit_code": .number(0),
+                     "output_tail": .string(longTail)]),
+            .object(["session_id": .string("minimal")]),
+            .object(["session_id": .string("future"), "status": .string("pending"), "output_preview": .string("queued")]),
+            .object(["session_id": .string(" "), "status": .string("running")]), .null, running, running
+        ]
+        wire.handler = { _, _ in .object(["processes": .array(rows)]) }
+        let model = HermesBackgroundProcesses(wire: wire)
+        await model.connect(context)
+
+        XCTAssertEqual(model.runningCount, 1)
+        XCTAssertEqual(model.processes.map(\.id), ["server", "build", "minimal", "future"])
+        let build = try XCTUnwrap(model.processes.first { $0.id == "build" })
+        XCTAssertEqual(build.exitCode, 0)
+        XCTAssertTrue(build.output.hasSuffix("文complete"))
+        XCTAssertFalse(build.output.contains("�"))
+        XCTAssertLessThanOrEqual(build.output.utf8.count, 16 * 1024)
+        XCTAssertEqual(model.processes.last?.output, "queued")
+        XCTAssertEqual(model.processes.compactMap(model.prepareStop).map(\.process.id), ["server"])
+    }
+
+    func testRefreshKeepsOnlyNewOutputBeyondTheSnapshotForTheSameProcess() async {
+        let wire = HermesDelegatedWorkWire()
+        let model = HermesBackgroundProcesses(wire: wire)
+        var row = running.fields ?? [:]
+        row["output_tail"] = .string("A")
+        wire.handler = { _, _ in .object(["processes": .array([.object(row)])]) }
+        await model.connect(context)
+        wire.handler = { [weak model] _, _ in
+            model?.receiveOutput(.object(["process_id": .string("server"), "chunk": .string("B")]))
+            row["output_tail"] = .string("AB")
+            model?.receiveOutput(.object(["process_id": .string("server"), "chunk": .string("C")]))
+            return .object(["processes": .array([.object(row)])])
+        }
+        await model.refresh()
+        XCTAssertEqual(model.processes.first?.output, "ABC")
+
+        wire.handler = { [weak model] _, _ in
+            model?.receiveOutput(.object(["process_id": .string("server"), "chunk": .string("D")]))
+            row["started_epoch"] = .number(2)
+            row["output_tail"] = .string("restart")
+            return .object(["processes": .array([.object(row)])])
+        }
+        await model.refresh()
+        XCTAssertEqual(model.processes.first?.output, "restart")
+    }
+
+    func testOutputLimitDoesNotExposeSplitTerminalControlSequences() {
+        var process = HermesBackgroundProcess(id: "server", entry: running)
+        process.append("\u{1B}P$q")
+        process.append("m\u{07}private\u{1B}")
+        process.append("\\\u{1B}[3")
+        process.append("1m" + String(repeating: "x", count: 16_383))
+        XCTAssertEqual(process.output.first, "x")
+        XCTAssertEqual(process.output.utf8.count, 16_383)
+    }
+
+    func testReattachDiscardsAnOldReadAndConfirmationEvenWhenTheProcessIDMatches() async throws {
+        let wire = HermesDelegatedWorkWire()
+        let model = HermesBackgroundProcesses(wire: wire)
+        let list: BotJSON = .object(["processes": .array([running])])
+        wire.handler = { _, _ in list }
+        await model.connect(context)
+        let action = try XCTUnwrap(model.prepareStop(try XCTUnwrap(model.processes.first)))
+        let reading = expectation(description: "original runtime reading")
+        var release: CheckedContinuation<BotJSON, Never>?
+        wire.handler = { _, _ in
+            await withCheckedContinuation {
+                release = $0
+                reading.fulfill()
+            }
+        }
+        let refresh = Task { await model.refresh() }
+        await fulfillment(of: [reading], timeout: 2)
+        wire.handler = { _, _ in list }
+        await model.connect(.init(connectionID: context.connectionID, runtime: context.runtime, generation: 2))
+        release?.resume(returning: .object(["processes": .array([])]))
+        await refresh.value
+        await model.stop(action)
+
+        XCTAssertEqual(model.runningCount, 1)
+        XCTAssertFalse(wire.calls.contains { $0.method == "process.kill" })
+    }
+
+    func testStopRechecksTheProcessStartBeforeActingOnAReusedID() async throws {
+        let wire = HermesDelegatedWorkWire()
+        let model = HermesBackgroundProcesses(wire: wire)
+        var row = running
+        wire.handler = { _, _ in .object(["processes": .array([row])]) }
+        await model.connect(context)
+        let action = try XCTUnwrap(model.prepareStop(try XCTUnwrap(model.processes.first)))
+        row = .object(["session_id": .string("server"), "status": .string("running"), "command": .string("serve"),
+                       "started_epoch": .number(2)])
+        await model.stop(action)
+
+        XCTAssertFalse(wire.calls.contains { $0.method == "process.kill" })
+        XCTAssertEqual(model.processes.first?.identity.startedEpoch, 2)
+    }
+
+    func testProcessThatExitsDuringStopShowsItsOwnExitCodeAndLastOutput() async throws {
+        let wire = HermesDelegatedWorkWire()
+        let list: BotJSON = .object(["processes": .array([running])])
+        wire.handler = { method, _ in
+            if method == "process.list" { return list }
+            return .object(["status": .string("already_exited"), "exit_code": .number(0), "output": .string("Done")])
+        }
+        let model = HermesBackgroundProcesses(wire: wire)
+        await model.connect(context)
+        let action = try XCTUnwrap(model.prepareStop(try XCTUnwrap(model.processes.first)))
+        await model.stop(action)
+
+        let row = try XCTUnwrap(model.processes.first)
+        XCTAssertEqual(row.status, .exited)
+        XCTAssertEqual(row.exitCode, 0)
+        XCTAssertEqual(row.output, "Done")
+        XCTAssertEqual(model.runningCount, 0)
+    }
+
+    func testRefreshDuringStopPicksUpANewCommandWithoutInterruptingTheWrite() async throws {
+        let wire = HermesDelegatedWorkWire()
+        let model = HermesBackgroundProcesses(wire: wire)
+        var rows = [running]
+        let sent = expectation(description: "stop sent")
+        var finish: CheckedContinuation<BotJSON, Never>?
+        wire.handler = { method, _ in
+            if method == "process.list" { return .object(["processes": .array(rows)]) }
+            return await withCheckedContinuation {
+                finish = $0
+                sent.fulfill()
+            }
+        }
+        await model.connect(context)
+        let action = try XCTUnwrap(model.prepareStop(try XCTUnwrap(model.processes.first)))
+        let stopping = Task { await model.stop(action) }
+        await fulfillment(of: [sent], timeout: 2)
+        await model.refresh()
+        XCTAssertEqual(model.processes.first?.status, .running)
+        rows = [.object(["session_id": .string("next"), "status": .string("running")])]
+        finish?.resume(returning: .object(["status": .string("killed"), "exit_code": .number(-15)]))
+        await stopping.value
+
+        await waitUntil("new command listed") { model.processes.first?.id == "next" }
+        XCTAssertEqual(model.runningCount, 1)
+        XCTAssertEqual(wire.calls.filter { $0.method == "process.kill" }.count, 1)
+    }
+
+    func testUnconfirmedStopsKeepTheProcessRunningAndNeverRetry() async throws {
+        let list: BotJSON = .object(["processes": .array([running])])
+        let results: [Result<BotJSON, BotFailure>] = [
+            .success(.object(["status": .string("error")])),
+            .success(.object(["status": .string("queued")])),
+            .success(.object(["status": .string("killed"), "session_id": .string("another")])),
+            .failure(.rejected(4001)), .failure(.transport)
+        ]
+        for result in results {
+            let wire = HermesDelegatedWorkWire()
+            wire.handler = { method, _ in method == "process.list" ? list : try result.get() }
+            let model = HermesBackgroundProcesses(wire: wire)
+            await model.connect(context)
+            let action = try XCTUnwrap(model.prepareStop(try XCTUnwrap(model.processes.first)))
+            await model.stop(action)
+
+            XCTAssertEqual(wire.calls.filter { $0.method == "process.kill" }.count, 1)
+            XCTAssertNotNil(model.errorMessage)
+            XCTAssertEqual(model.processes.first?.status, .running)
+            XCTAssertEqual(model.runningCount, 1)
+        }
+    }
+
+    func testMissingProcessReconcilesTheListWithoutClaimingAStop() async throws {
+        for code in [4044, 4001] {
+            let wire = HermesDelegatedWorkWire()
+            var rows = [running]
+            wire.handler = { method, _ in
+                if method == "process.list" { return .object(["processes": .array(rows)]) }
+                rows = []
+                throw BotFailure.rejected(code)
+            }
+            let model = HermesBackgroundProcesses(wire: wire)
+            await model.connect(context)
+            let action = try XCTUnwrap(model.prepareStop(try XCTUnwrap(model.processes.first)))
+            await model.stop(action)
+
+            XCTAssertTrue(model.processes.isEmpty)
+            XCTAssertNil(model.runningCount)
+            XCTAssertNil(model.errorMessage)
+        }
+    }
+}
+
 @MainActor private final class HermesDelegatedWorkWire: BotTransport {
     struct Call {
         let method: String

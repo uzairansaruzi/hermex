@@ -1100,6 +1100,8 @@ struct HermesLostTurn: Equatable {
             syncBotWorkSummary()
         case "subagent.spawn_requested", "subagent.start", "subagent.progress", "subagent.tool", "subagent.complete":
             activity.delegatedWork.noteSubagentEvent()
+        case "agent.terminal.output" where live:
+            activity.processes.receiveOutput(payload)
         case "status.update":
             switch payload["kind"].text {
             case "compacting", "compressing":
@@ -1825,6 +1827,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         requests.reset()
         settings.disconnect()
         activity.delegatedWork.disconnect()
+        activity.processes.disconnect()
         heldFrames = []; deltasInRebuild = []; replayedReply = ""
     }
 
@@ -1876,10 +1879,14 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         sideTasks.didConnect(runtime: runtime, attempt: attempt)
         Task { [settings] in await settings.connect(runtime: runtime, attempt: attempt) }
         Task { [slashCommands] in await slashCommands.connect(runtime: runtime, attempt: attempt) }
-        let workers = HermesDelegatedWork.Context(connectionID: engine.connection.id, runtime: runtime, generation: attempt)
+        let context = HermesDelegatedWork.Context(connectionID: engine.connection.id, runtime: runtime, generation: attempt)
         Task { [weak self] in
-            guard let self, self.engine.generation == attempt else { return }
-            await self.activity.delegatedWork.connect(workers)
+            guard let self, self.engine.generation == attempt, self.engine.connectionState == .connected else { return }
+            await self.activity.delegatedWork.connect(context)
+        }
+        Task { [weak self] in
+            guard let self, self.engine.generation == attempt, self.engine.connectionState == .connected else { return }
+            await self.activity.processes.connect(context)
         }
     }
 
@@ -1917,6 +1924,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         requests.willLeave()
         requests.disconnect()
         activity.delegatedWork.disconnect()
+        activity.processes.disconnect()
     }
 
     func conversationDidDisconnect(_ failure: BotFailure, retrying: Bool) {

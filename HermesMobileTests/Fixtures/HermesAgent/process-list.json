@@ -1,0 +1,107 @@
+{
+  "hermes_agent_sha": "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "version": "1.0.0",
+  "reply": {
+    "dashboard": {
+      "running": {
+        "processes": [
+          {
+            "session_id": "process-1",
+            "command": "./serve-maps",
+            "cwd": "/workspace",
+            "pid": 123,
+            "owner_task_id": "task-1",
+            "started_at": "2026-01-01T12:00:00",
+            "uptime_seconds": 3,
+            "status": "running",
+            "output_preview": "\u001b[32mGenerating route tiles\u001b[0m\nWrote 246 files\nRoute index ready\n",
+            "output_tail": "\u001b[32mGenerating route tiles\u001b[0m\nWrote 246 files\nRoute index ready\n"
+          }
+        ]
+      },
+      "kill": {
+        "status": "killed",
+        "session_id": "process-1",
+        "completion_reason": "killed",
+        "termination_source": "process.kill",
+        "output": "Generating route tiles\nWrote 246 files\nRoute index ready\n"
+      },
+      "finished": {
+        "processes": [
+          {
+            "session_id": "process-1",
+            "command": "./serve-maps",
+            "cwd": "/workspace",
+            "pid": 123,
+            "owner_task_id": "task-1",
+            "started_at": "2026-01-01T12:00:00",
+            "uptime_seconds": 3,
+            "status": "exited",
+            "output_preview": "\u001b[32mGenerating route tiles\u001b[0m\nWrote 246 files\nRoute index ready\n",
+            "exit_code": -15,
+            "exited_at": 1767268804,
+            "completion_reason": "killed",
+            "output_tail": "\u001b[32mGenerating route tiles\u001b[0m\nWrote 246 files\nRoute index ready\n"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "process_id": "process-1",
+          "chunk": "\u001b[32mGenerating route tiles\u001b[0m\nWrote 246 files\n"
+        },
+        {
+          "process_id": "process-1",
+          "chunk": "Route index ready\n"
+        }
+      ]
+    },
+    "gateway": {
+      "running": {
+        "processes": [
+          {
+            "session_id": "process-1",
+            "command": "./serve-maps",
+            "status": "running",
+            "exit_code": null,
+            "started_epoch": 1767268800,
+            "exited_at": null,
+            "completion_reason": null,
+            "output_tail": "\u001b[32mGenerating route tiles\u001b[0m\nWrote 246 files\nRoute index ready\n"
+          }
+        ]
+      },
+      "kill": {
+        "status": "killed",
+        "session_id": "process-1",
+        "completion_reason": "killed",
+        "termination_source": "process.kill",
+        "output": "Generating route tiles\nWrote 246 files\nRoute index ready\n"
+      },
+      "finished": {
+        "processes": [
+          {
+            "session_id": "process-1",
+            "command": "./serve-maps",
+            "status": "exited",
+            "exit_code": -15,
+            "started_epoch": 1767268800,
+            "exited_at": 1767268804,
+            "completion_reason": "killed",
+            "output_tail": "\u001b[32mGenerating route tiles\u001b[0m\nWrote 246 files\nRoute index ready\n"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "process_id": "process-1",
+          "chunk": "\u001b[32mGenerating route tiles\u001b[0m\nWrote 246 files\n"
+        },
+        {
+          "process_id": "process-1",
+          "chunk": "Route index ready\n"
+        }
+      ]
+    }
+  }
+}

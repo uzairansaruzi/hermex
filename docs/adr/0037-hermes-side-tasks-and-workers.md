@@ -1,4 +1,4 @@
-# 0037. Hermes side tasks and delegated workers
+# 0037. Hermes side tasks, delegated workers and background processes
 
 Area: chat-streaming
 
@@ -27,3 +27,28 @@ call. That rejects a worker that completed during confirmation and an id that ha
 been reused; the gateway then resolves the authorized live record at dispatch time.
 
 Lives in: `HermesMobile/Features/Chat/HermesDelegatedWork.swift`
+
+## Keep work controls reachable when the toolbar fills
+
+On a compact iPhone, putting Goal, Files, Git and both work counts in the
+navigation bar hid the title and left an empty system overflow button.
+The title opens chat settings. Keep it, Files and Git reachable by putting
+the work counts and remaining actions in a native More menu when the bar
+is crowded. The vertical bar still gets individual items.
+
+## Confirm process identity again before Stop
+
+In [#1420](https://github.com/uzairansaruzi/hermex/issues/1420), the process row's
+`session_id` identifies a command. The RPC's `session_id` identifies the chat runtime.
+Hermex rechecks the connection, runtime, attach generation, row id,
+command and available start fields before sending a single `process.kill`. The dashboard
+reports `started_at` and `uptime_seconds`. The Webapp reports `started_epoch`.
+Both can return output immediately and supply the exit code only on the next list.
+That read can fill in the code without losing the confirmed output or outcome.
+
+Both pinned hosts delivered `agent.terminal.output` after the turn. Only live chunks
+for a listed running process extend its tail. Replayed output is already in the next
+snapshot. `terminal.close` describes closing a desktop tab and neither host sent it on
+process exit, so the list and the result of Stop determine the displayed status.
+
+Lives in: `HermesMobile/Features/Chat/HermesChatActivity.swift`, `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`

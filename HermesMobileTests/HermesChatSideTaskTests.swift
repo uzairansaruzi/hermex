@@ -94,7 +94,7 @@ import Observation
         await chat.turn.activate()
         let methods = chat.host.requests.dropFirst(attached).compactMap { $0["method"].text }
         XCTAssertEqual(methods.filter { !["session.control.read", "model.options", "profiles.list", "commands.catalog",
-                                          "subagent.list"].contains($0) },
+                                          "subagent.list", "process.list"].contains($0) },
                        ["command.dispatch", "session.resume", "session.events.since", "session.resume"],
                        "reattaching only reads")
     }

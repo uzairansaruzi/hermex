@@ -343,7 +343,7 @@ import XCTest
 
         let calls: [HermesCall] = [
             .subagentList(sessionID: "runtime"), .subagentTail(sessionID: "runtime", subagentID: "worker"), .sessionActiveList(),
-            .subagentRoster(profile: "default")
+            .subagentRoster(profile: "default"), .processList(sessionID: "runtime")
         ]
         for call in calls {
             let method = call.method
@@ -371,7 +371,7 @@ import XCTest
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [BotHTTPFixture.self]
         let socket = BotScriptedSocket()
-        socket.withholdReply = { ["subagent.list", "session.active_list", "subagent.roster"].contains($0["method"].text) }
+        socket.withholdReply = { ["subagent.list", "session.active_list", "subagent.roster", "process.list"].contains($0["method"].text) }
         let client = BotClient(connection: connection(), configuration: configuration,
                                rpcDeadline: .milliseconds(50)) { _ in socket }
         var disconnects = 0
@@ -379,7 +379,8 @@ import XCTest
         try await client.connect()
         defer { client.close() }
 
-        for call in [HermesCall.subagentList(sessionID: "runtime"), .sessionActiveList(), .subagentRoster(profile: "default")] {
+        for call in [HermesCall.subagentList(sessionID: "runtime"), .sessionActiveList(), .subagentRoster(profile: "default"),
+                     .processList(sessionID: "runtime")] {
             do {
                 _ = try await client.call(call)
                 XCTFail("Timed-out \(call.method) succeeded")
