@@ -10,7 +10,9 @@ Lives in: `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`
 
 ## Keep Jump to Prompt outside the live history
 
-Both the pinned dashboard and gateway Webapp serve `timeline` and `messages/around` ([#1742](https://github.com/uzairansaruzi/hermex/issues/1742)). The pin's `persistence/sqlite/conversation/_store/timeline.py` can keep a prompt's original row as its cursor while returning the current copy's `row_id` after compaction. Follow `next_cursor` verbatim. Continue uses the next prompt in display order after the last prompt represented on the page. Comparing row numbers can skip a prompt or go backwards.
+Both the pinned dashboard and gateway Webapp serve `timeline` and `messages/around` ([#1742](https://github.com/uzairansaruzi/hermex/issues/1742)). The pin's `persistence/sqlite/conversation/_store/timeline.py` can keep a prompt's original row as its cursor while returning the current copy's `row_id` after compaction. Follow `next_cursor` verbatim.
+
+A page can end before the answer to its last prompt. Continue uses the display offset from `messages/around` with `messages?order=oldest&include_compacted=true`. Both reads include the same lineage. Include the last displayed row in the read, verify its ID and omit it from the new page. If a rewind or compaction moved the boundary, leave the current page in place.
 
 Resolve an already displayed prompt to its current render ID just before scrolling, since a prepend shifts the indices. Otherwise render one independent page of up to 120 rows. Adding it to the newest rows would count the gap incorrectly in `nextOffset` and could make a later cache write or rewind treat those rows as contiguous. A send, leaving the chat or Back to Latest invalidates pending reads even if the connection stays up. A changed attach or stored key invalidates the page too.
 

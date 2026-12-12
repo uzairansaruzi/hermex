@@ -52,6 +52,7 @@ enum HermesREST: Equatable, Sendable {
     case sessionMessages(key: String, profile: String, offset: Int? = nil)
     case sessionTimeline(key: String, profile: String, after: Int)
     case sessionMessagesAround(key: String, profile: String, rowID: Int)
+    case sessionMessagesForward(key: String, profile: String, offset: Int)
     case sessionList(profile: String, offset: Int, archived: Bool = false, scheduled: Bool = false, limit: Int? = nil)
     case sessionScan(profile: String, offset: Int)
     case updateSession(key: String, profile: String, change: HermesSessionChange, identity: HermesSessionWriteIdentity?)
@@ -269,6 +270,15 @@ enum HermesREST: Equatable, Sendable {
             }
             guard let url = parts.url else { throw BotFailure.invalidAddress }
             return Self.get(url)
+        case .sessionMessagesForward(let key, let profile, let offset):
+            guard Self.isSegment(key), !profile.isEmpty, offset >= 0 else { throw BotFailure.invalidAddress }
+            return try Self.pathQuery(base, "api/sessions/\(key)/messages", [
+                URLQueryItem(name: "profile", value: profile),
+                URLQueryItem(name: "order", value: "oldest"),
+                URLQueryItem(name: "limit", value: String(Self.promptPageSize)),
+                URLQueryItem(name: "offset", value: String(offset)),
+                URLQueryItem(name: "include_compacted", value: "true")
+            ])
         case .sessionTimeline(let key, let profile, let after):
             guard Self.isSegment(key), !profile.isEmpty, after >= 0 else { throw BotFailure.invalidAddress }
             return try Self.pathQuery(base, "api/sessions/\(key)/timeline", [

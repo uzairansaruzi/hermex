@@ -102,9 +102,9 @@ struct HermesTranscriptHistory: Equatable {
 
     struct Page: Identifiable {
         let id = UUID()
-        let timeline: Timeline
-        let prompt: HermesPrompt
-        let next: HermesPrompt?
+        let source: Source
+        let date: Date?
+        let next: HermesPromptWindow.Start?
         let messages: [ChatMessage]
         let rows: [TranscriptMessage]
         let reasoning: [String?: [ReasoningGroup]]
@@ -112,17 +112,11 @@ struct HermesTranscriptHistory: Equatable {
         let activityAnchorIDs: Set<String>
         let compression: CompressionReferenceCard?
 
-        @MainActor init(window: HermesPromptWindow, start: HermesPrompt, timeline: Timeline) throws {
-            self.timeline = timeline
-            prompt = start
-            let ids = Set(window.rows.compactMap(HermesTranscriptHistory.id))
-            if window.hasNewer != false, let last = timeline.prompts.firstIndex(where: { ids.contains($0.id) }), last > 0 {
-                next = timeline.prompts[last - 1]
-            } else {
-                next = nil
-            }
-
-            let projection = HermesTranscriptProjection.project(window.rows, root: timeline.source.key)
+        @MainActor init(window: HermesPromptWindow, start: HermesPromptWindow.Start, source: Source) throws {
+            self.source = source
+            date = window.rows.first.flatMap(HermesPrompt.date)
+            next = window.next
+            let projection = HermesTranscriptProjection.project(window.rows, root: source.key)
             let messages = projection.messages.map(HermesChatTurnCoordinator.displayed)
             self.messages = messages
             let groups = ChatViewModel.reasoningDisplayGroups(messages: messages, archivedGroups: projection.reasoningGroups)
@@ -130,7 +124,7 @@ struct HermesTranscriptHistory: Equatable {
             tools = Dictionary(grouping: projection.toolCallGroups, by: \.anchorMessageID)
             activityAnchorIDs = Set(groups.compactMap(\.anchorMessageID)).union(projection.toolCallGroups.compactMap(\.anchorMessageID))
             let rows = ChatViewModel.transcriptMessages(from: messages, renderedActivityAnchorIDs: activityAnchorIDs)
-            guard rows.first?.message.rowID == start.id else { throw HermesPromptReadError.missing }
+            if case .prompt(let id) = start, rows.first?.message.rowID != id { throw HermesPromptReadError.missing }
             self.rows = rows
             compression = projection.compaction.map {
                 ChatViewModel.hermesCompressionReferenceCard($0, messages: messages, transcriptMessages: rows)
@@ -163,7 +157,7 @@ struct HermesTranscriptHistory: Equatable {
     }
 
     var page: Page? {
-        guard let opened, opened.timeline.source == source else { return nil }
+        guard let opened, opened.source == source else { return nil }
         return opened
     }
 
@@ -200,7 +194,7 @@ struct HermesTranscriptHistory: Equatable {
             chat?.followLatch = .init(isFollowing: false)
             pendingScroll = Scroll(source: timeline.source, rowID: prompt.id, revision: revision)
         } else {
-            try await showPage(startingAt: prompt, in: timeline)
+            try await showPage(startingAt: .prompt(prompt.id), source: timeline.source)
         }
     }
 
@@ -218,7 +212,7 @@ struct HermesTranscriptHistory: Equatable {
     func advance(from page: Page) async throws {
         guard self.page?.id == page.id, let next = page.next, !Task.isCancelled else { throw CancellationError() }
         cancelNavigation()
-        try await showPage(startingAt: next, in: page.timeline)
+        try await showPage(startingAt: next, source: page.source)
     }
 
     func cancelNavigation() {
@@ -233,12 +227,11 @@ struct HermesTranscriptHistory: Equatable {
         chat?.followLatch = .init()
     }
 
-    private func showPage(startingAt prompt: HermesPrompt, in timeline: Timeline) async throws {
-        let source = timeline.source
+    private func showPage(startingAt start: HermesPromptWindow.Start, source: Source) async throws {
         let window = try await read(from: source) {
-            try await engine.wire.sessionMessagesAround(source.key, profile: source.profile, rowID: prompt.id)
+            try await engine.wire.promptWindow(source.key, profile: source.profile, start: start)
         }
-        opened = try Page(window: window, start: prompt, timeline: timeline)
+        opened = try Page(window: window, start: start, source: source)
     }
 
     private func read<T>(from owner: Source, _ fetch: () async throws -> T) async throws -> T {

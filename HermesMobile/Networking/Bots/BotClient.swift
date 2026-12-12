@@ -123,16 +123,20 @@ import Foundation
     }
 
     func sessionTimeline(_ key: String, profile: String, after: Int) async throws -> HermesPromptTimelinePage {
-        let reply = try await promptRead(.sessionTimeline(key: key, profile: profile, after: after), profile: profile)
+        let reply = try await promptRead(.sessionTimeline(key: key, profile: profile, after: after), key: key, profile: profile)
         return try HermesPromptTimelinePage(reply)
     }
 
-    func sessionMessagesAround(_ key: String, profile: String, rowID: Int) async throws -> HermesPromptWindow {
-        let reply = try await promptRead(.sessionMessagesAround(key: key, profile: profile, rowID: rowID), profile: profile)
-        return try HermesPromptWindow(reply, rowID: rowID)
+    func promptWindow(_ key: String, profile: String, start: HermesPromptWindow.Start) async throws -> HermesPromptWindow {
+        let request: HermesREST = switch start {
+        case .prompt(let id): .sessionMessagesAround(key: key, profile: profile, rowID: id)
+        case .after(_, let offset, _): .sessionMessagesForward(key: key, profile: profile, offset: offset)
+        }
+        let reply = try await promptRead(request, key: key, profile: profile)
+        return try HermesPromptWindow(reply, start: start)
     }
 
-    private func promptRead(_ request: HermesREST, profile: String) async throws -> BotJSON {
+    private func promptRead(_ request: HermesREST, key: String, profile: String) async throws -> BotJSON {
         guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
         let attempt = self.attempt
         let reply = try await http.reply(request, validateDispatch: { try self.checkOwner(attempt) })
@@ -148,6 +152,7 @@ import Foundation
         guard reply.status == 200 else { throw BotFailure.rejected(reply.status) }
         guard let body else { throw BotFailure.unsupported }
         if let owner = body["profile"].text, owner != profile { throw BotFailure.wrongIdentity }
+        if let session = body["session_id"].text, session != key { throw BotFailure.wrongIdentity }
         return body
     }
 

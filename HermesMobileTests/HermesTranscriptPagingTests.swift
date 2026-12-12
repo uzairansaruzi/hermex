@@ -614,18 +614,45 @@ import Observation
         XCTAssertEqual(chat.pages.offsets, [0])
     }
 
-    func testJumpLimitsAnOversizedPageAndContinuesInDisplayOrder() async throws {
+    func testContinueIncludesTheAnswerWhenAPageEndsOnAPrompt() async throws {
         let rows = [row(1, "user", "Train route 1")]
-            + (100...218).map { row($0, "assistant", "Stop \($0)") }
+            + (100...217).map { row($0, "assistant", "Stop \($0)") }
             + [row(3, "user", "Train route 2")]
-        let (chat, jump, timeline, _) = try await promptChat { _ in
-            .json(200, .object(["messages": .array(rows)]))
+        let (chat, jump, timeline, fixture) = try await promptChat { _ in
+            .json(200, .object(["messages": .array(rows), "pagination": .object([
+                "offset": .number(10), "total": .number(135), "has_newer": .bool(true)
+            ])]))
         }
         try await jump.select(XCTUnwrap(timeline.prompts.last), in: timeline)
         let page = try XCTUnwrap(jump.page)
         XCTAssertEqual(page.rows.count, 120)
-        XCTAssertEqual(page.next?.id, 3)
+        let continuation = Array(try XCTUnwrap(fixture["around"]["messages"].list).suffix(2))
+            + (fixture["continued"]["messages"].list ?? [])
+        _ = HermesHostFixture.configuration { request in
+            guard request.url?.path == Self.path, let url = request.url,
+                  URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                    .contains(URLQueryItem(name: "offset", value: "129")) == true else {
+                return .json(200, fixture["continued"])
+            }
+            return .json(200, .object(["messages": .array(continuation)]))
+        }
+        try await jump.advance(from: page)
+        XCTAssertEqual(jump.page?.rows.compactMap(\.message.rowID), [4, 5, 6, 7, 8])
+        XCTAssertNil(jump.page?.next)
         XCTAssertEqual(chat.pages.offsets, [0])
+    }
+
+    func testContinueKeepsTheCurrentPageWhenARewindMovedTheBoundary() async throws {
+        let (chat, jump, timeline, fixture) = try await promptChat()
+        try await jump.select(XCTUnwrap(timeline.prompts.last), in: timeline)
+        let first = try XCTUnwrap(jump.page)
+        _ = HermesHostFixture.configuration { _ in .json(200, fixture["continued"]) }
+        do {
+            try await jump.advance(from: first)
+            XCTFail("The first row no longer matches the end of the displayed page")
+        } catch HermesPromptReadError.missing {}
+        XCTAssertEqual(jump.page?.id, first.id)
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), [7, 8])
     }
 
     func testSendingWhileContinueLoadsKeepsTheLiveTranscriptOpen() async throws {
@@ -633,13 +660,15 @@ import Observation
         try await jump.select(XCTUnwrap(timeline.prompts.last), in: timeline)
         let first = try XCTUnwrap(jump.page)
         let parked = expectation(description: "Continue reached the host")
-        _ = HermesHostFixture.configuration { $0.url?.path == Self.path + "/around" ? .park : nil }
+        _ = HermesHostFixture.configuration { $0.url?.path == Self.path ? .park : nil }
         HermesHostFixture.onPark = { parked.fulfill() }
         let read = Task { try await jump.advance(from: first) }
         await fulfillment(of: [parked], timeout: 2)
         chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
         _ = await chat.model.sendMessage("New question")
-        HermesHostFixture.releaseParked(.json(200, fixture["continued"]))
+        let anchor = fixture["around"]["messages"].list?.last ?? .null
+        let rows = [anchor] + (fixture["continued"]["messages"].list ?? [])
+        HermesHostFixture.releaseParked(.json(200, .object(["messages": .array(rows)])))
         _ = await read.result
         XCTAssertNil(jump.page)
         XCTAssertEqual(chat.model.messages.last(where: { $0.role == "user" })?.content, "New question")
@@ -699,6 +728,9 @@ import Observation
                 if let around { return around(fixture) }
                 let row = query.first { $0.name == "row_id" }?.value
                 return .json(200, fixture[row == "1" ? "around" : "continued"])
+            case Self.path where query.contains(URLQueryItem(name: "order", value: "oldest")):
+                let anchor = fixture["around"]["messages"].list?.last ?? .null
+                return .json(200, .object(["messages": .array([anchor] + (fixture["continued"]["messages"].list ?? []))]))
             default: return pages.answer(request)
             }
         }

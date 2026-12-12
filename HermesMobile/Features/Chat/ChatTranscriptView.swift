@@ -172,7 +172,7 @@ struct ChatTranscriptView: View {
                     HostReasonDisclosure(text: errorHostReason)
                 }
             }
-        case .startPrompt?:
+        case .startPrompt? where promptPage == nil:
             Color.clear
             .contentShape(Rectangle())
             .onTapGesture {
@@ -186,7 +186,7 @@ struct ChatTranscriptView: View {
                         .padding(.top, 16)
                 }
             }
-        case nil:
+        case .startPrompt?, nil:
             transcriptScrollView
         }
     }
@@ -285,7 +285,8 @@ struct ChatTranscriptView: View {
                         proxy.scrollTo(transcriptContentID, anchor: .top)
                     }
                     continuity?.transcriptAppeared(
-                        scrollPositionController, isFollowing: shouldFollowLatestMessage || promptJump?.pendingScroll != nil
+                        scrollPositionController, isFollowing: shouldFollowLatestMessage
+                            || promptJump?.pendingScroll != nil || completedResponseRenderID != nil
                     )
                 }
                 .onDisappear { continuity?.transcriptDisappeared(scrollPositionController) }
@@ -710,7 +711,7 @@ struct HermesPromptPageView<Transcript: View>: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            if let date = page.prompt.date {
+            if let date = page.date {
                 Text(date, format: .dateTime.month().day().hour().minute())
                     .font(AppFont.subheadline())
                     .foregroundStyle(.appSecondary)

@@ -2416,9 +2416,14 @@ struct ChatView: View {
                 transcript()
             }
         }
-        .onChange(of: viewModel.promptJump?.page?.id) {
+        .onChange(of: completedResponseRenderID) { _, destination in
+            guard destination != nil, let jump = viewModel.promptJump, jump.page != nil else { return }
+            jump.backToLatest()
+            viewModel.followLatch = .init(isFollowing: false)
+        }
+        .onChange(of: viewModel.promptJump?.page?.id) { _, pageID in
             followScrollGeneration += 1
-            completedResponseRenderID = nil
+            if pageID != nil { completedResponseRenderID = nil }
             hydratedCompletionStreamID = nil
             completionScrollPolicy.readerDidInteract()
         }

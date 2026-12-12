@@ -2975,9 +2975,9 @@ final class ChatViewModel {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let files = mode.startsTurn && shown == nil && delivering == nil ? attachmentCoordinator.pendingAttachments : []
         guard !text.isEmpty || !files.isEmpty, !isHermesSubmissionUncertain else { return .kept }
-        promptJump?.backToLatest()
         sendErrorMessage = nil
         lastError = nil
+        promptJump?.backToLatest()
         if !files.isEmpty { attachmentCoordinator.setUploadAttachmentError(nil) }
         let promptID = "local-\(UUID().uuidString)"
         let prompt = ChatMessage(

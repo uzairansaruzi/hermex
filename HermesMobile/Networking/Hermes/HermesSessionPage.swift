@@ -121,7 +121,11 @@ struct HermesPrompt: Identifiable, Equatable, Sendable {
               !preview.isEmpty else { return nil }
         self.id = id
         self.preview = preview
-        date = entry["timestamp"].number.flatMap { stamp in
+        date = Self.date(entry)
+    }
+
+    static func date(_ entry: BotJSON) -> Date? {
+        entry["timestamp"].number.flatMap { stamp in
             guard stamp.isFinite, stamp > Date.distantPast.timeIntervalSince1970,
                   stamp < Date.distantFuture.timeIntervalSince1970 else { return nil }
             return Date(timeIntervalSince1970: stamp)
@@ -148,18 +152,45 @@ struct HermesPromptTimelinePage: Sendable {
 }
 
 struct HermesPromptWindow: Sendable {
-    let rows: [BotJSON]
-    let hasNewer: Bool?
+    enum Start: Sendable {
+        case prompt(Int)
+        case after(rowID: Int, offset: Int, total: Int?)
+    }
 
-    init(_ reply: BotJSON, rowID: Int) throws {
-        guard let messages = reply["messages"].list, let first = messages.first,
-              first["id"].integer == rowID, first["role"].text == "user" else { throw BotFailure.unsupported }
+    let rows: [BotJSON]
+    let next: Start?
+
+    init(_ reply: BotJSON, start: Start) throws {
+        guard let messages = reply["messages"].list, let first = messages.first else { throw HermesPromptReadError.missing }
+        let pagination = reply["pagination"]
+        let offset: Int?
+        let total: Int?
+        var page = messages.prefix(HermesREST.promptPageSize)
         var seen = Set<Int>()
-        rows = messages.prefix(HermesREST.promptPageSize).filter { row in
+        switch start {
+        case .prompt(let id):
+            guard first["id"].integer == id, first["role"].text == "user" else { throw HermesPromptReadError.missing }
+            offset = pagination["offset"].integer
+            total = pagination["total"].integer
+        case .after(let id, let anchor, let count):
+            guard first["id"].integer == id, anchor >= 0, anchor < Int.max else { throw HermesPromptReadError.missing }
+            page = page.dropFirst()
+            seen.insert(id)
+            offset = anchor + 1
+            total = count
+        }
+        rows = page.filter { row in
             guard let id = row["id"].integer, id > 0 else { return false }
             return seen.insert(id).inserted
         }
-        hasNewer = messages.count > HermesREST.promptPageSize ? true : reply["pagination"]["has_newer"].flag
+        guard !rows.isEmpty else { throw HermesPromptReadError.missing }
+        if let offset, offset >= 0, offset <= Int.max - page.count,
+           let last = page.last?["id"].integer, last > 0,
+           pagination["has_newer"].flag ?? total.map({ offset + page.count < $0 }) ?? (messages.count >= HermesREST.promptPageSize) {
+            next = .after(rowID: last, offset: offset + page.count - 1, total: total)
+        } else {
+            next = nil
+        }
     }
 }
 
