@@ -130,13 +130,13 @@ struct ChatTranscriptView: View {
         case startPrompt
 
         init?(isLoading: Bool, errorMessage: String?, isEmpty: Bool, showsTurnOutcome: Bool,
-              showsQueuedPrompt: Bool, showsDelegatedWork: Bool = false) {
+              showsQueuedPrompt: Bool, showsDelegatedWork: Bool = false, showsFind: Bool = false) {
             guard isEmpty else { return nil }
             if isLoading {
                 self = .loading
             } else if let errorMessage {
                 self = .loadFailed(errorMessage)
-            } else if showsTurnOutcome || showsQueuedPrompt || showsDelegatedWork {
+            } else if showsTurnOutcome || showsQueuedPrompt || showsDelegatedWork || showsFind {
                 return nil
             } else {
                 self = .startPrompt
@@ -144,11 +144,43 @@ struct ChatTranscriptView: View {
         }
     }
 
+    private var awaitingTranscript: Bool {
+        messages.isEmpty && (isLoading || errorMessage != nil)
+    }
+
     var body: some View {
-        switch Placeholder(isLoading: isLoading, errorMessage: errorMessage, isEmpty: messages.isEmpty && find?.isPresented != true,
+        transcript
+            .padding(.bottom, awaitingTranscript ? transcriptBottomInsetHeight : 0)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if awaitingTranscript { findBar(proxy: nil) }
+            }
+            .onDisappear { find?.close() }
+    }
+
+    @ViewBuilder
+    private func findBar(proxy: ScrollViewProxy?) -> some View {
+        if let find, find.isPresented {
+            VStack(spacing: 0) {
+                ChatFindBar(find: find, rows: displayedTranscriptMessages,
+                            streamingID: streamingAssistantMessageID, hasOlder: hasOlderMessages,
+                            loadingOlder: isLoadingOlderMessages, awaitingTranscript: awaitingTranscript,
+                            revealMatch: {
+                                if let proxy { await revealMatch(proxy: proxy) }
+                            }, loadEarlier: {
+                                if let proxy { await loadOlderMessagesPreservingPosition(proxy: proxy) }
+                            })
+                Divider()
+            }
+            .background(Color(.appCanvas))
+        }
+    }
+
+    @ViewBuilder
+    private var transcript: some View {
+        switch Placeholder(isLoading: isLoading, errorMessage: errorMessage, isEmpty: messages.isEmpty,
                            showsTurnOutcome: turnOutcome != nil,
                            showsQueuedPrompt: !queuedPrompts.isEmpty || lostTurn != nil || queuePause != nil || waitingSend != nil,
-                           showsDelegatedWork: (delegatedWork?.activeCount ?? 0) > 0) {
+                           showsDelegatedWork: (delegatedWork?.activeCount ?? 0) > 0, showsFind: find?.isPresented == true) {
         case .loading?:
             ChatTranscriptLoadingSkeletonView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -250,20 +282,7 @@ struct ChatTranscriptView: View {
                     }
                 }
                 .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: showsScrollToBottomButton)
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if let find, find.isPresented {
-                        VStack(spacing: 0) {
-                            ChatFindBar(find: find, rows: displayedTranscriptMessages,
-                                        streamingID: streamingAssistantMessageID, hasOlder: hasOlderMessages,
-                                        loadingOlder: isLoadingOlderMessages,
-                                        revealMatch: { await revealMatch(proxy: proxy) }) {
-                                await loadOlderMessagesPreservingPosition(proxy: proxy)
-                            }
-                            Divider()
-                        }
-                        .background(Color(.appCanvas))
-                    }
-                }
+                .safeAreaInset(edge: .top, spacing: 0) { findBar(proxy: proxy) }
                 .background(Color(.appCanvas))
                 .background {
                     StreamingFollowTrigger(trigger: streamingScrollTrigger) {
@@ -274,9 +293,9 @@ struct ChatTranscriptView: View {
                 }
                 .task(id: completedResponseRenderID) {
                     guard let renderID = completedResponseRenderID else { return }
-                    find?.close()
                     await Task.yield()
                     guard !Task.isCancelled else { return }
+                    find?.close()
                     releasingHold { proxy.scrollTo(renderID, anchor: .top) }
                 }
                 .onChange(of: messages.count) {

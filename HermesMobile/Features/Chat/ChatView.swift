@@ -1357,17 +1357,26 @@ struct ChatView: View {
 
     private func openFind() {
         guard isOnScreen, !AppLock.shared.isLocked else { return }
-        dismissKeyboard()
         chatFind.open()
     }
 
-    var body: some View {
+    private var chatWithFind: some View {
         chatContent
             .environment(\.chatFind, chatFind)
             .focusedSceneValue(\.findInChat, isOnScreen ? chatFind : nil)
+            .onChange(of: chatFind.focusRequest) {
+                if composerIsFocused { composerFocusRevision += 1 }
+                composerIsFocused = false
+                completionScrollPolicy.readerDidInteract()
+                completedResponseRenderID = nil
+            }
             .onChange(of: session.sessionId) { chatFind.close() }
             .onChange(of: viewModel.transcriptRevision) { chatFind.refresh() }
             .onChange(of: isOnScreen) { if !isOnScreen { chatFind.close() } }
+    }
+
+    var body: some View {
+        chatWithFind
             .alert(
                 "Discard Later Messages?",
                 isPresented: $showEditDiscardConfirmation
@@ -3939,7 +3948,8 @@ struct ChatView: View {
               ),
               completionScrollPolicy.consumeCompletion(
                   streamID: streamID,
-                  enabled: SessionChatPreferences.CompletionPosition.storedValue(completionPositionRawValue) == .beginning,
+                  enabled: !chatFind.isPresented
+                      && SessionChatPreferences.CompletionPosition.storedValue(completionPositionRawValue) == .beginning,
                   sceneIsActive: scenePhase == .active
               ) else { return }
         hydratedCompletionStreamID = nil

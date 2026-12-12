@@ -142,6 +142,7 @@ struct ChatFindBar: View {
     let streamingID: String?
     let hasOlder: Bool
     let loadingOlder: Bool
+    let awaitingTranscript: Bool
     let revealMatch: () async -> Void
     let loadEarlier: () async -> Void
 
@@ -185,24 +186,25 @@ struct ChatFindBar: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(FindButtonStyle())
             }
-            HStack(spacing: 8) {
-                Text("Loaded messages: \(rows.count)")
-                    .foregroundStyle(.appSecondary)
-                Spacer(minLength: 0)
-                if hasOlder {
-                    Button("Load earlier") { requestedEarlier = true }
-                        .disabled(loadingOlder || requestedEarlier)
-                        .frame(minHeight: 44)
+            if !awaitingTranscript {
+                HStack(spacing: 8) {
+                    Text("Loaded messages: \(rows.count)")
+                        .foregroundStyle(.appSecondary)
+                    Spacer(minLength: 0)
+                    if hasOlder {
+                        Button("Load earlier") { requestedEarlier = true }
+                            .disabled(loadingOlder || requestedEarlier)
+                            .frame(minHeight: 44)
+                    }
                 }
+                .font(AppFont.subheadline())
+                .padding(.vertical, hasOlder ? 0 : 6)
             }
-            .font(AppFont.subheadline())
-            .padding(.vertical, hasOlder ? 0 : 6)
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .frame(maxWidth: ChatReadingWidth.maximum)
         .onChange(of: find.focusRequest, initial: true) { focused = true }
-        .onDisappear { find.close() }
         .onChange(of: rows.first?.renderID) { find.refresh() }
         .onChange(of: rows.count) { find.refresh() }
         .onChange(of: streamingID) { find.refresh() }
@@ -221,7 +223,7 @@ struct ChatFindBar: View {
     }
 
     private var counter: some View {
-        Text(verbatim: find.resultLabel)
+        Text(verbatim: awaitingTranscript ? "" : find.resultLabel)
             .font(AppFont.footnote().monospacedDigit())
             .foregroundStyle(.appSecondary)
             .fixedSize(horizontal: false, vertical: true)
