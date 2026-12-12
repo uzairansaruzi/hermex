@@ -190,7 +190,8 @@ import Foundation
                                unstaged: summary["unstaged"].integer, untracked: summary["untracked"].integer,
                                conflicts: summary["conflicted"].integer)
         return GitStatus(isGit: true, branch: branch(summary), upstream: nil, ahead: summary["ahead"].integer,
-                         behind: summary["behind"].integer, totals: totals, files: files, truncated: rows == nil ? nil : false)
+                         behind: summary["behind"].integer, totals: totals, files: files, truncated: rows == nil ? nil : false,
+                         detached: summary["detached"].flag)
     }
 
     private nonisolated static let notARepository = GitStatus(isGit: false, branch: nil, upstream: nil, ahead: nil,
@@ -352,11 +353,11 @@ import Foundation
         guard let root = try await repositoryRoot() else { return nil }
         let rows = try Self.json(try await send(.gitBranches(repository: root)))["branches"].list ?? []
         let refs = { (remote: Bool) in
-            rows.filter { ($0["isRemote"].flag == true) == remote }.compactMap { row in
-                Self.text(row["name"]).map {
-                    GitBranchRef(name: $0, sha: nil, updated: nil, updatedRelative: nil, author: nil, subject: nil,
-                                 upstream: nil, ahead: nil, behind: nil, isDefault: row["isDefault"].flag)
-                }
+            rows.compactMap { row -> GitBranchRef? in
+                guard (row["isRemote"].flag == true) == remote, let name = Self.text(row["name"]),
+                      !remote || Self.shortName(name) != nil else { return nil }
+                return GitBranchRef(name: name, sha: nil, updated: nil, updatedRelative: nil, author: nil, subject: nil,
+                                    upstream: nil, ahead: nil, behind: nil, isDefault: row["isDefault"].flag)
             }
         }
         return GitBranches(isGit: true, current: nil, detached: nil, head: nil, local: refs(false), remote: refs(true),
@@ -453,7 +454,9 @@ import Foundation
     }
 
     private nonisolated static func shortName(_ ref: String) -> String? {
-        ref.firstIndex(of: "/").map { String(ref[ref.index(after: $0)...]) }
+        guard let slash = ref.firstIndex(of: "/"), slash != ref.startIndex else { return nil }
+        let name = ref[ref.index(after: slash)...]
+        return name.isEmpty || name == "HEAD" ? nil : String(name)
     }
 
     private nonisolated static func isNew(_ file: GitFile) -> Bool {

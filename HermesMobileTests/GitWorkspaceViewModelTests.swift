@@ -903,6 +903,31 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     }
 
     @MainActor
+    func testReopeningTheHermesMenuPicksUpExternalEditsAndAChangedHead() async {
+        var detached = false
+        let git = HermesGitHost.client { request in
+            HermesGitHost.repositoryReply(request, detached: detached,
+                                          rows: detached ? [("notes.txt", 2, 0, "M", false)] : [])
+        }
+        let availability = GitWorkspaceAvailabilityViewModel(git: git)
+        await availability.load()
+        XCTAssertTrue(availability.canPush)
+
+        HermesHostFixture.script { detached = true }
+        await availability.refreshForMenu()
+
+        XCTAssertFalse(availability.canPush)
+        XCTAssertEqual(availability.status?.totalAdditions, 2)
+        XCTAssertEqual(availability.currentBranchName, "HEAD")
+
+        HermesHostFixture.script { detached = false }
+        await availability.refreshForMenu()
+        XCTAssertTrue(availability.canPush)
+        XCTAssertEqual(availability.status?.changedCount, 0)
+        XCTAssertEqual(availability.currentBranchName, "main")
+    }
+
+    @MainActor
     func testASlowPullRequestReadNeverHoldsTheChangesCount() async throws {
         let git = HermesGitHost.client { request in
             request.url?.path == "/api/git/review/ship-info" ? .park : Self.threeChanges(request)
@@ -1993,7 +2018,7 @@ extension GitWorkspaceViewModelTests {
         HermesGitHost.repositoryReply(request, branch: branch,
                                       rows: dirty ? [("notes.txt", 1, 0, "?", false)] : [],
                                       flags: dirty ? [("notes.txt", false, true, true, false)] : [],
-                                      branches: [("main", false), ("dev", false), ("origin/feature/x", true)])
+                                      branches: [("main", false), ("dev", false), ("origin", true), ("origin/feature/x", true)])
     }
 
     private static func stagedBranchHost(_ request: URLRequest) -> HermesHostFixture.Reply? {

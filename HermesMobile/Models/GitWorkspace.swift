@@ -27,6 +27,7 @@ struct GitStatus: Decodable, Equatable {
     let totals: GitTotals?
     let files: [GitFile]?
     let truncated: Bool?
+    var detached: Bool?
 
     var trackedFiles: [GitFile] {
         (files ?? []).filter { !$0.isIgnoredFile }
