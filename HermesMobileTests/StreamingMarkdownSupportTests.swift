@@ -266,17 +266,19 @@ final class TableCellWidthCapTests: XCTestCase {
         appendLines()
         XCTAssertEqual(view.contentOffset.y, 40, accuracy: 0.5)
 
-        view.readerDragging = true
-        view.coasting = true
-        view.contentOffset.y = bottom
-        view.layoutIfNeeded()
-        let reached = view.contentOffset.y
-        appendLines()
-        XCTAssertEqual(view.contentOffset.y, reached, accuracy: 0.5)
-        view.readerDragging = false
-        view.coasting = false
-        appendLines()
-        XCTAssertEqual(view.contentOffset.y, bottom, accuracy: 0.5)
+        for coasting in [true, false] {
+            view.readerDragging = true
+            view.coasting = coasting
+            view.contentOffset.y = bottom + 20
+            view.layoutIfNeeded()
+            let reached = view.contentOffset.y
+            appendLines()
+            XCTAssertEqual(view.contentOffset.y, reached, accuracy: 0.5)
+            view.readerDragging = false
+            view.coasting = false
+            appendLines()
+            XCTAssertEqual(view.contentOffset.y, bottom, accuracy: 0.5)
+        }
     }
 
     func testLiveReasoningShowsAppendsAndReplacements() async throws {

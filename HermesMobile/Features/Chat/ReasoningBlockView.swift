@@ -183,9 +183,11 @@ enum StreamingReasoningTextStorageUpdate: Equatable {
 
 class LiveReasoningTextView: UITextView {
     private var followsTail = true
+    private var previousOffsetY: CGFloat = 0
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        defer { previousOffsetY = contentOffset.y }
         guard isScrollEnabled else {
             followsTail = true
             return
@@ -193,8 +195,10 @@ class LiveReasoningTextView: UITextView {
 
         let tailOffset = max(0, contentSize.height + adjustedContentInset.bottom - bounds.height)
         let isAtTail = contentOffset.y >= tailOffset - 0.5
-        if isAtTail || (isDragging && !isDecelerating) {
-            followsTail = isAtTail
+        if isAtTail {
+            followsTail = true
+        } else if isDragging, !isDecelerating, contentOffset.y < previousOffsetY {
+            followsTail = false
         }
         guard followsTail, !isTracking, !isDragging, !isDecelerating else { return }
         if abs(contentOffset.y - tailOffset) > 0.5 {
