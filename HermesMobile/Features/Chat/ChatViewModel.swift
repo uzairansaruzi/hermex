@@ -1650,17 +1650,23 @@ final class ChatViewModel {
         attachmentCoordinator.cancelPastedTextStaging()
     }
 
-    var stagedFilesAreSending: Bool { isSubmittingHermesPrompt || isHermesSubmissionUncertain }
+    private(set) var sendingAttachmentIDs: Set<UUID> = []
+    var stagedFilesAreSending: Bool { !sendingAttachmentIDs.isEmpty || isHermesSubmissionUncertain }
+
+    func isStagedPasteLocked(_ id: UUID) -> Bool {
+        if !sendingAttachmentIDs.isEmpty { return sendingAttachmentIDs.contains(id) }
+        return isSubmittingHermesPrompt || isHermesSubmissionUncertain
+    }
 
     func stagedPasteText(_ attachment: PendingAttachment) async -> StagedPasteText? {
         await attachmentCoordinator.stagedPasteText(attachment)
     }
 
     func saveStagedPaste(_ attachment: PendingAttachment, text: String) async -> String? {
-        guard !stagedFilesAreSending else { return StagedPasteText.sendingNotice }
+        guard !isStagedPasteLocked(attachment.id) else { return StagedPasteText.sendingNotice }
         let transfer = attachmentTransfer
         let error = await attachmentCoordinator.replaceStagedPaste(attachment, with: text)
-        if error == nil, transfer === attachmentTransfer { discardAttachmentFailure(for: attachment.id) }
+        if error == nil, transfer === attachmentTransfer { discardAttachmentMarks(for: attachment.id) }
         return error
     }
 
@@ -1671,7 +1677,7 @@ final class ChatViewModel {
 
     func clearPendingAttachments() {
         attachmentCoordinator.clearPendingAttachments()
-        discardAttachmentFailure()
+        discardAttachmentMarks()
     }
 
     func protectDraftAttachments(for key: ChatDraftKey, restoring records: [ChatDraftAttachment] = []) {
@@ -1683,13 +1689,17 @@ final class ChatViewModel {
         await attachmentCoordinator.deleteDraftCopy(named: file, attachmentID: attachmentID)
     }
 
-    func removePendingAttachment(id: UUID) {
+    @discardableResult
+    func removePendingAttachment(id: UUID) -> PendingAttachment? {
+        guard !sendingAttachmentIDs.contains(id),
+              let attachment = pendingAttachments.first(where: { $0.id == id }) else { return nil }
         attachmentCoordinator.removePendingAttachment(id: id)
-        discardAttachmentFailure(for: id)
+        discardAttachmentMarks(for: id)
+        return attachment
     }
 
-    private func discardAttachmentFailure(for id: UUID? = nil) {
-        if let failed = attachmentTransfer?.failed, id == nil || id == failed.id { hermesTurn?.discardAttachmentFailure() }
+    private func discardAttachmentMarks(for id: UUID? = nil) {
+        hermesTurn?.discardAttachmentMarks(for: id)
         if let sendErrorAttachmentID, id == nil || id == sendErrorAttachmentID { sendErrorMessage = nil }
     }
 
@@ -2988,14 +2998,15 @@ final class ChatViewModel {
         }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let files = mode.startsTurn && shown == nil && delivering == nil ? attachmentCoordinator.pendingAttachments : []
-        guard !text.isEmpty || !files.isEmpty, !isHermesSubmissionUncertain else { return .kept }
+        guard !text.isEmpty || !files.isEmpty, !stagedFilesAreSending else { return .kept }
         sendErrorMessage = nil
         lastError = nil
         if !files.isEmpty { attachmentCoordinator.setUploadAttachmentError(nil) }
         let promptID = "local-\(UUID().uuidString)"
+        latestHermesPromptID = promptID
         if mode.startsTurn {
-            latestHermesPromptID = promptID
             isStartingChat = mode == .send
+            sendingAttachmentIDs = Set(files.map(\.id))
         }
         let superseded = { [weak self] in !files.isEmpty && self?.latestHermesPromptID != promptID }
         let prompt = ChatMessage(
@@ -3009,7 +3020,12 @@ final class ChatViewModel {
             archiveLiveActivityForNewTurn()
             messages.append(prompt)
         }
-        defer { if mode == .send, !superseded() { isStartingChat = false } }
+        defer {
+            if !superseded() {
+                if mode == .send { isStartingChat = false }
+                if !files.isEmpty { sendingAttachmentIDs.removeAll() }
+            }
+        }
 
         func clearSubmissionMark() {
             guard submissionMarkOwner == promptID else { return }
@@ -3052,7 +3068,7 @@ final class ChatViewModel {
                     if let failed, pendingAttachments.contains(where: { $0.id == failed.id }) {
                         sendErrorAttachmentID = failed.id
                     } else {
-                        hermes.discardAttachmentFailure()
+                        hermes.discardAttachmentMarks()
                     }
                 } else if notSent.followedReplacedChat {
                     sendErrorMessage = Self.notSentToReplacedChat
@@ -7754,6 +7770,13 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
 }
 
 extension ChatViewModel: HermesChatTurnDelegate {
+    func hermesAttachmentUploadDidCancel() {
+        guard !sendingAttachmentIDs.isEmpty else { return }
+        sendingAttachmentIDs.removeAll()
+        isStartingChat = false
+        isSubmittingHermesPrompt = false
+    }
+
     func hermesTurnDidStart(prompt: HermesQueuedPrompt?) {
         flushPendingStreamingContent()
         runReplyMessageID = nil

@@ -161,6 +161,30 @@ import UIKit
         XCTAssertNil(chat.model.sendErrorMessage)
     }
 
+    func testEditingAnUploadedPasteClearsOnlyItsOwnMarkAfterAnotherFileFails() async throws {
+        let chat = await openChat()
+        for name in ["pasted-text.txt", "notes.txt"] {
+            chat.host.next("file.attach", .init(result: .object([
+                "attached": .bool(true), "path": .string("/work/\(name)"), "ref_text": .string("@file:\(name)")
+            ])))
+        }
+        chat.host.always("file.attach", .init(error: 5028))
+        let staged = await chat.model.stagePastedText("Original text").value
+        let paste = try XCTUnwrap(staged)
+        for name in ["notes.txt", "details.txt", "list.txt"] {
+            await chat.model.uploadAttachment(data: Data(name.utf8), filename: name)
+        }
+        _ = await chat.model.sendMessage("Compare")
+        XCTAssertEqual(chat.model.attachmentTransfer?[paste.id], .done)
+
+        let error = await chat.model.saveStagedPaste(paste, text: "New text")
+
+        XCTAssertNil(error)
+        XCTAssertEqual(chat.model.pendingAttachments.first?.id, paste.id)
+        XCTAssertEqual(chat.model.pendingAttachments.map { chat.model.attachmentTransfer?[$0.id] }, [nil, .done, .failed, .waiting])
+        XCTAssertNotNil(chat.model.sendErrorMessage)
+    }
+
     func testAHiddenFourthUploadStaysIdentifiableAndRetryUploadsTheWholeSet() async throws {
         let chat = await openChat()
         chat.receive(event(1, "message.start"))
@@ -264,16 +288,17 @@ import UIKit
         let original = try XCTUnwrap(stagedPhoto)
         let first = Task { await chat.model.sendMessage("Old") }
         await fulfillment(of: [uploading], timeout: 5)
-        chat.model.removePendingAttachment(id: original.id)
-        XCTAssertEqual(chat.model.attachmentTransfer?.highlightedFile?.id, original.id)
-
         let staged = await chat.model.uploadAttachment(data: Data("new".utf8), filename: "new.txt")
         let replacement = try XCTUnwrap(staged)
         let replacing = expectation(description: "Uploading the replacement")
         chat.host.always("file.attach", .init(error: 5028))
         chat.host.withhold("file.attach")
         chat.host.expect(replacing, onNext: "file.attach")
-        let second = Task { await chat.model.sendMessage("New") }
+        let second = Task {
+            chat.model.cancelAttachmentUpload()
+            XCTAssertNotNil(chat.model.removePendingAttachment(id: original.id))
+            return await chat.model.sendMessage("New")
+        }
         await fulfillment(of: [replacing], timeout: 5)
         let sent = await first.value
         XCTAssertFalse(sent)
@@ -330,6 +355,37 @@ import UIKit
         XCTAssertTrue(chat.model.isHermesSubmissionUncertain, "a reopened mark holds Send")
         await chat.model.reconnectStreamIfNeeded()
         XCTAssertFalse(chat.model.isHermesSubmissionUncertain)
+    }
+
+    func testQueueCannotResubmitUploadedFilesWhileAwaitingAcknowledgment() async throws {
+        let chat = await openChat()
+        chat.receive(event(1, "message.start"))
+        chat.host.always("file.attach", .init(result: .object([
+            "attached": .bool(true), "path": .string("/work/notes.txt"), "ref_text": .string("@file:notes.txt")
+        ])))
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("queued")])))
+        let submitted = expectation(description: "The host received the queued prompt")
+        chat.host.withhold("prompt.submit")
+        chat.host.expect(submitted, onNext: "prompt.submit")
+        let staged = await chat.model.uploadAttachment(data: Data("notes".utf8), filename: "notes.txt")
+        let file = try XCTUnwrap(staged)
+        let first = Task { await chat.model.submitStreamingMessage("Compare", behavior: .queue) }
+        await fulfillment(of: [submitted], timeout: 5)
+        chat.host.allow("prompt.submit")
+
+        XCTAssertEqual(chat.model.attachmentTransfer?[file.id], .done)
+        XCTAssertTrue(chat.model.stagedFilesAreSending)
+        XCTAssertNil(chat.model.removePendingAttachment(id: file.id))
+        let repeatSend = await chat.model.submitStreamingMessage("Compare", behavior: .queue)
+        chat.host.releaseWithheld("prompt.submit")
+        let result = await first.value
+
+        XCTAssertEqual(repeatSend, .notDelivered)
+        XCTAssertEqual(result, .executed(message: nil))
+        XCTAssertEqual(chat.writes("file.attach").count, 1)
+        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+        XCTAssertFalse(chat.model.stagedFilesAreSending)
+        XCTAssertTrue(chat.model.pendingAttachments.isEmpty)
     }
 
     func testAQueuedPromptWithFilesShowsChipsWhenItsTurnStarts() async throws {
@@ -561,7 +617,7 @@ import UIKit
         XCTAssertEqual(copiesLeft, 0)
     }
 
-    func testASendInFlightRefusesAnEdit() async throws {
+    func testASendInFlightRefusesEditsAndRemovalOfAWaitingFile() async throws {
         let chat = await openChat()
         _ = HermesHostFixture.configuration { request in request.url?.path == "/api/chat/image-upload" ? .park : nil }
         await chat.model.uploadAttachment(data: photo, filename: "photo.jpg", previewData: photo)
@@ -572,6 +628,7 @@ import UIKit
         HermesHostFixture.onPark = {
             Task { @MainActor in
                 refusal = await chat.model.saveStagedPaste(paste, text: "trimmed")
+                XCTAssertNil(chat.model.removePendingAttachment(id: paste.id))
                 refused.fulfill()
                 chat.model.cancelAttachmentUpload()
             }

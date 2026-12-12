@@ -68,6 +68,7 @@ private struct AttachmentBadge: ViewModifier {
 struct ComposerAttachmentStripView: View {
     let attachments: [PendingAttachment]
     let transfer: AttachmentTransfer?
+    let sendingAttachmentIDs: Set<UUID>
     let onRemove: (UUID) -> Void
     let onPreview: (PendingAttachment) -> Void
 
@@ -82,6 +83,7 @@ struct ComposerAttachmentStripView: View {
                         ComposerAttachmentThumbnailView(
                             attachment: attachment,
                             mark: transfer?[attachment.id],
+                            isSending: sendingAttachmentIDs.contains(attachment.id),
                             onRemove: { onRemove(attachment.id) },
                             onOpen: { onPreview(attachment) }
                         )
@@ -228,6 +230,7 @@ private struct ComposerDocumentThumbnail<Content: View>: View {
 private struct ComposerAttachmentThumbnailView: View {
     let attachment: PendingAttachment
     let mark: AttachmentTransfer.Mark?
+    let isSending: Bool
     let onRemove: () -> Void
     let onOpen: () -> Void
 
@@ -266,6 +269,7 @@ private struct ComposerAttachmentThumbnailView: View {
             ))
             .offset(x: RTLLayout.horizontalOffset(6, isRightToLeft: layoutDirection == .rightToLeft), y: -6)
             .accessibilityLabel("Remove attachment \(attachment.name)")
+            .disabled(isSending)
         }
     }
 }

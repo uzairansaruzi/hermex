@@ -524,7 +524,7 @@ struct ChatView: View {
                     composerIsFocused = value
                 }
             ),
-            isSending: viewModel.isStartingChat || viewModel.isSendingVoiceNote || viewModel.isHermesSubmissionUncertain
+            isSending: viewModel.isStartingChat || viewModel.isSendingVoiceNote || viewModel.stagedFilesAreSending
                 || viewModel.isUndoingExchange || viewModel.hermesRequests?.answeringRequestID != nil
                 || viewModel.isCachedCopyProvisional,
             isCompressingSession: viewModel.isCompressingSession,
@@ -566,6 +566,7 @@ struct ChatView: View {
                 || viewModel.hermesSettings?.controls.isApplying == true || viewModel.pendingHermesFolder != nil,
             pendingAttachments: viewModel.pendingAttachments,
             attachmentTransfer: viewModel.attachmentTransfer,
+            sendingAttachmentIDs: viewModel.sendingAttachmentIDs,
             isUploadingAttachment: viewModel.isUploadingAttachment || isRestoringDraftAttachments,
             attachmentUploadCount: viewModel.attachmentUploadCount,
             attachmentUploadGeneration: viewModel.attachmentUploadGeneration,
@@ -653,9 +654,7 @@ struct ChatView: View {
                 Task { await handlePastedImages(images) }
             },
             onRemoveAttachment: { id in
-                let removedAttachment = viewModel.pendingAttachments.first(where: { $0.id == id })
-                viewModel.removePendingAttachment(id: id)
-                if let file = removedAttachment?.draftFileName {
+                if let file = viewModel.removePendingAttachment(id: id)?.draftFileName {
                     syncDraftAttachments()
                     Task { await viewModel.deleteDraftAttachmentCopy(named: file, attachmentID: id) }
                 }
@@ -665,7 +664,7 @@ struct ChatView: View {
                     return presentPreviewRestoringComposerFocusIfNeeded {
                         stagedPasteItem = StagedPasteItem(
                             attachment: attachment,
-                            isSending: viewModel.stagedFilesAreSending || isRestoringDraftAttachments
+                            isSending: viewModel.isStagedPasteLocked(attachment.id) || isRestoringDraftAttachments
                         )
                     }
                 }
@@ -2864,6 +2863,7 @@ struct ChatView: View {
     }
 
     private func sendDraftMessage(behavior: StreamingSendBehavior?) async {
+        guard !viewModel.stagedFilesAreSending else { return }
         viewModel.clearSteerFailure()
         let submittedContent = ComposerDraftContent(text: draftMessage, quotes: draftQuotes)
         let submittedDraft = submittedContent.text

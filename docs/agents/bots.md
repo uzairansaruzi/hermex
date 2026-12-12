@@ -727,10 +727,13 @@ On Send or Queue, the composer tracks staged files by ID in upload order
 ([#1419](https://github.com/uzairansaruzi/hermex/issues/1419)). It names the file
 being read or uploaded and checks off each acknowledgment. If the active or
 failed file falls past the first three tiles, its badge appears on the collapsed
-count. Tap the count to reveal that file in the strip. Cancel and a stale attach
-clear the marks. A failure keeps the draft and marks the file until it’s removed,
-replaced or sent again. A retry uploads the whole set on the current attach,
-including earlier successes.
+count. Tap the count to reveal that file in the strip. The composer guards the
+captured files against removal, editing and repeat submission through the prompt
+acknowledgment. Cancel and a stale upload clear the marks and release the files.
+A failure keeps the draft and marks the file until it’s removed, replaced or sent
+again. Editing an earlier paste clears its checkmark and leaves the failed file
+marked. A retry uploads the whole set on the current attach, including earlier
+successes.
 
 A Hermes chat takes this path (#1012). `ChatAttachmentCoordinator`
 stages only the local copy under the same limits and image conversion, under the

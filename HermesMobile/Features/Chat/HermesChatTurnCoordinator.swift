@@ -8,6 +8,7 @@ struct HermesUnservedProfile: Equatable {
 }
 
 @MainActor protocol HermesChatTurnDelegate: ChatStreamCoordinatorDelegate {
+    func hermesAttachmentUploadDidCancel()
     func hermesTurnDidStart(prompt: HermesQueuedPrompt?)
     func hermesTurnDidShowSavedPrompt(_ prompt: ChatMessage)
     func hermesTurnDidComplete(reply: String)
@@ -565,8 +566,11 @@ struct HermesLostTurn: Equatable {
 
     private func resetAttachmentTransfer() {
         guard attachmentTransfer != nil else { return }
-        attachmentUpload?.cancel()
-        attachmentUpload = nil
+        if let attachmentUpload {
+            attachmentUpload.cancel()
+            self.attachmentUpload = nil
+            delegate?.hermesAttachmentUploadDidCancel()
+        }
         attachmentTransfer = nil
     }
 
@@ -574,8 +578,13 @@ struct HermesLostTurn: Equatable {
         if isUploadingAttachments { resetAttachmentTransfer() }
     }
 
-    func discardAttachmentFailure() {
-        if attachmentTransfer?.failed != nil { attachmentTransfer = nil }
+    func discardAttachmentMarks(for id: UUID? = nil) {
+        guard let transfer = attachmentTransfer, let failed = transfer.failed else { return }
+        if let id, id != failed.id {
+            transfer.files.removeAll { $0.id == id }
+        } else {
+            attachmentTransfer = nil
+        }
     }
 
     private func attachmentContext() throws -> BotArtifactContext {
