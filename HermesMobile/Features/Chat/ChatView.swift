@@ -3026,8 +3026,9 @@ struct ChatView: View {
         }
         let isPlainText = submittedContent.quotes.isEmpty && !hasStagedAttachments && !trimmedMessage.hasPrefix("/")
 
-        if hasStagedAttachments { isReconcilingAttachmentDraft = true }
-        defer { if hasStagedAttachments { isReconcilingAttachmentDraft = false } }
+        let sendingHermesAttachments = isHermesSession && hasStagedAttachments
+        if sendingHermesAttachments { isReconcilingAttachmentDraft = true }
+        defer { if sendingHermesAttachments { isReconcilingAttachmentDraft = false } }
         prepareTranscriptForExplicitSend()
 
         let sendReconciliation = ChatDraftSendReconciliation.outcome(
