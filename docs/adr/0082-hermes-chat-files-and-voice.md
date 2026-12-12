@@ -22,14 +22,16 @@ Lives in: `HermesMobile/Networking/Hermes/HermesConnection.swift`, `HermesMobile
 
 ## Flush live speech before each tool and drain it in order
 
-Hermes splits sentences and strips Markdown from the live text. A tool can take longer than a tunnel keeps a quiet socket open. `HermesChatTurnCoordinator` sends only live reply deltas and ends a stretch at a tool, completion or backgrounding. `HermesReplySpeech` starts the next socket as text arrives and waits for the previous player's last sample to play. If the socket fails after audio starts, resending any part of the text could repeat words because the host sends no text offsets. A failed open or an explicit fallback before audio can safely use the device voice.
+Hermes splits sentences and strips Markdown from the live text. A tool can take longer than a tunnel keeps a quiet socket open. `HermesChatTurnCoordinator` sends only live reply deltas and ends a stretch at a tool, completion or backgrounding. `HermesReplySpeech` queues later stretches as text until the previous player's last sample plays. The player schedules at most one second of audio and requests more frames as it drains. This bounds memory even when synthesis runs far ahead of playback. If the socket fails after audio starts, resending any part of the text could repeat words because the host sends no text offsets. A failed open or an explicit fallback before audio can safely use the device voice.
 
-Automatic playback uses `.soloAmbient` so the Ring/Silent switch can silence it. Stop and interruptions discard the queue and silence the rest of that reply, including later stretches.
+Automatic playback uses `.soloAmbient` so the Ring/Silent switch can silence it. A tapped attachment or recording takes priority. Headphone removal, interruptions and Stop give up playback even during preparation or a quiet tool gap, so the rest of the reply stays silent. When history replaces a live row, the saved answer inherits Stop Listening only under the matching prompt. Without a complete receipt, the turn start must identify one settled prompt.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`, `HermesMobile/Features/Chat/HermesReplySpeech.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
 
 ## Assemble a complete WAV before playing a tapped Listen
 
 The single-clip endpoint could lose everything after the first provider chunk when the host lacked ffmpeg ([#1072](https://github.com/uzairansaruzi/hermex/issues/1072)). The streaming endpoint supplies mono 16-bit PCM at the rate in its start frame. Frame boundaries can split a sample. `HermesSpeechStream` carries the odd byte forward and requires a clean end before handing a WAV to the seekable Listen player. No part has played yet, so an incomplete clip can fall back to the full text on device.
+
+`HermesSpeechClip` writes one frame at a time to a temporary file. Protection until first authentication lets the player reopen it for Lock Screen playback if the phone locks during preparation. The player retains the file for seeking, and releasing the clip removes it on failure, cancellation or playback completion.
 
 Lives in: `HermesMobile/Networking/Hermes/HermesSpeechStream.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`

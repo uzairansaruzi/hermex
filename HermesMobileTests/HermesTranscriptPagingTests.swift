@@ -299,6 +299,25 @@ import Observation
         XCTAssertEqual(chat.writes("prompt.submit").count, 1)
     }
 
+    func testSpeechOnlyFollowsAReceiptToTheAnswerUnderItsOwnPrompt() async throws {
+        let rows = [row(1, "user", "First"), row(2, "assistant", "Done."),
+                    row(3, "user", "Second"), row(4, "assistant", "Done.")]
+        for promptID in [1, 3] {
+            let chat = await openChat(pages: [0: []])
+            defer { chat.model.stopListening() }
+            chat.model.setReadRepliesAloud(true)
+            chat.receive(event(1, "message.start"))
+            chat.receive(event(2, "message.delta", ["text": .string("Done.")]))
+            let liveID = try XCTUnwrap(chat.model.listeningMessageID)
+            chat.pages.set(0, rows)
+            chat.receive(event(3, "message.complete", ["text": .string("Done."), "persisted_turn": .object([
+                "complete": .bool(true), "user_row_id": .number(Double(promptID)), "final_assistant_row_id": .number(2)
+            ])]))
+            await waitUntil("saved answers") { chat.model.messages.last?.rowID == 4 }
+            XCTAssertEqual(chat.model.listeningMessageID, promptID == 1 ? "tip/row-2" : liveID)
+        }
+    }
+
     func testTheChatsOwnRowsKeepTheirPlace() async {
         let chat = await openChat(pages: [0: [row(1, "user", "Earlier"), row(2, "assistant", "Earlier answer.")]])
         chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
@@ -471,8 +490,9 @@ import Observation
         await waitUntil("rebuilt") { chat.turn.engine.connectionState == .connected }
     }
 
-    func testARebuiltTurnWithoutAFullReceiptReReadsItsRowsAtItsEnd() async {
+    func testARebuiltTurnWithoutAFullReceiptReReadsItsRowsAtItsEnd() async throws {
         let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
+        chat.model.setReadRepliesAloud(true)
         await rebuildMidTool(chat)
         let settled = midToolRows + [
             row(6, "user", "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]\nUse tabs\n[/OUT-OF-BAND USER MESSAGE]",
@@ -480,17 +500,22 @@ import Observation
             row(7, "assistant", "Done.")
         ]
         chat.pages.set(0, settled)
-        chat.receive(event(7, "message.complete", ["status": .string("complete"), "text": .string("Done."),
+        chat.receive(event(7, "message.delta", ["text": .string("Done.")]))
+        chat.receive(event(8, "message.complete", ["status": .string("complete"), "text": .string("Done."),
                                                    "persisted_turn": .object([
                                                        "row_ids": .array((3...7).map { .number(Double($0)) }),
                                                        "complete": .bool(false), "user_row_id": .number(3),
                                                        "final_assistant_row_id": .number(7)
                                                    ])]))
-        chat.receive(event(8, "session.info", ["running": .bool(false)]))
+        chat.receive(event(9, "session.info", ["running": .bool(false)]))
         await waitUntil("saved rows") { chat.model.messages.last?.rowID == 7 }
         XCTAssertEqual(chat.model.messages.compactMap(\.rowID), [1, 2, 3, 6, 7])
         XCTAssertEqual(chat.model.completedToolCallGroups.map(\.anchorMessageID), ["tip/row-6"], "above the steer")
         XCTAssertEqual(chat.model.completedReasoningGroups.map(\.anchorMessageID), ["tip/row-6"])
+        XCTAssertEqual(chat.model.listeningMessageID, "tip/row-7")
+        let reply = try XCTUnwrap(chat.model.messages.last)
+        chat.model.toggleListening(to: try XCTUnwrap(MessageActionContext(message: reply, visibleIndex: 4, messagesOffset: 0)))
+        XCTAssertEqual(chat.model.listenPlaybackPhase, .idle)
     }
 
     func testARebuiltTurnStoppedMidToolSettlesAtTheNextTurnsEnd() async {
@@ -499,13 +524,17 @@ import Observation
         chat.receive(event(7, "message.complete", ["status": .string("interrupted")]))
         chat.receive(event(8, "session.info", ["running": .bool(false)]))
 
+        chat.model.setReadRepliesAloud(true)
+        defer { chat.model.stopListening() }
         chat.receive(event(9, "session.info", ["running": .bool(true), "turn_started_at": .number(1_790_000_006)]))
         chat.receive(event(10, "message.start"))
         chat.pages.set(0, midToolRows + [row(6, "user", "Again"), row(7, "assistant", "Done.")])
-        chat.receive(event(11, "message.complete", ["status": .string("complete"), "text": .string("Done.")]))
-        chat.receive(event(12, "session.info", ["running": .bool(false)]))
+        chat.receive(event(11, "message.delta", ["text": .string("Done.")]))
+        chat.receive(event(12, "message.complete", ["status": .string("complete"), "text": .string("Done.")]))
+        chat.receive(event(13, "session.info", ["running": .bool(false)]))
         await waitUntil("saved rows") { chat.model.messages.last?.rowID == 7 }
         XCTAssertEqual(chat.model.completedToolCallGroups.map(\.anchorMessageID), ["tip/row-6"])
+        XCTAssertEqual(chat.model.listeningMessageID, "tip/row-7")
     }
 
     func testAGapMidTurnStreamsOnlyTheTextTheSavedRepliesDoNotHold() async {
@@ -627,7 +656,11 @@ import Observation
         let host = BotSocketHost()
         host.always("session.resume", .init(result: resume(running: false)))
         host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
-        let client = BotClient(http: host.connection(Self.connection))
+        let client = BotClient(http: host.connection(Self.connection), speechSocketFactory: { _ in
+            let socket = BotScriptedSocket(ready: nil)
+            socket.withholdReply = { _ in true }
+            return socket
+        })
         let script = Pages(pages)
         _ = HermesHostFixture.configuration { script.answer($0) }
         let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,

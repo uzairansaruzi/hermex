@@ -746,8 +746,7 @@ struct ChatView: View {
             showsNewChatControls: showsNewChatControls,
             uploadsAttachmentsOnSend: isHermesSession,
             onCancelAttachmentUpload: viewModel.isSendingAttachments ? { viewModel.cancelAttachmentUpload() } : nil,
-            hermesTranscriber: hermesTranscriber,
-            onVoiceInputStart: { if isHermesSession { viewModel.stopListening() } }
+            hermesTranscriber: hermesTranscriber
         )
         .environment(\.layoutDirection, chatLayoutDirection)
         .background(

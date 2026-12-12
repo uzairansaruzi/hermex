@@ -105,13 +105,14 @@ final class APIClientTTSTests: APIClientTestCase {
         }
         let stream = HermesSpeechStream { socket }
         stream.feed("Before stop.")
+        let playback = Task {
+            for try await _ in stream.frames { XCTFail("A stopped stream must be silent") }
+        }
         await fulfillment(of: [sent], timeout: 2)
         stream.stop()
         socket.enqueue(.string(#"{"type":"start","sample_rate":24000,"channels":1}"#))
         socket.enqueue(.data(Data([1, 2])))
-        do {
-            for try await _ in stream.frames { XCTFail("A stopped stream must be silent") }
-        } catch is CancellationError {}
+        do { try await playback.value } catch is CancellationError {}
         await fulfillment(of: [stopped], timeout: 2)
     }
 

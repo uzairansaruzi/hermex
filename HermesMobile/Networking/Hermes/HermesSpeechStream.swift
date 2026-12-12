@@ -7,7 +7,8 @@ import Foundation
     }
 
     private let input = AsyncStream<String>.makeStream()
-    private let output = AsyncThrowingStream<Frame, Error>.makeStream()
+    private let demand = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    private let output = AsyncThrowingStream<Frame, Error>.makeStream(bufferingPolicy: .bufferingOldest(1))
     private var reader: Task<Void, Never>?
     private var writer: Task<Void, Never>?
     private var socket: (any BotSocket)?
@@ -16,20 +17,34 @@ import Foundation
     private var sentText = false
     private var unspoken: String? = ""
     private var needsFallback = false
+    private var stopped = false
     private(set) var acceptsText = true
-    var frames: AsyncThrowingStream<Frame, Error> { output.stream }
+    var frames: AsyncThrowingStream<Frame, Error> {
+        AsyncThrowingStream(unfolding: { try await self.nextFrame() })
+    }
+
+    private func nextFrame() async throws -> Frame? {
+        try Task.checkCancellation()
+        demand.continuation.yield()
+        var iterator = output.stream.makeAsyncIterator()
+        let frame = try await iterator.next()
+        guard !stopped, !Task.isCancelled else { throw CancellationError() }
+        return frame
+    }
 
     init(open: @escaping @MainActor () async throws -> any BotSocket) {
-        reader = Task { [weak self] in
+        reader = Task { [weak self, demand = demand.stream] in
             do {
+                var requests = demand.makeAsyncIterator()
+                guard await requests.next() != nil else { return }
                 try Task.checkCancellation()
                 let socket = try await open()
                 guard !Task.isCancelled, self != nil else { socket.cancel(); return }
                 self?.startWriter(socket)
                 while !Task.isCancelled {
                     let message = try await socket.receive()
-                    guard !Task.isCancelled, let self else { return }
-                    if try self.receive(message) { return }
+                    guard !Task.isCancelled, let delivered = try self?.receive(message) else { return }
+                    if delivered, await requests.next() == nil { return }
                 }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -43,6 +58,7 @@ import Foundation
         writer?.cancel()
         socket?.cancel()
         input.continuation.finish()
+        demand.continuation.finish()
         output.continuation.finish()
     }
 
@@ -60,11 +76,13 @@ import Foundation
     }
 
     func stop() {
+        stopped = true
         acceptsText = false
         unspoken = nil
         reader?.cancel()
         writer?.cancel()
         input.continuation.finish()
+        demand.continuation.finish()
         output.continuation.finish(throwing: CancellationError())
         guard let socket else { return }
         self.socket = nil
@@ -126,6 +144,7 @@ import Foundation
             if !data.isEmpty {
                 unspoken = nil
                 output.continuation.yield(.pcm(data, sampleRate: sampleRate))
+                return true
             }
         @unknown default: break
         }
@@ -137,6 +156,7 @@ import Foundation
         socket?.cancel()
         socket = nil
         input.continuation.finish()
+        demand.continuation.finish()
         if error != nil, unspoken != nil {
             needsFallback = true
             if !hostRequestedFallback, sentText || sampleRate != nil { acceptsText = false }
@@ -153,18 +173,39 @@ import Foundation
         output.continuation.finish()
     }
 
-    func clip(for text: String) async throws -> Data {
+    func clip(for text: String) async throws -> HermesSpeechClip {
         defer { stop() }
         feed(text)
         finish()
-        var wave = Data(count: 44)
+        return try await HermesSpeechClip.write(frames)
+    }
+}
+
+final class HermesSpeechClip: Sendable {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("listen-\(UUID().uuidString).wav")
+
+    private init() {}
+
+    deinit {
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    fileprivate static func write(_ frames: AsyncThrowingStream<HermesSpeechStream.Frame, Error>) async throws -> HermesSpeechClip {
+        try Task.checkCancellation()
+        let clip = HermesSpeechClip()
+        try Data(count: 44).write(to: clip.url, options: [.withoutOverwriting, .completeFileProtectionUntilFirstUserAuthentication])
+        let file = try FileHandle(forWritingTo: clip.url)
+        defer { try? file.close() }
+        try file.seekToEnd()
+        var sampleRate: Int?
         for try await frame in frames {
             try Task.checkCancellation()
-            guard case .pcm(let bytes, _) = frame else { throw BotFailure.unsupported }
-            wave.append(bytes)
+            guard case .pcm(let bytes, let rate) = frame else { throw BotFailure.unsupported }
+            sampleRate = rate
+            try file.write(contentsOf: bytes)
         }
         try Task.checkCancellation()
-        guard let sampleRate, wave.count > 44, let size = UInt32(exactly: wave.count - 8) else {
+        guard let sampleRate, let size = UInt32(exactly: try file.offset() - 8) else {
             throw BotFailure.unsupported
         }
         var header = Data("RIFF".utf8)
@@ -182,7 +223,8 @@ import Foundation
         write(UInt16(16))
         header.append(contentsOf: "data".utf8)
         write(size - 36)
-        wave.replaceSubrange(0..<44, with: header)
-        return wave
+        try file.seek(toOffset: 0)
+        try file.write(contentsOf: header)
+        return clip
     }
 }

@@ -248,7 +248,7 @@ enum ActiveStreamRecoveryState: Equatable {
 
 @MainActor
 @Observable
-final class ChatViewModel {
+final class ChatViewModel: ChatAudioPlaybackOwner {
     private static let messagePageLimit = 50
 
     private(set) var messages: [ChatMessage] = [] {
@@ -647,14 +647,13 @@ final class ChatViewModel {
     @ObservationIgnored private var steeringConfirmationDismissTask: Task<Void, Never>?
     private let streamingScrollCoalescingDelayNanoseconds: UInt64
     private let streamingRevealTick: @Sendable () async throws -> Void
-    private let listenAudioPlayerFactory: @MainActor (Data) throws -> any ListenAudioPlaying
+    private let listenAudioPlayerFactory: @MainActor (ListenAudioSource) throws -> any ListenAudioPlaying
     private let renderOnDeviceSpeech: @MainActor (String) async throws -> Data
     private let listenSpeedChangeSettleDelay: @Sendable () async throws -> Void
     @ObservationIgnored private(set) var listenNowPlayingRefreshTask: Task<Void, Never>?
-    private let synthesizeListenAudio: @MainActor (String) async throws -> Data?
+    private let synthesizeListenAudio: @MainActor (String) async throws -> ListenAudioSource?
     private let replySpeech: HermesReplySpeech?
     @ObservationIgnored private var readRepliesAloud = false
-    @ObservationIgnored private var mayReadCurrentReply = false
     @ObservationIgnored private var suppressReplyAnnouncement = false
     @ObservationIgnored private var listenInterruption: NSObjectProtocol?
     @ObservationIgnored private var listenRouteChange: NSObjectProtocol?
@@ -726,7 +725,9 @@ final class ChatViewModel {
         },
         listenAudioSession: (any ListenAudioSessionControlling)? = nil,
         listenRemoteControlCenter: (any ListenRemoteControlControlling)? = nil,
-        listenAudioPlayerFactory: (@MainActor (Data) throws -> any ListenAudioPlaying)? = nil,
+        listenAudioPlayerFactory: @escaping @MainActor (ListenAudioSource) throws -> any ListenAudioPlaying = {
+            try ListenAudioPlayer(source: $0)
+        },
         speechPlayerFactory: @escaping @MainActor () -> any HermesSpeechPlaying = { HermesSpeechPlayer() },
         draftAttachmentStore: any ChatDraftAttachmentStoring = ChatDraftAttachmentStore.shared,
         draftStore: ChatDraftStore? = nil,
@@ -757,13 +758,13 @@ final class ChatViewModel {
             hermesTurn = nil
             turn = streamCoordinator
             replySpeech = nil
-            synthesizeListenAudio = { try await resolvedClient.listenSpeech(for: $0) }
+            synthesizeListenAudio = { try await resolvedClient.listenSpeech(for: $0).map(ListenAudioSource.data) }
         case .hermes(let coordinator):
             hermesTurn = coordinator
             turn = coordinator
             replySpeech = HermesReplySpeech(makeStream: coordinator.speechStream, render: renderOnDeviceSpeech,
                                             makePlayer: speechPlayerFactory)
-            synthesizeListenAudio = { try await coordinator.speechStream().clip(for: $0) }
+            synthesizeListenAudio = { .file(try await coordinator.speechStream().clip(for: $0)) }
             currentProfile = coordinator.settings.profile
             selectedProfileName = coordinator.settings.profile
             coordinator.setShowsLiveActivityResponseExcerpts(showsLiveActivityResponseExcerpts)
@@ -796,15 +797,16 @@ final class ChatViewModel {
         self.userDefaults = userDefaults
         self.listenPlaybackSpeed = ListenPlaybackSpeed.stored(in: userDefaults)
         self.listenAudioPlayerFactory = listenAudioPlayerFactory
-            ?? { try ListenAudioPlayer(data: $0) }
         displayTitle = Self.displayTitle(from: session.title)
         turn.attach(delegate: self)
         self.pendingActionCoordinator.delegate = self
         self.attachmentCoordinator.delegate = self
         hermesTurn?.slashCommands.onSkills = { [weak self] in self?.applySkillSlashSuggestions($0) }
         replySpeech?.onMessage = { [weak self] messageID in
-            self?.listeningMessageID = messageID
-            self?.listenPlaybackPhase = messageID == nil ? .idle : .live
+            guard let self else { return }
+            self.listeningMessageID = messageID
+            self.listenPlaybackPhase = messageID == nil ? .idle : .live
+            if messageID == nil, self.activeStreamID == nil { ChatAudioPlaybackCenter.shared.release(self) }
         }
         replySpeech?.onInterruption = { [weak self] in self?.stopListening() }
         if replySpeech != nil {
@@ -821,9 +823,10 @@ final class ChatViewModel {
                 guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
                       let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return }
                 MainActor.assumeIsolated {
-                    guard self?.listenPlaybackPhase == .live else { return }
-                    if reason == .oldDeviceUnavailable
-                        || reason == .categoryChange && AVAudioSession.sharedInstance().category != .soloAmbient {
+                    if reason == .oldDeviceUnavailable {
+                        self?.stopListening()
+                    } else if reason == .categoryChange, self?.listenPlaybackPhase == .live,
+                              AVAudioSession.sharedInstance().category != .soloAmbient {
                         self?.stopListening()
                     }
                 }
@@ -6057,6 +6060,7 @@ final class ChatViewModel {
         }
 
         stopListening()
+        guard ChatAudioPlaybackCenter.shared.claim(self) else { return }
         listeningMessageID = context.messageID
         beginListenPlaybackPreparation(for: context)
 
@@ -6071,20 +6075,22 @@ final class ChatViewModel {
             guard !Task.isCancelled else { return }
             let audio = try? await renderOnDeviceSpeech(listenText)
             guard let self, !Task.isCancelled, self.activeListenRequestID == requestID else { return }
-            if let audio, self.startListenAudioPlayback(audio) { return }
+            if let audio, self.startListenAudioPlayback(.data(audio)) { return }
             self.finishListening()
         }
     }
 
+    func interruptPlayback() {
+        stopListening()
+    }
+
     func stopListening() {
-        mayReadCurrentReply = false
-        guard listenPlaybackPhase != .idle else { return }
         if listenPlaybackPhase == .live {
             replySpeech?.stop()
             listeningMessageID = nil
             listenPlaybackPhase = .idle
-            return
         }
+        guard listenPlaybackPhase != .idle else { return ChatAudioPlaybackCenter.shared.release(self) }
         listenPreparationTask?.cancel()
         listenPreparationTask = nil
         activeListenRequestID = nil
@@ -6095,9 +6101,7 @@ final class ChatViewModel {
 
     func setReadRepliesAloud(_ enabled: Bool) {
         readRepliesAloud = enabled
-        guard !enabled else { return }
-        mayReadCurrentReply = false
-        if listenPlaybackPhase == .live { stopListening() }
+        if !enabled, listenPlaybackPhase == .idle || listenPlaybackPhase == .live { stopListening() }
     }
 
     func toggleListenPlaybackPlayPause() {
@@ -7199,14 +7203,16 @@ final class ChatViewModel {
     }
 
     private func finishListening() {
+        ChatAudioPlaybackCenter.shared.release(self)
         listenNowPlayingRefreshTask?.cancel()
         listenNowPlayingRefreshTask = nil
+        let wasPlaying = listenAudioPlayer != nil
         activeListenPlayerID = nil
         activeListenRequestID = nil
         listenAudioPlayer = nil
         listeningMessageID = nil
         clearListenPlaybackState()
-        listenAudioSession.deactivate()
+        if wasPlaying { listenAudioSession.deactivate() }
     }
 
     private func beginListenPlaybackPreparation(for context: MessageActionContext) {
@@ -7228,8 +7234,8 @@ final class ChatViewModel {
         listenRemoteControlCenter.clear()
     }
 
-    private func startListenAudioPlayback(_ audioData: Data) -> Bool {
-        guard let player = try? listenAudioPlayerFactory(audioData) else {
+    private func startListenAudioPlayback(_ source: ListenAudioSource) -> Bool {
+        guard let player = try? listenAudioPlayerFactory(source) else {
             return false
         }
 
@@ -7606,6 +7612,7 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     }
 
     func streamCoordinatorDidFinishStream() {
+        if listenPlaybackPhase == .idle { ChatAudioPlaybackCenter.shared.release(self) }
         flushPendingStreamingContent()
         dismissSteeringConfirmation()
         clearSteerFailure()
@@ -7775,7 +7782,7 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
 extension ChatViewModel: HermesChatTurnDelegate {
     func hermesTurnDidStart(prompt: HermesQueuedPrompt?) {
         suppressReplyAnnouncement = false
-        mayReadCurrentReply = readRepliesAloud && !ComposerAudioCaptureState.shared.isCapturing
+        if readRepliesAloud { _ = ChatAudioPlaybackCenter.shared.claim(self, automatic: true) }
         flushPendingStreamingContent()
         runReplyMessageID = nil
         archiveLiveActivityForNewTurn()
@@ -7802,9 +7809,9 @@ extension ChatViewModel: HermesChatTurnDelegate {
     }
 
     func hermesReadReply(_ delta: String) {
-        guard mayReadCurrentReply, let replySpeech, let streamingAssistantMessageID,
+        guard readRepliesAloud, ChatAudioPlaybackCenter.shared.active === self,
+              let replySpeech, let streamingAssistantMessageID,
               listenPlaybackPhase == .idle || listenPlaybackPhase == .live else { return }
-        guard !ComposerAudioCaptureState.shared.isCapturing else { return stopListening() }
         suppressReplyAnnouncement = true
         replySpeech.feed(delta, messageID: streamingAssistantMessageID)
     }
@@ -8855,6 +8862,11 @@ enum ServerTTSPolicy {
     }
 }
 
+enum ListenAudioSource {
+    case data(Data)
+    case file(HermesSpeechClip)
+}
+
 @MainActor
 protocol ListenAudioPlaying: AnyObject {
     var onFinish: (@MainActor () -> Void)? { get set }
@@ -8872,6 +8884,7 @@ protocol ListenAudioPlaying: AnyObject {
 @MainActor
 final class ListenAudioPlayer: NSObject, ListenAudioPlaying {
     private let player: AVAudioPlayer
+    private let clip: HermesSpeechClip?
     var onFinish: (@MainActor () -> Void)?
     var currentTime: TimeInterval {
         get { player.currentTime }
@@ -8883,8 +8896,19 @@ final class ListenAudioPlayer: NSObject, ListenAudioPlaying {
         set { player.rate = newValue }
     }
 
-    init(data: Data) throws {
-        player = try AVAudioPlayer(data: data)
+    convenience init(data: Data) throws {
+        try self.init(source: .data(data))
+    }
+
+    init(source: ListenAudioSource) throws {
+        switch source {
+        case .data(let data):
+            clip = nil
+            player = try AVAudioPlayer(data: data)
+        case .file(let clip):
+            self.clip = clip
+            player = try AVAudioPlayer(contentsOf: clip.url)
+        }
         super.init()
         player.delegate = self
         player.enableRate = true

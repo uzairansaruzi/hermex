@@ -65,7 +65,7 @@ import AVFoundation
                     try Task.checkCancellation()
                     switch frame {
                     case .pcm(let bytes, let rate):
-                        try player.enqueue(bytes, sampleRate: rate)
+                        try await player.enqueue(bytes, sampleRate: rate)
                     case .fallback(let text):
                         guard let text = SpeechTextNormalizer.normalizedAssistantText(text) else { continue }
                         let audio = try await render(text)
@@ -93,7 +93,7 @@ import AVFoundation
 }
 
 @MainActor protocol HermesSpeechPlaying: AnyObject {
-    func enqueue(_ bytes: Data, sampleRate: Int) throws
+    func enqueue(_ bytes: Data, sampleRate: Int) async throws
     func playFallback(_ audio: Data) throws
     func finish(_ completion: @escaping @MainActor () -> Void)
     func stop()
@@ -103,6 +103,8 @@ import AVFoundation
     private var engine: AVAudioEngine?
     private let node = AVAudioPlayerNode()
     private var fallback: ListenAudioPlayer?
+    private static let bufferLimit = 4
+    private let capacity = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     private var pending = 0
     private var onEnd: (@MainActor () -> Void)?
     private var active = false
@@ -115,17 +117,10 @@ import AVFoundation
         active = true
     }
 
-    func enqueue(_ bytes: Data, sampleRate: Int) throws {
-        let count = bytes.count / 2
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: Double(sampleRate), channels: 1),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
-              let samples = buffer.floatChannelData?[0] else { throw BotFailure.unsupported }
-        buffer.frameLength = buffer.frameCapacity
-        bytes.withUnsafeBytes { raw in
-            for index in 0..<count {
-                let sample = raw.loadUnaligned(fromByteOffset: 2 * index, as: Int16.self)
-                samples[index] = Float(Int16(littleEndian: sample)) / 32768
-            }
+    func enqueue(_ bytes: Data, sampleRate: Int) async throws {
+        try Task.checkCancellation()
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: Double(sampleRate), channels: 1) else {
+            throw BotFailure.unsupported
         }
         if engine == nil {
             try activate()
@@ -135,12 +130,30 @@ import AVFoundation
             try engine.start()
             self.engine = engine
         }
-        guard engine?.isRunning == true else { throw CancellationError() }
-        pending += 1
-        node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            Task { @MainActor in self?.played() }
+        let samplesPerBuffer = sampleRate / Self.bufferLimit
+        let total = bytes.count / 2
+        var available = capacity.stream.makeAsyncIterator()
+        for offset in stride(from: 0, to: total, by: samplesPerBuffer) {
+            while pending >= Self.bufferLimit {
+                guard await available.next() != nil else { throw CancellationError() }
+            }
+            guard !Task.isCancelled, engine?.isRunning == true else { throw CancellationError() }
+            let count = min(samplesPerBuffer, total - offset)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
+                  let samples = buffer.floatChannelData?[0] else { throw BotFailure.unsupported }
+            buffer.frameLength = buffer.frameCapacity
+            bytes.withUnsafeBytes { raw in
+                for index in 0..<count {
+                    let sample = raw.loadUnaligned(fromByteOffset: 2 * (offset + index), as: Int16.self)
+                    samples[index] = Float(Int16(littleEndian: sample)) / 32768
+                }
+            }
+            pending += 1
+            node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+                Task { @MainActor in self?.played() }
+            }
+            if !node.isPlaying { node.play() }
         }
-        if !node.isPlaying { node.play() }
     }
 
     func playFallback(_ audio: Data) throws {
@@ -159,11 +172,13 @@ import AVFoundation
     private func played() {
         guard pending > 0 else { return }
         pending -= 1
+        if pending == Self.bufferLimit - 1 { capacity.continuation.yield() }
         if pending == 0 { onEnd?() }
     }
 
     func stop() {
         onEnd = nil
+        capacity.continuation.finish()
         pending = 0
         fallback?.stop()
         fallback = nil
