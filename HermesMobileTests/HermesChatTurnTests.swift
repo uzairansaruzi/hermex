@@ -1186,7 +1186,7 @@ import SwiftUI
         XCTAssertFalse(sent)
         let methods = chat.host.requests.dropFirst(before).compactMap { $0["method"].text }
         XCTAssertEqual(methods.filter { !["session.control.read", "model.options", "profiles.list", "commands.catalog",
-                                          "subagent.list"].contains($0) }, [], "nothing reattached or sent")
+                                          "subagent.list", "process.list"].contains($0) }, [], "nothing reattached or sent")
         XCTAssertEqual(chat.turn.engine.connectionState, .disconnected)
     }
 
@@ -1455,7 +1455,7 @@ import SwiftUI
         XCTAssertEqual(chat.model.messages.map(\.content), ["Write a haiku", "Autumn moonlight"])
         let methods = chat.host.requests.dropFirst(leaving).compactMap { $0["method"].text }
         XCTAssertEqual(methods.filter { !["session.control.read", "model.options", "profiles.list", "commands.catalog",
-                                          "subagent.list"].contains($0) },
+                                          "subagent.list", "process.list"].contains($0) },
                        ["session.resume", "session.events.since", "session.resume"], "reattaching only reads")
         XCTAssertEqual(chat.writes("prompt.submit").count, 1)
         XCTAssertNotNil(chat.model.activeStreamID)
@@ -1904,6 +1904,77 @@ import SwiftUI
         XCTAssertEqual(work.activeCount, 0, "a chat that left shows no workers")
     }
 
+    func testTurnEndRevealsTheRuntimeProcessAndStopKeepsTheCapturedOutput() async throws {
+        let fixture = try canonical("process-list")["dashboard"]
+        let chat = await openChat()
+        let model = chat.turn.activity.processes
+        await waitUntil("initial process snapshot") { model.context != nil && !model.isRefreshing }
+        XCTAssertNil(model.runningCount)
+
+        chat.host.always("process.list", .init(result: fixture["running"]))
+        chat.receive(event(1, "message.start"))
+        chat.receive(event(2, "message.complete", ["status": .string("complete")]))
+        chat.receive(event(3, "session.info", ["running": .bool(false)]))
+        await waitUntil("background command listed") { model.runningCount == 1 }
+        let running = try XCTUnwrap(model.processes.first)
+        XCTAssertEqual(running.output, "Generating route tiles\nWrote 246 files\nRoute index ready\n")
+        XCTAssertEqual(running.uptime, fixture["running"]["processes"].list?.first?["uptime_seconds"].integer)
+        let action = try XCTUnwrap(model.prepareStop(running))
+        chat.host.next("process.list", .init(result: fixture["running"]))
+        chat.host.always("process.list", .init(result: fixture["finished"]))
+        chat.host.always("process.kill", .init(result: fixture["kill"]))
+        await model.stop(action)
+
+        let kill = try XCTUnwrap(chat.writes("process.kill").first)
+        XCTAssertEqual(kill["session_id"]?.text, "runtime")
+        XCTAssertEqual(kill["process_id"]?.text, running.id)
+        let finished = try XCTUnwrap(model.processes.first)
+        XCTAssertEqual(finished.status, .stopped)
+        XCTAssertEqual(finished.exitCode, -15)
+        XCTAssertEqual(finished.output, running.output)
+        XCTAssertEqual(model.runningCount, 0)
+        XCTAssertNil(model.prepareStop(finished))
+        chat.model.suspendStreamForBackground()
+        XCTAssertNil(model.runningCount)
+        XCTAssertTrue(model.processes.isEmpty)
+    }
+
+    func testLiveTerminalOutputFollowsTheListedProcessOnlyOnceOnItsOwnRuntime() async throws {
+        let fixture = try canonical("process-list")["gateway"]
+        let chunks = try XCTUnwrap(fixture["outputs"].list)
+        let row = try XCTUnwrap(fixture["running"]["processes"].list?.first)
+        let start = row.replacing("output_tail", with: try XCTUnwrap(chunks.first)["chunk"])
+        let chunk = try XCTUnwrap(chunks.last?.fields)
+        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(), canonical: true)
+        let model = chat.turn.activity.processes
+        await waitUntil("process inspection attached") { model.context != nil }
+        chat.host.always("process.list", .init(result: .object(["processes": .array([start])])))
+        await model.refresh()
+
+        chat.receive(event(1, "agent.terminal.output", chunk, runtime: "other"))
+        let output = event(1, "agent.terminal.output", chunk, runtime: "tip")
+        chat.receive(output)
+        chat.receive(output)
+
+        XCTAssertEqual(model.processes.first?.output, fixture["kill"]["output"].text)
+        XCTAssertNil(chat.model.activeStreamID)
+    }
+
+    func testMissingProcessMethodStaysHiddenOnTheSameConnectionAfterReattach() async throws {
+        let chat = await openChat()
+        let model = chat.turn.activity.processes
+        await waitUntil("process inspection attached") { model.context != nil && !model.isRefreshing }
+        let owner = try XCTUnwrap(model.context)
+        chat.host.always("process.list", .init(error: -32601))
+        await model.refresh()
+        let reads = chat.writes("process.list").count
+        await model.connect(.init(connectionID: owner.connectionID, runtime: "runtime-2", generation: owner.generation + 1))
+        XCTAssertEqual(chat.writes("process.list").count, reads)
+        XCTAssertNil(model.runningCount)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(chat.turn.engine.connectionState, .connected)
+    }
+
     func testALiveDelegationDeliveryDrawsItsCompletionCardWhenItsTurnEnds() async throws {
         let report = "[ASYNC DELEGATION BATCH COMPLETE]\n--- RESULT ---\nTests rewritten; docs updated."
         let earlier = [userRow("Split the work"), assistantRow("Started two workers.", id: 2)]
@@ -2043,6 +2114,7 @@ import SwiftUI
         addTeardownBlock { HermesHostFixture.reset() }
         let host = BotSocketHost()
         host.always("subagent.list", .init(result: .object(["subagents": .array(subagents), "delegations": .array([])])))
+        host.always("process.list", .init(result: .object(["processes": .array([])])))
         host.always("session.resume", .init(result: snapshot ?? resume(running: false, runtime: runtime, key: key, profile: profile)))
         host.always("session.events.since", .init(result: replay ?? BotFixtureWire.replay(latest: 0)))
         host.always("session.create", .init(result: .object([
@@ -2145,7 +2217,7 @@ import SwiftUI
 
     private func socketReads(_ chat: Chat, since index: Int) -> [String] {
         chat.host.requests.dropFirst(index).compactMap { $0["method"].text }
-            .filter { !["session.control.read", "model.options", "profiles.list", "commands.catalog", "subagent.list"].contains($0) }
+            .filter { !["session.control.read", "model.options", "profiles.list", "commands.catalog", "subagent.list", "process.list"].contains($0) }
     }
 
     private func assertRebuild(after frame: BotJSON, replayed: [BotJSON] = [], reply: String = "Hello there, friend",

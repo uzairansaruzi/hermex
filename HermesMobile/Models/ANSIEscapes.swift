@@ -1,53 +1,42 @@
 import Foundation
 
-extension String {
-    func strippingANSIEscapes() -> String {
-        guard unicodeScalars.contains("\u{1B}") else { return self }
+enum ANSIEscapeFilter: Equatable, Sendable {
+    case text, escape, controlSequence
+    case controlString(acceptsBell: Bool, escaped: Bool)
 
-        let scalars = Array(unicodeScalars)
+    mutating func consume(_ input: String) -> String {
+        if case .text = self, !input.unicodeScalars.contains("\u{1B}") { return input }
         var output = String.UnicodeScalarView()
-        output.reserveCapacity(scalars.count)
-
-        var index = 0
-        while index < scalars.count {
-            let scalar = scalars[index]
-            guard scalar == "\u{1B}" else {
-                output.append(scalar)
-                index += 1
-                continue
-            }
-
-            index += 1
-            guard index < scalars.count else { break }
-
-            switch scalars[index] {
-            case "[":
-                index += 1
-                while index < scalars.count, !(0x40...0x7E).contains(scalars[index].value) {
-                    index += 1
+        for scalar in input.unicodeScalars {
+            switch self {
+            case .text:
+                if scalar == "\u{1B}" { self = .escape }
+                else { output.append(scalar) }
+            case .escape:
+                switch scalar {
+                case "[": self = .controlSequence
+                case "]": self = .controlString(acceptsBell: true, escaped: false)
+                case "P", "X", "^", "_": self = .controlString(acceptsBell: false, escaped: false)
+                default: self = .text
                 }
-                if index < scalars.count { index += 1 }
-            case "]":
-                index += 1
-                while index < scalars.count {
-                    if scalars[index] == "\u{07}" {
-                        index += 1
-                        break
-                    }
-                    if scalars[index] == "\u{1B}",
-                       index + 1 < scalars.count,
-                       scalars[index + 1] == "\\" {
-                        index += 2
-                        break
-                    }
-                    index += 1
+            case .controlSequence:
+                if (0x40...0x7E).contains(scalar.value) { self = .text }
+            case let .controlString(acceptsBell, escaped):
+                if scalar == "\u{9C}" || (escaped && scalar == "\\") || (acceptsBell && scalar == "\u{07}") {
+                    self = .text
+                } else {
+                    self = .controlString(acceptsBell: acceptsBell, escaped: scalar == "\u{1B}")
                 }
-            default:
-                index += 1
             }
         }
-
         return String(output)
+    }
+}
+
+extension String {
+    func strippingANSIEscapes() -> String {
+        var filter = ANSIEscapeFilter.text
+        return filter.consume(self)
     }
 
     func firstLineSummary(limit: Int = 120) -> String? {

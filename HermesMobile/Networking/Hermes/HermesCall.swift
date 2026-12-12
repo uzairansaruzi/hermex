@@ -117,6 +117,8 @@ enum HermesCall: Equatable, Sendable {
     case subagentTail(sessionID: String, subagentID: String)
     case subagentInterrupt(sessionID: String, subagentID: String)
     case subagentSteer(sessionID: String, subagentID: String, text: String)
+    case processList(sessionID: String)
+    case processKill(sessionID: String, processID: String)
 
     case groupsCapabilities
     case groupsList(offset: Int)
@@ -378,6 +380,8 @@ enum HermesCall: Equatable, Sendable {
         case .subagentTail: return "subagent.tail"
         case .subagentInterrupt: return "subagent.interrupt"
         case .subagentSteer: return "subagent.steer"
+        case .processList: return "process.list"
+        case .processKill: return "process.kill"
         case .groupsCapabilities: return "groups.capabilities"
         case .groupsList: return "groups.list"
         case .groupsState: return "groups.state"
@@ -539,7 +543,7 @@ enum HermesCall: Equatable, Sendable {
         case .sessionInterrupt(let sessionID, _, true):
             return ["session_id": .string(sessionID), "hold_queue": .bool(true)]
         case .sessionInterrupt(let sessionID, _, false), .commandsCatalog(let sessionID), .subagentList(let sessionID),
-             .approvalPending(let sessionID):
+             .processList(let sessionID), .approvalPending(let sessionID):
             return ["session_id": .string(sessionID)]
         case .fileAttach(let sessionID, let name, let dataURL):
             return ["session_id": .string(sessionID), "name": .string(name), "data_url": .string(dataURL)]
@@ -635,6 +639,8 @@ enum HermesCall: Equatable, Sendable {
         case .subagentSteer(let sessionID, let subagentID, let text):
             return ["session_id": .string(sessionID), "subagent_id": .string(subagentID),
                     "text": .string(text.trimmingCharacters(in: .whitespacesAndNewlines))]
+        case .processKill(let sessionID, let processID):
+            return ["session_id": .string(sessionID), "process_id": .string(processID)]
         case .groupsList(let offset):
             return ["limit": .number(Double(Self.roomPageSize)), "offset": .number(Double(offset))]
         case .groupsState(let roomID), .groupsDisband(let roomID): return ["room_id": .string(roomID)]
@@ -703,7 +709,7 @@ enum HermesCall: Equatable, Sendable {
             valid = !runtime.isEmpty && !profile.isEmpty && focus?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true
         case .sessionTitle(let sessionID), .commandsCatalog(let sessionID), .subagentList(let sessionID),
              .sessionClose(let sessionID), .sessionUndo(let sessionID), .approvalPending(let sessionID),
-             .rollbackList(let sessionID):
+             .rollbackList(let sessionID), .processList(let sessionID):
             valid = !sessionID.isEmpty
         case .rollbackDiff(let runtime, let hash): valid = !runtime.isEmpty && !Self.isBlank(hash)
         case .rollbackRestore(let runtime, let hash, let filePath):
@@ -752,6 +758,8 @@ enum HermesCall: Equatable, Sendable {
             valid = !sessionID.isEmpty && !subagentID.isEmpty
         case .subagentSteer(let sessionID, let subagentID, let text):
             valid = !sessionID.isEmpty && !subagentID.isEmpty && !Self.isBlank(text)
+        case .processKill(let sessionID, let processID):
+            valid = !Self.isBlank(sessionID) && !Self.isBlank(processID)
         case .connectionRespond(let sessionID, let opID, let answer):
             let answerIsValid: Bool
             switch answer {
