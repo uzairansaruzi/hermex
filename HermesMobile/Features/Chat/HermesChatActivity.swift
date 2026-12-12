@@ -317,6 +317,8 @@ struct HermesBackgroundProcess: Identifiable, Equatable, Sendable {
     private(set) var stoppingID: String?
     private(set) var errorMessage: String?
 
+    var showsButton: Bool { context != nil && (runningCount != nil || errorMessage != nil) }
+
     @ObservationIgnored private let wire: any BotTransport
     @ObservationIgnored private var requestID = UUID()
     @ObservationIgnored private var refreshTask: Task<Void, Never>?

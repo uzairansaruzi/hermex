@@ -408,6 +408,23 @@ import Observation
     private let running: BotJSON = .object(["session_id": .string("server"), "status": .string("running"),
                                            "command": .string("serve"), "started_epoch": .number(1)])
 
+    func testFirstListFailureOffersRefreshWithoutReportingAZeroCount() async {
+        let wire = HermesDelegatedWorkWire()
+        let model = HermesBackgroundProcesses(wire: wire)
+        wire.handler = { _, _ in throw BotFailure.transport }
+        await model.connect(context)
+        XCTAssertTrue(model.showsButton)
+        XCTAssertNil(model.runningCount)
+
+        wire.handler = { _, _ in .object(["processes": .array([])]) }
+        await model.refresh()
+        XCTAssertFalse(model.showsButton)
+
+        wire.handler = { _, _ in throw BotFailure.rejected(-32601) }
+        await model.refresh()
+        XCTAssertFalse(model.showsButton)
+    }
+
     func testMixedListKeepsInspectableTailsAndOffersStopOnlyForRunningProcesses() async throws {
         let wire = HermesDelegatedWorkWire()
         let longTail = String(repeating: "文", count: 6_000) + "\u{1B}[31mcomplete\u{1B}[0m"

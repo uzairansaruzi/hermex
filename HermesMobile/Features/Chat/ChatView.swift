@@ -1207,7 +1207,7 @@ struct ChatView: View {
                             }
                         }
                     }
-                    workToolbarItem
+                    delegatedWorkToolbarItem
                 }
             }
             .navigationDestination(item: $pushedSession) { session in
@@ -2120,8 +2120,10 @@ struct ChatView: View {
         viewModel.isViewingCachedData ? nil : viewModel.hermesActivity?.delegatedWork
     }
 
-    private var processCount: Int? {
-        viewModel.isViewingCachedData ? nil : viewModel.hermesActivity?.processes.runningCount
+    private var visibleProcesses: HermesBackgroundProcesses? {
+        guard !viewModel.isViewingCachedData, let processes = viewModel.hermesActivity?.processes,
+              processes.showsButton else { return nil }
+        return processes
     }
 
     private var showsBotChatSettingsButton: Bool { viewModel.hermesBotChat != nil }
@@ -2186,22 +2188,22 @@ struct ChatView: View {
             }
             .axisBehavior(.verticalPreferred)
         }
-        if let processCount {
+        if let visibleProcesses {
             ToolbarItem(placement: .topBarTrailing) {
-                processButton(processCount)
+                processButton(visibleProcesses)
             }
             .axisBehavior(.verticalPreferred)
         }
     }
 
     @ToolbarContentBuilder
-    private var workToolbarItem: some ToolbarContent {
-        if (delegatedWork?.activeCount ?? 0) > 0 || processCount != nil {
+    private var delegatedWorkToolbarItem: some ToolbarContent {
+        if (delegatedWork?.activeCount ?? 0) > 0 || visibleProcesses != nil {
             if #available(iOS 26, *), showsTrailingActions { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             ToolbarItem(placement: .topBarTrailing) {
                 ChatToolbarActionCluster {
                     if let work = delegatedWork, work.activeCount > 0 { workerButton(work.activeCount) }
-                    if let processCount { processButton(processCount) }
+                    if let visibleProcesses { processButton(visibleProcesses) }
                 }
             }
         }
@@ -2213,9 +2215,17 @@ struct ChatView: View {
             .accessibilityHint(Text("Shows worker status, recent output, and interrupt controls."))
     }
 
-    private func processButton(_ count: Int) -> some View {
-        HermesWorkCountButton(symbol: "terminal", count: count) { showsProcesses = true }
-            .accessibilityLabel("Processes, \(count) running")
+    @ViewBuilder
+    private func processButton(_ model: HermesBackgroundProcesses) -> some View {
+        if let count = model.runningCount {
+            HermesWorkCountButton(symbol: "terminal", count: count) { showsProcesses = true }
+                .accessibilityLabel("Processes, \(count) running")
+        } else {
+            Button("Processes", systemImage: "terminal") { showsProcesses = true }
+                .labelStyle(.iconOnly)
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityHint(Text("Couldn’t refresh processes."))
+        }
     }
 
     private func openDelegatedWork() {
