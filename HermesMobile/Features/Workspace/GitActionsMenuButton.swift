@@ -46,8 +46,9 @@ struct GitActionsMenuButton: UIViewRepresentable {
                 HapticButtonHaptics.tap(isEnabled: coordinator.owner.isHapticsEnabled)
                 let refreshed = await git.refreshForMenu()
                 let current = coordinator.owner
-                guard refreshed, !Task.isCancelled, git === current.git, git.hasRepository,
-                      !git.isRetired, !current.availability().isViewingCachedData else {
+                guard !Task.isCancelled, git === current.git, git.hasRepository,
+                      !git.isRetired, !current.availability().isViewingCachedData,
+                      refreshed || git.isRunningGitAction else {
                     completion([])
                     return
                 }
@@ -115,7 +116,8 @@ struct GitActionsMenuButton: UIViewRepresentable {
         }
         sections.append(UIMenu(title: String(localized: "Changes"), options: .displayInline, children: [
             changes,
-            action(String(localized: "Stage Changes…"), "checklist", enabled: presentation.changesAreEnabled && hasChanges, onStageEdit)
+            action(String(localized: "Stage Changes…"), "checklist",
+                   enabled: !writing && presentation.changesAreEnabled && hasChanges, onStageEdit)
         ]))
         sections.append(UIMenu(title: String(localized: "Write"), options: .displayInline, children: [
             action(String(localized: "Commit"), "checkmark.seal", enabled: canWrite && hasChanges, feedback: .medium, onCommit),
