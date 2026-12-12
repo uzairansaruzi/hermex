@@ -5,10 +5,27 @@ struct ChatOutputsView: View {
     let files: HermesWorkspaceFileClient
     let namespace: String
     let onAPIError: (Error) -> Void
-    let showInChat: (String?) -> Void
+    let loadEarlier: () async -> Bool
+    let showInChat: (ChatOutputs.Item) -> Void
+
+    private struct SnapshotID: Equatable {
+        let revision: Int
+        let streamingAssistantID: String?
+        let outcome: TranscriptTurnRunOutcome?
+        let completedTools: [ToolCall]
+        let liveSelection: String?
+    }
+
+    private var snapshotID: SnapshotID {
+        let streamingID = chat.streamingAssistantMessageID
+        return SnapshotID(revision: chat.transcriptRevision, streamingAssistantID: streamingID,
+                          outcome: chat.latestRunOutcome, completedTools: chat.liveToolCalls.filter(ChatOutputs.isOutputCandidate),
+                          liveSelection: streamingID == nil ? nil : pendingReveal)
+    }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var outputs: ChatOutputs?
+    @State private var snapshot: (id: SnapshotID, outputs: ChatOutputs)?
+    @State private var pendingReveal: String?
     @State private var requestsEarlier = false
     @State private var earlierFailed = false
     @State private var gallery: ImageLightboxGallery<ChatOutputs.Item>?
@@ -16,7 +33,7 @@ struct ChatOutputsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let outputs {
+            if let outputs = snapshot?.outputs {
                 if outputs.images.isEmpty && outputs.files.isEmpty {
                     ContentUnavailableView("No files in this chat", systemImage: "folder")
                     footer.padding(.horizontal)
@@ -30,8 +47,18 @@ struct ChatOutputsView: View {
             }
         }
         .background(Color(.appGroupedCanvas))
-        .task(id: requestsEarlier) { await load() }
-        .onDisappear { requestsEarlier = false }
+        .task(id: snapshotID) { await refresh() }
+        .task(id: requestsEarlier) {
+            guard requestsEarlier, isCurrent, !Task.isCancelled else { return }
+            let loaded = await loadEarlier()
+            guard !Task.isCancelled, isCurrent else { return }
+            earlierFailed = !loaded && chat.hasOlderMessages
+            requestsEarlier = false
+        }
+        .onDisappear {
+            requestsEarlier = false
+            pendingReveal = nil
+        }
         .fullScreenCover(item: $gallery) { gallery in
             ImageLightboxPager(gallery: gallery) { output, page in
                 TranscriptMediaImageLightbox(
@@ -91,7 +118,7 @@ struct ChatOutputsView: View {
     }
 
     private func outputButton(_ item: ChatOutputs.Item, @ContentBuilder label: () -> some View) -> some View {
-        let reveal = { if isCurrent { showInChat(item.anchorID) } }
+        let reveal = { revealOutput(at: item.id) }
         return Button { open(item) } label: { label() }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(verbatim: item.displayPath))
@@ -155,7 +182,8 @@ struct ChatOutputsView: View {
 
     private func open(_ item: ChatOutputs.Item) {
         guard isCurrent else { return }
-        if item.reference.opensInImageLightbox, let outputs {
+        pendingReveal = nil
+        if item.reference.opensInImageLightbox, let outputs = snapshot?.outputs {
             gallery = ImageLightboxGallery(tapped: item, siblings: outputs.images, isImage: \.reference.opensInImageLightbox)
         } else {
             openedFile = item
@@ -166,25 +194,28 @@ struct ChatOutputsView: View {
         !chat.isViewingCachedData && chat.hermesWorkspace == files.context && chat.hermesAttachmentCacheNamespace == namespace
     }
 
-    private func load() async {
+    private func revealOutput(at path: String) {
         guard isCurrent else { return }
-        if requestsEarlier {
-            let loaded = await chat.loadOlderMessages()
-            guard !Task.isCancelled, isCurrent else { return }
-            earlierFailed = !loaded && chat.hasOlderMessages
-            requestsEarlier = false
+        guard let snapshot, snapshot.id == snapshotID, snapshot.id.streamingAssistantID == nil else {
+            pendingReveal = path
             return
         }
-        var groups = chat.completedToolCallGroups
-        if !chat.liveToolCalls.isEmpty {
-            groups.append(.live(anchorMessageID: chat.toolCallAnchorMessageID, toolCalls: chat.liveToolCalls))
+        if let item = snapshot.outputs.item(at: path) { showInChat(item) }
+    }
+
+    private func refresh() async {
+        guard isCurrent, !Task.isCancelled else { return }
+        let source = snapshotID
+        guard let result = try? await ChatOutputs.build(
+            messages: chat.displayedTranscriptMessages, toolGroups: chat.completedToolCallGroups,
+            workspaceRoot: files.context.cwd, streamingAssistantID: source.streamingAssistantID,
+            liveTools: .init(anchorID: chat.toolCallAnchorMessageID, calls: chat.liveToolCalls, segments: chat.liveActivitySegments)
+        ), !Task.isCancelled, isCurrent, source == snapshotID else { return }
+        snapshot = (source, result)
+        if let pendingReveal {
+            self.pendingReveal = nil
+            if let item = result.item(at: pendingReveal) { showInChat(item) }
         }
-        let result = try? await ChatOutputs.build(
-            messages: chat.displayedTranscriptMessages, toolGroups: groups,
-            workspaceRoot: files.context.cwd, streamingAssistantID: chat.streamingAssistantMessageID
-        )
-        guard !Task.isCancelled, isCurrent else { return }
-        outputs = result
     }
 }
 

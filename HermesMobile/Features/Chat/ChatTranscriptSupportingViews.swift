@@ -356,6 +356,7 @@ struct ChatScrollObserver: UIViewRepresentable {
     private var viewsOnScreen: [(id: UUID, returnsWaitingSend: (String, HermesWaitingSend.Return) -> Void)] = []
     private var transcriptsOnScreen: [ChatScrollPositionController] = []
     private var lastTranscript: ChatScrollPositionController?
+    var visibleTranscript: ChatScrollPositionController? { transcriptsOnScreen.last }
 
     nonisolated init() {}
 
@@ -523,6 +524,21 @@ final class ChatScrollPositionController {
         lastPlace = readingPlace
         cancelPreservation()
         scrollView = nil
+    }
+
+    @discardableResult
+    func loadOlderMessagesPreservingPosition(
+        _ load: () async -> Bool,
+        fallback: () async -> Void = {}
+    ) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        let captured = capture()
+        guard await load(), !Task.isCancelled else {
+            cancelPreservation()
+            return false
+        }
+        if !captured || !restoreAfterPrepend() { await fallback() }
+        return true
     }
 
     @discardableResult

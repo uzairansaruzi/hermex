@@ -5,6 +5,7 @@ struct ChatOutputs {
         let reference: TranscriptMediaReference
         let displayPath: String
         let anchorID: String?
+        let toolRenderID: String?
 
         var id: String { reference.id }
         var name: String { reference.displayName }
@@ -26,21 +27,42 @@ struct ChatOutputs {
     private(set) var images: [Item] = []
     private(set) var files: [Item] = []
 
+    func item(at path: String) -> Item? {
+        images.first { $0.id == path } ?? files.first { $0.id == path }
+    }
+
+    struct LiveTools {
+        let anchorID: String?
+        let calls: [ToolCall]
+        let segments: [LiveActivitySegment]
+    }
+
     @concurrent
     static func build(
         messages: [TranscriptMessage],
         toolGroups: [ToolCallGroup],
         workspaceRoot: String,
-        streamingAssistantID: String? = nil
+        streamingAssistantID: String? = nil,
+        liveTools: LiveTools? = nil
     ) async throws -> Self {
+        try Task.checkCancellation()
         var outputs = Self()
         var seen = Set<String>()
-        let tools = ToolCallGroupAnchorLookup(groups: toolGroups)
+        var groups = toolGroups
+        if let liveTools, !liveTools.calls.isEmpty {
+            let anchor = liveTools.anchorID.flatMap { id in messages.contains { $0.anchorID == id } ? id : nil }
+            for segment in liveTools.segments where segment.kind == .tools {
+                groups.append(ToolCallGroup(id: segment.id, anchorMessageID: anchor,
+                                            toolCalls: Array(liveTools.calls[segment.range])))
+            }
+        }
+        let tools = ToolCallGroupAnchorLookup(groups: groups)
 
-        func append(_ path: String, anchorID: String?) {
+        func append(_ path: String, anchorID: String?, toolRenderID: String? = nil) {
             guard let file = FileReference.resolvedLocalFile(path, workspaceRoot: workspaceRoot),
                   seen.insert(file.absolute).inserted else { return }
-            let item = Item(reference: .init(rawReference: file.absolute), displayPath: file.display, anchorID: anchorID)
+            let item = Item(reference: .init(rawReference: file.absolute), displayPath: file.display,
+                            anchorID: anchorID, toolRenderID: toolRenderID)
             if item.reference.isRasterImageCandidate {
                 outputs.images.append(item)
             } else {
@@ -52,7 +74,9 @@ struct ChatOutputs {
             for group in tools.groups(anchorMessageID: anchorID).reversed() {
                 for call in group.toolCalls.reversed() {
                     try Task.checkCancellation()
-                    if let path = outputPath(for: call) { append(path, anchorID: anchorID) }
+                    if let path = outputPath(for: call) {
+                        append(path, anchorID: anchorID, toolRenderID: group.transcriptRenderID(for: call))
+                    }
                 }
             }
         }
@@ -89,10 +113,13 @@ struct ChatOutputs {
         return outputs
     }
 
+    static func isOutputCandidate(_ tool: ToolCall) -> Bool {
+        tool.isCompleted && (tool.name == "image_generate" || tool.name == "create_file"
+            || ToolCallSummaryFormatter.kind(forToolNamed: tool.name) == .write)
+    }
+
     private static func outputPath(for tool: ToolCall) -> String? {
-        guard tool.name == "image_generate" || tool.name == "create_file"
-                || ToolCallSummaryFormatter.kind(forToolNamed: tool.name) == .write,
-              ToolCallSummaryFormatter.completedSuccessfully(tool),
+        guard isOutputCandidate(tool), ToolCallSummaryFormatter.completedSuccessfully(tool),
               !ToolCallDiff.resultReportsNoChange(for: tool) else { return nil }
         let result = tool.preview.flatMap(ToolCallDisplayFormatter.parsedJSONValue(from:))
         if tool.name == "image_generate" {

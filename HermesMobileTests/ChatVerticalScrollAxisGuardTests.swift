@@ -84,14 +84,14 @@ final class ChatVerticalScrollAxisGuardTests: XCTestCase {
 
 @MainActor
 final class ChatScrollPositionControllerTests: XCTestCase {
-    func testPrependCompensatesByExactContentHeightGrowth() {
+    func testPrependCompensatesByExactContentHeightGrowth() async {
         let scrollView = makeScrollView()
         scrollView.contentOffset = CGPoint(x: 0, y: 240)
         let controller = ChatScrollPositionController()
         controller.attach(to: scrollView)
 
-        XCTAssertTrue(controller.capture())
-        XCTAssertTrue(controller.restoreAfterPrepend())
+        let loaded = await controller.loadOlderMessagesPreservingPosition { true }
+        XCTAssertTrue(loaded)
 
         scrollView.contentSize.height += 640
 
@@ -219,14 +219,19 @@ final class ChatScrollPositionControllerTests: XCTestCase {
         XCTAssertEqual(scrollView.contentOffset.y, 880, accuracy: 0.001)
     }
 
-    func testCancelledPrependDoesNotMoveScrollPosition() {
+    func testCancelledPrependDoesNotMoveScrollPosition() async {
         let scrollView = makeScrollView()
         scrollView.contentOffset = CGPoint(x: 0, y: 240)
         let controller = ChatScrollPositionController()
         controller.attach(to: scrollView)
 
-        XCTAssertTrue(controller.capture())
-        controller.cancelPreservation()
+        let loaded = await Task {
+            await controller.loadOlderMessagesPreservingPosition {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return true
+            }
+        }.value
+        XCTAssertFalse(loaded)
         scrollView.contentSize.height += 640
 
         XCTAssertEqual(scrollView.contentOffset.y, 240, accuracy: 0.001)

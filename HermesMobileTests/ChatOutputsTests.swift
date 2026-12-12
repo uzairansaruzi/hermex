@@ -22,8 +22,31 @@ final class ChatOutputsTests: XCTestCase {
 
         XCTAssertEqual(outputs.files.map(\.displayPath), ["Reports/report.html", "Tables/data.csv", "Notes/route.txt"])
         XCTAssertEqual(outputs.files.map(\.anchorID), ["last", "second", "first"])
+        XCTAssertNil(outputs.files.first?.toolRenderID)
+        XCTAssertEqual(outputs.files.last?.toolRenderID, group.transcriptRenderID(for: group.toolCalls[0]))
         XCTAssertEqual(outputs.images.map(\.displayPath), ["Charts/chart.png", "sunset.png"])
         XCTAssertEqual(outputs.images.first?.reference.rawReference, "\(root)/Charts/chart.png")
+    }
+
+    func testInterruptedTurnKeepsACompletedWriteAfterItsEmptyReplyDisappears() async throws {
+        let messages = [
+            ChatMessage(role: "user", content: "Save my notes", timestamp: nil, messageId: "prompt"),
+            ChatMessage(role: "assistant", content: "", timestamp: nil, messageId: "interrupted")
+        ]
+        let calls = [
+            ToolCall(name: "write_file", preview: nil, args: ["path": .string("notes.txt")], isCompleted: true),
+            ToolCall(name: "write_file", preview: nil, args: ["path": .string("unfinished.txt")])
+        ]
+        let segment = LiveActivitySegment(id: "writes", kind: .tools, range: calls.indices)
+        let outputs = try await ChatOutputs.build(
+            messages: ChatViewModel.transcriptMessages(from: messages), toolGroups: [], workspaceRoot: root,
+            liveTools: .init(anchorID: "interrupted", calls: calls, segments: [segment])
+        )
+
+        let item = try XCTUnwrap(outputs.item(at: "\(root)/notes.txt"))
+        XCTAssertNil(item.anchorID)
+        let looseGroup = ToolCallGroup(id: segment.id, anchorMessageID: nil, toolCalls: calls)
+        XCTAssertEqual(item.toolRenderID, looseGroup.transcriptRenderID(for: calls[0]))
     }
 
     func testExcludesFailedWritesInputsAndWebLinks() async throws {

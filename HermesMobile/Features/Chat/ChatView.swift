@@ -286,6 +286,7 @@ struct ChatView: View {
     private let composerMaximumWidth = ChatReadingWidth.maximumWidth(horizontalPadding: 16)
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
@@ -2166,7 +2167,8 @@ struct ChatView: View {
                     files: files,
                     search: viewModel.workspaceFileSearch,
                     chatOutputs: ChatOutputsView(chat: viewModel, files: files, namespace: namespace,
-                                                 onAPIError: onAPIError, showInChat: showChatOutput),
+                                                 onAPIError: onAPIError, loadEarlier: loadEarlierChatOutputs,
+                                                 showInChat: showChatOutput),
                     onAPIError: onAPIError,
                     onAddToPrompt: reviewCommentHook
                 )
@@ -2177,6 +2179,7 @@ struct ChatView: View {
                 }
             }
             .id(files.context)
+            .preferredColorScheme(colorScheme)
             .adaptivePagePresentation()
             .onChange(of: viewModel.isViewingCachedData) {
                 if viewModel.isViewingCachedData { showsChatFiles = false }
@@ -2184,21 +2187,52 @@ struct ChatView: View {
         }
     }
 
-    private func showChatOutput(_ anchorID: String?) {
-        shouldRestoreComposerFocusAfterPreview = false
-        showsChatFiles = false
-        let row = displayedTranscriptMessages.first { $0.anchorID == anchorID }
-        guard row != nil || anchorID == nil else { return }
+    private func loadEarlierChatOutputs() async -> Bool {
+        guard viewModel.hasOlderMessages, !viewModel.isLoadingOlderMessages else { return false }
+        guard !viewModel.followLatch.isFollowing, let transcript = continuity.visibleTranscript else {
+            return await viewModel.loadOlderMessages()
+        }
+        var place = transcript.readingPlace
+        if place == .top, let first = displayedTranscriptMessages.first {
+            place = .row(.init(id: first.renderID, fractionWithinRow: 0))
+        }
+        return await transcript.loadOlderMessagesPreservingPosition {
+            await viewModel.loadOlderMessages()
+        } fallback: {
+            guard showsChatFiles, !viewModel.followLatch.isFollowing, continuity.visibleTranscript === transcript,
+                  let place else { return }
+            transcript.restore(place)
+        }
+    }
+
+    private func showChatOutput(_ item: ChatOutputs.Item) {
+        guard showsChatFiles else { return }
+        let rows = displayedTranscriptMessages
+        var row = rows.first { $0.anchorID == item.anchorID }
+        guard row != nil || item.anchorID == nil else { return }
+        let toolID = thinkingAndToolCards.showsCards ? item.toolRenderID : nil
+        if item.toolRenderID != nil, toolID == nil {
+            let structure = transcriptStructure
+            let limit = row?.loadedIndex ?? Int.max
+            row = rows.last { candidate in
+                guard candidate.loadedIndex < limit || (candidate.loadedIndex == limit && candidate.message.role == "assistant")
+                else { return false }
+                return structure.turnHeadings[candidate.renderID] != nil || structure.terminalReplyRenderIDs.contains(candidate.renderID)
+            } ?? rows.first { structure.turnHeadings[$0.renderID] != nil }
+        }
         if let row,
            let fold = transcriptStructure.folds.rowState(for: row.renderID, expandedTurnKeys: viewModel.expandedTurnKeys),
-           fold.hidesActivity || fold.hidesBubble {
+           (fold.hidesActivity && toolID != nil) || fold.hidesBubble {
             let turns = TranscriptTurnClassifier.assistantTurnKeysByAnchorID(
                 viewModel.messages, messageOffset: viewModel.messagesOffset
             )
             if let turn = turns[row.anchorID] { viewModel.expandedTurnKeys.insert(turn) }
         }
+        shouldRestoreComposerFocusAfterPreview = false
+        showsChatFiles = false
+        continuity.visibleTranscript?.cancelPreservation()
         handleFollowEvent(.userScrollBegin)
-        completedResponseRenderID = row?.renderID ?? bottomAnchorID
+        completedResponseRenderID = toolID ?? row?.renderID ?? bottomAnchorID
     }
 
     @available(iOS 27.1, *)

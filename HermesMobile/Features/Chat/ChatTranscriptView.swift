@@ -496,6 +496,7 @@ struct ChatTranscriptView: View {
             )
         }
         .id(transcriptContentID)
+        .environment(\.revealedToolRenderID, completedResponseRenderID)
         .coordinateSpace(.named(Self.contentCoordinateSpace))
         .background {
             ZStack {
@@ -550,23 +551,13 @@ struct ChatTranscriptView: View {
     }
 
     private func loadOlderMessagesPreservingPosition(proxy: ScrollViewProxy) async {
-        let capturedExactPosition = scrollPositionController.capture()
         let renderID = displayedTranscriptMessages.first?.renderID
-        let didLoad = await onLoadOlderMessages()
-        guard didLoad else {
-            scrollPositionController.cancelPreservation()
-            return
+        await scrollPositionController.loadOlderMessagesPreservingPosition(onLoadOlderMessages) {
+            guard let renderID else { return }
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            proxy.scrollTo(renderID, anchor: .top)
         }
-
-        if capturedExactPosition,
-           scrollPositionController.restoreAfterPrepend() {
-            return
-        }
-
-        guard let renderID else { return }
-
-        await Task.yield()
-        proxy.scrollTo(renderID, anchor: .top)
     }
 
     @ViewBuilder

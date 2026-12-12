@@ -1,5 +1,15 @@
 import SwiftUI
 
+extension ToolCallGroup {
+    func transcriptRenderID(for call: ToolCall) -> String {
+        "tool:\(id):\(call.presentationID)"
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var revealedToolRenderID: String? = nil
+}
+
 enum ToolActivityEntrance {
     static func animatesNewestRow(isLive: Bool, isReplaying: Bool, reduceMotion: Bool) -> Bool {
         isLive && !isReplaying && !reduceMotion
@@ -14,6 +24,7 @@ struct ToolActivityGroupView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
+    @Environment(\.revealedToolRenderID) private var revealedToolRenderID
     @AppStorage(ChatTranscriptDisplaySettings.thinkingAndToolCardsKey) private var thinkingAndToolCards = ThinkingAndToolCards.collapsed
     @State private var userToggledExpansion: Bool?
 
@@ -31,14 +42,19 @@ struct ToolActivityGroupView: View {
 
         if let lastEntry = entries.last {
             let previousEntries = Array(entries.dropLast())
+            let revealsPrevious = revealedToolRenderID.map { target in
+                previousEntries.contains { group.transcriptRenderID(for: $0.toolCall) == target }
+            } ?? false
+            let showsPrevious = isExpanded || revealsPrevious
 
             VStack(alignment: .leading, spacing: 1) {
                 if !previousEntries.isEmpty {
-                    previousRowsToggle(hiddenEntries: previousEntries)
+                    previousRowsToggle(hiddenEntries: previousEntries, isExpanded: showsPrevious)
 
-                    if isExpanded {
+                    if showsPrevious {
                         ForEach(previousEntries) { entry in
                             ToolCallLogRowView(entry: entry)
+                                .id(group.transcriptRenderID(for: entry.toolCall))
                         }
                         .transition(ChatMotion.disclosureTransition(reduceMotion: reduceMotion))
                     }
@@ -46,10 +62,13 @@ struct ToolActivityGroupView: View {
 
                 ToolCallLogRowView(entry: lastEntry)
                     .transition(newestRowTransition)
-                    .id(lastEntry.id)
+                    .id(group.transcriptRenderID(for: lastEntry.toolCall))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
+            .onChange(of: revealsPrevious, initial: true) {
+                if revealsPrevious && !isExpanded { userToggledExpansion = true }
+            }
         }
     }
 
@@ -71,7 +90,7 @@ struct ToolActivityGroupView: View {
         }
     }
 
-    private func previousRowsToggle(hiddenEntries: [ToolCallLogEntry]) -> some View {
+    private func previousRowsToggle(hiddenEntries: [ToolCallLogEntry], isExpanded: Bool) -> some View {
         let summary = isExpanded ? nil : ToolCallGroupSummary(entries: hiddenEntries)
         let title = if isExpanded {
             String(localized: "Show fewer tool calls")
