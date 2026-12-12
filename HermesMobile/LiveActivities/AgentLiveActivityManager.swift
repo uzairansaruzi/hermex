@@ -209,6 +209,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         Task { [weak self] in
             guard self?.pushOwner == owner, self?.drivenPushSessionID == key else { return }
             await registrar.register(owner: owner, server: server, sessionID: key, token: Self.hex(token))
+            if self?.pushOwner == owner, registrar.isRegistered(owner) { self?.cancelPushHandoff() }
         }
     }
 
@@ -273,10 +274,14 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
                     errorSummary: nil
                 )
             }
+            if activity == nil, activityTask == nil, let currentState {
+                prepareActivity(attributes, state: currentState)
+            }
             return
         }
 
-        let replacedPushIdentity = activity == nil && currentState?.isFinal == false ? drivenPushIdentity : nil
+        let displaced = currentState?.isFinal == false ? currentAttributes : nil
+        let held = activity
         activity = nil
         stopObservingPush()
         pendingUpdateTask?.cancel()
@@ -294,14 +299,30 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         )
         currentState = state
         lastSentUpdateAt = nil
-        let lifecycle = nextLifecycleGeneration()
+        _ = nextLifecycleGeneration()
         _ = nextUpdateGeneration()
+        prepareActivity(attributes, state: state, replacing: displaced, held: held)
+    }
 
+    private func prepareActivity(_ attributes: AgentRunActivityAttributes, state: AgentRunActivityAttributes.ContentState,
+                                 replacing displaced: AgentRunActivityAttributes? = nil,
+                                 held: Activity<AgentRunActivityAttributes>? = nil) {
+        let lifecycle = lifecycleGeneration
         activityTask = Task { [weak self, previous = activityTask] in
             await previous?.value
-            guard let self, replacedPushIdentity != nil || (lifecycle == lifecycleGeneration && activitiesEnabled()) else { return }
-            let existing = await activities()
-            releasePushKey(replacedPushIdentity, in: existing)
+            guard let self else { return }
+            defer { if lifecycle == lifecycleGeneration { activityTask = nil } }
+            guard displaced != nil || (lifecycle == lifecycleGeneration && activitiesEnabled()) else { return }
+            var existing = await activities()
+            if let displaced {
+                let prior = held ?? existing.first { !Self.isFinished($0) && $0.attributes.canReuse(for: displaced) }
+                if let prior, !drives(prior.attributes) {
+                    await retirePush(prior)
+                    if !drives(prior.attributes) { await prior.end(nil, dismissalPolicy: .immediate) }
+                    existing.removeAll { $0.id == prior.id }
+                }
+                releasePushKey(LiveActivityPushKeys.Identity(of: displaced), in: existing)
+            }
             guard lifecycle == lifecycleGeneration, activitiesEnabled() else { return }
             await requestOrUpdateActivity(attributes, state: state, existingActivities: existing, lifecycle: lifecycle)
         }
@@ -410,7 +431,6 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         cancelPushHandoff()
         let lifecycle = lifecycleGeneration
         let deadline = ContinuousClock.now + pushHandoffLimit
-        let pending = activity == nil ? activityTask : nil
         var backgroundTask = UIBackgroundTaskIdentifier.invalid
         let endBackgroundTask = {
             guard backgroundTask != .invalid else { return }
@@ -431,17 +451,19 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         }
         pushHandoffTask = Task { [weak self] in
             defer { endBackgroundTask() }
-            await pending?.value
-            guard let self, !Task.isCancelled, updateGeneration == generation, lifecycleGeneration == lifecycle else { return }
-            let owner = pushOwner
-            if let owner, await registrar.awaitRegistration(owner, limit: ContinuousClock.now.duration(to: deadline)) {
-                return
+            guard !Task.isCancelled else { return }
+            if let owner = self?.pushOwner {
+                if await registrar.awaitRegistration(owner, limit: ContinuousClock.now.duration(to: deadline)) { return }
+            } else {
+                try? await Task.sleep(until: deadline, clock: .continuous)
             }
-            guard !Task.isCancelled, updateGeneration == generation, lifecycleGeneration == lifecycle, pushOwner == owner,
+            guard let self, !Task.isCancelled, updateGeneration == generation, lifecycleGeneration == lifecycle,
+                  pushOwner.map(registrar.isRegistered) != true,
                   let state = currentState, !state.isFinal else { return }
             var stale = AgentRunActivityStateReducer.stale(state: state)
             stale.chips = state.chips
             currentState = stale
+            endBackgroundTask()
             await sendUpdate(stale, staleDate: staleDate(for: stale), generation: nextUpdateGeneration())
         }
     }
@@ -482,9 +504,9 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             if target == nil {
                 let existing = await activities()
                 releasePushKey(endingIdentity, in: existing)
-                guard lifecycle == lifecycleGeneration else { return }
                 target = existing.first { !Self.isFinished($0) && $0.attributes.matchesRun(currentAttributes) }
             }
+            guard !drives(currentAttributes) else { return }
             await endActivity(target, with: finalState, status: status, lifecycle: lifecycle)
         }
     }
@@ -877,6 +899,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         }
 
         await retirePush(endingActivity)
+        guard !drives(endingActivity.attributes) else { return }
         let policy = dismissalPolicy(for: status)
         let shownState = Self.keepingRelayCounts(finalState, on: endingActivity)
 
@@ -886,7 +909,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         }
 
         guard lifecycle == lifecycleGeneration else {
-            await endingActivity.end(nil, dismissalPolicy: .immediate)
+            if !drives(endingActivity.attributes) { await endingActivity.end(nil, dismissalPolicy: .immediate) }
             return
         }
 
@@ -941,6 +964,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
                 let moved = self?.activity?.id == observed.id ? self?.drivenPushSessionID : nil
                 await registrar.register(owner: observed.id, server: target.server, sessionID: moved ?? target.sessionID,
                                          token: Self.hex(token))
+                if self?.pushOwner == observed.id, registrar.isRegistered(observed.id) { self?.cancelPushHandoff() }
             }
             if let token = observed.pushToken { await forward(token) }
             for await token in observed.pushTokenUpdates {
@@ -1098,6 +1122,7 @@ enum LiveActivityReconciler {
         notify: (OrphanedLiveActivity, ResponseCompletionOutcome) async -> Void
     ) async {
         for orphan in orphans {
+            guard orphan.server == nil || orphan.server == server else { continue }
             guard let status = await streamStatus(orphan.streamID), status.active == false else { continue }
             let outcome = reconciledOutcome(forTerminalState: status.journal?.terminalState)
             let didEnd = await endOrphan(orphan, outcome)

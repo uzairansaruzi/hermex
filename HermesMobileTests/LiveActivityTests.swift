@@ -1007,8 +1007,9 @@ final class LiveActivityTests: XCTestCase {
     }
 
     @MainActor
-    func testReconcilerNeverNotifiesForAnotherServersOrphan() async {
+    func testReconcilerSkipsAnotherServersOrphanAndOnlyNotifiesForItsOwn() async {
         let now = Date(timeIntervalSince1970: 10_000)
+        var checked: [String] = []
         var notified: [String] = []
 
         await LiveActivityReconciler.reconcileOrphanedActivities(
@@ -1023,11 +1024,15 @@ final class LiveActivityTests: XCTestCase {
             server: Self.reconcilerServer,
             now: now,
             notifiesOnCompletion: true,
-            streamStatus: { _ in self.statusResponse(active: false, terminalState: "completed") },
+            streamStatus: { id in
+                checked.append(id)
+                return self.statusResponse(active: false, terminalState: "completed")
+            },
             endOrphan: { _, _ in true },
             notify: { orphan, _ in notified.append(orphan.sessionID) }
         )
 
+        XCTAssertFalse(checked.contains("other"))
         XCTAssertEqual(notified, ["s-own"])
     }
 
