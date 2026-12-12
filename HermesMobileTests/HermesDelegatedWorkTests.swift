@@ -478,7 +478,9 @@ import Observation
 
     func testOutputLimitDoesNotExposeSplitTerminalControlSequences() {
         var process = HermesBackgroundProcess(id: "server", entry: running)
-        process.append("\u{1B}[3")
+        process.append("\u{1B}P$q")
+        process.append("m\u{07}private\u{1B}")
+        process.append("\\\u{1B}[3")
         process.append("1m" + String(repeating: "x", count: 16_383))
         XCTAssertEqual(process.output.first, "x")
         XCTAssertEqual(process.output.utf8.count, 16_383)
