@@ -118,6 +118,7 @@ struct ChatTranscriptView: View {
     var onCancelWaitingSend: () -> Void = {}
     var continuity: ChatContinuity? = nil
     var promptJump: HermesPromptJump? = nil
+    var promptPage: HermesPromptPageContext? = nil
 
     var delegatedWork: HermesDelegatedWork? = nil
     var onOpenDelegatedWork: () -> Void = {}
@@ -197,32 +198,7 @@ struct ChatTranscriptView: View {
                 let contentWidth = transcriptContentWidth(for: viewportWidth)
 
                 ZStack(alignment: .bottom) {
-                    ScrollView {
-                        transcriptScrollContent(
-                            proxy: proxy,
-                            viewportWidth: viewportWidth,
-                            contentWidth: contentWidth
-                        )
-                    }
-                    .defaultScrollAnchor(
-                        ChatScrollPolicy.initialTranscriptAnchor,
-                        for: .initialOffset
-                    )
-                    .defaultScrollAnchor(
-                        ChatScrollPolicy.sizeChangeAnchor(
-                            shouldFollowLatestMessage: shouldFollowLatestMessage,
-                            isDisclosureSettling: isDisclosureSettling
-                        ),
-                        for: .sizeChanges
-                    )
-                    .frame(width: viewportWidth)
-                    .refreshable {
-                        if hasOlderMessages {
-                            await loadOlderMessagesPreservingPosition(proxy: proxy)
-                        } else {
-                            await onLoadMessages()
-                        }
-                    }
+                    scrollingRows(proxy: proxy, viewportWidth: viewportWidth, contentWidth: contentWidth)
                     .scrollDismissesKeyboard(.interactively)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         Color.clear
@@ -346,6 +322,33 @@ struct ChatTranscriptView: View {
         scroll()
     }
 
+    @ViewBuilder
+    private func scrollingRows(proxy: ScrollViewProxy, viewportWidth: CGFloat, contentWidth: CGFloat) -> some View {
+        let scroll = ScrollView {
+            transcriptScrollContent(proxy: proxy, viewportWidth: viewportWidth, contentWidth: contentWidth)
+        }
+        .defaultScrollAnchor(promptPage == nil ? ChatScrollPolicy.initialTranscriptAnchor : .top, for: .initialOffset)
+        .defaultScrollAnchor(
+            ChatScrollPolicy.sizeChangeAnchor(
+                shouldFollowLatestMessage: shouldFollowLatestMessage,
+                isDisclosureSettling: isDisclosureSettling
+            ),
+            for: .sizeChanges
+        )
+        .frame(width: viewportWidth)
+        if promptPage != nil {
+            scroll
+        } else {
+            scroll.refreshable {
+                if hasOlderMessages {
+                    await loadOlderMessagesPreservingPosition(proxy: proxy)
+                } else {
+                    await onLoadMessages()
+                }
+            }
+        }
+    }
+
     private func transcriptScrollContent(
         proxy: ScrollViewProxy,
         viewportWidth: CGFloat,
@@ -450,6 +453,17 @@ struct ChatTranscriptView: View {
             }
 
             transcriptLooseBlocks
+            if let promptPage, promptPage.page.next != nil {
+                Button(action: promptPage.advance) {
+                    HStack {
+                        if promptPage.advancing { Text("Loading…") } else { Text("Continue") }
+                        Image(systemName: "chevron.forward").accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                }
+                .disabled(promptPage.advancing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             liveResponseBlocks
             if let delegatedWork, delegatedWork.activeCount > 0 {
                 HermesDelegatedWorkInlineView(work: delegatedWork, onOpen: onOpenDelegatedWork)
@@ -654,22 +668,21 @@ struct ChatTranscriptView: View {
 
 }
 
-struct HermesPromptPageView: View {
+struct HermesPromptPageContext {
+    let page: HermesPromptJump.Page
+    let structure: TranscriptStructureMemo.Structure
+    let expanded: Set<String>
+    let toggle: (String) -> Void
+    let advancing: Bool
+    let advance: () -> Void
+}
+
+struct HermesPromptPageView<Transcript: View>: View {
     let jump: HermesPromptJump
     let page: HermesPromptJump.Page
-    let model: ChatViewModel
-    let spacing: CGFloat
-    let bottomInset: CGFloat
     let showsCards: Bool
     let foldsTurns: Bool
-    let isCronRun: Bool
-    let agentName: String
-    let mediaNamespace: String
-    let onDismissKeyboard: () -> Void
-    let onPreviewAttachment: (MessageAttachmentPreview, [MessageAttachmentPreview]) -> Void
-    let onPreviewMedia: (TranscriptMediaReference, [TranscriptMediaReference]) -> Void
-    let onAskHermex: (String) -> Void
-    let onCopy: (MessageActionContext) -> Void
+    let transcript: (HermesPromptPageContext) -> Transcript
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var expanded: Set<String> = []
@@ -678,62 +691,18 @@ struct HermesPromptPageView: View {
     @State private var memo = TranscriptStructureMemo()
 
     var body: some View {
-        let structure = structure
         VStack(spacing: 0) {
             header
             Divider()
-            GeometryReader { viewport in
-                let padding: CGFloat = dynamicTypeSize.isAccessibilitySize ? 20 : 16
-                let viewportWidth = max(0, viewport.size.width)
-                let width = ChatReadingWidth.contentWidth(viewportWidth: viewportWidth, horizontalPadding: padding)
-                ScrollView {
-                    rows(structure: structure)
-                        .frame(width: width, alignment: .leading)
-                        .padding(.horizontal, padding)
-                        .padding(.top, 16)
-                        .frame(width: viewportWidth)
-                        .clipped()
-                        .background { ChatVerticalScrollAxisGuard().accessibilityHidden(true) }
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    Color.clear.frame(height: bottomInset).accessibilityHidden(true)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .adaptiveSoftScrollEdges()
-                .simultaneousGesture(TapGesture().onEnded { onDismissKeyboard() })
-            }
+            transcript(HermesPromptPageContext(
+                page: page, structure: structure, expanded: expanded,
+                toggle: { key in if !expanded.insert(key).inserted { expanded.remove(key) } },
+                advancing: advancing, advance: { advancing = true }
+            ))
         }
         .background(Color(.appCanvas))
         .task(id: advancing) { if advancing { await advance() } }
         .alert(Text(verbatim: alert ?? ""), isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {}
-    }
-
-    private func rows(structure: TranscriptStructureMemo.Structure) -> some View {
-        VStack(spacing: spacing) {
-            ForEach(page.rows) { row in
-                message(row, structure: structure)
-                    .equatable()
-                if let card = page.compression, card.afterRenderID == row.renderID {
-                    MarkerMessageCardView(kind: .compressionReference, content: card.referenceText)
-                }
-            }
-            if showsCards {
-                TranscriptActivityCards(activities: TranscriptActivity.ordered(
-                    reasoning: page.reasoning[nil] ?? [], tools: page.tools[nil] ?? []
-                ))
-            }
-            if page.next != nil {
-                Button { advancing = true } label: {
-                    HStack {
-                        if advancing { Text("Loading…") } else { Text("Continue") }
-                        Image(systemName: "chevron.forward").accessibilityHidden(true)
-                    }
-                    .frame(minHeight: 44)
-                }
-                .disabled(advancing)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-        }
     }
 
     private var header: some View {
@@ -777,36 +746,6 @@ struct HermesPromptPageView: View {
         return memo.structure(for: inputs) {
             inputs.derive(rows: page.rows, messages: page.messages, offset: nil)
         }
-    }
-
-    private func message(_ row: TranscriptMessage, structure: TranscriptStructureMemo.Structure) -> ChatTranscriptMessageBlock {
-        ChatTranscriptMessageBlock(
-            transcriptMessage: row, transcriptSpacing: spacing, showsThinkingAndToolCards: showsCards,
-            foldState: structure.folds.rowState(for: row.renderID, expandedTurnKeys: expanded),
-            isTerminalReply: structure.terminalReplyRenderIDs.contains(row.renderID),
-            onToggleTurnFold: { key in if !expanded.insert(key).inserted { expanded.remove(key) } },
-            reasoningGroups: page.reasoning[row.anchorID] ?? [], toolCallGroups: page.tools[row.anchorID] ?? [],
-            liveReasoningText: "", reasoningAnchorMessageID: nil, liveReasoningStreamID: nil, liveToolCalls: [],
-            isReplayingLiveToolCalls: false, toolCallAnchorMessageID: nil, streamingAssistantMessageID: nil,
-            liveTokensPerSecond: nil, localAttachmentPreviews: nil, listeningMessageID: model.listeningMessageID,
-            isViewingCachedData: false, hasActiveStream: false, isRegeneratingMessage: false,
-            isEditingMessage: false, isForkingMessage: false,
-            loadAttachmentImage: { await model.attachmentImageData(path: $0) },
-            attachmentAudio: AttachmentAudioSource(load: { await model.attachmentRawData(path: $0) },
-                                                    isHost: true, loadKey: model.attachmentLoadKey),
-            loadTranscriptMediaImage: { try await model.transcriptMediaThumbnail(for: $0, expectedHermesNamespace: mediaNamespace) },
-            loadTranscriptMediaData: { await model.transcriptMediaData(for: $0) },
-            transcriptMediaCacheNamespace: mediaNamespace,
-            actionContext: { message, index in
-                message.isSteerMessage ? nil : MessageActionContext(message: message, visibleIndex: index, messagesOffset: nil,
-                                                                  offersHistoryActions: false, offersFork: false)
-            },
-            shouldRenderMessageRow: ChatViewModel.hasTranscriptMessageRowContent,
-            onPreviewAttachment: onPreviewAttachment, onPreviewTranscriptMedia: onPreviewMedia,
-            onAskHermex: onAskHermex, onToggleListening: model.toggleListening(to:),
-            onRegenerate: { _ in }, onEdit: { _ in }, onFork: { _ in }, onCopy: onCopy, isCronRun: isCronRun,
-            turnHeading: structure.turnHeadings[row.renderID].map { $0 == .user ? String(localized: "You") : agentName }
-        )
     }
 }
 

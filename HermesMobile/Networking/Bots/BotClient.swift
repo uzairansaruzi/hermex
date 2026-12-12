@@ -122,24 +122,6 @@ import Foundation
         return profile
     }
 
-    func sessionMessages(_ key: String, profile: String, offset: Int?) async throws -> [BotJSON]? {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data: Data
-        do {
-            data = try await http.data(.sessionMessages(key: key, profile: profile, offset: offset),
-                                       validateDispatch: { try self.checkOwner(attempt) })
-        } catch BotFailure.rejected(404) {
-            try checkOwner(attempt)
-            return nil
-        }
-        try checkOwner(attempt)
-        guard let messages = (try? JSONDecoder().decode(BotJSON.self, from: data))?["messages"].list else {
-            throw BotFailure.unsupported
-        }
-        return messages
-    }
-
     func sessionTimeline(_ key: String, profile: String, after: Int) async throws -> HermesPromptTimelinePage {
         let reply = try await promptRead(.sessionTimeline(key: key, profile: profile, after: after), profile: profile)
         return try HermesPromptTimelinePage(reply)
@@ -167,6 +149,24 @@ import Foundation
         guard let body else { throw BotFailure.unsupported }
         if let owner = body["profile"].text, owner != profile { throw BotFailure.wrongIdentity }
         return body
+    }
+
+    func sessionMessages(_ key: String, profile: String, offset: Int?) async throws -> [BotJSON]? {
+        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
+        let attempt = self.attempt
+        let data: Data
+        do {
+            data = try await http.data(.sessionMessages(key: key, profile: profile, offset: offset),
+                                       validateDispatch: { try self.checkOwner(attempt) })
+        } catch BotFailure.rejected(404) {
+            try checkOwner(attempt)
+            return nil
+        }
+        try checkOwner(attempt)
+        guard let messages = (try? JSONDecoder().decode(BotJSON.self, from: data))?["messages"].list else {
+            throw BotFailure.unsupported
+        }
+        return messages
     }
 
     func speech(text: String, profile: String) async throws -> Data {
