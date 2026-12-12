@@ -7,6 +7,34 @@ import SwiftUI
 import UniformTypeIdentifiers
 @testable import HermesMobile
 
+@MainActor final class ChatFindTests: XCTestCase {
+    func testFindVisitsSettledPromptsAndRepliesOnceInOrderAndWrapsBothWays() async throws {
+        let rows = [
+            ChatMessage(role: "user", content: "Café CAFÉ", timestamp: nil, messageId: "prompt"),
+            ChatMessage(role: "tool", content: "cafe", timestamp: nil, messageId: "tool"),
+            ChatMessage(role: "assistant", content: "Ready", timestamp: nil, messageId: "reason", reasoning: "cafe"),
+            ChatMessage(role: "assistant", content: "By the café.", timestamp: nil, messageId: "reply"),
+            ChatMessage(role: "assistant", content: "New cafe", timestamp: nil, messageId: "stream")
+        ].enumerated().map { index, message in
+            TranscriptMessage(loadedIndex: index, renderID: "row-\(index)", anchorID: message.id, message: message)
+        }
+        let find = ChatFind()
+        find.open()
+        find.query = "CAFE"
+        find.search()
+        await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: "stream", hidesAttachmentPaths: true)
+        XCTAssertEqual(find.matches, ["row-0", "row-3"])
+        XCTAssertEqual(find.target?.renderID, "row-0")
+        find.step(-1)
+        XCTAssertEqual(find.target?.renderID, "row-3")
+        find.step(1)
+        XCTAssertEqual(find.target?.renderID, "row-0")
+        find.search()
+        await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: nil, hidesAttachmentPaths: true)
+        XCTAssertEqual(find.matches.last, "row-4")
+    }
+}
+
 final class TranscriptMessageTests: XCTestCase {
     @MainActor
     func testOnlyTheTrailingThinkingSegmentIsLive() {

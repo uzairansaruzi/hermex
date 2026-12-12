@@ -14,6 +14,7 @@ enum ChatReadingWidth {
 }
 
 struct ChatTranscriptView: View {
+    @Environment(\.chatFind) private var find
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var scrollPositionController = ChatScrollPositionController()
@@ -144,7 +145,7 @@ struct ChatTranscriptView: View {
     }
 
     var body: some View {
-        switch Placeholder(isLoading: isLoading, errorMessage: errorMessage, isEmpty: messages.isEmpty,
+        switch Placeholder(isLoading: isLoading, errorMessage: errorMessage, isEmpty: messages.isEmpty && find?.isPresented != true,
                            showsTurnOutcome: turnOutcome != nil,
                            showsQueuedPrompt: !queuedPrompts.isEmpty || lostTurn != nil || queuePause != nil || waitingSend != nil,
                            showsDelegatedWork: (delegatedWork?.activeCount ?? 0) > 0) {
@@ -249,6 +250,20 @@ struct ChatTranscriptView: View {
                     }
                 }
                 .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: showsScrollToBottomButton)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if let find, find.isPresented {
+                        VStack(spacing: 0) {
+                            ChatFindBar(find: find, rows: displayedTranscriptMessages,
+                                        streamingID: streamingAssistantMessageID, hasOlder: hasOlderMessages,
+                                        loadingOlder: isLoadingOlderMessages,
+                                        revealMatch: { await revealMatch(proxy: proxy) }) {
+                                await loadOlderMessagesPreservingPosition(proxy: proxy)
+                            }
+                            Divider()
+                        }
+                        .background(Color(.appCanvas))
+                    }
+                }
                 .background(Color(.appCanvas))
                 .background {
                     StreamingFollowTrigger(trigger: streamingScrollTrigger) {
@@ -259,6 +274,7 @@ struct ChatTranscriptView: View {
                 }
                 .task(id: completedResponseRenderID) {
                     guard let renderID = completedResponseRenderID else { return }
+                    find?.close()
                     await Task.yield()
                     guard !Task.isCancelled else { return }
                     releasingHold { proxy.scrollTo(renderID, anchor: .top) }
@@ -322,6 +338,27 @@ struct ChatTranscriptView: View {
     fileprivate static let contentCoordinateSpace = "chat-transcript-content-space"
     private static let planRowID = "hermes-plan"
     private static let compressionCardFrameID = "compression-reference-card"
+
+    private func revealMatch(proxy: ScrollViewProxy) async {
+        guard let find, let target = find.target else { return }
+        onFollowEvent(.userScrollBegin)
+        scrollPositionController.cancelPreservation()
+        scrollPositionController.stopMomentum()
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        if let key = turnFolds.collapsedTurn(hiding: target.renderID, expanded: expandedTurnKeys) {
+            withTransaction(transaction) { onToggleTurnFold(key) }
+        }
+        await Task.yield()
+        guard !Task.isCancelled, find.target == target else { return }
+        withTransaction(transaction) {
+            proxy.scrollTo(target.renderID, anchor: .top)
+        }
+        find.revealedTarget = target
+        if UIAccessibility.isVoiceOverRunning {
+            AccessibilityNotification.Announcement(find.resultLabel).post()
+        }
+    }
 
     private func pinReader(proxy: ScrollViewProxy) {
         scrollPositionController.holdPosition {
@@ -791,6 +828,7 @@ struct ChatTranscriptMessageBlock: View, Equatable {
                 }
             }
             .accessibilityElement(children: .contain)
+            .modifier(ChatFindHighlight(renderID: transcriptMessage.renderID))
         }
     }
 

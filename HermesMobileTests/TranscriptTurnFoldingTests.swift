@@ -224,6 +224,8 @@ final class TranscriptTurnFoldingTests: XCTestCase {
         XCTAssertEqual(folds.folds.first?.hostRenderID, "transcript:2")
         XCTAssertEqual(folds.rowState(for: "transcript:1", expandedTurnKeys: [])?.hidesBubble, false)
         XCTAssertEqual(folds.rowState(for: "transcript:2", expandedTurnKeys: [])?.hidesBubble, true)
+        XCTAssertEqual(folds.collapsedTurn(hiding: "transcript:2", expanded: []), firstTurnKey)
+        XCTAssertNil(folds.collapsedTurn(hiding: "transcript:2", expanded: [firstTurnKey]))
         XCTAssertEqual(folds.rowState(for: "transcript:3", expandedTurnKeys: [])?.hidesBubble, false)
     }
 

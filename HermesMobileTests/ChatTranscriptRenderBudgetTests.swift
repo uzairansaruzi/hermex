@@ -121,6 +121,31 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
         return window
     }
 
+    func testSteppingBetweenFindMatchesDoesNotRedrawUnrelatedMessages() async throws {
+        let ticks = ManualRevealTicks()
+        let model = try makeViewModel(settledReplies: 20, streamClient: PacingSpySSEStreamingClient(), revealTick: ticks.tick)
+        await model.loadMessages()
+        let find = ChatFind()
+        find.open()
+        find.query = "Answer"
+        find.search()
+        let window = host(BudgetTranscriptHost(viewModel: model).environment(\.chatFind, find))
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await waitUntil("first match displayed") { find.revealedTarget != nil }
+        window.layoutIfNeeded()
+        let first = try XCTUnwrap(find.target?.renderID)
+        RenderProbe.reset()
+        find.step(1)
+        let second = try XCTUnwrap(find.target?.renderID)
+        XCTAssertNotEqual(first, second)
+        await waitUntil("second match displayed") { find.revealedTarget?.renderID == second }
+        window.rootViewController?.view.setNeedsLayout()
+        window.layoutIfNeeded()
+        let rendered = model.displayedTranscriptMessages.filter { RenderProbe.count(renderID: $0.renderID) > 0 }
+        let unrelated = Set(rendered.map(\.renderID)).subtracting([first, second])
+        XCTAssertEqual(unrelated.count, 0, "Stepping to the next result redrew unrelated messages. \(RenderProbe.snapshot)")
+    }
+
     private func makeViewModel(
         settledReplies: Int,
         streamClient: PacingSpySSEStreamingClient,

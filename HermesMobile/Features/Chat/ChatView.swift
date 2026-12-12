@@ -398,6 +398,7 @@ struct ChatView: View {
     @State private var showsDelegatedWork = false
     @State private var showsBotProfileEditor = false
     @State private var showsChatSettings = false
+    @State private var chatFind = ChatFind()
     @State private var showsModelSettings = false
     @State private var pinnedNoticeStackHeight: CGFloat = 0
     @State private var hostNoticeHeight: CGFloat = 0
@@ -712,6 +713,7 @@ struct ChatView: View {
                 await viewModel.hermesSlashCommands?.complete(text)
             },
             showsModelAndProfileControls: isHermesSession,
+            onFindInChat: openFind,
             configurationNotice: viewModel.composerConfigurationNotice,
             sentReasoningEffort: viewModel.composerSentReasoningEffort,
             fastMode: viewModel.composerFastMode,
@@ -1353,8 +1355,18 @@ struct ChatView: View {
             }
     }
 
+    private func openFind() {
+        guard isOnScreen, !AppLock.shared.isLocked else { return }
+        dismissKeyboard()
+        chatFind.open()
+    }
+
     var body: some View {
         chatContent
+            .environment(\.chatFind, chatFind)
+            .focusedSceneValue(\.findInChat, isOnScreen ? chatFind : nil)
+            .onChange(of: session.sessionId) { chatFind.close() }
+            .onChange(of: isOnScreen) { if !isOnScreen { chatFind.close() } }
             .alert(
                 "Discard Later Messages?",
                 isPresented: $showEditDiscardConfirmation

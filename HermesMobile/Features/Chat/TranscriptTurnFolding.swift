@@ -165,6 +165,12 @@ struct TranscriptTurnFolds: Equatable {
         return result
     }
 
+    func collapsedTurn(hiding renderID: String, expanded: Set<String>) -> String? {
+        guard let membership = membershipByRenderID[renderID], membership.foldsBubble else { return nil }
+        let key = folds[membership.foldIndex].turnKey
+        return expanded.contains(key) ? nil : key
+    }
+
     func rowState(for renderID: String, expandedTurnKeys: Set<String>) -> TranscriptTurnFoldRowState? {
         guard let membership = membershipByRenderID[renderID] else { return nil }
 
