@@ -20,6 +20,28 @@ import Observation
         super.tearDown()
     }
 
+    func testFoldingDuringTheFirstPageKeepsTheReplacementListLive() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "trail")])]
+        wire.holdsPages = true
+        let list = makeList(wire)
+        let compact = UUID(), split = UUID()
+        let loading = list.listReaders.enter(compact) { await list.openHermes() }
+        await waitUntil("the first page is in flight") { !wire.pageReads.isEmpty }
+        let replacement = list.listReaders.enter(split) { await list.openHermes() }
+        list.listReaders.leave(compact) { list.closeHermes() }
+
+        wire.holdsPages = false
+        wire.release()
+        await loading.value
+        await replacement.value
+        XCTAssertEqual(list.sessions.map(\.sessionId), ["trail"])
+        XCTAssertTrue(list.isHermesLive)
+
+        list.listReaders.leave(split) { list.closeHermes() }
+        XCTAssertFalse(list.isHermesConnected)
+    }
+
     func testOrdinaryAndScheduledPagesStartTogetherAndCancelWithTheirOwner() async {
         let wire = HermesSessionListWire()
         wire.holdsPages = true

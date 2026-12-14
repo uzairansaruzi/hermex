@@ -52,6 +52,7 @@ struct HermesSessionListView: View {
     @State private var shareTransfer: Task<Void, Never>?
     @State private var failedShare: HermesShareFailure?
     @State private var shareChoice: HermesShareChoice?
+    @State private var listOwner = UUID()
     @State private var viewModel: SessionListViewModel
     @State private var navigation: HermesSessionListNavigation
     @State private var actionToast = ActionToastState()
@@ -328,7 +329,12 @@ struct HermesSessionListView: View {
             deleteSession: { session in Task { await delete(session) } },
             deleteProject: { project in Task { _ = await viewModel.delete(project) } }
         ))
-        .task { await viewModel.openHermes(modelContext: modelContext) }
+        .task {
+            guard !Task.isCancelled else { return }
+            await viewModel.listReaders.enter(listOwner) { [viewModel, modelContext] in
+                await viewModel.openHermes(modelContext: modelContext)
+            }.value
+        }
         .task(id: DraftRead(filter: statusFilter, chatCloses: draftReads)) {
             guard statusFilter == .draft else { return }
             let rows = await ChatDraftStore.shared.hermesSessionDraftKeys(server: entry.server, connectionID: entry.connection.id)
@@ -351,7 +357,9 @@ struct HermesSessionListView: View {
             queueFailedShareAgain()
             declineShareChoice()
             actionToast.dismiss()
-            if usesSplit { viewModel.closeHermes() } else { covers.listDisappeared(viewModel) }
+            viewModel.listReaders.leave(listOwner) {
+                if usesSplit { viewModel.closeHermes() } else { covers.listDisappeared(viewModel) }
+            }
         }
         .onChange(of: showsProjects, initial: true) { if !showsProjects { selectedProjectID = nil } }
         .onChange(of: ProfileScope(profile: viewModel.hermesProfile, showsAll: viewModel.hermesShowsAllProfiles)) { old, new in
@@ -381,7 +389,9 @@ struct HermesSessionListView: View {
                 ratingRequestID = nil
             }
             switch scenePhase {
-            case .background: viewModel.closeHermes()
+            case .background:
+                viewModel.listReaders.cancelOpening()
+                viewModel.closeHermes()
             case .active where covers.reopensOnForeground(usesSplit: usesSplit) && !viewModel.isHermesConnected:
                 Task { await viewModel.openHermes(modelContext: modelContext) }
             case .active where !usesSplit && !viewModel.isHermesConnected:

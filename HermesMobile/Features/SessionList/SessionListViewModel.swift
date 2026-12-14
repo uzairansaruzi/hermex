@@ -62,9 +62,39 @@ struct HermesSessionListSource {
     var isNetworkAvailable: @MainActor () -> Bool = { NetworkPathMonitor.shared.isSatisfied }
 }
 
+@MainActor final class HomeListReaders {
+    private var owners = Set<UUID>()
+    private var opening: Task<Void, Never>?
+
+    func enter(_ owner: UUID, open: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        owners.insert(owner)
+        if let opening { return opening }
+        let task: Task<Void, Never>
+        if #available(iOS 26, *) {
+            task = Task.immediate { await open() }
+        } else {
+            task = Task { if !Task.isCancelled { await open() } }
+        }
+        opening = task
+        return task
+    }
+
+    func leave(_ owner: UUID, onLast: () -> Void) {
+        guard owners.remove(owner) != nil, owners.isEmpty else { return }
+        cancelOpening()
+        onLast()
+    }
+
+    func cancelOpening() {
+        opening?.cancel()
+        opening = nil
+    }
+}
+
 @MainActor
 @Observable
 final class SessionListViewModel {
+    let listReaders = HomeListReaders()
     private(set) var sessions: [SessionSummary] = []
     private(set) var isLoading = false
     private(set) var isCreatingSession = false
