@@ -916,8 +916,11 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
         let window = UIWindow(windowScene: scene)
         window.traitOverrides.horizontalSizeClass = .regular
         window.frame = CGRect(x: 0, y: 0, width: 1194, height: 834)
-        window.rootViewController = host
-        window.makeKeyAndVisible()
+        withPhoneStack {
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            window.layoutIfNeeded()
+        }
         defer { model.closeHermes(); window.isHidden = true; window.rootViewController = nil }
         await renderTurn(window)
         let composer = try XCTUnwrap(findComposer(in: host.view), "The selected chat must be mounted before replacing its rows")
