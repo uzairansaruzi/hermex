@@ -19,3 +19,11 @@ Lives in: `HermesMobile/Features/SessionList/SessionListComponents.swift`
 The split view adopts the detail `NavigationStack` into a `UINavigationController` that outlives the stack's identity: re-identifying the stack rebuilds the root but leaves screens the old root pushed (Settings subpages, workspace files, forks) on top. `DetailColumnNavigation` holds that controller, and `popToRoot()` pops the old root's screens as a root selection lands, before the new root appears, so the new root starts on an empty stack and can push right away (#116).
 
 Lives in: `HermesMobile/Features/SessionList/SessionListComponents.swift`
+
+## Build the detail inside its column
+
+Opening a chat on an unfolded iPhone Duo overflowed the main-thread stack in Debug. Building the detail in `SessionSplitView.init` initialized `ChatView` while the session list's body and navigation builders were still on the stack. `SessionSplitView` stores the builder and calls it inside the detail stack, after the list body returns.
+
+The simulator has a larger main-thread stack. The hosted selection tests mount the chat with the same 1,008 KiB budget as the phone using `withPhoneStack` from the Markdown rendering tests.
+
+Lives in: `HermesMobile/Features/SessionList/SessionListComponents.swift`, `HermesMobileTests/SessionNavigationStateTests.swift`, `HermesMobileTests/MarkdownMathRendererTests.swift`

@@ -968,15 +968,20 @@ final class InlineElementStackDepthTests: XCTestCase {
         window.rootViewController = host
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        let thread = pthread_self()
-        let bottom = Int(bitPattern: pthread_get_stackaddr_np(thread)) - pthread_get_stacksize_np(thread)
-        withStack(left: 1_008 * 1024, above: bottom) {
+        withPhoneStack {
             window.layoutIfNeeded()
             _ = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
                 window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             }
         }
     }
+}
+
+@MainActor
+func withPhoneStack(_ body: () -> Void) {
+    let thread = pthread_self()
+    let bottom = Int(bitPattern: pthread_get_stackaddr_np(thread)) - pthread_get_stacksize_np(thread)
+    withStack(left: 1_008 * 1024, above: bottom, body)
 }
 
 @inline(never)

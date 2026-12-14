@@ -13,7 +13,7 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
     var offersHideSidebar = false
     var sidebarRequests = 0
     @ViewBuilder let sidebar: Sidebar
-    @ViewBuilder let detail: Detail
+    @ViewBuilder let detail: () -> Detail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @State private var isRoomy = false
@@ -29,7 +29,7 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
                 .environment(\.splitDetailHasVerticalBar, detailHasVerticalBar)
         } detail: {
             NavigationStack {
-                detail
+                detail()
                     .background { DetailColumnNavigationReader(column: detailColumn) }
                     .background {
                         VerticalBarReader { hasVerticalBar in
