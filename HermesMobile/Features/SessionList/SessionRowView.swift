@@ -2,8 +2,9 @@ import SwiftUI
 
 struct SessionRowView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.sessionProjectName) private var sessionProjectName
     @ScaledMetric(relativeTo: .caption2) private var pinnedIconSize: CGFloat = 11
-    @ScaledMetric(relativeTo: .body) private var verticalPadding: CGFloat = 8
+    @ScaledMetric(relativeTo: .body) private var verticalPadding: CGFloat = 11
 
     let session: SessionSummary
     var showsMessageCount = true
@@ -51,11 +52,13 @@ struct SessionRowView: View {
     static func metadataLabel(
         for session: SessionSummary,
         showsMessageCount: Bool,
-        showsWorkspace: Bool
+        showsWorkspace: Bool,
+        projectName: String? = nil
     ) -> String? {
+        let workspace = workspaceLabel(for: session, showsWorkspace: showsWorkspace)
         let parts = [
             messageCountLabel(for: session, showsMessageCount: showsMessageCount),
-            workspaceLabel(for: session, showsWorkspace: showsWorkspace)
+            workspace == projectName ? nil : workspace
         ].compactMap(\.self)
 
         return parts.isEmpty ? nil : parts.joined(separator: " • ")
@@ -151,7 +154,8 @@ struct SessionRowView: View {
         Self.metadataLabel(
             for: session,
             showsMessageCount: showsMessageCount,
-            showsWorkspace: showsWorkspace
+            showsWorkspace: showsWorkspace,
+            projectName: sessionProjectName
         )
     }
 
@@ -172,7 +176,7 @@ struct SessionRowView: View {
 
     @ViewBuilder
     private var titleArea: some View {
-        if dynamicTypeSize.isAccessibilitySize {
+        if dynamicTypeSize.isAccessibilitySize || (effectiveAttentionState != nil && dynamicTypeSize >= .xxLarge) {
             VStack(alignment: .leading, spacing: 3) {
                 titleAndPin
 
@@ -215,18 +219,23 @@ struct SessionRowView: View {
     }
 
     private func attentionStateText(_ state: SessionRowAttentionState) -> some View {
-        Text(state.title)
+        let isStale = isAttentionStale && attentionState != nil
+        let tint = isStale ? Color(.appTextSecondary) : state.tint
+        return Label(state.title, systemImage: isStale ? "clock" : state.symbol)
+            .labelStyle(.titleAndIcon)
             .font(AppFont.caption(weight: .semibold))
-            .monospacedDigit()
-            .foregroundStyle(isAttentionStale && attentionState != nil ? AnyShapeStyle(.appSecondary) : AnyShapeStyle(state.tint))
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
+            .foregroundStyle(tint)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 4)
+            .padding(.horizontal, 8)
+            .background(tint.opacity(0.10), in: .rect(cornerRadius: 9))
+            .layoutPriority(1)
             .accessibilityHidden(true)
     }
 
     private var titleAndPin: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(displayTitle)
+            Text(verbatim: displayTitle)
                 .font(AppFont.headline(weight: .semibold))
                 .foregroundStyle(.appPrimary)
                 .lineLimit(titleLineLimit)
@@ -244,8 +253,9 @@ struct SessionRowView: View {
     }
 
     private func relativeDateText(_ text: String) -> some View {
-        Text(text)
+        Text(verbatim: text)
             .font(AppFont.caption())
+            .monospacedDigit()
             .foregroundStyle(.appSecondary)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
@@ -319,7 +329,7 @@ struct SessionRowView: View {
 
     private func metadataText(_ text: String) -> some View {
         Text(text)
-            .font(AppFont.caption())
+            .font(AppFont.footnote())
             .foregroundStyle(.appSecondary)
             .lineLimit(metadataLineLimit)
             .truncationMode(.middle)
@@ -461,6 +471,14 @@ enum SessionRowAttentionState: String, Equatable {
             return String(localized: "Needs input")
         case .working:
             return String(localized: "Working")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .approval: "hand.raised"
+        case .input: "questionmark.bubble"
+        case .working: "waveform"
         }
     }
 

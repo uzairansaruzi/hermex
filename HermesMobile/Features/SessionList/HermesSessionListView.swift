@@ -130,6 +130,7 @@ struct HermesSessionListView: View {
 
     private var sessionRows: some View {
         let groups = scheduledSessionGroups
+        let filtersScheduled = isSearching || statusFilter != .all || selectedProjectID != nil
         return AppList(rows: .plain) {
             if let home {
                 SessionsHeader(
@@ -137,6 +138,7 @@ struct HermesSessionListView: View {
                     field: SessionsHeader.Field(isExpanded: isSearchExpanded, text: $navigation.searchText,
                                                 isFocused: $isSearchFieldFocused, close: closeSearch),
                     connection: viewModel.hermesConnection, reconnectNow: viewModel.reconnectNow,
+                    profiles: profilePicker,
                     openSearch: openSearch
                 )
                 .sessionsTopChromeListRow()
@@ -156,7 +158,7 @@ struct HermesSessionListView: View {
                     .sessionsScreenListRow()
             }
             SessionSidebarUtilityRows(
-                viewModel: viewModel, topPadding: 10, automatedVisibility: .showAll, sectionVisibility: sectionVisibility,
+                viewModel: viewModel, topPadding: 6, automatedVisibility: .showAll, sectionVisibility: sectionVisibility,
                 profilesAreExpanded: .constant(false), projectsAreExpanded: $projectsAreExpanded,
                 selectedProjectID: $navigation.selectedProjectID, projectPendingDeletion: $navigation.covers.deletingProject,
                 projectPendingRename: $navigation.covers.renamingProject, openDestination: open, switchActiveProfile: { _ in },
@@ -168,10 +170,10 @@ struct HermesSessionListView: View {
                     showsWorkspace: showsWorkspace, selectedSessionID: usesSplit ? selectedSessionID : nil, actions: actions
                 )
             }
-            if groups.showsDisclosure(isSearchActive: isSearching) {
+            if groups.showsDisclosure(isSearchActive: filtersScheduled) {
                 ScheduledSessionsDisclosure(
                     viewModel: viewModel, searchText: searchText, sessions: groups.scheduled,
-                    totalCount: groups.totalScheduledCount, isSearchActive: isSearching,
+                    totalCount: groups.totalScheduledCount, isSearchActive: filtersScheduled,
                     showsMessageCount: showsMessageCount, showsWorkspace: showsWorkspace,
                     selectedSessionID: usesSplit ? selectedSessionID : nil,
                     userIsExpanded: $scheduledSessionsAreExpanded, actions: actions,
@@ -193,13 +195,17 @@ struct HermesSessionListView: View {
                 selectedSessionID: usesSplit ? selectedSessionID : nil,
                 actions: actions,
                 suppressEmptyState: !groups.scheduled.isEmpty || !groups.needsYou.isEmpty,
-                showsErrorOverRows: true
+                showsErrorOverRows: true,
+                statusFilter: $navigation.statusFilter
             )
             if showsLoadMore && !isSearching { loadMoreRow }
             if !viewModel.isViewingCachedData && !viewModel.hermesShowsAllProfiles && viewModel.archivedCount != 0 { archivedRow }
         }
         .listStyle(.plain)
         .environment(\.defaultMinListRowHeight, 0)
+        .environment(\.sessionProjectName, selectedProjectID.flatMap { id in
+            viewModel.projects.first { $0.projectId == id }?.filterTitle
+        })
         .scrollContentBackground(.hidden)
         .background(Color(.appCanvas))
         .modifier(chrome)
@@ -754,19 +760,14 @@ struct HermesSessionListView: View {
         }
     }
 
-    @ViewBuilder private var profilePicker: some View {
-        let listed = viewModel.hermesProfiles.isEmpty ? [profile].compactMap(\.self) : viewModel.hermesProfiles
-        let picked = viewModel.hermesShowsAllProfiles ? nil : profile
-        Section {
-            Toggle(isOn: Binding(get: { picked == nil }, set: { _ in pickProfile(nil) })) { Text("All Profiles") }
-            ForEach(listed, id: \.self) { name in
-                Toggle(isOn: Binding(get: { picked == name }, set: { _ in pickProfile(name) })) {
-                    Text(verbatim: name)
-                    if let model = viewModel.hermesProfileModels[name] { Text(verbatim: model) }
-                }
-            }
-        }
-        .disabled(profile == nil)
+    private var profilePicker: HermesProfileChoices {
+        HermesProfileChoices(
+            names: viewModel.hermesProfiles.isEmpty ? [profile].compactMap(\.self) : viewModel.hermesProfiles,
+            models: viewModel.hermesProfileModels,
+            current: profile,
+            showsAll: viewModel.hermesShowsAllProfiles,
+            pick: pickProfile
+        )
     }
 
     private func pickProfile(_ picked: String?) {
@@ -1230,6 +1231,40 @@ private struct SearchScope: Hashable {
 private struct ProfileScope: Equatable {
     let profile: String?
     let showsAll: Bool
+}
+
+struct HermesProfileChoices: View {
+    let names: [String]
+    let models: [String: String]
+    let current: String?
+    let showsAll: Bool
+    let pick: (String?) -> Void
+
+    var showsPicker: Bool {
+        showsAll || names.count > 1 || (current != nil && current != "default")
+    }
+
+    var title: String {
+        guard !showsAll, let current else { return String(localized: "All Profiles") }
+        return Self.displayName(current)
+    }
+
+    static func displayName(_ name: String) -> String {
+        name == "default" ? String(localized: "Default") : name
+    }
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { showsAll }, set: { _ in pick(nil) })) { Text("All Profiles") }
+            ForEach(names, id: \.self) { name in
+                Toggle(isOn: Binding(get: { !showsAll && current == name }, set: { _ in pick(name) })) {
+                    Text(verbatim: Self.displayName(name))
+                    if let model = models[name] { Text(verbatim: model) }
+                }
+            }
+        }
+        .disabled(current == nil)
+    }
 }
 
 private struct HermesStatusFilterSection: View {

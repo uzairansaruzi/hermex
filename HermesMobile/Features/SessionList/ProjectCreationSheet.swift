@@ -33,6 +33,124 @@ struct ProjectFolderField {
     var complete: (String) async -> HermesFolderCompletion.Suggestions
 }
 
+extension ProjectSummary {
+    var filterTitle: String {
+        let name = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let name, !name.isEmpty else { return String(localized: "Untitled Project") }
+        return name
+    }
+
+    var filterColor: Color {
+        if let color = Color(hexString: color) { return color }
+        let seed = (projectId ?? filterTitle).unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
+        switch seed % 5 {
+        case 0: return .green
+        case 1: return .blue
+        case 2: return .red
+        case 3: return .orange
+        default: return .purple
+        }
+    }
+}
+
+struct ProjectFilterSheet: View {
+    let projects: [ProjectSummary]
+    let selectedID: String?
+    let select: (String?) -> Void
+    @State private var query = ""
+    @FocusState private var isSearchFocused: Bool
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = text.isEmpty ? projects : projects.filter { project in
+            project.filterTitle.localizedStandardContains(text) ||
+            project.hermes?.folder?.localizedStandardContains(text) == true
+        }
+        NavigationStack {
+            AppList {
+                if text.isEmpty {
+                    Button {
+                        choose(nil)
+                    } label: {
+                        HStack {
+                            Label("All", systemImage: "tray.full")
+                            Spacer()
+                            if selectedID == nil { Image(systemName: "checkmark") }
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Show all projects")
+                    .accessibilityAddTraits(selectedID == nil ? .isSelected : [])
+                }
+                ForEach(matches) { project in
+                    if let id = project.projectId {
+                        Button { choose(id) } label: {
+                            row(project, isSelected: id == selectedID)
+                        }
+                        .accessibilityAddTraits(id == selectedID ? .isSelected : [])
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .overlay {
+                if matches.isEmpty && !text.isEmpty { ContentUnavailableView.search(text: text) }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search projects")
+            .searchFocused($isSearchFocused)
+            .task { isSearchFocused = true }
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .navigationTitle("Projects")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        .adaptiveFormPresentation()
+    }
+
+    private func row(_ project: ProjectSummary, isSelected: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "folder.fill")
+                .foregroundStyle(project.filterColor)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: project.filterTitle)
+                    .font(AppFont.body(weight: .medium))
+                if let path = project.hermes?.folder, path != project.filterTitle {
+                    Text(verbatim: path)
+                        .font(AppFont.footnote())
+                        .foregroundStyle(.appSecondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .truncationMode(.middle)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let count = project.hermes?.sessionCount {
+                Text(count, format: .number)
+                    .font(AppFont.subheadline()).monospacedDigit()
+                    .foregroundStyle(.appSecondary)
+                    .accessibilityLabel(Text("\(count) sessions"))
+            }
+            if isSelected { Image(systemName: "checkmark").accessibilityHidden(true) }
+        }
+        .frame(minHeight: 44)
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+    }
+
+    private func choose(_ id: String?) {
+        select(id)
+        dismiss()
+    }
+}
+
 struct ProjectCreationSheet: View {
     let isSaving: Bool
     let folder: ProjectFolderField?
