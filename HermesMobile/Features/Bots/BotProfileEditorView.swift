@@ -233,14 +233,15 @@ import SwiftUI
             Text(editor.outcomes.values.contains(where: { if case .saved = $0 { return false }; return true })
                  ? String(localized: "Needs Attention") : String(localized: "Saved"))
                 .font(AppFont.headline())
-            ForEach(BotProfileEditor.Field.allCases.filter { editor.outcomes[$0] != nil }) { field in
+            ForEach(BotProfileEditor.Field.allCases.compactMap { field in editor.outcomes[field].map { (field, $0) } },
+                    id: \.0) { field, outcome in
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: resultIcon(editor.outcomes[field]!))
-                        .foregroundStyle(resultColor(editor.outcomes[field]!)).frame(width: 20)
+                    Image(systemName: resultIcon(outcome))
+                        .foregroundStyle(resultColor(outcome)).frame(width: 20)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(field.title).font(AppFont.subheadline(weight: .semibold))
-                        Text(resultText(editor.outcomes[field]!)).font(AppFont.caption()).foregroundStyle(.appSecondary)
-                        if editor.outcomes[field] == .conflict {
+                        Text(resultText(outcome)).font(AppFont.caption()).foregroundStyle(.appSecondary)
+                        if outcome == .conflict {
                             Button("Reload") { Task { await editor.reloadAppearance() } }.font(AppFont.caption(weight: .semibold))
                         }
                     }
