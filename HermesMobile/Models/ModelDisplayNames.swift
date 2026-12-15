@@ -126,7 +126,14 @@ enum ModelDisplayNames {
         }
 
         if lowercasedBase.hasPrefix("gpt-") {
-            return "GPT-" + String(base.dropFirst("gpt-".count))
+            let body = base.dropFirst("gpt-".count)
+            let parts = body.split(separator: "-", maxSplits: 1)
+            guard parts.count == 2, parts[0].first?.isNumber == true, parts[1].allSatisfy(\.isLetter) else {
+                return "GPT-" + body
+            }
+            let variant = String(parts[1])
+            let suffix = variant == "mini" || variant == "nano" ? variant : titleCase(variant)
+            return "GPT-\(parts[0]) \(suffix)"
         }
 
         if lowercasedBase.hasPrefix("gemini-") {

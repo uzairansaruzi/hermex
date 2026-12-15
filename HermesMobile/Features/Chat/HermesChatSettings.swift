@@ -83,11 +83,14 @@ enum HermesProfilePreference {
         mentions = BotMentions(roster: [], excluding: profile)
         if let openedBot { bots = [openedBot] }
         if loadsAvatars { avatars = BotAvatarStore.shared.images(connectionID: engine.connection.id) }
-        controls.onPickedModelActive = { [weak self] option in self?.pickRan(option) }
+        controls.onPickedModelActive = { [weak self] option, previous in
+            self?.pickRan(option, replacing: previous)
+        }
     }
 
-    private func pickRan(_ option: ModelCatalogOption) {
+    private func pickRan(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption?) {
         reportedModel = option.id
+        ModelRecentsStore(server: engine.server).recordRecent(option, replacing: previous)
         applyPreset(for: option)
     }
 

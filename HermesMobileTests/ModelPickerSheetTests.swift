@@ -48,6 +48,15 @@ final class ModelPickerSheetTests: XCTestCase {
         XCTAssertEqual(filtered.first?.allModels.map(\.id), ["o3"])
     }
 
+    func testProviderAndModelTermsNarrowTheCatalogTogether() {
+        let other = ModelCatalogGroup(
+            id: "azure", name: "Azure", providerID: "azure", models: [option("gpt-5", provider: "azure")]
+        )
+        let matches = ModelPickerSheet.filteredGroups([codexGroup, other], query: "GPT 5 codex")
+
+        XCTAssertEqual(matches.flatMap(\.allModels), [option("gpt-5", provider: "openai-codex")])
+    }
+
     func testSearchFindsAModelByTheNameItsRowShows() {
         let model = option("zai/glm-5.3-flash:local", provider: "zai")
         let group = ModelCatalogGroup(id: "zai", name: "ZAI", providerID: "zai", models: [model])

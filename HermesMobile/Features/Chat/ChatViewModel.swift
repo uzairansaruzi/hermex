@@ -453,6 +453,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private(set) var fileChipPaths: Set<String> = []
     private(set) var composerChipCatalog: ComposerChipCatalog = .empty
     @ObservationIgnored let filePathSearch = ComposerFilePathSearch()
+    @ObservationIgnored let modelSelector = ComposerModelSelector()
     @ObservationIgnored private var fileChipReferenceLoad: Task<Void, Never>?
     @ObservationIgnored private var fileChipReferenceLoadGeneration = 0
     @ObservationIgnored private var checkedFileChipCandidates: Set<String> = []
@@ -959,7 +960,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             return String(localized: "Model")
         }
 
-        let catalogName = composerModelGroups
+        let catalogName = composerModelGroups.lazy
             .flatMap(\.allModels)
             .firstMatchingSelection(modelID: selectedModelID, providerID: selectedModelProviderID)?
             .displayName
@@ -1119,16 +1120,14 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             await hermesSettings.controls.reload()
             return
         }
-        if let response = try? await client.models() {
-            let groups = response.catalogGroups
-            if !groups.isEmpty {
-                modelCatalogGroups = groups
-            }
+        let response = try? await client.models()
+        guard !Task.isCancelled else { return }
+        if let groups = response?.catalogGroups, !groups.isEmpty {
+            modelCatalogGroups = groups
         }
 
-        if let live = try? await client.modelsLive() {
-            modelCatalogGroups = modelCatalogGroups.mergingLiveModels(from: live)
-        }
+        guard let live = try? await client.modelsLive(), !Task.isCancelled else { return }
+        modelCatalogGroups = modelCatalogGroups.mergingLiveModels(from: live)
     }
 
     private var composerConfigurationState: ChatComposerConfigState {
@@ -1214,13 +1213,23 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 modelProvider: option.providerID
             )
 
+            guard self.sessionID == sessionID, !Task.isCancelled else { return false }
+            let previous = Self.nonEmpty(currentModel).map { id in
+                modelCatalogGroups.flatMap(\.allModels).firstMatchingSelection(
+                    modelID: id, providerID: currentModelProvider
+                ) ?? ModelCatalogOption(id: id, displayName: id, providerID: currentModelProvider)
+            }
             currentModel = response.session?.model ?? option.id
             currentModelProvider = response.session?.modelProvider ?? option.providerID
             currentWorkspace = response.session?.workspace ?? currentWorkspace
+            if recordsInteraction, option.matchesSelection(modelID: currentModel, providerID: currentModelProvider) {
+                ModelRecentsStore(server: server, defaults: userDefaults).recordRecent(option, replacing: previous)
+            }
             pendingExplicitModelPick = true
             await refreshReasoningEffortGating()
             return true
         } catch {
+            guard self.sessionID == sessionID, !Task.isCancelled else { return false }
             lastError = error
             composerConfigurationErrorMessage = error.localizedDescription
             return false

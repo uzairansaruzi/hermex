@@ -30,7 +30,8 @@ import Observation
     private(set) var effort: String?
     private(set) var fast: Bool?
     private(set) var pendingModel: ModelCatalogOption?
-    @ObservationIgnored var onPickedModelActive: ((ModelCatalogOption) -> Void)?
+    @ObservationIgnored var onPickedModelActive: ((ModelCatalogOption, ModelCatalogOption?) -> Void)?
+    private(set) var modelPickRevision = 0
     private var deferredPick: (model: ModelCatalogOption, from: ModelCatalogOption?)?
     private var heldConfirmation: BotJSON?
     private(set) var confirmation: Confirmation?
@@ -165,7 +166,7 @@ import Observation
               let active = catalog.active else { return }
         if active.matchesSelection(modelID: pick.model.id, providerID: pick.model.providerID) {
             deferredPick = nil
-            onPickedModelActive?(pick.model)
+            notifyActivated(pick.model, replacing: pick.from)
         } else if active.favoriteKey != pick.from?.favoriteKey {
             deferredPick = nil
         }
@@ -290,7 +291,12 @@ import Observation
     private func announce(_ option: ModelCatalogOption, for action: Action) {
         guard context == action.context, activeAction == action.id,
               catalog.active?.matchesSelection(modelID: option.id, providerID: option.providerID) == true else { return }
-        onPickedModelActive?(option)
+        notifyActivated(option, replacing: action.expectedModel)
+    }
+
+    private func notifyActivated(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption?) {
+        onPickedModelActive?(option, previous)
+        modelPickRevision &+= 1
     }
 
     private func allowed(_ change: Change) -> Bool {

@@ -81,6 +81,7 @@ import Observation
         XCTAssertFalse(picked)
         XCTAssertEqual(controls.confirmation?.message, "Opus costs about 5x more.")
         try await tapChangeModel()
+        XCTAssertTrue(ModelRecentsStore(server: Self.server).recentKeys.isEmpty)
         XCTAssertNotNil(controls.confirmation, "a stale token is asked about again")
         try await tapChangeModel()
         XCTAssertNil(controls.confirmation)
@@ -92,6 +93,7 @@ import Observation
         XCTAssertEqual(edits.first?["expected_generation"], .number(1))
         XCTAssertEqual(chat.writes("config.set"), [], "the host refuses config.set model")
         XCTAssertEqual(chat.model.selectedModelID, "claude-opus")
+        XCTAssertEqual(ModelRecentsStore(server: Self.server).recentKeys, [Self.opus.favoriteKey, Self.sonnet.favoriteKey])
     }
 
     func testADeferredCanonicalPickAsksAtTheTurnsEndAndConfirmsWithItsToken() async throws {
@@ -434,12 +436,15 @@ import Observation
         chat.host.next("session.mutate", .init(result: Self.deferredEdit))
         chat.host.always("config.set", .init(result: Self.effortReply("high")))
         _ = await chat.model.selectComposerModel(Self.opus)
+        let recents = ModelRecentsStore(server: Self.server)
+        XCTAssertTrue(recents.recentKeys.isEmpty)
 
         chat.receive(Self.frame(1, "session.info", ["model": .string("claude-sonnet"), "running": .bool(true)]))
         chat.receive(Self.frame(2, "session.info", ["running": .bool(false)]))
         chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
         chat.receive(Self.frame(3, "session.info", ["model": .string("claude-opus"), "provider": .string("anthropic")]))
         await waitUntil("preset") { controls.effort == "high" }
+        XCTAssertEqual(recents.recentKeys, [Self.opus.favoriteKey, Self.sonnet.favoriteKey])
         XCTAssertEqual(chat.writes("config.set").map { $0["key"] }, [.string("reasoning")])
     }
 
@@ -1065,7 +1070,11 @@ import Observation
     }
 
     private func openChat(target: ConversationTarget = .new(profile: "work"), canonical: Bool = false) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset(); ModelPresetStore.remove(for: Self.server) }
+        addTeardownBlock {
+            HermesHostFixture.reset()
+            ModelPresetStore.remove(for: Self.server)
+            ModelRecentsStore.remove(for: Self.server)
+        }
         let host = BotSocketHost()
         host.always("session.create", .init(result: .object([
             "session_id": .string("runtime"), "stored_session_id": .string("tip")
