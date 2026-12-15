@@ -290,7 +290,7 @@ private struct ListenPlaybackBar: View {
 
 struct ChatView: View {
     private let bottomAnchorID = "chat-bottom-anchor"
-    private let transcriptSpacing: CGFloat = 8
+    private let transcriptSpacing: CGFloat = 10
     private let composerAccessoryVerticalSpacing: CGFloat = 8
     private let composerMaximumWidth = ChatReadingWidth.maximumWidth(horizontalPadding: 16)
 
@@ -429,7 +429,7 @@ struct ChatView: View {
     @State private var restoredDraftSettings: ChatDraftSettings?
     @State private var didApplyRestoredDraftSettings = false
     @State private var didCompleteInitialAppearance = false
-    @State private var isInitialComposerFocusContentReady = false
+    @State private var isInitialComposerContentReady = false
     @State private var shouldRestoreComposerFocusAfterPreview = false
     @State private var responseCompletionNotificationTracker = ResponseCompletionNotificationTracker()
     @State private var pendingNotificationOffer: NotificationOffer.Offer?
@@ -758,6 +758,7 @@ struct ChatView: View {
                 Task { await viewModel.selectApprovalMode(mode) }
             },
             showsNewChatControls: showsNewChatControls,
+            canShowStartMark: isInitialComposerContentReady && !viewModel.isLoading && viewModel.errorMessage == nil,
             uploadsAttachmentsOnSend: isHermesSession,
             onCancelAttachmentUpload: viewModel.isSendingAttachments ? { viewModel.cancelAttachmentUpload() } : nil,
             hermesTranscriber: hermesTranscriber,
@@ -2480,6 +2481,7 @@ struct ChatView: View {
             hidesRunStatusAccessibility: activeRunStatusPresentation != nil,
             showsThinkingAndToolCards: thinkingAndToolCards.showsCards,
             workingRowStartedAt: live == nil ? nil : workingRowStartedAt,
+            activityProgress: live == nil ? nil : activityProgress,
             isCompacting: live?.isCompacting == true,
             requestWithdrawal: live?.hermesRequests?.withdrawal,
             showsScrollToBottomButton: live != nil && showsScrollToBottomButton,
@@ -2733,8 +2735,19 @@ struct ChatView: View {
         return notices
     }
 
+    private var activityProgress: TranscriptActivityProgress? {
+        guard thinkingAndToolCards.showsCards, viewModel.activeStreamID != nil,
+              viewModel.activeStreamRecoveryState == .idle, !viewModel.isCompacting,
+              !viewModel.isStartingChat, let startedAt = workingRowStartedAt else { return nil }
+        return TranscriptActivityProgress.current(
+            segments: viewModel.liveActivitySegments, reasoning: viewModel.liveReasoningText,
+            tools: viewModel.liveToolCalls, startedAt: startedAt
+        )
+    }
+
     private var activeRunStatusPresentation: ChatActiveRunStatusPresentation? {
-        ChatActiveRunStatusPolicy.presentation(
+        if showsScrollToBottomButton && activityProgress != nil { return nil }
+        return ChatActiveRunStatusPolicy.presentation(
             isStartingChat: viewModel.isStartingChat,
             hasActiveStream: viewModel.activeStreamID != nil,
             activeStreamRecoveryState: viewModel.activeStreamRecoveryState,
@@ -2846,7 +2859,8 @@ struct ChatView: View {
             latestRunOutcome: viewModel.latestRunOutcome
         )
         return transcriptStructureMemo.structure(for: inputs) {
-            inputs.derive(rows: transcriptMessages, messages: viewModel.messages, offset: viewModel.messagesOffset)
+            inputs.derive(rows: transcriptMessages, messages: viewModel.messages, offset: viewModel.messagesOffset,
+                          toolsForAnchor: viewModel.completedToolCallGroupsForAnchor)
         }
     }
 
@@ -2902,7 +2916,7 @@ struct ChatView: View {
             if viewModel.messages.isEmpty { endSessionOpenSignpost() }
         }
         if initialAttachments.isEmpty {
-            isInitialComposerFocusContentReady = true
+            isInitialComposerContentReady = true
             applyInitialComposerFocusPolicyIfNeeded()
         }
         async let approvalBypassRefresh: Void = viewModel.refreshApprovalBypassState()
@@ -2918,7 +2932,7 @@ struct ChatView: View {
         await uploadInitialAttachmentsIfNeeded()
         guard !Task.isCancelled else { return }
 
-        isInitialComposerFocusContentReady = true
+        isInitialComposerContentReady = true
         applyInitialComposerFocusPolicyIfNeeded()
         if let lastError = viewModel.lastError {
             onAPIError(lastError)
@@ -4223,7 +4237,7 @@ struct ChatView: View {
 
     private func applyInitialComposerFocusPolicyIfNeeded() {
         guard !continuity.didApplyInitialComposerFocusPolicy else { return }
-        guard didCompleteInitialAppearance, isInitialComposerFocusContentReady else { return }
+        guard didCompleteInitialAppearance, isInitialComposerContentReady else { return }
 
         if !viewModel.messages.isEmpty || viewModel.modelSelector.isPresented {
             continuity.didApplyInitialComposerFocusPolicy = true
@@ -4263,6 +4277,7 @@ struct ChatView: View {
         completionScrollPolicy.observe(event)
         switch event {
         case .userScrollBegin, .reset:
+            isDisclosureSettling = false
             completedResponseRenderID = nil
         case .contentScrolled(_, let isUserScrolling, let movedAway, _):
             if isUserScrolling || movedAway { completedResponseRenderID = nil }
@@ -4299,18 +4314,14 @@ struct ChatView: View {
     }
 
     private func updateScrollMetrics(_ metrics: ChatScrollMetrics) {
-        let isStreaming = viewModel.activeStreamID != nil
-        let isNearBottom = ChatScrollPolicy.isNearBottom(
-            distanceFromBottom: metrics.distanceFromBottom,
-            isStreaming: isStreaming
-        )
+        let isNearBottom = metrics.isNearBottom
         let wasNearBottom = isScrolledNearBottom
         isScrolledNearBottom = isNearBottom
         handleFollowEvent(.contentScrolled(
             isAtBottom: ChatScrollPolicy.isAtBottom(distanceFromBottom: metrics.distanceFromBottom),
             isUserScrolling: metrics.isUserInteracting,
-            movedAwayFromBottom: metrics.movedAwayFromBottom,
-            wasNearBottom: wasNearBottom
+            movedAwayFromBottom: metrics.movedAwayFromBottom || (isDisclosureSettling && !isNearBottom),
+            wasNearBottom: wasNearBottom || isDisclosureSettling
         ))
     }
 

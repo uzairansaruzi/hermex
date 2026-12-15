@@ -271,6 +271,7 @@ struct MessageComposerView: View {
     var onSetYolo: (Bool) -> Void = { _ in }
     var onSelectApprovalMode: (HermesApprovalMode) -> Void = { _ in }
     var showsNewChatControls = false
+    var canShowStartMark = false
     var uploadsAttachmentsOnSend = false
     var onCancelAttachmentUpload: (() -> Void)?
     var hermesTranscriber: ComposerTranscriber?
@@ -652,7 +653,7 @@ struct MessageComposerView: View {
             }
         }
         .background {
-            if showsStartTools && toolSearch == nil && botMentions == nil {
+            if canShowStartMark && showsStartTools && toolSearch == nil && botMentions == nil {
                 ComposerStartMark(tint: HeaderLogoColor.color(for: headerLogoColorHex))
             }
         }

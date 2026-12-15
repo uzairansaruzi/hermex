@@ -58,28 +58,30 @@ struct ChatMessageMetaRow<Accessory: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 12) {
             if isUserMessage {
                 accessory
                 time
                 copyButton
             } else {
                 copyButton
+                accessory
                 if let actionMenu {
                     Menu { actionMenu } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 13, weight: .medium))
-                            .frame(width: 28, height: 28)
-                            .chatMinimumHitTarget(in: Rectangle())
+                        Label("More", systemImage: "ellipsis")
+                            .labelStyle(.iconOnly)
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(width: 32, height: 32)
+                            .chatMinimumHitTarget(horizontalPadding: 6, verticalPadding: 6, in: Rectangle())
                     }
                     .foregroundStyle(.appSecondary)
-                    .accessibilityLabel("More")
                 }
-                accessory
-                time
+                if timeText != nil {
+                    if onCopy != nil || actionMenu != nil { Spacer(minLength: 0) }
+                    time
+                }
             }
         }
-        .padding(.horizontal, 2)
         .frame(maxWidth: .infinity, alignment: isUserMessage ? .trailing : .leading)
     }
 
@@ -95,7 +97,7 @@ struct ChatMessageMetaRow<Accessory: View>: View {
     @ViewBuilder
     private var copyButton: some View {
         if let onCopy {
-            ChatCopyButton(action: onCopy)
+            ChatCopyButton(size: 32, glyphSize: 15, action: onCopy)
                 .foregroundStyle(.appSecondary)
         }
     }

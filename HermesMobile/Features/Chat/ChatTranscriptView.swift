@@ -18,6 +18,7 @@ struct ChatTranscriptView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var scrollPositionController = ChatScrollPositionController()
+    @State private var pageDisclosures = TranscriptDisclosures()
     @State private var recoveryChip = DelayedStatusDriver<ActiveStreamRecoveryState>()
 
     let isLoading: Bool
@@ -44,6 +45,7 @@ struct ChatTranscriptView: View {
     let hidesRunStatusAccessibility: Bool
     let showsThinkingAndToolCards: Bool
     let workingRowStartedAt: Date?
+    var activityProgress: TranscriptActivityProgress?
     let isCompacting: Bool
     let requestWithdrawal: BotRequestWithdrawal?
     let showsScrollToBottomButton: Bool
@@ -225,6 +227,10 @@ struct ChatTranscriptView: View {
 
     private static let workingRowHeight: CGFloat = 28
 
+    private var standaloneTimer: Date? {
+        activityProgress == nil ? workingRowStartedAt : nil
+    }
+
     private var workingRowSpace: CGFloat {
         min(transcriptBottomInsetHeight, Self.workingRowHeight + transcriptSpacing)
     }
@@ -239,8 +245,16 @@ struct ChatTranscriptView: View {
                     scrollingRows(proxy: proxy, viewportWidth: viewportWidth, contentWidth: contentWidth)
                     .scrollDismissesKeyboard(.interactively)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
-                        Color.clear
+                        Color(.appCanvas)
+                            .ignoresSafeArea(.container, edges: .bottom)
                             .frame(height: transcriptBottomInsetHeight - workingRowSpace)
+                            .overlay(alignment: .top) {
+                                LinearGradient(colors: [Color(.appCanvas).opacity(0), Color(.appCanvas)],
+                                               startPoint: .top, endPoint: .bottom)
+                                    .frame(height: 22)
+                                    .offset(y: -22)
+                            }
+                            .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
                     .adaptiveSoftScrollEdges()
@@ -256,6 +270,7 @@ struct ChatTranscriptView: View {
                     if showsScrollToBottomButton {
                         ChatScrollToBottomButton(
                             bottomPadding: scrollToBottomButtonBottomPadding,
+                            progress: activityProgress,
                             onTap: {
                                 releasingHold {
                                     scrollPositionController.stopMomentum()
@@ -472,6 +487,7 @@ struct ChatTranscriptView: View {
                         ? activeStreamID : nil,
                     liveToolCalls: isToolCallAnchor ? liveToolCalls : [],
                     isReplayingLiveToolCalls: isToolCallAnchor && isReplayingLiveToolCalls,
+                    activityProgress: isToolCallAnchor || isReasoningAnchor ? activityProgress : nil,
                     toolCallAnchorMessageID: isToolCallAnchor ? toolCallAnchorMessageID : nil,
                     streamingAssistantMessageID: isStreamingRow ? streamingAssistantMessageID : nil,
                     liveTokensPerSecond: isStreamingRow ? liveTokensPerSecond : nil,
@@ -562,7 +578,7 @@ struct ChatTranscriptView: View {
 
             Color.clear
                 .frame(height: 1)
-                .padding(.top, workingRowStartedAt == nil ? workingRowSpace : 0)
+                .padding(.top, standaloneTimer == nil ? workingRowSpace : 0)
                 .id(bottomAnchorID)
                 .allowsHitTesting(false)
         }
@@ -585,11 +601,12 @@ struct ChatTranscriptView: View {
         }
         .id(transcriptContentID)
         .environment(\.revealedToolRenderID, pageSelection?.toolRenderID ?? completedResponseRenderID)
+        .environment(\.transcriptDisclosures, continuity?.disclosures ?? pageDisclosures)
         .coordinateSpace(.named(Self.contentCoordinateSpace))
         .background {
             ZStack {
                 ChatScrollObserver(
-                    isStreaming: activeStreamID != nil,
+                    isStreamingText: activeStreamID != nil && activityProgress == nil,
                     scrollPositionController: scrollPositionController,
                     onFollowEvent: onFollowEvent
                 ) { metrics in
@@ -700,7 +717,8 @@ struct ChatTranscriptView: View {
                 tools: liveToolCalls,
                 streamID: activeStreamID,
                 isLive: activeStreamID != nil,
-                isReplaying: isReplayingLiveToolCalls
+                isReplaying: isReplayingLiveToolCalls,
+                progress: activityProgress
             )
         }
 
@@ -714,8 +732,8 @@ struct ChatTranscriptView: View {
 
     @ViewBuilder
     private var workingRow: some View {
-        if let workingRowStartedAt {
-            ChatWorkingRowView(startedAt: workingRowStartedAt, isCompacting: isCompacting)
+        if let standaloneTimer {
+            ChatWorkingRowView(startedAt: standaloneTimer, isCompacting: isCompacting)
                 .frame(maxWidth: .infinity, minHeight: Self.workingRowHeight, alignment: .leading)
                 .accessibilityHidden(hidesRunStatusAccessibility)
         }
@@ -829,7 +847,7 @@ struct HermesPromptPageView<Transcript: View>: View {
             isStreamActive: false, streamingAssistantMessageID: nil, latestRunOutcome: nil
         )
         return memo.structure(for: inputs) {
-            inputs.derive(rows: page.rows, messages: page.messages, offset: nil)
+            inputs.derive(rows: page.rows, messages: page.messages, offset: nil) { page.tools[$0] ?? [] }
         }
     }
 }
@@ -968,6 +986,7 @@ private struct TranscriptRowContent: Equatable {
     let liveReasoningStreamID: String?
     let liveToolCalls: [ToolCall]
     let isReplayingLiveToolCalls: Bool
+    let activityProgress: TranscriptActivityProgress?
     let toolCallAnchorMessageID: String?
     let streamingAssistantMessageID: String?
     let liveTokensPerSecond: Double?
@@ -1004,15 +1023,25 @@ private struct TranscriptRowContent: Equatable {
                     )
                 }
 
+                let showsPreface = showsBubble && showsThinkingAndToolCards && hasActiveStream
+                    && !liveToolCalls.isEmpty && liveActivitySegments.last?.precedesReply == false
+                if showsPreface {
+                    messageRow(actions: actions, isPreface: true)
+                }
+
                 if showsActivity {
                     Group {
                         if showsThinkingAndToolCards {
-                            TranscriptActivityCards(activities: archivedActivity.isEmpty
-                                ? TranscriptActivity.ordered(reasoning: reasoningGroups, tools: toolCallGroups) : archivedActivity)
+                            TranscriptActivityCards(
+                                activities: archivedActivity.isEmpty
+                                    ? TranscriptActivity.ordered(reasoning: reasoningGroups, tools: toolCallGroups) : archivedActivity,
+                                turnExpanded: foldState?.isExpanded == true
+                            )
                             LiveTranscriptActivityCards(segments: liveActivitySegments, reasoning: liveReasoningText,
                                                         tools: liveToolCalls, streamID: hasActiveStream ? liveReasoningStreamID : nil,
                                                         isLive: hasActiveStream && toolCallAnchorMessageID != nil,
-                                                        isReplaying: isReplayingLiveToolCalls)
+                                                        isReplaying: isReplayingLiveToolCalls,
+                                                        progress: activityProgress)
                         }
                     }
                     .transition(foldTransition)
@@ -1025,7 +1054,7 @@ private struct TranscriptRowContent: Equatable {
                     .transition(foldTransition)
                 }
 
-                if showsBubble {
+                if showsBubble && !showsPreface {
                     messageRow(actions: actions)
                         .transition(foldTransition)
                 }
@@ -1063,12 +1092,12 @@ private struct TranscriptRowContent: Equatable {
     }
 
     @MainActor
-    private func messageRow(actions: TranscriptRowActions) -> some View {
+    private func messageRow(actions: TranscriptRowActions, isPreface: Bool = false) -> some View {
         ChatTranscriptMessageRow(
             message: transcriptMessage.message,
             visibleIndex: transcriptMessage.loadedIndex,
-            actionContext: actions.handlers.actionContext(transcriptMessage.message, transcriptMessage.loadedIndex),
-            isTerminalReply: isTerminalReply,
+            actionContext: isPreface ? nil : actions.handlers.actionContext(transcriptMessage.message, transcriptMessage.loadedIndex),
+            isTerminalReply: isTerminalReply && !isPreface,
             localAttachmentPreviews: localAttachmentPreviews,
             listeningMessageID: listeningMessageID,
             isViewingCachedData: isViewingCachedData,
@@ -1080,7 +1109,6 @@ private struct TranscriptRowContent: Equatable {
                 streamingAssistantMessageID: streamingAssistantMessageID
             ),
             liveTokensPerSecond: liveTokensPerSecond,
-            transcriptSpacing: transcriptSpacing,
             isRegeneratingMessage: isRegeneratingMessage,
             isEditingMessage: isEditingMessage,
             isForkingMessage: isForkingMessage,
@@ -1096,16 +1124,36 @@ private struct TranscriptActivityCards: View {
     var streamID: String?
     var isLive = false
     var isReplaying = false
+    var progress: TranscriptActivityProgress?
+    var turnExpanded = false
 
     var body: some View {
-        ForEach(activities) { activity in
-            switch activity {
-            case .reasoning(let group):
-                if !group.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    ReasoningBlockView(text: group.text, liveStreamID: group.id == liveReasoningID ? streamID : nil)
+        let visible = activities.filter { activity in
+            guard case .reasoning(let group) = activity else { return true }
+            return group.text.contains { !$0.isWhitespace }
+        }
+        if !visible.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(visible) { activity in
+                    if activity.id != visible.first?.id {
+                        Divider().padding(.leading, 39).padding(.trailing, 10)
+                    }
+                    switch activity {
+                    case .reasoning(let group):
+                        ReasoningBlockView(text: group.text, groupID: group.id,
+                                           liveStreamID: group.id == liveReasoningID ? streamID : nil,
+                                           startedAt: group.id == progress?.id ? progress?.startedAt : nil)
+                    case .tools(let group):
+                        ToolActivityGroupView(group: group, isLive: isLive, isReplaying: isReplaying,
+                                              progress: progress, turnExpanded: turnExpanded)
+                    }
                 }
-            case .tools(let group):
-                ToolActivityGroupView(group: group, isLive: isLive, isReplaying: isReplaying)
+            }
+            .padding(4)
+            .background(Color(.appText).opacity(0.045), in: .rect(cornerRadius: 17))
+            .overlay {
+                RoundedRectangle(cornerRadius: 17).strokeBorder(Color(.appText).opacity(0.07), lineWidth: 1)
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -1118,9 +1166,11 @@ struct LiveTranscriptActivityCards: View {
     let streamID: String?
     var isLive = false
     let isReplaying: Bool
+    var progress: TranscriptActivityProgress?
 
     var liveReasoningID: String? {
-        streamID != nil && segments.last?.kind == .reasoning ? segments.last?.id : nil
+        guard let latest = segments.last, latest.kind == .reasoning, !latest.precedesReply, streamID != nil else { return nil }
+        return latest.id
     }
 
     var body: some View {
@@ -1129,7 +1179,7 @@ struct LiveTranscriptActivityCards: View {
                 segment.activity(reasoning: reasoning, tools: tools, anchor: nil, order: index)
             },
             liveReasoningID: liveReasoningID,
-            streamID: streamID, isLive: isLive, isReplaying: isReplaying
+            streamID: streamID, isLive: isLive, isReplaying: isReplaying, progress: progress
         )
     }
 }
@@ -1270,7 +1320,6 @@ private struct ChatTranscriptMessageRow: View {
     let hasActiveStream: Bool
     let isStreaming: Bool
     let liveTokensPerSecond: Double?
-    let transcriptSpacing: CGFloat
     let isRegeneratingMessage: Bool
     let isEditingMessage: Bool
     let isForkingMessage: Bool
@@ -1292,6 +1341,7 @@ private struct ChatTranscriptMessageRow: View {
         } else {
             VStack(alignment: isUserMessage ? .trailing : .leading, spacing: metaRowSpacing) {
                 bubble
+                    .padding(.vertical, usesPromptMenu ? 4 : 0)
 
                 if showsMetaRow {
                     ChatMessageMetaRow(
@@ -1299,7 +1349,21 @@ private struct ChatTranscriptMessageRow: View {
                         timeText: metaTimeText,
                         onCopy: copyAction,
                         actionMenu: isUserMessage ? nil : actionMenu
-                    )
+                    ) {
+                        if isTerminalReply, !isViewingCachedData, !isCronRun, let actionContext {
+                            Button {
+                                actions.handlers.onAskHermex(actionContext.copyText)
+                            } label: {
+                                Label("Quote Reply", systemImage: "arrowshape.turn.up.backward")
+                                    .labelStyle(.iconOnly)
+                                    .font(.system(size: 15, weight: .medium))
+                                    .frame(width: 32, height: 32)
+                                    .chatMinimumHitTarget(horizontalPadding: 6, verticalPadding: 6, in: Rectangle())
+                            }
+                            .buttonStyle(.chatTactile(.icon))
+                            .foregroundStyle(.appSecondary)
+                        }
+                    }
                 }
             }
         }
@@ -1316,11 +1380,15 @@ private struct ChatTranscriptMessageRow: View {
     }
 
     private var metaRowSpacing: CGFloat {
-        isUserMessage ? 4 : transcriptSpacing - (28 - 13) / 2
+        isUserMessage ? 2 : 4
+    }
+
+    private var usesPromptMenu: Bool {
+        isUserMessage && actionContext != nil && message.attachments?.isEmpty != false
     }
 
     private var showsMetaRow: Bool {
-        TranscriptMessageMetaPolicy.showsRow(
+        !isStreaming && !usesPromptMenu && TranscriptMessageMetaPolicy.showsRow(
             hasActions: actionContext != nil, hasTimestamp: metaTimeText != nil
         )
     }
@@ -1345,7 +1413,8 @@ private struct ChatTranscriptMessageRow: View {
             isStreaming: isStreaming,
             liveTokensPerSecond: liveTokensPerSecond,
             onAskHermex: { [actions] in actions.handlers.onAskHermex($0) },
-            contextMenuActions: isUserMessage && !message.isSteerMessage ? (actionMenu?.items ?? []) : []
+            contextMenuActions: isUserMessage && !message.isSteerMessage ? (actionMenu?.items ?? []) : [],
+            contextMenuTime: usesPromptMenu ? metaTimeText : nil
         )
     }
 
@@ -1369,24 +1438,48 @@ private struct ChatTranscriptMessageRow: View {
 }
 
 struct ChatScrollToBottomButton: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
 
     let bottomPadding: CGFloat
+    var progress: TranscriptActivityProgress?
     let onTap: () -> Void
+
+    private var scrollLabel: String {
+        let label = String(localized: "Scroll to latest message")
+        guard dynamicTypeSize.isAccessibilitySize, let progress else { return label }
+        return "\(label), \(progress.title)"
+    }
 
     var body: some View {
         Button(action: onTap) {
-            Image(systemName: "arrow.down")
-                .font(.system(size: 13, weight: .semibold))
-                .frame(width: 32, height: 32)
-                .foregroundStyle(.appPrimary)
-                .adaptiveGlass(
-                    .regular,
-                    isInteractive: true,
-                    fallbackMaterial: .regularMaterial,
-                    in: Circle()
-                )
-                .chatMinimumHitTarget(in: Circle())
+            HStack(spacing: 7) {
+                Image(systemName: "arrow.down")
+                    .font(.system(size: 14, weight: .semibold))
+                    .accessibilityLabel(scrollLabel)
+                if let progress {
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Text(progress.title)
+                            .font(AppFont.footnote(weight: .semibold))
+                            .lineLimit(2)
+                        Text(verbatim: "·")
+                            .accessibilityHidden(true)
+                    }
+                    TranscriptElapsed(startedAt: progress.startedAt)
+                        .foregroundStyle(.appSecondary)
+                }
+            }
+            .padding(.horizontal, progress == nil ? 0 : 14)
+            .padding(.vertical, progress == nil ? 0 : 8)
+            .frame(minWidth: 36, minHeight: 36)
+            .foregroundStyle(.appPrimary)
+            .adaptiveGlass(
+                .regular,
+                isInteractive: true,
+                fallbackMaterial: .regularMaterial,
+                in: Capsule()
+            )
+            .chatMinimumHitTarget(in: Capsule())
         }
         .buttonStyle(.chatTactile(
             .icon,
@@ -1400,8 +1493,9 @@ struct ChatScrollToBottomButton: View {
                 pressedY: 2
             )
         ))
+        .padding(.horizontal, 12)
         .padding(.bottom, bottomPadding)
-        .accessibilityLabel("Scroll to latest message")
+        .accessibilityElement(children: .combine)
     }
 }
 

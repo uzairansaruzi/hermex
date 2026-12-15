@@ -286,14 +286,14 @@ final class TableCellWidthCapTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.set(ThinkingAndToolCards.expanded.rawValue, forKey: ChatTranscriptDisplaySettings.thinkingAndToolCardsKey)
         defer { defaults.removePersistentDomain(forName: suite) }
-        let host = UIHostingController(rootView: ReasoningBlockView(text: "start", liveStreamID: "first").defaultAppStorage(defaults))
+        let host = UIHostingController(rootView: ReasoningBlockView(text: "start", groupID: "thought", liveStreamID: "first").defaultAppStorage(defaults))
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 900))
         window.rootViewController = host
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         let long = String(repeating: "日本語と👩🏽‍💻の推論。\n\n", count: 200)
         for (text, stream) in [(long, "first"), (long + "tail", "first"), ("replacement", "first")] {
-            host.rootView = ReasoningBlockView(text: text, liveStreamID: stream).defaultAppStorage(defaults)
+            host.rootView = ReasoningBlockView(text: text, groupID: "thought", liveStreamID: stream).defaultAppStorage(defaults)
             await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
             window.layoutIfNeeded()
             func textViews(in view: UIView) -> [UITextView] {

@@ -4,6 +4,24 @@ enum UserBubbleFoldPolicy {
     static let visibleLines = 6
     static let maximumUnfoldedLines = 8
 
+    static func quotedPrompt(in text: String) -> (preview: String, prompt: String)? {
+        var preview: String?
+        var remaining = text[...]
+        while remaining.hasPrefix("> ") || remaining.hasPrefix(">\n") {
+            guard let separator = remaining.range(of: "\n\n") else { return nil }
+            for line in remaining[..<separator.lowerBound].split(separator: "\n") {
+                guard line == ">" || line.hasPrefix("> ") else { return nil }
+                if preview == nil {
+                    let content = line.dropFirst(2).drop(while: \.isWhitespace)
+                    if !content.isEmpty { preview = ComposerQuote.preview(of: content.prefix(128)) }
+                }
+            }
+            remaining = remaining[separator.upperBound...]
+        }
+        guard let preview, remaining.contains(where: { !$0.isWhitespace }) else { return nil }
+        return (preview, String(remaining))
+    }
+
     static func mayFold(text: String, font: UIFont) -> Bool {
         let bytesPerLine = max(1, Int(bodyBytesPerLine * bodyPointSize / font.pointSize))
         var lines = 1

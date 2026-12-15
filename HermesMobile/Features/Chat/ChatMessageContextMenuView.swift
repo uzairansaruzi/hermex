@@ -3,11 +3,11 @@ import UIKit
 
 extension View {
     @ViewBuilder
-    func chatMessageContextMenu(_ actions: [ChatMessageActionItem], longPress: Bool = true) -> some View {
+    func chatMessageContextMenu(_ actions: [ChatMessageActionItem], title: String? = nil, longPress: Bool = true) -> some View {
         if actions.isEmpty {
             self
         } else {
-            background { if longPress { ChatMessageContextMenuHost(actions: actions) } }
+            background { if longPress { ChatMessageContextMenuHost(actions: actions, title: title) } }
                 .accessibilityActions {
                     ForEach(actions.filter(\.isEnabled)) { item in
                         Button(item.title) {
@@ -21,20 +21,24 @@ extension View {
 
 private struct ChatMessageContextMenuHost: UIViewRepresentable {
     let actions: [ChatMessageActionItem]
+    let title: String?
 
     func makeUIView(context: Context) -> ChatMessageContextMenuView {
         let view = ChatMessageContextMenuView()
         view.actions = actions
+        view.menuTitle = title
         return view
     }
 
     func updateUIView(_ view: ChatMessageContextMenuView, context: Context) {
         view.actions = actions
+        view.menuTitle = title
     }
 }
 
 final class ChatMessageContextMenuView: UIView {
     var actions: [ChatMessageActionItem] = []
+    var menuTitle: String?
 
     private weak var coordinator: ChatMessageContextMenuCoordinator?
 
@@ -123,7 +127,7 @@ final class ChatMessageContextMenuCoordinator: NSObject, UIContextMenuInteractio
         activeRow = row
         pressInRow = row.convert(location, from: scrollView)
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak row] _ in
-            row?.actions.uiMenu()
+            row?.actions.uiMenu(title: row?.menuTitle ?? "")
         }
     }
 

@@ -16,9 +16,9 @@ struct HermesPlanRowView: View {
             toggleExpansion: { isExpanded.toggle() }
         ) {
             Image(systemName: "checklist")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(.appSecondary)
-        } status: {
+        } accessory: {
             EmptyView()
         } expandedBody: {
             HermesPlanItemList(plan: plan)

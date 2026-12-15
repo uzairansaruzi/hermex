@@ -14,8 +14,19 @@ struct ToolCallGroupSummary: Equatable {
     let parts: [Part]
     let otherActionCount: Int
     let failedCount: Int
+    let finalFailedCall: ToolCall?
 
     init(entries: [ToolCallLogEntry]) {
+        self.init(calls: entries.map { ($0.toolCall, $0.row.status) })
+    }
+
+    init(groups: [ToolCallGroup]) {
+        self.init(calls: groups.flatMap { group in
+            group.toolCalls.map { ($0, ToolCallSummaryFormatter.settledStatus(for: $0)) }
+        })
+    }
+
+    private init(calls: [(ToolCall, ToolCallLogRow.Status)]) {
         var changedPaths = Set<String>()
         var writeCalls = 0
         var commands = 0
@@ -28,14 +39,17 @@ struct ToolCallGroupSummary: Equatable {
         var other = 0
         var failed = 0
 
-        for entry in entries {
-            let status = entry.row.status
-            let args = entry.toolCall.args ?? [:]
+        for (call, status) in calls {
+            let args = call.args ?? [:]
             if status == .failure { failed += 1 }
+            guard status == .success else {
+                other += 1
+                continue
+            }
 
-            switch ToolCallSummaryFormatter.kind(forToolNamed: entry.toolCall.name) {
+            switch ToolCallSummaryFormatter.kind(forToolNamed: call.name) {
             case .write:
-                let landed = status == .success && !ToolCallDiff.resultReportsNoChange(for: entry.toolCall)
+                let landed = !ToolCallDiff.resultReportsNoChange(for: call)
                 let paths = landed ? ToolCallSummaryFormatter.changedPaths(args: args) : []
                 if paths.isEmpty {
                     other += 1
@@ -45,7 +59,7 @@ struct ToolCallGroupSummary: Equatable {
                 }
             case .read:
                 readCalls += 1
-                if status == .success, let path = ToolCallSummaryFormatter.readPath(args: args) {
+                if let path = ToolCallSummaryFormatter.readPath(args: args) {
                     readPaths.insert(path)
                 } else {
                     everyReadNamesAFile = false
@@ -54,7 +68,7 @@ struct ToolCallGroupSummary: Equatable {
             case .delegate: delegatedTasks += 1
             case .search: searches += 1
             case .web:
-                if (entry.toolCall.name ?? "").lowercased().contains("search") {
+                if (call.name ?? "").lowercased().contains("search") {
                     searches += 1
                 } else {
                     webPages += 1
@@ -75,6 +89,7 @@ struct ToolCallGroupSummary: Equatable {
         parts = candidates.prefix(2).map(\.part)
         otherActionCount = other + candidates.dropFirst(2).reduce(0) { $0 + $1.calls }
         failedCount = failed
+        finalFailedCall = calls.last?.1 == .failure ? calls.last?.0 : nil
     }
 
     var sentence: String? {
@@ -93,8 +108,16 @@ struct ToolCallGroupSummary: Equatable {
     }
 }
 
-private extension ToolCallGroupSummary.Part {
-    var phrase: String {
+extension ToolCallGroupSummary.Part {
+    var compactLabel: String {
+        switch self {
+        case .changedFiles(let count): String(localized: "\(count) files changed")
+        case .commands(let count): String(localized: "\(count) commands")
+        default: phrase
+        }
+    }
+
+    fileprivate var phrase: String {
         switch self {
         case .changedFiles(let count): String(localized: "changed \(count) files")
         case .commands(let count): String(localized: "ran \(count) commands")

@@ -297,14 +297,15 @@ final class ComposerChipDocumentTests: XCTestCase {
 final class ComposerQuoteTests: XCTestCase {
     func testFormatterPreservesFullPassagesAndOrderAsMarkdownBlockquotes() {
         let quotes = [
-            ComposerQuote(text: "First line\n\nThird line"),
+            ComposerQuote(text: "## First line\n\nThird line"),
             ComposerQuote(text: "Repeated"),
             ComposerQuote(text: "Repeated")
         ]
 
+        XCTAssertEqual(quotes[0].preview, "First line")
         XCTAssertEqual(
             ComposerQuoteMessageFormatter.message(text: "What does this mean?", quotes: quotes),
-            "> First line\n>\n> Third line\n\n> Repeated\n\n> Repeated\n\nWhat does this mean?"
+            "> ## First line\n>\n> Third line\n\n> Repeated\n\n> Repeated\n\nWhat does this mean?"
         )
     }
 

@@ -2,8 +2,7 @@ import SwiftUI
 import UIKit
 
 enum TranscriptLogRowMetrics {
-    static let minimumHeight: CGFloat = 32
-    static let bodyIndent: CGFloat = 26
+    static let minimumHeight: CGFloat = 44
     static let bodyWindowHeight: CGFloat = 240
 }
 
@@ -20,15 +19,19 @@ struct TranscriptLogRowBodyWindowLayout: Equatable {
 }
 
 struct TranscriptLogRowBodyWindow<Content: View>: View {
+    let disclosureKey: TranscriptDisclosures.Key?
     @ViewBuilder let content: () -> Content
 
+    @Environment(\.transcriptDisclosures) private var disclosures
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var contentHeight: CGFloat?
 
     var body: some View {
+        let initialAnchor = disclosureKey.flatMap { disclosures?.readingAnchors[$0] }
+        let cap = TranscriptLogRowMetrics.bodyWindowHeight
         let layout = TranscriptLogRowBodyWindowLayout.resolve(
-            contentHeight: contentHeight,
-            cap: TranscriptLogRowMetrics.bodyWindowHeight
+            contentHeight: contentHeight ?? (initialAnchor == nil ? nil : cap),
+            cap: cap
         )
 
         ScrollView(.vertical) {
@@ -49,23 +52,35 @@ struct TranscriptLogRowBodyWindow<Content: View>: View {
                     }
                 }
         }
+        .defaultScrollAnchor(initialAnchor, for: .initialOffset)
+        .onScrollGeometryChange(for: CGFloat?.self) { geometry in
+            let travel = geometry.contentSize.height - geometry.containerSize.height
+            guard geometry.containerSize.height >= cap, travel > 0 else { return nil }
+            return min(1, max(0, geometry.contentOffset.y / travel))
+        } action: { previous, progress in
+            guard previous != nil, let progress, let disclosureKey else { return }
+            disclosures?.readingAnchors[disclosureKey] = progress > 0 ? UnitPoint(x: 0, y: progress) : nil
+        }
         .scrollDisabled(!layout.scrolls)
         .scrollBounceBehavior(.basedOnSize)
         .frame(height: layout.frameHeight)
     }
 }
 
-struct TranscriptLogRowView<Icon: View, Accessory: View, Status: View, ExpandedBody: View>: View {
+struct TranscriptLogRowView<Icon: View, Accessory: View, ExpandedBody: View>: View {
     let summary: String
     let detail: String?
     var isFailure = false
+    var isActive = false
+    var monospacedDetail = false
+    var startedAt: Date?
+    var disclosureKey: TranscriptDisclosures.Key?
     let isExpanded: Bool
     let accessibilityLabel: String
     let copyText: () -> String
     let toggleExpansion: () -> Void
     @ViewBuilder let icon: () -> Icon
     @ViewBuilder let accessory: () -> Accessory
-    @ViewBuilder let status: () -> Status
     @ViewBuilder let expandedBody: () -> ExpandedBody
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -82,16 +97,10 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, Status: View, ExpandedB
 
             VStack(alignment: .leading, spacing: 0) {
                 if isExpanded {
-                    TranscriptLogRowBodyWindow(content: expandedBody)
-                        .padding(.leading, 12)
-                        .overlay(alignment: .leading) {
-                            Rectangle()
-                                .fill(.quaternary)
-                                .frame(width: 1)
-                        }
-                        .padding(.leading, TranscriptLogRowMetrics.bodyIndent)
-                        .padding(.top, 2)
-                        .padding(.bottom, 6)
+                    TranscriptLogRowBodyWindow(disclosureKey: disclosureKey, content: expandedBody)
+                        .padding(.horizontal, 10)
+                        .padding(.top, 4)
+                        .padding(.bottom, 12)
                         .transition(
                             .asymmetric(
                                 insertion: .opacity,
@@ -107,50 +116,51 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, Status: View, ExpandedB
     }
 
     private var rowLine: some View {
-        HStack(alignment: usesStackedLabel ? .top : .center, spacing: 6) {
+        HStack(spacing: 9) {
             icon()
-                .frame(width: 20, height: 18)
+                .frame(width: 20)
+                .accessibilityHidden(true)
 
             label
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 1) {
-                if showsCopied {
-                    Text("Copied")
-                        .font(AppFont.caption2(weight: .semibold))
-                        .foregroundStyle(.green)
-                        .padding(.trailing, 4)
-                }
+            if showsCopied {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(.green)
+                    .accessibilityHidden(true)
+            } else if !dynamicTypeSize.isAccessibilitySize {
+                accessory()
+                    .fixedSize()
+            }
 
-                if !usesStackedLabel {
-                    accessory()
-                        .fixedSize()
-                        .padding(.trailing, 4)
-                }
-
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.appSecondary)
-                    .frame(width: 16, height: 16)
-
-                status()
-                    .frame(width: 16, height: 16)
+            Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.appSecondary)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, isActive || isFailure ? 10 : 6)
+        .frame(minHeight: TranscriptLogRowMetrics.minimumHeight)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+            if isFailure {
+                shape.fill(.red.opacity(0.09))
+            } else if isActive {
+                shape.fill(.tint.opacity(0.10))
+            }
+            if isPressed {
+                shape.fill(Color(.appText).opacity(0.06))
             }
         }
-        .padding(.horizontal, 2)
-        .frame(minHeight: TranscriptLogRowMetrics.minimumHeight)
-        .background(
-            Color(.appText).opacity(isPressed ? 0.06 : 0),
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-        )
         .contentShape(Rectangle())
         .onTapGesture(perform: toggle)
         .onLongPressGesture(minimumDuration: 0.45, perform: copy) { pressing in
             isPressed = pressing
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: startedAt == nil ? .ignore : .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(Text(verbatim: accessibilityLabel), isEnabled: startedAt == nil)
+        .accessibilityValue(isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
         .accessibilityHint(
             isExpanded
                 ? "Double tap to hide details. Long press to copy."
@@ -160,38 +170,59 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, Status: View, ExpandedB
         .accessibilityAction(named: Text("Copy")) { copy() }
     }
 
-    private var usesStackedLabel: Bool {
-        dynamicTypeSize.isAccessibilitySize
-    }
-
     @ViewBuilder
     private var label: some View {
-        if usesStackedLabel {
-            VStack(alignment: .leading, spacing: 2) {
-                summaryText
-                if let detail {
-                    detailText(detail).lineLimit(2)
+        if dynamicTypeSize.isAccessibilitySize || isActive || isFailure {
+            VStack(alignment: .leading, spacing: 3) {
+                if dynamicTypeSize.isAccessibilitySize {
+                    summaryText.fixedSize(horizontal: false, vertical: true)
+                    timer
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        summaryText
+                        if startedAt != nil {
+                            Spacer(minLength: 0)
+                            timer
+                        }
+                    }
                 }
-                accessory()
+                if let detail {
+                    Text(detail)
+                        .font(monospacedDetail ? AppFont.footnote().monospaced() : AppFont.footnote())
+                        .foregroundStyle(Color(.appText).opacity(0.74))
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .truncationMode(monospacedDetail ? .middle : .tail)
+                        .forcedLeftToRight(monospacedDetail)
+                }
+                if dynamicTypeSize.isAccessibilitySize { accessory() }
             }
         } else if let detail {
-            (summaryText + Text(" ") + detailText(detail))
-                .lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                summaryText.layoutPriority(1)
+                Text(detail)
+                    .font(AppFont.subheadline())
+                    .foregroundStyle(Color(.appText).opacity(0.63))
+                    .forcedLeftToRight(monospacedDetail)
+            }
+            .lineLimit(1)
         } else {
             summaryText.lineLimit(1)
         }
     }
 
-    private var summaryText: Text {
-        Text(summary)
-            .font(AppFont.caption(weight: .semibold))
-            .foregroundStyle(isFailure ? Color.red : Color(.appText))
+    @ViewBuilder
+    private var timer: some View {
+        if let startedAt {
+            TranscriptElapsed(startedAt: startedAt)
+                .foregroundStyle(Color(.appAccent).mix(with: Color(.appText), by: 0.2))
+                .fixedSize()
+        }
     }
 
-    private func detailText(_ detail: String) -> Text {
-        Text(detail)
-            .font(AppFont.caption())
-            .foregroundStyle(.appSecondary)
+    private var summaryText: some View {
+        Text(summary)
+            .font(AppFont.subheadline(weight: isActive || isFailure ? .semibold : .medium))
+            .foregroundStyle(isFailure ? Color.red.mix(with: Color(.appText), by: 0.22) : Color(.appText))
     }
 
     private func toggle() {
@@ -221,31 +252,14 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, Status: View, ExpandedB
     }
 }
 
-extension TranscriptLogRowView where Accessory == EmptyView {
-    init(
-        summary: String,
-        detail: String?,
-        isFailure: Bool = false,
-        isExpanded: Bool,
-        accessibilityLabel: String,
-        copyText: @escaping () -> String,
-        toggleExpansion: @escaping () -> Void,
-        @ViewBuilder icon: @escaping () -> Icon,
-        @ViewBuilder status: @escaping () -> Status,
-        @ViewBuilder expandedBody: @escaping () -> ExpandedBody
-    ) {
-        self.init(
-            summary: summary,
-            detail: detail,
-            isFailure: isFailure,
-            isExpanded: isExpanded,
-            accessibilityLabel: accessibilityLabel,
-            copyText: copyText,
-            toggleExpansion: toggleExpansion,
-            icon: icon,
-            accessory: { EmptyView() },
-            status: status,
-            expandedBody: expandedBody
-        )
+struct TranscriptElapsed: View {
+    let startedAt: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: startedAt, by: 1)) { context in
+            Text(ChatWorkingElapsedFormatter.label(startedAt: startedAt, now: context.date))
+                .font(AppFont.footnote(weight: .medium).monospacedDigit())
+                .accessibilityLabel(ChatWorkingElapsedFormatter.spokenLabel(startedAt: startedAt, now: context.date))
+        }
     }
 }

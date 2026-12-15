@@ -487,7 +487,7 @@ final class AppearanceTextAndCodeSizeTests: XCTestCase {
             args: nil,
             isCompleted: true
         )
-        let controller = UIHostingController(rootView: ToolCallDetailBodyView(toolCall: toolCall, status: .success))
+        let controller = UIHostingController(rootView: ToolCallDetailBodyView(toolCall: toolCall, status: .success, renderID: toolCall.presentationID))
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
         window.rootViewController = controller
         window.makeKeyAndVisible()

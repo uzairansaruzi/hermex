@@ -245,30 +245,31 @@ struct ChatFindBar: View {
 
 struct ChatScrollMetrics: Equatable {
     let distanceFromBottom: CGFloat
+    let isNearBottom: Bool
     let isUserInteracting: Bool
     let movedAwayFromBottom: Bool
 }
 
 struct ChatScrollObserver: UIViewRepresentable {
-    let isStreaming: Bool
+    let isStreamingText: Bool
     let scrollPositionController: ChatScrollPositionController?
     let onFollowEvent: @MainActor (ChatScrollPolicy.FollowEvent) -> Void
     let onMetrics: @MainActor (ChatScrollMetrics) -> Void
 
     init(
-        isStreaming: Bool,
+        isStreamingText: Bool,
         scrollPositionController: ChatScrollPositionController? = nil,
         onFollowEvent: @escaping @MainActor (ChatScrollPolicy.FollowEvent) -> Void = { _ in },
         onMetrics: @escaping @MainActor (ChatScrollMetrics) -> Void
     ) {
-        self.isStreaming = isStreaming
+        self.isStreamingText = isStreamingText
         self.scrollPositionController = scrollPositionController
         self.onFollowEvent = onFollowEvent
         self.onMetrics = onMetrics
     }
 
     private var metricContext: MetricContext {
-        MetricContext(isStreaming: isStreaming)
+        MetricContext(isStreamingText: isStreamingText)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -300,7 +301,7 @@ struct ChatScrollObserver: UIViewRepresentable {
     }
 
     struct MetricContext: Equatable {
-        let isStreaming: Bool
+        let isStreamingText: Bool
     }
 
     @MainActor
@@ -527,6 +528,9 @@ struct ChatScrollObserver: UIViewRepresentable {
             let isPinned = scrollPositionController?.isHoldingPosition == true
             let metrics = ChatScrollMetrics(
                 distanceFromBottom: geometry.distanceFromBottom,
+                isNearBottom: ChatScrollPolicy.isNearBottom(
+                    distanceFromBottom: geometry.distanceFromBottom, isStreaming: metricContext.isStreamingText
+                ),
                 isUserInteracting: isUserInteracting,
                 movedAwayFromBottom: !isUserInteracting && !isPinned
                     && ChatScrollPolicy.isScrollingAwayFromBottom(previous: deliveredGeometry, current: geometry)
@@ -609,6 +613,7 @@ struct ChatScrollObserver: UIViewRepresentable {
 
     var didApplyInitialComposerFocusPolicy = false
 
+    let disclosures = TranscriptDisclosures()
     private var transcriptsOnScreen: [ChatScrollPositionController] = []
     private var lastTranscript: ChatScrollPositionController?
     var visibleTranscript: ChatScrollPositionController? { transcriptsOnScreen.last }

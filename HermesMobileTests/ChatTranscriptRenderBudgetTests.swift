@@ -486,6 +486,40 @@ final class ChatTranscriptReflowTests: XCTestCase {
         XCTAssertEqual(frame.maxX, window.bounds.width, accuracy: 0.5)
     }
 
+    func testRebuildingAnOpenToolResultKeepsItsOwnReadingPosition() async throws {
+        let continuity = ChatContinuity()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true; window.rootViewController = nil }
+
+        func show(_ id: String, height: CGFloat) async throws -> UIScrollView {
+            let measured = expectation(description: "Result is visible")
+            let result = TranscriptLogRowBodyWindow(disclosureKey: .tool(id)) {
+                Color.clear.frame(height: height)
+            }
+            .environment(\.transcriptDisclosures, continuity.disclosures)
+            .transaction { $0.animation = nil }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.containerSize.height >= TranscriptLogRowMetrics.bodyWindowHeight
+            } action: { _, ready in
+                if ready { measured.fulfill() }
+            }
+            window.rootViewController = UIHostingController(rootView: result)
+            window.makeKeyAndVisible()
+            await fulfillment(of: [measured], timeout: 5)
+            await settle(window)
+            return try XCTUnwrap(transcriptScrollView(in: window), id)
+        }
+
+        let first = try await show("first", height: 2_000)
+        first.contentOffset.y = (first.contentSize.height - first.bounds.height) * 0.4
+        await settle(window)
+        let other = try await show("other", height: 2_000)
+        XCTAssertEqual(other.contentOffset.y, 0, accuracy: 1)
+        let restored = try await show("first", height: 1_200)
+        XCTAssertEqual(restored.contentOffset.y, (restored.contentSize.height - restored.bounds.height) * 0.4, accuracy: 1)
+    }
+
     func testCrossingTheWidthClassKeepsTheModelAndTheReadersPlace() async throws {
         let model = try makeViewModel(turns: 20)
         await model.loadMessages()

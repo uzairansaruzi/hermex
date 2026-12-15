@@ -3,19 +3,23 @@ import UIKit
 
 struct ReasoningBlockView: View {
     let text: String
+    let groupID: String
     let liveStreamID: String?
+    var startedAt: Date?
 
     @AppStorage(ChatTranscriptDisplaySettings.thinkingAndToolCardsKey) private var thinkingAndToolCards = ThinkingAndToolCards.collapsed
-    @State private var userToggledExpansion: Bool?
+    private var expansion = TranscriptDisclosure()
 
-    init(text: String, liveStreamID: String? = nil) {
+    init(text: String, groupID: String, liveStreamID: String? = nil, startedAt: Date? = nil) {
+        self.groupID = groupID
+        self.startedAt = startedAt
         self.text = text
         self.liveStreamID = liveStreamID
     }
 
     private var isExpanded: Bool {
         ChatTranscriptDisplaySettings.isCardExpanded(
-            userToggled: userToggledExpansion,
+            userToggled: expansion[.thought(groupID)],
             startsExpanded: thinkingAndToolCards.startsExpanded
         )
     }
@@ -31,19 +35,22 @@ struct ReasoningBlockView: View {
             TranscriptLogRowView(
                 summary: isLive ? String(localized: "Thinking") : String(localized: "Thought"),
                 detail: detail,
+                isActive: isLive,
+                startedAt: startedAt,
+                disclosureKey: .thought(groupID),
                 isExpanded: isExpanded,
                 accessibilityLabel: isLive
                     ? String(localized: "Thinking, \(detail)")
                     : String(localized: "Thought, \(detail)"),
                 copyText: { displayText },
-                toggleExpansion: { userToggledExpansion = !isExpanded }
+                toggleExpansion: { expansion[.thought(groupID)] = !isExpanded }
             ) {
                 Image("LucideBrain")
                     .resizable()
                     .scaledToFit()
-                    .foregroundStyle(.appSecondary)
-                    .frame(width: 14, height: 14)
-            } status: {
+                    .foregroundStyle(isLive ? Color(.appAccent) : Color(.appTextSecondary))
+                    .frame(width: 17, height: 17)
+            } accessory: {
                 EmptyView()
             } expandedBody: {
                 reasoningText(displayText)
@@ -59,7 +66,7 @@ struct ReasoningBlockView: View {
                 .id(liveStreamID)
         } else {
             Text(displayText)
-                .font(AppFont.caption())
+                .font(AppFont.footnote())
                 .foregroundStyle(.appPrimary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -241,7 +248,7 @@ private struct StreamingReasoningTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ textView: UITextView, context: Context) {
-        let font = UIFont.app(forTextStyle: .caption1, at: context.environment.dynamicTypeSize)
+        let font = UIFont.app(forTextStyle: .footnote, at: context.environment.dynamicTypeSize)
         let textColor = UIColor.appText
         let layoutDirection = context.environment.layoutDirection
 

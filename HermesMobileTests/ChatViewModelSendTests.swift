@@ -2417,6 +2417,36 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
+    func testBatchedAnswerClosesTheLiveThoughtBeforeTheStreamEnds() async throws {
+        let stream = SpySSEStreamingClient()
+        stream.automaticallyFlushPendingStreamingContent = false
+        let chat = try makeViewModel(streamClient: stream, handler: routes(["/api/chat/start": chatStarted()]))
+        let started = await chat.sendMessage("Check the route")
+        XCTAssertTrue(started)
+        func progress() -> TranscriptActivityProgress? {
+            .current(segments: chat.liveActivitySegments, reasoning: chat.liveReasoningText,
+                     tools: chat.liveToolCalls, startedAt: .now)
+        }
+
+        stream.emit(.reasoning(" \n"))
+        chat.flushPendingStreamingContent()
+        XCTAssertNil(progress())
+
+        stream.emit(.reasoning("Checking."))
+        chat.flushPendingStreamingContent()
+        XCTAssertNotNil(progress())
+
+        stream.emit(.reasoning(" The cache is intact."))
+        stream.emit(.token("The route is saved."))
+        chat.flushPendingStreamingContent()
+        XCTAssertNil(progress())
+
+        stream.emit(.reasoning("Double-checking."))
+        chat.flushPendingStreamingContent()
+        XCTAssertNotNil(progress())
+    }
+
+    @MainActor
     func testLiveStreamScrollTriggerCoalescesRapidUpdates() async throws {
         let streamClient = SpySSEStreamingClient()
         streamClient.automaticallyFlushPendingStreamingContent = false

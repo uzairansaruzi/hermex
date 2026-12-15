@@ -33,6 +33,7 @@ struct MessageBubbleView: View {
     let liveTokensPerSecond: Double?
     let onAskHermex: (String) -> Void
     let contextMenuActions: [ChatMessageActionItem]
+    let contextMenuTime: String?
     let isQueued: Bool
 
     init(
@@ -49,6 +50,7 @@ struct MessageBubbleView: View {
         liveTokensPerSecond: Double? = nil,
         onAskHermex: @escaping (String) -> Void = { _ in },
         contextMenuActions: [ChatMessageActionItem] = [],
+        contextMenuTime: String? = nil,
         textOnly: Bool = false,
         isQueued: Bool = false
     ) {
@@ -67,6 +69,7 @@ struct MessageBubbleView: View {
         self.liveTokensPerSecond = liveTokensPerSecond
         self.onAskHermex = onAskHermex
         self.contextMenuActions = contextMenuActions
+        self.contextMenuTime = contextMenuTime
     }
 
     var body: some View {
@@ -109,7 +112,7 @@ struct MessageBubbleView: View {
                         }
                         linkPreview(previewURL)
                     }
-                    .chatMessageContextMenu(contextMenuActions)
+                    .chatMessageContextMenu(contextMenuActions, title: contextMenuTime)
                 }
             }
         }
@@ -354,16 +357,28 @@ struct MessageBubbleView: View {
     }
 
     private func userBubble(text: String, folds: Bool, bodyFont: UIFont) -> some View {
-        let chips = textOnly ? [] : userBubbleChips(in: text)
         let isFolded = folds && !userBubbleIsExpanded
+        let quote = isFolded ? UserBubbleFoldPolicy.quotedPrompt(in: text) : nil
+        let visibleText = quote?.prompt ?? text
+        let chips = textOnly ? [] : userBubbleChips(in: visibleText)
 
         return VStack(alignment: .leading, spacing: 6) {
-            ComposerChipTextLine.text(text, tokens: chips, style: chipStyle)
+            if let quote {
+                HStack(spacing: 5) {
+                    Image(systemName: "text.quote")
+                    Text(verbatim: quote.preview).lineLimit(1)
+                }
+                .font(AppFont.footnote())
+                .foregroundStyle(userBubbleForeground.opacity(0.75))
+                .accessibilityHidden(true)
+            }
+            ComposerChipTextLine.text(visibleText, tokens: chips, style: chipStyle)
                 .font(AppFont.body())
-                .lineLimit(isFolded ? UserBubbleFoldPolicy.visibleLines : nil)
+                .accessibilityValue(Text(verbatim: contextMenuTime ?? ""))
+                .lineLimit(isFolded ? UserBubbleFoldPolicy.visibleLines - (quote == nil ? 0 : 2) : nil)
                 .textSelection(.enabled)
                 .overlay(alignment: .bottom) {
-                    if isFolded {
+                    if isFolded && quote == nil {
                         LinearGradient(
                             colors: [userBubbleBackground.opacity(0), userBubbleBackground],
                             startPoint: .top,
@@ -374,7 +389,7 @@ struct MessageBubbleView: View {
                     }
                 }
                 .accessibilityLabel(
-                    chips.isEmpty
+                    chips.isEmpty || quote != nil
                         ? Text(verbatim: text)
                         : Text(verbatim: ComposerChipTokenizer.spokenText(in: text, tokens: chips))
                 )
@@ -384,12 +399,11 @@ struct MessageBubbleView: View {
             }
         }
         .padding(.horizontal, Self.userBubbleHorizontalPadding)
-        .padding(.vertical, 8)
-        .background(userBubbleBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.vertical, 10)
+        .background(userBubbleBackground, in: userBubbleShape)
         .foregroundStyle(userBubbleForeground)
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(userBubbleBorder, lineWidth: 0.5)
+            userBubbleShape.stroke(userBubbleBorder, lineWidth: 0.5)
         )
     }
 
@@ -473,7 +487,7 @@ struct MessageBubbleView: View {
                 )
             }
         }
-        .chatMessageContextMenu(contextMenuActions)
+        .chatMessageContextMenu(contextMenuActions, title: contextMenuTime)
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
@@ -580,6 +594,13 @@ struct MessageBubbleView: View {
 
     private var userBubbleBodyFont: UIFont {
         .app(forTextStyle: .body, at: dynamicTypeSize)
+    }
+
+    private var userBubbleShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: 20, bottomLeadingRadius: 20,
+            bottomTrailingRadius: 6, topTrailingRadius: 20, style: .continuous
+        )
     }
 
     private var userBubbleBackground: Color {

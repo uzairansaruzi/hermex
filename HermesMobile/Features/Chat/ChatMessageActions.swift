@@ -33,8 +33,8 @@ struct ChatMessageActionItem: Identifiable {
 
 extension Array where Element == ChatMessageActionItem {
     @MainActor
-    func uiMenu() -> UIMenu {
-        UIMenu(children: map { item in
+    func uiMenu(title: String = "") -> UIMenu {
+        UIMenu(title: title, children: map { item in
             let action = UIAction(title: item.title, image: UIImage(systemName: item.systemImage)) { _ in
                 item.perform()
             }

@@ -8,6 +8,36 @@ extension ToolCallGroup {
 
 extension EnvironmentValues {
     @Entry var revealedToolRenderID: String? = nil
+    @Entry var transcriptDisclosures: TranscriptDisclosures? = nil
+}
+
+@MainActor final class TranscriptDisclosures {
+    enum Key: Hashable {
+        case thought(String)
+        case previous(String)
+        case tool(String)
+        case diff(String)
+        case failure(String)
+    }
+
+    fileprivate var choices: [Key: Bool] = [:]
+    var readingAnchors: [Key: UnitPoint] = [:]
+
+    nonisolated init() {}
+}
+
+@MainActor struct TranscriptDisclosure: DynamicProperty {
+    @Environment(\.transcriptDisclosures) private var disclosures
+    @State private var choice: Bool?
+
+    subscript(key: TranscriptDisclosures.Key) -> Bool? {
+        get { choice ?? disclosures?.choices[key] }
+        nonmutating set {
+            choice = newValue
+            disclosures?.choices[key] = newValue
+            if newValue != true { disclosures?.readingAnchors[key] = nil }
+        }
+    }
 }
 
 enum ToolActivityEntrance {
@@ -16,59 +46,91 @@ enum ToolActivityEntrance {
     }
 }
 
+struct TranscriptActivityProgress: Equatable {
+    let id: String
+    let title: String
+    let startedAt: Date
+
+    static func current(
+        segments: [LiveActivitySegment],
+        reasoning: String,
+        tools: [ToolCall],
+        startedAt: Date
+    ) -> Self? {
+        guard let latest = segments.last else { return nil }
+        switch latest.kind {
+        case .reasoning:
+            guard !latest.precedesReply,
+                  latest.reasoningSlice(in: reasoning).contains(where: { !$0.isWhitespace }) else { return nil }
+            return Self(id: latest.id, title: String(localized: "Thinking"), startedAt: startedAt)
+        case .tools:
+            guard let call = tools.last(where: { !$0.isCompleted && $0.isError != true }) else { return nil }
+            return Self(id: call.presentationID, title: ToolCallSummaryFormatter.runningTitle(for: call), startedAt: startedAt)
+        }
+    }
+}
+
+struct ToolActivityRows {
+    let entries: [ToolCallLogEntry]
+    let previous: [ToolCallLogEntry]
+
+    init(group: ToolCallGroup, isLive: Bool) {
+        entries = ToolCallSummaryFormatter.entries(for: group.toolCalls, isLive: isLive)
+        previous = entries.dropLast().filter { $0.row.status == .success }
+    }
+
+    func visible(expanded: Bool) -> [ToolCallLogEntry] {
+        guard !expanded, !previous.isEmpty else { return entries }
+        return entries.filter { $0.row.status != .success || $0.id == entries.last?.id }
+    }
+}
+
 struct ToolActivityGroupView: View {
     let group: ToolCallGroup
     var isLive = false
     var isReplaying = false
+    var progress: TranscriptActivityProgress?
+    var turnExpanded = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
     @Environment(\.revealedToolRenderID) private var revealedToolRenderID
     @AppStorage(ChatTranscriptDisplaySettings.thinkingAndToolCardsKey) private var thinkingAndToolCards = ThinkingAndToolCards.collapsed
-    @State private var userToggledExpansion: Bool?
+    var expansion = TranscriptDisclosure()
 
     private var isExpanded: Bool {
         ChatTranscriptDisplaySettings.isCardExpanded(
-            userToggled: userToggledExpansion,
-            startsExpanded: thinkingAndToolCards.startsExpanded
+            userToggled: expansion[.previous(group.id)],
+            startsExpanded: turnExpanded || thinkingAndToolCards.startsExpanded
         )
     }
 
     @ViewBuilder
     var body: some View {
         let _ = RenderProbe.hit(.toolActivityGroup)
-        let entries = ToolCallSummaryFormatter.entries(for: group.toolCalls, isLive: isLive)
+        let rows = ToolActivityRows(group: group, isLive: isLive)
+        let revealsPrevious = revealedToolRenderID.map { target in
+            rows.previous.contains { group.transcriptRenderID(for: $0.toolCall) == target }
+        } ?? false
+        let showsPrevious = isExpanded || revealsPrevious
 
-        if let lastEntry = entries.last {
-            let previousEntries = Array(entries.dropLast())
-            let revealsPrevious = revealedToolRenderID.map { target in
-                previousEntries.contains { group.transcriptRenderID(for: $0.toolCall) == target }
-            } ?? false
-            let showsPrevious = isExpanded || revealsPrevious
-
-            VStack(alignment: .leading, spacing: 1) {
-                if !previousEntries.isEmpty {
-                    previousRowsToggle(hiddenEntries: previousEntries, isExpanded: showsPrevious)
-
-                    if showsPrevious {
-                        ForEach(previousEntries) { entry in
-                            ToolCallLogRowView(entry: entry)
-                                .id(group.transcriptRenderID(for: entry.toolCall))
-                        }
-                        .transition(ChatMotion.disclosureTransition(reduceMotion: reduceMotion))
-                    }
-                }
-
-                ToolCallLogRowView(entry: lastEntry)
-                    .transition(newestRowTransition)
-                    .id(group.transcriptRenderID(for: lastEntry.toolCall))
+        VStack(alignment: .leading, spacing: 0) {
+            if !rows.previous.isEmpty && (!turnExpanded || !showsPrevious) {
+                previousRowsToggle(hiddenEntries: rows.previous, isExpanded: showsPrevious)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .contain)
-            .onChange(of: revealsPrevious, initial: true) {
-                if revealsPrevious && !isExpanded { userToggledExpansion = true }
+            ForEach(rows.visible(expanded: showsPrevious)) { entry in
+                let renderID = group.transcriptRenderID(for: entry.toolCall)
+                ToolCallLogRowView(entry: entry, renderID: renderID, startedAt: entry.id == progress?.id ? progress?.startedAt : nil)
+                    .transition(entry.id == rows.entries.last?.id
+                                ? newestRowTransition : ChatMotion.disclosureTransition(reduceMotion: reduceMotion))
+                    .id(renderID)
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .onChange(of: revealsPrevious, initial: true) {
+            if revealsPrevious && !isExpanded { expansion[.previous(group.id)] = true }
         }
     }
 
@@ -86,7 +148,7 @@ struct ToolActivityGroupView: View {
     private func toggleExpansion() {
         chatDisclosureToggled()
         withAnimation(ChatMotion.disclosure(reduceMotion: reduceMotion)) {
-            userToggledExpansion = !isExpanded
+            expansion[.previous(group.id)] = !isExpanded
         }
     }
 
@@ -99,35 +161,29 @@ struct ToolActivityGroupView: View {
         }
 
         return Button(action: toggleExpansion) {
-            HStack(alignment: wrapsTitle ? .top : .center, spacing: 6) {
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.appSecondary)
-                    .frame(width: 20, height: 18)
+            HStack(spacing: 9) {
+                Image(systemName: "square.3.layers.3d")
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: 20)
 
                 Text(title)
-                    .font(AppFont.caption(weight: .medium))
-                    .foregroundStyle(.primary.opacity(0.8))
-                    .lineLimit(wrapsTitle ? nil : 1)
+                    .font(AppFont.subheadline(weight: .medium))
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(.appPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                if let summary, summary.failedCount > 0 {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.red)
-                        .frame(width: 16, height: 16)
-                }
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                    .font(.system(size: 12, weight: .semibold))
             }
-            .padding(.horizontal, 2)
+            .foregroundStyle(.appSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
             .frame(minHeight: TranscriptLogRowMetrics.minimumHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(summary?.accessibilityLabel(title: title) ?? title)
+        .accessibilityLabel(title)
+        .accessibilityValue(isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
     }
-
-    private var wrapsTitle: Bool {
-        dynamicTypeSize.isAccessibilitySize
-    }
-
 }

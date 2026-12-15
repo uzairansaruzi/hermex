@@ -9,6 +9,17 @@ final class UserBubbleFoldPolicyTests: XCTestCase {
         String(repeating: "The quick brown fox jumps over the lazy dog near the riverbank. ", count: 20).prefix(1_200)
     )
 
+    func testFoldedReplyShowsTheQuestionAfterMultipleQuotedPassages() {
+        let excerpts = [ComposerQuote(text: "\nOld route\n\nToday's route"), ComposerQuote(text: "The stops vanished.")]
+        let question = "Which route?\n\nCheck both."
+        let reply = ComposerQuoteMessageFormatter.message(text: question, quotes: excerpts)
+        let folded = UserBubbleFoldPolicy.quotedPrompt(in: reply)
+        XCTAssertEqual(folded?.prompt, question)
+        XCTAssertEqual(folded?.preview, "Old route")
+        let quotesOnly = ComposerQuoteMessageFormatter.message(text: "", quotes: excerpts)
+        XCTAssertNil(UserBubbleFoldPolicy.quotedPrompt(in: quotesOnly))
+    }
+
     func testEightShortLinesShowInFullAndNineFold() {
         let eight = (1...8).map { "line \($0)" }.joined(separator: "\n")
         let nine = (1...9).map { "line \($0)" }.joined(separator: "\n")
