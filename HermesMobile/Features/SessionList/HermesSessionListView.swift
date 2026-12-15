@@ -130,7 +130,6 @@ struct HermesSessionListView: View {
 
     private var sessionRows: some View {
         let groups = scheduledSessionGroups
-        let hasFilters = statusFilter != .all || selectedProjectID != nil
         return AppList(rows: .plain) {
             if let home {
                 SessionsHeader(
@@ -171,10 +170,9 @@ struct HermesSessionListView: View {
                     showsWorkspace: showsWorkspace, selectedSessionID: usesSplit ? selectedSessionID : nil, actions: actions
                 )
             }
-            if groups.showsDisclosure(isSearchActive: isSearching || hasFilters) {
+            if groups.showsDisclosure(isSearchActive: isSearching) {
                 ScheduledSessionsDisclosure(
-                    viewModel: viewModel, searchText: searchText, sessions: groups.scheduled,
-                    totalCount: hasFilters ? groups.scheduled.count : groups.totalScheduledCount,
+                    viewModel: viewModel, searchText: searchText, groups: groups,
                     isSearchActive: isSearching,
                     showsMessageCount: showsMessageCount, showsWorkspace: showsWorkspace,
                     selectedSessionID: usesSplit ? selectedSessionID : nil,

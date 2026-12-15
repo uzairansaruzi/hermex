@@ -700,8 +700,7 @@ struct SessionListView: View {
                 ScheduledSessionsDisclosure(
                     viewModel: viewModel,
                     searchText: searchText,
-                    sessions: groups.scheduled,
-                    totalCount: groups.totalScheduledCount,
+                    groups: groups,
                     isSearchActive: isSearchingSessions,
                     showsMessageCount: showsSessionMessageCount,
                     showsWorkspace: showsSessionWorkspace,

@@ -142,6 +142,31 @@ import Observation
         XCTAssertEqual(list.sessions.count, 101)
     }
 
+    func testFilteredScheduledSessionsKeepOlderMatchesReachable() async {
+        let wire = HermesSessionListWire()
+        let first = (0..<100).map { HermesSessionRow(id: "job-\($0)", source: "cron") }
+        let older = HermesSessionRow(id: "older", unread: true, source: "cron")
+        wire.projectTree = launchLane(sessionIDs: ["job-0", "older"])
+        wire.scheduledPages["default"] = [0: HermesSessionPage(rows: first, total: 101),
+                                          100: HermesSessionPage(rows: [older], total: 101)]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+
+        let project = list.scheduledSessionGroups(searchText: "", selectedProjectID: "p_1")
+        XCTAssertEqual(project.totalScheduledCount, 1)
+        XCTAssertTrue(project.hasAdditionalScheduledSessions)
+        let unread = list.scheduledSessionGroups(searchText: "", selectedProjectID: nil, statusFilter: .unread)
+        XCTAssertTrue(unread.showsDisclosure(isSearchActive: false))
+        XCTAssertTrue(unread.hasAdditionalScheduledSessions)
+
+        await list.loadMoreHermesScheduledSessions()
+        let allPages = list.scheduledSessionGroups(searchText: "", selectedProjectID: "p_1", statusFilter: .unread)
+        XCTAssertEqual(allPages.scheduledPreview.compactMap(\.sessionId), ["older"])
+        XCTAssertEqual(allPages.totalScheduledCount, 1)
+        XCTAssertFalse(allPages.hasAdditionalScheduledSessions)
+    }
+
     func testAFailedListReadDuringScheduledLoadMoreLeavesItUsable() async throws {
         let wire = HermesSessionListWire()
         let first = (0..<100).map { HermesSessionRow(id: "job-\($0)", lastActive: Double(200 - $0), source: "cron") }

@@ -1260,8 +1260,7 @@ struct ScheduledSessionsDisclosure: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let viewModel: SessionListViewModel
     var searchText: String = ""
-    let sessions: [SessionSummary]
-    let totalCount: Int
+    let groups: ScheduledSessionGroups
     let isSearchActive: Bool
     let showsMessageCount: Bool
     let showsWorkspace: Bool
@@ -1272,11 +1271,11 @@ struct ScheduledSessionsDisclosure: View {
 
     private var isExpanded: Bool { isSearchActive || userIsExpanded }
     private var displayedSessions: [SessionSummary] {
-        isSearchActive ? sessions : Array(sessions.prefix(5))
+        isSearchActive ? groups.scheduled : groups.scheduledPreview
     }
 
     private var count: some View {
-        Text("\(isSearchActive ? sessions.count : totalCount)")
+        Text("\(isSearchActive ? groups.scheduled.count : groups.totalScheduledCount)")
             .font(AppFont.footnote(weight: .semibold))
             .foregroundStyle(.appSecondary)
             .padding(.horizontal, 8)
@@ -1304,7 +1303,7 @@ struct ScheduledSessionsDisclosure: View {
                 ) {
                     userIsExpanded.toggle()
                 } accessory: {
-                    count
+                    if groups.totalScheduledCount > 0 { count }
                 }
                 .accessibilityLabel(isExpanded ? String(localized: "Collapse scheduled sessions") : String(localized: "Expand scheduled sessions"))
             }
@@ -1326,7 +1325,7 @@ struct ScheduledSessionsDisclosure: View {
                 .transition(SessionListMotion.disclosureContentTransition(reduceMotion: reduceMotion))
             }
 
-            if !isSearchActive && totalCount > 5 {
+            if !isSearchActive && groups.hasAdditionalScheduledSessions {
                 HapticButton(action: viewAll) {
                     HStack(spacing: 12) {
                         Image(systemName: "magnifyingglass")
@@ -1407,10 +1406,13 @@ struct ScheduledSessionsView: View {
     @State private var searchText = ""
 
     var body: some View {
+        let sessions = self.sessions
+        let canLoadMore = showsCronSessions && viewModel.isHermes && !viewModel.isViewingCachedData
+            && viewModel.hasMoreScheduledSessions && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         AppList(rows: .plain) {
-            if sessions.isEmpty {
+            if sessions.isEmpty && !canLoadMore {
                 SessionListStatusRow(
-                    title: searchText.isEmpty
+                    title: searchText.isEmpty && selectedProjectID == nil && statusFilter == .all
                         ? String(localized: "No sessions yet")
                         : String(localized: "No matching sessions"),
                     description: nil,
@@ -1431,7 +1433,7 @@ struct ScheduledSessionsView: View {
                     )
                 }
             }
-            if viewModel.isHermes && viewModel.hasMoreScheduledSessions && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if canLoadMore {
                 Button("Load more") { Task { await viewModel.loadMoreHermesScheduledSessions() } }
                     .font(AppFont.subheadline())
                     .foregroundStyle(.appSecondary)
