@@ -210,10 +210,10 @@ enum HermesProfilePreference {
     }
 
     func select(effort: String) async -> Bool {
-        guard effortLevels.contains(effort), let action = controls.prepare(.effort(effort)) else { return false }
+        guard let action = await controls.prepareSetting(.effort(effort)), effortLevels.contains(effort) else { return false }
         let model = liveModelKey
         await controls.apply(action)
-        let applied = controls.errorMessage == nil && controls.effort == effort
+        let applied = controls.changeError == nil && controls.effort == effort
         if applied { remember(model) { $0.record(effort: effort, for: $1) } }
         return applied
     }
@@ -223,10 +223,10 @@ enum HermesProfilePreference {
     var mayChangeFast: Bool { controls.mayChangeFast }
 
     func select(fast enabled: Bool) async -> Bool {
-        guard enabled != controls.fast, let action = controls.prepare(.fast(enabled)) else { return false }
+        guard let action = await controls.prepareSetting(.fast(enabled)), enabled != controls.fast else { return false }
         let model = liveModelKey
         await controls.apply(action)
-        let applied = controls.errorMessage == nil && controls.fast == enabled
+        let applied = controls.changeError == nil && controls.fast == enabled
         if applied { remember(model) { $0.record(fast: enabled, for: $1) } }
         return applied
     }

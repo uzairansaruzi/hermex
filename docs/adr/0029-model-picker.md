@@ -28,7 +28,7 @@ If the catalog read after an accepted switch fails, the chat remembers the pair 
 
 Thinking and Fast replies identify the setting and value, but omit the model. Another client can switch away and back before the catalog recovers, even if this client receives no intervening session report. A change sent during verification applies to the session only. The chat remembers which fields changed so it can restore the untouched fields without saving an edit to the wrong model. If a settings request is still in flight when the catalog recovers, the chat waits for its reply.
 
-A conflicting model or provider in a session report supersedes the pending switch. Returning to that model later cannot activate the old switch or restore its preset.
+A conflicting model or provider in a session report supersedes the pending switch and triggers a fresh catalog read. If the read fails, the next model report or explicit Thinking or Fast change retries it. The chat can save a new edit to a preset once it verifies the active model before sending the edit. Returning to the original model cannot activate the old switch or restore its preset.
 
 A write still invalidates earlier catalog reads. A read started during a Thinking or Fast change can verify the model even if the settings reply arrives first. Only a model switch can make that newer read stale.
 

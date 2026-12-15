@@ -50,6 +50,7 @@ import Observation
 
         chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
         await chat.turn.settings.controls.reload()
+        XCTAssertNil(chat.turn.settings.controls.errorMessage)
         XCTAssertEqual(recents.recentKeys, [Self.opus.favoriteKey, Self.sonnet.favoriteKey])
 
         recents.removeRecent(for: Self.opus)
@@ -78,6 +79,7 @@ import Observation
 
     func testAnotherClientsRoundTripDoesNotMoveSettingsToAnUnverifiedModel() async {
         let chat = await switchWithCatalogOutage(fast: true)
+        chat.host.always("model.options", .init(error: 5000, message: "catalog unavailable"))
         chat.receive(event(2, "session.info", ["model": .string("claude-sonnet"), "fast": .bool(true),
                                                "reasoning_effort": .string("medium")]))
         await waitUntil("Sonnet") { chat.turn.settings.controls.effort == "medium" }
@@ -87,13 +89,33 @@ import Observation
         let fastChanged = await chat.model.selectFastMode(false)
         XCTAssertTrue(effortChanged && fastChanged)
 
-        chat.receive(event(3, "session.info", ["model": .string("claude-opus"), "fast": .bool(true)]))
-        await waitUntil("Opus") { chat.model.composerFastMode == true }
         chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
-        await chat.turn.settings.controls.reload()
+        chat.receive(event(3, "session.info", ["model": .string("claude-opus"), "fast": .bool(true)]))
+        await waitUntil("Opus") { chat.model.selectedModelID == Self.opus.id }
         await chat.turn.settings.presetApplication?.value
         let presets = ModelPresetStore(server: Self.server)
         XCTAssertEqual(presets.preset(for: Self.opus.favoriteKey), ModelPreset(effort: "high", fast: true))
+        XCTAssertNil(presets.preset(for: Self.sonnet.favoriteKey))
+    }
+
+    func testFastEditAfterAFailedConflictRefreshIsSavedForTheVerifiedModel() async {
+        let chat = await switchWithCatalogOutage(fast: true)
+        let refresh = expectation(description: "Checking the model reported by the other client")
+        chat.host.expect(refresh, onNext: "model.options")
+        chat.host.next("model.options", .init(error: 5000, message: "catalog unavailable"))
+        chat.receive(event(2, "session.info", ["model": .string("hermes-4-70b"), "provider": .string("nous"),
+                                               "fast": .bool(true)]))
+        await fulfillment(of: [refresh], timeout: 5)
+        await waitUntil("Fast available") { chat.model.composerMayChangeFastMode }
+
+        chat.host.always("model.options", .init(result: Self.catalog(active: "hermes-4-70b", provider: "nous")))
+        chat.host.next("config.set", .init(result: Self.fastReply("normal")))
+        _ = await chat.model.selectFastMode(false)
+
+        let presets = ModelPresetStore(server: Self.server)
+        XCTAssertEqual(chat.model.selectedModelID, "hermes-4-70b")
+        XCTAssertEqual(presets.preset(for: ModelFavoriteKey(modelID: "hermes-4-70b", providerID: "nous"))?.fast, false)
+        XCTAssertEqual(presets.preset(for: Self.opus.favoriteKey)?.fast, true)
         XCTAssertNil(presets.preset(for: Self.sonnet.favoriteKey))
     }
 

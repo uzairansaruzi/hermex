@@ -1341,6 +1341,7 @@ struct MessageComposerView: View {
             isDisabled: !controlGate.allowsConfigurationIgnoringUpdates,
             isUpdating: isUpdatingConfiguration,
             errorMessage: configurationErrorMessage,
+            showsCatalogError: modelConfirmationControls?.showsCatalogError == true,
             notice: configurationNotice,
             fastMode: fastMode,
             mayChangeFastMode: mayChangeFastMode,

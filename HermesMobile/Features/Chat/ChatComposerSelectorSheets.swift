@@ -277,6 +277,7 @@ struct ModelSettingsSheet<AllModels: View>: View {
     let isDisabled: Bool
     let isUpdating: Bool
     let errorMessage: String?
+    let showsCatalogError: Bool
     let notice: String?
     let fastMode: Bool?
     let mayChangeFastMode: Bool
@@ -502,7 +503,8 @@ struct ModelSettingsSheet<AllModels: View>: View {
 
     private func statusLine(for row: ModelSettingsRow) -> some View {
         ModelSettingsStatusLine(status: ModelSettingsRowStatus.resolve(
-            row: row, lastChanged: lastChanged, isUpdating: isUpdating, errorMessage: errorMessage, notice: notice
+            row: row, lastChanged: showsCatalogError ? .model : lastChanged,
+            isUpdating: isUpdating, errorMessage: errorMessage, notice: notice
         ))
     }
 }

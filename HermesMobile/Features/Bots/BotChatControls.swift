@@ -44,7 +44,10 @@ import Observation
     private var acceptedPick: AcceptedPick?
     private var heldConfirmation: BotJSON?
     private(set) var confirmation: Confirmation?
-    private(set) var errorMessage: String?
+    private var catalogError: String?
+    private(set) var changeError: String?
+    var errorMessage: String? { changeError ?? catalogError }
+    var showsCatalogError: Bool { changeError == nil && catalogError != nil }
     private(set) var isApplying = false
     private(set) var isLoading = false
     private(set) var context: Context?
@@ -78,7 +81,7 @@ import Observation
     func connect(_ context: Context, wire: any BotTransport, mutate: Mutate? = nil) async {
         disconnect()
         let changedProfile = lastContext?.connectionID != context.connectionID || lastContext?.profile != context.profile
-        if changedProfile { refused = []; errorMessage = nil }
+        if changedProfile { refused = []; clearError() }
         if changedProfile || lastContext?.runtime != context.runtime {
             dropDeferredPick()
             acceptedPick = nil
@@ -94,12 +97,13 @@ import Observation
     }
 
     func clearError() {
-        if errorMessage != nil { errorMessage = nil }
+        if changeError != nil { changeError = nil }
+        if catalogError != nil { catalogError = nil }
     }
 
     func disconnect() {
         if let activeAction, consumed.contains(activeAction) {
-            errorMessage = BotSettingFailure.unknownOutcome.localizedDescription
+            changeError = BotSettingFailure.unknownOutcome.localizedDescription
         }
         context = nil; wire = nil; mutate = nil
         readTask?.cancel(); readTask = nil; readAgain = false; readRevision += 1
@@ -116,8 +120,11 @@ import Observation
     }
 
     func reportedModel(_ model: String, provider: String?) {
-        guard let pick = acceptedPick, !pick.model.matchesSelection(modelID: model, providerID: provider) else { return }
+        guard let pick = acceptedPick,
+              pick.verification == .superseded || !pick.model.matchesSelection(modelID: model, providerID: provider) else { return }
         acceptedPick?.verification = .superseded
+        readRevision += 1
+        refresh()
     }
 
     func refresh() {
@@ -150,6 +157,7 @@ import Observation
             let result = try await wire.call(call)
             guard context == owner, revision == readRevision, !Task.isCancelled else { return }
             guard result["providers"].list != nil else { throw BotFailure.unsupported }
+            catalogError = nil
             catalog = HermesModelCatalog(result)
             if let pendingModel, catalog.active?.matchesSelection(modelID: pendingModel.id, providerID: pendingModel.providerID) == true {
                 self.pendingModel = nil
@@ -164,7 +172,7 @@ import Observation
         } catch {
             guard context == owner, revision == readRevision, !Task.isCancelled else { return }
             if isRefused(error) { refused.insert(call.method) }
-            else if !isUnsupported(error), error as? BotFailure != .transport { errorMessage = error.localizedDescription }
+            else if !isUnsupported(error), error as? BotFailure != .transport { catalogError = error.localizedDescription }
         }
     }
 
@@ -212,6 +220,16 @@ import Observation
         return Action(context: context, change: change, expectedModel: catalog.active)
     }
 
+    func prepareSetting(_ change: Change) async -> Action? {
+        if acceptedPick?.verification == .superseded {
+            guard let owner = context, !isApplying else { return nil }
+            if readTask == nil, !isLoading { refresh() }
+            await readTask?.value
+            guard context == owner, !Task.isCancelled else { return nil }
+        }
+        return prepare(change)
+    }
+
     func cancelConfirmation() { confirmation = nil }
     func confirm() async {
         guard let pending = confirmation else { return }
@@ -247,10 +265,10 @@ import Observation
         switch action.change {
         case .model(let option):
             guard action.expectedModel == catalog.active else {
-                errorMessage = BotFailure.stale.localizedDescription; return
+                changeError = BotFailure.stale.localizedDescription; return
             }
             guard let value = HermesModelCatalog.sessionModelValue(option) else {
-                errorMessage = String(localized: "This model identifier cannot be safely sent to this host."); return
+                changeError = String(localized: "This model identifier cannot be safely sent to this host."); return
             }
             call = .configSet(sessionID: runtime, profile: profile, setting: .model(value: value, confirmExpensive: confirmed))
             if mutate != nil, let provider = option.providerID {
@@ -261,7 +279,7 @@ import Observation
         case .fast(let enabled):
             call = .configSet(sessionID: runtime, profile: profile, setting: .fast(enabled))
         }
-        errorMessage = nil; confirmation = nil; isApplying = true; activeAction = action.id
+        clearError(); confirmation = nil; isApplying = true; activeAction = action.id
         readRevision += 1; isLoading = false
         var dispatched = false
         defer {
@@ -321,10 +339,10 @@ import Observation
             guard context == action.context, activeAction == action.id, !Task.isCancelled else { return }
             if isRefused(error) { refused.insert(call.method) }
             if error is HermesFenceRefusal {
-                errorMessage = String(localized: "This chat changed on the server. Reopen it and try again.")
-            } else if case BotSettingFailure.rejected = error { errorMessage = error.localizedDescription }
-            else if !dispatched || isUnsupported(error) { errorMessage = error.localizedDescription }
-            else { errorMessage = BotSettingFailure.unknownOutcome.localizedDescription }
+                changeError = String(localized: "This chat changed on the server. Reopen it and try again.")
+            } else if case BotSettingFailure.rejected = error { changeError = error.localizedDescription }
+            else if !dispatched || isUnsupported(error) { changeError = error.localizedDescription }
+            else { changeError = BotSettingFailure.unknownOutcome.localizedDescription }
         }
     }
 
