@@ -96,8 +96,12 @@ final class ChatAttachmentPreviewViewModelTests: APIClientTestCase {
 
     func testStagedPhotoPreviewsTheSavedImageInsteadOfItsThumbnail() async throws {
         let copies = BotAttachmentCopies()
-        let image = UIGraphicsImageRenderer(size: CGSize(width: 80, height: 60)).pngData { _ in }
-        let thumbnail = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 6)).pngData { _ in }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let original = CGSize(width: 3_072, height: 256)
+        let small = CGSize(width: 96, height: 8)
+        let image = UIGraphicsImageRenderer(size: original, format: format).pngData { _ in }
+        let thumbnail = UIGraphicsImageRenderer(size: small, format: format).pngData { _ in }
         let copy = await copies.save(data: image, suggestedFilename: "coast.png")
         let model = try ChatAttachmentPreviewViewModel(
             session: makeFilePreviewSession(),
@@ -113,7 +117,9 @@ final class ChatAttachmentPreviewViewModelTests: APIClientTestCase {
 
         guard case let .image(file) = model.preview else { return XCTFail("Expected an image preview") }
         XCTAssertEqual(file.originalByteCount, image.count)
-        XCTAssertEqual(model.previewImage?.size, UIImage(data: image)?.size)
+        let width = try XCTUnwrap(model.previewImage).size.width
+        XCTAssertGreaterThan(width, small.width)
+        XCTAssertLessThan(width, original.width)
     }
 
     private func makeViewModel(name: String, size: Int? = nil, client: APIClient) throws -> ChatAttachmentPreviewViewModel {

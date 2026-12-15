@@ -863,7 +863,9 @@ struct ChatView: View {
 
     private func handleTranscriptLink(_ url: URL) -> OpenURLAction.Result? {
         let root = isHermesSession ? viewModel.hermesReferenceFiles?.context.cwd : session.workspace
-        if let reference = FileReference.parse(url.absoluteString, workspaceRoot: root) {
+        let usesSessionReports = isHermesSession && viewModel.hermesWorkspace?.isLocal != true
+        if let reference = FileReference.parse(url.absoluteString, workspaceRoot: root),
+           !usesSessionReports || reference.line != nil || !FilePreviewViewModel.isHTMLPath(reference.path) {
             openedFileReference = reference
             return .handled
         }
