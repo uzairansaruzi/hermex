@@ -682,6 +682,7 @@ struct SessionListView: View {
                     sectionVisibility: sidebarSectionVisibility,
                     profilesAreExpanded: $profilesAreExpanded,
                     projectsAreExpanded: $projectsAreExpanded,
+                    projectList: .constant(SessionProjectList(showsAll: true)),
                     selectedProjectID: $selectedProjectID,
                     projectPendingDeletion: $projectPendingDeletion,
                     projectPendingRename: $projectPendingRename,
@@ -699,8 +700,7 @@ struct SessionListView: View {
                 ScheduledSessionsDisclosure(
                     viewModel: viewModel,
                     searchText: searchText,
-                    sessions: groups.scheduled,
-                    totalCount: groups.totalScheduledCount,
+                    groups: groups,
                     isSearchActive: isSearchingSessions,
                     showsMessageCount: showsSessionMessageCount,
                     showsWorkspace: showsSessionWorkspace,

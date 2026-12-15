@@ -27,3 +27,11 @@ Opening a chat on an unfolded iPhone Duo overflowed the main-thread stack in Deb
 The simulator has a larger main-thread stack. The hosted selection tests mount the chat with the same 1,008 KiB budget as the phone using `withPhoneStack` from the Markdown rendering tests.
 
 Lives in: `HermesMobile/Features/SessionList/SessionListComponents.swift`, `HermesMobileTests/SessionNavigationStateTests.swift`, `HermesMobileTests/MarkdownMathRendererTests.swift`
+
+## Keep the Sessions list connected during a fold
+
+When the Duo changes width, SwiftUI can show the incoming list before the outgoing list disappears. They share one model. The outgoing list used to close the connection underneath its replacement, which disabled New Chat and stopped project updates.
+
+Each visible list registers with the model. Overlapping lists share the first read, even if it's still in flight. Only the last one to leave closes the connection or hands it to a covering chat. Backgrounding always cancels the read and closes the connection.
+
+Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Features/SessionList/HermesSessionListView.swift`, `HermesMobileTests/HermesSessionListTests.swift`

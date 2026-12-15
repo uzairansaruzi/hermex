@@ -33,6 +33,26 @@ struct ProjectFolderField {
     var complete: (String) async -> HermesFolderCompletion.Suggestions
 }
 
+extension ProjectSummary {
+    var filterTitle: String {
+        let name = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let name, !name.isEmpty else { return String(localized: "Untitled Project") }
+        return name
+    }
+
+    var filterColor: Color {
+        if let color = Color(hexString: color) { return color }
+        let seed = (projectId ?? filterTitle).unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
+        switch seed % 5 {
+        case 0: return .green
+        case 1: return .blue
+        case 2: return .red
+        case 3: return .orange
+        default: return .purple
+        }
+    }
+}
+
 struct ProjectCreationSheet: View {
     let isSaving: Bool
     let folder: ProjectFolderField?

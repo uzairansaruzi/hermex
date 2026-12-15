@@ -4,12 +4,14 @@ import SwiftData
 import SwiftUI
 
 struct ScheduledSessionGroups: Equatable {
+    private static let previewLimit = 5
     let needsYou: [SessionSummary]
     let ordinary: [SessionSummary]
     let scheduled: [SessionSummary]
     let totalScheduledCount: Int
+    let hasAdditionalScheduledSessions: Bool
 
-    init(partitioning visible: [SessionSummary], totalScheduledCount: Int,
+    init(partitioning visible: [SessionSummary], totalScheduledCount: Int?, hasMoreScheduledPages: Bool,
          needsInput: ((SessionSummary) -> Bool)? = nil) {
         var needsYou: [SessionSummary] = []
         var ordinary: [SessionSummary] = []
@@ -29,19 +31,16 @@ struct ScheduledSessionGroups: Equatable {
             let left = $0.lastMessageAt ?? $0.createdAt ?? 0, right = $1.lastMessageAt ?? $1.createdAt ?? 0
             return left == right ? $0.id < $1.id : left > right
         }
-        self.totalScheduledCount = totalScheduledCount
+        self.totalScheduledCount = totalScheduledCount ?? scheduled.count
+        hasAdditionalScheduledSessions = hasMoreScheduledPages || self.totalScheduledCount > Self.previewLimit
     }
 
     var scheduledPreview: [SessionSummary] {
-        Array(scheduled.prefix(5))
-    }
-
-    var hasAdditionalScheduledSessions: Bool {
-        scheduled.count > scheduledPreview.count
+        Array(scheduled.prefix(Self.previewLimit))
     }
 
     func showsDisclosure(isSearchActive: Bool) -> Bool {
-        totalScheduledCount > 0 && (!isSearchActive || !scheduled.isEmpty)
+        isSearchActive ? !scheduled.isEmpty : totalScheduledCount > 0 || hasAdditionalScheduledSessions
     }
 }
 
@@ -62,9 +61,39 @@ struct HermesSessionListSource {
     var isNetworkAvailable: @MainActor () -> Bool = { NetworkPathMonitor.shared.isSatisfied }
 }
 
+@MainActor final class HomeListReaders {
+    private var owners = Set<UUID>()
+    private var opening: Task<Void, Never>?
+
+    func enter(_ owner: UUID, open: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        owners.insert(owner)
+        if let opening { return opening }
+        let task: Task<Void, Never>
+        if #available(iOS 26, *) {
+            task = Task.immediate { await open() }
+        } else {
+            task = Task { if !Task.isCancelled { await open() } }
+        }
+        opening = task
+        return task
+    }
+
+    func leave(_ owner: UUID, onLast: () -> Void) {
+        guard owners.remove(owner) != nil, owners.isEmpty else { return }
+        cancelOpening()
+        onLast()
+    }
+
+    func cancelOpening() {
+        opening?.cancel()
+        opening = nil
+    }
+}
+
 @MainActor
 @Observable
 final class SessionListViewModel {
+    let listReaders = HomeListReaders()
     private(set) var sessions: [SessionSummary] = []
     private(set) var isLoading = false
     private(set) var isCreatingSession = false
@@ -310,7 +339,16 @@ final class SessionListViewModel {
         statusFilter: HermesSessionStatusFilter = .all,
         draftRows: Set<ChatDraftStore.DraftRow> = []
     ) -> ScheduledSessionGroups {
-        let liftsWaiting = hermes != nil && !isViewingCachedData && Self.normalizedSearchQuery(searchText).isEmpty
+        let live = isHermes && !isViewingCachedData
+        let liftsWaiting = live && Self.normalizedSearchQuery(searchText).isEmpty
+        let scheduledTotal: Int?
+        if !automatedVisibility.showsCron {
+            scheduledTotal = 0
+        } else if isHermes && (selectedProjectID != nil || statusFilter != .all) {
+            scheduledTotal = nil
+        } else {
+            scheduledTotal = live ? hermesScheduledTotal : sessions.filter { $0.isCronSession && $0.archived != true }.count
+        }
         return ScheduledSessionGroups(
             partitioning: visibleSessions(
                 searchText: searchText,
@@ -319,9 +357,8 @@ final class SessionListViewModel {
                 statusFilter: statusFilter,
                 draftRows: draftRows
             ),
-            totalScheduledCount: automatedVisibility.showsCron
-                ? (hermes != nil && !isViewingCachedData ? hermesScheduledTotal : sessions.filter { $0.isCronSession && $0.archived != true }.count)
-                : 0,
+            totalScheduledCount: scheduledTotal,
+            hasMoreScheduledPages: live && automatedVisibility.showsCron && hasMoreScheduledSessions,
             needsInput: liftsWaiting ? { [.input, .approval].contains(self.attentionState(for: $0)) } : nil
         )
     }

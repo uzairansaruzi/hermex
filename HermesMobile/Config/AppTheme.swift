@@ -385,11 +385,6 @@ enum RTLLayout {
     static func horizontalOffset(_ x: CGFloat, isRightToLeft: Bool) -> CGFloat {
         isRightToLeft ? -x : x
     }
-
-    static func disclosureChevronRotationDegrees(isExpanded: Bool, isRightToLeft: Bool) -> Double {
-        guard isExpanded else { return 0 }
-        return isRightToLeft ? -90 : 90
-    }
 }
 
 enum ChatActiveRunStatusKind: Equatable {

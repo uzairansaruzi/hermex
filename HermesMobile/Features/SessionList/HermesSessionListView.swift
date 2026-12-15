@@ -52,6 +52,7 @@ struct HermesSessionListView: View {
     @State private var shareTransfer: Task<Void, Never>?
     @State private var failedShare: HermesShareFailure?
     @State private var shareChoice: HermesShareChoice?
+    @State private var listOwner = UUID()
     @State private var viewModel: SessionListViewModel
     @State private var navigation: HermesSessionListNavigation
     @State private var actionToast = ActionToastState()
@@ -136,6 +137,7 @@ struct HermesSessionListView: View {
                     field: SessionsHeader.Field(isExpanded: isSearchExpanded, text: $navigation.searchText,
                                                 isFocused: $isSearchFieldFocused, close: closeSearch),
                     connection: viewModel.hermesConnection, reconnectNow: viewModel.reconnectNow,
+                    compact: true,
                     openSearch: openSearch
                 )
                 .sessionsTopChromeListRow()
@@ -155,9 +157,10 @@ struct HermesSessionListView: View {
                     .sessionsScreenListRow()
             }
             SessionSidebarUtilityRows(
-                viewModel: viewModel, topPadding: 10, automatedVisibility: .showAll, sectionVisibility: sectionVisibility,
+                viewModel: viewModel, topPadding: 6, automatedVisibility: .showAll, sectionVisibility: sectionVisibility,
                 profilesAreExpanded: .constant(false), projectsAreExpanded: $projectsAreExpanded,
-                selectedProjectID: $navigation.selectedProjectID, projectPendingDeletion: $navigation.covers.deletingProject,
+                projectList: $navigation.projectList, selectedProjectID: $navigation.selectedProjectID,
+                projectPendingDeletion: $navigation.covers.deletingProject,
                 projectPendingRename: $navigation.covers.renamingProject, openDestination: open, switchActiveProfile: { _ in },
                 presentProjectCreation: { covers.creatingProject = HermesProjectCreation(folder: "") }
             )
@@ -169,8 +172,8 @@ struct HermesSessionListView: View {
             }
             if groups.showsDisclosure(isSearchActive: isSearching) {
                 ScheduledSessionsDisclosure(
-                    viewModel: viewModel, searchText: searchText, sessions: groups.scheduled,
-                    totalCount: groups.totalScheduledCount, isSearchActive: isSearching,
+                    viewModel: viewModel, searchText: searchText, groups: groups,
+                    isSearchActive: isSearching,
                     showsMessageCount: showsMessageCount, showsWorkspace: showsWorkspace,
                     selectedSessionID: usesSplit ? selectedSessionID : nil,
                     userIsExpanded: $scheduledSessionsAreExpanded, actions: actions,
@@ -192,13 +195,17 @@ struct HermesSessionListView: View {
                 selectedSessionID: usesSplit ? selectedSessionID : nil,
                 actions: actions,
                 suppressEmptyState: !groups.scheduled.isEmpty || !groups.needsYou.isEmpty,
-                showsErrorOverRows: true
+                showsErrorOverRows: true,
+                statusFilter: $navigation.statusFilter
             )
             if showsLoadMore && !isSearching { loadMoreRow }
             if !viewModel.isViewingCachedData && !viewModel.hermesShowsAllProfiles && viewModel.archivedCount != 0 { archivedRow }
         }
         .listStyle(.plain)
         .environment(\.defaultMinListRowHeight, 0)
+        .environment(\.sessionProjectName, selectedProjectID.flatMap { id in
+            viewModel.projects.first { $0.projectId == id }?.filterTitle
+        })
         .scrollContentBackground(.hidden)
         .background(Color(.appCanvas))
         .modifier(chrome)
@@ -328,7 +335,12 @@ struct HermesSessionListView: View {
             deleteSession: { session in Task { await delete(session) } },
             deleteProject: { project in Task { _ = await viewModel.delete(project) } }
         ))
-        .task { await viewModel.openHermes(modelContext: modelContext) }
+        .task {
+            guard !Task.isCancelled else { return }
+            await viewModel.listReaders.enter(listOwner) { [viewModel, modelContext] in
+                await viewModel.openHermes(modelContext: modelContext)
+            }.value
+        }
         .task(id: DraftRead(filter: statusFilter, chatCloses: draftReads)) {
             guard statusFilter == .draft else { return }
             let rows = await ChatDraftStore.shared.hermesSessionDraftKeys(server: entry.server, connectionID: entry.connection.id)
@@ -351,11 +363,22 @@ struct HermesSessionListView: View {
             queueFailedShareAgain()
             declineShareChoice()
             actionToast.dismiss()
-            if usesSplit { viewModel.closeHermes() } else { covers.listDisappeared(viewModel) }
+            viewModel.listReaders.leave(listOwner) {
+                if usesSplit { viewModel.closeHermes() } else { covers.listDisappeared(viewModel) }
+            }
         }
-        .onChange(of: showsProjects, initial: true) { if !showsProjects { selectedProjectID = nil } }
+        .onChange(of: showsProjects, initial: true) {
+            if !showsProjects {
+                selectedProjectID = nil
+                navigation.projectList = SessionProjectList()
+            }
+        }
         .onChange(of: ProfileScope(profile: viewModel.hermesProfile, showsAll: viewModel.hermesShowsAllProfiles)) { old, new in
-            if old.profile != nil || old.showsAll != new.showsAll { statusFilter = .all }
+            if old.profile != nil || old.showsAll != new.showsAll {
+                statusFilter = .all
+                selectedProjectID = nil
+                navigation.projectList = SessionProjectList()
+            }
         }
         .onChange(of: viewModel.projects) {
             if let selectedProjectID, !viewModel.projects.contains(where: { $0.projectId == selectedProjectID }) {
@@ -381,7 +404,9 @@ struct HermesSessionListView: View {
                 ratingRequestID = nil
             }
             switch scenePhase {
-            case .background: viewModel.closeHermes()
+            case .background:
+                viewModel.listReaders.cancelOpening()
+                viewModel.closeHermes()
             case .active where covers.reopensOnForeground(usesSplit: usesSplit) && !viewModel.isHermesConnected:
                 Task { await viewModel.openHermes(modelContext: modelContext) }
             case .active where !usesSplit && !viewModel.isHermesConnected:
@@ -563,7 +588,8 @@ struct HermesSessionListView: View {
     private var scheduledSessions: some View {
         ScheduledSessionsView(viewModel: viewModel, showsCronSessions: showsCronSessions,
                               showsMessageCount: showsMessageCount, showsWorkspace: showsWorkspace,
-                              selectedSessionID: nil, actions: actions, actionToast: actionToast)
+                              selectedSessionID: nil, actions: actions, actionToast: actionToast,
+                              selectedProjectID: selectedProjectID, statusFilter: statusFilter, draftRows: draftRows)
     }
 
     private var profile: String? { viewModel.hermesProfile ?? entry.profile }
@@ -605,7 +631,13 @@ struct HermesSessionListView: View {
     }
 
     private func openSearch() {
-        withAnimation(SessionListMotion.searchChromeAnimation(reduceMotion: reduceMotion)) { isSearchExpanded = true }
+        withAnimation(SessionListMotion.searchChromeAnimation(reduceMotion: reduceMotion)) {
+            if navigation.projectList.isSearching {
+                navigation.projectList = SessionProjectList()
+                projectsAreExpanded = false
+            }
+            isSearchExpanded = true
+        }
         if home != nil { searchRequests += 1 }
         Task { @MainActor in
             await Task.yield()
@@ -751,7 +783,7 @@ struct HermesSessionListView: View {
             Toggle(isOn: Binding(get: { picked == nil }, set: { _ in pickProfile(nil) })) { Text("All Profiles") }
             ForEach(listed, id: \.self) { name in
                 Toggle(isOn: Binding(get: { picked == name }, set: { _ in pickProfile(name) })) {
-                    Text(verbatim: name)
+                    Text(verbatim: name == "default" ? String(localized: "Default") : name)
                     if let model = viewModel.hermesProfileModels[name] { Text(verbatim: model) }
                 }
             }
@@ -1336,6 +1368,7 @@ enum HermesSessionStatusFilter: Equatable, CaseIterable {
 @Observable final class HermesSessionListNavigation {
     var covers: HermesSessionListCovers
     var selectedProjectID: String?
+    var projectList = SessionProjectList()
     var statusFilter = HermesSessionStatusFilter.all
     var searchText: String
     var isSearchExpanded = false
