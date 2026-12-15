@@ -26,9 +26,9 @@ Hermes can ask the user to confirm the cost of a model or defer a switch until a
 
 If the catalog read after an accepted switch fails, the chat remembers the pair until a later read identifies the active model. Only a matching model and provider can add it to Recent or apply a preset. A new pick or a change of server, profile or session retires the pair.
 
-The cached catalog may still name the previous model. Until verification finishes, the chat keeps any Thinking or Fast changes the host accepts with the pending switch. If a settings request is still in flight when the catalog recovers, the chat waits for its reply. It saves the new choices for the verified model and restores only the untouched fields from its preset.
+Thinking and Fast replies identify the setting and value, but omit the model. Another client can switch away and back before the catalog recovers, even if this client receives no intervening session report. A change sent during verification applies to the session only. The chat remembers which fields changed so it can restore the untouched fields without saving an edit to the wrong model. If a settings request is still in flight when the catalog recovers, the chat waits for its reply.
 
-A conflicting model or provider in a new session report breaks that association. Another client may have switched away and back before the next catalog read. The chat leaves both presets alone in that case, even if the catalog later matches the original pick.
+A conflicting model or provider in a session report supersedes the pending switch. Returning to that model later cannot activate the old switch or restore its preset.
 
 A write still invalidates earlier catalog reads. A read started during a Thinking or Fast change can verify the model even if the settings reply arrives first. Only a model switch can make that newer read stale.
 

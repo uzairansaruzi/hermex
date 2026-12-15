@@ -57,21 +57,22 @@ import Observation
         XCTAssertEqual(recents.recentKeys, [Self.sonnet.favoriteKey])
     }
 
-    func testARecoveredSwitchKeepsTheNewEffortAndRestoresOnlyFast() async {
+    func testWithoutModelReportsRecoveryKeepsTheNewEffortInTheSessionOnly() async {
         let chat = await switchWithCatalogOutage(fast: false)
         let presets = ModelPresetStore(server: Self.server)
 
         chat.host.next("config.set", .init(result: Self.effortReply("low")))
         _ = await chat.model.selectReasoningEffort("low")
-        XCTAssertNil(presets.preset(for: Self.sonnet.favoriteKey))
 
         chat.host.always("config.set", .init(result: Self.fastReply("fast")))
         chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
         await chat.turn.settings.controls.reload()
         await chat.turn.settings.presetApplication?.value
         XCTAssertEqual(chat.writes("config.set").filter { $0["key"] == .string("reasoning") }.map { $0["value"] }, [.string("low")])
+        XCTAssertEqual(chat.turn.settings.controls.effort, "low")
         XCTAssertEqual(chat.model.composerFastMode, true)
-        XCTAssertEqual(presets.preset(for: Self.opus.favoriteKey), ModelPreset(effort: "low", fast: true))
+        XCTAssertNil(presets.preset(for: Self.sonnet.favoriteKey))
+        XCTAssertEqual(presets.preset(for: Self.opus.favoriteKey), ModelPreset(effort: "high", fast: true))
         XCTAssertEqual(ModelRecentsStore(server: Self.server).recentKeys.first, Self.opus.favoriteKey)
     }
 
@@ -111,7 +112,7 @@ import Observation
         XCTAssertEqual(chat.model.composerFastMode, false)
         XCTAssertEqual(chat.turn.settings.controls.effort, "high")
         XCTAssertEqual(ModelPresetStore(server: Self.server).preset(for: Self.opus.favoriteKey),
-                       ModelPreset(effort: "high", fast: false))
+                       ModelPreset(effort: "high", fast: true))
     }
 
     func testAFastReplyLeavesAnOverlappingCatalogReadAbleToConfirmTheSwitch() async {

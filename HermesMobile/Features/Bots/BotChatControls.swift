@@ -11,6 +11,7 @@ import Observation
     enum Change: Equatable {
         case model(ModelCatalogOption), effort(String), fast(Bool)
     }
+    enum PresetField { case effort, fast }
     struct Action: Identifiable, Equatable {
         let id = UUID()
         let context: Context
@@ -27,7 +28,7 @@ import Observation
         enum Verification { case pending, verified, superseded }
         let model: ModelCatalogOption
         let from: ModelCatalogOption?
-        var edits = ModelPreset()
+        var edits: Set<PresetField> = []
         var verification = Verification.pending
     }
 
@@ -37,7 +38,7 @@ import Observation
     private(set) var effort: String?
     private(set) var fast: Bool?
     private(set) var pendingModel: ModelCatalogOption?
-    @ObservationIgnored var onPickedModelActive: ((ModelCatalogOption, ModelCatalogOption?, ModelPreset) -> Void)?
+    @ObservationIgnored var onPickedModelActive: ((ModelCatalogOption, ModelCatalogOption?, Set<PresetField>) -> Void)?
     private(set) var modelPickRevision = 0
     private var deferredPick: (model: ModelCatalogOption, from: ModelCatalogOption?)?
     private var acceptedPick: AcceptedPick?
@@ -310,11 +311,11 @@ import Observation
             case .effort(let value):
                 guard result["key"].text == "reasoning", result["value"].text == value else { throw BotSettingFailure.unknownOutcome }
                 effort = value
-                acceptedPick?.edits.effort = value
+                acceptedPick?.edits.insert(.effort)
             case .fast(let enabled):
                 guard result["key"].text == "fast", result["value"].text == (enabled ? "fast" : "normal") else { throw BotSettingFailure.unknownOutcome }
                 fast = enabled
-                acceptedPick?.edits.fast = enabled
+                acceptedPick?.edits.insert(.fast)
             }
         } catch {
             guard context == action.context, activeAction == action.id, !Task.isCancelled else { return }
@@ -328,7 +329,7 @@ import Observation
     }
 
     private func notifyActivated(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption?,
-                                 preserving edits: ModelPreset = ModelPreset()) {
+                                 preserving edits: Set<PresetField> = []) {
         onPickedModelActive?(option, previous, edits)
         modelPickRevision &+= 1
     }

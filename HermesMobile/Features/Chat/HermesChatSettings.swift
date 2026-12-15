@@ -88,25 +88,22 @@ enum HermesProfilePreference {
         }
     }
 
-    private func pickRan(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption?, preserving edits: ModelPreset) {
+    private func pickRan(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption?,
+                         preserving edits: Set<BotChatControls.PresetField>) {
         reportedModel = option.id
         ModelRecentsStore(server: engine.server).recordRecent(option, replacing: previous)
         applyPreset(for: option, preserving: edits)
     }
 
-    private func applyPreset(for option: ModelCatalogOption, preserving edits: ModelPreset) {
-        let store = ModelPresetStore(server: engine.server)
-        let preset = store.preset(for: option.favoriteKey)
-        if let effort = edits.effort { store.record(effort: effort, for: option.favoriteKey) }
-        if let fast = edits.fast { store.record(fast: fast, for: option.favoriteKey) }
-        guard let preset else { return }
+    private func applyPreset(for option: ModelCatalogOption, preserving edits: Set<BotChatControls.PresetField>) {
+        guard let preset = ModelPresetStore(server: engine.server).preset(for: option.favoriteKey) else { return }
         let context = controls.context
         presetApplication = Task { [weak self] in
             guard let self, liveModelKey == option.favoriteKey else { return }
-            if edits.effort == nil, let effort = preset.effort, effort != controls.effort, showsEffort, effortLevels.contains(effort) {
+            if !edits.contains(.effort), let effort = preset.effort, effort != controls.effort, showsEffort, effortLevels.contains(effort) {
                 _ = await select(effort: effort)
             }
-            if edits.fast == nil, let fast = preset.fast, fast != controls.fast, controls.showsFast,
+            if !edits.contains(.fast), let fast = preset.fast, fast != controls.fast, controls.showsFast,
                controls.context == context, liveModelKey == option.favoriteKey {
                 _ = await select(fast: fast)
             }
