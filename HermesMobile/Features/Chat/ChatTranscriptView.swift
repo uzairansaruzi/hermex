@@ -1128,10 +1128,14 @@ private struct TranscriptActivityCards: View {
     var turnExpanded = false
 
     var body: some View {
-        if !activities.isEmpty {
+        let visible = activities.filter { activity in
+            guard case .reasoning(let group) = activity else { return true }
+            return group.text.contains { !$0.isWhitespace }
+        }
+        if !visible.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(activities) { activity in
-                    if activity.id != activities.first?.id {
+                ForEach(visible) { activity in
+                    if activity.id != visible.first?.id {
                         Divider().padding(.leading, 39).padding(.trailing, 10)
                     }
                     switch activity {

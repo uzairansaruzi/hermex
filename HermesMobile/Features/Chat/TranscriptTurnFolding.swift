@@ -39,7 +39,7 @@ struct TranscriptTurnFold: Equatable, Identifiable {
     let turnKey: String
     let hostRenderID: String
     let label: Label
-    let toolGroups: [ToolCallGroup]
+    let summary: ToolCallGroupSummary
 
     var id: String { turnKey }
 }
@@ -158,7 +158,7 @@ struct TranscriptTurnFolds: Equatable {
                 turnKey: turnKey,
                 hostRenderID: host.renderID,
                 label: label,
-                toolGroups: tools
+                summary: ToolCallGroupSummary(groups: tools)
             ))
             for membership in memberships {
                 result.membershipByRenderID[membership.renderID] = Membership(
@@ -233,7 +233,7 @@ struct TranscriptTurnFoldRowView: View {
     var expansion = TranscriptDisclosure()
 
     var body: some View {
-        let summary = ToolCallGroupSummary(groups: fold.toolGroups)
+        let summary = fold.summary
         if !isExpanded, let call = summary.finalFailedCall,
            let row = ToolCallSummaryFormatter.row(for: call, isLive: false) {
             failurePreview(ToolCallLogEntry(toolCall: call, row: row), summary: summary)

@@ -77,7 +77,7 @@ struct ChatMessageMetaRow<Accessory: View>: View {
                     .foregroundStyle(.appSecondary)
                 }
                 if timeText != nil {
-                    Spacer(minLength: 0)
+                    if onCopy != nil || actionMenu != nil { Spacer(minLength: 0) }
                     time
                 }
             }

@@ -48,7 +48,7 @@ final class TranscriptTurnFoldingTests: XCTestCase {
         XCTAssertEqual(folds.collapsedTurn(hiding: "transcript:1", expanded: []), fold.turnKey)
         XCTAssertNil(folds.collapsedTurn(hiding: "transcript:1", expanded: [fold.turnKey]))
         XCTAssertNil(folds.collapsedTurn(hiding: "transcript:2", expanded: []))
-        XCTAssertEqual(ToolCallGroupSummary(groups: fold.toolGroups).finalFailedCall, command)
+        XCTAssertEqual(fold.summary.finalFailedCall, command)
 
         XCTAssertTrue(derive(messages, activityAnchorIDs: [], tools: tools).folds.isEmpty)
     }

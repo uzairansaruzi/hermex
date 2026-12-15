@@ -10,7 +10,7 @@ struct ReasoningBlockView: View {
     @AppStorage(ChatTranscriptDisplaySettings.thinkingAndToolCardsKey) private var thinkingAndToolCards = ThinkingAndToolCards.collapsed
     private var expansion = TranscriptDisclosure()
 
-    init(text: String, groupID: String = "", liveStreamID: String? = nil, startedAt: Date? = nil) {
+    init(text: String, groupID: String, liveStreamID: String? = nil, startedAt: Date? = nil) {
         self.groupID = groupID
         self.startedAt = startedAt
         self.text = text
