@@ -429,7 +429,7 @@ struct ChatView: View {
     @State private var restoredDraftSettings: ChatDraftSettings?
     @State private var didApplyRestoredDraftSettings = false
     @State private var didCompleteInitialAppearance = false
-    @State private var isInitialComposerFocusContentReady = false
+    @State private var isInitialComposerContentReady = false
     @State private var shouldRestoreComposerFocusAfterPreview = false
     @State private var responseCompletionNotificationTracker = ResponseCompletionNotificationTracker()
     @State private var pendingNotificationOffer: NotificationOffer.Offer?
@@ -758,6 +758,7 @@ struct ChatView: View {
                 Task { await viewModel.selectApprovalMode(mode) }
             },
             showsNewChatControls: showsNewChatControls,
+            canShowStartMark: isInitialComposerContentReady && !viewModel.isLoading && viewModel.errorMessage == nil,
             uploadsAttachmentsOnSend: isHermesSession,
             onCancelAttachmentUpload: viewModel.isSendingAttachments ? { viewModel.cancelAttachmentUpload() } : nil,
             hermesTranscriber: hermesTranscriber,
@@ -2914,7 +2915,7 @@ struct ChatView: View {
             if viewModel.messages.isEmpty { endSessionOpenSignpost() }
         }
         if initialAttachments.isEmpty {
-            isInitialComposerFocusContentReady = true
+            isInitialComposerContentReady = true
             applyInitialComposerFocusPolicyIfNeeded()
         }
         async let approvalBypassRefresh: Void = viewModel.refreshApprovalBypassState()
@@ -2930,7 +2931,7 @@ struct ChatView: View {
         await uploadInitialAttachmentsIfNeeded()
         guard !Task.isCancelled else { return }
 
-        isInitialComposerFocusContentReady = true
+        isInitialComposerContentReady = true
         applyInitialComposerFocusPolicyIfNeeded()
         if let lastError = viewModel.lastError {
             onAPIError(lastError)
@@ -4235,7 +4236,7 @@ struct ChatView: View {
 
     private func applyInitialComposerFocusPolicyIfNeeded() {
         guard !continuity.didApplyInitialComposerFocusPolicy else { return }
-        guard didCompleteInitialAppearance, isInitialComposerFocusContentReady else { return }
+        guard didCompleteInitialAppearance, isInitialComposerContentReady else { return }
 
         if !viewModel.messages.isEmpty || viewModel.modelSelector.isPresented {
             continuity.didApplyInitialComposerFocusPolicy = true
