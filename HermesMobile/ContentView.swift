@@ -543,6 +543,7 @@ struct HermesServerHome: View {
     let didAbandonShare: (SharedImportReservation) -> Void
     let shortcutReview: ShortcutTextReview
     @SceneStorage("hermesHome.tab") private var tab = HermesHomeTab.sessions
+    @AppStorage(HermesHomeTabMode.storageKey) private var homeTabMode = HermesHomeTabMode.both
     @State private var inbox: BotInbox
     @State private var sessions: HermesSessionsSide?
     @State private var settings: HermesSettingsPresentation?
@@ -575,7 +576,8 @@ struct HermesServerHome: View {
 
     var body: some View {
         let identity = HermesServerIdentity(account: authManager.activeServer, server: server)
-        let home = HermesHome(title: identity.title, avatar: avatar(identity), tab: $tab, isSidebar: usesSplit)
+        let home = HermesHome(title: identity.title, avatar: avatar(identity), tab: $tab, isSidebar: usesSplit,
+                              mode: homeTabMode)
         Group {
             if usesSplit {
                 homeContent(home)
@@ -607,33 +609,36 @@ struct HermesServerHome: View {
             guard !usesSplit else { return }
             if tab == .sessions { inbox.selection = BotInboxSelection() } else { sessions?.navigation.covers.bringForward() }
         }
+        .onChange(of: homeTabMode, initial: true) {
+            tab = homeTabMode.coerce(tab)
+        }
         .onChange(of: inbox.selection.room) {
             guard let sharedRoom, inbox.selection.room != sharedRoom else { return }
             self.sharedRoom = nil
-            if pendingShare != nil { tab = .sessions; settings = nil; isPresentingAddServer = false }
+            if pendingShare != nil { tab = homeTabMode.route(to: .sessions); settings = nil; isPresentingAddServer = false }
         }
         .onChange(of: pendingBotDestination, initial: true) {
-            if pendingBotDestination != nil { tab = .bots; settings = nil }
+            if pendingBotDestination != nil { tab = homeTabMode.route(to: .bots); settings = nil }
         }
         .onChange(of: pendingSessionDestination, initial: true) {
             guard pendingSessionDestination != nil else { return }
             if sessions == nil { pendingSessionDestination = nil; return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = homeTabMode.route(to: .sessions); settings = nil; isPresentingAddServer = false
         }
         .onChange(of: pendingNewChat, initial: true) {
             guard pendingNewChat != nil else { return }
             if sessions == nil { pendingNewChat = nil; return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = homeTabMode.route(to: .sessions); settings = nil; isPresentingAddServer = false
         }
         .onChange(of: pendingUsage, initial: true) {
             guard let pendingUsage else { return }
             if sessions?.entry.connection.id != pendingUsage.connectionID { self.pendingUsage = nil; return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = homeTabMode.route(to: .sessions); settings = nil; isPresentingAddServer = false
         }
         .onChange(of: pendingShare?.reservationID, initial: true) {
             guard let pendingShare, sharedRoom == nil else { return }
             if sessions == nil { didDeclineShare(pendingShare); return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = homeTabMode.route(to: .sessions); settings = nil; isPresentingAddServer = false
         }
         .sheet(isPresented: $isPresentingAddServer) {
             AddServerView(authManager: authManager)
@@ -665,7 +670,7 @@ struct HermesServerHome: View {
                                       }, openRoom: { key, draft in
                                           inbox.selection.open(room: key, draft: draft)
                                           sharedRoom = key
-                                          tab = .bots
+                                          tab = homeTabMode.route(to: .bots)
                                       }),
                                       shortcutReview: shortcutReview,
                                       isCoveredByHome: { settings != nil || isPresentingAddServer })

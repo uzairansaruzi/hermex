@@ -172,6 +172,9 @@ per-server:
 - **Primary-action tint *toggle*** (`PrimaryActionTintSettings.isEnabledKey`) — the
   on/off behavior is global; only the *color* it applies (Header Logo Color) is
   per-server.
+- Home tab mode (`HermesHomeTabMode.storageKey` = `hermesHome.tabMode`, #1824): which of
+  Bots and Sessions the Hermes home keeps. Navigation chrome, not server data, so one
+  app-wide choice like the section-visibility toggles, never per-server.
 
 `APIClient`'s HTTP sessions (`APIClient.sharedSession` and
 `sharedPublicMediaSession`) are also process-wide and outlive server switches,

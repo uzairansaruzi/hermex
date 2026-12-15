@@ -35,6 +35,7 @@ struct HermesSessionListView: View {
     @AppStorage(SectionVisibilitySettings.memoryKey) private var showsMemory = true
     @AppStorage(SectionVisibilitySettings.insightsKey) private var showsInsights = true
     @AppStorage(SectionVisibilitySettings.projectsKey) private var showsProjects = true
+    @AppStorage(HermesHomeTabMode.storageKey) private var homeTabMode = HermesHomeTabMode.both
     @AppStorage(HeaderLogoColor.storageKey) private var headerLogoColorHex = HeaderLogoColor.defaultHex
     private let entry: HermesSessionListEntry
     private let home: HermesHome?
@@ -597,7 +598,7 @@ struct HermesSessionListView: View {
     private var sectionVisibility: SidebarSectionVisibility {
         let isHome = home != nil && !isSearchExpanded
         return SidebarSectionVisibility(
-            bots: false, tasks: isHome && showsTasks, kanban: isHome && showsKanban, skills: isHome && showsSkills,
+            bots: isHome && usesSplit && homeTabMode.showsSwitcher, tasks: isHome && showsTasks, kanban: isHome && showsKanban, skills: isHome && showsSkills,
             memory: isHome && showsMemory, insights: isHome && showsInsights, activeProfile: false,
             projects: showsProjects && !viewModel.hermesShowsAllProfiles
         )
@@ -607,6 +608,7 @@ struct HermesSessionListView: View {
         prepareRootSelection()
         let server = entry.server, connection = entry.connection
         if destination == .kanban { covers.showingKanban = true; return }
+        if destination == .bots { home?.tab.wrappedValue = .bots; return }
         guard let profile else { return }
         switch destination {
         case .tasks:
