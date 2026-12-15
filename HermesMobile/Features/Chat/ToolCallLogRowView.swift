@@ -31,6 +31,7 @@ struct ToolCallLogRowView: View {
         } accessory: {
             if let counts = row.diffCounts {
                 DiffCountsLabel(additions: counts.additions, deletions: counts.deletions)
+                    .forcedLeftToRight()
             }
         } expandedBody: {
             if let clarify = row.clarify {
@@ -39,7 +40,6 @@ struct ToolCallLogRowView: View {
                 ToolCallDetailBodyView(toolCall: entry.toolCall, status: row.status, renderID: renderID)
             }
         }
-        .forcedLeftToRight(row.clarify == nil)
     }
 
     private var symbol: String {
@@ -170,6 +170,7 @@ struct ToolCallDetailBodyView: View {
                     DiffCodeBlockScrollBody(lines: lines)
                 }
             }
+            .forcedLeftToRight()
             .padding(.vertical, 5)
 
             if diff.document.isCollapsible {
@@ -228,6 +229,7 @@ struct ToolCallDetailBodyView: View {
                 }
             }
             .padding(7)
+            .forcedLeftToRight()
             .chatTimelineAccessoryInsetSurface()
         }
     }
@@ -266,6 +268,7 @@ struct ToolCallDetailBodyView: View {
             .foregroundStyle(.appPrimary)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .forcedLeftToRight(result.isMonospaced)
             .chatTimelineAccessoryInsetSurface()
         }
     }

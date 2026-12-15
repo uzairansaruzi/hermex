@@ -176,6 +176,7 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, ExpandedBody: View>: Vi
                         .foregroundStyle(Color(.appText).opacity(0.74))
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         .truncationMode(monospacedDetail ? .middle : .tail)
+                        .forcedLeftToRight(monospacedDetail)
                 }
                 if dynamicTypeSize.isAccessibilitySize { accessory() }
             }
@@ -185,6 +186,7 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, ExpandedBody: View>: Vi
                 Text(detail)
                     .font(AppFont.subheadline())
                     .foregroundStyle(Color(.appText).opacity(0.63))
+                    .forcedLeftToRight(monospacedDetail)
             }
             .lineLimit(1)
         } else {
