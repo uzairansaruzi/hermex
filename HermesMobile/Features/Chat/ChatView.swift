@@ -1139,21 +1139,16 @@ struct ChatView: View {
                 composerFocusRevision += 1
                 completionScrollPolicy.readerDidInteract()
                 hydratedCompletionStreamID = nil
-                let chatLeft = continuity.viewDisappeared(viewID)
-                if chatLeft {
+                if continuity.viewDisappeared(viewID) {
                     parkQueuedMessages()
                     viewModel.leaveWaitingSend()
+                    viewModel.cancelPastedTextStaging()
                 }
                 flushDraftsBestEffort()
                 appearanceTask?.cancel()
                 appearanceTask = nil
                 activeStreamStatusRefreshTask?.cancel()
                 activeStreamStatusRefreshTask = nil
-                if chatLeft {
-                    viewModel.cancelPastedTextStaging()
-                    viewModel.suspendStreamForNavigation()
-                    viewModel.cleanupPollingTasks()
-                }
                 gitAvailabilityViewModel.suspendPullRequestReads()
             }
             .onAppear {

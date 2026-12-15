@@ -237,6 +237,26 @@ import Observation
         assertNeverWritesHostDefaults(chat)
     }
 
+    func testFoldingBackToCompactKeepsTheSessionWithItsChosenEffortUntilExit() async {
+        let chat = await openChat()
+        let continuity = ChatContinuity()
+        let split = UUID(), compact = UUID()
+        continuity.viewAppeared(split, model: chat.model) { _, _ in }
+        chat.host.always("config.set", .init(result: Self.effortReply("high")))
+        let picked = await chat.model.selectReasoningEffort("high")
+        XCTAssertTrue(picked)
+
+        _ = continuity.viewDisappeared(split)
+        continuity.viewAppeared(compact, model: chat.model) { _, _ in }
+        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        XCTAssertFalse(chat.model.isActiveStreamConnectionSuspended)
+        XCTAssertEqual(chat.model.composerReasoningEffort, "high")
+
+        _ = continuity.viewDisappeared(compact)
+        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        XCTAssertTrue(chat.model.isActiveStreamConnectionSuspended)
+    }
+
     func testTheChipShowsTheLevelTheHostSent() async {
         let chat = await openChat()
         chat.receive(event(1, "session.info", ["reasoning_effort": .string("xhigh"),

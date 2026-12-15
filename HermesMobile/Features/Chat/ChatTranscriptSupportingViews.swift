@@ -596,6 +596,7 @@ struct ChatScrollObserver: UIViewRepresentable {
     private(set) var model: ChatViewModel?
     var didLoadMessages = false
     private var viewsOnScreen: [(id: UUID, returnsWaitingSend: (String, HermesWaitingSend.Return) -> Void)] = []
+    private var suspensionScheduled = false
     private var transcriptsOnScreen: [ChatScrollPositionController] = []
     private var lastTranscript: ChatScrollPositionController?
     var visibleTranscript: ChatScrollPositionController? { transcriptsOnScreen.last }
@@ -613,9 +614,22 @@ struct ChatScrollObserver: UIViewRepresentable {
     }
 
     func viewDisappeared(_ view: UUID) -> Bool {
-        viewsOnScreen.removeAll { $0.id == view }
-        if let staying = viewsOnScreen.last { model?.onWaitingSendReturned = staying.returnsWaitingSend }
-        return viewsOnScreen.isEmpty
+        guard let index = viewsOnScreen.firstIndex(where: { $0.id == view }) else { return false }
+        viewsOnScreen.remove(at: index)
+        if let staying = viewsOnScreen.last {
+            model?.onWaitingSendReturned = staying.returnsWaitingSend
+            return false
+        }
+        if !suspensionScheduled {
+            suspensionScheduled = true
+            DispatchQueue.main.async { [self] in
+                suspensionScheduled = false
+                guard viewsOnScreen.isEmpty else { return }
+                model?.suspendStreamForNavigation()
+                model?.cleanupPollingTasks()
+            }
+        }
+        return true
     }
 
     func transcriptAppeared(_ controller: ChatScrollPositionController, isFollowing: Bool) {
