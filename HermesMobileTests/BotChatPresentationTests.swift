@@ -426,6 +426,27 @@ import XCTest
         XCTAssertEqual(sidewaysScrollers(), [])
     }
 
+    func testFocusingTheDraftDuringShortcutSearchRevealsTheEditor() async throws {
+        let focus = ComposerFixtureFocus()
+        let caret = NSRange(location: 0, length: 0)
+        let position = ComposerEditorPosition(
+            draft: "", selection: caret, focused: false, expanded: false,
+            search: ComposerToolSearch(tool: .commands, draft: "", selection: caret)
+        )
+        let window = try show(SessionChatPresentationFixture(focus: focus, editorPosition: .constant(position)))
+        defer { close(window) }
+        await settle(window)
+        XCTAssertTrue(descendants(window).contains { $0 is UITextField && $0.isFirstResponder })
+
+        focus.isFocused = true
+        await settle(window)
+
+        let editor = try XCTUnwrap(descendants(window).compactMap { $0 as? ComposerChipTextView }.first)
+        XCTAssertTrue(editor.isFirstResponder)
+        let center = editor.convert(CGPoint(x: editor.bounds.midX, y: editor.bounds.midY), to: window)
+        XCTAssertTrue(window.hitTest(center, with: nil)?.isDescendant(of: editor) == true)
+    }
+
     func testChatSettingsRestoresOnlyTheFocusItTook() async throws {
         let focus = ComposerFixtureFocus()
         let window = try show(SessionChatPresentationFixture(focus: focus))
@@ -658,6 +679,7 @@ private struct AttachmentOverlayHarnessView: View {
 
 private struct SessionChatPresentationFixture: View {
     @Bindable var focus: ComposerFixtureFocus
+    var editorPosition: Binding<ComposerEditorPosition?>?
     var probe = SessionFixtureProbe()
     var access = ChatComposerAccess(session: SessionSummary(), isViewingCachedData: false)
     var isWaitingForStream = false
@@ -707,7 +729,7 @@ private struct SessionChatPresentationFixture: View {
             onDraftEdit: { probe.editedDrafts.append($0) },
             onOpenFileReference: { _ in }, onOpenGitBranches: {}, onSelectGitBranch: { _ in },
             onCreateGitBranch: { _ in }, onRefreshGitBranches: {},
-            isChatSettingsPresented: $focus.isChatSettingsOpen, modelSelector: modelSelector
+            isChatSettingsPresented: $focus.isChatSettingsOpen, modelSelector: modelSelector, editorPosition: editorPosition
         )
     }
 }

@@ -920,6 +920,7 @@ struct MessageComposerView: View {
                 isCardOpen = false
                 return
             }
+            toolSearch = nil
             if keyboardIsVisible {
                 isCardOpen = true
             } else {
