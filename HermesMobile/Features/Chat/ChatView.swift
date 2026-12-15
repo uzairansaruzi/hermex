@@ -4661,13 +4661,11 @@ struct ChatNavigationBackground: ViewModifier {
 
 struct HermesModelConfirmationModifier: ViewModifier {
     let controls: BotChatControls?
-    var isActive: () -> Bool = { true }
+    let isActive: () -> Bool
 
     func body(content: Content) -> some View {
-        content.confirmationDialog("Change chat model?", isPresented: Binding(
-            get: { isActive() && controls?.confirmation != nil },
-            set: { if isActive() && !$0 { controls?.cancelConfirmation() } }
-        ), titleVisibility: .visible) {
+        content.confirmationDialog("Change chat model?", isPresented: .constant(isActive() && controls?.confirmation != nil),
+                                   titleVisibility: .visible) {
             if let controls, let confirmation = controls.confirmation {
                 Button("Change model") {
                     controls.cancelConfirmation()

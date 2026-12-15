@@ -30,6 +30,8 @@ If the catalog read after an accepted switch fails, the chat remembers the pair 
 
 A deferred switch can ask for confirmation while the user is browsing All Models. The open catalog presents that warning. Tapping a model hands presentation back to the chat or Model Settings immediately. SwiftUI can still report that the catalog is presented during dismissal, and a fast reply would otherwise send the warning to a view that has already left the window.
 
+SwiftUI also writes `false` to the dialog binding as Duo replaces the presentation during a fold. Only the dialog actions settle the decision. A tap outside the popover invokes Cancel, while the replacement screen can present a still-pending warning.
+
 ## Keep an open picker with its chat across size changes
 
 When Duo changes width, SwiftUI replaces the chat view. A text field can report lost focus while its old sheet disappears. The chat keeps the open picker’s query, scope, custom fields and last editing field for the new view. The new chat view suppresses its usual empty-chat autofocus while the picker is open so typing continues in the picker. Submitting or scrolling ends editing, and dismissing the catalog discards the draft.
