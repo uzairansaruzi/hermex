@@ -7,6 +7,17 @@ final class ModelPickerSheetTests: XCTestCase {
         ModelCatalogOption(id: id, displayName: id, providerID: provider)
     }
 
+    func testSavedReleasesFromOneProviderHaveDistinctDetails() {
+        for suffix in ["", "-thinking"] {
+            let june = option("claude-3-5-sonnet-20240620" + suffix, provider: "anthropic")
+            let october = option("claude-3-5-sonnet-20241022" + suffix, provider: "anthropic")
+            let catalog = [ModelCatalogGroup(
+                id: "anthropic", name: "Anthropic", providerID: "anthropic", models: [june, october]
+            )]
+            XCTAssertNotEqual(catalog.selectionDetail(for: june), catalog.selectionDetail(for: october))
+        }
+    }
+
     func testInFlightRowMatchesTheSavingModelAndProvider() {
         let key = ModelFavoriteKey(modelID: "gpt-5", providerID: "openai")
 

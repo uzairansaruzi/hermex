@@ -644,7 +644,7 @@ struct ModelPickerSheet: View {
                 ) {
                     onToggleFavorite(option)
                 }
-                .accessibilityValue(Text(verbatim: provider ?? ""))
+                .accessibilityValue(Text(verbatim: detail))
             }
         }
         .foregroundStyle(.appPrimary)

@@ -334,6 +334,7 @@ struct ModelSettingsSheet<AllModels: View>: View {
                         .accessibilityLabel(isFavorite
                             ? Text("Remove \(selection.modelLabel) from favorites")
                             : Text("Add \(selection.modelLabel) to favorites"))
+                        .accessibilityValue(Text(verbatim: groups.selectionDetail(for: selection.model) ?? ""))
                         .disabled(isUpdating)
                     }
                 }
@@ -361,8 +362,8 @@ struct ModelSettingsSheet<AllModels: View>: View {
                             .foregroundStyle(.appPrimary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                             .truncationMode(.middle)
-                        if let provider = groups.providerName(for: model), !provider.isEmpty {
-                            Text(verbatim: provider)
+                        if let detail = groups.selectionDetail(for: model), !detail.isEmpty {
+                            Text(verbatim: detail)
                                 .font(AppFont.footnote())
                                 .foregroundStyle(.appSecondary)
                                 .lineLimit(2)
@@ -455,7 +456,7 @@ struct ModelSettingsSheet<AllModels: View>: View {
 
     private func modelRow(_ option: ModelCatalogOption) -> some View {
         let name = ModelDisplayNames.displayLabel(for: option.id, displayName: option.displayName)
-        let provider = groups.providerName(for: option)
+        let detail = groups.selectionDetail(for: option)
         return Button { select(option) } label: {
             HStack(spacing: 10) {
                 ModelProviderMark(providerID: option.providerID ?? option.id.modelIDProviderPrefix, size: 32)
@@ -464,8 +465,8 @@ struct ModelSettingsSheet<AllModels: View>: View {
                         Text(verbatim: name)
                             .fixedSize()
                         Spacer(minLength: 8)
-                        if let provider {
-                            Text(verbatim: provider)
+                        if let detail {
+                            Text(verbatim: detail)
                                 .font(AppFont.subheadline())
                                 .foregroundStyle(.appSecondary)
                                 .fixedSize()
@@ -473,8 +474,8 @@ struct ModelSettingsSheet<AllModels: View>: View {
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: name)
-                        if let provider {
-                            Text(verbatim: provider)
+                        if let detail {
+                            Text(verbatim: detail)
                                 .font(AppFont.footnote())
                                 .foregroundStyle(.appSecondary)
                         }

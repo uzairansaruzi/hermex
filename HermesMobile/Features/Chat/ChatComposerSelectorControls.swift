@@ -159,7 +159,8 @@ struct ComposerModelLabelButton<Shortcuts: View>: View {
         .buttonStyle(.chatTactile(.compactControl))
         .disabled(isDisabled)
         .accessibilityLabel(Text(verbatim: selection.accessibilityTitle))
-        .accessibilityValue(Text(verbatim: cache?.accessibilityValue ?? ""))
+        .accessibilityValue(Text(verbatim: [ModelDisplayNames.datePin(for: selection.model.id), cache?.accessibilityValue]
+            .compactMap { $0 }.joined(separator: ", ")))
         .accessibilityHint(Text("Model settings"))
     }
 }
@@ -191,8 +192,8 @@ struct ComposerModelShortcuts: View {
             onSelect(model)
         } label: {
             Text(verbatim: ModelDisplayNames.displayLabel(for: model.id, displayName: model.displayName))
-            if let provider = groups.providerName(for: model) {
-                Text(verbatim: provider)
+            if let detail = groups.selectionDetail(for: model) {
+                Text(verbatim: detail)
             }
             let providerID = model.providerID ?? model.id.modelIDProviderPrefix
             if let kind = ProviderGlyphKind.resolve(providerID: providerID),
@@ -206,6 +207,12 @@ struct ComposerModelShortcuts: View {
 }
 
 extension Array where Element == ModelCatalogGroup {
+    func selectionDetail(for model: ModelCatalogOption) -> String? {
+        let provider = providerName(for: model)
+        guard let pin = ModelDisplayNames.datePin(for: model.id) else { return provider }
+        return [provider, pin].compactMap { $0 }.joined(separator: " · ")
+    }
+
     func providerName(for model: ModelCatalogOption) -> String? {
         guard let provider = model.providerID ?? model.id.modelIDProviderPrefix else {
             return first { $0.allModels.contains(model) }?.name
