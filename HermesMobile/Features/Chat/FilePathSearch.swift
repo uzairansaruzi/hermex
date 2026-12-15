@@ -38,6 +38,7 @@ final class ComposerFilePathSearch {
 
     private var listings: [String: [FileTreeNode]] = [:]
     private var loadedSessionID: String?
+    @ObservationIgnored private var pendingPanel: (query: String, readers: Int)?
     private var generation = 0
     private var cacheGeneration = 0
 
@@ -46,6 +47,7 @@ final class ComposerFilePathSearch {
     func search(_ query: String, sessionID: String, apiClient: APIClient) async {
         dropCacheIfSessionChanged(sessionID)
 
+        pendingPanel = nil
         generation &+= 1
         let generation = self.generation
         let request = Request(query: query)
@@ -61,6 +63,7 @@ final class ComposerFilePathSearch {
                 sessionID: sessionID,
                 apiClient: apiClient
             )
+            try Task.checkCancellation()
             guard generation == self.generation else { return }
             isLoading = false
             matches = Self.ranked(nodes, against: request.segment)
@@ -72,21 +75,29 @@ final class ComposerFilePathSearch {
     }
 
     func search(_ query: String, load: (String) async throws -> [Match]) async {
-        generation &+= 1
-        let generation = self.generation
-        isLoading = true
-        matches = []
-
-        do {
-            let rows = try await load(query)
-            guard generation == self.generation else { return }
-            isLoading = false
-            matches = rows
-        } catch {
-            guard generation == self.generation else { return }
-            isLoading = false
+        guard !Task.isCancelled else { return }
+        if pendingPanel?.query != query {
+            generation &+= 1
+            pendingPanel = (query, 0)
+            isLoading = true
             matches = []
         }
+        let generation = self.generation
+        pendingPanel?.readers += 1
+        let rows = try? await load(query)
+        guard generation == self.generation, pendingPanel != nil else { return }
+        pendingPanel?.readers -= 1
+        if let rows, !Task.isCancelled {
+            if query.isEmpty || query.hasSuffix("/") {
+                matches = rows.filter { !$0.name.hasPrefix(".") } + rows.filter { $0.name.hasPrefix(".") }
+            } else {
+                matches = rows
+            }
+        } else if pendingPanel?.readers != 0 {
+            return
+        }
+        pendingPanel = nil
+        isLoading = false
     }
 
     func entries(in directory: String, sessionID: String, apiClient: APIClient) async throws -> [FileTreeNode] {
@@ -97,7 +108,7 @@ final class ComposerFilePathSearch {
 
         let cacheGeneration = self.cacheGeneration
         let response = try await apiClient.directoryList(sessionID: sessionID, path: directory)
-        guard cacheGeneration == self.cacheGeneration else { throw CancellationError() }
+        guard cacheGeneration == self.cacheGeneration, !Task.isCancelled else { throw CancellationError() }
 
         let nodes = Self.nodes(from: response.entries ?? [], in: directory)
         listings[directory] = nodes
@@ -105,6 +116,7 @@ final class ComposerFilePathSearch {
     }
 
     func reset(reloadingOpenQuery: Bool = false) {
+        pendingPanel = nil
         generation &+= 1
         cacheGeneration &+= 1
         if reloadingOpenQuery { scopeRevision &+= 1 }

@@ -7,6 +7,7 @@ enum BotFilePathSearch {
     }
 
     static func panelWord(for query: String) -> String {
+        if query.isEmpty { return "@./" }
         guard searchesEveryFolder(query) else { return listingWord(for: query) }
         return "@file:" + query
     }

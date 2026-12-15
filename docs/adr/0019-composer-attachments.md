@@ -2,6 +2,10 @@
 
 Area: chat-composer
 
+## Preview the staged photo
+
+The composer tile only needs a thumbnail. Opening it uses the staged file and downsamples it to the same pixel budget as a sent photo. The thumbnail remains a fallback if the file disappears. The size shown with the preview always refers to the original attachment when available.
+
 ## Forward scene environment into the attachment picker overlay host
 
 The attachment picker's overlay is a sibling `UIHostingController` that does not inherit SwiftUI's scene environment. `CustomAttachmentPicker` forwards it so camera and media work starts and stops with its owner, and sets the root font the host would otherwise miss.

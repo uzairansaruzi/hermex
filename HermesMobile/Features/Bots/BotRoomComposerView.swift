@@ -13,7 +13,6 @@ struct BotRoomComposerView: View {
     @State private var selection = ComposerSelection()
     @State private var focused = false
     @State private var inputHeight: CGFloat = 22
-    @State private var measuredHeight: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 16
 
     var body: some View {
@@ -38,7 +37,7 @@ struct BotRoomComposerView: View {
                 HStack(spacing: 4) {
                     ComposerTextInputView(
                         text: $reader.draft, selection: $selection, isFocused: $focused,
-                        inputHeight: $inputHeight, measuredHeight: $measuredHeight,
+                        inputHeight: $inputHeight,
                         isDisabled: !reader.mayEditDraft, isCollapsed: !focused,
                         keyboardCommands: ComposerKeyboardCommands(send: reader.maySend
                             ? .init(title: String(localized: "Send Message"), perform: send) : nil),

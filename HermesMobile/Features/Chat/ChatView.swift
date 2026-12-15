@@ -430,7 +430,6 @@ struct ChatView: View {
     @State private var didApplyRestoredDraftSettings = false
     @State private var didCompleteInitialAppearance = false
     @State private var isInitialComposerFocusContentReady = false
-    @State private var didApplyInitialComposerFocusPolicy = false
     @State private var shouldRestoreComposerFocusAfterPreview = false
     @State private var responseCompletionNotificationTracker = ResponseCompletionNotificationTracker()
     @State private var pendingNotificationOffer: NotificationOffer.Offer?
@@ -761,7 +760,8 @@ struct ChatView: View {
             showsNewChatControls: showsNewChatControls,
             uploadsAttachmentsOnSend: isHermesSession,
             onCancelAttachmentUpload: viewModel.isSendingAttachments ? { viewModel.cancelAttachmentUpload() } : nil,
-            hermesTranscriber: hermesTranscriber
+            hermesTranscriber: hermesTranscriber,
+            editorPosition: didHydrateDraft ? continuity.editorPosition(for: viewID) : nil
         )
         .environment(\.layoutDirection, chatLayoutDirection)
         .background(
@@ -862,18 +862,13 @@ struct ChatView: View {
     }
 
     private func handleTranscriptLink(_ url: URL) -> OpenURLAction.Result? {
-        let root = isHermesSession ? browsableHermesWorkspace?.cwd : session.workspace
-        if let reference = FileReference.parse(url.absoluteString, workspaceRoot: root) {
+        switch viewModel.transcriptFileLink(url, listedFolder: session.workspace) {
+        case let .workspace(reference):
             openedFileReference = reference
-            return .handled
-        }
-        guard isHermesSession,
-              let path = FileReference.absoluteMediaPath(url.absoluteString, workspaceRoot: root)
-        else { return nil }
-        let report = TranscriptMediaReference(rawReference: path)
-        guard report.isHTMLReportCandidate else { return nil }
-        presentPreviewRestoringComposerFocusIfNeeded {
-            hermesFilePreviewItem = HermesFilePreviewItem(reference: report)
+        case let .report(report):
+            presentTranscriptMediaPreview(report, in: [report])
+        case nil:
+            return nil
         }
         return .handled
     }
@@ -906,13 +901,9 @@ struct ChatView: View {
         return sessionID
     }
 
-    private var browsableHermesWorkspace: HermesWorkspaceContext? {
-        viewModel.hermesWorkspace.flatMap { $0.isLocal ? $0 : nil }
-    }
-
     private var workspaceFiles: (any WorkspaceFileClient)? {
         guard isHermesSession else { return WebUIWorkspaceFileClient(session: session, server: server) }
-        return browsableHermesWorkspace == nil ? nil : viewModel.hermesWorkspaceFiles
+        return viewModel.hermesReferenceFiles
     }
 
     private var transcriptMediaFiles: (any WorkspaceFileClient)? {
@@ -1046,8 +1037,8 @@ struct ChatView: View {
                 clarificationInset(maximumExpandedHeight: clarificationMaximumHeight)
 
                 messageComposer
-                    .frame(maxWidth: composerMaximumWidth)
-                    .environment(\.composerViewportIsShort, viewport.size.height < ComposerTextInputHeight.shortViewportHeight)
+                    .frame(maxWidth: composerMaximumWidth, maxHeight: viewport.size.height, alignment: .bottom)
+                    .environment(\.composerViewportHeight, viewport.size.height)
 
                 ActionToastView(state: toastState)
                     .frame(maxWidth: 420)
@@ -1055,6 +1046,7 @@ struct ChatView: View {
                     .padding(.bottom, composerHeight + 8)
                     .zIndex(9)
             }
+            .frame(width: viewport.size.width, height: viewport.size.height, alignment: .bottom)
         }
         .overlay(alignment: .top) {
             ActionToastView(state: toastState, edge: .top)
@@ -2943,7 +2935,7 @@ struct ChatView: View {
 
     private func loadInitialGitAvailability() async {
         let availabilityViewModel = if isHermesSession {
-            GitWorkspaceAvailabilityViewModel(git: browsableHermesWorkspace == nil ? nil : viewModel.hermesWorkspaceGit)
+            GitWorkspaceAvailabilityViewModel(git: viewModel.hermesWorkspace?.isLocal == true ? viewModel.hermesWorkspaceGit : nil)
         } else {
             GitWorkspaceAvailabilityViewModel(session: session, server: server)
         }
@@ -3596,7 +3588,7 @@ struct ChatView: View {
     private func addSelectedPassageToDraft(_ passage: String) {
         guard !passage.isEmpty else { return }
         persistedQuotesBinding.wrappedValue = draftQuotes + [ComposerQuote(text: passage)]
-        requestComposerFocusIfPossible()
+        requestComposerFocusIfPossible(replacingSearch: true)
     }
 
     private func parkQueuedMessages() {
@@ -4230,16 +4222,16 @@ struct ChatView: View {
     }
 
     private func applyInitialComposerFocusPolicyIfNeeded() {
-        guard !didApplyInitialComposerFocusPolicy else { return }
+        guard !continuity.didApplyInitialComposerFocusPolicy else { return }
         guard didCompleteInitialAppearance, isInitialComposerFocusContentReady else { return }
 
         if !viewModel.messages.isEmpty || viewModel.modelSelector.isPresented {
-            didApplyInitialComposerFocusPolicy = true
+            continuity.didApplyInitialComposerFocusPolicy = true
             return
         }
 
         guard viewModel.errorMessage == nil, canFocusComposer else { return }
-        didApplyInitialComposerFocusPolicy = true
+        continuity.didApplyInitialComposerFocusPolicy = true
         requestComposerFocusIfPossible()
     }
 
@@ -4257,12 +4249,12 @@ struct ChatView: View {
         requestComposerFocusIfPossible()
     }
 
-    private func requestComposerFocusIfPossible() {
+    private func requestComposerFocusIfPossible(replacingSearch: Bool = false) {
         guard canFocusComposer else { return }
 
         Task { @MainActor in
             await Task.yield()
-            guard canFocusComposer else { return }
+            guard canFocusComposer, replacingSearch || !continuity.isSearchingComposer else { return }
             composerIsFocused = true
         }
     }

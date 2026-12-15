@@ -627,9 +627,15 @@ struct HermesLostTurn: Equatable {
                                       cwd: cwd, terminalBackend: terminalBackend)
     }
 
-    var workspaceFiles: HermesWorkspaceFileClient? {
+    var supportsFilePathCompletion: Bool {
+        guard let workspace, workspace.supportsFileBrowser else { return false }
+        return workspace.isLocal || (isCanonical && workspace.terminalBackend == nil)
+    }
+
+    func workspaceFiles(forLocalReference: Bool = false) -> HermesWorkspaceFileClient? {
         guard let workspace, let http = (engine.wire as? BotClient)?.http else { return nil }
-        return HermesWorkspaceFileClient(context: workspace, http: http)
+        if forLocalReference && !supportsFilePathCompletion { return nil }
+        return HermesWorkspaceFileClient(context: workspace, http: http, requiresLocalBackend: forLocalReference)
     }
 
     func workspaceGit(showsCachedData: @escaping @MainActor @Sendable () -> Bool) -> HermesGitClient? {

@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import HermesMobile
 
 @MainActor
@@ -91,6 +92,34 @@ final class ChatAttachmentPreviewViewModelTests: APIClientTestCase {
             return XCTFail("A staged text file shows its draft copy, got \(String(describing: viewModel.preview))")
         }
         XCTAssertEqual(file.content, "first line\nsecond line\n")
+    }
+
+    func testStagedPhotoPreviewsTheSavedImageInsteadOfItsThumbnail() async throws {
+        let copies = BotAttachmentCopies()
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let original = CGSize(width: 3_072, height: 256)
+        let small = CGSize(width: 96, height: 8)
+        let image = UIGraphicsImageRenderer(size: original, format: format).pngData { _ in }
+        let thumbnail = UIGraphicsImageRenderer(size: small, format: format).pngData { _ in }
+        let copy = await copies.save(data: image, suggestedFilename: "coast.png")
+        let model = try ChatAttachmentPreviewViewModel(
+            session: makeFilePreviewSession(),
+            server: XCTUnwrap(URL(string: "https://example.test")),
+            item: ChatAttachmentPreviewItem(pending: PendingAttachment(
+                name: "coast.png", path: "", mime: "image/png", size: image.count, isImage: true,
+                thumbnailData: thumbnail, draftFileName: copy
+            )),
+            draftAttachmentStore: copies
+        )
+
+        await model.load()
+
+        guard case let .image(file) = model.preview else { return XCTFail("Expected an image preview") }
+        XCTAssertEqual(file.originalByteCount, image.count)
+        let width = try XCTUnwrap(model.previewImage).size.width
+        XCTAssertGreaterThan(width, small.width)
+        XCTAssertLessThan(width, original.width)
     }
 
     private func makeViewModel(name: String, size: Int? = nil, client: APIClient) throws -> ChatAttachmentPreviewViewModel {

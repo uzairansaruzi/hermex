@@ -72,24 +72,7 @@ struct ComposerSlashTrigger: Equatable {
     }
 
     func applying(_ replacement: String, to draft: String) -> (draft: String, selection: NSRange) {
-        let draft = draft as NSString
-        let location = min(max(0, range.location), draft.length)
-        let range = NSRange(location: location, length: min(max(0, range.length), draft.length - location))
-
-        var inserted = replacement
-        var caretOffset = 0
-        if inserted.hasSuffix(" "),
-           range.upperBound < draft.length,
-           Self.isSpace(draft.character(at: range.upperBound)) {
-            inserted.removeLast()
-            caretOffset = 1
-        }
-
-        let caret = range.location + (inserted as NSString).length + caretOffset
-        return (
-            draft.replacingCharacters(in: range, with: inserted),
-            NSRange(location: caret, length: 0)
-        )
+        ComposerTextEdit(range: range, replacement: replacement).applyingCompletion(to: draft)
     }
 
     private static func isAtDraftStart(_ draft: NSString, before start: Int) -> Bool {
@@ -117,11 +100,6 @@ struct ComposerSlashTrigger: Equatable {
     private static func isWhitespaceOrNewline(_ unit: UInt16) -> Bool {
         guard let scalar = Unicode.Scalar(UInt32(unit)) else { return false }
         return CharacterSet.whitespacesAndNewlines.contains(scalar)
-    }
-
-    private static func isSpace(_ unit: UInt16) -> Bool {
-        guard let scalar = Unicode.Scalar(UInt32(unit)) else { return false }
-        return CharacterSet.whitespaces.contains(scalar)
     }
 
     private static func isNewline(_ unit: UInt16) -> Bool {

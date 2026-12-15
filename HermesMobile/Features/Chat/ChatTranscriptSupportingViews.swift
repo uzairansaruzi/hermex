@@ -597,6 +597,18 @@ struct ChatScrollObserver: UIViewRepresentable {
     var didLoadMessages = false
     private var viewsOnScreen: [(id: UUID, returnsWaitingSend: (String, HermesWaitingSend.Return) -> Void)] = []
     private var suspensionScheduled = false
+    private var editorPosition: ComposerEditorPosition?
+    var isSearchingComposer: Bool { editorPosition?.search != nil }
+
+    func editorPosition(for view: UUID) -> Binding<ComposerEditorPosition?> {
+        Binding(get: { self.editorPosition }, set: { position in
+            guard self.viewsOnScreen.last?.id == view else { return }
+            self.editorPosition = position
+        })
+    }
+
+    var didApplyInitialComposerFocusPolicy = false
+
     private var transcriptsOnScreen: [ChatScrollPositionController] = []
     private var lastTranscript: ChatScrollPositionController?
     var visibleTranscript: ChatScrollPositionController? { transcriptsOnScreen.last }

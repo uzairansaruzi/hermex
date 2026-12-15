@@ -534,6 +534,28 @@ final class ChatTranscriptReflowTests: XCTestCase {
         XCTAssertEqual(distanceFromBottom(of: scrollView), 0, accuracy: 2, "The follower left the live edge")
     }
 
+    func testEmptyChatOpeningKeepsTheActiveCommandSearch() async throws {
+        let model = try makeViewModel(turns: 0)
+        let caret = NSRange(location: 0, length: 0)
+        let position = ComposerEditorPosition(
+            draft: "", selection: caret, focused: false, expanded: false,
+            search: ComposerToolSearch(tool: .commands, draft: "", selection: caret, text: "wor")
+        )
+        let (window, continuity) = try hostHermesHome(openChatOn: model, position: position)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await settle(window) { continuity.didApplyInitialComposerFocusPolicy }
+        await layOut(window)
+
+        func focusedField(_ view: UIView) -> UITextField? {
+            if view.isFirstResponder { return view as? UITextField }
+            for child in view.subviews {
+                if let field = focusedField(child) { return field }
+            }
+            return nil
+        }
+        XCTAssertEqual(focusedField(window)?.text, "wor")
+    }
+
     func testOnlyTheLastViewOnScreenStopsTheChat() throws {
         let model = try makeViewModel(turns: 1)
         let continuity = ChatContinuity()
@@ -562,7 +584,9 @@ final class ChatTranscriptReflowTests: XCTestCase {
         XCTAssertEqual(reached, [onScreen])
     }
 
-    private func hostHermesHome(openChatOn model: ChatViewModel) throws -> (window: UIWindow, continuity: ChatContinuity) {
+    private func hostHermesHome(
+        openChatOn model: ChatViewModel, position: ComposerEditorPosition? = nil
+    ) throws -> (window: UIWindow, continuity: ChatContinuity) {
         let server = try XCTUnwrap(URL(string: "http://127.0.0.1:9"))
         let connection = BotConnection(id: UUID(), name: "Width test", address: server, username: "fixture", password: "fixture-only")
         let entry = HermesSessionListEntry(server: server, connection: connection, profile: "default")
@@ -572,7 +596,9 @@ final class ChatTranscriptReflowTests: XCTestCase {
         let navigation = HermesSessionListNavigation()
         navigation.covers.chat = HermesSessionChat(server: server, connection: connection, target: .session(profile: "default", key: "session-abc"))
         let continuity = navigation.covers.chatContinuity
-        continuity.viewAppeared(UUID(), model: model) { _, _ in }
+        let view = UUID()
+        continuity.viewAppeared(view, model: model) { _, _ in }
+        continuity.editorPosition(for: view).wrappedValue = position
         continuity.didLoadMessages = true
         let avatar = SessionsHeader.Avatar(initials: "QA", color: .blue, foreground: .white,
             servers: .init(servers: [], activeServerID: nil), openSettings: {},

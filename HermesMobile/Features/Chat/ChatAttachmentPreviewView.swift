@@ -646,7 +646,7 @@ final class ChatAttachmentPreviewViewModel {
 
         let trimmedPath = item.path?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let path = trimmedPath, !path.isEmpty else {
-            if !item.inferredIsImage, let draftFileName = item.draftFileName {
+            if let draftFileName = item.draftFileName {
                 await loadDraftCopy(named: draftFileName, generation: generation)
             } else {
                 preview = localFallbackPreview
@@ -667,16 +667,9 @@ final class ChatAttachmentPreviewViewModel {
             if item.inferredIsImage {
                 let data = try await apiClient.rawFileData(sessionID: sessionID, path: path)
                 guard generation == loadGeneration, !Task.isCancelled else { return }
-                let previewData = await ImagePreviewDownsampler.previewDataAsync(
-                    from: data,
-                    maxPixelSize: ImagePreviewDownsampler.filePreviewMaxPixelSize
-                )
+                let image = await imagePreview(data)
                 guard generation == loadGeneration, !Task.isCancelled else { return }
-                if let previewData {
-                    preview = .image(.init(data: previewData, originalByteCount: data.count))
-                } else {
-                    preview = .unavailable(String(localized: "Could not decode this image."))
-                }
+                preview = image
             } else if item.inferredIsAudio {
                 let data = try await apiClient.rawFileData(sessionID: sessionID, path: path)
                 guard generation == loadGeneration, !Task.isCancelled else { return }
@@ -709,7 +702,11 @@ final class ChatAttachmentPreviewViewModel {
         let store = draftAttachmentStore
         do {
             let content: FilePreviewContent
-            if item.inferredIsAudio {
+            if item.inferredIsImage {
+                let data = try await store.data(named: fileName)
+                guard generation == loadGeneration, !Task.isCancelled else { return }
+                content = await imagePreview(data)
+            } else if item.inferredIsAudio {
                 content = .audio(try await store.data(named: fileName))
             } else if item.binaryPreview == .quickLook {
                 content = try await FilePreviewContent.loadQuickLook(name: item.displayName, knownSize: item.size) {
@@ -726,8 +723,22 @@ final class ChatAttachmentPreviewViewModel {
             preview = content
         } catch {
             guard generation == loadGeneration, !Task.isCancelled else { return }
-            errorMessage = error.localizedDescription
+            if item.inferredIsImage, item.localImageData != nil {
+                preview = localFallbackPreview
+            } else {
+                errorMessage = error.localizedDescription
+            }
         }
+    }
+
+    private func imagePreview(_ data: Data) async -> FilePreviewContent {
+        guard let image = await ImagePreviewDownsampler.previewDataAsync(
+            from: data, maxPixelSize: ImagePreviewDownsampler.filePreviewMaxPixelSize
+        ) else {
+            if item.localImageData != nil { return localFallbackPreview }
+            return .unavailable(String(localized: "Could not decode this image."))
+        }
+        return .image(.init(data: image, originalByteCount: data.count))
     }
 
     private func textPreview(_ text: StagedPasteText?, byteCount: Int) -> FilePreviewContent {
@@ -743,7 +754,7 @@ final class ChatAttachmentPreviewViewModel {
 
     private var localFallbackPreview: FilePreviewContent {
         if item.inferredIsImage, let data = item.localImageData {
-            return .image(.init(data: data, originalByteCount: data.count))
+            return .image(.init(data: data, originalByteCount: item.size ?? data.count))
         }
 
         return .unavailable(String(localized: "This attachment does not have a server file path."))

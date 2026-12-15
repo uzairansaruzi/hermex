@@ -409,6 +409,32 @@ final class ComposerChipGestureTests: XCTestCase {
         XCTAssertEqual(textView.selectedRange.location, displayOffsetBeforeRemoval - 2)
     }
 
+    func testAccessibilityPreviewsOpenCurrentChipsAndRejectRemovedOnes() throws {
+        let quote = ComposerQuote(text: "The trail climbs here")
+        let textView = makeTextView(
+            text: "@Docs/Map.md alongside @Docs/Map.md ",
+            quotes: [quote],
+            filePaths: ["Docs/Map.md"]
+        )
+        var openedQuote: ComposerQuote?
+        var openedPaths: [String] = []
+        textView.onTapQuote = { openedQuote = $0 }
+        textView.onTapChip = { if let path = $0.filePath { openedPaths.append(path) } }
+
+        let actions = try XCTUnwrap(textView.accessibilityCustomActions)
+        for action in actions { _ = action.actionHandler?(action) }
+        XCTAssertEqual(openedQuote, quote)
+        XCTAssertEqual(openedPaths, ["Docs/Map.md"])
+
+        textView.quotes = []
+        textView.replaceDocument(with: "A different draft")
+        openedQuote = nil
+        openedPaths = []
+        for action in actions { _ = action.actionHandler?(action) }
+        XCTAssertNil(openedQuote)
+        XCTAssertTrue(openedPaths.isEmpty)
+    }
+
     func testBackspaceAtDraftStartRemovesOnlyTheLastQuote() {
         let first = ComposerQuote(text: "First passage")
         let last = ComposerQuote(text: "Last passage")
@@ -628,7 +654,6 @@ private final class ComposerPresentationHarnessState {
     var selection: ComposerSelection
     var isFocused = true
     var inputHeight: CGFloat = 160
-    var measuredHeight: CGFloat = 160
 
     init() {
         selection = ComposerSelection(range: NSRange(location: (text as NSString).length, length: 0))
@@ -646,7 +671,6 @@ private struct ComposerPresentationHarness: View {
             selection: binding(\ComposerPresentationHarnessState.selection),
             isFocused: binding(\ComposerPresentationHarnessState.isFocused),
             inputHeight: binding(\ComposerPresentationHarnessState.inputHeight),
-            measuredHeight: binding(\ComposerPresentationHarnessState.measuredHeight),
             isDisabled: false,
             isCollapsed: false,
             keyboardCommands: ComposerKeyboardCommands(),
@@ -904,6 +928,33 @@ final class ComposerFocusTransitionTests: XCTestCase {
 
 @MainActor
 final class ComposerUndoTests: XCTestCase {
+    func testNarrowingTheEditorKeepsTheReferenceAndCanUndoTypingAfterIt() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 460, height: 480))
+        let editor = ComposerChipTextView(frame: CGRect(x: 0, y: 0, width: 440, height: 120))
+        window.addSubview(editor)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let path = "Source/WorkspaceProjectConfiguration.swift"
+        editor.chipFilePaths = [path]
+        editor.font = .systemFont(ofSize: 22)
+        XCTAssertTrue(editor.becomeFirstResponder())
+        editor.replaceDocument(with: "@\(path) ")
+        editor.layoutIfNeeded()
+        editor.insertText("check")
+        let caret = editor.sourceSelection
+
+        editor.frame.size.width = 190
+        editor.layoutIfNeeded()
+        editor.refreshChipsIfNeeded()
+
+        let reference = try XCTUnwrap(editor.attributedText.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)
+        XCTAssertLessThanOrEqual(reference.bounds.width, editor.bounds.width)
+        XCTAssertEqual(editor.sourceText, "@\(path) check")
+        XCTAssertEqual(editor.sourceSelection, caret)
+        try XCTUnwrap(editor.undoManager).undo()
+        XCTAssertEqual(editor.sourceText, "@\(path) ")
+    }
+
     func testRedrawingMidDictationLeavesItsUndoGroupOpen() throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         let textView = ComposerChipTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 120))

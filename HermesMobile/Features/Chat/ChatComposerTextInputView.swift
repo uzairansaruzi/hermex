@@ -3,19 +3,23 @@ import UIKit
 import UniformTypeIdentifiers
 
 enum ComposerTextInputHeight {
-    static let expandedMinimum: CGFloat = 72
+    static let expandedMinimum: CGFloat = 30
 
     static let shortViewportHeight: CGFloat = 360
-    static let shortViewportMinimum: CGFloat = 48
+    static let shortViewportMinimum: CGFloat = 44
 
     static func expanded(measured: CGFloat, verticalSizeClass: UserInterfaceSizeClass?, isViewportShort: Bool) -> CGFloat {
-        if isViewportShort { return shortViewportMinimum }
+        if isViewportShort { return min(max(expandedMinimum, measured), shortViewportMinimum) }
         return verticalSizeClass == .compact ? expandedMinimum : max(expandedMinimum, measured)
     }
 }
 
 extension EnvironmentValues {
-    @Entry var composerViewportIsShort = false
+    @Entry var composerViewportHeight: CGFloat = .infinity
+
+    var composerViewportIsShort: Bool {
+        composerViewportHeight < ComposerTextInputHeight.shortViewportHeight
+    }
 }
 
 struct ComposerTextInputView: View {
@@ -23,16 +27,19 @@ struct ComposerTextInputView: View {
     @Binding var selection: ComposerSelection
     @Binding var isFocused: Bool
     @Binding var inputHeight: CGFloat
-    @Binding var measuredHeight: CGFloat
 
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @Environment(\.composerViewportIsShort) private var viewportIsShort
+    @ScaledMetric(relativeTo: .body) private var minimumLineHeight: CGFloat = 24
+    @Environment(\.composerViewportHeight) private var viewportHeight
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(SessionChatPreferences.returnSendsKey) private var returnSends = false
 
     @State private var renderedChips: [ComposerChipToken] = []
+    @State private var editorWidth: CGFloat?
 
     let isDisabled: Bool
     let isCollapsed: Bool
+    var isSearching = false
     let keyboardCommands: ComposerKeyboardCommands
     let verticalPadding: CGFloat
     let chipSkills: [SkillSlashSuggestion]
@@ -52,13 +59,34 @@ struct ComposerTextInputView: View {
     var placeholder = String(localized: "Ask anything...")
     var acceptsAttachments = true
     var collapsedHorizontalPadding: CGFloat = 16
-    private let collapsedLineHeight: CGFloat = 22
+    var collapsedLineLimit = 1
+    var fillsViewport = false
+
+    private var fieldHeight: CGFloat? {
+        if isCollapsed || isSearching { return 0 }
+        if fillsViewport { return nil }
+        let viewportIsShort = viewportHeight < ComposerTextInputHeight.shortViewportHeight
+        if viewportHeight == .infinity {
+            return verticalSizeClass == .compact ? 72 : max(72, inputHeight)
+        }
+        if viewportIsShort, dynamicTypeSize.isAccessibilitySize {
+            let twoLines = minimumLineHeight * 2
+            let reserve = 3 * ChatComposerMetrics.actionSize
+            if viewportHeight >= twoLines + reserve {
+                return max(minimumLineHeight, min(inputHeight, twoLines))
+            }
+        }
+        return max(minimumLineHeight, ComposerTextInputHeight.expanded(
+            measured: inputHeight, verticalSizeClass: verticalSizeClass, isViewportShort: viewportIsShort
+        ))
+    }
 
     var body: some View {
         ZStack(alignment: isCollapsed ? .leading : .topLeading) {
             ComposerTextView(
                 text: $text,
                 selection: $selection,
+                layoutWidth: editorWidth,
                 isFocused: $isFocused,
                 isDisabled: isDisabled,
                 keyboardCommands: keyboardCommands,
@@ -81,49 +109,41 @@ struct ComposerTextInputView: View {
                 acceptsAttachments: acceptsAttachments,
                 accessibilityLabel: placeholder
             )
-            .frame(height: isCollapsed
-                ? collapsedLineHeight
-                : ComposerTextInputHeight.expanded(measured: inputHeight, verticalSizeClass: verticalSizeClass,
-                                                   isViewportShort: viewportIsShort))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.down) } action: { width in
+                if width > 0 { editorWidth = width }
+            }
+            .frame(height: fieldHeight)
+            .frame(maxHeight: fillsViewport ? .infinity : nil)
             .padding(.vertical, isCollapsed ? 0 : verticalPadding)
             .padding(.horizontal, 16)
             .opacity(isCollapsed ? 0 : 1)
             .allowsHitTesting(!isCollapsed)
-            .accessibilityHidden(isCollapsed)
+            .accessibilityHidden(isCollapsed || isSearching)
 
-            if isCollapsed {
+            if isCollapsed && !isSearching {
                 ComposerCollapsedDraft(
                     draft: text,
                     chips: renderedChips,
-                    placeholder: placeholder
+                    placeholder: placeholder,
+                    lineLimit: collapsedLineLimit,
+                    horizontalPadding: collapsedHorizontalPadding,
+                    onEdit: { if !isDisabled { isFocused = true } },
+                    onTapChip: onTapChip
                 )
-                    .padding(.horizontal, collapsedHorizontalPadding)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if !isDisabled { isFocused = true }
-                    }
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityHint(Text("Edit message"))
-            } else if text.isEmpty && quotes.isEmpty {
+            } else if !isSearching && text.isEmpty && quotes.isEmpty {
                 Text(placeholder)
-                    .foregroundStyle(Color(.appPlaceholder))
+                    .foregroundStyle(.appSecondary)
                     .padding(.horizontal, 16)
                     .padding(.vertical, verticalPadding)
                     .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .frame(minHeight: isCollapsed ? 44 : nil, alignment: isCollapsed ? .leading : .topLeading)
     }
 
     private func updateMeasuredHeight(_ newHeight: CGFloat) {
-        guard inputHeight != newHeight || measuredHeight != newHeight else { return }
-
-        DispatchQueue.main.async {
-            guard inputHeight != newHeight || measuredHeight != newHeight else { return }
-            inputHeight = newHeight
-            measuredHeight = newHeight
-        }
+        if inputHeight != newHeight { inputHeight = newHeight }
     }
 }
 
@@ -131,6 +151,10 @@ private struct ComposerCollapsedDraft: View {
     let draft: String
     let chips: [ComposerChipToken]
     let placeholder: String
+    let lineLimit: Int
+    let horizontalPadding: CGFloat
+    let onEdit: () -> Void
+    let onTapChip: (ComposerChipToken) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appAppearance) private var appearance
@@ -141,10 +165,49 @@ private struct ComposerCollapsedDraft: View {
 
     var body: some View {
         line
-            .lineLimit(1)
+            .lineLimit(lineLimit)
             .truncationMode(.tail)
-            .foregroundStyle(draft.isEmpty ? Color(.appPlaceholder) : Color(.appText))
+            .foregroundStyle(draft.isEmpty ? Color(.appTextSecondary) : Color(.appText))
+            .padding(.horizontal, horizontalPadding)
+            .padding(.top, lineLimit > 1 ? 7 : 0)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+                GeometryReader { proxy in
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { point in
+                            if let layout = layouts.first, let file = file(at: point, in: layout, proxy: proxy) {
+                                onTapChip(file)
+                            } else {
+                                onEdit()
+                            }
+                        }
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(spokenDraft))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(Text("Edit message"))
+            .accessibilityAction { onEdit() }
+            .accessibilityActions {
+                ForEach(Set(tokens.compactMap(\.filePath)).sorted(), id: \.self) { path in
+                    Button("Open \(path)") {
+                        if let token = tokens.first(where: { $0.filePath == path }) { onTapChip(token) }
+                    }
+                }
+            }
+    }
+
+    private func file(at point: CGPoint, in layout: Text.LayoutKey.AnchoredLayout, proxy: GeometryProxy) -> ComposerChipToken? {
+        let origin = proxy[layout.origin]
+        let local = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+        for run in layout.layout.flatMap({ $0 }) where run.typographicBounds.rect.contains(local) {
+            if let file = run[ComposerFileAttribute.self] {
+                return tokens.first(where: { $0.filePath == file.path })
+            }
+        }
+        return nil
     }
 
     private var tokens: [ComposerChipToken] {
@@ -153,7 +216,7 @@ private struct ComposerCollapsedDraft: View {
 
     private var line: Text {
         guard !draft.isEmpty else { return Text(placeholder) }
-        return ComposerChipTextLine.text(draft, tokens: tokens, style: chipStyle)
+        return ComposerChipTextLine.text(draft, tokens: tokens, style: chipStyle, marksFiles: true)
     }
 
     private var spokenDraft: String {
@@ -175,6 +238,7 @@ private struct ComposerCollapsedDraft: View {
 private struct ComposerTextView: UIViewRepresentable {
     @Binding var text: String
     @Binding var selection: ComposerSelection
+    let layoutWidth: CGFloat?
     @Binding var isFocused: Bool
     let isDisabled: Bool
     let keyboardCommands: ComposerKeyboardCommands
@@ -233,17 +297,16 @@ private struct ComposerTextView: UIViewRepresentable {
         textView.onTapChip = onTapChip
         textView.onTapQuote = onTapQuote
         textView.onRemoveQuote = onRemoveQuote
-        context.coordinator.reportHeight(for: textView)
         return textView
     }
 
     func updateUIView(_ textView: ComposerChipTextView, context: Context) {
         context.coordinator.onHeightChange = onHeightChange
+        textView.layoutWidth = layoutWidth
         if context.coordinator.fontFamily != AppFontSettings.shared.family {
             context.coordinator.fontFamily = AppFontSettings.shared.family
             textView.font = .app(forTextStyle: .body, at: context.environment.dynamicTypeSize)
             textView.refreshChipsIfNeeded()
-            context.coordinator.reportHeight(for: textView)
         }
         let isRTL = context.environment.layoutDirection == .rightToLeft
         textView.applyPresentationStyle(isRightToLeft: isRTL, isDisabled: isDisabled)
@@ -293,6 +356,7 @@ private struct ComposerTextView: UIViewRepresentable {
         var fontFamily = AppFontFamily.sanFrancisco
         var onDropFileProviders: ([NSItemProvider]) -> Void = { _ in }
         var onDropImageProviders: ([NSItemProvider]) -> Void = { _ in }
+        private var heightUpdatePending = false
         private var pendingFocusTarget: Bool?
         private var pendingEditingTarget: Bool?
         private var isApplyingBoundValue = false
@@ -462,9 +526,9 @@ private struct ComposerTextView: UIViewRepresentable {
 
                 if target {
                     guard self.isFocused, textView.isEditable, textView.window != nil else { return }
-                    textView.becomeFirstResponder()
+                    _ = textView.becomeFirstResponder()
                 } else if !self.isFocused, textView.isFirstResponder {
-                    textView.resignFirstResponder()
+                    _ = textView.resignFirstResponder()
                 }
             }
         }
@@ -572,12 +636,18 @@ private struct ComposerTextView: UIViewRepresentable {
             }
         }
 
-        func reportHeight(for textView: UITextView) {
-            guard textView.bounds.width > 0 else { return }
+        func reportHeight(for textView: ComposerChipTextView) {
+            guard !heightUpdatePending else { return }
+            heightUpdatePending = true
+            DispatchQueue.main.async { [weak self, weak textView] in
+                guard let self else { return }
+                heightUpdatePending = false
+                guard let textView, textView.window != nil, textView.editorWidth > 0 else { return }
 
-            let fittingSize = CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)
-            let height = ceil(textView.sizeThatFits(fittingSize).height)
-            onHeightChange(min(160, max(22, height)))
+                let fittingSize = CGSize(width: textView.editorWidth, height: .greatestFiniteMagnitude)
+                let height = ceil(textView.sizeThatFits(fittingSize).height)
+                onHeightChange(min(160, max(22, height)))
+            }
         }
     }
 }

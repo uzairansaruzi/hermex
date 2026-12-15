@@ -19,9 +19,10 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     private let previewLimit: Int
     private var expectedBackend: String?
 
-    init(context: HermesWorkspaceContext, http: HermesConnection, previewLimit: Int = BotArtifactBuffer.maximumBytes) {
+    init(context: HermesWorkspaceContext, http: HermesConnection, previewLimit: Int = BotArtifactBuffer.maximumBytes,
+         requiresLocalBackend: Bool = false) {
         self.context = context
-        expectedBackend = context.terminalBackend
+        expectedBackend = requiresLocalBackend ? "local" : context.terminalBackend
         self.http = http
         self.previewLimit = previewLimit
         scope = "\(context.server.absoluteString)|hermes|\(context.profile)|\(context.storedKey)|\(context.cwd)"

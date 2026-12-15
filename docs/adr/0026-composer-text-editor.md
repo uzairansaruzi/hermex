@@ -50,6 +50,10 @@ Lives in: `HermesMobile/Features/Chat/ComposerChipTextView.swift`
 
 Lives in: `HermesMobile/Features/Chat/ComposerChipTextView.swift`
 
+## Fit chips to the current editor width in place
+
+A fold, a sidebar or an expanded draft can change the editor width independently of the keyboard. Replacing the attributed document for those changes would clear UIKit's undo stack. Update the existing attachments and invalidate their layout while preserving the source selection. Wait for marked text to commit before redrawing.
+
 ## Reassign font and textColor after replacing the document
 
 Assigning a non-uniform `attributedText` clears `font` and `textColor`, and every later render reads them back as its base attributes. `ComposerChipTextView` sets both again right after it assigns a new document.

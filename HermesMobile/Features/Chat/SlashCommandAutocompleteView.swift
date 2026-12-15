@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SlashCommandAutocompleteView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.showsComposerShortcutSearch) private var browsing
     @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 48
     @ScaledMetric(relativeTo: .subheadline) private var emptyPanelHeight: CGFloat = 64
 
@@ -15,6 +17,7 @@ struct SlashCommandAutocompleteView: View {
     let skillsOnly: Bool
     let selectedReasoningEffort: String?
     var scope: SlashCommandScope = .webui
+    var prioritizesSetup = false
     var reasoningLevels = SlashCommandCatalog.reasoningLevels
     var hostCompletion: HermesSlashCompletion?
     let onSelectCommand: (SlashCommand) -> Void
@@ -43,14 +46,8 @@ struct SlashCommandAutocompleteView: View {
                 commandList(results)
             }
         }
-        .adaptiveGlass(
-            .regular,
-            fallbackMaterial: .ultraThinMaterial,
-            in: RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous))
-        .shadow(color: Color.black.opacity(0.15), radius: 12, y: 4)
         .composerPanelHeight(panelHeight(for: results, parsed: parsed))
+        .modifier(ComposerSuggestionSurface())
         .task(id: rankingInput) {
             let ranked = await rankingInput.rankedResults()
             guard !Task.isCancelled else { return }
@@ -87,7 +84,9 @@ struct SlashCommandAutocompleteView: View {
                 query: parsed.commandName,
                 skills: skillSuggestions,
                 agentCommands: agentCommands,
-                builtins: scope.builtins,
+                builtins: prioritizesSetup && parsed.commandName.isEmpty
+                    ? scope.builtins.filter { $0.subArgs != .none } + scope.builtins.filter { $0.subArgs == .none }
+                    : scope.builtins,
                 matchesAliases: scope.isHermes
             )
         }
@@ -107,6 +106,9 @@ struct SlashCommandAutocompleteView: View {
     private func panelHeight(for results: SlashAutocompleteResults, parsed: ParsedSlashQuery) -> CGFloat {
         let rowCount = visibleRowCount(for: results, parsed: parsed)
         guard rowCount > 0 else { return emptyPanelHeight }
+        if dynamicTypeSize.isAccessibilitySize, results.commandRowCount == 1 {
+            return ChatComposerMetrics.panelMaximumHeight
+        }
         return CGFloat(rowCount) * rowHeight
     }
 
@@ -127,31 +129,43 @@ struct SlashCommandAutocompleteView: View {
     @ViewBuilder
     private func commandList(_ results: SlashAutocompleteResults) -> some View {
         if results.hasNoCommandRows {
-            Text("No commands or skills match \"\(parsed.commandName)\"")
-                .font(AppFont.subheadline())
-                .foregroundStyle(.appSecondary)
-                .padding(.vertical, 20)
-                .frame(maxWidth: .infinity)
-        } else {
-            let commands = results.commands
-            let skills = results.skills
-            let agentCommands = results.agentCommands
-
-            ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    ForEach(commands, id: \.id) { command in
-                        commandRow(command)
-                    }
-
-                    ForEach(skills, id: \.id) { skill in
-                        skillRow(skill)
-                    }
-
-                    ForEach(agentCommands, id: \.id) { command in
-                        agentCommandRow(command)
-                    }
+            Group {
+                if browsing {
+                    Text("No matches")
+                } else if skillsOnly {
+                    Text("No skills match \"\(parsed.commandName)\".")
+                } else {
+                    Text("No commands or skills match \"\(parsed.commandName)\"")
                 }
             }
+            .font(AppFont.subheadline())
+            .foregroundStyle(.appSecondary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity)
+        } else if results.commandRowCount == 1, dynamicTypeSize.isAccessibilitySize {
+            ViewThatFits(in: .vertical) {
+                VStack(spacing: 0) { commandRows(results) }
+                    .fixedSize(horizontal: false, vertical: true)
+                ScrollView(showsIndicators: false) { commandRows(results) }
+            }
+        } else {
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 0) { commandRows(results) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func commandRows(_ results: SlashAutocompleteResults) -> some View {
+        ForEach(results.commands, id: \.id) { command in
+            commandRow(command)
+        }
+        ForEach(results.skills, id: \.id) { skill in
+            skillRow(skill)
+        }
+        ForEach(results.agentCommands, id: \.id) { command in
+            agentCommandRow(command)
         }
     }
 
@@ -192,7 +206,7 @@ struct SlashCommandAutocompleteView: View {
                 hint: skill.category,
                 detail: skill.description,
                 style: .skill,
-                icon: "bolt.fill"
+                icon: "hammer.fill"
             )
         }
         .buttonStyle(.plain)
@@ -243,43 +257,48 @@ struct SlashCommandAutocompleteView: View {
         style: RowStyle,
         icon: String? = nil
     ) -> some View {
-        HStack(spacing: 12) {
-            if let icon {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            if let icon, dynamicTypeSize < .accessibility3 {
                 Image(systemName: icon)
-                    .font(AppFont.caption2(weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .font(AppFont.footnote(weight: .semibold))
+                    .foregroundStyle(Color(.appAccent))
                     .accessibilityHidden(true)
             }
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: name)
+                        .font(style.nameFont)
+                        .foregroundStyle(.appPrimary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                        .truncationMode(.middle)
+                        .layoutPriority(1)
 
-            Text(name)
-                .font(style.nameFont)
-                .foregroundStyle(.appPrimary)
-                .lineLimit(1)
-                .layoutPriority(2)
-
-            if let hint {
-                Text(hint)
-                    .font(style.hintFont)
-                    .foregroundStyle(.appSecondary)
-                    .lineLimit(1)
-                    .layoutPriority(1)
-            }
-
-            Spacer(minLength: 8)
-
-            if let detail {
-                Text(detail)
-                    .font(AppFont.caption())
-                    .foregroundStyle(.appSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    if let hint, !hint.isEmpty, !dynamicTypeSize.isAccessibilitySize {
+                        ViewThatFits(in: .horizontal) {
+                            Text(verbatim: hint)
+                                .font(style.hintFont)
+                                .foregroundStyle(.appSecondary)
+                                .fixedSize()
+                            Color.clear.frame(width: 0, height: 0)
+                        }
+                    }
+                }
+                if let detail, !detail.isEmpty {
+                    Text(verbatim: detail)
+                        .font(AppFont.caption())
+                        .foregroundStyle(.appSecondary)
+                        .lineLimit(1)
+                }
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, 6)
+        .frame(minHeight: rowHeight)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(verbatim: hint ?? ""), isEnabled: dynamicTypeSize.isAccessibilitySize && hint != nil)
     }
-
 
     @ViewBuilder
     private func subArgList(for command: SlashCommand, results: SlashAutocompleteResults) -> some View {
@@ -358,7 +377,8 @@ struct SlashCommandAutocompleteView: View {
                                 }
                             }
                             .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
+                            .padding(.vertical, 10)
+                            .frame(minHeight: rowHeight)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -373,7 +393,8 @@ struct SlashCommandAutocompleteView: View {
         case .models:
             let allModels = modelGroups.flatMap(\.allModels).map(\.id)
             var seen = Set<String>()
-            return allModels.filter { seen.insert($0).inserted }
+            let selected = selectedModelID.flatMap { allModels.contains($0) ? [$0] : nil } ?? []
+            return (selected + allModels).filter { seen.insert($0).inserted }
         case .workspaces:
             let roots = workspaceRoots.compactMap(\.path)
             let suggestions = workspaceSuggestions

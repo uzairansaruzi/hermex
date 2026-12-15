@@ -46,6 +46,7 @@ extension NSAttributedString.Key {
 
 struct ComposerChipMetrics: Equatable {
     let labelFont: UIFont
+    let baselineOffset: CGFloat
     let height: CGFloat
     let cornerRadius: CGFloat
     let iconSize: CGFloat
@@ -58,11 +59,17 @@ struct ComposerChipMetrics: Equatable {
         let scale = height / 24
 
         self.labelFont = labelFont
+        baselineOffset = floor((editorFont.capHeight - height) / 2)
         self.height = height
         cornerRadius = 7 * scale
         iconSize = round(14 * scale)
         iconGap = 5 * scale
-        horizontalPadding = 9 * scale
+        horizontalPadding = min(14, 9 * scale)
+    }
+
+    func inlineWidth(of label: String) -> CGFloat {
+        let size = (label as NSString).size(withAttributes: [.font: labelFont])
+        return ceil(2 * horizontalPadding + iconSize + iconGap + size.width)
     }
 }
 
@@ -163,8 +170,9 @@ struct ComposerChipMetrics: Equatable {
         maximumWidth: CGFloat?,
         usesAccentIcon: Bool
     ) -> UIImage {
-        let background = UIColor.appFillSecondary.resolvedColor(with: traits)
-        let border = UIColor.appSeparator.resolvedColor(with: traits)
+        let accent = UIColor.appAccent.resolvedColor(with: traits)
+        let background = usesAccentIcon ? accent.withAlphaComponent(0.12) : UIColor.appFillSecondary.resolvedColor(with: traits)
+        let border = usesAccentIcon ? accent.withAlphaComponent(0.30) : UIColor.appSeparator.resolvedColor(with: traits)
         let textColor = UIColor.appText.resolvedColor(with: traits)
 
         let icon = iconImage(
@@ -175,16 +183,19 @@ struct ComposerChipMetrics: Equatable {
         )
 
         let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.lineBreakMode = .byTruncatingTail
+        paragraphStyle.lineBreakMode = usesAccentIcon ? .byTruncatingTail : .byTruncatingMiddle
         let attributes: [NSAttributedString.Key: Any] = [
             .font: metrics.labelFont,
             .foregroundColor: textColor,
             .paragraphStyle: paragraphStyle
         ]
         let textSize = (label as NSString).size(withAttributes: attributes)
-        let iconWidth = icon == nil ? 0 : metrics.iconSize + metrics.iconGap
+        let roomForIcon = maximumWidth.map {
+            $0 >= metrics.horizontalPadding * 2 + metrics.iconSize + metrics.iconGap + 3 * metrics.labelFont.pointSize
+        } ?? true
+        let iconWidth = roomForIcon && icon != nil ? metrics.iconSize + metrics.iconGap : 0
         let naturalWidth = ceil(metrics.horizontalPadding * 2 + iconWidth + textSize.width)
-        let width = maximumWidth.map { min(naturalWidth, max(metrics.height * 2, $0)) } ?? naturalWidth
+        let width = maximumWidth.map { min(naturalWidth, max(1, $0)) } ?? naturalWidth
         let textWidth = max(0, width - metrics.horizontalPadding * 2 - iconWidth)
 
         let format = UIGraphicsImageRendererFormat(for: traits)
@@ -213,14 +224,14 @@ struct ComposerChipMetrics: Equatable {
                 ? metrics.horizontalPadding
                 : metrics.horizontalPadding + iconWidth
 
-            icon?.draw(
-                in: CGRect(
+            if iconWidth > 0 {
+                icon?.draw(in: CGRect(
                     x: iconX,
                     y: (metrics.height - metrics.iconSize) / 2,
                     width: metrics.iconSize,
                     height: metrics.iconSize
-                )
-            )
+                ))
+            }
 
             (label as NSString).draw(
                 in: CGRect(
@@ -259,6 +270,10 @@ struct ComposerChipTextStyle {
     }
 }
 
+struct ComposerFileAttribute: TextAttribute {
+    let path: String
+}
+
 enum ComposerChipTextLine {
     static func validTokens(_ tokens: [ComposerChipToken], in text: String) -> [ComposerChipToken] {
         let string = text as NSString
@@ -273,7 +288,8 @@ enum ComposerChipTextLine {
     @MainActor static func text(
         _ text: String,
         tokens: [ComposerChipToken],
-        style: ComposerChipTextStyle
+        style: ComposerChipTextStyle,
+        marksFiles: Bool = false
     ) -> Text {
         guard !tokens.isEmpty else { return Text(verbatim: text) }
 
@@ -287,14 +303,23 @@ enum ComposerChipTextLine {
                 line = line + Text(verbatim: plain)
             }
 
-            let chip = ComposerChipRenderer.image(
-                label: token.label,
-                icon: token.icon,
-                metrics: style.metrics,
-                traits: style.traits,
-                isRightToLeft: style.isRightToLeft
-            )
-            line = line + Text(Image(uiImage: chip))
+            var label: Text
+            if style.metrics.inlineWidth(of: token.label) > 220 {
+                label = Text(verbatim: token.source).fontWeight(.medium)
+            } else {
+                let chip = ComposerChipRenderer.image(
+                    label: token.label,
+                    icon: token.icon,
+                    metrics: style.metrics,
+                    traits: style.traits,
+                    isRightToLeft: style.isRightToLeft
+                )
+                label = Text(Image(uiImage: chip)).baselineOffset(style.metrics.baselineOffset)
+            }
+            if marksFiles, let path = token.filePath {
+                label = label.customAttribute(ComposerFileAttribute(path: path))
+            }
+            line = line + label
             cursor = token.range.upperBound
         }
 
