@@ -3588,7 +3588,7 @@ struct ChatView: View {
     private func addSelectedPassageToDraft(_ passage: String) {
         guard !passage.isEmpty else { return }
         persistedQuotesBinding.wrappedValue = draftQuotes + [ComposerQuote(text: passage)]
-        requestComposerFocusIfPossible()
+        requestComposerFocusIfPossible(replacingSearch: true)
     }
 
     private func parkQueuedMessages() {
@@ -4249,12 +4249,12 @@ struct ChatView: View {
         requestComposerFocusIfPossible()
     }
 
-    private func requestComposerFocusIfPossible() {
+    private func requestComposerFocusIfPossible(replacingSearch: Bool = false) {
         guard canFocusComposer else { return }
 
         Task { @MainActor in
             await Task.yield()
-            guard canFocusComposer else { return }
+            guard canFocusComposer, replacingSearch || !continuity.isSearchingComposer else { return }
             composerIsFocused = true
         }
     }

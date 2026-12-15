@@ -8,6 +8,8 @@ The empty composer folds to a pill. A saved draft shows its first two lines. Onl
 
 The shortcut browser uses a separate field. Closing it discards the query and restores the selection without editing the document. A file or skill replaces that selection. A command goes before the whole prompt because Hermes reads commands at the beginning. Ignore a pick if the draft changed during search. When closing the browser, SwiftUI can still read the outgoing field for one update. Bind the query directly and allow the search to be absent during that update.
 
+Session startup can finish while the user is already searching. Automatic focus checks the current search just before focusing the draft. Choosing **Ask Hermex** returns to the editor immediately. Switching fields can leave the keyboard in place or use a hardware keyboard, so there may be no keyboard notification to open the card.
+
 ## Bound the editor to the chat viewport
 
 The toast and prompt overlays reserve the measured composer height plus a gap. If the expanded composer grows to fill their shared stack, it can take that gap as additional space on every layout pass and hang the main thread. Limit its proposed height to the viewport above the keyboard and anchor the stack to the bottom.

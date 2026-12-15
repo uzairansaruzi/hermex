@@ -920,8 +920,8 @@ struct MessageComposerView: View {
                 isCardOpen = false
                 return
             }
-            toolSearch = nil
-            if keyboardIsVisible {
+            if keyboardIsVisible || toolSearch != nil {
+                toolSearch = nil
                 isCardOpen = true
             } else {
                 let fallback = DispatchWorkItem { isCardOpen = isFocused }
