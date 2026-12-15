@@ -1905,7 +1905,7 @@ struct MessageComposerView: View {
     }
 
     private var canFocusTextView: Bool {
-        !modelSelector.isPresented && !isReadOnly && !isUploadingAttachment && uploadAttachmentErrorMessage == nil
+        toolSearch == nil && !modelSelector.isPresented && !isReadOnly && !isUploadingAttachment && uploadAttachmentErrorMessage == nil
     }
 
     private func prepareForComposerPresentation() {
