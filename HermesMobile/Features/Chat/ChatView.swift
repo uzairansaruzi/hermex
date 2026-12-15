@@ -430,7 +430,6 @@ struct ChatView: View {
     @State private var didApplyRestoredDraftSettings = false
     @State private var didCompleteInitialAppearance = false
     @State private var isInitialComposerFocusContentReady = false
-    @State private var didApplyInitialComposerFocusPolicy = false
     @State private var shouldRestoreComposerFocusAfterPreview = false
     @State private var responseCompletionNotificationTracker = ResponseCompletionNotificationTracker()
     @State private var pendingNotificationOffer: NotificationOffer.Offer?
@@ -761,7 +760,8 @@ struct ChatView: View {
             showsNewChatControls: showsNewChatControls,
             uploadsAttachmentsOnSend: isHermesSession,
             onCancelAttachmentUpload: viewModel.isSendingAttachments ? { viewModel.cancelAttachmentUpload() } : nil,
-            hermesTranscriber: hermesTranscriber
+            hermesTranscriber: hermesTranscriber,
+            editorPosition: didHydrateDraft ? continuity.editorPosition(for: viewID) : nil
         )
         .environment(\.layoutDirection, chatLayoutDirection)
         .background(
@@ -1046,8 +1046,8 @@ struct ChatView: View {
                 clarificationInset(maximumExpandedHeight: clarificationMaximumHeight)
 
                 messageComposer
-                    .frame(maxWidth: composerMaximumWidth)
-                    .environment(\.composerViewportIsShort, viewport.size.height < ComposerTextInputHeight.shortViewportHeight)
+                    .frame(maxWidth: composerMaximumWidth, maxHeight: viewport.size.height, alignment: .bottom)
+                    .environment(\.composerViewportHeight, viewport.size.height)
 
                 ActionToastView(state: toastState)
                     .frame(maxWidth: 420)
@@ -1055,6 +1055,7 @@ struct ChatView: View {
                     .padding(.bottom, composerHeight + 8)
                     .zIndex(9)
             }
+            .frame(width: viewport.size.width, height: viewport.size.height, alignment: .bottom)
         }
         .overlay(alignment: .top) {
             ActionToastView(state: toastState, edge: .top)
@@ -4230,16 +4231,16 @@ struct ChatView: View {
     }
 
     private func applyInitialComposerFocusPolicyIfNeeded() {
-        guard !didApplyInitialComposerFocusPolicy else { return }
+        guard !continuity.didApplyInitialComposerFocusPolicy else { return }
         guard didCompleteInitialAppearance, isInitialComposerFocusContentReady else { return }
 
         if !viewModel.messages.isEmpty || viewModel.modelSelector.isPresented {
-            didApplyInitialComposerFocusPolicy = true
+            continuity.didApplyInitialComposerFocusPolicy = true
             return
         }
 
         guard viewModel.errorMessage == nil, canFocusComposer else { return }
-        didApplyInitialComposerFocusPolicy = true
+        continuity.didApplyInitialComposerFocusPolicy = true
         requestComposerFocusIfPossible()
     }
 

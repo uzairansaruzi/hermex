@@ -61,6 +61,7 @@ final class ComposerFilePathSearch {
                 sessionID: sessionID,
                 apiClient: apiClient
             )
+            try Task.checkCancellation()
             guard generation == self.generation else { return }
             isLoading = false
             matches = Self.ranked(nodes, against: request.segment)
@@ -79,9 +80,14 @@ final class ComposerFilePathSearch {
 
         do {
             let rows = try await load(query)
+            try Task.checkCancellation()
             guard generation == self.generation else { return }
             isLoading = false
-            matches = rows
+            if query.isEmpty || query.hasSuffix("/") {
+                matches = rows.filter { !$0.name.hasPrefix(".") } + rows.filter { $0.name.hasPrefix(".") }
+            } else {
+                matches = rows
+            }
         } catch {
             guard generation == self.generation else { return }
             isLoading = false
@@ -97,7 +103,7 @@ final class ComposerFilePathSearch {
 
         let cacheGeneration = self.cacheGeneration
         let response = try await apiClient.directoryList(sessionID: sessionID, path: directory)
-        guard cacheGeneration == self.cacheGeneration else { throw CancellationError() }
+        guard cacheGeneration == self.cacheGeneration, !Task.isCancelled else { throw CancellationError() }
 
         let nodes = Self.nodes(from: response.entries ?? [], in: directory)
         listings[directory] = nodes

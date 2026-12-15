@@ -4,6 +4,8 @@ struct FilePathAutocompleteView: View {
     @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 48
     @ScaledMetric(relativeTo: .subheadline) private var emptyPanelHeight: CGFloat = 64
 
+    @State private var displayed: LoadKey?
+
     let query: String
     let search: ComposerFilePathSearch
     let load: (String) async -> Void
@@ -11,34 +13,38 @@ struct FilePathAutocompleteView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if search.matches.isEmpty {
+            if !isCurrent || search.matches.isEmpty {
                 emptyText
                     .font(AppFont.subheadline())
                     .foregroundStyle(.appSecondary)
                     .padding(.vertical, 20)
                     .frame(maxWidth: .infinity)
             } else {
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(search.matches, id: \.id) { match in
-                            FilePathRow(match: match, onSelect: onSelect)
+                            FilePathRow(
+                                match: match,
+                                showsFolder: !query.hasPrefix("\(match.parentPath)/"),
+                                onSelect: onSelect
+                            )
                         }
                     }
                 }
             }
         }
-        .adaptiveGlass(
-            .regular,
-            fallbackMaterial: .ultraThinMaterial,
-            in: RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous))
-        .shadow(color: Color.black.opacity(0.15), radius: 12, y: 4)
         .composerPanelHeight(panelHeight)
-        .task(id: LoadKey(query: query, scope: search.scopeRevision)) {
+        .modifier(ComposerSuggestionSurface())
+        .task(id: loadKey) {
+            let request = loadKey
             await load(query)
+            guard !Task.isCancelled, request == loadKey else { return }
+            displayed = request
         }
     }
+
+    private var loadKey: LoadKey { LoadKey(query: query, scope: search.scopeRevision) }
+    private var isCurrent: Bool { displayed == loadKey }
 
     private struct LoadKey: Equatable {
         let query: String
@@ -47,7 +53,7 @@ struct FilePathAutocompleteView: View {
 
     @ViewBuilder
     private var emptyText: some View {
-        if search.isLoading {
+        if !isCurrent || search.isLoading {
             Text("Searching files…")
         } else {
             Text("No matching files or folders.")
@@ -55,13 +61,15 @@ struct FilePathAutocompleteView: View {
     }
 
     private var panelHeight: CGFloat {
-        guard !search.matches.isEmpty else { return emptyPanelHeight }
+        guard isCurrent && !search.matches.isEmpty else { return emptyPanelHeight }
         return CGFloat(search.matches.count) * rowHeight
     }
 }
 
 struct FilePathRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let match: ComposerFilePathSearch.Match
+    var showsFolder = true
     let onSelect: (ComposerFilePathSearch.Match) -> Void
 
     var body: some View {
@@ -71,47 +79,47 @@ struct FilePathRow: View {
             HStack(spacing: 12) {
                 icon(for: match)
                     .frame(width: 20)
+                    .accessibilityHidden(true)
 
-                Text(match.name)
-                    .font(AppFont.subheadline(weight: .semibold))
-                    .foregroundStyle(.appPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .layoutPriority(2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: match.name)
+                        .font(AppFont.subheadline(weight: .semibold))
+                        .foregroundStyle(.appPrimary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                        .truncationMode(.middle)
 
-                if !match.parentPath.isEmpty {
-                    Text(match.parentPath)
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                        .layoutPriority(1)
+                    if showsFolder && !match.parentPath.isEmpty {
+                        Text(verbatim: match.parentPath)
+                            .font(AppFont.caption())
+                            .foregroundStyle(.appSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                    }
                 }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                Spacer(minLength: 8)
-
-                if match.isDirectory {
-                    Image(systemName: "chevron.forward")
-                        .font(AppFont.caption2(weight: .semibold))
-                        .foregroundStyle(.appTertiary)
-                }
+                Image(systemName: match.isDirectory ? "chevron.forward" : "plus")
+                    .font(AppFont.caption2(weight: .semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .foregroundStyle(.appTertiary)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 5)
+            .frame(minHeight: 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(for: match))
-        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(Text(verbatim: match.parentPath))
     }
 
     @ViewBuilder
     private func icon(for match: ComposerFilePathSearch.Match) -> some View {
         if match.isDirectory {
             Image(systemName: "folder")
-                .font(.system(size: 16))
-                .foregroundStyle(Color(uiColor: .systemGray))
+                .font(.system(size: 18))
+                .foregroundStyle(Color(.appAccent))
         } else {
             FileIcon.resolve(match.name).image
                 .resizable()

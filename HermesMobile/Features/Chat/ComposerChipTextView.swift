@@ -3,11 +3,31 @@ import UniformTypeIdentifiers
 
 final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
     private var pendingTransitionFocus: UUID?
+    private var previousViewportSize: CGSize = .zero
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.size != previousViewportSize, !bounds.isEmpty, markedTextRange == nil else { return }
+        previousViewportSize = bounds.size
+        guard isFirstResponder, !isTracking, !isDecelerating,
+              let selection = selectedTextRange, selection.isEmpty else { return }
+        let caret = caretRect(for: selection.start)
+        if !bounds.contains(caret), !caret.isNull, !caret.isInfinite {
+            scrollRectToVisible(caret, animated: false)
+        }
+    }
+
+    var layoutWidth: CGFloat?
+    var editorWidth: CGFloat { layoutWidth ?? bounds.width }
     var wantsDeferredFocus: () -> Bool = { true }
 
     override func becomeFirstResponder() -> Bool {
-        guard let coordinator = owningViewController?.transitionCoordinator else {
+        let owner = owningViewController
+        if !wantsDeferredFocus(), let presented = owner?.presentedViewController, !presented.isBeingDismissed {
+            cancelDeferredFocus()
+            return false
+        }
+        guard let coordinator = owner?.transitionCoordinator else {
             cancelDeferredFocus()
             return super.becomeFirstResponder()
         }
@@ -103,6 +123,7 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
     private(set) var renderedTokens: [ComposerChipToken] = []
     private(set) var renderedQuotes: [ComposerQuote] = []
     private var renderedStyle: ChipRenderStyle?
+    private var renderedWidth: CGFloat = 0
     private var isUndoClearPending = false
     private lazy var chipTapRecognizer: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleChipTap))
@@ -119,7 +140,6 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         let accessibilityContrast: UIAccessibilityContrast
         let displayScale: CGFloat
         let isRightToLeft: Bool
-        let quoteMaximumWidth: CGFloat
     }
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
@@ -181,14 +201,54 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard gestureRecognizer === chipTapRecognizer else { return true }
         guard !renderedTokens.isEmpty || !renderedQuotes.isEmpty else { return false }
-        return tappableChip(at: touch.location(in: self)) != nil
+        guard let chip = tappableChip(at: touch.location(in: self)) else { return false }
+        switch chip {
+        case .reference(let token): gestureRecognizer.cancelsTouchesInView = token.filePath != nil
+        case .quote: gestureRecognizer.cancelsTouchesInView = true
+        }
+        return true
     }
 
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        gestureRecognizer === chipTapRecognizer || otherGestureRecognizer === chipTapRecognizer
+        !chipTapRecognizer.cancelsTouchesInView
+            && (gestureRecognizer === chipTapRecognizer || otherGestureRecognizer === chipTapRecognizer)
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        gestureRecognizer === chipTapRecognizer && gestureRecognizer.cancelsTouchesInView
+            && otherGestureRecognizer is UITapGestureRecognizer
+    }
+
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get {
+            var actions = super.accessibilityCustomActions ?? []
+            for quote in renderedQuotes {
+                let name = String(localized: "Preview \(quote.preview)")
+                actions.append(UIAccessibilityCustomAction(name: name) { [weak self, id = quote.id] _ in
+                    guard let self, let current = renderedQuotes.first(where: { $0.id == id }) else { return false }
+                    onTapQuote(current)
+                    return true
+                })
+            }
+            var seen = Set<String>()
+            for token in renderedTokens {
+                guard let path = token.filePath, seen.insert(path).inserted else { continue }
+                let name = String(localized: "Open \(path)")
+                actions.append(UIAccessibilityCustomAction(name: name) { [weak self] _ in
+                    guard let self, let current = renderedTokens.first(where: { $0.filePath == path }) else { return false }
+                    onTapChip(current)
+                    return true
+                })
+            }
+            return actions.isEmpty ? nil : actions
+        }
+        set { super.accessibilityCustomActions = newValue }
     }
 
     private func rebuildChipCatalog() {
@@ -249,9 +309,12 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
             catalog: chipCatalog,
             preservingTrailing: renderedTokens
         )
-        guard tokens != renderedTokens || quotes != renderedQuotes || currentStyle != renderedStyle else { return }
-
-        render(source: source, tokens: tokens, quotes: quotes, sourceSelection: sourceSelection)
+        if tokens != renderedTokens || quotes != renderedQuotes || currentStyle != renderedStyle {
+            render(source: source, tokens: tokens, quotes: quotes, sourceSelection: sourceSelection)
+        } else if renderedWidth != editorWidth, editorWidth > 0 {
+            renderedWidth = editorWidth
+            if !tokens.isEmpty || !quotes.isEmpty { fitChipsToEditor() }
+        }
     }
 
     func replaceDocument(with source: String, isComplete: Bool = false) {
@@ -289,8 +352,7 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
             appearance: traitCollection[AppAppearanceTrait.self],
             accessibilityContrast: traitCollection.accessibilityContrast,
             displayScale: traitCollection.displayScale,
-            isRightToLeft: isRightToLeft,
-            quoteMaximumWidth: max(120, min(260, bounds.width * 0.72))
+            isRightToLeft: isRightToLeft
         )
     }
 
@@ -322,8 +384,14 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         let text = source as NSString
 
         let document = NSMutableAttributedString()
+        func append(_ attachment: NSTextAttachment) {
+            let chip = NSMutableAttributedString(attachment: attachment)
+            chip.addAttributes(attributes, range: NSRange(location: 0, length: chip.length))
+            document.append(chip)
+        }
+
         for quote in quotes {
-            document.append(quoteString(for: quote, metrics: metrics, attributes: attributes))
+            append(quoteAttachment(for: quote, metrics: metrics))
             document.append(NSAttributedString(
                 string: " ",
                 attributes: attributes.merging([.composerQuoteSpacer: true]) { _, new in new }
@@ -339,7 +407,7 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
                     )
                 )
             }
-            document.append(chipString(for: token, metrics: metrics, attributes: attributes))
+            append(chipAttachment(for: token, metrics: metrics))
             cursor = token.range.upperBound
         }
         if cursor < text.length {
@@ -357,6 +425,7 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         renderedTokens = tokens
         renderedQuotes = quotes
         renderedStyle = currentStyle
+        renderedWidth = editorWidth
         self.sourceSelection = Self.clamp(sourceSelection, toLengthOf: source)
         restoreTypingAttributes()
         discardUndoHistory()
@@ -387,53 +456,58 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         }
     }
 
-    private func chipString(
-        for token: ComposerChipToken,
-        metrics: ComposerChipMetrics,
-        attributes: [NSAttributedString.Key: Any]
-    ) -> NSAttributedString {
+    private var chipMaximumWidth: CGFloat {
+        let available = editorWidth - textContainerInset.left - textContainerInset.right - 2 * textContainer.lineFragmentPadding
+        guard available > 0 else { return 260 }
+        return max(1, floor(available - (font ?? fallbackFont).pointSize * 0.5))
+    }
+
+    private func fitChipsToEditor() {
+        let document = textStorage
+        let metrics = ComposerChipMetrics(editorFont: font ?? fallbackFont)
+        document.beginEditing()
+        defer { document.endEditing() }
+        document.enumerateAttribute(.attachment, in: NSRange(location: 0, length: document.length)) { item, range, _ in
+            guard let original = item as? NSTextAttachment else { return }
+            let updated: NSTextAttachment
+            switch original {
+            case let chip as ComposerChipAttachment:
+                updated = chipAttachment(for: chip.token, metrics: metrics)
+            case let quote as ComposerQuoteAttachment:
+                updated = quoteAttachment(for: quote.quote, metrics: metrics)
+            default:
+                return
+            }
+            guard updated.bounds.size != original.bounds.size else { return }
+            document.addAttribute(.attachment, value: updated, range: range)
+        }
+    }
+
+    private func chipAttachment(for token: ComposerChipToken, metrics: ComposerChipMetrics) -> ComposerChipAttachment {
+        let limit = chipMaximumWidth
         let image = ComposerChipRenderer.image(
             label: token.label,
             icon: token.icon,
             metrics: metrics,
             traits: traitCollection,
-            isRightToLeft: isRightToLeft
+            isRightToLeft: isRightToLeft,
+            maximumWidth: metrics.inlineWidth(of: token.label) > limit ? limit : nil
         )
-        let font = (attributes[.font] as? UIFont) ?? fallbackFont
-        let attachment = ComposerChipAttachment(
-            token: token,
-            image: image,
-            baselineOffset: floor((font.capHeight - image.size.height) / 2)
-        )
-
-        let chip = NSMutableAttributedString(attachment: attachment)
-        chip.addAttributes(attributes, range: NSRange(location: 0, length: chip.length))
-        return chip
+        return ComposerChipAttachment(token: token, image: image, baselineOffset: metrics.baselineOffset)
     }
 
-    private func quoteString(
-        for quote: ComposerQuote,
-        metrics: ComposerChipMetrics,
-        attributes: [NSAttributedString.Key: Any]
-    ) -> NSAttributedString {
+    private func quoteAttachment(for quote: ComposerQuote, metrics: ComposerChipMetrics) -> ComposerQuoteAttachment {
+        let limit = min(chipMaximumWidth, max(180, min(260, editorWidth * 0.72)))
         let image = ComposerChipRenderer.image(
             label: quote.preview,
             icon: .symbol("quote.opening"),
             metrics: metrics,
             traits: traitCollection,
             isRightToLeft: isRightToLeft,
-            maximumWidth: currentStyle.quoteMaximumWidth,
+            maximumWidth: metrics.inlineWidth(of: quote.preview) > limit ? limit : nil,
             usesAccentIcon: true
         )
-        let font = (attributes[.font] as? UIFont) ?? fallbackFont
-        let attachment = ComposerQuoteAttachment(
-            quote: quote,
-            image: image,
-            baselineOffset: floor((font.capHeight - image.size.height) / 2)
-        )
-        let chip = NSMutableAttributedString(attachment: attachment)
-        chip.addAttributes(attributes, range: NSRange(location: 0, length: chip.length))
-        return chip
+        return ComposerQuoteAttachment(quote: quote, image: image, baselineOffset: metrics.baselineOffset)
     }
 
     private static func clamp(_ range: NSRange, toLengthOf text: String) -> NSRange {

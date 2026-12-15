@@ -201,23 +201,23 @@ private struct HermexAttachmentPickerLayout {
     let leadingPadding: CGFloat
     let bottomPadding: CGFloat
 
-    static func resolve(containerSize: CGSize, mode: HermexAttachmentPickerMode, menuRowCount: Int) -> Self {
+    static func resolve(containerSize: CGSize, mode: HermexAttachmentPickerMode, menuRowCount: Int, showsTools: Bool) -> Self {
         let width = max(1, containerSize.width)
         let height = max(1, containerSize.height)
         let expanded = mode == .photos || mode == .camera
         let edgePadding: CGFloat = expanded && width >= 700 ? 28 : 12
-        let panelWidth = expanded
-            ? min(expandedMaximumWidth, max(1, width - (edgePadding * 2)))
-            : HermexAttachmentPickerLayoutMetrics.menuWidth(containerWidth: width)
+        let availableWidth = max(1, width - edgePadding * 2)
+        let panelWidth = min(expanded ? expandedMaximumWidth : (showsTools ? 420 : HermexAttachmentPickerLayoutMetrics.menuMaximumWidth), availableWidth)
         let leadingPadding = expanded
             ? (width - panelWidth) / 2
             : HermexAttachmentPickerLayoutMetrics.menuLeadingPadding
         let bottomPadding: CGFloat = expanded ? (width >= 700 ? 18 : 8) : 74
         let availableHeight = max(1, height - bottomPadding - 12)
         let preferredExpandedHeight = max(460, height * 0.85)
+        let menuHeight = showsTools ? CGFloat(menuRowCount) * 50 + 90 : CGFloat(menuRowCount) * 66 + 24
         let panelHeight = expanded
             ? min(expandedMaximumHeight, min(preferredExpandedHeight, availableHeight))
-            : min(CGFloat(menuRowCount) * 66 + 24, availableHeight)
+            : min(menuHeight, availableHeight)
         return Self(
             panelSize: CGSize(width: panelWidth, height: panelHeight),
             leadingPadding: leadingPadding,
@@ -383,6 +383,8 @@ struct HermexAttachmentPickerView: View {
 
     let imageCapacity: Int
     let onChooseFiles: () -> Void
+    var tools: [ComposerTool] = []
+    var onChooseTool: (ComposerTool) -> Void = { _ in }
     var onRecordVoiceNote: (() -> Void)? = nil
     var onExpand: () -> Void = {}
     let onAdd: ([HermexPickedMedia]) -> Void
@@ -391,7 +393,8 @@ struct HermexAttachmentPickerView: View {
     var body: some View {
         GeometryReader { proxy in
             let layout = HermexAttachmentPickerLayout.resolve(
-                containerSize: proxy.size, mode: mode, menuRowCount: onRecordVoiceNote == nil ? 3 : 4
+                containerSize: proxy.size, mode: mode, menuRowCount: onRecordVoiceNote == nil ? 3 : 4,
+                showsTools: !tools.isEmpty
             )
             ZStack(alignment: .bottomLeading) {
                 Button(action: dismissPicker) {
@@ -459,25 +462,41 @@ struct HermexAttachmentPickerView: View {
     }
 
     private var menuPanel: some View {
-        VStack(spacing: 0) {
-            menuRow(title: "Files", systemImage: "paperclip", enabled: !isBusy, action: chooseFiles)
-            menuRow(title: "Camera", systemImage: "camera", enabled: imageChoicesAreEnabled) {
-                expand(to: .camera)
-            }
-            menuRow(title: "Photos", systemImage: "photo.on.rectangle.angled", enabled: imageChoicesAreEnabled) {
-                expand(to: .photos)
-            }
-            if let onRecordVoiceNote {
-                menuRow(title: "Voice note", systemImage: "waveform", enabled: !isBusy) {
-                    guard !isDismissing else { return }
-                    onRecordVoiceNote()
-                    animateDismissal()
+        ScrollView {
+            VStack(spacing: 0) {
+                if !tools.isEmpty {
+                    ComposerToolButtons(tools: tools, inMenu: true) { tool in
+                        guard !isDismissing else { return }
+                        onChooseTool(tool)
+                        animateDismissal()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 7)
                 }
+                menuRows
+            }
+            .padding(.vertical, 12)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Composer options")
+    }
+
+    @ViewBuilder private var menuRows: some View {
+        menuRow(title: tools.isEmpty ? "Files" : "Attach File", systemImage: "paperclip", enabled: !isBusy, action: chooseFiles)
+        menuRow(title: "Camera", systemImage: "camera", enabled: imageChoicesAreEnabled) {
+            expand(to: .camera)
+        }
+        menuRow(title: "Photos", systemImage: "photo.on.rectangle.angled", enabled: imageChoicesAreEnabled) {
+            expand(to: .photos)
+        }
+        if let onRecordVoiceNote {
+            menuRow(title: "Voice note", systemImage: "waveform", enabled: !isBusy) {
+                guard !isDismissing else { return }
+                onRecordVoiceNote()
+                animateDismissal()
             }
         }
-        .padding(.vertical, 12)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Attachment choices")
     }
 
     private func menuRow(
@@ -486,8 +505,29 @@ struct HermexAttachmentPickerView: View {
         enabled: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        HermexAttachmentMenuRow(title: Text(title), systemImage: systemImage, action: action)
-            .disabled(!enabled)
+        Group {
+            if tools.isEmpty {
+                HermexAttachmentMenuRow(title: Text(title), systemImage: systemImage, action: action)
+            } else {
+                Button(action: action) {
+                    HStack(spacing: 13) {
+                        Image(systemName: systemImage)
+                            .font(.system(size: 19, weight: .medium))
+                            .foregroundStyle(.appSecondary)
+                            .frame(width: 26)
+                        Text(title)
+                            .font(AppFont.body(weight: .medium))
+                            .foregroundStyle(.appPrimary)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .padding(.horizontal, 21)
+                    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .disabled(!enabled)
     }
 
     private var photoPanel: some View {

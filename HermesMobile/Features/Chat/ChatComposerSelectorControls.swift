@@ -22,6 +22,7 @@ struct ComposerWorkspaceSelectorButton: View {
         .buttonStyle(.chatTactile(.compactControl))
         .disabled(isDisabled)
         .accessibilityLabel("Choose workspace path")
+        .accessibilityValue(title)
     }
 }
 
@@ -68,6 +69,7 @@ struct ComposerProfileSelectorMenu: View {
         .tint(color)
         .disabled(isDisabled)
         .accessibilityLabel("Choose profile")
+        .accessibilityValue(selectedProfileTitle)
     }
 
     func makeMenu() -> UIMenu {
@@ -99,8 +101,10 @@ struct ComposerProfileSelectorMenu: View {
     }
 }
 
+enum ComposerModelLabelPresentation { case icon, resting, expanded }
+
 struct ComposerModelLabelButton<Shortcuts: View>: View {
-    let showsTitle: Bool
+    let presentation: ComposerModelLabelPresentation
     let selection: ComposerModelEffortSelection
     let isDisabled: Bool
     let color: Color
@@ -116,23 +120,46 @@ struct ComposerModelLabelButton<Shortcuts: View>: View {
         }
     }
 
+    private var hasProviderGlyph: Bool {
+        ProviderGlyphKind.resolve(providerID: selection.modelProviderID) != nil
+    }
+
+    @ViewBuilder
+    private var providerIcon: some View {
+        if hasProviderGlyph {
+            ProviderGlyph(providerID: selection.modelProviderID)
+                .frame(width: 15, height: 15)
+        } else {
+            Image(systemName: "cpu")
+                .font(controlFont)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        }
+    }
+
+    private var modelLabel: some View {
+        HStack(spacing: 5) {
+            if hasProviderGlyph { providerIcon }
+            Text(verbatim: presentation == .expanded ? selection.title : selection.modelLabel)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .font(controlFont)
+                .layoutPriority(1)
+        }
+    }
+
     private func button(cache: PromptCacheState?) -> some View {
         Menu(content: shortcuts) {
             HStack(spacing: 5) {
-                if ProviderGlyphKind.resolve(providerID: selection.modelProviderID) != nil {
-                    ProviderGlyph(providerID: selection.modelProviderID)
-                        .frame(width: 15, height: 15)
-                } else if !showsTitle {
-                    Image(systemName: "cpu")
-                        .font(controlFont)
-                }
-
-                if showsTitle {
-                    Text(selection.title)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .font(controlFont)
-                        .layoutPriority(1)
+                if presentation == .icon {
+                    providerIcon
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        modelLabel.fixedSize()
+                        Text(verbatim: selection.modelLabel)
+                            .font(controlFont)
+                            .fixedSize()
+                        providerIcon
+                    }
                 }
 
                 if let cache {
@@ -145,8 +172,9 @@ struct ComposerModelLabelButton<Shortcuts: View>: View {
                     .font(chevronFont)
             }
             .foregroundStyle(color)
-            .padding(.horizontal, ComposerInlineControlLabel.horizontalPadding)
-            .frame(minHeight: ComposerInlineControlLabel.minimumHeight)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 44, minHeight: ComposerInlineControlLabel.minimumHeight)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .contentShape(Rectangle())
             .transaction { transaction in
                 transaction.animation = nil

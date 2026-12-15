@@ -89,3 +89,22 @@ final class ComposerFileTriggerTests: XCTestCase {
         NSRange(location: location, length: 0)
     }
 }
+
+final class ComposerToolSearchTests: XCTestCase {
+    func testFileReplacesTheSelectionAndRejectsAChangedDraft() throws {
+        let draft = "Check 🗺️ then reply"
+        let search = ComposerToolSearch(tool: .files, draft: draft, selection: (draft as NSString).range(of: "🗺️"))
+        let result = try XCTUnwrap(search.inserting("@Route.swift ", into: draft))
+        XCTAssertEqual(result.draft, "Check @Route.swift then reply")
+        XCTAssertEqual(result.selection, NSRange(location: (result.draft as NSString).range(of: "then").location, length: 0))
+        XCTAssertNil(search.inserting("@Route.swift ", into: "Check this then reply"))
+    }
+
+    func testCommandsStartTheDraftAndKeepTheSelectedPrompt() throws {
+        let draft = "Compare both routes"
+        let search = ComposerToolSearch(tool: .commands, draft: draft, selection: (draft as NSString).range(of: "both"))
+        let result = try XCTUnwrap(search.inserting("/goal ", into: draft))
+        XCTAssertEqual(result.draft, "/goal Compare both routes")
+        XCTAssertEqual(result.selection, NSRange(location: "/goal ".utf16.count, length: 0))
+    }
+}

@@ -10,6 +10,49 @@ struct ComposerSelection: Equatable {
     }
 }
 
+struct ComposerEditorPosition: Equatable {
+    let draft: String
+    let selection: NSRange
+    let focused: Bool
+    let expanded: Bool
+    let search: ComposerToolSearch?
+}
+
+enum ComposerTool {
+    case commands, skills, files
+}
+
+struct ComposerToolSearch: Equatable {
+    let tool: ComposerTool
+    let draft: String
+    let selection: NSRange
+    var text = ""
+
+    var query: String {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix: Character = tool == .files ? "@" : "/"
+        return value.first == prefix ? String(value.dropFirst()) : value
+    }
+
+    var parentFolder: String? {
+        guard tool == .files else { return nil }
+        let path = query
+        guard let last = path.lastIndex(of: "/") else { return nil }
+        guard let parent = path[..<last].lastIndex(of: "/") else { return "" }
+        return String(path[...parent])
+    }
+
+    func inserting(_ token: String, into draft: String) -> (draft: String, selection: NSRange)? {
+        guard self.draft == draft else { return nil }
+        let target = tool == .commands ? NSRange(location: 0, length: 0) : selection
+        guard let range = Range(target, in: draft) else { return nil }
+        let prefix = draft[..<range.lowerBound]
+        let needsSpace = prefix.last.map { !$0.isWhitespace } ?? false
+        let edit = ComposerTextEdit(range: target, replacement: (needsSpace ? " " : "") + token)
+        return edit.applyingCompletion(to: draft)
+    }
+}
+
 enum ComposerMarkedText {
     static func isDeliberateReplacement(
         _ boundText: String,
@@ -32,6 +75,28 @@ enum ComposerMarkedText {
 struct ComposerTextEdit: Equatable {
     let range: NSRange
     let replacement: String
+
+    func applyingCompletion(to draft: String) -> (draft: String, selection: NSRange) {
+        let draft = draft as NSString
+        let location = min(max(0, range.location), draft.length)
+        let range = NSRange(location: location, length: min(max(0, range.length), draft.length - location))
+
+        var inserted = replacement
+        var caretOffset = 0
+        if inserted.hasSuffix(" "),
+           range.upperBound < draft.length,
+           let next = Unicode.Scalar(UInt32(draft.character(at: range.upperBound))),
+           CharacterSet.whitespaces.contains(next) {
+            inserted.removeLast()
+            caretOffset = 1
+        }
+
+        let caret = range.location + (inserted as NSString).length + caretOffset
+        return (
+            draft.replacingCharacters(in: range, with: inserted),
+            NSRange(location: caret, length: 0)
+        )
+    }
 
     static func between(current: String, target: String) -> ComposerTextEdit? {
         guard current != target else { return nil }
