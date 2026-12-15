@@ -138,7 +138,7 @@ struct HermesSessionListView: View {
                     field: SessionsHeader.Field(isExpanded: isSearchExpanded, text: $navigation.searchText,
                                                 isFocused: $isSearchFieldFocused, close: closeSearch),
                     connection: viewModel.hermesConnection, reconnectNow: viewModel.reconnectNow,
-                    profiles: profilePicker,
+                    compact: true,
                     openSearch: openSearch
                 )
                 .sessionsTopChromeListRow()
@@ -160,7 +160,8 @@ struct HermesSessionListView: View {
             SessionSidebarUtilityRows(
                 viewModel: viewModel, topPadding: 6, automatedVisibility: .showAll, sectionVisibility: sectionVisibility,
                 profilesAreExpanded: .constant(false), projectsAreExpanded: $projectsAreExpanded,
-                selectedProjectID: $navigation.selectedProjectID, projectPendingDeletion: $navigation.covers.deletingProject,
+                projectList: $navigation.projectList, selectedProjectID: $navigation.selectedProjectID,
+                projectPendingDeletion: $navigation.covers.deletingProject,
                 projectPendingRename: $navigation.covers.renamingProject, openDestination: open, switchActiveProfile: { _ in },
                 presentProjectCreation: { covers.creatingProject = HermesProjectCreation(folder: "") }
             )
@@ -367,9 +368,18 @@ struct HermesSessionListView: View {
                 if usesSplit { viewModel.closeHermes() } else { covers.listDisappeared(viewModel) }
             }
         }
-        .onChange(of: showsProjects, initial: true) { if !showsProjects { selectedProjectID = nil } }
+        .onChange(of: showsProjects, initial: true) {
+            if !showsProjects {
+                selectedProjectID = nil
+                navigation.projectList = SessionProjectList()
+            }
+        }
         .onChange(of: ProfileScope(profile: viewModel.hermesProfile, showsAll: viewModel.hermesShowsAllProfiles)) { old, new in
-            if old.profile != nil || old.showsAll != new.showsAll { statusFilter = .all }
+            if old.profile != nil || old.showsAll != new.showsAll {
+                statusFilter = .all
+                selectedProjectID = nil
+                navigation.projectList = SessionProjectList()
+            }
         }
         .onChange(of: viewModel.projects) {
             if let selectedProjectID, !viewModel.projects.contains(where: { $0.projectId == selectedProjectID }) {
@@ -621,7 +631,13 @@ struct HermesSessionListView: View {
     }
 
     private func openSearch() {
-        withAnimation(SessionListMotion.searchChromeAnimation(reduceMotion: reduceMotion)) { isSearchExpanded = true }
+        withAnimation(SessionListMotion.searchChromeAnimation(reduceMotion: reduceMotion)) {
+            if navigation.projectList.isSearching {
+                navigation.projectList = SessionProjectList()
+                projectsAreExpanded = false
+            }
+            isSearchExpanded = true
+        }
         if home != nil { searchRequests += 1 }
         Task { @MainActor in
             await Task.yield()
@@ -760,14 +776,19 @@ struct HermesSessionListView: View {
         }
     }
 
-    private var profilePicker: HermesProfileChoices {
-        HermesProfileChoices(
-            names: viewModel.hermesProfiles.isEmpty ? [profile].compactMap(\.self) : viewModel.hermesProfiles,
-            models: viewModel.hermesProfileModels,
-            current: profile,
-            showsAll: viewModel.hermesShowsAllProfiles,
-            pick: pickProfile
-        )
+    @ViewBuilder private var profilePicker: some View {
+        let listed = viewModel.hermesProfiles.isEmpty ? [profile].compactMap(\.self) : viewModel.hermesProfiles
+        let picked = viewModel.hermesShowsAllProfiles ? nil : profile
+        Section {
+            Toggle(isOn: Binding(get: { picked == nil }, set: { _ in pickProfile(nil) })) { Text("All Profiles") }
+            ForEach(listed, id: \.self) { name in
+                Toggle(isOn: Binding(get: { picked == name }, set: { _ in pickProfile(name) })) {
+                    Text(verbatim: name == "default" ? String(localized: "Default") : name)
+                    if let model = viewModel.hermesProfileModels[name] { Text(verbatim: model) }
+                }
+            }
+        }
+        .disabled(profile == nil)
     }
 
     private func pickProfile(_ picked: String?) {
@@ -1233,40 +1254,6 @@ private struct ProfileScope: Equatable {
     let showsAll: Bool
 }
 
-struct HermesProfileChoices: View {
-    let names: [String]
-    let models: [String: String]
-    let current: String?
-    let showsAll: Bool
-    let pick: (String?) -> Void
-
-    var showsPicker: Bool {
-        showsAll || names.count > 1 || (current != nil && current != "default")
-    }
-
-    var title: String {
-        guard !showsAll, let current else { return String(localized: "All Profiles") }
-        return Self.displayName(current)
-    }
-
-    static func displayName(_ name: String) -> String {
-        name == "default" ? String(localized: "Default") : name
-    }
-
-    var body: some View {
-        Section {
-            Toggle(isOn: Binding(get: { showsAll }, set: { _ in pick(nil) })) { Text("All Profiles") }
-            ForEach(names, id: \.self) { name in
-                Toggle(isOn: Binding(get: { !showsAll && current == name }, set: { _ in pick(name) })) {
-                    Text(verbatim: Self.displayName(name))
-                    if let model = models[name] { Text(verbatim: model) }
-                }
-            }
-        }
-        .disabled(current == nil)
-    }
-}
-
 private struct HermesStatusFilterSection: View {
     let viewModel: SessionListViewModel
     let selectedProjectID: String?
@@ -1381,6 +1368,7 @@ enum HermesSessionStatusFilter: Equatable, CaseIterable {
 @Observable final class HermesSessionListNavigation {
     var covers: HermesSessionListCovers
     var selectedProjectID: String?
+    var projectList = SessionProjectList()
     var statusFilter = HermesSessionStatusFilter.all
     var searchText: String
     var isSearchExpanded = false

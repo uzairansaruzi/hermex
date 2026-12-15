@@ -5,6 +5,7 @@ struct SettingsAppearancePage: View {
     @AppStorage(AppAppearanceSettings.lightThemeKey) private var lightTheme = ColorTheme.default
     @AppStorage(AppAppearanceSettings.darkThemeKey) private var darkTheme = ColorTheme.default
     @AppStorage(AppAppearanceSettings.accentHexKey) private var accentHex: String?
+    @AppStorage(SessionUtilityLayout.storageKey) private var utilityLayout = SessionUtilityLayout.icons
     @AppStorage(AppTextSize.storageKey) private var textSizeStop = 0
     @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCodeLines = false
@@ -31,6 +32,15 @@ struct SettingsAppearancePage: View {
 
             Section("Accent") {
                 AccentPicker(accentHex: $accentHex, lightTheme: lightTheme, darkTheme: darkTheme)
+            }
+
+            Section("Utility Layout") {
+                Picker("Utility Layout", selection: $utilityLayout) {
+                    Text("Icons").tag(SessionUtilityLayout.icons)
+                    Text("Rows").tag(SessionUtilityLayout.rows)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
 
             Section("Text") {

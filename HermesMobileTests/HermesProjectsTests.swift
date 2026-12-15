@@ -21,6 +21,18 @@ import Observation
         super.tearDown()
     }
 
+    func testSearchFindsAProjectBeyondThePreviewByPathAndKeepsTheSelectionVisible() {
+        let target = ProjectSummary(projectId: "docs", name: "Manuals", color: nil,
+                                    hermes: .init(folder: "/work/reference", isAutomatic: true, sessionCount: 1, claimedCount: 1))
+        let projects = (1...5).map { ProjectSummary(projectId: "p\($0)", name: "Project \($0)", color: nil) } + [target]
+        let list = SessionProjectList()
+        XCTAssertFalse(list.visibleProjects(projects, selectedID: nil).contains(target))
+
+        let search = SessionProjectList(isSearching: true, query: " REFERENCE ")
+        XCTAssertEqual(search.visibleProjects(projects, selectedID: nil), [target])
+        XCTAssertTrue(list.visibleProjects(projects, selectedID: target.projectId).contains(target))
+    }
+
     func testLanesAreTheHostsProjectsWithoutNoProject() async throws {
         let host = BotSocketHost()
         let connection = host.connection(record)

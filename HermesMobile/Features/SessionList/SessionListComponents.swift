@@ -260,7 +260,6 @@ struct SessionsHeader: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.homeBarOwnsSearch) private var barOwnsSearch
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let logoColor: Color
     let avatar: Avatar
     var field: Field?
@@ -268,7 +267,7 @@ struct SessionsHeader: View {
     var isSearchDisabled = false
     var connection = HomeConnectionStatus.Facts()
     var reconnectNow: () -> Void = {}
-    var profiles: HermesProfileChoices?
+    var compact = false
     let openSearch: () -> Void
     @State private var connectionStatus = DelayedStatusDriver<HomeConnectionStatus>()
 
@@ -276,18 +275,11 @@ struct SessionsHeader: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 0) {
                 HermesHeaderLogo(selectedColor: logoColor)
-                    .frame(minWidth: isExpanded ? 0 : 64, maxWidth: isExpanded ? 0 : (profiles == nil ? 160 : 126),
-                           maxHeight: profiles == nil ? nil : 38, alignment: .leading)
+                    .frame(minWidth: isExpanded ? 0 : 64, maxWidth: isExpanded ? 0 : (compact ? 126 : 160),
+                           maxHeight: compact ? 38 : nil, alignment: .leading)
                     .opacity(isExpanded ? 0 : 1)
                     .clipped()
                     .accessibilityHidden(isExpanded)
-
-                if let profiles, profiles.showsPicker, !isExpanded, !dynamicTypeSize.isAccessibilitySize {
-                    if barOwnsSearch { Spacer(minLength: 0) }
-                    profileMenu(profiles)
-                        .padding(.leading, 8)
-                        .layoutPriority(1)
-                }
 
                 if isExpanded || !barOwnsSearch {
                     if !isExpanded { Spacer(minLength: 0) }
@@ -297,44 +289,14 @@ struct SessionsHeader: View {
                         .layoutPriority(2)
                 }
             }
-            if let profiles, profiles.showsPicker, !isExpanded, dynamicTypeSize.isAccessibilitySize {
-                profileMenu(profiles)
-            }
             HomeConnectionStatusLine(driver: connectionStatus, reconnectNow: reconnectNow)
         }
-        .padding(.horizontal, profiles == nil ? 24 : 20)
-        .padding(.top, profiles == nil ? 28 : (barOwnsSearch ? 8 : 14))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, compact ? 20 : 24)
+        .padding(.top, compact ? (barOwnsSearch ? 8 : 14) : 28)
         .animation(SessionListMotion.searchChromeAnimation(reduceMotion: reduceMotion), value: isExpanded)
         .animation(SessionListMotion.searchFocusAnimation(reduceMotion: reduceMotion), value: showsClearButton)
         .drivesHomeConnectionStatus(connectionStatus, connection: connection)
-    }
-
-    private func profileMenu(_ profiles: HermesProfileChoices) -> some View {
-        Menu {
-            profiles
-        } label: {
-            HStack(spacing: 5) {
-                Text(verbatim: profiles.title)
-                    .font(AppFont.subheadline(weight: .medium))
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.9)
-                    .truncationMode(.middle)
-                Image(systemName: "chevron.down")
-                    .font(AppFont.caption2(weight: .bold))
-                    .foregroundStyle(.appSecondary)
-            }
-            .foregroundStyle(.appPrimary)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .frame(minHeight: 32)
-            .background(Color(.appText).opacity(0.09), in: Capsule())
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Profile")
-            .accessibilityValue(Text(verbatim: profiles.title))
-        }
-        .buttonStyle(.plain)
     }
 
     private var isExpanded: Bool { field?.isExpanded == true }
@@ -354,7 +316,7 @@ struct SessionsHeader: View {
                 }
             } label: {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: profiles == nil ? 22 : 19, weight: .semibold))
+                    .font(.system(size: compact ? 19 : 22, weight: .semibold))
                     .foregroundStyle(isExpanded ? .appSecondary : .appPrimary)
                     .frame(width: Self.iconVisualSize, height: Self.iconVisualSize)
                     .frame(width: Self.iconHitTarget, height: Self.iconHitTarget)
@@ -494,6 +456,41 @@ struct SidebarSectionVisibility: Equatable {
     }
 }
 
+struct SessionProjectList {
+    private static let previewCount = 4
+    var showsAll = false
+    var isSearching = false
+    var query = ""
+
+    func canExpand(_ count: Int) -> Bool {
+        !isSearching && count > Self.previewCount + 1
+    }
+
+    func visibleProjects(_ projects: [ProjectSummary], selectedID: String?) -> [ProjectSummary] {
+        if isSearching {
+            let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return projects }
+            return projects.filter {
+                $0.filterTitle.localizedStandardContains(text) || $0.hermes?.folder?.localizedStandardContains(text) == true
+            }
+        }
+
+        guard !showsAll, canExpand(projects.count) else { return projects }
+        let preview = projects.prefix(Self.previewCount)
+        if let selectedID, !preview.contains(where: { $0.projectId == selectedID }),
+           let selected = projects.first(where: { $0.projectId == selectedID }) {
+            return Array(preview.dropLast()) + [selected]
+        }
+        return Array(preview)
+    }
+}
+
+enum SessionUtilityLayout: String {
+    case icons, rows
+
+    static let storageKey = "appearance.sessionUtilityLayout"
+}
+
 struct SessionSidebarUtilityRows: View {
     private static let rowSpacing: CGFloat = 2
 
@@ -505,19 +502,28 @@ struct SessionSidebarUtilityRows: View {
     let sectionVisibility: SidebarSectionVisibility
     @Binding var profilesAreExpanded: Bool
     @Binding var projectsAreExpanded: Bool
+    @Binding var projectList: SessionProjectList
     @Binding var selectedProjectID: String?
     @Binding var projectPendingDeletion: ProjectSummary?
     @Binding var projectPendingRename: ProjectSummary?
     @Environment(\.sessionProjectName) private var selectedProjectName
-    @State private var isPickingProject = false
-    @State private var projectScrollPosition = ScrollPosition(idType: String.self)
+    @AppStorage(SessionUtilityLayout.storageKey) private var utilityLayout = SessionUtilityLayout.icons
+    @FocusState private var isProjectSearchFocused: Bool
 
     let openDestination: (SessionListUtilityDestination) -> Void
     let switchActiveProfile: (ProfileSummary) -> Void
     let presentProjectCreation: () -> Void
 
+    private var usesUtilityRows: Bool {
+        utilityLayout == .rows || dynamicTypeSize.isAccessibilitySize
+    }
+
+    private var showsUtilityLinks: Bool {
+        sectionVisibility.showsAnyUtilityLink && !(usesUtilityRows && projectList.isSearching)
+    }
+
     var body: some View {
-        if sectionVisibility.showsAnyUtilityLink {
+        if showsUtilityLinks {
             utilityLinks
                 .padding(.top, topPadding)
                 .sessionsScreenListRow()
@@ -549,11 +555,11 @@ struct SessionSidebarUtilityRows: View {
     }
 
     private var activeProfileTopPadding: CGFloat {
-        sectionVisibility.showsAnyUtilityLink ? Self.rowSpacing : topPadding
+        showsUtilityLinks ? Self.rowSpacing : topPadding
     }
 
     private var projectsTopPadding: CGFloat {
-        sectionVisibility.showsAnyUtilityLink || showsActiveProfile ? Self.rowSpacing : topPadding
+        showsUtilityLinks || showsActiveProfile ? Self.rowSpacing : topPadding
     }
 
     private func disclosureSubrow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -564,60 +570,64 @@ struct SessionSidebarUtilityRows: View {
             .transition(SessionListMotion.disclosureContentTransition(reduceMotion: reduceMotion))
     }
 
-    private var utilityLinks: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 8) { utilityButtons }
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 6) { utilityButtons }
-                    Group(subviews: utilityButtons) { buttons in
-                        let split = (buttons.count + 1) / 2
-                        VStack(spacing: 12) {
-                            HStack(spacing: 6) { ForEach(buttons.prefix(split)) { $0 } }
-                            HStack(spacing: 6) { ForEach(buttons.dropFirst(split)) { $0 } }
-                        }
+    @ViewBuilder private var utilityLinks: some View {
+        if usesUtilityRows {
+            utilityRows
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 6) { utilityButtons(.icons) }
+                Group(subviews: utilityButtons(.icons)) { buttons in
+                    let split = (buttons.count + 1) / 2
+                    VStack(spacing: 12) {
+                        HStack(spacing: 6) { ForEach(buttons.prefix(split)) { $0 } }
+                        HStack(spacing: 6) { ForEach(buttons.dropFirst(split)) { $0 } }
                     }
                 }
+                utilityRows
             }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 8)
         }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 8)
     }
 
-    @ViewBuilder private var utilityButtons: some View {
+    private var utilityRows: some View {
+        VStack(spacing: Self.rowSpacing) { utilityButtons(.rows) }
+            .padding(.horizontal, 20)
+    }
+
+    @ViewBuilder private func utilityButtons(_ layout: SessionUtilityLayout) -> some View {
         if sectionVisibility.bots {
-            SidebarNavButton(title: String(localized: "Bots"), assetImage: "LucideBot") {
+            SidebarNavButton(layout: layout, title: String(localized: "Bots"), assetImage: "LucideBot") {
                 openDestination(.bots)
             }
         }
 
         if sectionVisibility.tasks {
-            SidebarNavButton(title: String(localized: "Tasks"), assetImage: "LucideCalendarClock") {
+            SidebarNavButton(layout: layout, title: String(localized: "Tasks"), assetImage: "LucideCalendarClock") {
                 openDestination(.tasks)
             }
         }
 
         if sectionVisibility.kanban {
-            SidebarNavButton(title: String(localized: "Kanban"), assetImage: "LucideColumns3") {
+            SidebarNavButton(layout: layout, title: String(localized: "Kanban"), assetImage: "LucideColumns3") {
                 openDestination(.kanban)
             }
         }
 
         if sectionVisibility.skills {
-            SidebarNavButton(title: String(localized: "Skills"), assetImage: "LucideHammer") {
+            SidebarNavButton(layout: layout, title: String(localized: "Skills"), assetImage: "LucideHammer") {
                 openDestination(.skills)
             }
         }
 
         if sectionVisibility.memory {
-            SidebarNavButton(title: String(localized: "Memory"), assetImage: "LucideBrain") {
+            SidebarNavButton(layout: layout, title: String(localized: "Memory"), assetImage: "LucideBrain") {
                 openDestination(.memory)
             }
         }
 
         if sectionVisibility.insights {
-            SidebarNavButton(title: String(localized: "Usage"), assetImage: "LucideChartColumnIncreasing") {
+            SidebarNavButton(layout: layout, title: String(localized: "Usage"), assetImage: "LucideChartColumnIncreasing") {
                 openDestination(.insights)
             }
         }
@@ -679,17 +689,33 @@ struct SessionSidebarUtilityRows: View {
     }
 
     private var projectsHeader: some View {
+        Group {
+            if projectList.isSearching {
+                projectSearchField
+            } else {
+                projectDisclosure
+            }
+        }
+        .padding(.horizontal, 20)
+        .onChange(of: projectList.isSearching) { _, searching in
+            isProjectSearchFocused = searching
+        }
+    }
+
+    private var projectDisclosure: some View {
         let title = projectsAreExpanded ? nil : selectedProjectName
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout = dynamicTypeSize.isAccessibilitySize && projectsAreExpanded
             ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0))
             : AnyLayout(HStackLayout(spacing: 4))
         return layout {
             SidebarDisclosureButton(
                 title: title ?? String(localized: "Projects"),
                 assetImage: "LucideFolder",
-                isExpanded: projectsAreExpanded
+                isExpanded: projectsAreExpanded,
+                tint: selectedProjectColor
             ) {
                 projectsAreExpanded.toggle()
+                if !projectsAreExpanded { projectList.showsAll = false }
             } accessory: {
                 EmptyView()
             }
@@ -697,56 +723,98 @@ struct SessionSidebarUtilityRows: View {
             .accessibilityValue(Text(verbatim: selectedProjectName ?? ""))
 
             if projectsAreExpanded || selectedProjectID != nil {
-                projectControls
-            }
-        }
-        .padding(.horizontal, 20)
-        .sheet(isPresented: $isPickingProject) {
-            ProjectFilterSheet(projects: viewModel.projects, selectedID: selectedProjectID) { id in
-                guard id == nil || viewModel.projects.contains(where: { $0.projectId == id }) else { return }
-                selectedProjectID = id
+                HStack(spacing: 4) {
+                    if projectsAreExpanded {
+                        if viewModel.isHermes && !viewModel.projects.isEmpty {
+                            HapticButton {
+                                withAnimation(SessionListMotion.searchFocusAnimation(reduceMotion: reduceMotion)) {
+                                    projectList.isSearching = true
+                                }
+                            } label: {
+                                Label("Search projects", systemImage: "magnifyingglass")
+                                    .labelStyle(.iconOnly)
+                                    .font(AppFont.body(weight: .medium))
+                                    .foregroundStyle(.appSecondary)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        addProjectButton
+                    }
+                    if selectedProjectID != nil {
+                        Button {
+                            withAnimation(SessionListMotion.disclosureAnimation(reduceMotion: reduceMotion)) {
+                                selectedProjectID = nil
+                            }
+                        } label: {
+                            Label("Show all projects", systemImage: "xmark.circle.fill")
+                                .labelStyle(.iconOnly)
+                                .font(AppFont.title3())
+                                .foregroundStyle(.appSecondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Clears the selected project filter.")
+                    }
+                }
             }
         }
     }
 
-    private var projectControls: some View {
-        HStack(spacing: 4) {
-            if projectsAreExpanded {
-                if viewModel.isHermes && !viewModel.projects.isEmpty {
-                    HapticButton {
-                        isPickingProject = true
+    private var selectedProjectColor: Color {
+        guard !projectsAreExpanded, let selectedProjectID,
+              let project = viewModel.projects.first(where: { $0.projectId == selectedProjectID })
+        else { return Color(.appText) }
+        return project.filterColor
+    }
+
+    private var projectSearchField: some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.appSecondary)
+                    .accessibilityHidden(true)
+                TextField("Search projects", text: $projectList.query)
+                    .focused($isProjectSearchFocused)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                if !projectList.query.isEmpty {
+                    Button {
+                        projectList.query = ""
+                        isProjectSearchFocused = true
                     } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(AppFont.body(weight: .medium))
+                        Label("Clear search", systemImage: "xmark.circle.fill")
+                            .labelStyle(.iconOnly)
                             .foregroundStyle(.appSecondary)
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Search projects")
                 }
-                addProjectButton
             }
+            .font(AppFont.subheadline())
+            .padding(.leading, 14)
+            .padding(.trailing, projectList.query.isEmpty ? 14 : 0)
+            .frame(minHeight: 44)
+            .background(Color(.appFillTertiary), in: Capsule())
 
-            if selectedProjectID != nil {
-                HapticButton {
-                    withAnimation(SessionListMotion.disclosureAnimation(reduceMotion: reduceMotion)) {
-                        selectedProjectID = nil
-                    }
-                } label: {
-                    Text("All")
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 32)
-                        .background(.appMaterial(.thinMaterial), in: Capsule())
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
+            Button {
+                isProjectSearchFocused = false
+                withAnimation(SessionListMotion.searchFocusAnimation(reduceMotion: reduceMotion)) {
+                    projectList = SessionProjectList(showsAll: projectList.showsAll)
                 }
-                .font(AppFont.footnote(weight: .medium))
-                .foregroundStyle(.appSecondary)
-                .buttonStyle(.plain)
-                .accessibilityLabel("Show all projects")
-                .accessibilityHint("Clears the selected project filter.")
+            } label: {
+                Label("Close search", systemImage: "xmark")
+                    .labelStyle(.iconOnly)
+                    .font(AppFont.body(weight: .medium))
+                    .foregroundStyle(.appPrimary)
+                    .frame(width: 44, height: 44)
+                    .background(Color(.appFillTertiary), in: Circle())
             }
+            .buttonStyle(.plain)
         }
     }
 
@@ -775,39 +843,48 @@ struct SessionSidebarUtilityRows: View {
             disclosureSubrow {
                 CompactStatusRow(title: String(localized: "No projects"), systemImage: "folder")
             }
-        } else if viewModel.isHermes && !dynamicTypeSize.isAccessibilitySize {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 8) {
-                    ForEach(viewModel.projects) { project in
-                        projectRow(project, compact: true)
-                            .id(project.id)
-                    }
-                }
-                .scrollTargetLayout()
-                .padding(.horizontal, 20)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollPosition($projectScrollPosition)
-            .onChange(of: selectedProjectID, initial: true) { revealSelectedProject() }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width } action: { _, _ in
-                revealSelectedProject()
-            }
-            .horizontalOverflowFades(.overlay(Color(.appCanvas)))
-            .sessionsScreenListRow()
         } else {
-            ForEach(viewModel.projects) { project in
+            let projects = projectList.visibleProjects(viewModel.projects, selectedID: selectedProjectID)
+            if projects.isEmpty {
                 disclosureSubrow {
-                    projectRow(project, compact: false)
+                    CompactStatusRow(title: String(localized: "No matches"), systemImage: "magnifyingglass")
+                }
+            }
+            ForEach(projects) { project in
+                disclosureSubrow {
+                    projectRow(project)
+                }
+            }
+            if viewModel.isHermes && projectList.canExpand(viewModel.projects.count) {
+                disclosureSubrow {
+                    HapticButton {
+                        withAnimation(SessionListMotion.disclosureAnimation(reduceMotion: reduceMotion)) {
+                            projectList.showsAll.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if projectList.showsAll {
+                                Text("Show less")
+                            } else {
+                                Text("Show All (\(viewModel.projects.count))")
+                            }
+                            Image(systemName: projectList.showsAll ? "chevron.up" : "chevron.down")
+                                .font(AppFont.caption(weight: .semibold))
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.leading, 34)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .font(AppFont.subheadline(weight: .medium))
+                    .foregroundStyle(Color.accentColor)
                 }
             }
         }
     }
 
-    private func revealSelectedProject() {
-        if let selectedProjectID { projectScrollPosition.scrollTo(id: selectedProjectID, anchor: .center) }
-    }
-
-    private func projectRow(_ project: ProjectSummary, compact: Bool) -> some View {
+    private func projectRow(_ project: ProjectSummary) -> some View {
         ProjectFilterRow(
             project: project,
             isSelected: selectedProjectID != nil && selectedProjectID == project.projectId,
@@ -815,11 +892,17 @@ struct SessionSidebarUtilityRows: View {
             isViewingCachedData: viewModel.isViewingCachedData,
             isRenamingProject: viewModel.isRenamingProject,
             isDeletingProject: viewModel.isDeletingProject,
-            compact: compact
+            showsPath: projectList.isSearching
         ) {
-            guard let projectID = project.projectId else { return }
+            guard let projectID = project.projectId,
+                  viewModel.projects.contains(where: { $0.projectId == projectID }) else { return }
+            isProjectSearchFocused = false
             withAnimation(SessionListMotion.disclosureAnimation(reduceMotion: reduceMotion)) {
                 selectedProjectID = selectedProjectID == projectID ? nil : projectID
+                if viewModel.isHermes {
+                    projectList = SessionProjectList()
+                    projectsAreExpanded = false
+                }
             }
         } rename: {
             projectPendingRename = project
@@ -1724,31 +1807,43 @@ struct SessionListFloatingChatButtonStyle: ButtonStyle {
 }
 
 private struct SidebarNavButton: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let layout: SessionUtilityLayout
     let title: String
     let assetImage: String
     let action: () -> Void
 
     var body: some View {
-        let stacked = !dynamicTypeSize.isAccessibilitySize
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 12))
-        HapticButton(action: action) {
-            layout {
-                SidebarUtilityIcon(assetImage: assetImage)
-                    .frame(width: 44, height: 42)
-                    .background(Color(.appSurface), in: .rect(cornerRadius: 14))
-
-                Text(verbatim: title)
-                    .font(stacked ? AppFont.caption(weight: .medium) : AppFont.body(weight: .medium))
-                    .foregroundStyle(.appPrimary)
-                    .fixedSize(horizontal: stacked, vertical: true)
-                    .multilineTextAlignment(stacked ? .center : .leading)
+        switch layout {
+        case .icons:
+            HapticButton(action: action) {
+                VStack(spacing: 5) {
+                    SidebarUtilityIcon(assetImage: assetImage)
+                        .frame(width: 44, height: 42)
+                        .background(Color(.appSurface), in: .rect(cornerRadius: 14))
+                    Text(verbatim: title)
+                        .font(AppFont.caption(weight: .medium))
+                        .foregroundStyle(.appPrimary)
+                        .fixedSize()
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: stacked ? .center : .leading)
-            .contentShape(Rectangle())
+            .buttonStyle(.chatTactile(.thumbnail))
+        case .rows:
+            HapticButton(action: action) {
+                HStack(spacing: 10) {
+                    SidebarUtilityIcon(assetImage: assetImage)
+                    Text(verbatim: title)
+                        .font(AppFont.body(weight: .medium))
+                        .foregroundStyle(.appPrimary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.chatTactile(.thumbnail))
-        .accessibilityLabel(title)
     }
 }
 
@@ -1785,7 +1880,6 @@ struct SidebarDisclosureButton<Accessory: View>: View {
 
 private struct SidebarDisclosureChevron: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.layoutDirection) private var layoutDirection
     let isExpanded: Bool
 
     var body: some View {
@@ -1793,13 +1887,7 @@ private struct SidebarDisclosureChevron: View {
             .font(AppFont.caption(weight: .semibold))
             .foregroundStyle(.appSecondary)
             .frame(width: 24, height: 24)
-            .rotationEffect(
-                .degrees(RTLLayout.disclosureChevronRotationDegrees(
-                    isExpanded: isExpanded,
-                    isRightToLeft: layoutDirection == .rightToLeft
-                )),
-                anchor: .center
-            )
+            .rotationEffect(.degrees(isExpanded ? 90 : 0))
             .frame(width: 24, height: 40)
             .animation(SessionListMotion.disclosureAnimation(reduceMotion: reduceMotion), value: isExpanded)
             .accessibilityHidden(true)
@@ -1924,93 +2012,69 @@ struct ProjectFilterRow: View {
     let isViewingCachedData: Bool
     let isRenamingProject: Bool
     let isDeletingProject: Bool
-    let compact: Bool
+    let showsPath: Bool
     let action: () -> Void
     let rename: () -> Void
     let delete: () -> Void
 
     private var offersEditing: Bool { SessionRowActionPolicy.offersProjectEditing(project) }
 
+    private var folder: String? {
+        guard showsPath, let path = project.hermes?.folder, path != project.filterTitle else { return nil }
+        return path
+    }
+
     var body: some View {
-        HStack(spacing: compact ? 0 : 8) {
+        HStack(spacing: 4) {
             Button(action: action) {
-                if compact {
-                    compactLabel
-                } else {
-                    expandedLabel
+                HStack(spacing: 10) {
+                    if project.hermes != nil {
+                        Circle().fill(project.filterColor)
+                            .frame(width: 9, height: 9)
+                            .frame(width: 24)
+                            .accessibilityHidden(true)
+                    } else {
+                        SidebarUtilityIcon(assetImage: "LucideFolder", tint: project.filterColor)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: project.filterTitle)
+                            .font(AppFont.subheadline(weight: .medium))
+                            .foregroundStyle(.appPrimary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                            .truncationMode(.middle)
+                        if let folder {
+                            Text(verbatim: folder)
+                                .font(AppFont.footnote())
+                                .foregroundStyle(.appSecondary)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if count > 0 {
+                        Text(count, format: .number)
+                            .font(AppFont.footnote())
+                            .monospacedDigit()
+                            .foregroundStyle(.appSecondary)
+                            .fixedSize()
+                            .accessibilityHidden(true)
+                    }
+                    if isSelected { SidebarSelectedSubrowIndicator() }
                 }
+                .padding(.vertical, folder != nil || dynamicTypeSize.isAccessibilitySize ? 6 : 0)
+                .padding(.trailing, offersEditing ? 0 : 8)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(project.filterTitle)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityValue(Text("\(count) sessions"))
             .accessibilityHint(isSelected ? "Clears this project filter." : "Filters sessions to this project.")
 
             if offersEditing { actionsMenu }
         }
-        .background {
-            if compact {
-                Capsule().fill(isSelected ? Color(.appText) : Color(.appFillTertiary))
-            } else if isSelected {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.accentColor.opacity(0.10))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.accentColor.opacity(0.20), lineWidth: 1)
-                    }
-            }
-        }
-    }
-
-    private var compactLabel: some View {
-        HStack(spacing: 7) {
-            if isSelected {
-                Image(systemName: "checkmark")
-                    .font(AppFont.caption(weight: .bold))
-            } else {
-                Circle().fill(project.filterColor).frame(width: 9, height: 9)
-            }
-            Text(verbatim: project.filterTitle)
-                .font(AppFont.subheadline(weight: .medium))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: 165)
-            if count > 0 {
-                Text(count, format: .number)
-                    .font(AppFont.caption(weight: .semibold))
-                    .monospacedDigit()
-                    .opacity(0.75)
-            }
-        }
-        .foregroundStyle(isSelected ? Color(.appCanvas) : Color(.appText))
-        .padding(.leading, 13)
-        .padding(.trailing, offersEditing ? 0 : 13)
-        .frame(minWidth: 44, minHeight: 44)
-        .contentShape(Rectangle())
-    }
-
-    private var expandedLabel: some View {
-        HStack(spacing: 14) {
-            SidebarUtilityIcon(assetImage: "LucideFolder", tint: project.filterColor)
-            Text(verbatim: project.filterTitle)
-                .font(AppFont.body())
-                .foregroundStyle(.appPrimary)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            if count > 0 {
-                Text(count, format: .number)
-                    .font(AppFont.caption(weight: .semibold))
-                    .foregroundStyle(.appSecondary)
-            }
-            if isSelected { SidebarSelectedSubrowIndicator() }
-        }
-        .padding(.leading, 18)
-        .padding(.trailing, offersEditing ? 0 : 10)
-        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 6 : 0)
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
+        .background(Color.accentColor.opacity(isSelected ? 0.1 : 0), in: .rect(cornerRadius: 10))
     }
 
     private var actionsMenu: some View {
@@ -2032,7 +2096,7 @@ struct ProjectFilterRow: View {
             Label(String(localized: "Project actions for \(project.filterTitle)"), systemImage: "ellipsis")
                 .labelStyle(.iconOnly)
                 .font(AppFont.body(weight: .semibold))
-                .foregroundStyle(compact && isSelected ? Color(.appCanvas) : Color(.appTextSecondary))
+                .foregroundStyle(.appSecondary)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
