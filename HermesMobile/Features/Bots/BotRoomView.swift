@@ -66,7 +66,7 @@ import SwiftUI
                     .frame(maxWidth: ChatReadingWidth.maximumWidth(horizontalPadding: 16))
                     .frame(maxWidth: .infinity)
                     .background {
-                        ChatScrollObserver(isStreaming: false, onFollowEvent: handleFollowEvent, onMetrics: updateScrollMetrics)
+                        ChatScrollObserver(isStreamingText: false, onFollowEvent: handleFollowEvent, onMetrics: updateScrollMetrics)
                             .accessibilityHidden(true)
                     }
                 }
@@ -184,7 +184,7 @@ import SwiftUI
 
     private func updateScrollMetrics(_ metrics: ChatScrollMetrics) {
         let wasNearBottom = isNearBottom
-        isNearBottom = ChatScrollPolicy.isNearBottom(distanceFromBottom: metrics.distanceFromBottom, isStreaming: false)
+        isNearBottom = metrics.isNearBottom
         handleFollowEvent(.contentScrolled(
             isAtBottom: ChatScrollPolicy.isAtBottom(distanceFromBottom: metrics.distanceFromBottom),
             isUserScrolling: metrics.isUserInteracting,

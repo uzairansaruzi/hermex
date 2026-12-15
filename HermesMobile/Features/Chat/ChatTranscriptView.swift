@@ -606,7 +606,7 @@ struct ChatTranscriptView: View {
         .background {
             ZStack {
                 ChatScrollObserver(
-                    isStreaming: activeStreamID != nil,
+                    isStreamingText: activeStreamID != nil && activityProgress == nil,
                     scrollPositionController: scrollPositionController,
                     onFollowEvent: onFollowEvent
                 ) { metrics in

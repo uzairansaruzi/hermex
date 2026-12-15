@@ -4312,11 +4312,7 @@ struct ChatView: View {
     }
 
     private func updateScrollMetrics(_ metrics: ChatScrollMetrics) {
-        let isStreaming = viewModel.activeStreamID != nil
-        let isNearBottom = ChatScrollPolicy.isNearBottom(
-            distanceFromBottom: metrics.distanceFromBottom,
-            isStreaming: isStreaming
-        )
+        let isNearBottom = metrics.isNearBottom
         let wasNearBottom = isScrolledNearBottom
         isScrolledNearBottom = isNearBottom
         handleFollowEvent(.contentScrolled(
