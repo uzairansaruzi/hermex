@@ -15,9 +15,7 @@ enum UserBubbleFoldPolicy {
         }
         guard remaining.contains(where: { !$0.isWhitespace }) else { return nil }
         let heading = text.dropFirst(2).prefix(128).prefix { !$0.isNewline }
-        let unmarked = heading.drop(while: { $0 == "#" })
-        let preview = unmarked.first == " " ? unmarked.drop(while: \.isWhitespace) : heading
-        return (String(preview), String(remaining))
+        return (ComposerQuote.preview(of: heading), String(remaining))
     }
 
     static func mayFold(text: String, font: UIFont) -> Bool {
