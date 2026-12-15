@@ -8,6 +8,8 @@ An iPad window crossing compact and regular width, or an iPhone Duo folding, swa
 
 The outer work disclosure belongs to the chat model. Nested disclosures keep their choices in the row and record explicit changes in a dictionary on `ChatContinuity`. The replacement row can reopen the same thought, tool output, or diff. The dictionary is deliberately unobserved so opening one output does not invalidate every other row in a long transcript. Its lifetime ends with the open chat.
 
+Opening a long output can move the latest reply out of view without a drag. The scroll observer ignores layout motion while a disclosure holds the offset, so the chat uses the distance to the bottom during that resize to release follow. Otherwise a fold restores the open output but scrolls past it to the reply. Closing the output back to the bottom resumes follow.
+
 When folding back to compact width, the outgoing chat can disappear just before the incoming chat appears in the same layout update. Disconnecting in that gap made a new session lose its chosen reasoning effort on reconnect. The last departure still parks queued messages and returns waiting sends immediately. Connection and polling teardown wait until the next turn of the main queue, when the chat can tell whether a replacement appeared. Background suspension stays immediate.
 
 Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`

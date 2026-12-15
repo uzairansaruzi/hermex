@@ -4275,6 +4275,7 @@ struct ChatView: View {
         completionScrollPolicy.observe(event)
         switch event {
         case .userScrollBegin, .reset:
+            isDisclosureSettling = false
             completedResponseRenderID = nil
         case .contentScrolled(_, let isUserScrolling, let movedAway, _):
             if isUserScrolling || movedAway { completedResponseRenderID = nil }
@@ -4321,8 +4322,8 @@ struct ChatView: View {
         handleFollowEvent(.contentScrolled(
             isAtBottom: ChatScrollPolicy.isAtBottom(distanceFromBottom: metrics.distanceFromBottom),
             isUserScrolling: metrics.isUserInteracting,
-            movedAwayFromBottom: metrics.movedAwayFromBottom,
-            wasNearBottom: wasNearBottom
+            movedAwayFromBottom: metrics.movedAwayFromBottom || (isDisclosureSettling && !isNearBottom),
+            wasNearBottom: wasNearBottom || isDisclosureSettling
         ))
     }
 
