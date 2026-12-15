@@ -19,6 +19,7 @@ struct ToolCallLogRowView: View {
             isActive: row.status == .running,
             monospacedDetail: ToolCallSummaryFormatter.kind(forToolNamed: entry.toolCall.name) == .shell,
             startedAt: startedAt,
+            disclosureKey: .tool(renderID),
             isExpanded: isExpanded,
             accessibilityLabel: row.status == .success ? row.accessibilityLabel
                 : [entry.title, entry.detail].compactMap { $0 }.joined(separator: ", "),

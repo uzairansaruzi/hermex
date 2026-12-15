@@ -2424,8 +2424,13 @@ final class ChatViewModelSendTests: XCTestCase {
         let started = await chat.sendMessage("Check the route")
         XCTAssertTrue(started)
         func progress() -> TranscriptActivityProgress? {
-            .current(segments: chat.liveActivitySegments, tools: chat.liveToolCalls, startedAt: .now)
+            .current(segments: chat.liveActivitySegments, reasoning: chat.liveReasoningText,
+                     tools: chat.liveToolCalls, startedAt: .now)
         }
+
+        stream.emit(.reasoning(" \n"))
+        chat.flushPendingStreamingContent()
+        XCTAssertNil(progress())
 
         stream.emit(.reasoning("Checking."))
         chat.flushPendingStreamingContent()

@@ -2740,7 +2740,8 @@ struct ChatView: View {
               viewModel.activeStreamRecoveryState == .idle, !viewModel.isCompacting,
               !viewModel.isStartingChat, let startedAt = workingRowStartedAt else { return nil }
         return TranscriptActivityProgress.current(
-            segments: viewModel.liveActivitySegments, tools: viewModel.liveToolCalls, startedAt: startedAt
+            segments: viewModel.liveActivitySegments, reasoning: viewModel.liveReasoningText,
+            tools: viewModel.liveToolCalls, startedAt: startedAt
         )
     }
 

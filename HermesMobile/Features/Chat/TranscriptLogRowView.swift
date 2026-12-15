@@ -19,15 +19,19 @@ struct TranscriptLogRowBodyWindowLayout: Equatable {
 }
 
 struct TranscriptLogRowBodyWindow<Content: View>: View {
+    let disclosureKey: TranscriptDisclosures.Key?
     @ViewBuilder let content: () -> Content
 
+    @Environment(\.transcriptDisclosures) private var disclosures
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var contentHeight: CGFloat?
 
     var body: some View {
+        let initialAnchor = disclosureKey.flatMap { disclosures?.readingAnchors[$0] }
+        let cap = TranscriptLogRowMetrics.bodyWindowHeight
         let layout = TranscriptLogRowBodyWindowLayout.resolve(
-            contentHeight: contentHeight,
-            cap: TranscriptLogRowMetrics.bodyWindowHeight
+            contentHeight: contentHeight ?? (initialAnchor == nil ? nil : cap),
+            cap: cap
         )
 
         ScrollView(.vertical) {
@@ -48,6 +52,15 @@ struct TranscriptLogRowBodyWindow<Content: View>: View {
                     }
                 }
         }
+        .defaultScrollAnchor(initialAnchor, for: .initialOffset)
+        .onScrollGeometryChange(for: CGFloat?.self) { geometry in
+            let travel = geometry.contentSize.height - geometry.containerSize.height
+            guard geometry.containerSize.height >= cap, travel > 0 else { return nil }
+            return min(1, max(0, geometry.contentOffset.y / travel))
+        } action: { previous, progress in
+            guard previous != nil, let progress, let disclosureKey else { return }
+            disclosures?.readingAnchors[disclosureKey] = progress > 0 ? UnitPoint(x: 0, y: progress) : nil
+        }
         .scrollDisabled(!layout.scrolls)
         .scrollBounceBehavior(.basedOnSize)
         .frame(height: layout.frameHeight)
@@ -61,6 +74,7 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, ExpandedBody: View>: Vi
     var isActive = false
     var monospacedDetail = false
     var startedAt: Date?
+    var disclosureKey: TranscriptDisclosures.Key?
     let isExpanded: Bool
     let accessibilityLabel: String
     let copyText: () -> String
@@ -83,7 +97,7 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, ExpandedBody: View>: Vi
 
             VStack(alignment: .leading, spacing: 0) {
                 if isExpanded {
-                    TranscriptLogRowBodyWindow(content: expandedBody)
+                    TranscriptLogRowBodyWindow(disclosureKey: disclosureKey, content: expandedBody)
                         .padding(.horizontal, 10)
                         .padding(.top, 4)
                         .padding(.bottom, 12)
@@ -113,6 +127,7 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, ExpandedBody: View>: Vi
             if showsCopied {
                 Image(systemName: "checkmark")
                     .foregroundStyle(.green)
+                    .accessibilityHidden(true)
             } else if !dynamicTypeSize.isAccessibilitySize {
                 accessory()
                     .fixedSize()
@@ -121,6 +136,7 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, ExpandedBody: View>: Vi
             Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.appSecondary)
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, isActive || isFailure ? 10 : 6)
@@ -141,9 +157,9 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, ExpandedBody: View>: Vi
         .onLongPressGesture(minimumDuration: 0.45, perform: copy) { pressing in
             isPressed = pressing
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: startedAt == nil ? .ignore : .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(Text(verbatim: accessibilityLabel), isEnabled: startedAt == nil)
         .accessibilityValue(isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
         .accessibilityHint(
             isExpanded

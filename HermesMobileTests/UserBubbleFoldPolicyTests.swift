@@ -10,10 +10,12 @@ final class UserBubbleFoldPolicyTests: XCTestCase {
     )
 
     func testFoldedReplyShowsTheQuestionAfterMultipleQuotedPassages() {
-        let excerpts = [ComposerQuote(text: "Old route\n\nToday's route"), ComposerQuote(text: "The stops vanished.")]
+        let excerpts = [ComposerQuote(text: "\nOld route\n\nToday's route"), ComposerQuote(text: "The stops vanished.")]
         let question = "Which route?\n\nCheck both."
         let reply = ComposerQuoteMessageFormatter.message(text: question, quotes: excerpts)
-        XCTAssertEqual(UserBubbleFoldPolicy.quotedPrompt(in: reply)?.prompt, question)
+        let folded = UserBubbleFoldPolicy.quotedPrompt(in: reply)
+        XCTAssertEqual(folded?.prompt, question)
+        XCTAssertEqual(folded?.preview, "Old route")
         let quotesOnly = ComposerQuoteMessageFormatter.message(text: "", quotes: excerpts)
         XCTAssertNil(UserBubbleFoldPolicy.quotedPrompt(in: quotesOnly))
     }

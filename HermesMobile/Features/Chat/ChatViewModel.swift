@@ -8390,14 +8390,18 @@ struct LiveActivitySegment: Identifiable, Equatable {
         }
     }
 
+    func reasoningSlice(in text: String) -> Substring {
+        let bytes = text.utf8
+        let start = bytes.index(bytes.startIndex, offsetBy: range.lowerBound)
+        let end = bytes.index(start, offsetBy: range.count)
+        return text[start..<end]
+    }
+
     func activity(reasoning: String, tools: [ToolCall], anchor: String?, order: Int) -> TranscriptActivity {
         switch kind {
         case .reasoning:
-            let bytes = reasoning.utf8
-            let start = bytes.index(bytes.startIndex, offsetBy: range.lowerBound)
-            let end = bytes.index(start, offsetBy: range.count)
             return .reasoning(ReasoningGroup(id: id, anchorMessageID: anchor,
-                                            text: String(decoding: bytes[start..<end], as: UTF8.self), activityOrder: order))
+                                            text: String(reasoningSlice(in: reasoning)), activityOrder: order))
         case .tools:
             return .tools(ToolCallGroup(id: id, anchorMessageID: anchor,
                                        toolCalls: Array(tools[range]), activityOrder: order))

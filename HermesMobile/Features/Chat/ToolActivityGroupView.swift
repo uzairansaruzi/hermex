@@ -21,6 +21,7 @@ extension EnvironmentValues {
     }
 
     fileprivate var choices: [Key: Bool] = [:]
+    var readingAnchors: [Key: UnitPoint] = [:]
 
     nonisolated init() {}
 }
@@ -34,6 +35,7 @@ extension EnvironmentValues {
         nonmutating set {
             choice = newValue
             disclosures?.choices[key] = newValue
+            if newValue != true { disclosures?.readingAnchors[key] = nil }
         }
     }
 }
@@ -51,13 +53,15 @@ struct TranscriptActivityProgress: Equatable {
 
     static func current(
         segments: [LiveActivitySegment],
+        reasoning: String,
         tools: [ToolCall],
         startedAt: Date
     ) -> Self? {
         guard let latest = segments.last else { return nil }
         switch latest.kind {
         case .reasoning:
-            guard !latest.precedesReply else { return nil }
+            guard !latest.precedesReply,
+                  latest.reasoningSlice(in: reasoning).contains(where: { !$0.isWhitespace }) else { return nil }
             return Self(id: latest.id, title: String(localized: "Thinking"), startedAt: startedAt)
         case .tools:
             guard let call = tools.last(where: { !$0.isCompleted && $0.isError != true }) else { return nil }

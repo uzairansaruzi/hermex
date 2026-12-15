@@ -37,6 +37,7 @@ struct ReasoningBlockView: View {
                 detail: detail,
                 isActive: isLive,
                 startedAt: startedAt,
+                disclosureKey: .thought(groupID),
                 isExpanded: isExpanded,
                 accessibilityLabel: isLive
                     ? String(localized: "Thinking, \(detail)")

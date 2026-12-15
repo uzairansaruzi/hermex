@@ -252,6 +252,7 @@ struct TranscriptTurnFoldRowView: View {
                 detail: entry.detail,
                 isFailure: true,
                 monospacedDetail: ToolCallSummaryFormatter.kind(forToolNamed: entry.toolCall.name) == .shell,
+                disclosureKey: key,
                 isExpanded: isOpen,
                 accessibilityLabel: [title, entry.detail, fold.label.title].compactMap { $0 }.joined(separator: ", "),
                 copyText: { ToolCallSummaryFormatter.copyText(for: entry.toolCall) },

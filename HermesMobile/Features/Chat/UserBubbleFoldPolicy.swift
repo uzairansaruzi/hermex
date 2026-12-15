@@ -5,17 +5,21 @@ enum UserBubbleFoldPolicy {
     static let maximumUnfoldedLines = 8
 
     static func quotedPrompt(in text: String) -> (preview: String, prompt: String)? {
-        guard text.hasPrefix("> ") else { return nil }
+        var preview: String?
         var remaining = text[...]
         while remaining.hasPrefix("> ") || remaining.hasPrefix(">\n") {
-            guard let separator = remaining.range(of: "\n\n"),
-                  remaining[..<separator.lowerBound].split(separator: "\n").allSatisfy({ $0 == ">" || $0.hasPrefix("> ") })
-            else { return nil }
+            guard let separator = remaining.range(of: "\n\n") else { return nil }
+            for line in remaining[..<separator.lowerBound].split(separator: "\n") {
+                guard line == ">" || line.hasPrefix("> ") else { return nil }
+                if preview == nil {
+                    let content = line.dropFirst(2).drop(while: \.isWhitespace)
+                    if !content.isEmpty { preview = ComposerQuote.preview(of: content.prefix(128)) }
+                }
+            }
             remaining = remaining[separator.upperBound...]
         }
-        guard remaining.contains(where: { !$0.isWhitespace }) else { return nil }
-        let heading = text.dropFirst(2).prefix(128).prefix { !$0.isNewline }
-        return (ComposerQuote.preview(of: heading), String(remaining))
+        guard let preview, remaining.contains(where: { !$0.isWhitespace }) else { return nil }
+        return (preview, String(remaining))
     }
 
     static func mayFold(text: String, font: UIFont) -> Bool {
