@@ -4,11 +4,32 @@ enum HermesHomeTab: String {
     case bots, sessions
 }
 
+enum HermesHomeTabMode: String {
+    case bots, sessions, both
+
+    static let storageKey = "hermesHome.tabMode"
+
+    var showsSwitcher: Bool { self == .both }
+
+    var visibleTab: HermesHomeTab? {
+        switch self {
+        case .bots: return .bots
+        case .sessions: return .sessions
+        case .both: return nil
+        }
+    }
+
+    func coerce(_ restored: HermesHomeTab) -> HermesHomeTab { visibleTab ?? restored }
+
+    func route(to tab: HermesHomeTab) -> HermesHomeTab { tab }
+}
+
 struct HermesHome {
     let title: String
     let avatar: SessionsHeader.Avatar
     let tab: Binding<HermesHomeTab>
     var isSidebar = false
+    var mode = HermesHomeTabMode.both
 }
 
 struct HermesHomeSearch {
@@ -49,13 +70,17 @@ struct HermesHomeChrome<Filter: View, NewChat: View>: ViewModifier {
 
     @ToolbarContentBuilder private var bottomBarItems: some ToolbarContent {
         ToolbarItem(placement: .bottomBar) { filter }
-        if #available(iOS 26, *) {
+        if home.mode.showsSwitcher {
+            if #available(iOS 26, *) {
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) { HermesHomeSwitch(tab: home.tab) }
+                    .sharedBackgroundVisibility(.hidden)
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+            } else {
+                ToolbarItem(placement: .bottomBar) { HermesHomeSwitch(tab: home.tab) }
+            }
+        } else if #available(iOS 26, *) {
             ToolbarSpacer(.flexible, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) { HermesHomeSwitch(tab: home.tab) }
-                .sharedBackgroundVisibility(.hidden)
-            ToolbarSpacer(.flexible, placement: .bottomBar)
-        } else {
-            ToolbarItem(placement: .bottomBar) { HermesHomeSwitch(tab: home.tab) }
         }
         ToolbarItem(placement: .bottomBar) { newChat }
     }
@@ -90,8 +115,10 @@ private struct HermesHomeRailItems<Filter: View, NewChat: View>: ToolbarContent 
                 .disabled(search.isDisabled)
         }
         ToolbarItem(placement: .topBarTrailing) { filter }
-        ToolbarItem(placement: .bottomBar) { HermesHomeSideButton(side: .bots, tab: home.tab) }
-        ToolbarItem(placement: .bottomBar) { HermesHomeSideButton(side: .sessions, tab: home.tab) }
+        if home.mode.showsSwitcher {
+            ToolbarItem(placement: .bottomBar) { HermesHomeSideButton(side: .bots, tab: home.tab) }
+            ToolbarItem(placement: .bottomBar) { HermesHomeSideButton(side: .sessions, tab: home.tab) }
+        }
         ToolbarItem(placement: .bottomBar) { HermesHomeAvatarMenu(avatar: home.avatar) }
             .axisBehavior(.verticalPreferred)
     }

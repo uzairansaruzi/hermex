@@ -1023,6 +1023,29 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
                           "Picking the same Library root must also pop its pushed detail screens")
     }
 
+    func testEachHomeTabModeResolvesItsVisibleSides() {
+        XCTAssertNil(HermesHomeTabMode.both.visibleTab)
+        XCTAssertTrue(HermesHomeTabMode.both.showsSwitcher)
+        XCTAssertEqual(HermesHomeTabMode.bots.visibleTab, .bots)
+        XCTAssertFalse(HermesHomeTabMode.bots.showsSwitcher)
+        XCTAssertEqual(HermesHomeTabMode.sessions.visibleTab, .sessions)
+        XCTAssertFalse(HermesHomeTabMode.sessions.showsSwitcher)
+    }
+
+    func testARestoredHomeTabThatTheModeHidesFallsBackToTheVisibleTab() {
+        XCTAssertEqual(HermesHomeTabMode.sessions.coerce(.bots), .sessions)
+        XCTAssertEqual(HermesHomeTabMode.bots.coerce(.sessions), .bots)
+        XCTAssertEqual(HermesHomeTabMode.bots.coerce(.bots), .bots)
+        XCTAssertEqual(HermesHomeTabMode.both.coerce(.bots), .bots)
+        XCTAssertEqual(HermesHomeTabMode.both.coerce(.sessions), .sessions)
+    }
+
+    func testARouteToTheHomeTabThatTheModeHidesStillOpensIt() {
+        XCTAssertEqual(HermesHomeTabMode.sessions.route(to: .bots), .bots)
+        XCTAssertEqual(HermesHomeTabMode.bots.route(to: .sessions), .sessions)
+        XCTAssertEqual(HermesHomeTabMode.both.route(to: .bots), .bots)
+    }
+
     private func sessions() -> HermesSessionListView {
         let connection = BotConnection(id: UUID(), name: "Split test", address: server,
                                        username: "fixture", password: "fixture-only")

@@ -49,3 +49,9 @@ Lives in: `HermesMobile/Features/Onboarding/OnboardingWelcomePage.swift`
 `ScreenView.live` puts the picture's controls under it in portrait and, in landscape with the trackpad on, in a side panel taking a third of the width. It switches layouts through `AnyLayout` so the picture keeps its place in both, and a rotation keeps its zoom and keyboard focus.
 
 Lives in: `HermesMobile/Features/Screen/ScreenView.swift`
+
+## Drop the switcher when the home keeps one tab
+
+Settings → Main Page offers Home Tabs (`HermesHomeTabMode`, global `hermesHome.tabMode`, default Both). One app-wide key is right: it is navigation chrome, not server data, like `botMode.isEnabled`. In a single mode `HermesHomeChrome` renders neither the bottom `HermesHomeSwitch` nor the rail's side buttons, and the Hermes sidebar shows the Bots utility row only in Both with the split up. `HermesServerHome` coerces the restored `hermesHome.tab` at launch and on a mode change (`coerce` in `onChange(of: homeTabMode, initial: true)`) and never continuously: routes set the tab through `HermesHomeTabMode.route(to:)`, which answers the asked tab in every mode, so a bot deep link, widget tap, or Live Activity tap still opens its chat on a Sessions-only home, and the reverse. The coercion's `onChange` is declared before the pending-link handlers so a cold-launch deep link wins over it; moving it later squashes that link. Tested in `SessionNavigationStateTests` (#1824).
+
+Lives in: `HermesMobile/Features/Hermes/HermesHome.swift`, `HermesMobile/ContentView.swift`

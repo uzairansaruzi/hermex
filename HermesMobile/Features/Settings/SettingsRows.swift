@@ -252,6 +252,7 @@ private struct HeaderLogoColorPresetButton: View {
 struct MainPageSettingsSection: View {
     let includesWebuiEntries: Bool
 
+    @AppStorage(HermesHomeTabMode.storageKey) private var homeTabMode = HermesHomeTabMode.both
     @AppStorage(SectionVisibilitySettings.tasksKey) private var showsTasks = true
     @AppStorage(SectionVisibilitySettings.kanbanKey) private var showsKanban = true
     @AppStorage(SectionVisibilitySettings.skillsKey) private var showsSkills = true
@@ -263,6 +264,18 @@ struct MainPageSettingsSection: View {
 
     var body: some View {
         Section {
+            if !includesWebuiEntries {
+                Picker(selection: $homeTabMode) {
+                    Text("Bots").tag(HermesHomeTabMode.bots)
+                    Text("Sessions").tag(HermesHomeTabMode.sessions)
+                    Text("Both").tag(HermesHomeTabMode.both)
+                } label: {
+                    SettingsLabel(title: String(localized: "Home Tabs"), systemImage: "rectangle.split.2x1")
+                }
+                .pickerStyle(.menu)
+                .accessibilityLabel(String(localized: "Home Tabs"))
+            }
+
             Toggle(isOn: $showsTasks) {
                 SettingsLabel(title: String(localized: "Tasks"), systemImage: "calendar.badge.clock")
             }
