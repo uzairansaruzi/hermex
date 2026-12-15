@@ -3,8 +3,8 @@ import XCTest
 
 final class BotFilePathSearchTests: XCTestCase {
     func testPanelSearchesEveryFolderOnlyForANameOfTwoOrMoreCharacters() {
-        XCTAssertEqual(["", "s", "src/Ch", "View"].map(BotFilePathSearch.panelWord(for:)),
-                       [".", "s", "src/Ch", "@file:View"])
+        XCTAssertEqual(["", ".", "s", "src/Ch", "View"].map(BotFilePathSearch.panelWord(for:)),
+                       ["@./", ".", "s", "src/Ch", "@file:View"])
         XCTAssertEqual(["", "View"].map(BotFilePathSearch.listingWord(for:)), [".", "View"])
     }
 
@@ -44,6 +44,35 @@ final class BotFilePathSearchTests: XCTestCase {
 
 @MainActor
 final class ComposerFilePathSearchLoadTests: XCTestCase {
+    func testFoldingKeepsResultsForTheVisiblePicker() async {
+        let search = ComposerFilePathSearch()
+        let gate = QueryGate()
+        func showPicker(_ started: XCTestExpectation) -> Task<Void, Never> {
+            Task { @MainActor in
+                started.fulfill()
+                await search.search("") { _ in
+                    await gate.wait()
+                    return [Self.match("Route.swift")]
+                }
+            }
+        }
+
+        let started = expectation(description: "the visible picker is loading")
+        let visible = showPicker(started)
+        await fulfillment(of: [started], timeout: 2)
+
+        let overlapping = expectation(description: "the other layout shows the same query")
+        let leaving = showPicker(overlapping)
+        await fulfillment(of: [overlapping], timeout: 2)
+        leaving.cancel()
+        gate.open()
+        await leaving.value
+        await visible.value
+
+        XCTAssertEqual(search.matches.map(\.path), ["Route.swift"])
+        XCTAssertFalse(search.isLoading)
+    }
+
     func testLateReplyNeverOverwritesANewerQuery() async {
         let search = ComposerFilePathSearch()
         let gate = QueryGate()

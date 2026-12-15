@@ -1791,7 +1791,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     var hermesTurnBase: GitTurnBase? { hermesTurn?.latestTurnBase }
 
-    var hermesWorkspaceFiles: HermesWorkspaceFileClient? { hermesTurn?.workspaceFiles }
+    var hermesWorkspaceFiles: HermesWorkspaceFileClient? { hermesTurn?.workspaceFiles() }
+    var hermesReferenceFiles: HermesWorkspaceFileClient? { hermesTurn?.workspaceFiles(forLocalReference: true) }
 
     var workspaceFileSearch: FileWorkspaceSearch? {
         guard let hermesTurn, let workspace = hermesTurn.workspace, workspace.supportsFileBrowser else { return nil }
@@ -4786,7 +4787,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private var fileReferenceSource: FileReferenceSource? {
-        if let hermesTurn { return hermesTurn.workspace?.isLocal == true ? .hermes(hermesTurn) : nil }
+        if let hermesTurn { return hermesTurn.supportsFilePathCompletion ? .hermes(hermesTurn) : nil }
         guard let sessionID, !sessionID.isEmpty else { return nil }
         return .webui(sessionID: sessionID)
     }

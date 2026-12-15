@@ -862,7 +862,7 @@ struct ChatView: View {
     }
 
     private func handleTranscriptLink(_ url: URL) -> OpenURLAction.Result? {
-        let root = isHermesSession ? browsableHermesWorkspace?.cwd : session.workspace
+        let root = isHermesSession ? viewModel.hermesReferenceFiles?.context.cwd : session.workspace
         if let reference = FileReference.parse(url.absoluteString, workspaceRoot: root) {
             openedFileReference = reference
             return .handled
@@ -906,13 +906,9 @@ struct ChatView: View {
         return sessionID
     }
 
-    private var browsableHermesWorkspace: HermesWorkspaceContext? {
-        viewModel.hermesWorkspace.flatMap { $0.isLocal ? $0 : nil }
-    }
-
     private var workspaceFiles: (any WorkspaceFileClient)? {
         guard isHermesSession else { return WebUIWorkspaceFileClient(session: session, server: server) }
-        return browsableHermesWorkspace == nil ? nil : viewModel.hermesWorkspaceFiles
+        return viewModel.hermesReferenceFiles
     }
 
     private var transcriptMediaFiles: (any WorkspaceFileClient)? {
@@ -2944,7 +2940,7 @@ struct ChatView: View {
 
     private func loadInitialGitAvailability() async {
         let availabilityViewModel = if isHermesSession {
-            GitWorkspaceAvailabilityViewModel(git: browsableHermesWorkspace == nil ? nil : viewModel.hermesWorkspaceGit)
+            GitWorkspaceAvailabilityViewModel(git: viewModel.hermesWorkspace?.isLocal == true ? viewModel.hermesWorkspaceGit : nil)
         } else {
             GitWorkspaceAvailabilityViewModel(session: session, server: server)
         }

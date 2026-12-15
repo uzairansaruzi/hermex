@@ -1237,8 +1237,9 @@ import SwiftUI
         let search = try XCTUnwrap(chat.model.workspaceFileSearch)
         let files = try XCTUnwrap(chat.model.hermesWorkspaceFiles)
         let browser = FileBrowserViewModel(files: files, searchDebounce: {})
+        var backend = "local"
         _ = HermesHostFixture.configuration { request in
-            request.url?.path == "/api/config" ? .json(200, .object(["terminal": .object(["backend": .string("local")])])) : nil
+            request.url?.path == "/api/config" ? .json(200, .object(["terminal": .object(["backend": .string(backend)])])) : nil
         }
         chat.host.next("complete.path", .init(result: completions(["@file:Notes/Route timing.txt": "Notes"])))
 
@@ -1249,6 +1250,21 @@ import SwiftUI
         }
         XCTAssertEqual(rows.map(\.path), ["Notes/Route timing.txt"])
         XCTAssertEqual(chat.writes("complete.path").first?["session_id"], .string("tip"))
+
+        chat.host.next("complete.path", .init(result: completions(["@folder:Notes/": "dir", "@file:Route.md": ""])))
+        await chat.model.searchFilePaths("")
+        XCTAssertEqual(Set(chat.model.filePathSearch.matches.map(\.path)), ["Notes", "Route.md"])
+        XCTAssertEqual(chat.writes("complete.path").last?["session_id"], .string("tip"))
+
+        HermesHostFixture.script { backend = "ssh" }
+        let references = try XCTUnwrap(chat.model.hermesReferenceFiles)
+        do {
+            _ = try await references.file(path: "Route.md")
+            XCTFail("A reference from local completion must not open an SSH file with the same name")
+        } catch {
+            XCTAssertEqual(error as? BotArtifactFailure, .unavailable)
+        }
+        XCTAssertEqual(HermesHostFixture.count("/api/fs/read-text"), 0)
     }
 
     func testFilesSearchesTheWholeFolderAfterTheChatDetachesForIt() async throws {
