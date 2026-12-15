@@ -264,7 +264,7 @@ struct MessageComposerView: View {
     var onSelectFastMode: (Bool) -> Void = { _ in }
     var isChatSettingsPresented: Binding<Bool> = .constant(false)
     var promptJump: HermesPromptJump?
-    @Bindable var modelSelector = ComposerModelSelector()
+    @Bindable var modelSelector: ComposerModelSelector
     var modelConfirmationControls: BotChatControls?
     var approvals: ComposerApprovals?
     var onSetYolo: (Bool) -> Void = { _ in }
@@ -1269,7 +1269,7 @@ struct MessageComposerView: View {
             chevronFont: metaChevronFont,
             promptCache: composerPromptCache
         ) {
-            modelSelector.isPresented = true
+            showModelSettings()
         } shortcuts: {
             if controlGate.allowsConfiguration {
                 ComposerModelShortcuts(
@@ -1286,7 +1286,7 @@ struct MessageComposerView: View {
                 }
             }
             if controlGate.allowsModelSettings(approvals: approvals) {
-                Button { modelSelector.isPresented = true } label: {
+                Button(action: showModelSettings) {
                     Label("Model settings", systemImage: "slider.horizontal.3")
                 }
             }
@@ -1323,11 +1323,17 @@ struct MessageComposerView: View {
         favoriteModelKeys = ModelFavoritesStore(server: server).toggleFavorite(for: option)
     }
 
+    private func showModelSettings() {
+        modelSelector.startsCompact = alternativeFavorites.isEmpty && alternativeRecents.isEmpty
+        modelSelector.isPresented = true
+    }
+
     private var modelSettingsSheet: some View {
         let selection = currentModelEffortSelection
         return ModelSettingsSheet(
             selection: selection,
             groups: modelGroups,
+            startsCompact: modelSelector.startsCompact,
             isFavorite: selectedModelID?.isEmpty == false ? favoriteModelKeys.contains(selection.model.favoriteKey) : nil,
             onToggleFavorite: toggleModelFavorite,
             favorites: alternativeFavorites,
@@ -1355,7 +1361,7 @@ struct MessageComposerView: View {
             configuration: .composer,
             draft: draft,
             effortTitle: currentModelEffortSelection.effortTitle ?? String(localized: "Model settings"),
-            onShowSettings: modelSelector.showsSettings ? nil : { modelSelector.isPresented = true },
+            onShowSettings: modelSelector.showsSettings ? nil : showModelSettings,
             modelGroups: modelGroups,
             selectedModelID: selectedModelID,
             selectedModelProviderID: selectedModelProviderID,
@@ -1367,6 +1373,7 @@ struct MessageComposerView: View {
                     providerID: selectedModelProviderID
                 )
             },
+            loadStatus: draft.didRefresh ? .loaded : .loading,
             isSelectionDisabled: isConfigurationControlDisabled,
             onSelect: onSelect,
             onToggleFavorite: toggleModelFavorite,

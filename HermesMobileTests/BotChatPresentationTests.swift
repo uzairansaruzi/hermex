@@ -662,6 +662,7 @@ private struct SessionChatPresentationFixture: View {
     var access = ChatComposerAccess(session: SessionSummary(), isViewingCachedData: false)
     var isWaitingForStream = false
     @State private var draft = ""
+    @State private var modelSelector = ComposerModelSelector()
     @State private var quotes: [ComposerQuote] = []
     @State private var paths = ComposerFilePathSearch()
     @State private var git = GitWorkspaceAvailabilityViewModel(
@@ -706,7 +707,7 @@ private struct SessionChatPresentationFixture: View {
             onDraftEdit: { probe.editedDrafts.append($0) },
             onOpenFileReference: { _ in }, onOpenGitBranches: {}, onSelectGitBranch: { _ in },
             onCreateGitBranch: { _ in }, onRefreshGitBranches: {},
-            isChatSettingsPresented: $focus.isChatSettingsOpen
+            isChatSettingsPresented: $focus.isChatSettingsOpen, modelSelector: modelSelector
         )
     }
 }

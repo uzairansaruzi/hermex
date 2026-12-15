@@ -252,6 +252,7 @@ enum ModelSettingsRowStatus: Equatable {
 @MainActor @Observable
 final class ComposerModelSelector {
     @ObservationIgnored var restoresComposerFocus = false
+    var startsCompact = false
     var showsSettings = false
     var catalog: ModelPickerDraft?
 
@@ -268,6 +269,7 @@ final class ComposerModelSelector {
 struct ModelSettingsSheet<AllModels: View>: View {
     let selection: ComposerModelEffortSelection
     let groups: [ModelCatalogGroup]
+    let startsCompact: Bool
     let isFavorite: Bool?
     let onToggleFavorite: (ModelCatalogOption) -> Void
     let favorites: [ModelCatalogOption]
@@ -342,7 +344,7 @@ struct ModelSettingsSheet<AllModels: View>: View {
             .sheet(item: $catalog) { allModelsPicker($0, select) }
         }
         .adaptiveFormPresentation()
-        .presentationDetents(favorites.isEmpty && recents.isEmpty && !dynamicTypeSize.isAccessibilitySize
+        .presentationDetents(startsCompact && !dynamicTypeSize.isAccessibilitySize
             ? [.height(420), .large] : [.large])
         .presentationDragIndicator(.visible)
     }
@@ -442,8 +444,6 @@ struct ModelSettingsSheet<AllModels: View>: View {
                 ModelSettingsStatusLine(status: approvalsStatus(approvals))
             }
         }
-        .accessibilityLabel("Approvals")
-        .accessibilityValue(Text(verbatim: approvals.value ?? ""))
     }
 
     private func approvalsStatus(_ approvals: ComposerApprovals) -> ModelSettingsRowStatus? {
