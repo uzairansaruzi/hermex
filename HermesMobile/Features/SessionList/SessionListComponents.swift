@@ -1400,6 +1400,9 @@ struct ScheduledSessionsView: View {
     let selectedSessionID: String?
     let actions: SessionListRowActions
     let actionToast: ActionToastState?
+    var selectedProjectID: String?
+    var statusFilter: HermesSessionStatusFilter = .all
+    var draftRows: Set<ChatDraftStore.DraftRow> = []
 
     @State private var searchText = ""
 
@@ -1460,7 +1463,8 @@ struct ScheduledSessionsView: View {
     private var sessions: [SessionSummary] {
         guard showsCronSessions else { return [] }
 
-        return viewModel.visibleSessions(searchText: searchText, selectedProjectID: nil)
+        return viewModel.visibleSessions(searchText: searchText, selectedProjectID: selectedProjectID,
+                                         statusFilter: statusFilter, draftRows: draftRows)
             .filter { $0.isCronSession && $0.archived != true }
     }
 }

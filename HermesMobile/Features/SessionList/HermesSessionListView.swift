@@ -130,7 +130,7 @@ struct HermesSessionListView: View {
 
     private var sessionRows: some View {
         let groups = scheduledSessionGroups
-        let filtersScheduled = isSearching || statusFilter != .all || selectedProjectID != nil
+        let hasFilters = statusFilter != .all || selectedProjectID != nil
         return AppList(rows: .plain) {
             if let home {
                 SessionsHeader(
@@ -171,10 +171,11 @@ struct HermesSessionListView: View {
                     showsWorkspace: showsWorkspace, selectedSessionID: usesSplit ? selectedSessionID : nil, actions: actions
                 )
             }
-            if groups.showsDisclosure(isSearchActive: filtersScheduled) {
+            if groups.showsDisclosure(isSearchActive: isSearching || hasFilters) {
                 ScheduledSessionsDisclosure(
                     viewModel: viewModel, searchText: searchText, sessions: groups.scheduled,
-                    totalCount: groups.totalScheduledCount, isSearchActive: filtersScheduled,
+                    totalCount: hasFilters ? groups.scheduled.count : groups.totalScheduledCount,
+                    isSearchActive: isSearching,
                     showsMessageCount: showsMessageCount, showsWorkspace: showsWorkspace,
                     selectedSessionID: usesSplit ? selectedSessionID : nil,
                     userIsExpanded: $scheduledSessionsAreExpanded, actions: actions,
@@ -589,7 +590,8 @@ struct HermesSessionListView: View {
     private var scheduledSessions: some View {
         ScheduledSessionsView(viewModel: viewModel, showsCronSessions: showsCronSessions,
                               showsMessageCount: showsMessageCount, showsWorkspace: showsWorkspace,
-                              selectedSessionID: nil, actions: actions, actionToast: actionToast)
+                              selectedSessionID: nil, actions: actions, actionToast: actionToast,
+                              selectedProjectID: selectedProjectID, statusFilter: statusFilter, draftRows: draftRows)
     }
 
     private var profile: String? { viewModel.hermesProfile ?? entry.profile }
