@@ -23,6 +23,12 @@ import Observation
         var token: String? = nil
         var id: UUID { action.id }
     }
+    private struct AcceptedPick {
+        let model: ModelCatalogOption
+        let from: ModelCatalogOption?
+        var edits = ModelPreset()
+        var verified = false
+    }
 
     typealias Mutate = (HermesCall.SessionMutation.Operation, @escaping () throws -> Void) async throws -> BotJSON
 
@@ -30,11 +36,10 @@ import Observation
     private(set) var effort: String?
     private(set) var fast: Bool?
     private(set) var pendingModel: ModelCatalogOption?
-    @ObservationIgnored var onPickedModelActive: ((ModelCatalogOption, ModelCatalogOption?) -> Void)?
+    @ObservationIgnored var onPickedModelActive: ((ModelCatalogOption, ModelCatalogOption?, ModelPreset) -> Void)?
     private(set) var modelPickRevision = 0
-    private typealias ModelPick = (model: ModelCatalogOption, from: ModelCatalogOption?)
-    private var deferredPick: ModelPick?
-    private var acceptedPick: ModelPick?
+    private var deferredPick: (model: ModelCatalogOption, from: ModelCatalogOption?)?
+    private var acceptedPick: AcceptedPick?
     private var heldConfirmation: BotJSON?
     private(set) var confirmation: Confirmation?
     private(set) var errorMessage: String?
@@ -50,6 +55,8 @@ import Observation
     private var wire: (any BotTransport)?
     private var mutate: Mutate?
     private var lastContext: Context?
+
+    var isVerifyingModel: Bool { acceptedPick != nil }
 
     var showsFast: Bool {
         guard fast != nil, let active = catalog.active else { return false }
@@ -117,7 +124,7 @@ import Observation
             } while self.readAgain && !Task.isCancelled
             guard !Task.isCancelled else { return }
             self.readTask = nil
-            self.settleDeferredPick()
+            self.settleModelPick()
         }
     }
 
@@ -128,7 +135,7 @@ import Observation
         isLoading = true
         defer {
             if context == owner && revision == readRevision { isLoading = false }
-            settleDeferredPick()
+            settleModelPick()
         }
         let call = HermesCall.modelOptions(sessionID: owner.runtime, profile: owner.profile)
         guard !unavailable.contains(call.method) else { return }
@@ -141,9 +148,10 @@ import Observation
                 self.pendingModel = nil
             }
             if let pick = acceptedPick, let active = catalog.active {
-                acceptedPick = nil
                 if active.matchesSelection(modelID: pick.model.id, providerID: pick.model.providerID) {
-                    notifyActivated(pick.model, replacing: pick.from)
+                    acceptedPick?.verified = true
+                } else {
+                    acceptedPick = nil
                 }
             }
         } catch {
@@ -175,9 +183,15 @@ import Observation
         return true
     }
 
-    private func settleDeferredPick() {
-        guard let pick = deferredPick, context != nil, readTask == nil, !isLoading, !isApplying,
+    private func settleModelPick() {
+        guard context != nil, readTask == nil, !isLoading, !isApplying,
               let active = catalog.active else { return }
+        if let pick = acceptedPick, pick.verified {
+            acceptedPick = nil
+            notifyActivated(pick.model, replacing: pick.from, preserving: pick.edits)
+            return
+        }
+        guard let pick = deferredPick else { return }
         if active.matchesSelection(modelID: pick.model.id, providerID: pick.model.providerID) {
             dropDeferredPick()
             notifyActivated(pick.model, replacing: pick.from)
@@ -244,7 +258,7 @@ import Observation
         readRevision += 1; isLoading = false
         var dispatched = false
         defer {
-            if activeAction == action.id { isApplying = false; activeAction = nil; settleDeferredPick() }
+            if activeAction == action.id { isApplying = false; activeAction = nil; settleModelPick() }
         }
         do {
             let check: () throws -> Void = { [weak self] in
@@ -272,7 +286,7 @@ import Observation
                 } else if result["operation"].text == "model" {
                     pendingModel = result["status"].text == "deferred" ? option : nil
                     deferredPick = pendingModel.map { ($0, action.expectedModel) }
-                    if result["status"] == .null { acceptedPick = (option, action.expectedModel) }
+                    if result["status"] == .null { acceptedPick = AcceptedPick(model: option, from: action.expectedModel) }
                     await reload()
                 } else { throw BotSettingFailure.unknownOutcome }
             case .model(let option):
@@ -284,15 +298,17 @@ import Observation
                 } else if result["confirm_required"].flag == false {
                     pendingModel = result["deferred"].flag == true ? option : nil
                     deferredPick = pendingModel.map { ($0, action.expectedModel) }
-                    if pendingModel == nil { acceptedPick = (option, action.expectedModel) }
+                    if pendingModel == nil { acceptedPick = AcceptedPick(model: option, from: action.expectedModel) }
                     await reload()
                 } else { throw BotSettingFailure.unknownOutcome }
             case .effort(let value):
                 guard result["key"].text == "reasoning", result["value"].text == value else { throw BotSettingFailure.unknownOutcome }
                 effort = value
+                acceptedPick?.edits.effort = value
             case .fast(let enabled):
                 guard result["key"].text == "fast", result["value"].text == (enabled ? "fast" : "normal") else { throw BotSettingFailure.unknownOutcome }
                 fast = enabled
+                acceptedPick?.edits.fast = enabled
             }
         } catch {
             guard context == action.context, activeAction == action.id, !Task.isCancelled else { return }
@@ -305,8 +321,9 @@ import Observation
         }
     }
 
-    private func notifyActivated(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption?) {
-        onPickedModelActive?(option, previous)
+    private func notifyActivated(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption?,
+                                 preserving edits: ModelPreset = ModelPreset()) {
+        onPickedModelActive?(option, previous, edits)
         modelPickRevision &+= 1
     }
 

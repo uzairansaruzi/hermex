@@ -57,6 +57,47 @@ import Observation
         XCTAssertEqual(recents.recentKeys, [Self.sonnet.favoriteKey])
     }
 
+    func testARecoveredSwitchKeepsTheNewEffortAndRestoresOnlyFast() async {
+        let chat = await switchWithCatalogOutage(fast: false)
+        let presets = ModelPresetStore(server: Self.server)
+
+        chat.host.next("config.set", .init(result: Self.effortReply("low")))
+        _ = await chat.model.selectReasoningEffort("low")
+        XCTAssertNil(presets.preset(for: Self.sonnet.favoriteKey))
+
+        chat.host.always("config.set", .init(result: Self.fastReply("fast")))
+        chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
+        await chat.turn.settings.controls.reload()
+        await chat.turn.settings.presetApplication?.value
+        XCTAssertEqual(chat.writes("config.set").filter { $0["key"] == .string("reasoning") }.map { $0["value"] }, [.string("low")])
+        XCTAssertEqual(chat.model.composerFastMode, true)
+        XCTAssertEqual(presets.preset(for: Self.opus.favoriteKey), ModelPreset(effort: "low", fast: true))
+        XCTAssertEqual(ModelRecentsStore(server: Self.server).recentKeys.first, Self.opus.favoriteKey)
+    }
+
+    func testCatalogRecoveryWhileTurningOffFastStillRestoresTheSavedEffort() async {
+        let chat = await switchWithCatalogOutage(fast: true)
+        let sent = expectation(description: "Turning off Fast")
+        chat.host.withhold("config.set")
+        chat.host.expect(sent, onNext: "config.set")
+        chat.host.next("config.set", .init(result: Self.fastReply("normal")))
+        let change = Task { await chat.model.selectFastMode(false) }
+        await fulfillment(of: [sent], timeout: 5)
+
+        chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
+        await chat.turn.settings.controls.reload()
+        chat.host.always("config.set", .init(result: Self.effortReply("high")))
+        chat.host.allow("config.set")
+        chat.host.releaseWithheld("config.set")
+        _ = await change.value
+        await chat.turn.settings.presetApplication?.value
+
+        XCTAssertEqual(chat.model.composerFastMode, false)
+        XCTAssertEqual(chat.turn.settings.controls.effort, "high")
+        XCTAssertEqual(ModelPresetStore(server: Self.server).preset(for: Self.opus.favoriteKey),
+                       ModelPreset(effort: "high", fast: false))
+    }
+
     func testAnExpensiveModelAsksFirst() async throws {
         let chat = await openChat()
         let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
@@ -1131,6 +1172,19 @@ import Observation
         XCTAssertEqual(engine.connectionState, .connected)
         await waitUntil("catalog") { turn.settings.controls.catalog.active != nil }
         return Chat(model: model, turn: turn, host: host, client: client, drafts: drafts)
+    }
+
+    private func switchWithCatalogOutage(fast: Bool) async -> Chat {
+        let chat = await openChat()
+        let presets = ModelPresetStore(server: Self.server)
+        presets.record(effort: "high", for: Self.opus.favoriteKey)
+        presets.record(fast: true, for: Self.opus.favoriteKey)
+        chat.receive(event(1, "session.info", ["fast": .bool(fast)]))
+        await waitUntil("info") { chat.turn.settings.controls.fast == fast }
+        chat.host.next("config.set", .init(result: Self.modelReply()))
+        chat.host.next("model.options", .init(error: 5000, message: "catalog unavailable"))
+        _ = await chat.model.selectComposerModel(Self.opus)
+        return chat
     }
 
     private func openFastChat() async -> Chat {

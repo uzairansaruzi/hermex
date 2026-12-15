@@ -26,6 +26,8 @@ Hermes can ask the user to confirm the cost of a model or defer a switch until a
 
 If the catalog read after an accepted switch fails, the chat remembers the pair until a later read identifies the active model. Only a matching model and provider can add it to Recent or apply a preset. A new pick or a change of server, profile or session retires the pair.
 
+The cached catalog may still name the previous model. Until verification finishes, the chat keeps any Thinking or Fast changes the host accepts with the pending switch. If a settings request is still in flight when the catalog recovers, the chat waits for its reply. It saves the new choices for the verified model and restores only the untouched fields from its preset.
+
 ## Present a cost warning on the visible screen
 
 A deferred switch can ask for confirmation while the user is browsing All Models. The open catalog presents that warning. Tapping a model hands presentation back to the chat or Model Settings immediately. SwiftUI can still report that the catalog is presented during dismissal, and a fast reply would otherwise send the warning to a view that has already left the window.

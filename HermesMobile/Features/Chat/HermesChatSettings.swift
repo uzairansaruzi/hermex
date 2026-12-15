@@ -83,27 +83,30 @@ enum HermesProfilePreference {
         mentions = BotMentions(roster: [], excluding: profile)
         if let openedBot { bots = [openedBot] }
         if loadsAvatars { avatars = BotAvatarStore.shared.images(connectionID: engine.connection.id) }
-        controls.onPickedModelActive = { [weak self] option, previous in
-            self?.pickRan(option, replacing: previous)
+        controls.onPickedModelActive = { [weak self] option, previous, edits in
+            self?.pickRan(option, replacing: previous, preserving: edits)
         }
     }
 
-    private func pickRan(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption?) {
+    private func pickRan(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption?, preserving edits: ModelPreset) {
         reportedModel = option.id
         ModelRecentsStore(server: engine.server).recordRecent(option, replacing: previous)
-        applyPreset(for: option)
+        applyPreset(for: option, preserving: edits)
     }
 
-    private func applyPreset(for option: ModelCatalogOption) {
+    private func applyPreset(for option: ModelCatalogOption, preserving edits: ModelPreset) {
         let store = ModelPresetStore(server: engine.server)
-        guard let preset = store.preset(for: option.favoriteKey) else { return }
+        let preset = store.preset(for: option.favoriteKey)
+        if let effort = edits.effort { store.record(effort: effort, for: option.favoriteKey) }
+        if let fast = edits.fast { store.record(fast: fast, for: option.favoriteKey) }
+        guard let preset else { return }
         let context = controls.context
         presetApplication = Task { [weak self] in
             guard let self, liveModelKey == option.favoriteKey else { return }
-            if let effort = preset.effort, effort != controls.effort, showsEffort, effortLevels.contains(effort) {
+            if edits.effort == nil, let effort = preset.effort, effort != controls.effort, showsEffort, effortLevels.contains(effort) {
                 _ = await select(effort: effort)
             }
-            if let fast = preset.fast, fast != controls.fast, controls.showsFast,
+            if edits.fast == nil, let fast = preset.fast, fast != controls.fast, controls.showsFast,
                controls.context == context, liveModelKey == option.favoriteKey {
                 _ = await select(fast: fast)
             }
@@ -111,7 +114,7 @@ enum HermesProfilePreference {
     }
 
     private var liveModelKey: ModelFavoriteKey? {
-        guard let active = controls.catalog.active else { return nil }
+        guard !controls.isVerifyingModel, let active = controls.catalog.active else { return nil }
         if let reportedModel, reportedModel != active.id { return nil }
         return active.favoriteKey
     }
