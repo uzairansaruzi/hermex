@@ -24,10 +24,11 @@ import Observation
         var id: UUID { action.id }
     }
     private struct AcceptedPick {
+        enum Verification { case pending, verified, superseded }
         let model: ModelCatalogOption
         let from: ModelCatalogOption?
         var edits = ModelPreset()
-        var verified = false
+        var verification = Verification.pending
     }
 
     typealias Mutate = (HermesCall.SessionMutation.Operation, @escaping () throws -> Void) async throws -> BotJSON
@@ -113,6 +114,11 @@ import Observation
         }
     }
 
+    func reportedModel(_ model: String, provider: String?) {
+        guard let pick = acceptedPick, !pick.model.matchesSelection(modelID: model, providerID: provider) else { return }
+        acceptedPick?.verification = .superseded
+    }
+
     func refresh() {
         guard context != nil else { return }
         if readTask != nil { readAgain = true; return }
@@ -148,8 +154,8 @@ import Observation
                 self.pendingModel = nil
             }
             if let pick = acceptedPick, let active = catalog.active {
-                if active.matchesSelection(modelID: pick.model.id, providerID: pick.model.providerID) {
-                    acceptedPick?.verified = true
+                if pick.verification != .superseded, active.matchesSelection(modelID: pick.model.id, providerID: pick.model.providerID) {
+                    acceptedPick?.verification = .verified
                 } else {
                     acceptedPick = nil
                 }
@@ -186,7 +192,7 @@ import Observation
     private func settleModelPick() {
         guard context != nil, readTask == nil, !isLoading, !isApplying,
               let active = catalog.active else { return }
-        if let pick = acceptedPick, pick.verified {
+        if let pick = acceptedPick, pick.verification == .verified {
             acceptedPick = nil
             notifyActivated(pick.model, replacing: pick.from, preserving: pick.edits)
             return
@@ -272,8 +278,8 @@ import Observation
             if let canonicalModel, let mutate { result = try await mutate(canonicalModel, check) }
             else { result = try await wire.call(call, validateDispatch: check) }
             guard context == action.context, activeAction == action.id, !Task.isCancelled else { return }
-            readRevision += 1; isLoading = false
             if case .model = action.change {
+                readRevision += 1; isLoading = false
                 dropDeferredPick()
                 acceptedPick = nil
             }

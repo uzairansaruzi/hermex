@@ -171,7 +171,10 @@ enum HermesProfilePreference {
 
     func apply(info: BotJSON, idle: Bool) {
         latestInfo = info
-        if let model = info["model"].text, !model.isEmpty { reportedModel = model }
+        if let model = info["model"].text, !model.isEmpty {
+            reportedModel = model
+            controls.reportedModel(model, provider: info["provider"].text)
+        }
         let awaited = controls.awaitsDeferredPick(named: info["model"].text)
         controls.snapshot(info)
         reportedEffort = info["reasoning_effort"].text.map { ($0, info["reasoning_effort_wire"].text ?? "") }

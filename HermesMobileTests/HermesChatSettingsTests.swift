@@ -75,14 +75,30 @@ import Observation
         XCTAssertEqual(ModelRecentsStore(server: Self.server).recentKeys.first, Self.opus.favoriteKey)
     }
 
+    func testAnotherClientsRoundTripDoesNotMoveSettingsToAnUnverifiedModel() async {
+        let chat = await switchWithCatalogOutage(fast: true)
+        chat.receive(event(2, "session.info", ["model": .string("claude-sonnet"), "fast": .bool(true),
+                                               "reasoning_effort": .string("medium")]))
+        await waitUntil("Sonnet") { chat.turn.settings.controls.effort == "medium" }
+        chat.host.next("config.set", .init(result: Self.effortReply("low")))
+        chat.host.next("config.set", .init(result: Self.fastReply("normal")))
+        let effortChanged = await chat.model.selectReasoningEffort("low")
+        let fastChanged = await chat.model.selectFastMode(false)
+        XCTAssertTrue(effortChanged && fastChanged)
+
+        chat.receive(event(3, "session.info", ["model": .string("claude-opus"), "fast": .bool(true)]))
+        await waitUntil("Opus") { chat.model.composerFastMode == true }
+        chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
+        await chat.turn.settings.controls.reload()
+        await chat.turn.settings.presetApplication?.value
+        let presets = ModelPresetStore(server: Self.server)
+        XCTAssertEqual(presets.preset(for: Self.opus.favoriteKey), ModelPreset(effort: "high", fast: true))
+        XCTAssertNil(presets.preset(for: Self.sonnet.favoriteKey))
+    }
+
     func testCatalogRecoveryWhileTurningOffFastStillRestoresTheSavedEffort() async {
         let chat = await switchWithCatalogOutage(fast: true)
-        let sent = expectation(description: "Turning off Fast")
-        chat.host.withhold("config.set")
-        chat.host.expect(sent, onNext: "config.set")
-        chat.host.next("config.set", .init(result: Self.fastReply("normal")))
-        let change = Task { await chat.model.selectFastMode(false) }
-        await fulfillment(of: [sent], timeout: 5)
+        let change = await turnOffFastWithReplyHeld(chat)
 
         chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
         await chat.turn.settings.controls.reload()
@@ -96,6 +112,30 @@ import Observation
         XCTAssertEqual(chat.turn.settings.controls.effort, "high")
         XCTAssertEqual(ModelPresetStore(server: Self.server).preset(for: Self.opus.favoriteKey),
                        ModelPreset(effort: "high", fast: false))
+    }
+
+    func testAFastReplyLeavesAnOverlappingCatalogReadAbleToConfirmTheSwitch() async {
+        let chat = await switchWithCatalogOutage(fast: true)
+        let change = await turnOffFastWithReplyHeld(chat)
+        let reading = expectation(description: "Opening All models")
+        chat.host.withhold("model.options")
+        chat.host.expect(reading, onNext: "model.options")
+        chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
+        let catalog = Task { await chat.model.refreshModelCatalogForPickerOpen() }
+        await fulfillment(of: [reading], timeout: 5)
+
+        chat.host.allow("config.set")
+        chat.host.releaseWithheld("config.set")
+        _ = await change.value
+        chat.host.always("config.set", .init(result: Self.effortReply("high")))
+        chat.host.allow("model.options")
+        chat.host.releaseWithheld("model.options")
+        await catalog.value
+        await chat.turn.settings.presetApplication?.value
+
+        XCTAssertEqual(chat.model.selectedModelID, "claude-opus")
+        XCTAssertEqual(ModelRecentsStore(server: Self.server).recentKeys.first, Self.opus.favoriteKey)
+        XCTAssertEqual(chat.turn.settings.controls.effort, "high")
     }
 
     func testAnExpensiveModelAsksFirst() async throws {
@@ -1185,6 +1225,16 @@ import Observation
         chat.host.next("model.options", .init(error: 5000, message: "catalog unavailable"))
         _ = await chat.model.selectComposerModel(Self.opus)
         return chat
+    }
+
+    private func turnOffFastWithReplyHeld(_ chat: Chat) async -> Task<Bool, Never> {
+        let sent = expectation(description: "Turning off Fast")
+        chat.host.withhold("config.set")
+        chat.host.expect(sent, onNext: "config.set")
+        chat.host.next("config.set", .init(result: Self.fastReply("normal")))
+        let change = Task { await chat.model.selectFastMode(false) }
+        await fulfillment(of: [sent], timeout: 5)
+        return change
     }
 
     private func openFastChat() async -> Chat {
