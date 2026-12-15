@@ -21,6 +21,7 @@ final class ModelPickerDraft: Identifiable {
 
     @ObservationIgnored var editing: Field?
     var didRefresh = false
+    var didSelect = false
     var scope = Scope.all
     var searchText = ""
     var customModelID = ""

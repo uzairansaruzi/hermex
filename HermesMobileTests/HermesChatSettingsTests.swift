@@ -39,6 +39,24 @@ import Observation
         assertNeverWritesHostDefaults(chat)
     }
 
+    func testAnAcceptedSwitchReachesRecentOnceAfterACatalogReadFails() async {
+        let chat = await openChat()
+        let recents = ModelRecentsStore(server: Self.server)
+        chat.host.next("config.set", .init(result: Self.modelReply()))
+        chat.host.next("model.options", .init(error: 5000, message: "catalog unavailable"))
+
+        _ = await chat.model.selectComposerModel(Self.opus)
+        XCTAssertTrue(recents.recentKeys.isEmpty)
+
+        chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
+        await chat.turn.settings.controls.reload()
+        XCTAssertEqual(recents.recentKeys, [Self.opus.favoriteKey, Self.sonnet.favoriteKey])
+
+        recents.removeRecent(for: Self.opus)
+        await chat.turn.settings.controls.reload()
+        XCTAssertEqual(recents.recentKeys, [Self.sonnet.favoriteKey])
+    }
+
     func testAnExpensiveModelAsksFirst() async throws {
         let chat = await openChat()
         let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
@@ -491,6 +509,7 @@ import Observation
         chat.receive(Self.frame(1, "session.updated", ["operation": .string("model"), "status": .string("refused"),
                                                        "reason": .string("model_resolution_failed"),
                                                        "target_model": .string("claude-opus"), "model": .string("claude-sonnet")]))
+        XCTAssertEqual(chat.model.selectedModelID, Self.sonnet.id)
         chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
         await readCatalog(controls, on: chat.host)
         XCTAssertNil(chat.turn.settings.presetApplication)
@@ -507,6 +526,7 @@ import Observation
 
         chat.receive(event(1, "notification.show", ["key": .string("model_switch.dropped"), "level": .string("warn"),
                                                    "text": .string("Stayed on claude-sonnet.")]))
+        XCTAssertEqual(chat.model.selectedModelID, Self.sonnet.id)
         chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
         await readCatalog(controls, on: chat.host)
         XCTAssertNil(chat.turn.settings.presetApplication)
@@ -545,6 +565,9 @@ import Observation
             "payload": .object(["model": .string("claude-opus"), "provider": .string("anthropic")])]))
         await waitUntil("asked") { controls.confirmation != nil }
         XCTAssertEqual(controls.confirmation?.token, "t9")
+        controls.cancelConfirmation()
+        XCTAssertEqual(chat.model.selectedModelID, Self.sonnet.id)
+        XCTAssertNil(chat.model.composerConfigurationNotice)
     }
 
     func testADeferredPickReplacedByAThirdModelAppliesNoPreset() async throws {
@@ -557,6 +580,7 @@ import Observation
 
         chat.host.always("model.options", .init(result: Self.catalog(active: "hermes-4-70b", provider: "nous")))
         await controls.reload()
+        XCTAssertEqual(chat.model.selectedModelID, "hermes-4-70b")
         chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
         await readCatalog(controls, on: chat.host)
         XCTAssertEqual(controls.catalog.active?.id, "claude-opus")

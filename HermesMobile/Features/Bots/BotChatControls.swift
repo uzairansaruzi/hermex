@@ -32,7 +32,9 @@ import Observation
     private(set) var pendingModel: ModelCatalogOption?
     @ObservationIgnored var onPickedModelActive: ((ModelCatalogOption, ModelCatalogOption?) -> Void)?
     private(set) var modelPickRevision = 0
-    private var deferredPick: (model: ModelCatalogOption, from: ModelCatalogOption?)?
+    private typealias ModelPick = (model: ModelCatalogOption, from: ModelCatalogOption?)
+    private var deferredPick: ModelPick?
+    private var acceptedPick: ModelPick?
     private var heldConfirmation: BotJSON?
     private(set) var confirmation: Confirmation?
     private(set) var errorMessage: String?
@@ -66,10 +68,12 @@ import Observation
 
     func connect(_ context: Context, wire: any BotTransport, mutate: Mutate? = nil) async {
         disconnect()
-        if lastContext?.connectionID != context.connectionID || lastContext?.profile != context.profile {
-            pendingModel = nil; refused = []; errorMessage = nil
+        let changedProfile = lastContext?.connectionID != context.connectionID || lastContext?.profile != context.profile
+        if changedProfile { refused = []; errorMessage = nil }
+        if changedProfile || lastContext?.runtime != context.runtime {
+            dropDeferredPick()
+            acceptedPick = nil
         }
-        if lastContext?.runtime != context.runtime { pendingModel = nil; deferredPick = nil; heldConfirmation = nil }
         lastContext = context
         catalog = HermesModelCatalog(.null); effort = nil; fast = nil
         self.context = context; self.wire = wire; self.mutate = mutate
@@ -136,6 +140,12 @@ import Observation
             if let pendingModel, catalog.active?.matchesSelection(modelID: pendingModel.id, providerID: pendingModel.providerID) == true {
                 self.pendingModel = nil
             }
+            if let pick = acceptedPick, let active = catalog.active {
+                acceptedPick = nil
+                if active.matchesSelection(modelID: pick.model.id, providerID: pick.model.providerID) {
+                    notifyActivated(pick.model, replacing: pick.from)
+                }
+            }
         } catch {
             guard context == owner, revision == readRevision, !Task.isCancelled else { return }
             if isRefused(error) { refused.insert(call.method) }
@@ -147,7 +157,11 @@ import Observation
         model != nil && model == deferredPick?.model.id
     }
 
-    func dropDeferredPick() { deferredPick = nil }
+    func dropDeferredPick() {
+        pendingModel = nil
+        deferredPick = nil
+        heldConfirmation = nil
+    }
 
     func holdDeferredPickUpdate(_ payload: BotJSON) {
         if receiveDeferredPickRefusal(payload) { return }
@@ -157,7 +171,7 @@ import Observation
     private func receiveDeferredPickRefusal(_ payload: BotJSON) -> Bool {
         guard payload["operation"].text == "model", payload["status"].text == "refused",
               let refused = payload["target_model"].text, refused == deferredPick?.model.id else { return false }
-        deferredPick = nil; heldConfirmation = nil
+        dropDeferredPick()
         return true
     }
 
@@ -165,10 +179,10 @@ import Observation
         guard let pick = deferredPick, context != nil, readTask == nil, !isLoading, !isApplying,
               let active = catalog.active else { return }
         if active.matchesSelection(modelID: pick.model.id, providerID: pick.model.providerID) {
-            deferredPick = nil
+            dropDeferredPick()
             notifyActivated(pick.model, replacing: pick.from)
         } else if active.favoriteKey != pick.from?.favoriteKey {
-            deferredPick = nil
+            dropDeferredPick()
         }
     }
 
@@ -198,7 +212,7 @@ import Observation
         guard let option = deferredPick?.model, payload["status"].text == "confirmation_required",
               let token = payload["confirm"].text, !token.isEmpty, payload["payload"]["model"].text == option.id
         else { return }
-        deferredPick = nil
+        dropDeferredPick()
         confirmation = Confirmation(action: Action(context: context, change: .model(option), expectedModel: catalog.active),
                                     message: payload["confirm_message"].text ?? String(localized: "Confirm this model change?"),
                                     token: token)
@@ -245,7 +259,10 @@ import Observation
             else { result = try await wire.call(call, validateDispatch: check) }
             guard context == action.context, activeAction == action.id, !Task.isCancelled else { return }
             readRevision += 1; isLoading = false
-            if case .model = action.change { deferredPick = nil }
+            if case .model = action.change {
+                dropDeferredPick()
+                acceptedPick = nil
+            }
             switch action.change {
             case .model(let option) where canonicalModel != nil:
                 if result["status"].text == "confirmation_required", let token = result["confirm"].text, !token.isEmpty {
@@ -255,8 +272,8 @@ import Observation
                 } else if result["operation"].text == "model" {
                     pendingModel = result["status"].text == "deferred" ? option : nil
                     deferredPick = pendingModel.map { ($0, action.expectedModel) }
+                    if result["status"] == .null { acceptedPick = (option, action.expectedModel) }
                     await reload()
-                    if result["status"] == .null { announce(option, for: action) }
                 } else { throw BotSettingFailure.unknownOutcome }
             case .model(let option):
                 guard result["key"].text == "model", result["scope"].text == "session",
@@ -267,8 +284,8 @@ import Observation
                 } else if result["confirm_required"].flag == false {
                     pendingModel = result["deferred"].flag == true ? option : nil
                     deferredPick = pendingModel.map { ($0, action.expectedModel) }
+                    if pendingModel == nil { acceptedPick = (option, action.expectedModel) }
                     await reload()
-                    if result["deferred"].flag != true { announce(option, for: action) }
                 } else { throw BotSettingFailure.unknownOutcome }
             case .effort(let value):
                 guard result["key"].text == "reasoning", result["value"].text == value else { throw BotSettingFailure.unknownOutcome }
@@ -286,12 +303,6 @@ import Observation
             else if !dispatched || isUnsupported(error) { errorMessage = error.localizedDescription }
             else { errorMessage = BotSettingFailure.unknownOutcome.localizedDescription }
         }
-    }
-
-    private func announce(_ option: ModelCatalogOption, for action: Action) {
-        guard context == action.context, activeAction == action.id,
-              catalog.active?.matchesSelection(modelID: option.id, providerID: option.providerID) == true else { return }
-        notifyActivated(option, replacing: action.expectedModel)
     }
 
     private func notifyActivated(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption?) {

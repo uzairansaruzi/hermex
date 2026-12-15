@@ -1353,7 +1353,10 @@ struct MessageComposerView: View {
             catalog: $modelSelector.catalog,
             allModelsPicker: allModelsPicker
         )
-        .modifier(HermesModelConfirmationModifier(controls: modelConfirmationControls))
+        .modifier(HermesModelConfirmationModifier(
+            controls: modelConfirmationControls,
+            isActive: { modelSelector.showsSettings && modelSelector.catalog == nil }
+        ))
     }
 
     private func allModelsPicker(_ draft: ModelPickerDraft, onSelect: @escaping (ModelCatalogOption) -> Void) -> some View {
@@ -1375,7 +1378,10 @@ struct MessageComposerView: View {
             },
             loadStatus: draft.didRefresh ? .loaded : .loading,
             isSelectionDisabled: isConfigurationControlDisabled,
-            onSelect: onSelect,
+            onSelect: { option in
+                draft.didSelect = true
+                onSelect(option)
+            },
             onToggleFavorite: toggleModelFavorite,
             onDeleteSavedCustom: { option in
                 favoriteModelKeys = ModelFavoritesStore(server: server).removeFavorite(for: option)
@@ -1385,6 +1391,10 @@ struct MessageComposerView: View {
         .themedPageBackground()
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .modifier(HermesModelConfirmationModifier(
+            controls: modelConfirmationControls,
+            isActive: { modelSelector.catalog === draft && !draft.didSelect }
+        ))
         .task {
             guard !draft.didRefresh else { return }
             await onModelPickerOpen()

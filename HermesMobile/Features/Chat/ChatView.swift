@@ -1484,7 +1484,8 @@ struct ChatView: View {
             )
             .notificationOfferAlert($pendingNotificationOffer)
             .modifier(HermesModelConfirmationModifier(
-                controls: viewModel.modelSelector.isPresented ? nil : viewModel.hermesSettings?.controls
+                controls: viewModel.hermesSettings?.controls,
+                isActive: { !viewModel.modelSelector.isPresented }
             ))
             .modifier(HermesPersonalityConfirmationModifier(
                 settings: viewModel.hermesSettings, profile: viewModel.selectedProfileTitle,
@@ -4660,11 +4661,12 @@ struct ChatNavigationBackground: ViewModifier {
 
 struct HermesModelConfirmationModifier: ViewModifier {
     let controls: BotChatControls?
+    var isActive: () -> Bool = { true }
 
     func body(content: Content) -> some View {
         content.confirmationDialog("Change chat model?", isPresented: Binding(
-            get: { controls?.confirmation != nil },
-            set: { if !$0 { controls?.cancelConfirmation() } }
+            get: { isActive() && controls?.confirmation != nil },
+            set: { if isActive() && !$0 { controls?.cancelConfirmation() } }
         ), titleVisibility: .visible) {
             if let controls, let confirmation = controls.confirmation {
                 Button("Change model") {
