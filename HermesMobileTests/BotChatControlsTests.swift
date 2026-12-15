@@ -69,6 +69,7 @@ import XCTest
             await settings.connect(context(), wire: wire)
             wire.failure = BotSettingFailure.rejected(code, "Host refused this choice")
             await settings.apply(try XCTUnwrap(settings.prepare(.model(next))))
+            await settings.reload()
             XCTAssertEqual(settings.catalog.active?.id, "model-a")
             XCTAssertEqual(settings.errorMessage, "Host refused this choice")
             XCTAssertEqual(settings.mayChangeModel, code == 4002)

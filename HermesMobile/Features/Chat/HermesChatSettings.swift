@@ -83,24 +83,27 @@ enum HermesProfilePreference {
         mentions = BotMentions(roster: [], excluding: profile)
         if let openedBot { bots = [openedBot] }
         if loadsAvatars { avatars = BotAvatarStore.shared.images(connectionID: engine.connection.id) }
-        controls.onPickedModelActive = { [weak self] option in self?.pickRan(option) }
+        controls.onPickedModelActive = { [weak self] option, previous, edits in
+            self?.pickRan(option, replacing: previous, preserving: edits)
+        }
     }
 
-    private func pickRan(_ option: ModelCatalogOption) {
+    private func pickRan(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption?,
+                         preserving edits: Set<BotChatControls.PresetField>) {
         reportedModel = option.id
-        applyPreset(for: option)
+        ModelRecentsStore(server: engine.server).recordRecent(option, replacing: previous)
+        applyPreset(for: option, preserving: edits)
     }
 
-    private func applyPreset(for option: ModelCatalogOption) {
-        let store = ModelPresetStore(server: engine.server)
-        guard let preset = store.preset(for: option.favoriteKey) else { return }
+    private func applyPreset(for option: ModelCatalogOption, preserving edits: Set<BotChatControls.PresetField>) {
+        guard let preset = ModelPresetStore(server: engine.server).preset(for: option.favoriteKey) else { return }
         let context = controls.context
         presetApplication = Task { [weak self] in
             guard let self, liveModelKey == option.favoriteKey else { return }
-            if let effort = preset.effort, effort != controls.effort, showsEffort, effortLevels.contains(effort) {
+            if !edits.contains(.effort), let effort = preset.effort, effort != controls.effort, showsEffort, effortLevels.contains(effort) {
                 _ = await select(effort: effort)
             }
-            if let fast = preset.fast, fast != controls.fast, controls.showsFast,
+            if !edits.contains(.fast), let fast = preset.fast, fast != controls.fast, controls.showsFast,
                controls.context == context, liveModelKey == option.favoriteKey {
                 _ = await select(fast: fast)
             }
@@ -108,7 +111,7 @@ enum HermesProfilePreference {
     }
 
     private var liveModelKey: ModelFavoriteKey? {
-        guard let active = controls.catalog.active else { return nil }
+        guard !controls.isVerifyingModel, let active = controls.catalog.active else { return nil }
         if let reportedModel, reportedModel != active.id { return nil }
         return active.favoriteKey
     }
@@ -165,7 +168,10 @@ enum HermesProfilePreference {
 
     func apply(info: BotJSON, idle: Bool) {
         latestInfo = info
-        if let model = info["model"].text, !model.isEmpty { reportedModel = model }
+        if let model = info["model"].text, !model.isEmpty {
+            reportedModel = model
+            controls.reportedModel(model, provider: info["provider"].text)
+        }
         let awaited = controls.awaitsDeferredPick(named: info["model"].text)
         controls.snapshot(info)
         reportedEffort = info["reasoning_effort"].text.map { ($0, info["reasoning_effort_wire"].text ?? "") }
@@ -204,10 +210,10 @@ enum HermesProfilePreference {
     }
 
     func select(effort: String) async -> Bool {
-        guard effortLevels.contains(effort), let action = controls.prepare(.effort(effort)) else { return false }
+        guard let action = await controls.prepareSetting(.effort(effort)), effortLevels.contains(effort) else { return false }
         let model = liveModelKey
         await controls.apply(action)
-        let applied = controls.errorMessage == nil && controls.effort == effort
+        let applied = controls.changeError == nil && controls.effort == effort
         if applied { remember(model) { $0.record(effort: effort, for: $1) } }
         return applied
     }
@@ -217,10 +223,10 @@ enum HermesProfilePreference {
     var mayChangeFast: Bool { controls.mayChangeFast }
 
     func select(fast enabled: Bool) async -> Bool {
-        guard enabled != controls.fast, let action = controls.prepare(.fast(enabled)) else { return false }
+        guard let action = await controls.prepareSetting(.fast(enabled)), enabled != controls.fast else { return false }
         let model = liveModelKey
         await controls.apply(action)
-        let applied = controls.errorMessage == nil && controls.fast == enabled
+        let applied = controls.changeError == nil && controls.fast == enabled
         if applied { remember(model) { $0.record(fast: enabled, for: $1) } }
         return applied
     }

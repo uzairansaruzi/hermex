@@ -17,7 +17,7 @@ enum ModelDisplayNames {
     private static let quantRegex = regex(#"-(UD-Q\d(?:_[A-Z0-9]+)*|Q\d(?:_[A-Z0-9]+)*|IQ\d(?:_[A-Z0-9]+)*|F16|BF16)$"#, caseInsensitive: true)
     private static let instructChatRegex = regex(#"-(?:Instruct|Chat)(?:-\d{4})?$"#, caseInsensitive: true)
     private static let contextWindowRegex = regex(#"\[(\d+[mk])\]$"#, caseInsensitive: true)
-    private static let datePinRegex = regex(#"-\d{8}$"#)
+    private static let datePinRegex = regex(#"-(\d{8})(?=$|[-:\[])"#)
     private static let claudeVersionRegex = regex(#"(\d)-(?=\d)"#)
     private static let parameterCountRegex = regex(#"\b(a?)(\d+(?:\.\d+)?)b\b"#, caseInsensitive: true)
     private static let vendorCasingRegex = regex(#"\b(Deepseek|Glm|Minimax|Openai|Ernie|Mimo|Bge|Vl|It|Fp8|Ai)\b"#)
@@ -44,6 +44,11 @@ enum ModelDisplayNames {
     static func displayLabel(for modelID: String, displayName: String) -> String {
         let parts = parts(for: modelID, displayName: displayName)
         return parts.tag.isEmpty ? parts.name : "\(parts.name) · \(parts.tag)"
+    }
+
+    static func datePin(for modelID: String) -> String? {
+        let base = modelBaseID(modelID)
+        return firstMatch(datePinRegex, in: base).map { capture($0, 1, in: base) }
     }
 
     static func parts(for modelID: String, displayName: String) -> Parts {
@@ -74,7 +79,9 @@ enum ModelDisplayNames {
             base = before(contextWindow, in: base)
         }
 
-        base = replacingMatches(datePinRegex, in: base) { _ in "" }
+        if let pin = firstMatch(datePinRegex, in: base), pin.range.upperBound == base.utf16.count {
+            base = before(pin, in: base)
+        }
 
         if !colonTag.isEmpty { tags.append(colonTag) }
 
@@ -126,7 +133,14 @@ enum ModelDisplayNames {
         }
 
         if lowercasedBase.hasPrefix("gpt-") {
-            return "GPT-" + String(base.dropFirst("gpt-".count))
+            let body = base.dropFirst("gpt-".count)
+            let parts = body.split(separator: "-", maxSplits: 1)
+            guard parts.count == 2, parts[0].first?.isNumber == true, parts[1].allSatisfy(\.isLetter) else {
+                return "GPT-" + body
+            }
+            let variant = String(parts[1])
+            let suffix = variant == "mini" || variant == "nano" ? variant : titleCase(variant)
+            return "GPT-\(parts[0]) \(suffix)"
         }
 
         if lowercasedBase.hasPrefix("gemini-") {

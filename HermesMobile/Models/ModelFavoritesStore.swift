@@ -121,9 +121,9 @@ struct ModelRecentsStore: @unchecked Sendable {
     }
 
     @discardableResult
-    func recordRecent(_ option: ModelCatalogOption) -> [ModelFavoriteKey] {
-        let key = option.favoriteKey
-        let keys = Self.limitedDeduplicated([key] + recentKeys, limit: limit)
+    func recordRecent(_ option: ModelCatalogOption, replacing previous: ModelCatalogOption? = nil) -> [ModelFavoriteKey] {
+        let picks = [option, previous].compactMap { $0?.favoriteKey }
+        let keys = Self.limitedDeduplicated(picks + recentKeys, limit: limit)
         save(keys)
         return keys
     }
@@ -246,7 +246,7 @@ extension ModelCatalogOption {
     }
 }
 
-private extension ModelFavoriteKey {
+extension ModelFavoriteKey {
     var fallbackOption: ModelCatalogOption {
         ModelCatalogOption(id: modelID, displayName: modelID, providerID: providerID)
     }

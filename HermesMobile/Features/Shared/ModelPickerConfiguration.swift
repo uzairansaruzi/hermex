@@ -12,9 +12,10 @@ struct ModelPickerConfiguration {
     let showsSavedCustomModelGroup: Bool
     let dismissesOnCommit: Bool
     var searchPrompt: LocalizedStringKey = "Search models"
+    var showsCloseIcon = false
 
     static let composer = ModelPickerConfiguration(
-        navigationTitle: "All models",
+        navigationTitle: "Models",
         dismissTitle: "Done",
         dismissPlacement: .topBarTrailing,
         customActionTitle: "Use Custom",
@@ -24,7 +25,8 @@ struct ModelPickerConfiguration {
         showsCurrentCustomModelGroup: true,
         showsSavedCustomModelGroup: true,
         dismissesOnCommit: true,
-        searchPrompt: "Search all models"
+        searchPrompt: "Search models or providers",
+        showsCloseIcon: true
     )
 
     static let serverDefault = ModelPickerConfiguration(

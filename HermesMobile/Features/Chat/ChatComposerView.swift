@@ -264,7 +264,7 @@ struct MessageComposerView: View {
     var onSelectFastMode: (Bool) -> Void = { _ in }
     var isChatSettingsPresented: Binding<Bool> = .constant(false)
     var promptJump: HermesPromptJump?
-    var isModelSettingsPresented: Binding<Bool> = .constant(false)
+    @Bindable var modelSelector: ComposerModelSelector
     var modelConfirmationControls: BotChatControls?
     var approvals: ComposerApprovals?
     var onSetYolo: (Bool) -> Void = { _ in }
@@ -284,6 +284,7 @@ struct MessageComposerView: View {
     @State private var afterChatSettingsDismiss: (() -> Void)?
     @State private var showsPromptJump = false
     @State private var optimisticWorkspacePath: String?
+    @State private var modelsByKey: [ModelFavoriteKey: ModelCatalogOption] = [:]
     @State private var favoriteModelKeys: [ModelFavoriteKey] = []
     @State private var recentModelKeys: [ModelFavoriteKey] = []
     @State private var keyboardIsVisible = false
@@ -697,11 +698,18 @@ struct MessageComposerView: View {
 
     var body: some View {
         composerWithLifecycle
-        .sheet(isPresented: isModelSettingsPresented, onDismiss: restoreFocusAfterPresentationIfNeeded) {
-            modelSettingsSheet
+        .sheet(isPresented: $modelSelector.isPresented, onDismiss: restoreFocusAfterPresentationIfNeeded) {
+            if !modelSelector.showsSettings, let draft = modelSelector.catalog {
+                allModelsPicker(draft, onSelect: selectModel)
+            } else {
+                modelSettingsSheet
+            }
         }
-        .onChange(of: isModelSettingsPresented.wrappedValue) { _, isPresented in
-            if isPresented { prepareForComposerPresentation() }
+        .onChange(of: modelSelector.isPresented, initial: true) {
+            guard modelSelector.isPresented else { return }
+            if isFocused { modelSelector.restoresComposerFocus = true }
+            shouldRestoreFocusAfterPresentation = modelSelector.restoresComposerFocus
+            isFocused = false
         }
         .sheet(isPresented: $showsWorkspaceSheet, onDismiss: restoreFocusAfterPresentationIfNeeded) {
             workspacePickerSheet()
@@ -833,6 +841,11 @@ struct MessageComposerView: View {
         }
         .onAppear {
             favoriteModelKeys = ModelFavoritesStore(server: server).favoriteKeys
+        }
+        .onChange(of: modelGroups, initial: true) {
+            modelsByKey = modelGroups.catalogOptionsByFavoriteKey()
+        }
+        .onChange(of: modelHistoryUpdate, initial: true) {
             recentModelKeys = ModelRecentsStore(server: server).recentKeys
         }
         .onDisappear {
@@ -1256,21 +1269,79 @@ struct MessageComposerView: View {
             chevronFont: metaChevronFont,
             promptCache: composerPromptCache
         ) {
-            isModelSettingsPresented.wrappedValue = true
+            showModelSettings()
+        } shortcuts: {
+            if controlGate.allowsConfiguration {
+                ComposerModelShortcuts(
+                    groups: modelGroups,
+                    favorites: alternativeFavorites,
+                    recents: alternativeRecents,
+                    keyboardIsVisible: keyboardIsVisible,
+                    onSelect: selectModel
+                )
+                Button {
+                    modelSelector.catalog = ModelPickerDraft()
+                } label: {
+                    Label("All models", systemImage: "magnifyingglass")
+                }
+            }
+            if controlGate.allowsModelSettings(approvals: approvals) {
+                Button(action: showModelSettings) {
+                    Label("Model settings", systemImage: "slider.horizontal.3")
+                }
+            }
         }
     }
 
+    private enum ModelHistoryUpdate: Equatable {
+        case hermes(Int)
+        case webUI(ModelFavoriteKey?)
+    }
+
+    private var modelHistoryUpdate: ModelHistoryUpdate {
+        if let modelConfirmationControls { return .hermes(modelConfirmationControls.modelPickRevision) }
+        return .webUI(selectedModelID.map { ModelFavoriteKey(modelID: $0, providerID: selectedModelProviderID) })
+    }
+
+    private func isAlternative(_ option: ModelCatalogOption) -> Bool {
+        !option.matchesSelection(modelID: selectedModelID, providerID: selectedModelProviderID)
+    }
+
+    private func savedModel(_ key: ModelFavoriteKey) -> ModelCatalogOption {
+        modelsByKey[key] ?? key.fallbackOption
+    }
+
+    private var alternativeFavorites: [ModelCatalogOption] {
+        favoriteModelKeys.map(savedModel).filter(isAlternative)
+    }
+
+    private var alternativeRecents: [ModelCatalogOption] {
+        recentModelKeys.filter { !favoriteModelKeys.contains($0) }.map(savedModel).filter(isAlternative)
+    }
+
+    private func toggleModelFavorite(_ option: ModelCatalogOption) {
+        favoriteModelKeys = ModelFavoritesStore(server: server).toggleFavorite(for: option)
+    }
+
+    private func showModelSettings() {
+        modelSelector.startsCompact = alternativeFavorites.isEmpty && alternativeRecents.isEmpty
+        modelSelector.isPresented = true
+    }
+
     private var modelSettingsSheet: some View {
-        ModelSettingsSheet(
-            selection: currentModelEffortSelection,
-            providerName: modelGroups.first { $0.allModels.contains(selectedModelOption) }?.name,
-            favorites: ModelFavoritesStore.visibleFavoriteOptions(in: modelGroups, favoriteKeys: favoriteModelKeys),
-            recents: ModelRecentsStore.visibleRecentOptions(
-                in: modelGroups, recentKeys: recentModelKeys, favoriteKeys: favoriteModelKeys
-            ),
+        let selection = currentModelEffortSelection
+        return ModelSettingsSheet(
+            selection: selection,
+            groups: modelGroups,
+            startsCompact: modelSelector.startsCompact,
+            isFavorite: selectedModelID?.isEmpty == false ? favoriteModelKeys.contains(selection.model.favoriteKey) : nil,
+            onToggleFavorite: toggleModelFavorite,
+            favorites: alternativeFavorites,
+            recents: alternativeRecents,
             isDisabled: !controlGate.allowsConfigurationIgnoringUpdates,
             isUpdating: isUpdatingConfiguration,
             errorMessage: configurationErrorMessage,
+            showsCatalogError: modelConfirmationControls?.showsCatalogError == true,
             notice: configurationNotice,
             fastMode: fastMode,
             mayChangeFastMode: mayChangeFastMode,
@@ -1280,14 +1351,21 @@ struct MessageComposerView: View {
             onSelectFastMode: onSelectFastMode,
             onSetYolo: onSetYolo,
             onSelectApprovalMode: onSelectApprovalMode,
+            catalog: $modelSelector.catalog,
             allModelsPicker: allModelsPicker
         )
-        .modifier(HermesModelConfirmationModifier(controls: modelConfirmationControls))
+        .modifier(HermesModelConfirmationModifier(
+            controls: modelConfirmationControls,
+            isActive: { modelSelector.showsSettings && modelSelector.catalog == nil }
+        ))
     }
 
-    private func allModelsPicker(onSelect: @escaping (ModelCatalogOption) -> Void) -> some View {
+    private func allModelsPicker(_ draft: ModelPickerDraft, onSelect: @escaping (ModelCatalogOption) -> Void) -> some View {
         ModelPickerSheet(
             configuration: .composer,
+            draft: draft,
+            effortTitle: currentModelEffortSelection.effortTitle ?? String(localized: "Model settings"),
+            onShowSettings: modelSelector.showsSettings ? nil : showModelSettings,
             modelGroups: modelGroups,
             selectedModelID: selectedModelID,
             selectedModelProviderID: selectedModelProviderID,
@@ -1299,21 +1377,29 @@ struct MessageComposerView: View {
                     providerID: selectedModelProviderID
                 )
             },
+            loadStatus: draft.didRefresh ? .loaded : .loading,
             isSelectionDisabled: isConfigurationControlDisabled,
-            onSelect: onSelect,
-            onToggleFavorite: { option in
-                favoriteModelKeys = ModelFavoritesStore(server: server).toggleFavorite(for: option)
+            onSelect: { option in
+                draft.didSelect = true
+                onSelect(option)
             },
+            onToggleFavorite: toggleModelFavorite,
             onDeleteSavedCustom: { option in
                 favoriteModelKeys = ModelFavoritesStore(server: server).removeFavorite(for: option)
                 recentModelKeys = ModelRecentsStore(server: server).removeRecent(for: option)
             }
         )
         .themedPageBackground()
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .modifier(HermesModelConfirmationModifier(
+            controls: modelConfirmationControls,
+            isActive: { modelSelector.catalog === draft && !draft.didSelect }
+        ))
         .task {
+            guard !draft.didRefresh else { return }
             await onModelPickerOpen()
+            if !Task.isCancelled { draft.didRefresh = true }
         }
     }
 
@@ -1328,9 +1414,12 @@ struct MessageComposerView: View {
     }
 
     private var selectedModelOption: ModelCatalogOption {
-        let allModels = modelGroups.flatMap(\.allModels)
+        if let selectedModelID, let selectedModelProviderID,
+           let option = modelsByKey[ModelFavoriteKey(modelID: selectedModelID, providerID: selectedModelProviderID)] {
+            return option
+        }
         if let selectedModelID,
-           let match = allModels.firstMatchingSelection(
+           let match = modelGroups.lazy.flatMap(\.allModels).firstMatchingSelection(
                modelID: selectedModelID,
                providerID: selectedModelProviderID
            ) {
@@ -1346,7 +1435,7 @@ struct MessageComposerView: View {
     }
 
     private func selectModel(_ option: ModelCatalogOption) {
-        recentModelKeys = ModelRecentsStore(server: server).recordRecent(option)
+        guard controlGate.allowsConfiguration, isAlternative(option) else { return }
         onSelectModel(option)
     }
 
@@ -1382,7 +1471,7 @@ struct MessageComposerView: View {
             return (configurationErrorMessage, true, nil, nil, nil, nil, onDismissError)
         } else if let configurationNotice {
             return (configurationNotice, false, nil, nil, nil, nil, nil)
-        } else if isUpdatingConfiguration, !isModelSettingsPresented.wrappedValue {
+        } else if isUpdatingConfiguration, !modelSelector.isPresented {
             return (String(localized: "Updating composer settings..."), false, nil, nil, nil, nil, nil)
         }
 
@@ -1665,7 +1754,7 @@ struct MessageComposerView: View {
     }
 
     private var canFocusTextView: Bool {
-        !isReadOnly && !isUploadingAttachment && uploadAttachmentErrorMessage == nil
+        !modelSelector.isPresented && !isReadOnly && !isUploadingAttachment && uploadAttachmentErrorMessage == nil
     }
 
     private func prepareForComposerPresentation() {

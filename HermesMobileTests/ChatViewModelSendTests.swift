@@ -5791,11 +5791,13 @@ final class ChatViewModelSendTests: XCTestCase {
     @MainActor
     func testSelectingComposerModelUpdatesOnlyTheSessionAndCarriesProviderOnSend() async throws {
         let openRouterModel = "deepseek/deepseek-chat-v3-0324:free"
+        let defaults = try makeEphemeralUserDefaults()
         let streamClient = SpySSEStreamingClient()
         var requestPaths: [String] = []
         let viewModel = try makeViewModel(
             streamClient: streamClient,
             sessionSummary: makeSession(model: "gpt-5.4", modelProvider: nil, profile: "work"),
+            userDefaults: defaults,
             handler: routes([
                 "/api/session/update": { request in
                     let body = try XCTUnwrap(apiTestJSONBody(from: request))
@@ -5836,6 +5838,8 @@ final class ChatViewModelSendTests: XCTestCase {
             providerID: "openrouter"
         ))
         XCTAssertEqual(viewModel.selectedModelID, openRouterModel)
+        let recents = ModelRecentsStore(server: URL(string: "https://example.test")!, defaults: defaults)
+        XCTAssertEqual(recents.recentKeys.map(\.modelID), [openRouterModel, "gpt-5.4"])
 
         let didStart = await viewModel.sendMessage("Use the selected OpenRouter model")
 
@@ -5940,10 +5944,12 @@ final class ChatViewModelSendTests: XCTestCase {
 
     @MainActor
     func testSelectingCustomComposerModelWhenSessionUpdateFailsDoesNotMutateState() async throws {
+        let defaults = try makeEphemeralUserDefaults()
         let customModel = "moonshotai/kimi-k2-0905"
         var requestPaths: [String] = []
         let viewModel = try makeViewModel(
             sessionSummary: makeSession(model: "gpt-5.4", modelProvider: "openai", profile: "work"),
+            userDefaults: defaults,
             handler: routes([
                 "/api/session/update": { request in
                     let body = try XCTUnwrap(apiTestJSONBody(from: request))
@@ -5971,6 +5977,7 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.selectedModelID, "gpt-5.4")
         XCTAssertEqual(viewModel.selectedModelProviderID, "openai")
         XCTAssertNotNil(viewModel.composerConfigurationErrorMessage)
+        XCTAssertTrue(ModelRecentsStore(server: URL(string: "https://example.test")!, defaults: defaults).recentKeys.isEmpty)
         XCTAssertEqual(requestPaths, ["/api/session/update"])
     }
 

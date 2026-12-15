@@ -417,7 +417,6 @@ struct ChatView: View {
     @State private var showsBotProfileEditor = false
     @State private var showsChatSettings = false
     @State private var chatFind = ChatFind()
-    @State private var showsModelSettings = false
     @State private var pinnedNoticeStackHeight: CGFloat = 0
     @State private var hostNoticeHeight: CGFloat = 0
     @State private var composerIsFocused = false
@@ -750,7 +749,7 @@ struct ChatView: View {
             },
             isChatSettingsPresented: $showsChatSettings,
             promptJump: viewModel.promptJump,
-            isModelSettingsPresented: $showsModelSettings,
+            modelSelector: viewModel.modelSelector,
             modelConfirmationControls: viewModel.hermesSettings?.controls,
             approvals: viewModel.composerApprovals,
             onSetYolo: { enabled in
@@ -1139,21 +1138,16 @@ struct ChatView: View {
                 composerFocusRevision += 1
                 completionScrollPolicy.readerDidInteract()
                 hydratedCompletionStreamID = nil
-                let chatLeft = continuity.viewDisappeared(viewID)
-                if chatLeft {
+                if continuity.viewDisappeared(viewID) {
                     parkQueuedMessages()
                     viewModel.leaveWaitingSend()
+                    viewModel.cancelPastedTextStaging()
                 }
                 flushDraftsBestEffort()
                 appearanceTask?.cancel()
                 appearanceTask = nil
                 activeStreamStatusRefreshTask?.cancel()
                 activeStreamStatusRefreshTask = nil
-                if chatLeft {
-                    viewModel.cancelPastedTextStaging()
-                    viewModel.suspendStreamForNavigation()
-                    viewModel.cleanupPollingTasks()
-                }
                 gitAvailabilityViewModel.suspendPullRequestReads()
             }
             .onAppear {
@@ -1490,7 +1484,8 @@ struct ChatView: View {
             )
             .notificationOfferAlert($pendingNotificationOffer)
             .modifier(HermesModelConfirmationModifier(
-                controls: showsModelSettings ? nil : viewModel.hermesSettings?.controls
+                controls: viewModel.hermesSettings?.controls,
+                isActive: { !viewModel.modelSelector.isPresented }
             ))
             .modifier(HermesPersonalityConfirmationModifier(
                 settings: viewModel.hermesSettings, profile: viewModel.selectedProfileTitle,
@@ -4223,7 +4218,8 @@ struct ChatView: View {
     }
 
     private var canFocusComposer: Bool {
-        !viewModel.isViewingCachedData
+        !viewModel.modelSelector.isPresented
+            && !viewModel.isViewingCachedData
             && !viewModel.isUploadingAttachment
             && viewModel.uploadAttachmentErrorMessage == nil
     }
@@ -4237,7 +4233,7 @@ struct ChatView: View {
         guard !didApplyInitialComposerFocusPolicy else { return }
         guard didCompleteInitialAppearance, isInitialComposerFocusContentReady else { return }
 
-        if !viewModel.messages.isEmpty {
+        if !viewModel.messages.isEmpty || viewModel.modelSelector.isPresented {
             didApplyInitialComposerFocusPolicy = true
             return
         }
@@ -4665,12 +4661,11 @@ struct ChatNavigationBackground: ViewModifier {
 
 struct HermesModelConfirmationModifier: ViewModifier {
     let controls: BotChatControls?
+    let isActive: () -> Bool
 
     func body(content: Content) -> some View {
-        content.confirmationDialog("Change chat model?", isPresented: Binding(
-            get: { controls?.confirmation != nil },
-            set: { if !$0 { controls?.cancelConfirmation() } }
-        ), titleVisibility: .visible) {
+        content.confirmationDialog("Change chat model?", isPresented: .constant(isActive() && controls?.confirmation != nil),
+                                   titleVisibility: .visible) {
             if let controls, let confirmation = controls.confirmation {
                 Button("Change model") {
                     controls.cancelConfirmation()

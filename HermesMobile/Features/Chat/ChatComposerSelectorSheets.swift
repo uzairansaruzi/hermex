@@ -249,14 +249,35 @@ enum ModelSettingsRowStatus: Equatable {
     }
 }
 
+@MainActor @Observable
+final class ComposerModelSelector {
+    @ObservationIgnored var restoresComposerFocus = false
+    var startsCompact = false
+    var showsSettings = false
+    var catalog: ModelPickerDraft?
+
+    var isPresented: Bool {
+        get { showsSettings || catalog != nil }
+        set {
+            showsSettings = newValue
+            catalog = nil
+            if !newValue { restoresComposerFocus = false }
+        }
+    }
+}
+
 struct ModelSettingsSheet<AllModels: View>: View {
     let selection: ComposerModelEffortSelection
-    let providerName: String?
+    let groups: [ModelCatalogGroup]
+    let startsCompact: Bool
+    let isFavorite: Bool?
+    let onToggleFavorite: (ModelCatalogOption) -> Void
     let favorites: [ModelCatalogOption]
     let recents: [ModelCatalogOption]
     let isDisabled: Bool
     let isUpdating: Bool
     let errorMessage: String?
+    let showsCatalogError: Bool
     let notice: String?
     let fastMode: Bool?
     let mayChangeFastMode: Bool
@@ -266,10 +287,11 @@ struct ModelSettingsSheet<AllModels: View>: View {
     let onSelectFastMode: (Bool) -> Void
     let onSetYolo: (Bool) -> Void
     let onSelectApprovalMode: (HermesApprovalMode) -> Void
-    let allModelsPicker: (@escaping (ModelCatalogOption) -> Void) -> AllModels
+    @Binding var catalog: ModelPickerDraft?
+    let allModelsPicker: (ModelPickerDraft, @escaping (ModelCatalogOption) -> Void) -> AllModels
 
     @Environment(\.dismiss) private var dismiss
-    @State private var showsAllModels = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var lastChanged: ModelSettingsRow?
     @State private var levelSender = ThinkingLevelSender()
 
@@ -288,64 +310,86 @@ struct ModelSettingsSheet<AllModels: View>: View {
                 }
 
                 if !favorites.isEmpty {
-                    Section {
-                        ForEach(favorites, id: \.self, content: modelRow)
-                    } header: {
-                        HStack {
-                            Text("Favorites")
-                            Spacer(minLength: 8)
-                            Button("All models") { showsAllModels = true }
-                                .font(AppFont.caption(weight: .semibold))
-                                .textCase(nil)
-                        }
+                    Section("Favorites") {
+                        ForEach(favorites, id: \.favoriteKey, content: modelRow)
                     }
                 }
 
                 if !recents.isEmpty {
                     Section("Recent") {
-                        ForEach(recents, id: \.self, content: modelRow)
+                        ForEach(recents, id: \.favoriteKey, content: modelRow)
                     }
                 }
             }
+            .listSectionSpacing(14)
             .themedPageBackground()
             .navigationTitle("Model settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let isFavorite {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { onToggleFavorite(selection.model) } label: {
+                            Image(systemName: isFavorite ? "star.fill" : "star")
+                                .foregroundStyle(isFavorite ? Color.orange : Color(.appText))
+                        }
+                        .accessibilityLabel(isFavorite
+                            ? Text("Remove \(selection.modelLabel) from favorites")
+                            : Text("Add \(selection.modelLabel) to favorites"))
+                        .accessibilityValue(Text(verbatim: groups.selectionDetail(for: selection.model) ?? ""))
+                        .disabled(isUpdating)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                 }
             }
-            .sheet(isPresented: $showsAllModels) { allModelsPicker(select) }
+            .sheet(item: $catalog) { allModelsPicker($0, select) }
         }
-        .themedPageBackground()
-        .presentationDetents([.medium, .large])
+        .adaptiveFormPresentation()
+        .presentationDetents(startsCompact && !dynamicTypeSize.isAccessibilitySize
+            ? [.height(420), .large] : [.large])
         .presentationDragIndicator(.visible)
     }
 
     private var currentModelRow: some View {
-        Button { showsAllModels = true } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 10) {
-                    glyph(for: shownSelection.model)
-                    Text(verbatim: ModelDisplayNames.displayLabel(
-                        for: shownSelection.model.id,
-                        displayName: shownSelection.model.displayName
-                    ))
-                        .foregroundStyle(.appPrimary)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.forward")
-                        .font(AppFont.caption(weight: .semibold))
-                        .foregroundStyle(.appTertiary)
-                }
-                Text(verbatim: [providerName, shownSelection.committedEffort == nil ? nil : shownSelection.effortTitle]
-                    .compactMap { $0 }.joined(separator: " · "))
-                    .font(AppFont.caption())
+        let model = shownSelection.model
+        return Button { catalog = ModelPickerDraft() } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 12) {
+                    ModelProviderMark(providerID: shownSelection.modelProviderID, size: 40)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: shownSelection.modelLabel)
+                            .font(AppFont.headline())
+                            .foregroundStyle(.appPrimary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                            .truncationMode(.middle)
+                        if let detail = groups.selectionDetail(for: model), !detail.isEmpty {
+                            Text(verbatim: detail)
+                                .font(AppFont.footnote())
+                                .foregroundStyle(.appSecondary)
+                                .lineLimit(2)
+                        }
+                    }
+                    .layoutPriority(1)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 5) {
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            ViewThatFits(in: .horizontal) {
+                                Text("All models")
+                                    .font(AppFont.subheadline(weight: .medium))
+                                    .fixedSize()
+                                Color.clear.frame(width: 0, height: 1)
+                            }
+                        }
+                        Image(systemName: "chevron.forward")
+                            .font(AppFont.caption(weight: .semibold))
+                            .accessibilityHidden(true)
+                    }
                     .foregroundStyle(.appSecondary)
-                    .lineLimit(1)
+                }
                 statusLine(for: .model)
             }
-            .contentShape(Rectangle())
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("All models"))
@@ -357,7 +401,7 @@ struct ModelSettingsSheet<AllModels: View>: View {
             if let only = selection.staticEffort {
                 LabeledContent("Thinking", value: only.title)
             } else {
-                ThinkingControl(selection: shownSelection, isDisabled: isDisabled, isCovered: showsAllModels) { level in
+                ThinkingControl(selection: shownSelection, isDisabled: isDisabled, isCovered: catalog != nil) { level in
                     guard !isUpdating || levelSender.isSending else { return }
                     lastChanged = .thinking
                     levelSender.request(level, send: onSelectEffort)
@@ -374,8 +418,7 @@ struct ModelSettingsSheet<AllModels: View>: View {
                 lastChanged = .fast
                 onSelectFastMode(enabled)
             }))
-            .disabled(isDisabled || !(mayChangeFastMode || isUpdating))
-            .allowsHitTesting(!isUpdating)
+            .disabled(isDisabled || !mayChangeFastMode || isUpdating)
             statusLine(for: .fast)
         }
     }
@@ -412,56 +455,56 @@ struct ModelSettingsSheet<AllModels: View>: View {
         )
     }
 
-    private func isCurrent(_ option: ModelCatalogOption) -> Bool {
-        option.matchesSelection(modelID: selection.model.id, providerID: selection.modelProviderID)
-    }
-
     private func modelRow(_ option: ModelCatalogOption) -> some View {
-        let isCurrent = isCurrent(option)
+        let name = ModelDisplayNames.displayLabel(for: option.id, displayName: option.displayName)
+        let detail = groups.selectionDetail(for: option)
         return Button { select(option) } label: {
             HStack(spacing: 10) {
-                glyph(for: option)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: ModelDisplayNames.displayLabel(for: option.id, displayName: option.displayName))
-                        .foregroundStyle(.appPrimary)
-                        .lineLimit(1)
-                    Text(verbatim: option.id)
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
-                        .lineLimit(1)
+                ModelProviderMark(providerID: option.providerID ?? option.id.modelIDProviderPrefix, size: 32)
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text(verbatim: name)
+                            .fixedSize()
+                        Spacer(minLength: 8)
+                        if let detail {
+                            Text(verbatim: detail)
+                                .font(AppFont.subheadline())
+                                .foregroundStyle(.appSecondary)
+                                .fixedSize()
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: name)
+                        if let detail {
+                            Text(verbatim: detail)
+                                .font(AppFont.footnote())
+                                .foregroundStyle(.appSecondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Spacer(minLength: 8)
-                if isCurrent {
-                    Image(systemName: "checkmark")
-                        .font(AppFont.body(weight: .semibold))
-                        .accessibilityHidden(true)
-                }
+                .font(AppFont.callout(weight: .medium))
+                .foregroundStyle(.appPrimary)
+                .multilineTextAlignment(.leading)
             }
-            .contentShape(Rectangle())
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .allowsHitTesting(!isUpdating)
-        .accessibilityAddTraits(isCurrent ? .isSelected : [])
-    }
-
-    @ViewBuilder
-    private func glyph(for option: ModelCatalogOption) -> some View {
-        if ProviderGlyphKind.resolve(providerID: option.providerID ?? option.id.modelIDProviderPrefix) != nil {
-            ProviderGlyph(providerID: option.providerID ?? option.id.modelIDProviderPrefix)
-                .frame(width: 17, height: 17)
-        }
+        .listRowInsets(EdgeInsets(top: 9, leading: 20, bottom: 9, trailing: 20))
+        .disabled(isDisabled || isUpdating)
     }
 
     private func select(_ option: ModelCatalogOption) {
-        guard !isCurrent(option) else { return }
+        guard !isDisabled, !isUpdating,
+              !option.matchesSelection(modelID: selection.model.id, providerID: selection.modelProviderID) else { return }
         lastChanged = .model
         onSelectModel(option)
     }
 
     private func statusLine(for row: ModelSettingsRow) -> some View {
         ModelSettingsStatusLine(status: ModelSettingsRowStatus.resolve(
-            row: row, lastChanged: lastChanged, isUpdating: isUpdating, errorMessage: errorMessage, notice: notice
+            row: row, lastChanged: showsCatalogError ? .model : lastChanged,
+            isUpdating: isUpdating, errorMessage: errorMessage, notice: notice
         ))
     }
 }

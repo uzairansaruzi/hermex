@@ -10,7 +10,7 @@ Lives in: `HermesMobile/Models/ServerCatalog.swift`, `HermesMobileTests/ModelCat
 
 ## Match in-flight model rows by id and provider
 
-`ModelPickerSheet` shows the spinner for an in-flight commit only on the row whose id and provider both agree with the ones recorded at tap time. After the live overlay replaces the active provider's prefixed cached row with a bare id, two providers can offer the same spelling, and ticking by id alone would spin both rows.
+Two providers can offer the same bare id after the live catalog replaces a cached, prefixed id. The picker keys rows and marks a pending save by the pair of id and provider. This also keeps both choices visible when they share a single Favorites or Recent section.
 
 Lives in: `HermesMobile/Features/Shared/ModelPickerSheet.swift`
 
@@ -19,6 +19,28 @@ Lives in: `HermesMobile/Features/Shared/ModelPickerSheet.swift`
 The picker's search must find what the user sees on screen. A group whose display name matches the query keeps all of its models, so a provider stays findable by the name it is shown under: the id is spelled `openai-codex` where the header reads "OpenAI Codex", and matching only ids would answer "no models". Rows render the prettified label, so searching "GLM 5.3" must match `zai/glm-5.3-flash:local`, not only its raw id.
 
 Lives in: `HermesMobile/Features/Shared/ModelPickerSheet.swift`
+
+## Record a switch when the host confirms it
+
+Hermes can ask the user to confirm the cost of a model or defer a switch until a turn finishes. The tap alone tells us neither which model ran nor whether the user accepted. The same activation that applies a preset records the new model and the one it replaced in that server’s history. A first switch can then offer the previous model as a shortcut. The webui session update records the pair when the returned selection agrees with the request.
+
+If the catalog read after an accepted switch fails, the chat remembers the pair until a later read identifies the active model. Only a matching model and provider can add it to Recent or apply a preset. A new pick or a change of server, profile or session retires the pair.
+
+Thinking and Fast replies identify the setting and value, but omit the model. Another client can switch away and back before the catalog recovers, even if this client receives no intervening session report. A change sent during verification applies to the session only. The chat remembers which fields changed so it can restore the untouched fields without saving an edit to the wrong model. If a settings request is still in flight when the catalog recovers, the chat waits for its reply.
+
+A conflicting model or provider in a session report supersedes the pending switch and triggers a fresh catalog read. If the read fails, the next model report or explicit Thinking or Fast change retries it. The chat can save a new edit to a preset once it verifies the active model before sending the edit. Returning to the original model cannot activate the old switch or restore its preset.
+
+A write still invalidates earlier catalog reads. A read started during a Thinking or Fast change can verify the model even if the settings reply arrives first. Only a model switch can make that newer read stale.
+
+## Present a cost warning on the visible screen
+
+A deferred switch can ask for confirmation while the user is browsing All Models. The open catalog presents that warning. Tapping a model hands presentation back to the chat or Model Settings immediately. SwiftUI can still report that the catalog is presented during dismissal, and a fast reply would otherwise send the warning to a view that has already left the window.
+
+SwiftUI also writes `false` to the dialog binding as Duo replaces the presentation during a fold. Only the dialog actions settle the decision. A tap outside the popover invokes Cancel, while the replacement screen can present a still-pending warning.
+
+## Keep an open picker with its chat across size changes
+
+When Duo changes width, SwiftUI replaces the chat view. A text field can report lost focus while its old sheet disappears. The chat keeps the open picker’s query, scope, custom fields and last editing field for the new view. The new chat view suppresses its usual empty-chat autofocus while the picker is open so typing continues in the picker. Submitting or scrolling ends editing, and dismissing the catalog discards the draft.
 
 ## Save the webui server default model as a bare id
 
@@ -34,6 +56,6 @@ Lives in: `HermesMobile/Models/ModelDisplayNames.swift`
 
 ## Keep the full GGUF quant in model tags
 
-The tag keeps the quant's full component: `Q4_K_M` and `Q4_K_S` are different files the picker shows side by side with no raw id beside the label, so truncating to the family would render both as `Q4`. The `UD-` uploader prefix stays too, because it names a distinct build.
+The tag keeps the quant's full component: `Q4_K_M` and `Q4_K_S` are different files that can appear together in the shortcut menu, so truncating to the family would render both as `Q4`. The `UD-` uploader prefix stays too, because it names a distinct build.
 
 Lives in: `HermesMobile/Models/ModelDisplayNames.swift`
