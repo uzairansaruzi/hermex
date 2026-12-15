@@ -6551,6 +6551,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             )
             guard !textToAppend.isEmpty else { return false }
 
+            markActivityBeforeReply(textToAppend)
             let shouldAppendReplaySuffixDirectly = isActiveStreamReplayConnection && textToAppend != text
             let shouldUseSeparator = currentContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
                 && !shouldAppendReplaySuffixDirectly
@@ -6987,6 +6988,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         }
         guard !remainder.isEmpty else { return false }
 
+        markActivityBeforeReply(remainder)
         pendingAssistantText += remainder
         scheduleStreamingContentFlush()
         if !isActiveStreamReplayConnection,
@@ -6994,6 +6996,15 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             streamingHapticPulseTrigger += 1
         }
         return true
+    }
+
+    private func markActivityBeforeReply(_ text: String) {
+        guard !pendingReasoningChunks.isEmpty || liveActivitySegments.last?.precedesReply == false,
+              text.contains(where: { !$0.isWhitespace }) else { return }
+        flushReasoningChunks()
+        if let index = liveActivitySegments.indices.last {
+            liveActivitySegments[index].precedesReply = true
+        }
     }
 
     @discardableResult
@@ -8361,11 +8372,12 @@ struct LiveActivitySegment: Identifiable, Equatable {
     let id: String
     let kind: Kind
     var range: Range<Int>
+    var precedesReply = false
 
     static func append(_ kind: Kind, range: Range<Int>, to segments: inout [Self]) {
         guard !range.isEmpty else { return }
         if let last = segments.last, last.kind == kind, last.range.upperBound == range.lowerBound {
-            segments[segments.count - 1].range = last.range.lowerBound..<range.upperBound
+            segments[segments.count - 1] = Self(id: last.id, kind: kind, range: last.range.lowerBound..<range.upperBound)
         } else {
             segments.append(Self(id: "live-activity-\(UUID().uuidString)", kind: kind, range: range))
         }

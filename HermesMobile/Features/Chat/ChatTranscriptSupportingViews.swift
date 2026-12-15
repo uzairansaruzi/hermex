@@ -609,6 +609,7 @@ struct ChatScrollObserver: UIViewRepresentable {
 
     var didApplyInitialComposerFocusPolicy = false
 
+    let disclosures = TranscriptDisclosures()
     private var transcriptsOnScreen: [ChatScrollPositionController] = []
     private var lastTranscript: ChatScrollPositionController?
     var visibleTranscript: ChatScrollPositionController? { transcriptsOnScreen.last }

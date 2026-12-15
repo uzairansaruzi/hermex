@@ -39,6 +39,7 @@ struct TranscriptTurnFold: Equatable, Identifiable {
     let turnKey: String
     let hostRenderID: String
     let label: Label
+    let toolGroups: [ToolCallGroup]
 
     var id: String { turnKey }
 }
@@ -68,6 +69,7 @@ struct TranscriptTurnFolds: Equatable {
         messages: [ChatMessage],
         messageOffset: Int?,
         activityAnchorIDs: Set<String>,
+        toolsForAnchor: (String) -> [ToolCallGroup] = { _ in [] },
         rendersBubble: (ChatMessage) -> Bool,
         isStreamActive: Bool,
         streamingAssistantMessageID: String?,
@@ -92,6 +94,7 @@ struct TranscriptTurnFolds: Equatable {
 
         struct Row {
             let renderID: String
+            let anchorID: String
             let message: ChatMessage
             let hasActivity: Bool
             let hasBubble: Bool
@@ -107,6 +110,7 @@ struct TranscriptTurnFolds: Equatable {
             }
             rowsByTurnKey[turnKey]?.append(Row(
                 renderID: transcriptMessage.renderID,
+                anchorID: transcriptMessage.anchorID,
                 message: transcriptMessage.message,
                 hasActivity: activityAnchorIDs.contains(transcriptMessage.anchorID),
                 hasBubble: rendersBubble(transcriptMessage.message)
@@ -120,14 +124,17 @@ struct TranscriptTurnFolds: Equatable {
             else { continue }
 
             let bubbleRows = rows.filter(\.hasBubble)
+            let tools = rows.flatMap { $0.hasActivity ? toolsForAnchor($0.anchorID) : [] }
             let firstBubbleID = bubbleRows.first?.renderID
             let lastBubbleID = bubbleRows.last?.renderID
 
             var memberships: [(renderID: String, foldsBubble: Bool, foldsActivity: Bool)] = []
             for row in rows {
                 let foldsBubble = row.hasBubble
-                    && row.renderID != firstBubbleID
                     && row.renderID != lastBubbleID
+                    && (row.renderID != firstBubbleID || !tools.isEmpty)
+                    && row.message.attachments?.isEmpty != false
+                    && row.message.displayKind == nil
                 memberships.append((row.renderID, foldsBubble, row.hasActivity))
             }
 
@@ -150,7 +157,8 @@ struct TranscriptTurnFolds: Equatable {
             result.folds.append(TranscriptTurnFold(
                 turnKey: turnKey,
                 hostRenderID: host.renderID,
-                label: label
+                label: label,
+                toolGroups: tools
             ))
             for membership in memberships {
                 result.membershipByRenderID[membership.renderID] = Membership(
@@ -221,37 +229,119 @@ struct TranscriptTurnFoldRowView: View {
 
     static let minimumHeight: CGFloat = 44
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var expansion = TranscriptDisclosure()
+
     var body: some View {
-        Button(action: onToggle) {
-            HStack(spacing: 8) {
-                Text(fold.label.title)
-                    .font(AppFont.subheadline(weight: .medium).monospacedDigit())
-                    .foregroundStyle(.appSecondary)
-                    .lineLimit(1)
+        let summary = ToolCallGroupSummary(groups: fold.toolGroups)
+        if !isExpanded, let call = summary.finalFailedCall,
+           let row = ToolCallSummaryFormatter.row(for: call, isLive: false) {
+            failurePreview(ToolCallLogEntry(toolCall: call, row: row), summary: summary)
+        } else {
+            workButton(summary)
+        }
+    }
 
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.appTertiary)
-
-                Spacer(minLength: 0)
+    private func failurePreview(_ entry: ToolCallLogEntry, summary: ToolCallGroupSummary) -> some View {
+        let key = TranscriptDisclosures.Key.failure(fold.hostRenderID)
+        let isOpen = expansion[key] == true
+        let title = summary.failedCount == 1 ? entry.title : String(localized: "\(summary.failedCount) failed")
+        return VStack(spacing: 0) {
+            TranscriptLogRowView(
+                summary: title,
+                detail: entry.detail,
+                isFailure: true,
+                monospacedDetail: ToolCallSummaryFormatter.kind(forToolNamed: entry.toolCall.name) == .shell,
+                isExpanded: isOpen,
+                accessibilityLabel: [title, entry.detail, fold.label.title].compactMap { $0 }.joined(separator: ", "),
+                copyText: { ToolCallSummaryFormatter.copyText(for: entry.toolCall) },
+                toggleExpansion: { expansion[key] = !isOpen }
+            ) {
+                Image(systemName: "xmark.circle")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.red)
+            } accessory: {
+                elapsed.foregroundStyle(.appSecondary)
+            } expandedBody: {
+                ToolCallDetailBodyView(toolCall: entry.toolCall, status: .failure, renderID: fold.hostRenderID)
             }
-            .padding(.horizontal, 8)
+
+            if isOpen { workButton(summary) }
+        }
+    }
+
+    private func workButton(_ summary: ToolCallGroupSummary) -> some View {
+        let title = fold.label.title
+        let details = [title, summary.sentence].compactMap { $0 }.joined(separator: ", ")
+        return Button(action: onToggle) {
+            HStack(spacing: 9) {
+                Image(systemName: "square.3.layers.3d")
+                    .font(.system(size: 17, weight: .medium))
+                summaryLine(title: title, summary: summary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(Color(.appText).opacity(0.63))
+            .multilineTextAlignment(.leading)
             .frame(minHeight: Self.minimumHeight)
             .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(Color(.appSeparator).opacity(0.5))
-                    .frame(height: 0.5)
-            }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(fold.label.title)
+        .accessibilityLabel(summary.accessibilityLabel(title: details))
         .accessibilityValue(isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
         .accessibilityHint(
             isExpanded
                 ? String(localized: "Double tap to hide this turn's work.")
                 : String(localized: "Double tap to show this turn's work.")
         )
+    }
+
+    @ViewBuilder
+    private var elapsed: some View {
+        switch fold.label {
+        case .worked(let value):
+            if let value { Text(value).font(AppFont.footnote().monospacedDigit()) }
+        case .stopped:
+            Text(fold.label.title).font(AppFont.footnote())
+        }
+    }
+
+    @ViewBuilder
+    private func summaryLine(title: String, summary: ToolCallGroupSummary) -> some View {
+        let heading = Text(title).font(AppFont.subheadline(weight: .medium).monospacedDigit())
+        if summary.failedCount > 0 {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+                : AnyLayout(HStackLayout(spacing: 7))
+            layout {
+                heading
+                Label("\(summary.failedCount) failed", systemImage: "exclamationmark.circle")
+                    .font(AppFont.footnote(weight: .medium))
+                    .foregroundStyle(.appPrimary)
+            }
+        } else if let first = summary.parts.first {
+            let detail = summary.parts.map(\.compactLabel).joined(separator: " · ")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 7) {
+                    heading
+                    Text(verbatim: "· \(detail)").font(AppFont.footnote())
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                HStack(spacing: 7) {
+                    heading
+                    Text(verbatim: "· \(first.compactLabel)").font(AppFont.footnote())
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 3) {
+                    heading
+                    Text(detail).font(AppFont.footnote())
+                }
+                .padding(.vertical, 6)
+            }
+        } else {
+            heading
+        }
     }
 }
 
@@ -295,12 +385,13 @@ final class TranscriptStructureMemo {
         let streamingAssistantMessageID: String?
         let latestRunOutcome: TranscriptTurnRunOutcome?
 
-        func derive(rows: [TranscriptMessage], messages: [ChatMessage], offset: Int?) -> Structure {
+        func derive(rows: [TranscriptMessage], messages: [ChatMessage], offset: Int?,
+                    toolsForAnchor: (String) -> [ToolCallGroup]) -> Structure {
             let rendersBubble = ChatViewModel.hasTranscriptMessageRowContent
             return Structure(
                 folds: foldsSettledTurns ? TranscriptTurnFolds.derive(
                     transcriptMessages: rows, messages: messages, messageOffset: offset,
-                    activityAnchorIDs: activityAnchorIDs, rendersBubble: rendersBubble,
+                    activityAnchorIDs: activityAnchorIDs, toolsForAnchor: toolsForAnchor, rendersBubble: rendersBubble,
                     isStreamActive: isStreamActive, streamingAssistantMessageID: streamingAssistantMessageID,
                     latestRunOutcome: latestRunOutcome
                 ) : .none,

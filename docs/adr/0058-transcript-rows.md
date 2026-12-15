@@ -14,6 +14,12 @@ Lives in: `HermesMobile/Features/Chat/ChatMessageContextMenuView.swift`
 
 Lives in: `HermesMobile/Features/Chat/ChatMessageContextMenuView.swift`
 
+## Open failed output in the collapsed turn
+
+The last failed tool in a turn can be several screens below the first thought. Expanding every step and scrolling to the error raced the first layout of the nested log. When the final tool fails, the collapsed turn opens its output in place. The work disclosure beneath it still opens the chronological history. A later successful call leaves the failure count visible without presenting the earlier failure as the final result.
+
+Lives in: `HermesMobile/Features/Chat/TranscriptTurnFolding.swift`
+
 ## Treat transcript row freshness symmetrically
 
 `ChatTranscriptRowFreshness` takes `timestamp` in epoch seconds, as `ChatMessage.timestamp` is, and treats missing or non-finite values as never fresh. `isFresh` is symmetric, `abs(now - timestamp) < window` (3 s), so a server clock running ahead cannot make reconciled history look freshly born; rows the app creates itself use the phone clock and always pass.

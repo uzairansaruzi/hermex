@@ -34,6 +34,25 @@ final class TranscriptTurnFoldingTests: XCTestCase {
         XCTAssertEqual(replyState?.hidesActivity, false)
     }
 
+    func testToolTurnFoldsItsPrefaceAndKeepsTheLastFailedCommandDiscoverable() throws {
+        let messages = [
+            user("u1", timestamp: 100),
+            assistant("a1", text: "I'll run the tests.", timestamp: 103),
+            assistant("a2", text: "The tests failed.", timestamp: 108)
+        ]
+        let command = ToolCall(name: "terminal", preview: "Exit code 1", args: ["command": .string("swift test")],
+                               isError: true, isCompleted: true)
+        let tools = ["a2": [ToolCallGroup(anchorMessageID: "a2", toolCalls: [command])]]
+        let folds = derive(messages, activityAnchorIDs: ["a2"], tools: tools)
+        let fold = try XCTUnwrap(folds.folds.first)
+        XCTAssertEqual(folds.collapsedTurn(hiding: "transcript:1", expanded: []), fold.turnKey)
+        XCTAssertNil(folds.collapsedTurn(hiding: "transcript:1", expanded: [fold.turnKey]))
+        XCTAssertNil(folds.collapsedTurn(hiding: "transcript:2", expanded: []))
+        XCTAssertEqual(ToolCallGroupSummary(groups: fold.toolGroups).finalFailedCall, command)
+
+        XCTAssertTrue(derive(messages, activityAnchorIDs: [], tools: tools).folds.isEmpty)
+    }
+
     func testActiveTurnNeverFoldsWhileEarlierTurnsDo() {
         let messages = [
             user("u1", timestamp: 100),
@@ -286,6 +305,7 @@ final class TranscriptTurnFoldingTests: XCTestCase {
     private func derive(
         _ messages: [ChatMessage],
         activityAnchorIDs: Set<String>,
+        tools: [String: [ToolCallGroup]] = [:],
         messageOffset: Int? = nil,
         isStreamActive: Bool = false,
         streamingAssistantMessageID: String? = nil,
@@ -301,6 +321,7 @@ final class TranscriptTurnFoldingTests: XCTestCase {
             messages: messages,
             messageOffset: messageOffset,
             activityAnchorIDs: activityAnchorIDs,
+            toolsForAnchor: { tools[$0] ?? [] },
             rendersBubble: { $0.content?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false },
             isStreamActive: isStreamActive,
             streamingAssistantMessageID: streamingAssistantMessageID,

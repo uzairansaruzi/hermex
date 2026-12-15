@@ -38,6 +38,19 @@ struct ToolCallLogEntry: Identifiable, Equatable {
     let row: ToolCallLogRow
 
     var id: String { toolCall.presentationID }
+
+    var title: String {
+        switch row.status {
+        case .success: row.summary
+        case .failure: ToolCallSummaryFormatter.failureTitle(for: toolCall)
+        case .interrupted: row.statusText
+        case .running: ToolCallSummaryFormatter.runningTitle(for: toolCall)
+        }
+    }
+
+    var detail: String? {
+        row.detail ?? (row.status == .success ? nil : toolCall.displayName)
+    }
 }
 
 enum ToolCallSummaryFormatter {
@@ -129,6 +142,20 @@ enum ToolCallSummaryFormatter {
         if name.contains("search") || name.contains("grep") || name.contains("find") { return .search }
         if name.contains("write") || name.contains("patch") || name.contains("edit") { return .write }
         return .unknown
+    }
+
+    static func runningTitle(for toolCall: ToolCall) -> String {
+        switch kind(forToolNamed: toolCall.name) {
+        case .shell: String(localized: "Running command")
+        case .read: String(localized: "Reading files")
+        case .write: String(localized: "Editing")
+        case .search: String(localized: "Searching files")
+        default: String(localized: "Using tool")
+        }
+    }
+
+    static func failureTitle(for toolCall: ToolCall) -> String {
+        kind(forToolNamed: toolCall.name) == .shell ? String(localized: "Command failed") : String(localized: "Action Failed")
     }
 
     private static func summary(kind: Kind, name: String?) -> String {
@@ -313,9 +340,16 @@ enum ToolCallSummaryFormatter {
     }
 
     static func completedSuccessfully(_ toolCall: ToolCall) -> Bool {
-        guard toolCall.isCompleted else { return false }
-        return status(for: toolCall, kind: kind(forToolNamed: toolCall.name),
-                      resultText: resultText(for: toolCall), isLive: false) == .success
+        toolCall.isCompleted && settledStatus(for: toolCall) == .success
+    }
+
+    static func settledStatus(for toolCall: ToolCall) -> ToolCallLogRow.Status {
+        status(
+            for: toolCall,
+            kind: kind(forToolNamed: toolCall.name),
+            resultText: toolCall.isError == nil ? resultText(for: toolCall) : nil,
+            isLive: false
+        )
     }
 
     private static func status(

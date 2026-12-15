@@ -198,7 +198,7 @@ private struct ChatMarkdownView: View {
             .markdownTheme(MarkdownUI.Theme.chat(
                 colorScheme: colorScheme,
                 isStreaming: isStreaming,
-                bodySize: ChatTypography(dynamicTypeSize: dynamicTypeSize).bodySize
+                baseSize: ChatTypography(dynamicTypeSize: dynamicTypeSize).markdownBaseSize
             ))
             .markdownTextStyle {
                 ForegroundColor(Color(.appText))
@@ -287,8 +287,8 @@ private struct ChatCodeBlock: View {
             }
             .padding(.leading, 16)
             .padding(.trailing, 10)
-            .padding(.top, 14)
-            .padding(.bottom, 4)
+            .frame(minHeight: 44)
+            .overlay(alignment: .bottom) { Divider() }
 
             if let diff {
                 diffBody(diff)
@@ -302,10 +302,10 @@ private struct ChatCodeBlock: View {
             }
         }
         .background(codeBlockBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(SwiftUI.Color(.appSeparator).opacity(0.35), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(SwiftUI.Color(.appSeparator).opacity(0.4), lineWidth: 0.5)
         }
         .task(id: highlightRequest) {
             await updateHighlightedCode(for: highlightRequest)
@@ -424,14 +424,16 @@ private struct ChatCodeBlock: View {
         }
 
         switch name {
-        case "js":
-            return "JavaScript"
-        case "ts":
-            return "TypeScript"
-        case "py":
-            return "Python"
-        default:
-            return name.uppercased() == name ? name : name.capitalized
+        case "js", "javascript": return "JavaScript"
+        case "ts", "typescript": return "TypeScript"
+        case "py": return "Python"
+        case "cpp", "c++": return "C++"
+        case "objc", "objectivec": return "Objective-C"
+        case "htm": return "HTML"
+        case "yml": return "YAML"
+        case "css", "html", "json", "jsonc", "jsx", "scss", "sql", "toml", "tsx", "xml", "yaml":
+            return name.uppercased()
+        default: return name.capitalized
         }
     }
 
@@ -1210,6 +1212,7 @@ struct ChatTypography: Equatable {
     static let maximumScale: CGFloat = 2.2
 
     let bodySize: CGFloat
+    let markdownBaseSize: CGFloat
     let codeSize: CGFloat
 
     private static let bySize: [DynamicTypeSize: ChatTypography] = Dictionary(
@@ -1223,11 +1226,11 @@ struct ChatTypography: Equatable {
     private init(resolving dynamicTypeSize: DynamicTypeSize) {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
         let metrics = UIFontMetrics(forTextStyle: .body)
-        func scaled(_ base: CGFloat) -> CGFloat {
-            min(metrics.scaledValue(for: base, compatibleWith: traits), base * Self.maximumScale)
-        }
-        bodySize = scaled(16)
-        codeSize = scaled(13)
+        let base: CGFloat = 17
+        let scaled = metrics.scaledValue(for: base, compatibleWith: traits)
+        bodySize = min(scaled, base * Self.maximumScale)
+        markdownBaseSize = base * (bodySize / scaled)
+        codeSize = min(metrics.scaledValue(for: 13, compatibleWith: traits), 13 * Self.maximumScale)
     }
 
     func codeFont(customSize: Double?) -> SwiftUI.Font {
@@ -1242,13 +1245,13 @@ enum ChatMarkdownInlineStyle {
 }
 
 private extension MarkdownUI.Theme {
-    static func chat(colorScheme: ColorScheme, isStreaming: Bool, bodySize: CGFloat) -> MarkdownUI.Theme {
+    static func chat(colorScheme: ColorScheme, isStreaming: Bool, baseSize: CGFloat) -> MarkdownUI.Theme {
         MarkdownUI.Theme.gitHub
             .text {
                 ForegroundColor(Color(.appText))
                 BackgroundColor(nil)
                 FontFamily(AppFont.markdownFamily)
-                FontSize(bodySize)
+                FontSize(baseSize)
             }
             .link {
                 ForegroundColor(Color(.appLink))
@@ -1256,8 +1259,8 @@ private extension MarkdownUI.Theme {
             .paragraph { configuration in
                 MathMarkdownLabel(content: configuration.content, label: configuration.label)
                     .fixedSize(horizontal: false, vertical: true)
-                    .relativeLineSpacing(.em(0.25))
-                    .markdownMargin(top: 0, bottom: 16)
+                    .relativeLineSpacing(.em(0.21))
+                    .markdownMargin(top: 0, bottom: 12)
             }
             .heading1 { SelectableMarkdownHeading(configuration: $0, level: 1, colorScheme: colorScheme) }
             .heading2 { SelectableMarkdownHeading(configuration: $0, level: 2, colorScheme: colorScheme) }
@@ -1449,35 +1452,20 @@ private struct SelectableMarkdownHeading: View {
 
     @Environment(\.isAppThemed) private var isThemed
 
-    private var fontScale: Double { [2, 1.5, 1.25, 1, 0.875, 0.85][level - 1] }
+    private var fontScale: Double { [1.42, 1.2, 1.09, 1, 0.94, 0.9][level - 1] }
     private var tertiaryColor: SwiftUI.Color {
         if isThemed { return SwiftUI.Color(.appTextSecondary) }
         return colorScheme == .dark
             ? SwiftUI.Color(red: 109 / 255, green: 112 / 255, blue: 125 / 255)
             : SwiftUI.Color(red: 107 / 255, green: 110 / 255, blue: 123 / 255)
     }
-    private var dividerColor: SwiftUI.Color {
-        if isThemed { return SwiftUI.Color(.appSeparator) }
-        return colorScheme == .dark
-            ? SwiftUI.Color(red: 51 / 255, green: 52 / 255, blue: 56 / 255)
-            : SwiftUI.Color(red: 208 / 255, green: 208 / 255, blue: 211 / 255)
-    }
     var body: some View {
-        if level <= 2 {
-            VStack(alignment: .leading, spacing: 0) {
-                label.relativePadding(.bottom, length: .em(0.3))
-                Divider().overlay(dividerColor)
-            }
-        } else {
-            label
-        }
-    }
-    private var label: some View {
         MathMarkdownLabel(content: configuration.content, label: configuration.label,
                           fontScale: fontScale, weight: .semibold, tintImages: level == 6)
             .foregroundStyle(level == 6 ? tertiaryColor : SwiftUI.Color(.appText))
             .relativeLineSpacing(.em(0.125))
-            .markdownMargin(top: 24, bottom: 16)
+            .markdownMargin(top: 18, bottom: 10)
+            .accessibilityAddTraits(.isHeader)
             .markdownTextStyle {
                 FontWeight(.semibold)
                 FontSize(.em(fontScale))

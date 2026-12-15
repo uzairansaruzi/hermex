@@ -2,59 +2,59 @@ import SwiftUI
 
 struct ToolCallLogRowView: View {
     let entry: ToolCallLogEntry
+    let renderID: String
+    var startedAt: Date?
 
-    @State private var isExpanded = false
+    var expansion = TranscriptDisclosure()
+
+    private var isExpanded: Bool { expansion[.tool(renderID)] == true }
 
     private var row: ToolCallLogRow { entry.row }
 
     var body: some View {
         TranscriptLogRowView(
-            summary: row.summary,
-            detail: row.detail,
+            summary: entry.title,
+            detail: entry.detail,
             isFailure: row.isFailure,
+            isActive: row.status == .running,
+            monospacedDetail: ToolCallSummaryFormatter.kind(forToolNamed: entry.toolCall.name) == .shell,
+            startedAt: startedAt,
             isExpanded: isExpanded,
-            accessibilityLabel: row.accessibilityLabel,
+            accessibilityLabel: row.status == .success ? row.accessibilityLabel
+                : [entry.title, entry.detail].compactMap { $0 }.joined(separator: ", "),
             copyText: { ToolCallSummaryFormatter.copyText(for: entry.toolCall) },
-            toggleExpansion: { isExpanded.toggle() }
+            toggleExpansion: { expansion[.tool(renderID)] = !isExpanded }
         ) {
-            Image(systemName: row.icon)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(row.isFailure ? Color.red : Color(.appTextSecondary))
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(symbolColor)
         } accessory: {
             if let counts = row.diffCounts {
                 DiffCountsLabel(additions: counts.additions, deletions: counts.deletions)
             }
-        } status: {
-            statusGlyph
         } expandedBody: {
             if let clarify = row.clarify {
                 ClarifyHistoryBody(result: clarify)
             } else {
-                ToolCallDetailBodyView(toolCall: entry.toolCall, status: row.status)
+                ToolCallDetailBodyView(toolCall: entry.toolCall, status: row.status, renderID: renderID)
             }
         }
         .forcedLeftToRight(row.clarify == nil)
     }
 
-    @ViewBuilder
-    private var statusGlyph: some View {
+    private var symbol: String {
         switch row.status {
-        case .success:
-            Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.appSecondary)
-        case .failure:
-            Image(systemName: "xmark")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.red)
-        case .running:
-            Image(systemName: "ellipsis")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.appSecondary)
-        case .interrupted:
-            Image(systemName: "minus")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.appSecondary)
+        case .failure: "xmark.circle"
+        case .interrupted: "stop.circle"
+        case .running, .success: row.icon
+        }
+    }
+
+    private var symbolColor: Color {
+        switch row.status {
+        case .failure: .red
+        case .running: Color(.appAccent)
+        default: Color(.appTextSecondary)
         }
     }
 }
@@ -65,10 +65,14 @@ struct ToolCallDetailBodyView: View {
     @Environment(\.toolCallImageContext) private var imageContext
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCodeBlockLines = false
     @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
-    @State private var showsAllDiffLines = false
+    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
+    var expansion = TranscriptDisclosure()
 
     let toolCall: ToolCall
     let status: ToolCallLogRow.Status
+    let renderID: String
+
+    private var showsAllDiffLines: Bool { expansion[.diff(renderID)] == true }
 
     var body: some View {
         let displayContent = ToolCallDisplayFormatter.openedContent(for: toolCall)
@@ -88,11 +92,15 @@ struct ToolCallDetailBodyView: View {
                 )
             }
 
+            if status == .failure, let result = displayContent.result {
+                resultSection(result)
+            }
+
             if !displayContent.argumentRows.isEmpty {
                 argumentsSection(displayContent.argumentRows)
             }
 
-            if let result = displayContent.result {
+            if status != .failure, let result = displayContent.result {
                 resultSection(result)
             }
 
@@ -136,7 +144,7 @@ struct ToolCallDetailBodyView: View {
     private func statusDetail(_ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("Status")
-                .font(AppFont.caption2(weight: .semibold))
+                .font(AppFont.footnote(weight: .medium))
                 .foregroundStyle(.appSecondary)
 
             Text(value)
@@ -149,6 +157,8 @@ struct ToolCallDetailBodyView: View {
     @ViewBuilder
     private func diffSection(_ diff: ToolCallDiff) -> some View {
         let lines = diff.document.visibleLines(showingAll: showsAllDiffLines)
+
+        sectionHeader(String(localized: "Changes")) { diff.document.lines.map(\.text).joined(separator: "\n") }
 
         VStack(spacing: 0) {
             Group {
@@ -184,7 +194,7 @@ struct ToolCallDetailBodyView: View {
     private func showAllDiffLinesButton(lineCount: Int) -> some View {
         Button {
             chatDisclosureToggled()
-            showsAllDiffLines.toggle()
+            expansion[.diff(renderID)] = !showsAllDiffLines
         } label: {
             HStack(spacing: 6) {
                 if showsAllDiffLines {
@@ -209,7 +219,7 @@ struct ToolCallDetailBodyView: View {
     private func argumentsSection(_ rows: [ToolCallArgumentDisplay]) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Arguments")
-                .font(AppFont.caption2(weight: .semibold))
+                .font(AppFont.footnote(weight: .medium))
                 .foregroundStyle(.appSecondary)
 
             VStack(alignment: .leading, spacing: 4) {
@@ -222,11 +232,23 @@ struct ToolCallDetailBodyView: View {
         }
     }
 
+    private func sectionHeader(_ title: String, copyText: @escaping () -> String) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(AppFont.footnote(weight: .medium))
+            Spacer(minLength: 0)
+            ChatCopyButton(label: String(localized: "Copy Contents"), size: 32, glyphSize: 15) {
+                UIPasteboard.general.string = copyText()
+                ChatHaptics.copied(isEnabled: isHapticsEnabled)
+            }
+            .accessibilityHint(title)
+        }
+        .foregroundStyle(.appSecondary)
+    }
+
     private func resultSection(_ result: ToolCallResultDisplay) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(result.title)
-                .font(AppFont.caption2(weight: .semibold))
-                .foregroundStyle(.appSecondary)
+            sectionHeader(result.title) { result.text }
 
             Group {
                 if result.isMonospaced, !wrapsCodeBlockLines, Self.fitsOnOneTextLine(result.text) {
@@ -240,7 +262,7 @@ struct ToolCallDetailBodyView: View {
                         .padding(7)
                 }
             }
-            .font(result.isMonospaced ? AppFont.code(style: .caption, customSize: customCodeSize) : AppFont.caption())
+            .font(result.isMonospaced ? AppFont.code(style: .footnote, customSize: customCodeSize) : AppFont.footnote())
             .foregroundStyle(.appPrimary)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -280,9 +280,17 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
         streamClient.emit(.toolCompleted(first))
         XCTAssertEqual(viewModel.liveActivitySegments, segments, "completions and duplicate starts cannot move activity")
         XCTAssertEqual(viewModel.liveToolCalls.map(\.isCompleted), [true, true])
+
+        func activity() -> [TranscriptActivity] {
+            viewModel.liveActivitySegments.enumerated().map { index, segment in
+                segment.activity(reasoning: viewModel.liveReasoningText, tools: viewModel.liveToolCalls,
+                                 anchor: anchor, order: index)
+            }
+        }
+        let work = activity()
         streamClient.emit(.token("Done."))
         streamClient.emit(.done(DoneStreamEvent()))
-        XCTAssertEqual(viewModel.liveActivitySegments, segments)
+        XCTAssertEqual(activity(), work)
 
         viewModel.hermesTurnDidStart(prompt: nil)
         let archived = try XCTUnwrap(viewModel.activitiesByAnchorID[anchor])

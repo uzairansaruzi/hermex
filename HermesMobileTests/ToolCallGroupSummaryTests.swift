@@ -62,6 +62,23 @@ final class ToolCallGroupSummaryTests: XCTestCase {
         XCTAssertEqual(summary.failedCount, 1)
     }
 
+    func testCollapsedToolsKeepAFailureVisibleThroughTheRetry() {
+        let command = ["command": JSONValue.string("swift test")]
+        let read = call("read_file", args: ["path": .string("Tests.swift")])
+        let failed = call("terminal", args: command, isError: true)
+        let retry = call("terminal", args: command, isCompleted: false)
+        let live = ToolCallGroup(anchorMessageID: "reply", toolCalls: [read, failed, retry])
+        let rows = ToolActivityRows(group: live, isLive: true)
+        XCTAssertEqual(rows.visible(expanded: false).map(\.toolCall), [failed, retry])
+        XCTAssertEqual(rows.visible(expanded: true).map(\.toolCall), live.toolCalls)
+
+        let passed = call("terminal", args: command, isError: false)
+        let recovered = summary(of: [read, failed, passed])
+        XCTAssertEqual(recovered.failedCount, 1)
+        XCTAssertNil(recovered.finalFailedCall)
+        XCTAssertEqual(recovered.parts, [.commands(1), .readFiles(1)])
+    }
+
     func testKeepsTwoLeadingKindsByPriorityAndCountsTheRestAsOther() {
         let summary = summary(of: [
             call("read_file", args: ["path": .string("A.swift")]),

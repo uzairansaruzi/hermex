@@ -290,7 +290,7 @@ private struct ListenPlaybackBar: View {
 
 struct ChatView: View {
     private let bottomAnchorID = "chat-bottom-anchor"
-    private let transcriptSpacing: CGFloat = 8
+    private let transcriptSpacing: CGFloat = 10
     private let composerAccessoryVerticalSpacing: CGFloat = 8
     private let composerMaximumWidth = ChatReadingWidth.maximumWidth(horizontalPadding: 16)
 
@@ -2480,6 +2480,7 @@ struct ChatView: View {
             hidesRunStatusAccessibility: activeRunStatusPresentation != nil,
             showsThinkingAndToolCards: thinkingAndToolCards.showsCards,
             workingRowStartedAt: live == nil ? nil : workingRowStartedAt,
+            activityProgress: live == nil ? nil : activityProgress,
             isCompacting: live?.isCompacting == true,
             requestWithdrawal: live?.hermesRequests?.withdrawal,
             showsScrollToBottomButton: live != nil && showsScrollToBottomButton,
@@ -2733,8 +2734,18 @@ struct ChatView: View {
         return notices
     }
 
+    private var activityProgress: TranscriptActivityProgress? {
+        guard thinkingAndToolCards.showsCards, viewModel.activeStreamID != nil,
+              viewModel.activeStreamRecoveryState == .idle, !viewModel.isCompacting,
+              !viewModel.isStartingChat, let startedAt = workingRowStartedAt else { return nil }
+        return TranscriptActivityProgress.current(
+            segments: viewModel.liveActivitySegments, tools: viewModel.liveToolCalls, startedAt: startedAt
+        )
+    }
+
     private var activeRunStatusPresentation: ChatActiveRunStatusPresentation? {
-        ChatActiveRunStatusPolicy.presentation(
+        if showsScrollToBottomButton && activityProgress != nil { return nil }
+        return ChatActiveRunStatusPolicy.presentation(
             isStartingChat: viewModel.isStartingChat,
             hasActiveStream: viewModel.activeStreamID != nil,
             activeStreamRecoveryState: viewModel.activeStreamRecoveryState,
@@ -2846,7 +2857,8 @@ struct ChatView: View {
             latestRunOutcome: viewModel.latestRunOutcome
         )
         return transcriptStructureMemo.structure(for: inputs) {
-            inputs.derive(rows: transcriptMessages, messages: viewModel.messages, offset: viewModel.messagesOffset)
+            inputs.derive(rows: transcriptMessages, messages: viewModel.messages, offset: viewModel.messagesOffset,
+                          toolsForAnchor: viewModel.completedToolCallGroupsForAnchor)
         }
     }
 
