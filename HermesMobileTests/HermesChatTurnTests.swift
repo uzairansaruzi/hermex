@@ -1230,6 +1230,19 @@ import SwiftUI
         XCTAssertFalse(chat.model.filePathSearch.isLoading)
     }
 
+    func testSharedGatewayOpensLineNumberedReportsAsArtifactsAndKeepsSourceLineSelection() async throws {
+        var snapshot = try XCTUnwrap(canonicalSnapshot().fields)
+        snapshot["info"] = .object(["profile_name": .string("default"), "cwd": .string("/work/app")])
+        let chat = await openChat(runtime: "tip", snapshot: .object(snapshot), canonical: true)
+        let report = try XCTUnwrap(URL(string: "file:///work/app/report.html#L1"))
+        let source = try XCTUnwrap(URL(string: "file:///work/app/main.swift#L9"))
+
+        XCTAssertEqual(chat.model.transcriptFileLink(report, listedFolder: nil),
+                       .report(TranscriptMediaReference(rawReference: "/work/app/report.html")))
+        XCTAssertEqual(chat.model.transcriptFileLink(source, listedFolder: nil),
+                       .workspace(FileReference(path: "main.swift", line: 9, column: nil)))
+    }
+
     func testFilesSearchUsesTheCanonicalSessionWhenTheSnapshotOmitsTheTerminalBackend() async throws {
         var snapshot = try XCTUnwrap(canonicalSnapshot().fields)
         snapshot["info"] = .object(["profile_name": .string("default"), "cwd": .string("/work/app")])

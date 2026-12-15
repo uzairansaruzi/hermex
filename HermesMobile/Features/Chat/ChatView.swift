@@ -862,20 +862,13 @@ struct ChatView: View {
     }
 
     private func handleTranscriptLink(_ url: URL) -> OpenURLAction.Result? {
-        let root = isHermesSession ? viewModel.hermesReferenceFiles?.context.cwd : session.workspace
-        let usesSessionReports = isHermesSession && viewModel.hermesWorkspace?.isLocal != true
-        if let reference = FileReference.parse(url.absoluteString, workspaceRoot: root),
-           !usesSessionReports || reference.line != nil || !FilePreviewViewModel.isHTMLPath(reference.path) {
+        switch viewModel.transcriptFileLink(url, listedFolder: session.workspace) {
+        case let .workspace(reference):
             openedFileReference = reference
-            return .handled
-        }
-        guard isHermesSession,
-              let path = FileReference.absoluteMediaPath(url.absoluteString, workspaceRoot: root)
-        else { return nil }
-        let report = TranscriptMediaReference(rawReference: path)
-        guard report.isHTMLReportCandidate else { return nil }
-        presentPreviewRestoringComposerFocusIfNeeded {
-            hermesFilePreviewItem = HermesFilePreviewItem(reference: report)
+        case let .report(report):
+            presentTranscriptMediaPreview(report, in: [report])
+        case nil:
+            return nil
         }
         return .handled
     }

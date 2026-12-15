@@ -8,6 +8,8 @@ The shared Hermes gateway supplies the working folder but usually omits `termina
 
 For a bare `@`, `@./` asks Hermes to skip hidden entries before applying its 30-item limit. Sorting after that limit could leave a home folder showing only dotfiles. Typing `@.` explicitly requests those hidden entries.
 
+When the gateway omits the backend, HTML report links in the transcript use the session download even with a line suffix. The local reference reader rejects SSH and its text preview can truncate a report. A session download follows the Profile's backend and supplies the whole page. Other workspace links keep their source position.
+
 During a Duo fold, both layouts can request the same paths. Cancelling the outgoing panel must leave the other panel's request valid. A different query or a workspace change invalidates both.
 
 ## Reload the @ panel only after the host applies a workspace move

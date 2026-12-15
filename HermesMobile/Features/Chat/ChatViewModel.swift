@@ -1794,6 +1794,27 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     var hermesWorkspaceFiles: HermesWorkspaceFileClient? { hermesTurn?.workspaceFiles() }
     var hermesReferenceFiles: HermesWorkspaceFileClient? { hermesTurn?.workspaceFiles(forLocalReference: true) }
 
+    enum TranscriptFileLink: Equatable {
+        case workspace(FileReference)
+        case report(TranscriptMediaReference)
+    }
+
+    func transcriptFileLink(_ url: URL, listedFolder: String?) -> TranscriptFileLink? {
+        let workspace = hermesReferenceFiles?.context
+        let root = hermesTurn == nil ? listedFolder : workspace?.cwd
+        if let file = FileReference.parse(url.absoluteString, workspaceRoot: root) {
+            if let workspace, !workspace.isLocal, FilePreviewViewModel.isHTMLPath(file.path),
+               let path = try? HermesWorkspaceFileClient.hostPath(file.path, in: workspace.cwd) {
+                return .report(TranscriptMediaReference(rawReference: path))
+            }
+            return .workspace(file)
+        }
+        guard hermesTurn != nil,
+              let path = FileReference.absoluteMediaPath(url.absoluteString, workspaceRoot: root) else { return nil }
+        let report = TranscriptMediaReference(rawReference: path)
+        return report.isHTMLReportCandidate ? .report(report) : nil
+    }
+
     var workspaceFileSearch: FileWorkspaceSearch? {
         guard let hermesTurn, let workspace = hermesTurn.workspace, workspace.supportsFileBrowser else { return nil }
         return { [weak hermesTurn] query in
