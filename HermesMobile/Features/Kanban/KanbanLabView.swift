@@ -159,6 +159,7 @@ struct KanbanFiltersDraft {
 
 struct KanbanStatusFocusView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var model: KanbanFeatureState
     @State private var showsFilters = false
     @State private var showsBoardManagement = false
@@ -914,11 +915,31 @@ struct KanbanStatusFocusView: View {
     }
 
     private var statusSelector: some View {
-        KanbanStatusSelector(model: model)
+        let counts = model.statusCounts
+        return HStack(spacing: 0) {
+            KanbanStatusSelector(model: model, counts: counts)
+            Menu {
+                Picker("Status", selection: $model.selectedStatus) {
+                    ForEach(model.availableStatuses, id: \.self) { status in
+                        let title = KanbanStatusPresentation(status).title
+                        Text(verbatim: "\(title) · \(counts[status, default: 0].formatted())").tag(status)
+                    }
+                }
+            } label: {
+                Image(systemName: "chevron.down.circle")
+                    .font(AppFont.title3(weight: .medium))
+                    .frame(width: 48, height: 48)
+                    .foregroundStyle(.appSecondary)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Status")
+            .accessibilityValue(KanbanStatusPresentation(model.selectedStatus).title)
+        }
     }
 
     private struct KanbanStatusSelector: UIViewRepresentable {
         @Bindable var model: KanbanFeatureState
+        let counts: [String: Int]
         @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = 56
 
         func makeCoordinator() -> Coordinator {
@@ -946,6 +967,23 @@ struct KanbanStatusFocusView: View {
 
         @MainActor
         final class KanbanStatusScrollView: UIScrollView {
+            weak var selection: UIView? {
+                didSet {
+                    guard oldValue !== selection else { return }
+                    revealedWidth = nil
+                    setNeedsLayout()
+                }
+            }
+            private var revealedWidth: CGFloat?
+
+            override func layoutSubviews() {
+                super.layoutSubviews()
+                guard let selection, !selection.bounds.isEmpty, bounds.width > 0, revealedWidth != bounds.width else { return }
+                revealedWidth = bounds.width
+                let frame = selection.convert(selection.bounds, to: self)
+                scrollRectToVisible(frame.insetBy(dx: -8, dy: 0), animated: false)
+            }
+
             override func touchesShouldCancel(in view: UIView) -> Bool {
                 true
             }
@@ -973,7 +1011,7 @@ struct KanbanStatusFocusView: View {
             func install(in scrollView: UIScrollView) {
                 stackView.axis = .horizontal
                 stackView.alignment = .center
-                stackView.spacing = 8
+                stackView.spacing = 4
                 stackView.translatesAutoresizingMaskIntoConstraints = false
                 scrollView.addSubview(stackView)
                 let tapRecognizer = UITapGestureRecognizer(
@@ -1009,13 +1047,15 @@ struct KanbanStatusFocusView: View {
                     let presentation = KanbanStatusPresentation(status)
                     controls[status]?.update(
                         title: presentation.title,
-                        count: parent.model.statusCount(status),
+                        count: parent.counts[status, default: 0],
                         color: UIColor(presentation.color),
                         isSelected: parent.model.selectedStatus == status,
                         height: controlHeight,
                         dynamicTypeSize: dynamicTypeSize
                     )
                 }
+                let scrollView = stackView.superview as? KanbanStatusScrollView
+                scrollView?.selection = controls[parent.model.selectedStatus]
             }
 
             private func rebuild(_ statuses: [String]) {
@@ -1080,11 +1120,7 @@ struct KanbanStatusFocusView: View {
                 titleLabel.adjustsFontForContentSizeCategory = true
                 titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
                 countLabel.adjustsFontForContentSizeCategory = true
-                countLabel.font = .monospacedDigitSystemFont(
-                    ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize,
-                    weight: .regular
-                )
-                countLabel.textColor = .appTextSecondary
+                countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
                 stackView.axis = .horizontal
                 stackView.alignment = .center
@@ -1096,8 +1132,8 @@ struct KanbanStatusFocusView: View {
                 addSubview(stackView)
 
                 NSLayoutConstraint.activate([
-                    stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-                    stackView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+                    stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+                    stackView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
                     stackView.centerYAnchor.constraint(equalTo: centerYAnchor)
                 ])
             }
@@ -1121,14 +1157,16 @@ struct KanbanStatusFocusView: View {
                     size: preferredTitleFont.pointSize,
                     weight: isSelected ? .semibold : .regular
                 )
-                countLabel.font = .monospacedDigitSystemFont(
-                    ofSize: UIFont.preferredFont(forTextStyle: .caption1, at: dynamicTypeSize).pointSize,
-                    weight: .regular
+                titleLabel.textColor = isSelected || count > 0 ? .appText : .appTextSecondary
+                countLabel.font = .app(
+                    size: UIFont.preferredFont(forTextStyle: .footnote, at: dynamicTypeSize).pointSize,
+                    weight: isSelected ? .semibold : .regular
                 )
-                countLabel.text = "\(count)"
-                dotView.backgroundColor = color
+                countLabel.textColor = isSelected ? .appText : .appTextSecondary
+                countLabel.text = count.formatted()
+                dotView.backgroundColor = isSelected || count > 0 ? color : .appFill
                 self.isSelected = isSelected
-                backgroundColor = isSelected ? .secondarySystemFill : .clear
+                backgroundColor = isSelected ? .appFillSecondary : .clear
                 layer.cornerRadius = height / 2
                 accessibilityLabel = String.localizedStringWithFormat(
                     String(localized: "%@, %@"),
@@ -1182,8 +1220,16 @@ struct KanbanStatusFocusView: View {
         .refreshable { await model.refresh() }
     }
 
-    @ViewBuilder
     private func cardNavigationLink(_ card: KanbanCard) -> some View {
+        cardRow(card)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(Color(.appSurface), in: .rect(cornerRadius: 20))
+            .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+    }
+
+    @ViewBuilder
+    private func cardRow(_ card: KanbanCard) -> some View {
         if model.isSelectingCards {
             Button {
                 activateCard(card)
@@ -1211,7 +1257,7 @@ struct KanbanStatusFocusView: View {
                     : AccessibilityTraits()
             )
         } else {
-            ZStack(alignment: .trailing) {
+            ZStack(alignment: .topTrailing) {
                 VStack(alignment: .leading, spacing: 6) {
                     Button {
                         activateCard(card)
@@ -1230,6 +1276,7 @@ struct KanbanStatusFocusView: View {
                 }
 
                 cardActionsMenu(card)
+                    .padding(.trailing, -8)
             }
         }
     }
@@ -1271,9 +1318,11 @@ struct KanbanStatusFocusView: View {
                 Button("Archive", role: .destructive) { request(.archive, for: card) }
             }
         } label: {
-            Image(systemName: "ellipsis.circle")
-                .foregroundStyle(.appPrimary)
+            Image(systemName: "ellipsis")
+                .font(AppFont.body(weight: .semibold))
+                .foregroundStyle(.appSecondary)
                 .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .tint(.primary)
         .disabled(!model.canMutateCard(card) || model.isMutatingCard(card.cardID))
@@ -1285,7 +1334,7 @@ struct KanbanStatusFocusView: View {
         if let mutation = model.mutationState(for: card.cardID) {
             switch mutation.phase {
             case .updating:
-                Label("Updating task...", systemImage: "arrow.triangle.2.circlepath")
+                Label("Updating…", systemImage: "arrow.triangle.2.circlepath")
                     .font(AppFont.footnote()).foregroundStyle(.appSecondary)
             case .checkingResult:
                 Label("Checking Result", systemImage: "arrow.triangle.2.circlepath")
@@ -1393,15 +1442,42 @@ struct KanbanStatusFocusView: View {
     }
 
     private var emptyContent: some View {
-        ContentUnavailableView {
-            Label(
-                model.hasActiveFilters ? String(localized: "No matching Cards") : String(localized: "No Cards in this Status"),
-                systemImage: model.hasActiveFilters ? "line.3.horizontal.decrease.circle" : "rectangle.stack"
-            )
-        } actions: {
+        let counts = model.statusCounts
+        let alternatives = model.availableStatuses.filter { counts[$0, default: 0] > 0 }
+        return VStack(alignment: .leading, spacing: 8) {
+            ContentUnavailableView {
+                Label(
+                    alternatives.isEmpty && model.hasActiveFilters
+                        ? String(localized: "No matching Cards") : String(localized: "No Cards in this Status"),
+                    systemImage: model.hasActiveFilters ? "line.3.horizontal.decrease.circle" : "rectangle.stack"
+                )
+            }
+            ForEach(alternatives, id: \.self) { status in
+                let presentation = KanbanStatusPresentation(status)
+                Button { model.selectedStatus = status } label: {
+                    HStack(spacing: 10) {
+                        Circle().fill(presentation.color).frame(width: 9, height: 9)
+                        Text(presentation.title).font(AppFont.body(weight: .medium))
+                        Spacer(minLength: 4)
+                        Text(KanbanCountFormatter.cards(counts[status, default: 0]))
+                            .font(AppFont.subheadline())
+                            .foregroundStyle(.appSecondary)
+                        Image(systemName: "chevron.forward")
+                            .font(AppFont.caption(weight: .semibold))
+                            .foregroundStyle(.appSecondary)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 52)
+                    .background(Color(.appSurface), in: .rect(cornerRadius: 16))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
             if model.hasActiveFilters {
                 Button("Clear Filters") { Task { await model.clearFilters() } }
-                    .frame(minHeight: 44)
+                    .buttonStyle(.borderless)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
     }
@@ -1441,17 +1517,28 @@ struct KanbanStatusFocusView: View {
                     Label("Manage", systemImage: "slider.horizontal.3")
                 }
             } label: {
-                HStack(spacing: 4) {
-                    Text(boardTitle)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Image(systemName: "chevron.down")
-                        .font(AppFont.caption2())
-                        .layoutPriority(1)
+                VStack(spacing: 1) {
+                    if dynamicTypeSize < .xxLarge {
+                        Text("Kanban")
+                            .font(AppFont.callout(weight: .semibold))
+                            .foregroundStyle(.appPrimary)
+                    }
+                    HStack(spacing: 4) {
+                        Text(verbatim: boardTitle)
+                            .truncationMode(.tail)
+                        Image(systemName: "chevron.down")
+                            .font(AppFont.caption2(weight: .bold))
+                            .layoutPriority(1)
+                    }
+                    .font(dynamicTypeSize < .xxLarge ? AppFont.caption() : AppFont.callout(weight: .medium))
+                    .foregroundStyle(dynamicTypeSize < .xxLarge ? .appSecondary : .appPrimary)
                 }
+                .lineLimit(1)
                 .frame(maxWidth: boardPickerMaxWidth, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .accessibilityLabel(String(localized: "Switch Board"))
+            .accessibilityValue(Text(verbatim: boardTitle))
         }
 
         ToolbarItemGroup(placement: .topBarTrailing) {
@@ -1917,7 +2004,7 @@ private struct KanbanBoardEditorView: View {
         }
         .themedPageBackground()
         .navigationTitle(isEditing ? "Edit" : "Create")
-        .navigationBarTitleDisplayMode(.inline)
+        .editorNavigationBar()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
@@ -2044,7 +2131,7 @@ private struct KanbanBulkActionsView: View {
             }
             .themedPageBackground()
             .navigationTitle("Bulk Actions")
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .interactiveDismissDisabled(model.bulkActionPhase != nil)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -2131,7 +2218,7 @@ private struct KanbanFiltersView: View {
             }
             .themedPageBackground()
             .navigationTitle("Card Filters")
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -2152,111 +2239,108 @@ private struct KanbanFiltersView: View {
 struct KanbanCardSummaryView: View {
     let card: KanbanCard
     var reservesTrailingActionSpace = false
-    @ScaledMetric(relativeTo: .caption) private var stalenessIconSlot = 16
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if let priority = card.priority {
-                    Text(verbatim: "P\(priority)")
-                        .font(.caption.monospaced().weight(.semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.secondary.opacity(0.12), in: Capsule())
-                }
-                Text(card.cardID ?? String(localized: "Unknown Card"))
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.appSecondary)
-                Spacer(minLength: 4)
-                if let age = card.ageSeconds {
-                    HStack(spacing: 3) {
-                        Image(systemName: stalenessImage)
-                            .frame(width: stalenessIconSlot)
-                        Text(KanbanAgeFormatter.abbreviated(age))
-                            .monospaced()
+        VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(card.title ?? String(localized: "Untitled Card"))
+                    .font(AppFont.headline())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        identifiers
+                        Spacer(minLength: 0)
+                        age
                     }
-                        .font(AppFont.caption())
-                        .foregroundStyle(stalenessColor)
-                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 4) {
+                        identifiers
+                        age
+                    }
                 }
+                .font(AppFont.caption())
             }
-
-            Text(card.title ?? String(localized: "Untitled Card"))
-                .font(AppFont.headline())
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, trailingActionInset)
+            .padding(.trailing, reservesTrailingActionSpace ? 44 : 0)
 
             if let body = card.body, !body.isEmpty {
                 Text(markdownPreview(body))
                     .font(AppFont.subheadline())
                     .foregroundStyle(.appSecondary)
-                    .lineLimit(3)
-                    .padding(.trailing, trailingActionInset)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
             }
 
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    metadataLabels(locksHorizontalSize: true)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    ownership
+                    Spacer(minLength: 0)
+                    counts
                 }
                 VStack(alignment: .leading, spacing: 5) {
-                    metadataLabels(locksHorizontalSize: false)
+                    ownership
+                    counts
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(AppFont.caption())
+            .font(AppFont.footnote())
             .foregroundStyle(.appSecondary)
-            .padding(.trailing, trailingActionInset)
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(KanbanCardAccessibility.summary(card))
     }
 
-    private var trailingActionInset: CGFloat {
-        reservesTrailingActionSpace ? 44 : 0
+    @ViewBuilder
+    private var identifiers: some View {
+        if let priority = card.priority {
+            Text(verbatim: "P\(priority)")
+                .font(AppFont.mono(style: .caption, weight: .semibold))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(Color(.appFillTertiary), in: .rect(cornerRadius: 5))
+        }
+        Text(card.cardID ?? String(localized: "Unknown Card"))
+            .font(AppFont.mono(style: .caption))
+            .foregroundStyle(.appSecondary)
     }
 
     @ViewBuilder
-    private func metadataLabels(locksHorizontalSize: Bool) -> some View {
-        metadataLabel(
-            card.assignee ?? String(localized: "Unassigned"),
-            systemImage: "person",
-            locksHorizontalSize: locksHorizontalSize
-        )
-        if let tenant = card.tenant, !tenant.isEmpty {
-            metadataLabel(
-                tenant,
-                systemImage: "building.2",
-                locksHorizontalSize: locksHorizontalSize
-            )
-        }
-        if let comments = card.commentCount, comments > 0 {
-            metadataLabel(
-                "\(comments)",
-                systemImage: "bubble.left",
-                locksHorizontalSize: locksHorizontalSize
-            )
-        }
-        let dependencies = (card.linkCounts?.parents ?? 0) + (card.linkCounts?.children ?? 0)
-        if dependencies > 0 {
-            metadataLabel(
-                "\(dependencies)",
-                systemImage: "link",
-                locksHorizontalSize: locksHorizontalSize
-            )
+    private var age: some View {
+        if let age = card.ageSeconds {
+            metadataLabel(KanbanAgeFormatter.abbreviated(age), systemImage: stalenessImage)
+                .monospacedDigit()
+                .foregroundStyle(stalenessColor)
         }
     }
 
-    private func metadataLabel(
-        _ title: String,
-        systemImage: String,
-        locksHorizontalSize: Bool
-    ) -> some View {
+    @ViewBuilder
+    private var ownership: some View {
+        metadataLabel(card.assignee ?? String(localized: "Unassigned"), systemImage: "person")
+        if let tenant = card.tenant, !tenant.isEmpty {
+            metadataLabel(tenant, systemImage: "building.2")
+        }
+    }
+
+    @ViewBuilder
+    private var counts: some View {
+        let comments = card.commentCount ?? 0
+        let dependencies = (card.linkCounts?.parents ?? 0) + (card.linkCounts?.children ?? 0)
+        if comments > 0 || dependencies > 0 {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                if comments > 0 {
+                    metadataLabel(comments.formatted(), systemImage: "bubble.left")
+                }
+                if dependencies > 0 {
+                    metadataLabel(dependencies.formatted(), systemImage: "link")
+                }
+            }
+            .monospacedDigit()
+        }
+    }
+
+    private func metadataLabel(_ title: String, systemImage: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Image(systemName: systemImage)
             Text(title)
         }
-        .fixedSize(horizontal: locksHorizontalSize, vertical: false)
     }
 
     private var stalenessImage: String {
@@ -2269,7 +2353,7 @@ struct KanbanCardSummaryView: View {
 
     private var stalenessColor: Color {
         switch card.staleness {
-        case .none: .secondary
+        case .none: Color(.appTextSecondary)
         case .warning: .orange
         case .critical: .red
         }
@@ -2291,6 +2375,7 @@ enum KanbanCardAccessibility {
             KanbanStatusPresentation(card.status?.rawValue ?? "").title,
             card.assignee ?? String(localized: "Unassigned")
         ]
+        if let priority = card.priority { parts += [String(localized: "Priority"), priority.formatted()] }
         if let tenant = card.tenant { parts.append(tenant) }
         if let comments = card.commentCount { parts.append(KanbanCountFormatter.comments(comments)) }
         let prerequisites = card.linkCounts?.parents ?? 0

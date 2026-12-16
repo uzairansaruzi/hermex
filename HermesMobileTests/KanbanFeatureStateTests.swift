@@ -105,6 +105,10 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertNil(writable.selectedBoard?.readOnly)
         XCTAssertTrue(writable.canAddComments)
         XCTAssertTrue(writable.canMutateCards)
+        let readOnlyCard: KanbanCardDetailEnvelope = mutationDecode(
+            #"{"task":{"id":"CARD-1","status":"ready"},"read_only":true}"#
+        )
+        XCTAssertNil(writable.makeEditCardEditorState(detail: readOnlyCard))
 
         let explicitReadOnly = KanbanFeatureState(
             server: URL(string: "https://example.test")!,
@@ -840,6 +844,10 @@ final class KanbanFeatureStateTests: XCTestCase {
         let card = try XCTUnwrap(state.allCards.first { $0.cardID == "CARD-1" })
 
         XCTAssertFalse(state.canMutateCard(card))
+        let detail: KanbanCardDetailEnvelope = mutationDecode(
+            #"{"task":{"id":"CARD-1","status":"future"},"read_only":false}"#
+        )
+        XCTAssertNil(state.makeEditCardEditorState(detail: detail))
         await state.moveCard(card, to: "running")
         let statusRequestCount = await client.statusRequestCount
         XCTAssertEqual(statusRequestCount, 0)

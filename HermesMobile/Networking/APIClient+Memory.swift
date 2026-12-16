@@ -8,9 +8,10 @@ protocol MemoryDataClient: Sendable {
 
 struct MemoryFeatures: Equatable, Sendable {
     let editsApplyNextSession: Bool
+    let supportsEntries: Bool
 
-    static let webui = MemoryFeatures(editsApplyNextSession: false)
-    static let hermes = MemoryFeatures(editsApplyNextSession: true)
+    static let webui = MemoryFeatures(editsApplyNextSession: false, supportsEntries: false)
+    static let hermes = MemoryFeatures(editsApplyNextSession: true, supportsEntries: true)
 }
 
 extension APIClient: MemoryDataClient {

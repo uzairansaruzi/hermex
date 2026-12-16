@@ -3,11 +3,9 @@ import SwiftUI
 struct KanbanCardDetailView: View {
     let featureModel: KanbanFeatureState
     @State private var state: KanbanCardDetailState?
-    private let boardTitle: String?
 
     init(featureModel: KanbanFeatureState, cardID: String) {
         self.featureModel = featureModel
-        boardTitle = featureModel.allCards.first { $0.cardID == cardID }?.title
         _state = State(initialValue: featureModel.makeCardDetailState(cardID: cardID))
     }
 
@@ -20,8 +18,8 @@ struct KanbanCardDetailView: View {
             }
         }
         .themedPageBackground()
-        .navigationTitle(state?.detail?.card?.title ?? boardTitle ?? String(localized: "Loading"))
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Card")
+        .editorNavigationBar()
         .transcriptLinks()
     }
 }
@@ -34,8 +32,21 @@ private struct KanbanCardDetailContent: View {
     @State private var pendingRunningAction: KanbanPendingCardAction?
     @State private var pendingWorkerStop: KanbanPendingCardAction?
     @State private var pendingCompletion: KanbanCard?
-    @State private var selectedPrerequisiteID: String?
+    @State private var showsPrerequisites = false
     @FocusState private var commentFieldIsFocused: Bool
+    @State private var toast = ActionToastState()
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private static let commentID = "kanban-comment-input"
+
+    private var canWrite: Bool {
+        state.board == featureModel.selectedBoardSlug && featureModel.canWriteDetail(state.detail)
+    }
+
+    private var canComment: Bool { canWrite && featureModel.canAddComments }
+
+    private var canEdit: Bool {
+        canWrite && featureModel.canEditCards && !featureModel.isMutatingCard(state.cardID)
+    }
 
     var body: some View {
         Group {
@@ -44,7 +55,19 @@ private struct KanbanCardDetailContent: View {
                 ProgressView("Loading")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .loaded:
-                detailList
+                ScrollViewReader { proxy in
+                    detailList
+                        .onScrollGeometryChange(for: CGSize.self) { geometry in
+                            geometry.visibleRect.size
+                        } action: { before, after in
+                            if commentFieldIsFocused, after.width != before.width || after.height < before.height {
+                                proxy.scrollTo(Self.commentID, anchor: .top)
+                            }
+                        }
+                        .onChange(of: commentFieldIsFocused) { _, focused in
+                            if focused { proxy.scrollTo(Self.commentID, anchor: .top) }
+                        }
+                }
             case .missingCard:
                 unavailable(
                     title: "No Content",
@@ -69,7 +92,25 @@ private struct KanbanCardDetailContent: View {
         .task(id: featureModel.detailRefreshRevision) {
             await state.reconcile(revision: featureModel.detailRefreshRevision)
         }
+        .overlay(alignment: .top) {
+            ActionToastView(state: toast, edge: .top)
+                .frame(maxWidth: 420)
+                .padding(.horizontal, 24)
+                .padding(.top, 12)
+        }
+        .onDisappear { toast.dismiss() }
+        .onChange(of: featureModel.mutationState(for: state.cardID)) { _, mutation in
+            if mutation?.phase == .succeeded {
+                confirm(String(localized: "Updated"))
+            } else if mutation != nil {
+                toast.dismiss()
+            }
+        }
         .onChange(of: state.commentSubmission) { _, submission in
+            if submission == .succeeded {
+                if state.commentDraft.isEmpty { commentFieldIsFocused = false }
+                confirm(String(localized: "Added"))
+            }
             if submission == .validationFailed || submission == .failed {
                 commentFieldIsFocused = true
             }
@@ -80,7 +121,7 @@ private struct KanbanCardDetailContent: View {
                     guard let detail = state.detail else { return }
                     cardEditor = featureModel.makeEditCardEditorState(detail: detail)
                 }
-                .disabled(!featureModel.canEditCards || state.loadState != .loaded)
+                .disabled(!canEdit || state.loadState != .loaded)
                 if let card = state.detail?.card {
                     cardActionsMenu(card)
                 }
@@ -89,7 +130,7 @@ private struct KanbanCardDetailContent: View {
         .sheet(item: $cardEditor) { editor in
             KanbanCardEditorView(
                 state: editor,
-                allowsMutation: featureModel.canEditCards,
+                allowsMutation: canEdit,
                 onSaved: {
                     await featureModel.reconcileAfterCardMutation(notice: editor.notice)
                     await state.refresh()
@@ -135,6 +176,11 @@ private struct KanbanCardDetailContent: View {
         }
     }
 
+    private func confirm(_ message: String) {
+        toast.show(ActionToast(message: message, systemImage: "checkmark.circle.fill",
+                               accessibilityLabel: message, tone: .success, edge: .top))
+    }
+
     private var detailList: some View {
         AppList {
             if featureModel.isOffline || featureModel.loadedDetailIsStale {
@@ -146,7 +192,6 @@ private struct KanbanCardDetailContent: View {
             if let card = state.detail?.card {
                 let displayedCard = featureModel.displayedCard(card)
                 descriptionSection(displayedCard)
-                metadataSection(displayedCard)
                 mutationSection(displayedCard)
             }
             commentsSection
@@ -154,38 +199,65 @@ private struct KanbanCardDetailContent: View {
             operationalHistorySection
         }
         .refreshable { await state.refresh() }
+        .scrollDismissesKeyboard(.interactively)
+        .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .environment(\.markdownTableEdgeFadeColor, Color(.appGroupedSurface))
     }
 
     @ViewBuilder
     private func descriptionSection(_ card: KanbanCard) -> some View {
-        Section("Description") {
-            if let body = nonEmpty(card.body) {
-                MarkdownRenderer(content: body)
+        let status = KanbanStatusPresentation(card.status?.rawValue ?? "")
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                let title = nonEmpty(card.title) ?? featureModel.allCards.first { $0.cardID == card.cardID }?.title
+                Text(verbatim: title ?? state.cardID)
+                    .font(AppFont.title3().bold())
+                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-            } else {
-                Text("No Content")
-                    .foregroundStyle(.appSecondary)
+                    .accessibilityAddTraits(.isHeader)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { summaryMetadata(status, card: card) }
+                    VStack(alignment: .leading, spacing: 8) { summaryMetadata(status, card: card) }
+                }
+                .font(AppFont.subheadline(weight: .medium))
+                if let body = nonEmpty(card.body) {
+                    MarkdownRenderer(content: body)
+                        .textSelection(.enabled)
+                }
             }
+            .padding(.vertical, 4)
+            DisclosureGroup("Metadata") { metadata(card) }
+                .tint(Color(.appTextSecondary))
         }
     }
 
     @ViewBuilder
-    private func metadataSection(_ card: KanbanCard) -> some View {
-        Section("Metadata") {
+    private func summaryMetadata(_ status: KanbanStatusPresentation, card: KanbanCard) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(status.color).frame(width: 9, height: 9)
+            Text(status.title)
+        }
+        if let priority = card.priority {
+            Text(verbatim: "P\(priority)")
+                .font(AppFont.mono(style: .caption, weight: .semibold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Color(.appFillTertiary), in: .rect(cornerRadius: 6))
+                .accessibilityLabel("Priority")
+                .accessibilityValue(priority.formatted())
+        }
+        Label(card.assignee ?? String(localized: "Unassigned"), systemImage: "person")
+            .foregroundStyle(.appSecondary)
+    }
+
+    @ViewBuilder
+    private func metadata(_ card: KanbanCard) -> some View {
+        Group {
             LabeledContent("Card ID") { selectable(card.cardID) }
-            LabeledContent("Status") {
-                Text(KanbanStatusPresentation(card.status?.rawValue ?? "").title)
-            }
-            LabeledContent("Profile") {
-                Text(card.assignee ?? String(localized: "Unassigned"))
-            }
             if let tenant = nonEmpty(card.tenant) {
                 LabeledContent("Tenant") { Text(verbatim: tenant).textSelection(.enabled) }
-            }
-            if let priority = card.priority {
-                LabeledContent("Priority") { Text(verbatim: "P\(priority)") }
             }
             if let created = KanbanDetailDateFormatter.format(card.createdAt) {
                 LabeledContent("Created") { Text(verbatim: created) }
@@ -215,10 +287,7 @@ private struct KanbanCardDetailContent: View {
     private var commentsSection: some View {
         Section {
             let comments = state.detail?.comments ?? []
-            if comments.isEmpty {
-                Text("No Content")
-                    .foregroundStyle(.appSecondary)
-            } else {
+            if !comments.isEmpty {
                 ForEach(comments, id: \.presentationID) { comment in
                     VStack(alignment: .leading) {
                         if let body = nonEmpty(comment.body) {
@@ -236,25 +305,23 @@ private struct KanbanCardDetailContent: View {
                 }
             }
 
-            TextField("Comment", text: $state.commentDraft, axis: .vertical)
-                .lineLimit(2...6)
-                .focused($commentFieldIsFocused)
-                .disabled(!featureModel.canAddComments || state.commentSubmission.isInFlight)
-                .accessibilityHint(Text("Comments cannot be edited or deleted after sending."))
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Comment", text: $state.commentDraft, axis: .vertical)
+                    .lineLimit(1...(dynamicTypeSize.isAccessibilitySize ? 3 : 6))
+                    .frame(minHeight: 44)
+                    .focused($commentFieldIsFocused)
+                    .disabled(!canComment || state.commentSubmission.isInFlight)
+                    .accessibilityHint(Text("Comments cannot be edited or deleted after sending."))
 
-            Button {
-                Task { await state.submitComment(allowsMutation: featureModel.canAddComments) }
-            } label: {
-                if state.commentSubmission.isInFlight {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                } else {
-                    Text(state.commentSubmission == .failed ? "Try Again" : "Send")
-                        .frame(maxWidth: .infinity)
+                PendingRequestSubmitButton(
+                    isBusy: state.commentSubmission.isInFlight,
+                    canSubmit: canComment && state.canSubmitDraft
+                ) {
+                    Task { await state.submitComment(allowsMutation: canComment) }
                 }
+                .accessibilityLabel(state.commentSubmission == .failed ? Text("Try Again") : Text("Send"))
             }
-            .disabled(!featureModel.canAddComments || !state.canSubmitDraft)
-            .frame(minHeight: 44)
+            .id(Self.commentID)
 
             commentSubmissionMessage
         } header: {
@@ -264,8 +331,10 @@ private struct KanbanCardDetailContent: View {
                 Text("Offline Data")
             } else if featureModel.unavailableWriteCapabilities.contains(.comments) {
                 Text("Unavailable")
-            } else if !featureModel.canAddComments {
+            } else if !canComment {
                 Text("Read-only")
+            } else if !state.commentDraft.isEmpty {
+                Text("Comments cannot be edited or deleted after sending.")
             }
         }
     }
@@ -283,8 +352,7 @@ private struct KanbanCardDetailContent: View {
         case .checkingResult:
             Label("Checking Result", systemImage: "arrow.triangle.2.circlepath")
         case .succeeded:
-            Label("Added", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+            EmptyView()
         case .failed:
             VStack(alignment: .leading) {
                 Label("Failed", systemImage: "exclamationmark.circle")
@@ -303,86 +371,97 @@ private struct KanbanCardDetailContent: View {
         }
     }
 
+    @ViewBuilder
     private var dependenciesSection: some View {
-        Section("Dependencies") {
-            prerequisiteGroup(
-                title: KanbanCountFormatter.prerequisites(state.detail?.links?.prerequisites?.count ?? 0),
-                card: state.detail?.card,
-                canonicalIDs: state.detail?.links?.prerequisites ?? []
-            )
-            dependencyGroup(
-                title: KanbanCountFormatter.dependents(state.detail?.links?.dependents?.count ?? 0),
-                ids: state.detail?.links?.dependents ?? []
-            )
+        if let card = state.detail?.card, let cardID = card.cardID {
+            let ids = featureModel.displayedPrerequisites(for: cardID, canonical: state.detail?.links?.prerequisites ?? [])
+            let dependents = state.detail?.links?.dependents ?? []
+            let cards = featureModel.allCards
+            let excluded = Set(ids).union([cardID])
+            let choices = cards.filter { $0.cardID.map { !excluded.contains($0) } == true }
+            let enabled = canChangeLinks(for: card)
+            Section("Dependencies") {
+                if !ids.isEmpty {
+                    Text(KanbanCountFormatter.prerequisites(ids.count))
+                        .font(AppFont.headline()).accessibilityAddTraits(.isHeader)
+                    ForEach(ids, id: \.self) { id in
+                        HStack(spacing: 8) {
+                            relatedCard(id, in: cards)
+                            Button(role: .destructive) { changePrerequisite(id, adding: false) } label: {
+                                Image(systemName: "minus.circle")
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(!enabled)
+                            .accessibilityLabel(Text("Remove \(id) as Prerequisite"))
+                        }
+                    }
+                }
+                Button("Add Prerequisite", systemImage: "plus") {
+                    commentFieldIsFocused = false
+                    showsPrerequisites = true
+                }
+                .frame(minHeight: 44)
+                .disabled(!enabled || choices.isEmpty)
+                .sheet(isPresented: $showsPrerequisites) {
+                    KanbanPrerequisitePicker(cards: choices, selection: nil, allowsPick: enabled) { id in
+                        changePrerequisite(id, adding: true)
+                    }
+                }
+                if !dependents.isEmpty {
+                    Text(KanbanCountFormatter.dependents(dependents.count))
+                        .font(AppFont.headline()).accessibilityAddTraits(.isHeader)
+                    ForEach(dependents, id: \.self) { id in
+                        relatedCard(id, in: cards)
+                    }
+                }
+            }
         }
     }
 
     @ViewBuilder
-    private func prerequisiteGroup(title: String, card: KanbanCard?, canonicalIDs: [String]) -> some View {
-        if let card, let cardID = card.cardID {
-            let ids = featureModel.displayedPrerequisites(for: cardID, canonical: canonicalIDs)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(AppFont.headline())
-                ForEach(ids, id: \.self) { prerequisiteID in
-                    HStack {
-                        Text(verbatim: prerequisiteID)
-                            .font(.body.monospaced())
-                            .textSelection(.enabled)
-                        Spacer()
-                        Button("Remove", systemImage: "minus.circle", role: .destructive) {
-                            Task {
-                                await featureModel.removePrerequisite(prerequisiteID, from: card)
-                                await state.refresh()
-                            }
-                        }
-                        .labelStyle(.iconOnly)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .disabled(!featureModel.canMutateCard(card) || featureModel.isMutatingCard(cardID))
-                        .accessibilityLabel(Text("Remove \(prerequisiteID) as Prerequisite"))
-                    }
-                }
-
-                Picker("Add Prerequisite", selection: $selectedPrerequisiteID) {
-                    Text("Choose Card").tag(String?.none)
-                    ForEach(featureModel.allCards.filter { option in
-                        guard let optionID = option.cardID else { return false }
-                        return optionID != cardID && !ids.contains(optionID)
-                    }, id: \.cardID) { option in
-                        Text(option.title ?? option.cardID ?? String(localized: "Card"))
-                            .tag(option.cardID)
-                    }
-                }
-                Button("Add Prerequisite") {
-                    guard let prerequisiteID = selectedPrerequisiteID else { return }
-                    selectedPrerequisiteID = nil
-                    Task {
-                        await featureModel.addPrerequisite(prerequisiteID, to: card)
-                        await state.refresh()
-                    }
-                }
-                .disabled(
-                    selectedPrerequisiteID == nil
-                        || !featureModel.canMutateCard(card)
-                        || featureModel.isMutatingCard(cardID)
-                )
-                .frame(minHeight: 44)
+    private func relatedCard(_ id: String, in cards: [KanbanCard]) -> some View {
+        if let related = cards.first(where: { $0.cardID == id }), state.board == featureModel.selectedBoardSlug {
+            NavigationLink {
+                KanbanCardDetailView(featureModel: featureModel, cardID: id)
+            } label: {
+                KanbanRelatedCardLabel(id: id, card: related)
             }
-            .accessibilityElement(children: .contain)
+        } else {
+            Text(verbatim: id).font(AppFont.mono(style: .callout)).textSelection(.enabled)
+        }
+    }
+
+    private func canChangeLinks(for card: KanbanCard) -> Bool {
+        canWrite && featureModel.canMutateCard(card) && !featureModel.isMutatingCard(card.cardID)
+    }
+
+    private func changePrerequisite(_ id: String, adding: Bool) {
+        Task {
+            guard let card = state.detail?.card, canChangeLinks(for: card) else { return }
+            if adding {
+                guard featureModel.allCards.contains(where: { $0.cardID == id }),
+                      state.detail?.links?.prerequisites?.contains(id) != true else { return }
+                await featureModel.addPrerequisite(id, to: card)
+            } else {
+                await featureModel.removePrerequisite(id, from: card)
+            }
         }
     }
 
     @ViewBuilder
     private func mutationSection(_ card: KanbanCard) -> some View {
-        if let mutation = featureModel.mutationState(for: card.cardID) {
-            Section("Update") {
+        let showsUndo = featureModel.hasAvailableArchiveUndo && featureModel.archiveUndo?.cardID == card.cardID
+        if let mutation = featureModel.mutationState(for: card.cardID), mutation.phase != .succeeded || showsUndo {
+            Section {
                 switch mutation.phase {
                 case .updating:
-                    Label("Updating task...", systemImage: "arrow.triangle.2.circlepath")
+                    Label("Updating…", systemImage: "arrow.triangle.2.circlepath")
                 case .checkingResult:
                     Label("Checking Result", systemImage: "arrow.triangle.2.circlepath")
                 case .succeeded:
-                    Label("Updated", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                    EmptyView()
                 case .failed:
                     Label("The server refused or did not apply this update.", systemImage: "exclamationmark.circle")
                         .foregroundStyle(.red)
@@ -394,7 +473,7 @@ private struct KanbanCardDetailContent: View {
                     if case .undoArchive = mutation.kind {
                         EmptyView()
                     } else if mutation.kind.offersRetry {
-                        Button("Try Again") { retryMutation(for: card) }
+                        Button("Try Again") { retryMutation(for: card) }.disabled(!canWrite)
                     }
                 case .outcomeUncertain:
                     Label("Outcome Uncertain", systemImage: "questionmark.circle")
@@ -405,8 +484,7 @@ private struct KanbanCardDetailContent: View {
                         Button("Refresh") { Task { await featureModel.checkUncertainMutation(for: card) } }
                     }
                 }
-                if featureModel.hasAvailableArchiveUndo,
-                   featureModel.archiveUndo?.cardID == card.cardID {
+                if showsUndo {
                     if mutation.phase == .outcomeUncertain,
                        case .undoArchive = mutation.kind {
                         Button("Refresh") {
@@ -452,7 +530,7 @@ private struct KanbanCardDetailContent: View {
         } label: {
             Image(systemName: "ellipsis.circle")
         }
-        .disabled(!featureModel.canMutateCard(card) || featureModel.isMutatingCard(card.cardID))
+        .disabled(!canWrite || !featureModel.canMutateCard(card) || featureModel.isMutatingCard(card.cardID))
         .accessibilityLabel(Text("Card Actions"))
     }
 
@@ -472,6 +550,7 @@ private struct KanbanCardDetailContent: View {
         confirmingRunningExit: Bool = false
     ) {
         Task {
+            guard canWrite else { return }
             switch action {
             case let .move(status):
                 await featureModel.moveCard(card, to: status, confirmingRunningExit: confirmingRunningExit)
@@ -504,21 +583,6 @@ private struct KanbanCardDetailContent: View {
         case .archive: request(.archive, for: card)
         default: Task { await featureModel.retryMutation(for: card) }
         }
-    }
-
-    @ViewBuilder
-    private func dependencyGroup(title: String, ids: [String]) -> some View {
-        VStack(alignment: .leading) {
-            Text(title).font(AppFont.headline())
-            if !ids.isEmpty {
-                ForEach(ids, id: \.self) { id in
-                    Text(verbatim: id)
-                        .font(.body.monospaced())
-                        .textSelection(.enabled)
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
     }
 
     private var operationalHistorySection: some View {
@@ -584,7 +648,7 @@ private struct KanbanCardDetailContent: View {
                         if let runID = nonEmpty(run.runID) {
                             LabeledContent("Run ID") { selectable(runID) }
                         }
-                        if let card = state.detail?.card, let runID = run.openRunID, featureModel.canStopWorker(card) {
+                        if canWrite, let card = state.detail?.card, let runID = run.openRunID, featureModel.canStopWorker(card) {
                             Button("Terminate Run", role: .destructive) {
                                 pendingWorkerStop = KanbanPendingCardAction(card: card, action: .terminateRun(runID))
                             }

@@ -230,7 +230,9 @@ the affected Card or Board. There is no revision token or conflict guarantee.
 
 If a Card changed after its editor opened, preserve the draft and block ordinary Save.
 Offer Reload Server Version (confirm before discarding the draft) or Review and
-Overwrite. This is best-effort detection and must not be described as a guarantee.
+Overwrite. Review lets the user choose between server and draft values for each
+editable difference. Apply returns the choices to the editor. Save checks the Card
+again. This is best-effort detection and must not be described as a guarantee.
 
 Require confirmation for:
 

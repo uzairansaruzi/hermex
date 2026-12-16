@@ -23,7 +23,8 @@ import XCTest
         XCTAssertEqual(state.report?.warnings, [], "no `changed` and no configured Columns are not warnings")
         XCTAssertEqual(state.availableStatuses,
                        ["triage", "todo", "scheduled", "ready", "running", "blocked", "review", "done"])
-        XCTAssertEqual(["scheduled", "review", "running"].map(state.statusCount), [1, 1, 1])
+        let counts = state.statusCounts
+        XCTAssertEqual(["scheduled", "review", "running"].map { counts[$0, default: 0] }, [1, 1, 1])
         XCTAssertEqual(kanbanRequests(), [
             "/api/plugins/kanban/config",
             "/api/plugins/kanban/boards",
@@ -178,7 +179,7 @@ import XCTest
         await state.refresh()
 
         XCTAssertTrue(state.isOffline)
-        XCTAssertEqual(state.statusCount("review"), 1, "the loaded Board stays on screen")
+        XCTAssertEqual(state.statusCounts["review"], 1, "the loaded Board stays on screen")
         XCTAssertFalse(state.canUseServerAuthoritativeActions)
     }
 
@@ -686,7 +687,8 @@ import XCTest
 
         await editor.save(allowsMutation: state.canEditCards)
         XCTAssertEqual(editor.submission, .conflict)
-        await editor.save(allowsMutation: state.canEditCards, overwriteConflict: true)
+        editor.reloadServerVersion(keepingDraft: [.assignee])
+        await editor.save(allowsMutation: state.canEditCards)
 
         XCTAssertEqual(editor.submission, .succeeded(cardID: "t_2ad0ddc5"))
         XCTAssertEqual(body(of: "PATCH /api/plugins/kanban/tasks/t_2ad0ddc5")?["assignee"], .string(""))

@@ -103,8 +103,15 @@ final class KanbanCardDetailStateTests: XCTestCase {
         uncertain.commentDraft = "Ready for review"
         await uncertain.submitComment(allowsMutation: true)
         XCTAssertEqual(uncertain.commentSubmission, .outcomeUncertain)
+        XCTAssertFalse(uncertain.canSubmitDraft)
+        await uncertain.submitComment(allowsMutation: true)
+        let attempts = await uncertainClient.commentCallCount
+        XCTAssertEqual(attempts, 1)
+        uncertain.commentDraft = "One more point"
         await uncertain.refresh()
         XCTAssertEqual(uncertain.commentSubmission, .succeeded)
+        XCTAssertEqual(uncertain.commentDraft, "One more point")
+        XCTAssertTrue(uncertain.canSubmitDraft)
     }
 
     func testCancelledCommentDoesNotSpawnOutcomeOrMissingEntityReads() async {

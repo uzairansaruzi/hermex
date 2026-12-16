@@ -1,6 +1,60 @@
 import Foundation
 import Observation
 
+struct MemoryReview {
+    let server: String
+    let changes: [EditChange<Int>]
+    private let serverEntries: [String]
+    private let draftEntries: [String]
+
+    init(title: String, loaded: String, draft: String, server: String, usesEntries: Bool) {
+        self.server = server
+        let original = usesEntries ? MemoryCanonicalizer.entries(in: loaded) : [loaded]
+        let local = usesEntries ? MemoryCanonicalizer.entries(in: draft) : [draft]
+        let remote = usesEntries ? MemoryCanonicalizer.entries(in: server) : [server]
+        let byEntry = usesEntries && Self.canMatchEntries(original, local, remote)
+        let baseline = byEntry ? original : [loaded]
+        let drafts = byEntry ? local : [draft]
+        let latest = byEntry ? remote : [server]
+        draftEntries = drafts
+        serverEntries = latest
+        func display(_ version: String, entries: [String]) -> String {
+            guard usesEntries, !byEntry else { return version }
+            return entries.enumerated().map { ($0.offset + 1).formatted() + ". " + $0.element }.joined(separator: "\n\n")
+        }
+        changes = latest.indices.compactMap { index in
+            guard latest[index] != drafts[index] else { return nil }
+            let suggested: EditSource?
+            if drafts[index] == baseline[index] {
+                suggested = .server
+            } else if latest[index] == baseline[index] {
+                suggested = .draft
+            } else {
+                suggested = nil
+            }
+            let label = byEntry ? String(localized: "Memory entry") + " " + (index + 1).formatted() : title
+            return EditChange(id: index, label: label, server: display(latest[index], entries: remote),
+                              draft: display(drafts[index], entries: local), suggested: suggested)
+        }
+    }
+
+    func content(keepingDraft indices: Set<Int>) -> String {
+        serverEntries.indices.map { indices.contains($0) ? draftEntries[$0] : serverEntries[$0] }
+            .joined(separator: MemoryCanonicalizer.separator)
+    }
+
+    private static func canMatchEntries(_ original: [String], _ draft: [String], _ server: [String]) -> Bool {
+        guard draft.count == original.count, server.count == original.count else { return false }
+        var positions: [String: Int] = [:]
+        for version in [original, draft, server] {
+            for (index, entry) in version.enumerated() {
+                if let position = positions.updateValue(index, forKey: entry), position != index { return false }
+            }
+        }
+        return true
+    }
+}
+
 @MainActor
 @Observable
 final class MemoryViewModel {
@@ -27,6 +81,8 @@ final class MemoryViewModel {
     private(set) var readOnlySections: Set<MemorySection> = []
     private(set) var conflictedSection: MemorySection?
     private(set) var isReloading = false
+    private var activeLoad = UUID()
+    var isBusy: Bool { isLoading || isSaving || isReloading }
 
     let features: MemoryFeatures
     private let client: any MemoryDataClient
@@ -38,15 +94,20 @@ final class MemoryViewModel {
     }
 
     func load() async {
+        guard !isSaving, !isReloading, !Task.isCancelled else { return }
+        let request = UUID()
+        activeLoad = request
         isLoading = true
         errorMessage = nil
         lastError = nil
-        defer { isLoading = false }
+        defer { if activeLoad == request { isLoading = false } }
 
         do {
             let response = try await client.memory()
+            guard activeLoad == request, !Task.isCancelled else { return }
             apply(response)
         } catch {
+            guard activeLoad == request, !Task.isCancelled else { return }
             lastError = error
             errorMessage = error.localizedDescription
         }
@@ -66,7 +127,7 @@ final class MemoryViewModel {
     }
 
     func isReadOnly(_ section: MemorySection) -> Bool {
-        readOnlySections.contains(section)
+        hiddenSections.contains(section) || readOnlySections.contains(section)
     }
 
     var showsProjectContext: Bool {
@@ -104,7 +165,7 @@ final class MemoryViewModel {
     }
 
     func save(section: MemorySection, content: String, loaded: String? = nil) async -> Bool {
-        guard !isReadOnly(section) else { return false }
+        guard !isBusy, !isReadOnly(section), !Task.isCancelled else { return false }
         if let limit = characterLimit(for: section), MemoryCharacterCount(draft: content, limit: limit).isOver {
             actionErrorMessage = String(localized: "Over the host's limit. Shorten to save.")
             return false
@@ -119,18 +180,22 @@ final class MemoryViewModel {
             let writeResponse = try await client.saveMemory(
                 section: section, content: content, loaded: loaded ?? self.content(for: section)
             )
+            guard !Task.isCancelled else { return false }
             guard writeResponse.ok != false else {
                 actionErrorMessage = writeResponse.error ?? String(localized: "Could not save memory.")
                 return false
             }
 
             let refreshed = try await client.memory()
+            guard !Task.isCancelled else { return false }
             apply(refreshed)
             return true
-        } catch is MemoryConflict {
-            conflictedSection = section
-            return false
         } catch {
+            guard !Task.isCancelled else { return false }
+            if error is MemoryConflict {
+                conflictedSection = section
+                return false
+            }
             lastError = error
             actionErrorMessage = error.localizedDescription
             return false
@@ -138,16 +203,20 @@ final class MemoryViewModel {
     }
 
     func reload(_ section: MemorySection) async -> String? {
+        guard !isBusy, !Task.isCancelled else { return nil }
         isReloading = true
         actionErrorMessage = nil
         lastError = nil
         defer { isReloading = false }
 
         do {
-            apply(try await client.memory())
+            let response = try await client.memory()
+            guard !Task.isCancelled else { return nil }
+            apply(response)
             conflictedSection = nil
-            return content(for: section)
+            return isReadOnly(section) ? nil : content(for: section)
         } catch {
+            guard !Task.isCancelled else { return nil }
             lastError = error
             actionErrorMessage = error.localizedDescription
             return nil
