@@ -181,6 +181,23 @@ final class ModelPickerSheetTests: XCTestCase {
         XCTAssertEqual([gpud].hidingRateLimitedModels(), [])
     }
 
+    func testHidingRateLimitedModelsKeepsTheOverflowSplitAndDropsBenchedRowsFromBothParts() {
+        let benchedModel = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
+                                              providerID: "gpud", rateLimited: true)
+        let healthyModel = ModelCatalogOption(id: "claude-sub/opus-5.5", displayName: "claude-sub/opus-5.5",
+                                              providerID: "gpud")
+        let healthyExtra = ModelCatalogOption(id: "claude-sub/haiku-5.5", displayName: "claude-sub/haiku-5.5",
+                                              providerID: "gpud")
+        let gpud = ModelCatalogGroup(id: "gpud", name: "llmbox 3090 (gpud)", providerID: "gpud",
+                                     models: [benchedModel, healthyModel], extraModels: [healthyExtra])
+
+        let visible = [gpud].hidingRateLimitedModels()
+
+        XCTAssertEqual(visible.first?.models.map(\.id), ["claude-sub/opus-5.5"])
+        XCTAssertEqual(visible.first?.extraModels.map(\.id), ["claude-sub/haiku-5.5"],
+                       "hiding must not expand the collapsed overflow")
+    }
+
     func testTheSelectedModelStaysVisibleEvenWhileRateLimitedModelsAreHidden() {
         let benchedSelected = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
                                                  providerID: "gpud", rateLimited: true)

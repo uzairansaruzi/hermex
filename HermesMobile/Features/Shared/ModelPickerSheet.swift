@@ -710,13 +710,14 @@ struct ModelPickerSheet: View {
         case .all, .custom:
             return nil
         case .favorites:
-            options = ModelFavoritesStore.visibleFavoriteOptions(in: visibleGroups, favoriteKeys: favoriteModelKeys)
+            options = ModelFavoritesStore.visibleFavoriteOptions(in: modelGroups, favoriteKeys: favoriteModelKeys)
         case .recent:
-            options = ModelRecentsStore.visibleRecentOptions(in: visibleGroups, recentKeys: recentModelKeys, favoriteKeys: [])
+            options = ModelRecentsStore.visibleRecentOptions(in: modelGroups, recentKeys: recentModelKeys, favoriteKeys: [])
         }
+        let kept = hidesRateLimited ? options.filter { !$0.rateLimited || isSelected($0) } : options
         let query = trimmedSearchQuery
-        guard !query.isEmpty else { return options }
-        return options.filter { Self.matches($0, query: query, provider: modelGroups.providerName(for: $0)) }
+        guard !query.isEmpty else { return kept }
+        return kept.filter { Self.matches($0, query: query, provider: modelGroups.providerName(for: $0)) }
     }
 
     private var visibleGroups: [ModelCatalogGroup] {
