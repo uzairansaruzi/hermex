@@ -62,7 +62,7 @@ Lives in: `HermesMobile/Models/ModelDisplayNames.swift`
 
 ## Label and hide benched models
 
-The server's stale-call circuit breaker benches a model after sessions abort several calls to it in a row. ``model.options`` reports that per provider row as ``breaker.models[<id>]`` with its window timestamps, and the app owns the wording: a row appends the localized " — rate limited", and the picker's eye toggle hides benched rows behind ``modelPicker.hidesRateLimitedModels``.
+The server's stale-call circuit breaker benches a model after sessions abort several calls to it in a row. ``model.options`` reports that per provider row as ``breaker.models[<id>]`` with its window timestamps, and the app owns the wording: a row appends the localized " — rate limited", and the picker's eye toggle hides benched rows behind ``modelPicker.hidesRateLimitedModels``. The selected model stays in the list even while hiding is on: the picker never hides the model you are on.
 
 Both the suffix and the hiding are display only. Search, favorites, recents, and the commit path keep working on the raw model id. A hidden model that is already selected still shows in the composer and stays selectable; a bench is a transient label, never a lockout.
 

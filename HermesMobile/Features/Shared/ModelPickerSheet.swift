@@ -720,7 +720,7 @@ struct ModelPickerSheet: View {
     }
 
     private var visibleGroups: [ModelCatalogGroup] {
-        hidesRateLimited ? modelGroups.hidingRateLimitedModels() : modelGroups
+        hidesRateLimited ? modelGroups.hidingRateLimitedModels(keeping: isSelected) : modelGroups
     }
 
     private var anyModelRateLimited: Bool {

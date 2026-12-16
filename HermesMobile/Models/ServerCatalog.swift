@@ -742,9 +742,9 @@ extension ModelsLiveResponse {
 }
 
 extension Array where Element == ModelCatalogGroup {
-    func hidingRateLimitedModels() -> [ModelCatalogGroup] {
+    func hidingRateLimitedModels(keeping keep: ((ModelCatalogOption) -> Bool)? = nil) -> [ModelCatalogGroup] {
         compactMap { group in
-            let kept = group.allModels.filter { !$0.rateLimited }
+            let kept = group.allModels.filter { !$0.rateLimited || keep?($0) == true }
             guard !kept.isEmpty else { return nil }
             return ModelCatalogGroup(
                 id: group.id,

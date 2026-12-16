@@ -181,6 +181,20 @@ final class ModelPickerSheetTests: XCTestCase {
         XCTAssertEqual([gpud].hidingRateLimitedModels(), [])
     }
 
+    func testTheSelectedModelStaysVisibleEvenWhileRateLimitedModelsAreHidden() {
+        let benchedSelected = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
+                                                 providerID: "gpud", rateLimited: true)
+        let benchedOther = ModelCatalogOption(id: "claude-sub/opus-5.5", displayName: "claude-sub/opus-5.5",
+                                              providerID: "gpud", rateLimited: true)
+        let gpud = ModelCatalogGroup(id: "gpud", name: "llmbox 3090 (gpud)", providerID: "gpud",
+                                     models: [benchedSelected, benchedOther])
+
+        let visible = [gpud].hidingRateLimitedModels(keeping: { $0.id == "claude-sub/sonnet-5.5" })
+
+        XCTAssertEqual(visible.first?.models.map(\.id), ["claude-sub/sonnet-5.5"],
+                       "a bench is a label, not a lockout: the active model never vanishes from the picker")
+    }
+
     func testABenchedRowLabelSaysRateLimitedAndAHealthyOneDoesNot() {
         let sonnet = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
                                         providerID: "gpud", rateLimited: true)
