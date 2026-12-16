@@ -12,7 +12,7 @@ import SwiftUI
     @Binding private var pendingDestination: BotDestination?
     @State private var inbox: BotInbox
     @State private var showingSearch = false
-    @State private var searchedProfile: (connectionID: UUID, profileID: String)?
+    @State private var searchedProfile: (connectionID: UUID, profileID: String, excerpt: SessionSearchExcerpt?)?
     @State private var showingSetup = false
     @State private var updatingSignIn = false
     @State private var revision = UUID()
@@ -94,7 +94,8 @@ import SwiftUI
 
     @ViewBuilder private var navigationSurface: some View {
         if usesSplit {
-            SessionSplitView(rootRevision: inbox.selection.pick.hashValue, offersHideSidebar: true) {
+            SessionSplitView(rootRevision: inbox.selection.pick.hashValue, offersHideSidebar: true,
+                             search: inbox.selection.profile == nil ? nil : inbox.selection.chatContinuity.find) {
                 list
             } detail: {
                 regularWidthDetail
@@ -300,6 +301,9 @@ import SwiftUI
            inbox.rooms.contains(where: { $0.id == key.roomID }) { roomSequence = searchedSequence; inbox.selection.room = key; return }
         guard let searched = searchedProfile, inbox.connection?.id == searched.connectionID else { return }
         inbox.selection.profile = inbox.profiles.first { $0.id == searched.profileID }
+        if let excerpt = searched.excerpt, inbox.selection.profile != nil {
+            inbox.selection.chatContinuity.find.open(excerpt, returnsToSessions: false)
+        }
     }
 
     @ViewBuilder private func chatSections(_ sections: [BotInbox.ChatSection]) -> some View {
@@ -374,7 +378,10 @@ import SwiftUI
 
     @ViewBuilder private func chat(_ profile: BotProfile, _ connection: BotConnection) -> some View {
         if let chat = inbox.selection.chat(server: server, connection: connection) {
-            ChatView(hermesSession: chat, continuity: inbox.selection.chatContinuity)
+            ChatView(hermesSession: chat, onReturnToSessionSearch: {
+                inbox.selection.profile = nil
+                home?.tab.wrappedValue = .sessions
+            }, continuity: inbox.selection.chatContinuity)
             .modifier(HermesUpdateSignInModifier { inbox.noteRejectedSignIn(connection); inbox.selection.profile = nil; updateSignIn() })
             .id([profile.id, connection.id.uuidString, inbox.selection.conversation ?? ""])
             .onAppear { inbox.markSeen(profile); UsageReports.shared.record(.bots) }
@@ -636,9 +643,9 @@ extension BotsInboxView {
             .sheet(isPresented: $showingSearch, onDismiss: openSearchSelection) {
                 BotSearchView(inbox: inbox, onSelectRoom: { room, sequence in
                     searchedRoom = inbox.roomKey(room); searchedSequence = sequence
-                }) { profile in
+                }) { profile, excerpt in
                     guard let connection = inbox.connection else { return }
-                    searchedProfile = (connection.id, profile.id)
+                    searchedProfile = (connection.id, profile.id, excerpt)
                 }
             }
             .onChange(of: inbox.connection?.id) {

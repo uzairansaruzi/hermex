@@ -468,7 +468,7 @@ struct HermesSessionListView: View {
     @ViewBuilder private var navigationSurface: some View {
         if usesSplit {
             SessionSplitView(rootRevision: covers.detailIdentity.hashValue, offersHideSidebar: true,
-                             sidebarRequests: searchRequests) {
+                             sidebarRequests: searchRequests, search: covers.chat == nil ? nil : covers.chatContinuity.find) {
                 sessionRows
             } detail: {
                 regularWidthDetail
@@ -631,6 +631,7 @@ struct HermesSessionListView: View {
     }
 
     private func openSearch() {
+        covers.chatContinuity.find.close()
         withAnimation(SessionListMotion.searchChromeAnimation(reduceMotion: reduceMotion)) {
             if navigation.projectList.isSearching {
                 navigation.projectList = SessionProjectList()
@@ -864,15 +865,24 @@ struct HermesSessionListView: View {
         SessionListRowActions(
             retryLoad: { Task { await viewModel.openHermes(modelContext: modelContext) } },
             open: { session in
-                if let bot = session.hermesBot(on: entry.server, connectionID: entry.connection.id) {
-                    AppIntentRouter.shared.requestDeepLink(HermesDeepLink.botURL(for: bot))
+                let excerpt = viewModel.searchExcerpt(for: session, searchText: searchText)
+                if var bot = session.hermesBot(on: entry.server, connectionID: entry.connection.id) {
+                    if let excerpt, let open = home?.openBotMatch {
+                        isSearchFieldFocused = false
+                        bot.searchExcerpt = excerpt
+                        open(bot)
+                    } else {
+                        AppIntentRouter.shared.requestDeepLink(HermesDeepLink.botURL(for: bot))
+                    }
                     return
                 }
                 guard let listed = profile ?? session.profile,
                       let opened = session.hermesChat(on: entry.server, connection: entry.connection, listedIn: listed) else { return }
+                isSearchFieldFocused = false
                 viewModel.beginViewing(session)
                 prepareRootSelection()
                 covers.chat = opened
+                if let excerpt { covers.chatContinuity.find.open(excerpt) }
             },
             toggleUnread: { viewModel.toggleUnread($0) },
             togglePinned: { session in Task { await togglePinned(session) } },

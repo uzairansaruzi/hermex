@@ -12,6 +12,7 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
     let rootRevision: Int
     var offersHideSidebar = false
     var sidebarRequests = 0
+    var search: ChatFind?
     @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let detail: () -> Detail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -24,12 +25,14 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebar
+                .modifier(SidebarFindLayer(find: columnVisibility.showsSidebar ? search : nil))
                 .toolbar(removing: offersSidebarToggle ? .sidebarToggle : nil)
                 .navigationSplitViewColumnWidth(min: 280, ideal: 380, max: 420)
                 .environment(\.splitDetailHasVerticalBar, detailHasVerticalBar)
         } detail: {
             NavigationStack {
                 detail()
+                    .environment(\.sidebarFind, columnVisibility.showsSidebar ? search : nil)
                     .background { DetailColumnNavigationReader(column: detailColumn) }
                     .background {
                         VerticalBarReader { hasVerticalBar in
@@ -72,6 +75,21 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
     }
 
     private var offersSidebarToggle: Bool { offersHideSidebar && detailHasVerticalBar }
+}
+
+private struct SidebarFindLayer: ViewModifier {
+    let find: ChatFind?
+
+    func body(content: Content) -> some View {
+        let searching = find?.isPresented == true
+        content
+            .opacity(searching ? 0 : 1)
+            .allowsHitTesting(!searching)
+            .accessibilityHidden(searching)
+            .overlay {
+                if let find, searching { ChatFindResults(find: find, sidebar: true) }
+            }
+    }
 }
 
 @MainActor

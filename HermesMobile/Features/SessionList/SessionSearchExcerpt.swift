@@ -1,17 +1,24 @@
 import Foundation
 
-struct SessionSearchExcerpt: Equatable {
+extension HermesSessionSearchResult {
+    var isFromUser: Bool? { role == "user" ? true : role == "assistant" ? false : nil }
+}
+
+struct SessionSearchExcerpt: Hashable {
     let text: String
-    let query: String
+    var query: String
+    let isFromUser: Bool?
     private let marked: AttributedString?
 
-    init(text: String, query: String) {
+    init(text: String, query: String, isFromUser: Bool? = nil) {
+        self.isFromUser = isFromUser
         self.text = Self.displayText(text)
         self.query = query
         marked = nil
     }
 
-    init(hermesSnippet snippet: String, query: String) {
+    init(hermesSnippet snippet: String, query: String, isFromUser: Bool? = nil) {
+        self.isFromUser = isFromUser
         var text = ""
         var marked = AttributedString()
         var isMatch = false
@@ -43,6 +50,22 @@ struct SessionSearchExcerpt: Equatable {
         }
 
         return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    var searchTerm: String {
+        let term = query.trimmingCharacters(in: CharacterSet(charactersIn: "\"*"))
+        if !term.isEmpty, text.localizedStandardContains(term) { return term }
+        if let marked, let match = marked.runs.first(where: { $0.inlinePresentationIntent == .stronglyEmphasized }) {
+            return String(marked[match.range].characters)
+        }
+        return query
+    }
+
+    func matches(_ message: ChatMessage) -> Bool {
+        guard isFromUser == nil || (message.role == "user") == isFromUser, let content = message.content else { return false }
+        let passage = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "….")))
+        guard !passage.isEmpty else { return false }
+        return content.localizedStandardContains(passage) || Self.displayText(content).localizedStandardContains(passage)
     }
 
     var highlighted: AttributedString {

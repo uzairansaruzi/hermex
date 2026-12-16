@@ -20,6 +20,12 @@ Resolve an already displayed prompt to its current render ID just before scrolli
 
 Lives in: `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`, `HermesMobileTests/Fixtures/HermesAgent/prompt-jump.json`
 
+## Search older messages without growing the live transcript
+
+A search can cross hundreds of rows before its first match. Rendering each page as a prepend makes the phone lay out every intervening message. `ChatFind` scans one page at a time on request, keeps excerpts and row IDs, and stops on a matching page or at the start. A search opened from a server excerpt keeps looking for that passage.
+
+A selected result opens in the same independent reader as Jump to Prompt. New messages can shift an offset between the search and the tap. `HermesPromptJump` uses the offset to fetch a window around the expected position and checks the stored row ID before showing it. A missing ID leaves the current page in place. Closing search or changing the query cancels the pending read.
+
 ## Restart history from the newest page after a compaction
 
 `/compress` and `/compact` (#1050) send `session.compress` on the runtime once, with the Profile and any `focus`; a busy host refuses it (4009), and a rotated stored key in the reply's `info` is adopted first. Once the host removed rows, `HermesChatTurnCoordinator` starts the history again from the newest page, since the compaction archived or re-numbered every row held, and that page replaces the transcript, compaction card included; Load earlier reaches the rest. After a lost or unreadable answer, merging the newest page into the rows held could show turns twice, so `forgetHistoryUntilRebuild` resets the history and sets `needsRebuild`: the next attach, whether the recovery reattaches now or the chat already left, reads the newest page and rebuilds the transcript from it.

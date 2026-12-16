@@ -575,7 +575,8 @@ struct HermesServerHome: View {
 
     var body: some View {
         let identity = HermesServerIdentity(account: authManager.activeServer, server: server)
-        let home = HermesHome(title: identity.title, avatar: avatar(identity), tab: $tab, isSidebar: usesSplit)
+        let home = HermesHome(title: identity.title, avatar: avatar(identity), tab: $tab, isSidebar: usesSplit,
+                              openBotMatch: { pendingBotDestination = $0 })
         Group {
             if usesSplit {
                 homeContent(home)

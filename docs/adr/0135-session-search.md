@@ -14,6 +14,16 @@ The excerpt bolds every occurrence of the query, or a Hermes snippet's marked ma
 
 Lives in: `HermesMobile/Features/SessionList/SessionSearchExcerpt.swift`
 
+## Open the passage the user picked
+
+A Hermes message hit can include a marked excerpt and a speaker without a message ID. An assistant can quote the entire prompt. `ChatFind` checks the passage and the supplied speaker when choosing the initial match, then keeps both speakers available for stepping. If the passage is outside the loaded window, show the excerpt and offer an earlier search.
+
+Session search passes Bot matches through the in-memory `BotDestination` so they use the same connection and roster checks as a Bot link. The excerpt and query stay out of the URL.
+
+## Paint highlights in the text layout's coordinate system
+
+SwiftUI reports glyph rectangles in their final visual order, including right-to-left and mixed runs. Mirroring the background path again puts the color under different words. The highlight draws those rectangles in physical coordinates. The text and its controls keep the app's layout direction.
+
 ## Exclude the list's hidden sources from Hermes session search
 
 `HermesREST`'s session search excludes the same sources the session list leaves out, so a search never finds a row the list never shows.

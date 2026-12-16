@@ -193,6 +193,15 @@ import XCTest
         }
         XCTAssertNil(BotInboxSelection().chat(server: serverA, connection: connection))
 
+        var matched = destination()
+        matched.searchExcerpt = SessionSearchExcerpt(hermesSnippet: "Review >>>maps<<<", query: "maps", isFromUser: true)
+        var selection = BotInboxSelection()
+        selection.open(matched, connection: connection, profiles: [profile])
+        XCTAssertEqual(selection.chatContinuity.find.pendingExcerpt, matched.searchExcerpt)
+        XCTAssertEqual(HermesDeepLink.botURL(for: matched), HermesDeepLink.botURL(for: destination()))
+        selection.open(destination(), connection: connection, profiles: [profile])
+        XCTAssertFalse(selection.chatContinuity.find.isPresented)
+
         let elsewhere = BotConnection(id: UUID(), name: "Fixture", address: serverB, username: "fixture", password: "fixture")
         let other = try XCTUnwrap(BotInboxSelection(profile: profile).chat(server: serverB, connection: elsewhere))
         XCTAssertEqual(row.target.draftKey(server: row.server, connectionID: row.connection.id),

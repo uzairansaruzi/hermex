@@ -607,13 +607,49 @@ import Observation
         XCTAssertEqual(chat.pages.offsets, [0, 0])
     }
 
+    func testFindingAnOlderReplyPreservesTheLiveTailAndChecksTheRowAfterNewMessagesArrive() async throws {
+        let chat = await openChat(pages: [0: (131...230).map(alternating)])
+        let jump = try XCTUnwrap(chat.model.promptJump)
+        let find = ChatFind()
+        find.open(SessionSearchExcerpt(hermesSnippet: "Answer >>>12<<<?", query: "12", isFromUser: false))
+        let tail = chat.model.displayedTranscriptMessages
+        await find.run(try XCTUnwrap(find.request), rows: tail, streamingID: nil, hidesAttachmentPaths: true)
+        find.liveHasOlder = chat.model.hasOlderMessages
+
+        func serve(_ rows: [BotJSON]) {
+            _ = HermesHostFixture.configuration { request in
+                guard let url = request.url, url.path == Self.path,
+                      let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                      let offset = items.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
+                      let limit = items.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
+                return .json(200, .object(["messages": .array(Array(rows.dropLast(offset).suffix(limit)))]))
+            }
+        }
+
+        let first = (1...230).map { $0 == 12 ? row(12, "assistant", "Answer 12?") : alternating($0) }
+        serve(first)
+        find.searchEarlier()
+        await find.readEarlier(try XCTUnwrap(find.requestedEarlier), jump: jump, startingAt: chat.model.earlierHistoryOffset,
+                               excluding: tail, hidesAttachmentPaths: true)
+        serve(first + [alternating(231), alternating(232)])
+        await find.resolve(try XCTUnwrap(find.pendingSelection), with: jump)
+        let page = try XCTUnwrap(jump.page)
+        XCTAssertEqual(page.rows.first { $0.renderID == find.target?.renderID }?.message.rowID, 12)
+        XCTAssertEqual(chat.model.displayedTranscriptMessages, tail)
+    }
+
     func testJumpFollowsTimelineCursorsAndContinuesWithoutReplacingTheStreamingTail() async throws {
         let (chat, jump, timeline, _) = try await promptChat()
         XCTAssertEqual(timeline.prompts.map(\.id), [7, 5, 3, 1])
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
-        XCTAssertEqual(timeline.days(matching: "TRAIN", calendar: calendar).map { $0.prompts.map(\.id) }, [[7], [5, 3], [1]])
-        XCTAssertEqual(timeline.days(matching: "route 1", calendar: calendar).first?.prompts.map(\.id), [1])
+        let find = ChatFind()
+        find.open(.prompts)
+        find.show(timeline)
+        find.query = "TRAIN"
+        XCTAssertEqual(find.days(in: calendar).map { $0.rows.compactMap(\.prompt?.id) }, [[7], [5, 3], [1]])
+        find.query = "route 1"
+        XCTAssertEqual(find.visible.compactMap(\.prompt?.id), [1])
 
         chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
         _ = await chat.model.sendMessage("New question")

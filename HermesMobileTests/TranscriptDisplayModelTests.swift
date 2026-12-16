@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 @MainActor final class ChatFindTests: XCTestCase {
-    func testFindVisitsSettledPromptsAndRepliesOnceInOrderAndWrapsBothWays() async throws {
+    func testFindVisitsMatchingMessagesOnceAndWrapsWithinTheSelectedSpeaker() async throws {
         let rows = [
             ChatMessage(role: "user", content: "Café CAFÉ", timestamp: nil, messageId: "prompt"),
             ChatMessage(role: "tool", content: "cafe", timestamp: nil, messageId: "tool"),
@@ -23,15 +23,52 @@ import UniformTypeIdentifiers
         find.query = "CAFE"
         find.search()
         await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: "stream", hidesAttachmentPaths: true)
-        XCTAssertEqual(find.matches, ["row-0", "row-3"])
-        XCTAssertEqual(find.target?.renderID, "row-0")
+        XCTAssertEqual(find.visible.map(\.id), ["row-0", "row-3", "row-4"])
+        XCTAssertTrue(try XCTUnwrap(find.visible.last).isWriting)
+        find.speaker = .assistant
+        find.select("row-3")
         find.step(-1)
-        XCTAssertEqual(find.target?.renderID, "row-3")
+        XCTAssertEqual(find.target?.renderID, "row-4")
         find.step(1)
-        XCTAssertEqual(find.target?.renderID, "row-0")
-        find.search()
+        XCTAssertEqual(find.target?.renderID, "row-3")
+    }
+
+    func testAReplyArrivingInOneUpdateOffersANewMatchWithoutMovingTheReader() async throws {
+        let rows = ["The first stop", "The next stop"].enumerated().map { index, text in
+            let message = ChatMessage(role: "assistant", content: text, timestamp: nil, messageId: "reply-\(index)")
+            return TranscriptMessage(loadedIndex: index, renderID: message.id, anchorID: message.id, message: message)
+        }
+        let find = ChatFind()
+        find.open()
+        find.query = "stop"
+        let request = try XCTUnwrap(find.request)
+        await find.run(request, rows: [rows[0]], streamingID: nil, hidesAttachmentPaths: true)
+        find.select(rows[0].renderID)
+        await find.run(request, rows: rows, streamingID: nil, hidesAttachmentPaths: true)
+        XCTAssertEqual(find.target?.renderID, rows[0].renderID)
+        find.select(try XCTUnwrap(find.newMatchID))
+        XCTAssertEqual(find.target?.renderID, rows[1].renderID)
+        XCTAssertNil(find.newMatchID)
+    }
+
+    func testSessionHitWaitsForTheOriginalSpeakerThenKeepsBothSpeakersInReach() async throws {
+        let rows = [
+            ChatMessage(role: "user", content: "Is the tunnel open?", timestamp: nil, messageId: "prompt"),
+            ChatMessage(role: "user", content: "What about the tunnel tomorrow?", timestamp: nil, messageId: "later"),
+            ChatMessage(role: "assistant", content: "> Is the tunnel open?\n\nYes.", timestamp: nil, messageId: "reply")
+        ].enumerated().map { index, message in
+            TranscriptMessage(loadedIndex: index, renderID: message.id, anchorID: message.id, message: message)
+        }
+        let find = ChatFind()
+        find.open(SessionSearchExcerpt(hermesSnippet: "Is the >>>tunnel<<< open?", query: "tunnel", isFromUser: true))
+        await find.run(try XCTUnwrap(find.request), rows: Array(rows.dropFirst()), streamingID: nil, hidesAttachmentPaths: true)
+        XCTAssertNil(find.target)
+        XCTAssertNotNil(find.pendingExcerpt)
+        find.refresh()
         await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: nil, hidesAttachmentPaths: true)
-        XCTAssertEqual(find.matches.last, "row-4")
+        XCTAssertEqual(find.target?.renderID, rows.first?.renderID)
+        find.step(-1)
+        XCTAssertEqual(find.target?.renderID, rows.last?.renderID)
     }
 }
 

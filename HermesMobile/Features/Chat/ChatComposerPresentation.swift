@@ -73,6 +73,18 @@ struct ChatComposerSurfaceStyle: ViewModifier {
 }
 
 struct ComposerStartMark: View {
+    static func path(height: CGFloat) -> Path {
+        Path { path in
+            let points: [(CGFloat, CGFloat)] = [
+                (0, 0), (4, 0), (4, 2), (5, 2), (5, 4), (7, 4), (7, 2), (8, 2),
+                (8, 0), (12, 0), (12, 12), (10, 12), (8, 14), (8, 10), (7, 10),
+                (7, 8), (5, 8), (5, 10), (4, 10), (4, 12), (0, 12)
+            ]
+            path.addLines(points.map { CGPoint(x: $0 * height / 14, y: $1 * height / 14) })
+            path.closeSubpath()
+        }
+    }
+
     @Environment(\.composerViewportHeight) private var viewportHeight
     let tint: Color
 
@@ -82,15 +94,7 @@ struct ComposerStartMark: View {
             if space.isFinite && space > 58 {
                 let height = min(64, space * 0.42)
                 let shadow = tint.mix(with: .black, by: 0.48)
-                let mark = Path { path in
-                    let points: [(CGFloat, CGFloat)] = [
-                        (0, 0), (4, 0), (4, 2), (5, 2), (5, 4), (7, 4), (7, 2), (8, 2),
-                        (8, 0), (12, 0), (12, 12), (10, 12), (8, 14), (8, 10), (7, 10),
-                        (7, 8), (5, 8), (5, 10), (4, 10), (4, 12), (0, 12)
-                    ]
-                    path.addLines(points.map { CGPoint(x: $0 * height / 14, y: $1 * height / 14) })
-                    path.closeSubpath()
-                }
+                let mark = Self.path(height: height)
                 ZStack {
                     mark.fill(shadow).offset(y: height / 16)
                     mark.fill(.linearGradient(

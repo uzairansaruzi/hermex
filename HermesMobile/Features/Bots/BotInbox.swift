@@ -229,7 +229,7 @@ import UIKit
             try Task.checkCancellation()
             let current = Set([profile.canonicalID, profile.canonicalTipID].compactMap { $0 })
             if let match = results.first(where: { $0.row.isBotChat && (current.contains($0.row.id) || current.contains($0.row.identity)) }) {
-                hits.append(BotChatHit(profileID: profile.id, snippet: match.snippet, isFromUser: match.role.map { $0 == "user" }))
+                hits.append(BotChatHit(profileID: profile.id, snippet: match.snippet, isFromUser: match.isFromUser))
             }
         }
         return hits

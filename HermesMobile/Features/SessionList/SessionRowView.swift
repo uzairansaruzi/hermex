@@ -263,7 +263,12 @@ struct SessionRowView: View {
     }
 
     private func excerptText(_ excerpt: SessionSearchExcerpt) -> some View {
-        Text(excerpt.highlighted)
+        var line = excerpt.highlighted
+        if let isFromUser = excerpt.isFromUser {
+            let name = isFromUser ? String(localized: "You") : "Hermes"
+            line = AttributedString(name + " · ") + line
+        }
+        return Text(line)
             .font(AppFont.caption())
             .foregroundStyle(.appSecondary)
             .lineLimit(excerptLineLimit)

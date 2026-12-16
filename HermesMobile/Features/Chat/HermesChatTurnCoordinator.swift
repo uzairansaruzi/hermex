@@ -1623,6 +1623,8 @@ struct HermesLostTurn: Equatable {
         delegate?.hermesMoveSpeech(from: liveID, to: finalID)
     }
 
+    var earlierHistoryOffset: Int { history.nextOffset }
+
     func loadOlderHistory() async -> Bool {
         guard history.hasOlder, engine.connectionState == .connected else { return false }
         let attempt = engine.generation, turns = turnsStarted

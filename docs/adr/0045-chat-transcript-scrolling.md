@@ -8,6 +8,12 @@ Area: chat-transcript
 
 Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
 
+## Keep a search reader in place when a reply lands
+
+After a fold, SwiftUI can reapply the initial bottom anchor when the message count changes, even after the reader has scrolled away from a selected match. While that selection is active the transcript uses the same brief offset hold as a disclosure. Selecting a different match releases the hold. Each match is a message, and a long message uses the first highlighted glyph to place the matching passage in view.
+
+The live chat and each open history page own separate instances of `TranscriptReader`. A fold restores a selected match until the reader scrolls. After that it restores their reading position, including in earlier messages. A history page cannot replace the live chat's scroll position or disclosure choices.
+
 ## Hold prepend compensation for a bounded window
 
 Text and attachment layout can settle over several run-loop passes after older rows are prepended. `ChatScrollPositionController.restoreAfterPrepend` keeps applying the same net-height correction for a short bounded window (`beginPreservation(mode: .prepend, window: 1)`) rather than once, then releases ownership back to normal scrolling.

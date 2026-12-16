@@ -1436,7 +1436,7 @@ import Observation
             HermesSessionSearchResult(row: HermesSessionRow(id: "old", title: "Old chat", lastActive: 1, profile: "default",
                                                             lineageRootID: "old"), snippet: "the >>>nimbus<<< cluster"),
             HermesSessionSearchResult(row: HermesSessionRow(id: "tip", title: "Deploy notes", profile: "default", lineageRootID: "root"),
-                                      snippet: ">>>Nimbus<<< rollout"),
+                                      snippet: ">>>Nimbus<<< rollout", role: "user"),
             HermesSessionSearchResult(row: HermesSessionRow(id: "plan", title: "Nimbus plan", profile: "default", lineageRootID: "plan"))
         ]
         let list = makeList(wire)
@@ -1454,6 +1454,8 @@ import Observation
         XCTAssertEqual(tip.pinned, true)
         XCTAssertTrue(list.isUnread(tip))
         XCTAssertEqual(list.searchExcerpt(for: tip, searchText: "Nimbus")?.text, "Nimbus rollout")
+        XCTAssertEqual(list.searchExcerpt(for: tip, searchText: "Nimbus")?.isFromUser, true)
+        XCTAssertEqual(list.searchExcerpt(for: tip, searchText: "Nimbus")?.searchTerm, "Nimbus")
         XCTAssertEqual(list.searchExcerpt(for: shown[1], searchText: "Nimbus")?.text, "the nimbus cluster")
         XCTAssertNil(list.searchExcerpt(for: shown[0], searchText: "Nimbus"), "an id or title match has no excerpt")
         XCTAssertNil(list.searchExcerpt(for: tip, searchText: "rollout"), "another screen's query shows none")

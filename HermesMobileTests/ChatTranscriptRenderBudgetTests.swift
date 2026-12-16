@@ -160,25 +160,34 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
         return window
     }
 
-    func testFindAddsASettledReplyWithoutMovingTheReader() async throws {
+    func testFindAddsAnIncomingMatchInTheSameRowWithoutMovingTheReader() async throws {
         let stream = PacingSpySSEStreamingClient()
-        let model = try makeViewModel(settledReplies: 2, streamClient: stream, revealTick: ManualRevealTicks().tick)
+        let ticks = ManualRevealTicks()
+        let model = try makeViewModel(settledReplies: 2, streamClient: stream, revealTick: ticks.tick)
         await model.loadMessages()
         _ = await model.sendMessage("Keep going")
         let find = ChatFind()
         find.open()
         find.query = "Answer"
         find.search()
-        let window = host(BudgetTranscriptHost(viewModel: model).environment(\.chatFind, find))
+        let window = host(BudgetTranscriptHost(viewModel: model)
+            .background { ChatFindDriver(find: find, model: model) }
+            .environment(\.chatFind, find)
+            .environment(\.sidebarFind, find))
         defer { window.isHidden = true; window.rootViewController = nil }
         await waitUntil("first result displayed") { find.revealedTarget != nil }
-        XCTAssertEqual(find.matches.count, 2)
+        XCTAssertEqual(find.visible.count, 2)
         find.step(1)
         let reading = try XCTUnwrap(find.target)
         await waitUntil("second result displayed") { find.revealedTarget == reading }
-        stream.emit(.token("Another answer."))
+        try await revealTick(1, text: "Another ", streamClient: stream, ticks: ticks, viewModel: model, window: window)
+        let reply = try XCTUnwrap(model.displayedTranscriptMessages.last?.renderID)
+        try await revealTick(2, text: "answer ", streamClient: stream, ticks: ticks, viewModel: model, window: window)
+        await waitUntil("the live reply is searchable") { find.newMatchID == reply }
+        XCTAssertEqual(find.visible.count, 3)
+        XCTAssertEqual(find.target, reading)
         stream.emit(.cancelled)
-        await waitUntil("the settled reply is searchable") { find.matches.count == 3 }
+        await waitUntil("the reply has settled") { find.visible.last?.isWriting == false }
         XCTAssertEqual(find.target, reading)
     }
 
@@ -197,12 +206,15 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
         find.open()
         find.query = "Answer"
         find.search()
-        let window = host(BudgetTranscriptHost(viewModel: model).environment(\.chatFind, find))
+        let window = host(BudgetTranscriptHost(viewModel: model)
+            .background { ChatFindDriver(find: find, model: model) }
+            .environment(\.chatFind, find)
+            .environment(\.sidebarFind, find))
         defer { window.isHidden = true; window.rootViewController = nil }
         await waitUntil("the current answer is selected") { find.revealedTarget != nil }
         let reading = try XCTUnwrap(find.target)
         _ = await model.loadOlderMessages()
-        await waitUntil("the earlier answer is searchable") { find.matches.count == 2 }
+        await waitUntil("the earlier answer is searchable") { find.visible.count == 2 }
         XCTAssertEqual(find.target, reading)
         XCTAssertEqual(find.index, 1)
     }
@@ -215,7 +227,10 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
         find.open()
         find.query = "Answer"
         find.search()
-        let window = host(BudgetTranscriptHost(viewModel: model).environment(\.chatFind, find))
+        let window = host(BudgetTranscriptHost(viewModel: model)
+            .background { ChatFindDriver(find: find, model: model) }
+            .environment(\.chatFind, find)
+            .environment(\.sidebarFind, find))
         defer { window.isHidden = true; window.rootViewController = nil }
         await waitUntil("first match displayed") { find.revealedTarget != nil }
         window.layoutIfNeeded()
@@ -286,6 +301,7 @@ private struct BudgetTranscriptHost: View {
 
     let viewModel: ChatViewModel
     var controls = TranscriptHostControls()
+    @State private var reader = TranscriptReader()
 
     var body: some View {
         let _ = Self.passes += 1
@@ -371,7 +387,8 @@ private struct BudgetTranscriptHost: View {
             onFork: { _ in },
             onCopy: { _ in },
             settledPlan: controls.settledPlan,
-            settledPlanAfterRenderID: controls.settledPlanAfterRenderID
+            settledPlanAfterRenderID: controls.settledPlanAfterRenderID,
+            reader: reader
         )
         .environment(\.dynamicTypeSize, controls.dynamicTypeSize)
     }
@@ -487,7 +504,7 @@ final class ChatTranscriptReflowTests: XCTestCase {
     }
 
     func testRebuildingAnOpenToolResultKeepsItsOwnReadingPosition() async throws {
-        let continuity = ChatContinuity()
+        let reader = TranscriptReader()
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         defer { window.isHidden = true; window.rootViewController = nil }
@@ -497,7 +514,7 @@ final class ChatTranscriptReflowTests: XCTestCase {
             let result = TranscriptLogRowBodyWindow(disclosureKey: .tool(id)) {
                 Color.clear.frame(height: height)
             }
-            .environment(\.transcriptDisclosures, continuity.disclosures)
+            .environment(\.transcriptDisclosures, reader.disclosures)
             .transaction { $0.animation = nil }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.containerSize.height >= TranscriptLogRowMetrics.bodyWindowHeight

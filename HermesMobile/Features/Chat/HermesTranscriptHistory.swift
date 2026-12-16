@@ -77,31 +77,11 @@ struct HermesTranscriptHistory: Equatable {
     struct Timeline {
         let source: Source
         let prompts: [HermesPrompt]
-
-        struct Day: Identifiable {
-            let id: Date?
-            var prompts: [HermesPrompt]
-        }
-
-        func days(matching search: String, calendar: Calendar) -> [Day] {
-            let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-            var days: [Day] = []
-            var indices: [Date?: Int] = [:]
-            for prompt in prompts where query.isEmpty || prompt.preview.localizedStandardContains(query) {
-                let day = prompt.date.map(calendar.startOfDay(for:))
-                if let index = indices[day] {
-                    days[index].prompts.append(prompt)
-                } else {
-                    indices[day] = days.count
-                    days.append(Day(id: day, prompts: [prompt]))
-                }
-            }
-            return days
-        }
     }
 
     struct Page: Identifiable {
         let id = UUID()
+        let reader = TranscriptReader()
         let source: Source
         let date: Date?
         var next: HermesPromptWindow.Start?
@@ -113,13 +93,13 @@ struct HermesTranscriptHistory: Equatable {
         let activityAnchorIDs: Set<String>
         let compression: CompressionReferenceCard?
 
-        @MainActor init(window: HermesPromptWindow, start: HermesPromptWindow.Start, source: Source,
-                        precedingCalls: HermesTranscriptProjection.Calls) throws {
+        @MainActor init(_ raw: [BotJSON], source: Source, next: HermesPromptWindow.Start? = nil,
+                        precedingCalls: HermesTranscriptProjection.Calls = [:]) {
             self.source = source
-            date = window.rows.first.flatMap(HermesPrompt.date)
-            next = window.next
+            date = raw.first.flatMap(HermesPrompt.date)
+            self.next = next
             var calls = precedingCalls
-            let projection = HermesTranscriptProjection.project(window.rows, root: source.key, carrying: &calls)
+            let projection = HermesTranscriptProjection.project(raw, root: source.key, carrying: &calls)
             trailingCalls = calls
             let messages = projection.messages.map(HermesChatTurnCoordinator.displayed)
             self.messages = messages
@@ -128,7 +108,6 @@ struct HermesTranscriptHistory: Equatable {
             tools = Dictionary(grouping: projection.toolCallGroups, by: \.anchorMessageID)
             activityAnchorIDs = Set(groups.compactMap(\.anchorMessageID)).union(projection.toolCallGroups.compactMap(\.anchorMessageID))
             let rows = ChatViewModel.transcriptMessages(from: messages, renderedActivityAnchorIDs: activityAnchorIDs)
-            if case .prompt(let id) = start, rows.first?.message.rowID != id { throw HermesPromptReadError.missing }
             self.rows = rows
             compression = projection.compaction.map {
                 ChatViewModel.hermesCompressionReferenceCard($0, messages: messages, transcriptMessages: rows)
@@ -213,6 +192,34 @@ struct HermesTranscriptHistory: Equatable {
         chat?.displayedTranscriptMessages.first { $0.message.role == "user" && $0.message.rowID == rowID }?.renderID
     }
 
+    struct EarlierMessage: Equatable {
+        let source: Source
+        let rowID: Int
+        let offset: Int
+    }
+
+    func earlierRows(from source: Source, offset: Int) async throws -> [BotJSON] {
+        try await read(from: source) {
+            guard let rows = try await engine.wire.sessionMessages(source.key, profile: source.profile, offset: offset)
+            else { throw HermesPromptReadError.missing }
+            return rows
+        }
+    }
+
+    func select(_ message: EarlierMessage) async throws -> String {
+        guard !Task.isCancelled, source == message.source else { throw CancellationError() }
+        cancelNavigation()
+        let offset = max(0, message.offset - HermesREST.transcriptPageSize / 2)
+        let rows = try await earlierRows(from: message.source, offset: offset)
+        guard let index = rows.firstIndex(where: { HermesTranscriptHistory.id($0) == message.rowID })
+        else { throw HermesPromptReadError.missing }
+        let window = rows[max(rows.startIndex, index - 8)..<min(rows.endIndex, index + 24)]
+        let page = Page(Array(window), source: message.source)
+        guard let match = page.rows.first(where: { $0.message.rowID == message.rowID }) else { throw HermesPromptReadError.missing }
+        opened = page
+        return match.renderID
+    }
+
     func advance(from page: Page) async throws {
         guard self.page?.id == page.id, let next = page.next, !Task.isCancelled else { throw CancellationError() }
         cancelNavigation()
@@ -240,7 +247,9 @@ struct HermesTranscriptHistory: Equatable {
             opened?.next = nil
             return
         }
-        opened = try Page(window: window, start: start, source: source, precedingCalls: precedingCalls)
+        let page = Page(window.rows, source: source, next: window.next, precedingCalls: precedingCalls)
+        if case .prompt(let id) = start, page.rows.first?.message.rowID != id { throw HermesPromptReadError.missing }
+        opened = page
     }
 
     private func read<T>(from owner: Source, _ fetch: () async throws -> T) async throws -> T {

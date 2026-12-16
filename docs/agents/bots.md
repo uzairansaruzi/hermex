@@ -338,10 +338,11 @@ open here: a room's session (`HermesSessionRow.isRoomSession`, hidden and titled
 is left out of search results and the Archived screen (#1127 decision 7, #1146).
 
 Every bot route ends in the Bots inbox (#1146): its row and pinned tile, a bot search result, a
-deep link, a push tap and a Live Activity tap set `BotInboxSelection`, a Sessions search hit
-and an Archived Bot Chat row go through the bot deep link first, and the selection's
-`chat(server:connection:)` opens `ChatView` on the bot's `.canonicalChat` with the link's
-root as `linkedRoot`. The inbox owns what follows: Update sign-in pops back to the inbox's sign-in form
+deep link, a push tap and a Live Activity tap set `BotInboxSelection`. Archived Bot Chats
+and Sessions hits without a passage go through the bot deep link first. A Sessions hit with
+a passage supplies a `BotDestination` directly so the excerpt stays out of the URL.
+The selection's `chat(server:connection:)` opens `ChatView` on the bot's `.canonicalChat` with
+the destination's root as `linkedRoot`. The inbox owns what follows: Update sign-in pops back to the inbox's sign-in form
 (it installs its own `HermesUpdateSignInModifier`), and the device-local read mark (#506) is
 set on open and return. A bot link closes the Hermes home's Settings, so one opened from an
 Archived screen under Settings lands on the inbox. A deliberately archived Bot Chat is not the
@@ -2261,7 +2262,7 @@ All / Bots / Messages filter. Bot names use the current roster, including hidden
 bots when a query matches. A bot's chat is searched on the host (#1146):
 `BotInbox.searchBotChats` asks `HermesREST.sessionSearch` once per roster Profile while the
 inbox is live, keeps each Profile's Bot Chat match (who wrote it, and the FTS snippet), and a
-hit opens that bot's chat. Only the roster's current Bot Chat (`canonical_session` root or tip)
+hit opens that passage in the bot's chat. Only the roster's current Bot Chat (`canonical_session` root or tip)
 counts; a replaced one under the same title is not a hit. A match on the session id names no message (no `role`), so that hit
 shows as the bot's plain result. Room messages stay local: user/member messages from group room
 pages this iPhone has loaded, under the label “Messages saved on this iPhone.” Bot Chat's own

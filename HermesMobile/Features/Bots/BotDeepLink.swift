@@ -6,6 +6,7 @@ struct BotDestination: Equatable, Hashable {
     let profile: String
     var conversation: String?
     var opensScreen = false
+    var searchExcerpt: SessionSearchExcerpt?
 }
 
 extension HermesDeepLink {
@@ -152,6 +153,7 @@ struct BotInboxSelection {
         profile = BotDeepLinkRouter.profile(for: destination, connection: connection, profiles: profiles)
         room = nil
         conversation = profile == nil ? nil : destination.conversation
+        if profile != nil, let excerpt = destination.searchExcerpt { chatContinuity.find.open(excerpt) }
     }
 
     func chat(server: URL, connection: BotConnection) -> HermesSessionChat? {

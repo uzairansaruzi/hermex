@@ -18,7 +18,6 @@ struct ChatTranscriptView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var scrollPositionController = ChatScrollPositionController()
-    @State private var pageDisclosures = TranscriptDisclosures()
     @State private var recoveryChip = DelayedStatusDriver<ActiveStreamRecoveryState>()
 
     let isLoading: Bool
@@ -117,7 +116,7 @@ struct ChatTranscriptView: View {
     var onQueuedPromptAction: (String, HermesQueuedPrompt.Action) -> Void = { _, _ in }
     var waitingSend: ChatMessage? = nil
     var onCancelWaitingSend: () -> Void = {}
-    var continuity: ChatContinuity? = nil
+    let reader: TranscriptReader
     var promptJump: HermesPromptJump? = nil
     var promptPage: HermesPromptPageContext? = nil
 
@@ -154,28 +153,6 @@ struct ChatTranscriptView: View {
     var body: some View {
         transcript
             .padding(.bottom, awaitingTranscript ? transcriptBottomInsetHeight : 0)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if awaitingTranscript { findBar(proxy: nil) }
-            }
-            .onDisappear { find?.close() }
-    }
-
-    @ViewBuilder
-    private func findBar(proxy: ScrollViewProxy?) -> some View {
-        if let find, find.isPresented {
-            VStack(spacing: 0) {
-                ChatFindBar(find: find, rows: displayedTranscriptMessages,
-                            streamingID: streamingAssistantMessageID, hasOlder: hasOlderMessages,
-                            loadingOlder: isLoadingOlderMessages, awaitingTranscript: awaitingTranscript,
-                            revealMatch: {
-                                if let proxy { await revealMatch(proxy: proxy) }
-                            }, loadEarlier: {
-                                if let proxy { await loadOlderMessagesPreservingPosition(proxy: proxy) }
-                            })
-                Divider()
-            }
-            .background(Color(.appCanvas))
-        }
     }
 
     @ViewBuilder
@@ -267,7 +244,15 @@ struct ChatTranscriptView: View {
                         }
                     )
 
-                    if showsScrollToBottomButton {
+                    if let find, let id = find.newMatchID {
+                        Button("New match", systemImage: "arrow.down") { find.select(id) }
+                            .font(AppFont.subheadline(weight: .semibold))
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                            .buttonBorderShape(.capsule)
+                            .padding(.bottom, scrollToBottomButtonBottomPadding + 6)
+                    } else if showsScrollToBottomButton {
                         ChatScrollToBottomButton(
                             bottomPadding: scrollToBottomButtonBottomPadding,
                             progress: activityProgress,
@@ -282,7 +267,15 @@ struct ChatTranscriptView: View {
                     }
                 }
                 .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: showsScrollToBottomButton)
-                .safeAreaInset(edge: .top, spacing: 0) { findBar(proxy: proxy) }
+                .task(id: find?.target.map { MatchPosition(target: $0, width: contentWidth, type: dynamicTypeSize) }) {
+                    await revealMatch(proxy: proxy)
+                }
+                .task(id: find?.requestedEarlier) {
+                    guard promptJump == nil, promptPage == nil, let find, let request = find.requestedEarlier else { return }
+                    let loaded = await loadOlderMessagesPreservingPosition(proxy: proxy)
+                    guard !Task.isCancelled, find.requestedEarlier == request else { return }
+                    find.finishedLoadingEarlier(loaded)
+                }
                 .background(Color(.appCanvas))
                 .background {
                     StreamingFollowTrigger(trigger: streamingScrollTrigger) {
@@ -298,18 +291,12 @@ struct ChatTranscriptView: View {
                     find?.close()
                     releasingHold { proxy.scrollTo(renderID, anchor: .top) }
                 }
-                .task(id: promptJump?.pendingScroll) {
-                    guard let promptJump, let request = promptJump.pendingScroll else { return }
-                    await Task.yield()
-                    guard let renderID = promptJump.takeScroll(request) else { return }
-                    scrollPositionController.cancelPreservation()
-                    scrollPositionController.stopMomentum()
-                    onFollowEvent(.userScrollBegin)
-                    proxy.scrollTo(renderID, anchor: .top)
-                }
                 .onChange(of: messages.count) {
-                    guard isFollowingLatestContent else { return }
-                    releasingHold { onScrollToLatestContent(proxy) }
+                    if isFollowingLatestContent {
+                        releasingHold { onScrollToLatestContent(proxy) }
+                    } else if find?.target != nil, !scrollPositionController.isPreservingPosition {
+                        pinReader(proxy: proxy)
+                    }
                 }
                 .onChange(of: transcriptRelayoutScrollToken) {
                     followLiveEndChange(proxy: proxy)
@@ -325,7 +312,7 @@ struct ChatTranscriptView: View {
                     releasingHold { onScrollToBottom(proxy) }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                    if isScrolledNearBottom {
+                    if isScrolledNearBottom, find?.isPresented != true {
                         onScrollToLatestContent(proxy)
                     }
                 }
@@ -333,12 +320,12 @@ struct ChatTranscriptView: View {
                     scrollPositionController.resyncToTop = { [transcriptContentID] in
                         proxy.scrollTo(transcriptContentID, anchor: .top)
                     }
-                    continuity?.transcriptAppeared(
+                    reader.appeared(
                         scrollPositionController, isFollowing: shouldFollowLatestMessage
                             || promptJump?.pendingScroll != nil || completedResponseRenderID != nil
                     )
                 }
-                .onDisappear { continuity?.transcriptDisappeared(scrollPositionController) }
+                .onDisappear { reader.disappeared(scrollPositionController) }
             }
         }
     }
@@ -361,8 +348,14 @@ struct ChatTranscriptView: View {
     private static let planRowID = "hermes-plan"
     private static let compressionCardFrameID = "compression-reference-card"
 
+    private struct MatchPosition: Equatable {
+        let target: ChatFind.Target
+        let width: CGFloat
+        let type: DynamicTypeSize
+    }
+
     private func revealMatch(proxy: ScrollViewProxy) async {
-        guard let find, let target = find.target else { return }
+        guard let find, let target = find.target, target.pageID == promptPage?.page.id, !find.readerMoved else { return }
         onFollowEvent(.userScrollBegin)
         scrollPositionController.cancelPreservation()
         scrollPositionController.stopMomentum()
@@ -372,10 +365,16 @@ struct ChatTranscriptView: View {
             withTransaction(transaction) { onToggleTurnFold(key) }
         }
         await Task.yield()
-        guard !Task.isCancelled, find.target == target else { return }
-        withTransaction(transaction) {
-            proxy.scrollTo(target.renderID, anchor: .top)
+        guard !Task.isCancelled, find.target == target, !find.readerMoved else { return }
+        let context = UnitPoint(x: 0.5, y: 0.35)
+        withTransaction(transaction) { proxy.scrollTo(target.renderID, anchor: context) }
+        await Task.yield()
+        guard !Task.isCancelled, find.target == target, !find.readerMoved else { return }
+        let anchor = scrollPositionController.searchAnchor(for: target.renderID, highlight: find.highlight, fallback: context)
+        if anchor != context {
+            withTransaction(transaction) { proxy.scrollTo(target.renderID, anchor: anchor) }
         }
+        guard find.revealedTarget != target else { return }
         find.revealedTarget = target
         if UIAccessibility.isVoiceOverRunning {
             AccessibilityNotification.Announcement(find.resultLabel).post()
@@ -601,14 +600,17 @@ struct ChatTranscriptView: View {
         }
         .id(transcriptContentID)
         .environment(\.revealedToolRenderID, pageSelection?.toolRenderID ?? completedResponseRenderID)
-        .environment(\.transcriptDisclosures, continuity?.disclosures ?? pageDisclosures)
+        .environment(\.transcriptDisclosures, reader.disclosures)
         .coordinateSpace(.named(Self.contentCoordinateSpace))
         .background {
             ZStack {
                 ChatScrollObserver(
                     isStreamingText: activeStreamID != nil && activityProgress == nil,
                     scrollPositionController: scrollPositionController,
-                    onFollowEvent: onFollowEvent
+                    onFollowEvent: { event in
+                        if case .userScrollBegin = event { find?.readerMoved = true }
+                        onFollowEvent(event)
+                    }
                 ) { metrics in
                     onUpdateScrollMetrics(metrics)
                 }
@@ -639,13 +641,13 @@ struct ChatTranscriptView: View {
     }
 
     private var pageSelection: ChatOutputs.Item? {
-        guard continuity == nil, let item = outputNavigation?.selection,
+        guard promptPage != nil, let item = outputNavigation?.selection,
               item.pageID == ObjectIdentifier(scrollPositionController) else { return nil }
         return item
     }
 
     private func attachOutputPage() {
-        guard continuity == nil, let outputNavigation else { return }
+        guard promptPage != nil, let outputNavigation else { return }
         var groups = completedToolCallGroupsForAnchor(nil)
         for row in displayedTranscriptMessages {
             groups += completedToolCallGroupsForAnchor(row.anchorID)
@@ -689,9 +691,10 @@ struct ChatTranscriptView: View {
         }
     }
 
-    private func loadOlderMessagesPreservingPosition(proxy: ScrollViewProxy) async {
+    @discardableResult
+    private func loadOlderMessagesPreservingPosition(proxy: ScrollViewProxy) async -> Bool {
         let renderID = displayedTranscriptMessages.first?.renderID
-        await scrollPositionController.loadOlderMessagesPreservingPosition(onLoadOlderMessages) {
+        return await scrollPositionController.loadOlderMessagesPreservingPosition(onLoadOlderMessages) {
             guard let renderID else { return }
             proxy.scrollTo(renderID, anchor: .top)
         }
@@ -780,14 +783,47 @@ struct HermesPromptPageContext {
     let advance: () -> Void
 }
 
+private struct ChatHistoryHeader: View {
+    let date: Date?
+    let back: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            if let date {
+                Text(date, format: .dateTime.month().day().hour().minute())
+                    .font(AppFont.footnote())
+                    .foregroundStyle(.appSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button(action: back) {
+                HStack {
+                    Text("Back to Latest")
+                    Image(systemName: "arrow.down").accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        .font(AppFont.subheadline(weight: .semibold))
+        .frame(maxWidth: ChatReadingWidth.maximum, alignment: .trailing)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
+        .background(Color(.appCanvas))
+        .overlay(alignment: .bottom) { Divider() }
+    }
+}
+
 struct HermesPromptPageView<Transcript: View>: View {
+    @Environment(\.chatFind) private var find
     let jump: HermesPromptJump
     let page: HermesPromptJump.Page
     let showsCards: Bool
     let foldsTurns: Bool
     let transcript: (HermesPromptPageContext) -> Transcript
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var expanded: Set<String> = []
     @State private var advancing = false
     @State private var alert: String?
@@ -795,8 +831,10 @@ struct HermesPromptPageView<Transcript: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
+            ChatHistoryHeader(date: page.date) {
+                find?.close()
+                jump.backToLatest()
+            }
             transcript(HermesPromptPageContext(
                 page: page, structure: structure, expanded: expanded,
                 toggle: { key in if !expanded.insert(key).inserted { expanded.remove(key) } },
@@ -806,29 +844,6 @@ struct HermesPromptPageView<Transcript: View>: View {
         .background(Color(.appCanvas))
         .task(id: advancing) { if advancing { await advance() } }
         .alert(Text(verbatim: alert ?? ""), isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {}
-    }
-
-    private var header: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(spacing: 12))
-        return layout {
-            if let date = page.date {
-                Text(date, format: .dateTime.month().day().hour().minute())
-                    .font(AppFont.subheadline())
-                    .foregroundStyle(.appSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Button(action: jump.backToLatest) {
-                HStack {
-                    Text("Back to Latest")
-                    Image(systemName: "arrow.down").accessibilityHidden(true)
-                }
-                .frame(minHeight: 44)
-            }
-        }
-        .frame(maxWidth: ChatReadingWidth.maximum, alignment: .trailing)
-        .padding(.horizontal, 16)
     }
 
     private func advance() async {
@@ -1072,7 +1087,7 @@ private struct TranscriptRowContent: Equatable {
                 }
             }
             .accessibilityElement(children: .contain)
-            .modifier(ChatFindHighlight(renderID: transcriptMessage.renderID))
+            .modifier(ChatFindHighlight(renderID: transcriptMessage.renderID, isUser: transcriptMessage.message.role == "user"))
         }
     }
 
