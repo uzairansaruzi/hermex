@@ -1,5 +1,9 @@
 import Foundation
 
+enum ModelPickerRateLimitVisibility {
+    static let key = "modelPicker.hidesRateLimitedModels"
+}
+
 struct HermesModelCatalog {
     static let effortLevels = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
     let groups: [ModelCatalogGroup]
@@ -14,10 +18,15 @@ struct HermesModelCatalog {
                   seenProviders.insert(provider).inserted else { return nil }
             var seenModels = Set<String>()
             let unavailable = Set((row["unavailable_models"].list ?? []).compactMap(\.text))
+            let benched: [String: BotJSON]
+            if case .object(let map) = row["breaker"]["models"] { benched = map } else { benched = [:] }
             let options = (row["models"].list ?? []).compactMap { value -> ModelCatalogOption? in
                 guard row["authenticated"].flag != false, let id = value.text, !id.isEmpty,
                       !unavailable.contains(id), seenModels.insert(id).inserted else { return nil }
-                let option = ModelCatalogOption(id: id, displayName: id, providerID: provider)
+                let option = ModelCatalogOption(
+                    id: id, displayName: id, providerID: provider,
+                    rateLimited: benched[id].map { $0 != .null } ?? false
+                )
                 capabilities[option.favoriteKey] = row["capabilities"][id]
                 return option
             }

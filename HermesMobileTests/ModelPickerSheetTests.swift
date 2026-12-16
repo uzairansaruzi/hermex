@@ -158,4 +158,36 @@ final class ModelPickerSheetTests: XCTestCase {
     private func descendants(of view: UIView) -> [UIView] {
         [view] + view.subviews.flatMap { descendants(of: $0) }
     }
+
+    func testHidingRateLimitedModelsDropsOnlyBenchedRows() {
+        let sonnet = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
+                                        providerID: "gpud", rateLimited: true)
+        let opus = ModelCatalogOption(id: "claude-sub/opus-5.5", displayName: "claude-sub/opus-5.5", providerID: "gpud")
+        let anthropic = ModelCatalogGroup(id: "anthropic", name: "Anthropic", providerID: "anthropic",
+                                          models: [option("claude-sonnet", provider: "anthropic")])
+        let gpud = ModelCatalogGroup(id: "gpud", name: "llmbox 3090 (gpud)", providerID: "gpud", models: [sonnet, opus])
+
+        let visible = [anthropic, gpud].hidingRateLimitedModels()
+
+        XCTAssertEqual(visible.map(\.id), ["anthropic", "gpud"])
+        XCTAssertEqual(visible.last?.models.map(\.id), ["claude-sub/opus-5.5"])
+    }
+
+    func testHidingRateLimitedModelsDropsAProviderLeftWithNoModels() {
+        let sonnet = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
+                                        providerID: "gpud", rateLimited: true)
+        let gpud = ModelCatalogGroup(id: "gpud", name: "llmbox 3090 (gpud)", providerID: "gpud", models: [sonnet])
+
+        XCTAssertEqual([gpud].hidingRateLimitedModels(), [])
+    }
+
+    func testABenchedRowLabelSaysRateLimitedAndAHealthyOneDoesNot() {
+        let sonnet = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
+                                        providerID: "gpud", rateLimited: true)
+        let opus = ModelCatalogOption(id: "claude-sub/opus-5.5", displayName: "claude-sub/opus-5.5", providerID: "gpud")
+
+        XCTAssertTrue(ModelPickerSheet.rowLabel(for: sonnet)
+            .hasSuffix(String(localized: " — rate limited")))
+        XCTAssertEqual(ModelPickerSheet.rowLabel(for: opus), "claude-sub/opus-5.5")
+    }
 }

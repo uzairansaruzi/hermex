@@ -651,6 +651,7 @@ struct ModelCatalogOption: Identifiable, Equatable, Hashable, Sendable {
     let id: String
     let displayName: String
     let providerID: String?
+    var rateLimited: Bool = false
 }
 
 extension String {
@@ -741,6 +742,19 @@ extension ModelsLiveResponse {
 }
 
 extension Array where Element == ModelCatalogGroup {
+    func hidingRateLimitedModels() -> [ModelCatalogGroup] {
+        compactMap { group in
+            let kept = group.allModels.filter { !$0.rateLimited }
+            guard !kept.isEmpty else { return nil }
+            return ModelCatalogGroup(
+                id: group.id,
+                name: group.name,
+                providerID: group.providerID,
+                models: kept
+            )
+        }
+    }
+
     func mergingLiveModels(from response: ModelsLiveResponse) -> [ModelCatalogGroup] {
         guard let provider = response.normalizedProvider else { return self }
 

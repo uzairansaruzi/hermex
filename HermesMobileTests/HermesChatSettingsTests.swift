@@ -14,6 +14,22 @@ import Observation
         XCTAssertEqual(catalog.capabilities[opus.favoriteKey]?["fast"].flag, true)
     }
 
+    func testCatalogMarksModelsTheBreakerHasBenched() {
+        let catalog = HermesModelCatalog(.object(["providers": .array([
+            .object(["slug": .string("gpud"), "name": .string("llmbox 3090 (gpud)"),
+                     "models": .array([.string("claude-sub/sonnet-5.5"), .string("claude-sub/opus-5.5")]),
+                     "breaker": .object(["models": .object([
+                        "claude-sub/sonnet-5.5": .object([
+                            "opened_at": .string("2026-12-16T15:00:00+00:00"),
+                            "backoff_until": .string("2026-12-16T15:05:00+00:00"),
+                        ]),
+                     ])]),
+                     ]),
+        ])]))
+        let models = catalog.groups.first?.models ?? []
+        XCTAssertEqual(models.map(\.rateLimited), [true, false])
+    }
+
     func testTheModelChipListsTheSessionsCatalog() async {
         let chat = await openChat()
         XCTAssertEqual(chat.model.composerModelGroups.map(\.id), ["anthropic", "nous"])

@@ -59,3 +59,11 @@ Lives in: `HermesMobile/Models/ModelDisplayNames.swift`
 The tag keeps the quant's full component: `Q4_K_M` and `Q4_K_S` are different files that can appear together in the shortcut menu, so truncating to the family would render both as `Q4`. The `UD-` uploader prefix stays too, because it names a distinct build.
 
 Lives in: `HermesMobile/Models/ModelDisplayNames.swift`
+
+## Label and hide benched models
+
+The server's stale-call circuit breaker benches a model after sessions abort several calls to it in a row. ``model.options`` reports that per provider row as ``breaker.models[<id>]`` with its window timestamps, and the app owns the wording: a row appends the localized " — rate limited", and the picker's eye toggle hides benched rows behind ``modelPicker.hidesRateLimitedModels``.
+
+Both the suffix and the hiding are display only. Search, favorites, recents, and the commit path keep working on the raw model id. A hidden model that is already selected still shows in the composer and stays selectable; a bench is a transient label, never a lockout.
+
+Lives in: `HermesMobile/Networking/Hermes/HermesModelCatalog.swift`, `HermesMobile/Features/Shared/ModelPickerSheet.swift`
