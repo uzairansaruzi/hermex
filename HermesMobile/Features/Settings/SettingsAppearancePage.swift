@@ -21,13 +21,14 @@ struct SettingsAppearancePage: View {
                     schemePicker.pickerStyle(.segmented).labelsHidden()
                 }
             }
-            .id(SettingsTarget.theme)
+            .id(SettingsTarget.colorScheme)
 
             Section("Theme") {
                 ThemePicker(lightTheme: $lightTheme, darkTheme: $darkTheme)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
             }
+            .id(SettingsTarget.theme)
 
             Section("Accent") {
                 AccentPicker(accentHex: $accentHex, lightTheme: lightTheme, darkTheme: darkTheme)
@@ -46,6 +47,7 @@ struct SettingsAppearancePage: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
+            .id(SettingsTarget.layout)
 
             Section("Text") {
                 Text("The quick brown fox jumps over the lazy dog.")

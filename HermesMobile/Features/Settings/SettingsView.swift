@@ -224,7 +224,7 @@ private enum SettingsPage: Hashable {
 }
 
 enum SettingsTarget: Hashable {
-    case theme, accent, text, code, more
+    case colorScheme, theme, accent, layout, text, code, more
     case thinking, messages, readingDirection, approvals
     case sending, dictation, controls
     case push, alerts, haptics, privacy
@@ -274,13 +274,15 @@ private struct SettingsSearchResult: Identifiable, Hashable {
             }
         }
 
-        index(.appearance, .theme, "Color Scheme")
-        index(.appearance, .theme, "Theme", choices: ColorTheme.allCases.map(\.title) + AppTheme.allCases.map(\.title))
+        index(.appearance, .colorScheme, "Color Scheme", choices: AppTheme.allCases.map(\.title))
+        index(.appearance, .theme, "Theme", choices: ColorTheme.allCases.map(\.title))
         index(.appearance, .accent, "Accent", "Tint New Chat & Send")
+        index(.appearance, .layout, "Utility Layout")
         index(.appearance, .text, "Text Size")
         index(.appearance, .text, "Font", choices: AppFontFamily.allCases.map(\.title))
         index(.appearance, .code, "Custom Code Size", "Wrap Lines")
-        index(.appearance, .more, "Thinking Slider", "App Icon")
+        index(.appearance, .more, "Thinking Slider")
+        if UIApplication.shared.supportsAlternateIcons { index(.appearance, .more, "App Icon") }
         index(.chat, .thinking, "Thinking & Tools", choices: ThinkingAndToolCards.allCases.map(\.title) + [String(localized: "Reasoning")])
         index(.chat, .thinking, "Fold Finished Turns", "Position after response completes")
         index(.chat, .messages, "Message Timestamps", "Response Speed", "Hide Attachment Paths")
@@ -288,12 +290,19 @@ private struct SettingsSearchResult: Identifiable, Hashable {
         index(.chat, .approvals, "Explain approvals in plain words")
         index(.composer, .sending, "Send While Responding", choices: StreamingSendBehavior.allCases.flatMap { [$0.title, $0.settingsDescription, $0.rawValue] })
         index(.composer, .sending, "Dismiss keyboard after sending", "Send with Return")
+        index(.composer, .dictation, "Read replies aloud")
         index(.composer, .dictation, "Dictation Provider", choices: ComposerSTTProviderPreference.allCases.map(\.title)
             + [String(localized: "Voice input"), "STT", "microphone", "speech", "transcription"])
         index(.composer, .controls, "Files Button", "Git Actions", "Prompt Cache Timer")
-        index(.notifications, .push, "Push · Current server", choices: [String(localized: "Push notifications")])
+        index(.notifications, .push, "Push · Current server", choices: [
+            String(localized: "Push notifications"), String(localized: "Turn on notifications…"),
+            String(localized: "Turn off notifications…")
+        ])
         index(.notifications, .alerts, "Response Complete Alerts", "Live Activity Excerpts")
-        index(.general, .haptics, "Haptic Feedback", "Pulse While Streaming")
+        index(.general, .haptics, "Haptic Feedback")
+        if UserDefaults.standard.object(forKey: AppHaptics.isEnabledKey) as? Bool ?? true {
+            index(.general, .haptics, "Pulse While Streaming")
+        }
         index(.general, .privacy, "Privacy")
         index(.general, .privacy, AppLock.shared.capability.method.settingsTitle, choices: [String(localized: "App lock"), String(localized: "Unlock")])
         index(.about, .version, "Version", "Build")
@@ -308,7 +317,7 @@ private struct SettingsSearchResult: Identifiable, Hashable {
             index(.server, .mainPage, "Main Page", "Tasks", "Kanban", "Skills", "Memory", "Usage", "Projects")
             index(.server, .screen, "Bot Screen (beta)")
             index(.server, .offline, "Offline Data", "Clear Offline Cache")
-            index(.server, .signOut, "Sign Out of This Server")
+            index(.server, .signOut, "Sign Out of This Server", "Remove Server")
         }
         return results
     }

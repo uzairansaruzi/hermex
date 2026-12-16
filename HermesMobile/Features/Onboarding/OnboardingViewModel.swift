@@ -21,6 +21,7 @@ final class OnboardingViewModel {
         didSet {
             invalidateProbedAuthStatusIfNeeded()
             dropReusedSignInIfMoved()
+            dropSavedSignInIfMoved()
         }
     }
     var username = "" {
@@ -56,6 +57,7 @@ final class OnboardingViewModel {
     @ObservationIgnored private let hermesGateway: HermesGateway.Options
     @ObservationIgnored private var probedConnectionIdentity: String?
     @ObservationIgnored private var operationGeneration = 0
+    @ObservationIgnored private var savedSignIn: (address: URL, headers: [CustomHeader])?
 
     init(
         entry: Entry = .onboarding,
@@ -75,6 +77,9 @@ final class OnboardingViewModel {
             webuiNeedsPassword = true
         }
         customHeaders = savedHeaders
+        if let savedServer, let address = try? BotConnection.address(savedServer.absoluteString) {
+            savedSignIn = (address, savedHeaders)
+        }
         errorMessage = initialErrorMessage
         if initialErrorMessage != nil {
             probedConnectionIdentity = nil
@@ -249,6 +254,16 @@ final class OnboardingViewModel {
               (try? BotConnection.address(serverURLString))
                 != (try? BotConnection.address(reused.connection.address.absoluteString)) else { return }
         dropReusedSignIn()
+    }
+
+    private func dropSavedSignInIfMoved() {
+        guard let saved = savedSignIn,
+              !serverURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              (try? BotConnection.address(serverURLString)) != saved.address else { return }
+        savedSignIn = nil
+        password = ""
+        webuiNeedsPassword = false
+        customHeaders.removeAll { saved.headers.contains($0) }
     }
 
     private func dropReusedSignIn() {
