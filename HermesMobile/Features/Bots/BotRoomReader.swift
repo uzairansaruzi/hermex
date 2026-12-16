@@ -74,6 +74,7 @@ import Observation
         }
     }
     @ObservationIgnored private var didOpen = false
+    @ObservationIgnored private var restoredDraft: SavedDraft?
     @ObservationIgnored private var isRetired = false
     private var viewOwner: UUID?
     @ObservationIgnored private var commandID: UUID?
@@ -114,6 +115,7 @@ import Observation
             replyPrefix = saved.replyPrefix
             pendingShare = saved.pendingShare
             uncertainSend = saved.uncertainSend
+            restoredDraft = saved
             mergePendingShare()
         }
         if let recent = cache.recent.log(for: .init(key)) {
@@ -530,6 +532,10 @@ import Observation
         if updated.disbanded { throw BotRoomFailure(code: 4114, reason: nil) }
         let previousSummaryScope = summaryScope
         if !renaming && room != updated { room = updated; onChanged(updated) }
+        if let restored = restoredDraft {
+            restoredDraft = nil
+            if !restored.belongs(to: updated) { reply = nil; replyPrefix = nil; uncertainSend = nil }
+        }
         if previousSummaryScope != summaryScope { ApprovalSummaries.shared.retain([], in: previousSummaryScope) }
         let nextStatus = BotRoomStatus(value["driver_status"])
         let pendingSummaries = nextStatus.actions.filter { $0.approval != nil }.map {

@@ -696,6 +696,22 @@ import XCTest
         XCTAssertNil(reopened.uncertainSend)
     }
 
+    func testRestoredReplyAndUnconfirmedSendAreDroppedWhenTheRoomAuthorityMoved() async throws {
+        let wire = RoomWire(); wire.epoch = 2
+        let saved = BotRoomReader.SavedDraft(
+            text: "Still mine", reply: .init(threadID: "discussion", name: "Guide", quote: "Question"),
+            replyPrefix: nil, pendingShare: "", uncertainSend: .init(text: "Still mine", threadID: "discussion"),
+            authority: "fixture-install", epoch: 1)
+        let reader = BotRoomReader(key: key(), connection: connection, room: try XCTUnwrap(BotGroupRoom(RoomFixture.room(latest: 0))),
+                                   cache: BotHistoryCache(), restoring: saved, makeWire: { _ in wire })
+        await reader.open()
+        defer { reader.close() }
+        XCTAssertEqual(reader.draft, "Still mine")
+        XCTAssertNil(reader.reply)
+        XCTAssertFalse(reader.mayResend)
+        XCTAssertTrue(reader.maySend)
+    }
+
     func testRoomDraftFollowsItsRoomAndIsDroppedWhenTheAccountChanges() async throws {
         let store = BotConnectionStore(keychain: InMemoryKeychainStore())
         let room = key()

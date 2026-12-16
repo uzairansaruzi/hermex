@@ -19,6 +19,7 @@ import SwiftUI
     @State private var updatingSignIn = false
     @State private var revision = UUID()
     @State private var listOwner = UUID()
+    @State private var openedRevision: UUID?
     @State private var editSelection: BotProfileEditSelection?
     @State private var creation: BotCreationIntent?
     @State private var roomCreator: BotRoomCreator?
@@ -719,6 +720,8 @@ extension BotsInboxView {
             .task(id: revision) {
                 guard !Task.isCancelled else { return }
                 inbox.offlineCache = modelContext
+                if openedRevision != nil, openedRevision != revision { inbox.listReaders.cancelOpening() }
+                openedRevision = revision
                 let opening = inbox.listReaders.enter(listOwner) { [inbox] in await inbox.open() }
                 await opening.value
                 guard !Task.isCancelled, !opening.isCancelled else { return }
@@ -914,17 +917,14 @@ struct BotInboxChatLabel: View {
                                 }
                             }
                         } else if let preview = chat.preview {
-                            HStack(spacing: 10) {
-                                previewLabel(preview)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                if unread {
-                                    Circle().fill(Color.accentColor).frame(width: 10, height: 10)
-                                        .accessibilityLabel("Unread")
-                                }
-                            }
+                            previewLabel(preview)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if unread {
+                        Circle().fill(Color.accentColor).frame(width: 10, height: 10)
+                            .accessibilityLabel("Unread")
+                    }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 12)
             }

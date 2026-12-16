@@ -36,6 +36,7 @@ import SwiftUI
     var followLatch = ChatScrollPolicy.FollowLatch()
     var pendingSequence: Int?
     var window = BotRoomTranscriptWindow()
+    @ObservationIgnored let scrollReader = TranscriptReader()
 
     init(sequence: Int?) {
         pendingSequence = sequence
@@ -184,7 +185,11 @@ import SwiftUI
                     }
                 }
             }
-            .onAppear { scrollPosition.resyncToTop = { proxy.scrollTo("room-content", anchor: .top) } }
+            .onAppear {
+                scrollPosition.resyncToTop = { proxy.scrollTo("room-content", anchor: .top) }
+                timeline.scrollReader.appeared(scrollPosition, isFollowing: followsLatest)
+            }
+            .onDisappear { timeline.scrollReader.disappeared(scrollPosition) }
             .scrollDismissesKeyboard(.interactively)
             .adaptiveSoftScrollEdges()
             .contentShape(Rectangle())
@@ -551,7 +556,6 @@ private struct SwipeToReply: ViewModifier {
     let perform: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var offset: CGFloat = 0
-    @State private var isTracking = false
     private static let threshold: CGFloat = 56
 
     func body(content: Content) -> some View {
@@ -569,26 +573,81 @@ private struct SwipeToReply: ViewModifier {
                         .accessibilityHidden(true)
                 }
             }
-            .simultaneousGesture(drag, isEnabled: isEnabled)
-            .accessibilityAction(named: Text("Reply")) { if isEnabled { perform() } }
+            .gesture(ReplySwipePan(
+                isEnabled: isEnabled,
+                onMove: { offset = max(0, min($0, Self.threshold * 1.4)) },
+                onEnd: { completed in
+                    let replies = completed && offset >= Self.threshold
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { offset = 0 }
+                    if replies { perform() }
+                }
+            ))
+            .accessibilityActions {
+                if isEnabled { Button("Reply", action: perform) }
+            }
+    }
+}
+
+private struct ReplySwipePan: UIGestureRecognizerRepresentable {
+    let isEnabled: Bool
+    let onMove: (CGFloat) -> Void
+    let onEnd: (Bool) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer, let root = pan.view else { return false }
+            let velocity = pan.velocity(in: root)
+            guard velocity.x > 0, velocity.x > abs(velocity.y) * 2 else { return false }
+            var view = root.hitTest(pan.location(in: root), with: nil)
+            while let current = view, current !== root {
+                if let scroll = current as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 1 { return false }
+                if let text = current as? ResponseSelectionInput, text.selectedTextRange?.isEmpty == false { return false }
+                view = current.superview
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            !isContentPop(other, from: recognizer.view)
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            isContentPop(other, from: recognizer.view)
+        }
+
+        private func isContentPop(_ other: UIGestureRecognizer, from view: UIView?) -> Bool {
+            guard #available(iOS 26, *) else { return false }
+            var responder: UIResponder? = view
+            while let current = responder {
+                if let navigation = current as? UINavigationController,
+                   other === navigation.interactiveContentPopGestureRecognizer { return true }
+                responder = current.next
+            }
+            return false
+        }
     }
 
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 16)
-            .onChanged { value in
-                let horizontal = value.translation.width
-                if !isTracking {
-                    guard horizontal > 0, horizontal > abs(value.translation.height) * 2 else { return }
-                    isTracking = true
-                }
-                offset = max(0, min(horizontal, Self.threshold * 1.4))
-            }
-            .onEnded { _ in
-                guard isTracking else { return }
-                let replies = offset >= Self.threshold
-                isTracking = false
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { offset = 0 }
-                if replies { perform() }
-            }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        pan.isEnabled = isEnabled
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        recognizer.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .began, .changed: onMove(recognizer.translation(in: recognizer.view).x)
+        case .ended: onEnd(true)
+        case .cancelled, .failed: onEnd(false)
+        default: break
+        }
     }
 }
