@@ -127,7 +127,7 @@ struct ChatMatch: Identifiable, Equatable {
     private(set) var isReading = false
     private(set) var newMatchID: String?
     private(set) var requestedEarlier: UUID?
-    private var nextOffset: Int?
+    private var cursor: (offset: Int, boundary: Int)?
     private var historyEnded = false
     var hasOlder: Bool { liveHasOlder && !historyEnded }
     var liveHasOlder = false
@@ -225,7 +225,7 @@ struct ChatMatch: Identifiable, Equatable {
         clearSelection()
         hasSearched = false
         requestedEarlier = nil
-        nextOffset = nil
+        cursor = nil
         historyEnded = false
         loadFailed = false
         let term = pendingExcerpt?.searchTerm ?? trimmedQuery
@@ -286,9 +286,9 @@ struct ChatMatch: Identifiable, Equatable {
     }
 
     func resetHistory() {
-        guard isPromptList || nextOffset != nil || requestedEarlier != nil else { return }
+        guard isPromptList || cursor != nil || requestedEarlier != nil else { return }
         requestedEarlier = nil
-        nextOffset = nil
+        cursor = nil
         historyEnded = false
         loadFailed = false
         pendingSelection = nil
@@ -459,11 +459,17 @@ struct ChatMatch: Identifiable, Equatable {
                      excluding recent: [TranscriptMessage], hidesAttachmentPaths: Bool) async {
         guard !Task.isCancelled, requestedEarlier == token else { return }
         guard let source = jump.source else { finishedLoadingEarlier(false); return }
-        var offset = nextOffset ?? offset
+        var offset = offset
         var known = Set(recent.compactMap(\.message.rowID))
         known.formUnion(hits.compactMap(\.rowID))
         var boundaries = Set<Int>()
         do {
+            if let cursor {
+                let boundary = HermesPromptJump.EarlierMessage(source: source, rowID: cursor.boundary, offset: cursor.offset - 1)
+                let found = try await jump.locate(boundary)
+                guard !Task.isCancelled, requestedEarlier == token else { return }
+                if let found { offset = found.offset + found.rows.count - found.index }
+            }
             while requestedEarlier == token {
                 let rows = try await jump.earlierRows(from: source, offset: offset)
                 guard !Task.isCancelled, requestedEarlier == token else { return }
@@ -482,7 +488,7 @@ struct ChatMatch: Identifiable, Equatable {
                                                   seeking: request?.excerpt, locations: locations)
                 guard !Task.isCancelled, requestedEarlier == token, source == jump.source else { return }
                 offset += rows.count
-                nextOffset = offset
+                if let boundary = rows.first.flatMap(HermesTranscriptHistory.id) { cursor = (offset, boundary) }
                 historyEnded = rows.count < HermesREST.transcriptPageSize
                 if !result.hits.isEmpty {
                     hits.insert(contentsOf: result.hits, at: 0)

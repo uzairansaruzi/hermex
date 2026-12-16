@@ -673,6 +673,39 @@ import Observation
         XCTAssertEqual(chat.model.displayedTranscriptMessages, tail)
     }
 
+    func testEarlierSearchResumesBelowItsLastMatchAfterARewind() async throws {
+        let history = (1...400).map { $0 == 120 || $0 == 250 ? row($0, "user", "Needle \($0)") : alternating($0) }
+        let chat = await openChat(pages: [0: Array(history.suffix(100))])
+        let jump = try XCTUnwrap(chat.model.promptJump)
+        func serve(_ rows: [BotJSON]) {
+            _ = HermesHostFixture.configuration { request in
+                guard let url = request.url, url.path == Self.path,
+                      let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                      let offset = items.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
+                      let limit = items.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
+                return .json(200, .object(["messages": .array(Array(rows.dropLast(offset).suffix(limit)))]))
+            }
+        }
+        let find = ChatFind()
+        find.open()
+        find.query = "needle"
+        let recent = chat.model.displayedTranscriptMessages
+        await find.run(try XCTUnwrap(find.request), rows: recent, streamingID: nil, hidesAttachmentPaths: true)
+        find.liveHasOlder = true
+        func searchEarlier() async throws {
+            find.searchEarlier()
+            await find.readEarlier(try XCTUnwrap(find.requestedEarlier), jump: jump, startingAt: 100,
+                                   excluding: recent, hidesAttachmentPaths: true)
+        }
+        serve(history)
+        try await searchEarlier()
+        XCTAssertEqual(find.visible.map(\.excerpt), ["Needle 250"])
+
+        serve(Array(history.prefix(260)))
+        try await searchEarlier()
+        XCTAssertEqual(find.visible.map(\.excerpt), ["Needle 120", "Needle 250"])
+    }
+
     func testAnEarlierMatchAboveLowerRowIDsOpensAfterNewMessagesArrive() async throws {
         let chat = await openChat(pages: [0: (131...230).map(alternating)])
         let jump = try XCTUnwrap(chat.model.promptJump)

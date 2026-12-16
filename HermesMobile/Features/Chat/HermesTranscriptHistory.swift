@@ -235,7 +235,7 @@ struct HermesTranscriptHistory: Equatable {
         }
     }
 
-    private func searchPage(at anchor: EarlierMessage, following previous: Page? = nil) async throws -> Page? {
+    func locate(_ anchor: EarlierMessage) async throws -> (rows: [BotJSON], index: Int, offset: Int)? {
         let size = HermesREST.transcriptPageSize
         let stride = size / 2
         var offset = max(0, anchor.offset - stride)
@@ -245,23 +245,14 @@ struct HermesTranscriptHistory: Equatable {
         while true {
             let rows = try await earlierRows(from: anchor.source, offset: offset)
             if let index = rows.firstIndex(where: { HermesTranscriptHistory.id($0) == anchor.rowID }) {
-                let window = previous == nil ? rows[...] : rows[(index + 1)...]
-                if window.isEmpty {
-                    guard offset > 0 else { return nil }
-                    offset -= min(stride, offset)
-                    continue
-                }
-                let next = offset > 0 ? window.last.flatMap(HermesTranscriptHistory.id).map {
-                    Page.Continuation.search(EarlierMessage(source: anchor.source, rowID: $0, offset: offset))
-                } : nil
-                return Page(Array(window), source: anchor.source, next: next, precedingCalls: previous?.trailingCalls ?? [:])
+                return (rows, index, offset)
             }
             if offset == oldest {
                 let first = rows.compactMap(HermesTranscriptHistory.id).first
                 olderDone = rows.count < size || first.map { !seen.insert($0).inserted } ?? true
             }
             let canOlder = !olderDone, canNewer = newest > 0
-            guard canOlder || canNewer else { throw HermesPromptReadError.missing }
+            guard canOlder || canNewer else { return nil }
             if canOlder, prefersOlder || !canNewer {
                 oldest += stride
                 offset = oldest
@@ -271,6 +262,23 @@ struct HermesTranscriptHistory: Equatable {
             }
             prefersOlder.toggle()
         }
+    }
+
+    private func searchPage(at anchor: EarlierMessage, following previous: Page? = nil) async throws -> Page? {
+        guard var (rows, index, offset) = try await locate(anchor) else { throw HermesPromptReadError.missing }
+        while previous != nil, index == rows.count - 1 {
+            guard offset > 0 else { return nil }
+            offset -= min(HermesREST.transcriptPageSize / 2, offset)
+            rows = try await earlierRows(from: anchor.source, offset: offset)
+            guard let found = rows.firstIndex(where: { HermesTranscriptHistory.id($0) == anchor.rowID })
+            else { throw HermesPromptReadError.missing }
+            index = found
+        }
+        let window = previous == nil ? rows[...] : rows[(index + 1)...]
+        let next = offset > 0 ? window.last.flatMap(HermesTranscriptHistory.id).map {
+            Page.Continuation.search(EarlierMessage(source: anchor.source, rowID: $0, offset: offset))
+        } : nil
+        return Page(Array(window), source: anchor.source, next: next, precedingCalls: previous?.trailingCalls ?? [:])
     }
 
     func cancelNavigation() {
