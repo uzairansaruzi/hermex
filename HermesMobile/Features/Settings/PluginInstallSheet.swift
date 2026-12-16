@@ -47,7 +47,7 @@ struct PluginInstallSheet: View {
             }
             .themedPageBackground()
             .navigationTitle(entry == nil ? String(localized: "Install Plugin") : String(localized: "Review Install"))
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(isInstalling)

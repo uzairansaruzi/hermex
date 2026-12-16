@@ -15,14 +15,13 @@ struct SettingsAppearancePage: View {
     var body: some View {
         AppList {
             Section("Color Scheme") {
-                Picker("Color Scheme", selection: $appThemeRawValue) {
-                    ForEach(AppTheme.allCases) { theme in
-                        Text(theme.title).tag(theme.rawValue)
-                    }
+                if dynamicTypeSize.isAccessibilitySize {
+                    schemePicker.pickerStyle(.menu).labelsHidden()
+                } else {
+                    schemePicker.pickerStyle(.segmented).labelsHidden()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
             }
+            .id(SettingsTarget.theme)
 
             Section("Theme") {
                 ThemePicker(lightTheme: $lightTheme, darkTheme: $darkTheme)
@@ -32,7 +31,12 @@ struct SettingsAppearancePage: View {
 
             Section("Accent") {
                 AccentPicker(accentHex: $accentHex, lightTheme: lightTheme, darkTheme: darkTheme)
+
+                Toggle(isOn: $tintsPrimaryActions) {
+                    SettingsLabel(title: String(localized: "Tint New Chat & Send"), systemImage: "paintbrush.pointed")
+                }
             }
+            .id(SettingsTarget.accent)
 
             Section("Utility Layout") {
                 Picker("Utility Layout", selection: $utilityLayout) {
@@ -45,13 +49,18 @@ struct SettingsAppearancePage: View {
 
             Section("Text") {
                 Text("The quick brown fox jumps over the lazy dog.")
+                    .font(AppFont.body())
+                    .padding(.vertical, 6)
 
                 textSizeRow
 
-                Picker("Font", selection: Bindable(AppFontSettings.shared).family) {
+                Picker(selection: Bindable(AppFontSettings.shared).family) {
                     ForEach(AppFontFamily.allCases) { Text(verbatim: $0.title).tag($0) }
+                } label: {
+                    SettingsLabel(title: String(localized: "Font"), systemImage: "textformat")
                 }
             }
+            .id(SettingsTarget.text)
 
             Section("Code") {
                 AppearanceCodePreview()
@@ -68,12 +77,9 @@ struct SettingsAppearancePage: View {
                     SettingsLabel(title: String(localized: "Wrap Lines"), systemImage: "arrow.turn.down.left")
                 }
             }
+            .id(SettingsTarget.code)
 
             Section("More") {
-                Toggle(isOn: $tintsPrimaryActions) {
-                    SettingsLabel(title: String(localized: "Tint New Chat & Send"), systemImage: "paintbrush.pointed")
-                }
-
                 NavigationLink {
                     ThinkingSliderPickerView()
                 } label: {
@@ -82,12 +88,21 @@ struct SettingsAppearancePage: View {
 
                 AppIconSettingsSection()
             }
+            .id(SettingsTarget.more)
         }
         .settingsPage(String(localized: "Appearance"))
         .onChange(of: textSizeStop) { AppTextSize.applyStoredSizeToConnectedScenes() }
         .onChange(of: lightTheme) { AppAppearanceSettings.applyStoredToConnectedScenes() }
         .onChange(of: darkTheme) { AppAppearanceSettings.applyStoredToConnectedScenes() }
         .onChange(of: accentHex) { AppAppearanceSettings.applyStoredToConnectedScenes() }
+    }
+
+    private var schemePicker: some View {
+        Picker("Color Scheme", selection: $appThemeRawValue) {
+            ForEach(AppTheme.allCases) { theme in
+                Text(theme.title).tag(theme.rawValue)
+            }
+        }
     }
 
     private var textSizeRow: some View {
@@ -151,11 +166,13 @@ struct SettingsAppearancePage: View {
 }
 
 private struct ThemePicker: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding var lightTheme: ColorTheme
     @Binding var darkTheme: ColorTheme
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 10)], spacing: 10) {
+        let width: CGFloat = dynamicTypeSize.isAccessibilitySize ? 240 : 136
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: 10)], spacing: 10) {
             ForEach(ColorTheme.allCases) { theme in
                 ThemeCard(theme: theme, lightTheme: $lightTheme, darkTheme: $darkTheme)
             }
@@ -168,60 +185,86 @@ private struct ThemeCard: View {
     @Binding var lightTheme: ColorTheme
     @Binding var darkTheme: ColorTheme
 
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                orb(isDark: false, isSelected: lightTheme == theme)
-                orb(isDark: true, isSelected: darkTheme == theme)
+        let bothSelected = lightTheme == theme && darkTheme == theme
+        let shape = RoundedRectangle(cornerRadius: 18)
+
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                preview(isDark: false, isSelected: lightTheme == theme)
+                preview(isDark: true, isSelected: darkTheme == theme)
             }
-            Button(action: selectBothModes) {
+            .padding([.horizontal, .top], 6)
+
+            Button {
+                lightTheme = theme
+                darkTheme = theme
+            } label: {
                 Text(theme.title)
-                    .font(AppFont.footnote(weight: lightTheme == theme && darkTheme == theme ? .semibold : .regular))
+                    .font(AppFont.subheadline(weight: bothSelected ? .semibold : .medium))
                     .foregroundStyle(.appPrimary)
-                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(theme.title)
             .accessibilityHint("Sets light and dark")
-            .accessibilityAddTraits(lightTheme == theme && darkTheme == theme ? .isSelected : [])
+            .accessibilityAddTraits(bothSelected ? .isSelected : [])
         }
-        .padding(10)
-        .frame(maxWidth: .infinity)
-        .background(Color(.appGroupedSurface), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .onTapGesture(perform: selectBothModes)
+        .background(Color(.appGroupedSurface), in: shape)
+        .overlay {
+            shape.strokeBorder(
+                bothSelected ? Color.accentColor : Color(.appText).opacity(contrast == .increased ? 0.4 : 0.08),
+                lineWidth: bothSelected ? 2 : 1
+            )
+            .allowsHitTesting(false)
+        }
     }
 
-    private func selectBothModes() {
-        lightTheme = theme
-        darkTheme = theme
-    }
-
-    private func orb(isDark: Bool, isSelected: Bool) -> some View {
+    private func preview(isDark: Bool, isSelected: Bool) -> some View {
         let palette = theme.palette(isDark: isDark)
         let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
         func color(_ color: UIColor) -> Color { Color(uiColor: color.resolvedColor(with: traits)) }
+
         return Button {
             if isDark { darkTheme = theme } else { lightTheme = theme }
         } label: {
-            Circle()
-                .fill(color(palette.canvas))
-                .overlay {
-                    Circle().fill(
-                        RadialGradient(
-                            colors: [color(palette.accent), color(palette.accent).opacity(0)],
-                            center: UnitPoint(x: 0.68, y: 0.26),
-                            startRadius: 0,
-                            endRadius: 24
-                        )
-                    )
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Image(systemName: isDark ? "moon.fill" : "sun.max.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(color(palette.accent))
+                    Spacer(minLength: 0)
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(color(palette.accent))
+                    }
                 }
-                .overlay { Circle().strokeBorder(Color(.appSeparator), lineWidth: 1) }
-                .frame(width: 40, height: 40)
-                .padding(3)
-                .overlay {
-                    if isSelected { Circle().strokeBorder(Color(.appAccent), lineWidth: 2) }
+                .frame(height: 16)
+
+                Capsule()
+                    .fill(color(palette.accent))
+                    .frame(width: 22, height: 3)
+                    .padding(.vertical, 4).padding(.horizontal, 7)
+                    .background(color(palette.userBubble), in: Capsule())
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                VStack(alignment: .leading, spacing: 4) {
+                    Capsule().fill(color(palette.text)).frame(height: 3)
+                    Capsule().fill(color(palette.textSecondary)).frame(maxWidth: 32, maxHeight: 3)
                 }
+                .padding(.trailing, 6)
+            }
+            .padding(9)
+            .background(color(palette.canvas), in: .rect(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(isSelected ? color(palette.accent) : color(palette.text).opacity(contrast == .increased ? 0.45 : 0.12),
+                                  lineWidth: isSelected ? 1.5 : 1)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isDark ? String(localized: "\(theme.title), dark") : String(localized: "\(theme.title), light"))
@@ -267,12 +310,23 @@ private struct AccentPicker: View {
     }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 8)], spacing: 8) {
-            swatch(
-                fill: themeAccent,
-                isSelected: accentHex == nil,
-                label: String(localized: "Theme accent")
-            ) { accentHex = nil }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 10)], spacing: 8) {
+            Button {
+                accentHex = nil
+            } label: {
+                Image(systemName: "arrow.counterclockwise.circle.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(themeAccent)
+                    .frame(width: 38, height: 38)
+                    .overlay {
+                        if accentHex == nil { Circle().strokeBorder(Color(.appText), lineWidth: 2) }
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Theme accent")
+            .accessibilityAddTraits(accentHex == nil ? .isSelected : [])
 
             ForEach(Self.swatches) { swatch in
                 self.swatch(
@@ -284,7 +338,7 @@ private struct AccentPicker: View {
 
             ColorPicker("Custom Color", selection: customColor, supportsOpacity: false)
                 .labelsHidden()
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
         }
         .padding(.vertical, 4)
     }
@@ -293,12 +347,13 @@ private struct AccentPicker: View {
         Button(action: action) {
             Circle()
                 .fill(fill)
-                .frame(width: 28, height: 28)
+                .frame(width: 30, height: 30)
                 .padding(4)
                 .overlay {
                     if isSelected { Circle().strokeBorder(Color(.appText), lineWidth: 2) }
                 }
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

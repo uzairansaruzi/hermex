@@ -23,6 +23,7 @@ struct SettingsAboutPage: View {
                 LabeledContent(String(localized: "Version"), value: Self.appVersion)
                 LabeledContent(String(localized: "Build"), value: appBuild)
             }
+            .id(SettingsTarget.version)
 
             Section {
                 if server?.kind == .hermes {
@@ -60,6 +61,7 @@ struct SettingsAboutPage: View {
             } header: {
                 Text("Troubleshooting")
             }
+            .id(SettingsTarget.diagnostics)
 
             Section {
                 SettingsExternalLink(title: String(localized: "Privacy Policy"), systemImage: "hand.raised", destination: AppConfig.privacyPolicyURL)
@@ -74,6 +76,7 @@ struct SettingsAboutPage: View {
                 }
                 SettingsExternalLink(title: String(localized: "Support"), systemImage: "questionmark.circle", destination: AppConfig.supportURL)
             }
+            .id(SettingsTarget.support)
 
             Section {
                 Group {
@@ -121,6 +124,7 @@ struct SettingsAboutPage: View {
                     SettingsLabel(title: String(localized: "Acknowledgements"), systemImage: "doc.text")
                 }
             }
+            .id(SettingsTarget.acknowledgements)
         }
         .settingsPage(String(localized: "About Hermex"))
         .task { await diagnostics.observe() }

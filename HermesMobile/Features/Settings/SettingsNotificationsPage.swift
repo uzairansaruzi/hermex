@@ -42,6 +42,7 @@ struct SettingsNotificationsPage: View {
                     }
                 }
             }
+            .id(SettingsTarget.alerts)
         }
         .task(id: scenePhase) {
             if scenePhase == .active { await refreshNotificationPermissionStatus() }

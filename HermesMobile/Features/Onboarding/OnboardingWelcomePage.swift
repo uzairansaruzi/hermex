@@ -6,120 +6,75 @@ struct OnboardingWelcomePage: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var iconSize: CGFloat {
-        dynamicTypeSize.isAccessibilitySize ? 108 : 124
-    }
-
-    private var iconCornerRadius: CGFloat {
-        iconSize * 0.22
-    }
-
     var body: some View {
         GeometryReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
-                content
-                    .frame(minHeight: proxy.size.height)
+            let wide = proxy.size.width >= 740 && proxy.size.width > proxy.size.height
+                && !dynamicTypeSize.isAccessibilitySize
+            let layout = wide ? AnyLayout(HStackLayout(spacing: 44)) : AnyLayout(VStackLayout(spacing: 24))
+
+            ScrollView {
+                layout {
+                    WelcomeWordmark()
+                        .frame(maxWidth: 420)
+
+                    VStack(spacing: 30) {
+                        introduction
+                        actions
+                    }
+                    .frame(maxWidth: 410)
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .background(Color.black.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom, spacing: 0) { actions }
+        .background(Color(.appCanvas).ignoresSafeArea())
+    }
+
+    private var introduction: some View {
+        VStack(spacing: 12) {
+            Text("Your Hermes agent, anywhere.")
+                .font(AppFont.largeTitle(weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+
+            Text("Connect to your self-hosted server over a private network, such as Tailscale or NetBird.")
+                .font(AppFont.callout())
+                .foregroundStyle(Color(.appText).opacity(0.70))
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var actions: some View {
         VStack(spacing: 8) {
             Button(action: addServer) {
-                Text("Add your server")
-                    .frame(maxWidth: .infinity)
+                HStack(spacing: 8) {
+                    Text("Add your server")
+                    Image(systemName: "arrow.forward")
+                        .accessibilityHidden(true)
+                }
             }
             .buttonStyle(OnboardingPrimaryButtonStyle())
 
             Button(action: setUp) {
-                Text("I don’t have one yet")
+                Label("Set up Hermes", systemImage: "terminal")
+                    .font(AppFont.callout(weight: .medium))
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
             }
-            .font(AppFont.footnote(weight: .medium))
-            .foregroundStyle(.white.opacity(0.55))
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 12)
-        .padding(.bottom, 4)
-        .background(Color.black)
     }
+}
 
-    private var content: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                Spacer(minLength: 24)
-
-                Image("HermesAppIcon")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: iconSize, height: iconSize)
-                    .clipShape(RoundedRectangle(cornerRadius: iconCornerRadius, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: iconCornerRadius, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.25), .white.opacity(0.04)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1
-                            )
-                    )
-                    .shadow(color: Color(red: 1.0, green: 0.62, blue: 0.08).opacity(0.35), radius: 24, y: 10)
-                    .background {
-                        ZStack {
-                            RadialGradient(
-                                colors: [
-                                    Color(red: 1.0, green: 0.74, blue: 0.10).opacity(0.55),
-                                    Color(red: 1.0, green: 0.62, blue: 0.08).opacity(0.22),
-                                    .clear
-                                ],
-                                center: .center,
-                                startRadius: 8,
-                                endRadius: iconSize * 1.45
-                            )
-                            .frame(width: iconSize * 2.6, height: iconSize * 2.6)
-                            .blur(radius: 18)
-
-                            RadialGradient(
-                                colors: [
-                                    Color(red: 1.0, green: 0.78, blue: 0.18).opacity(0.35),
-                                    .clear
-                                ],
-                                center: .center,
-                                startRadius: 4,
-                                endRadius: iconSize * 0.95
-                            )
-                            .frame(width: iconSize * 1.8, height: iconSize * 1.8)
-                        }
-                    }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Hermex")
-
-                Spacer(minLength: 32)
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Control your Hermes agent from iPhone or iPad.")
-                        .font(AppFont.fixed(size: dynamicTypeSize.isAccessibilitySize ? 27 : 31, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.86)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text("Connect to your self-hosted server over a private network, such as Tailscale or NetBird.")
-                        .font(AppFont.subheadline())
-                        .foregroundStyle(.white.opacity(0.58))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 28)
-                .padding(.bottom, 16)
+private struct WelcomeWordmark: View {
+    var body: some View {
+        Color.clear
+            .aspectRatio(1.55, contentMode: .fit)
+            .overlay {
+                HermexPixelField(tint: .onboardingGold)
+                HermesHeaderLogo(selectedColor: HeaderLogoColor.color(for: HeaderLogoColor.defaultHex))
+                    .padding(.horizontal, 16)
             }
-        }
     }
 }

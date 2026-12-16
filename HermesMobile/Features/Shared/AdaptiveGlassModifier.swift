@@ -37,6 +37,16 @@ extension View {
         themedPageBackground().presentationSizing(.form)
     }
 
+    @ViewBuilder
+    func editorNavigationBar() -> some View {
+        let content = navigationBarTitleDisplayMode(.inline)
+        if #available(iOS 27, *) {
+            content.toolbarMinimizationBehavior(.never, for: .navigationBar)
+        } else {
+            content
+        }
+    }
+
     func adaptivePagePresentation() -> some View {
         themedPageBackground().presentationSizing(.page)
     }

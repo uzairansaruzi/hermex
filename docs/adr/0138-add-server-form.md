@@ -31,3 +31,9 @@ Lives in: `HermesMobile/Features/Onboarding/OnboardingViewModel.swift`
 `OnboardingViewModel.passwordValidationMessage` asks for no password when the webui reports it already signed this client in (a trusted-header proxy, #3), or when it is passkey- or OIDC-only. In the second case `configure()` then reports the specific unsupported message instead of the form demanding a password (#255, #3).
 
 Lives in: `HermesMobile/Features/Onboarding/OnboardingViewModel.swift`
+
+## Keep Sign In above the keyboard
+
+Add Server uses the size of the presented form after keyboard avoidance. With just an address and enough room, the action follows the field. With credentials, the footer keeps Connect within reach. When the keyboard leaves less than 240 points of height, a footer can cover the password field, so the action moves to the toolbar. At accessibility sizes it scrolls with the fields. Username's Next sets focus on Password explicitly.
+
+Lives in: `HermesMobile/Features/Settings/AddServerView.swift`

@@ -386,7 +386,7 @@ private struct CustomHeadersSettingsView: View {
         }
         .themedPageBackground()
         .navigationTitle("Connection Headers")
-        .navigationBarTitleDisplayMode(.inline)
+        .editorNavigationBar()
         .onChange(of: headers) { _, newValue in
             authManager.updateCustomHeaders(newValue, persist: false)
         }
