@@ -360,23 +360,14 @@ private struct BotRoomEventView: View {
                     contextMenuActions: actions,
                     textOnly: true
                 )
-                ChatMessageMetaRow(isUserMessage: true, timeText: timeText, onCopy: copyAction) {
-                    replyButton
+                if let timeText {
+                    ChatMessageMetaRow(isUserMessage: true, timeText: timeText, onCopy: nil)
                 }
             }
+            .modifier(SwipeToReply(isEnabled: canReply, perform: reply))
         } else if event.kind == "message.member" {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 10) {
-                    sender
-                    Spacer(minLength: 0)
-                    HStack(spacing: 12) {
-                        if let copyAction {
-                            ChatCopyButton(size: 32, glyphSize: 15, action: copyAction)
-                                .foregroundStyle(.appSecondary)
-                        }
-                        replyButton
-                    }
-                }
+                sender
                 ResponseTextSelection(identity: messageText, collectsGlyphs: responseIsVisible,
                                       onReply: offersReply ? reply : nil) {
                     MarkdownRenderer(content: messageText)
@@ -388,6 +379,7 @@ private struct BotRoomEventView: View {
                 } action: { responseIsVisible = $0 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(SwipeToReply(isEnabled: canReply, perform: reply))
         } else {
             Text(event.systemText).font(AppFont.caption()).foregroundStyle(.appSecondary)
                 .frame(maxWidth: .infinity).multilineTextAlignment(.center)
@@ -425,20 +417,12 @@ private struct BotRoomEventView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var copyAction: (() -> Void)? {
-        actions.first { $0.kind == .copy }?.perform
-    }
+    private var canReply: Bool { offersReply && reader.mayEditDraft }
 
-    @ViewBuilder
-    private var replyButton: some View {
-        if offersReply {
-            ChatReplyButton(label: "Reply", recipient: event.kind == "message.user"
-                ? String(localized: "You") : event.sender(in: room), action: reply)
-                .disabled(!reader.mayEditDraft)
-        }
+    private func reply() {
+        reader.reply(to: event)
+        ChatHaptics.addedToPrompt(isEnabled: isHapticsEnabled)
     }
-
-    private func reply() { reader.reply(to: event) }
 
     private var actions: [ChatMessageActionItem] {
         let reply = offersReply ? ChatMessageActionItem(kind: .reply, title: String(localized: "Reply"),
@@ -562,21 +546,49 @@ struct BotRoomWelcomeView: View {
     }
 }
 
-private struct ChatReplyButton: View {
-    let label: LocalizedStringKey
-    var recipient = ""
-    let action: () -> Void
+private struct SwipeToReply: ViewModifier {
+    let isEnabled: Bool
+    let perform: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var offset: CGFloat = 0
+    @State private var isTracking = false
+    private static let threshold: CGFloat = 56
 
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "arrowshape.turn.up.backward")
-                .font(.system(size: 15, weight: .medium))
-                .frame(width: 32, height: 32)
-                .chatMinimumHitTarget(horizontalPadding: 6, verticalPadding: 6, in: Rectangle())
-        }
-        .buttonStyle(.chatTactile(.icon))
-        .foregroundStyle(.appSecondary)
-        .accessibilityLabel(Text(label))
-        .accessibilityValue(Text(verbatim: recipient))
+    func body(content: Content) -> some View {
+        content
+            .offset(x: offset)
+            .background(alignment: .leading) {
+                if offset > 0 {
+                    Image(systemName: "arrowshape.turn.up.left.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(offset >= Self.threshold ? AnyShapeStyle(.tint) : AnyShapeStyle(.appSecondary))
+                        .frame(width: 32, height: 32)
+                        .background(Color(.appFillTertiary), in: Circle())
+                        .opacity(min(1, offset / Self.threshold))
+                        .offset(x: min(offset, Self.threshold) - 40)
+                        .accessibilityHidden(true)
+                }
+            }
+            .simultaneousGesture(drag, isEnabled: isEnabled)
+            .accessibilityAction(named: Text("Reply")) { if isEnabled { perform() } }
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 16)
+            .onChanged { value in
+                let horizontal = value.translation.width
+                if !isTracking {
+                    guard horizontal > 0, horizontal > abs(value.translation.height) * 2 else { return }
+                    isTracking = true
+                }
+                offset = max(0, min(horizontal, Self.threshold * 1.4))
+            }
+            .onEnded { _ in
+                guard isTracking else { return }
+                let replies = offset >= Self.threshold
+                isTracking = false
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { offset = 0 }
+                if replies { perform() }
+            }
     }
 }

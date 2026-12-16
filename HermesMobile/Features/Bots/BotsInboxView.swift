@@ -7,7 +7,7 @@ import SwiftUI
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .subheadline) private var minimumTileWidth: CGFloat = 100
+    @ScaledMetric(relativeTo: .subheadline) private var minimumTileWidth: CGFloat = 120
     @AppStorage(HeaderLogoColor.storageKey) private var headerLogoColorHex = HeaderLogoColor.defaultHex
     let server: URL
     private let home: HermesHome?
@@ -245,7 +245,7 @@ import SwiftUI
 
     private func pinnedGrid(_ pinned: [BotInbox.ChatRow]) -> some View {
         let accessibility = dynamicTypeSize.isAccessibilitySize
-        let column: GridItem.Size = accessibility ? .flexible() : .adaptive(minimum: min(132, max(94, minimumTileWidth)))
+        let column: GridItem.Size = accessibility ? .flexible() : .adaptive(minimum: min(150, max(116, minimumTileWidth)))
         return LazyVGrid(columns: [GridItem(column, spacing: 8, alignment: .top)], spacing: 8) {
             ForEach(pinned) { chat in
                 Menu {
@@ -852,7 +852,6 @@ private struct BotInboxAvatar: View {
 
 struct BotInboxChatLabel: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.displayScale) private var displayScale
     let chat: BotInbox.ChatRow
     let inbox: BotInbox
     var pinned = false
@@ -883,8 +882,8 @@ struct BotInboxChatLabel: View {
         Group {
             if pinned && !accessibility {
                 VStack(spacing: 4) {
-                    avatar(size: 60)
-                        .padding(.bottom, 2)
+                    avatar(size: 96)
+                        .padding(.bottom, 4)
                     title
                     if let draftStatus {
                         draftLabel(draftStatus)
@@ -900,9 +899,9 @@ struct BotInboxChatLabel: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 4).padding(.vertical, 6)
             } else {
-                HStack(spacing: 12) {
-                    avatar(size: 44)
-                    VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 14) {
+                    BotInboxAvatar(chat: chat, inbox: inbox, size: 56)
+                    VStack(alignment: .leading, spacing: 4) {
                         heading
                         if let draftStatus {
                             let preview = chat.preview
@@ -918,24 +917,25 @@ struct BotInboxChatLabel: View {
                                 }
                             }
                         } else if let preview = chat.preview {
-                            previewLabel(preview)
+                            HStack(spacing: 10) {
+                                previewLabel(preview)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if unread {
+                                    Circle().fill(Color.accentColor).frame(width: 10, height: 10)
+                                        .accessibilityLabel("Unread")
+                                }
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 9)
+                .padding(.horizontal, 10).padding(.vertical, 12)
             }
         }
         .background {
             if selected || waiting {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(selected ? Color(.appAccent).opacity(0.13) : Color("AttentionApproval").opacity(0.09))
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if !pinned && !selected && !waiting {
-                Rectangle().fill(Color(.appSeparator).opacity(0.55))
-                    .frame(height: 1 / displayScale).padding(.leading, 66).padding(.trailing, 10)
             }
         }
         .contentShape(Rectangle())
@@ -945,8 +945,8 @@ struct BotInboxChatLabel: View {
 
     private func previewLabel(_ text: String) -> some View {
         Text(text)
-            .font(AppFont.subheadline(weight: unread ? .medium : .regular))
-            .foregroundStyle(unread ? .appPrimary : .appSecondary)
+            .font(AppFont.body())
+            .foregroundStyle(.appSecondary)
             .lineLimit(accessibility ? 3 : 1)
     }
 
@@ -996,7 +996,7 @@ struct BotInboxChatLabel: View {
     private var title: some View {
         HStack(spacing: 5) {
             Text(chat.name)
-                .font(pinned && !accessibility ? AppFont.subheadline(weight: .semibold) : AppFont.headline())
+                .font(pinned && !accessibility ? AppFont.body() : AppFont.title3(weight: .medium))
                 .foregroundStyle(hidden ? .appSecondary : .appPrimary)
                 .lineLimit(accessibility ? nil : 2)
             if pinned && accessibility {
@@ -1023,7 +1023,7 @@ struct BotInboxChatLabel: View {
         if let status {
             statusLabel(status).layoutPriority(1)
         } else if let date = chat.activity {
-            Text(BotInboxDateLabel.text(for: date)).font(AppFont.footnote()).foregroundStyle(.appSecondary)
+            Text(BotInboxDateLabel.text(for: date)).font(AppFont.subheadline()).foregroundStyle(.appSecondary)
         }
     }
 
