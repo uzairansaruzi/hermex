@@ -166,12 +166,13 @@ import SwiftUI
     private var results: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(creator.phase == .created ? (creator.needsAttention ? "Created, with a note" : "Created") : "Needs Attention").font(AppFont.headline())
-            ForEach(BotCreator.Step.allCases.filter { creator.outcomes[$0] != nil }) { step in
+            ForEach(BotCreator.Step.allCases.compactMap { step in creator.outcomes[step].map { (step, $0) } },
+                    id: \.0) { step, outcome in
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: icon(creator.outcomes[step]!)).foregroundStyle(color(creator.outcomes[step]!)).frame(width: 20)
+                    Image(systemName: icon(outcome)).foregroundStyle(color(outcome)).frame(width: 20)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(step.title).font(AppFont.subheadline(weight: .semibold))
-                        Text(text(creator.outcomes[step]!)).font(AppFont.caption()).foregroundStyle(.appSecondary)
+                        Text(text(outcome)).font(AppFont.caption()).foregroundStyle(.appSecondary)
                     }
                 }
             }
