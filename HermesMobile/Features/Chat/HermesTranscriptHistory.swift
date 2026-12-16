@@ -236,8 +236,11 @@ struct HermesTranscriptHistory: Equatable {
     }
 
     private func searchPage(at anchor: EarlierMessage, following previous: Page? = nil) async throws -> Page? {
-        let stride = HermesREST.transcriptPageSize / 2
+        let size = HermesREST.transcriptPageSize
+        let stride = size / 2
         var offset = max(0, anchor.offset - stride)
+        var oldest = offset, newest = offset
+        var olderDone = false, prefersOlder = true
         var seen = Set<Int>()
         while true {
             let rows = try await earlierRows(from: anchor.source, offset: offset)
@@ -253,16 +256,20 @@ struct HermesTranscriptHistory: Equatable {
                 } : nil
                 return Page(Array(window), source: anchor.source, next: next, precedingCalls: previous?.trailingCalls ?? [:])
             }
-            let ids = rows.compactMap(HermesTranscriptHistory.id)
-            if ids.last.map({ $0 < anchor.rowID }) ?? true {
-                guard offset > 0 else { throw HermesPromptReadError.missing }
-                offset -= min(stride, offset)
-                continue
+            if offset == oldest {
+                let first = rows.compactMap(HermesTranscriptHistory.id).first
+                olderDone = rows.count < size || first.map { !seen.insert($0).inserted } ?? true
             }
-            guard rows.count >= HermesREST.transcriptPageSize, let first = ids.first, first > anchor.rowID,
-                  seen.insert(first).inserted
-            else { throw HermesPromptReadError.missing }
-            offset += stride
+            let canOlder = !olderDone, canNewer = newest > 0
+            guard canOlder || canNewer else { throw HermesPromptReadError.missing }
+            if canOlder, prefersOlder || !canNewer {
+                oldest += stride
+                offset = oldest
+            } else {
+                newest -= min(stride, newest)
+                offset = newest
+            }
+            prefersOlder.toggle()
         }
     }
 

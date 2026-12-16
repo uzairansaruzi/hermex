@@ -673,6 +673,22 @@ import Observation
         XCTAssertEqual(chat.model.displayedTranscriptMessages, tail)
     }
 
+    func testAnEarlierMatchAboveLowerRowIDsOpensAfterNewMessagesArrive() async throws {
+        let chat = await openChat(pages: [0: (131...230).map(alternating)])
+        let jump = try XCTUnwrap(chat.model.promptJump)
+        let source = try XCTUnwrap(jump.source)
+        let rows = [row(900, "user", "Copied prompt")] + (1...330).map(alternating)
+        _ = HermesHostFixture.configuration { request in
+            guard let url = request.url, url.path == Self.path,
+                  let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                  let offset = items.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
+                  let limit = items.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
+            return .json(200, .object(["messages": .array(Array(rows.dropLast(offset).suffix(limit)))]))
+        }
+        let match = try await jump.select(HermesPromptJump.EarlierMessage(source: source, rowID: 900, offset: 230))
+        XCTAssertEqual(jump.page?.rows.first { $0.renderID == match }?.message.rowID, 900)
+    }
+
     func testJumpFollowsTimelineCursorsAndContinuesWithoutReplacingTheStreamingTail() async throws {
         let (chat, jump, timeline, _) = try await promptChat()
         XCTAssertEqual(timeline.prompts.map(\.id), [7, 5, 3, 1])
