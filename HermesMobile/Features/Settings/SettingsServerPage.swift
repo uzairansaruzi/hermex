@@ -78,7 +78,7 @@ struct SettingsServerPage: View {
             accountSections
         }
         .settingsPage(displayName.isEmpty ? hostFallback : displayName)
-        .modifier(SettingsTargetScroll(target: target, isReady: didLoadHermesConnection))
+        .modifier(SettingsTargetScroll(target: reachableTarget, isReady: didLoadHermesConnection))
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: displayName) { persistIdentity() }
         .onChange(of: initials) { persistIdentity() }
@@ -248,6 +248,11 @@ struct SettingsServerPage: View {
         } header: {
             Text("Server")
         }
+    }
+
+    private var reachableTarget: SettingsTarget? {
+        guard hermesConnection == nil, let target, [.hermes, .sessions, .offline].contains(target) else { return target }
+        return .connection
     }
 
     @ViewBuilder
