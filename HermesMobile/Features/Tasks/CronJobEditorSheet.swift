@@ -5,7 +5,7 @@ struct CronJobEditorSheet: View {
     let saveTitle: String
     let isSaving: Bool
     let errorMessage: String?
-    let onSave: (CronJobEditorDraft) async -> Bool
+    let onSave: (_ draft: CronJobEditorDraft, _ original: CronJobEditorDraft) async -> Bool
     private let server: URL
     private let client: any CronDataClient
     private let locksProfile: Bool
@@ -47,7 +47,7 @@ struct CronJobEditorSheet: View {
         client: (any CronDataClient)? = nil,
         locksProfile: Bool = false,
         offersMissedRuns: Bool = false,
-        onSave: @escaping (CronJobEditorDraft) async -> Bool
+        onSave: @escaping (_ draft: CronJobEditorDraft, _ original: CronJobEditorDraft) async -> Bool
     ) {
         let client = client ?? APIClient(baseURL: server)
         self.title = title
@@ -261,7 +261,7 @@ struct CronJobEditorSheet: View {
                 saveRequested = false
                 return
             }
-            let saved = await onSave(draft)
+            let saved = await onSave(draft, initialDraft)
             guard !Task.isCancelled else { return }
             saveRequested = false
             if saved { dismiss() }
@@ -277,8 +277,14 @@ struct CronJobEditorSheet: View {
     private var isBusy: Bool { isSaving || saveRequested }
     private var hasChanges: Bool { draft != initialDraft }
     private var isPast: Bool {
-        client.cronFeatures == .hermes && schedule.kind == .once
-            && draft.schedule != initialDraft.schedule && schedule.runAt <= .now
+        guard client.cronFeatures == .hermes, draft.schedule != initialDraft.schedule else { return false }
+        let runAt = schedule.kind == .once ? schedule.runAt : CronDateValue.isoDate(from: draft.trimmedSchedule)
+        return runAt.map { $0 <= .now } ?? false
+    }
+
+    private var offersOnce: Bool {
+        client.cronFeatures != .hermes || initialDraft.trimmedSchedule.isEmpty
+            || TaskScheduleSelection(initialDraft.trimmedSchedule).kind == .once
     }
 
     private var scheduleSection: some View {
@@ -287,7 +293,7 @@ struct CronJobEditorSheet: View {
                 if schedule.kind == nil {
                     Text("Choose…").tag(TaskScheduleSelection.Kind?.none).disabled(true)
                 }
-                ForEach(TaskScheduleSelection.Kind.allCases, id: \.self) { kind in
+                ForEach(TaskScheduleSelection.Kind.allCases.filter { $0 != .once || offersOnce }, id: \.self) { kind in
                     Text(kind.label).tag(kind as TaskScheduleSelection.Kind?)
                 }
             }

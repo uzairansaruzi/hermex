@@ -44,4 +44,6 @@ Hermes interprets a cron expression in the Task’s time zone, which can differ 
 
 The picker recognizes a single time every day, on weekdays, on weekends or on one day of the week. Other expressions stay editable as Custom. Returning to the same schedule keeps the original expression, including the host’s Sunday numbering or the time zone offset on a one-time job. When a Hermes edit keeps that expression, the request omits the schedule field because sending it causes the host to calculate a new next run. Legacy webui keeps its text field and update contract.
 
+Editing a recurring Hermes Task does not offer Once. When an update changes the schedule kind to once, Hermes sets `repeat.times` to 1 but keeps the `repeat.completed` count. A Task that already ran is then removed when it comes due, without running. The editor compares against the draft it opened with, not the latest refresh, so a refresh during editing cannot make an unchanged schedule look edited.
+
 Lives in: `HermesMobile/Features/Tasks/CronScheduleHumanizer.swift`, `HermesMobile/Features/Tasks/CronJobEditorSheet.swift`, `HermesMobile/Features/Tasks/TaskDetailViewModel.swift`

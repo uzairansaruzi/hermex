@@ -562,8 +562,9 @@ final class CronManagementViewModelTests: XCTestCase {
         reset.missedRuns = .serverDefault
         reset.schedule = "15 8 * * 1-5"
 
-        let keptUnchanged = await viewModel.update(from: unchanged)
-        let didReset = await viewModel.update(from: reset)
+        let original = CronJobEditorDraft(job: job)
+        let keptUnchanged = await viewModel.update(from: unchanged, original: original)
+        let didReset = await viewModel.update(from: reset, original: original)
 
         XCTAssertTrue(keptUnchanged && didReset)
         let edits = HermesHostFixture.requests.filter { $0.httpMethod == "PUT" }.suffix(2).map { HermesCronFixture.body($0)["updates"] }

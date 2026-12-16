@@ -75,7 +75,7 @@ struct TasksView: View {
                     deliveryOptions: viewModel.deliveryOptions,
                     client: viewModel.client,
                     offersMissedRuns: viewModel.offersMissedRuns
-                ) { draft in
+                ) { draft, _ in
                     let didCreate = await viewModel.create(from: draft)
                     if let lastError = viewModel.lastError {
                         onAPIError(lastError)

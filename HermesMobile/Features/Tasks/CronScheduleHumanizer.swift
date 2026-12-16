@@ -195,11 +195,11 @@ enum CronScheduleHumanizer {
         if field.contains("-") {
             let bounds = field.split(separator: "-", omittingEmptySubsequences: false)
             guard bounds.count == 2,
-                  let lower = normalized(String(bounds[0])),
-                  let upper = normalized(String(bounds[1])),
-                  lower <= upper
+                  let lower = Int(bounds[0]), let upper = Int(bounds[1]),
+                  (0...7).contains(lower), (0...7).contains(upper),
+                  lower < upper
             else { return nil }
-            return Set(lower...upper)
+            return Set((lower...upper).map { $0 % 7 })
         }
 
         let tokens = field.split(separator: ",", omittingEmptySubsequences: false)

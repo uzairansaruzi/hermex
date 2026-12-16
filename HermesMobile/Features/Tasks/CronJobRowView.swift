@@ -65,7 +65,7 @@ struct CronJobRowView: View {
         case .now:
             runningElapsed.map { ChatWorkingElapsedFormatter.label(seconds: $0) }
         case .needsAttention:
-            job.isLive ? nil : String(localized: "Paused")
+            job.state == "paused" ? String(localized: "Paused") : nil
         case .paused:
             nil
         case .laterToday, .tomorrow, .thisWeek, .later:

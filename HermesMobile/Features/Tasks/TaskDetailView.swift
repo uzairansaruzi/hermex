@@ -99,8 +99,8 @@ struct TaskDetailView: View {
                 client: viewModel.client,
                 locksProfile: features.isProfileScoped,
                 offersMissedRuns: viewModel.offersMissedRuns
-            ) { draft in
-                let didUpdate = await viewModel.update(from: draft)
+            ) { draft, original in
+                let didUpdate = await viewModel.update(from: draft, original: original)
                 handleActionResult(didUpdate)
                 return didUpdate
             }
