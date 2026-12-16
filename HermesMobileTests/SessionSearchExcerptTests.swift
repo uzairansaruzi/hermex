@@ -126,10 +126,12 @@ final class SessionSearchExcerptTests: XCTestCase {
         )
         XCTAssertNil(end.preview(hidingAttachmentPaths: true))
         XCTAssertEqual(end.preview(hidingAttachmentPaths: false)?.text, "...field notes/Cedar Lake.pdf`")
-        let middle = SessionSearchExcerpt(
-            hermesSnippet: "...field notes/>>>Cedar<<< Lake...", query: "ced", isFromUser: true
-        )
-        XCTAssertNil(middle.preview(hidingAttachmentPaths: true))
+        for (snippet, query) in [("...field notes/>>>Cedar<<< Lake...", "ced"),
+                                 ("...field notes />>>Cedar<<< Lake...", "ced"),
+                                 ("...>>>2026<<</12.pdf...", "2026")] {
+            let middle = SessionSearchExcerpt(hermesSnippet: snippet, query: query, isFromUser: true)
+            XCTAssertNil(middle.preview(hidingAttachmentPaths: true), snippet)
+        }
     }
 
     func testHermesPassageMatchesTheFileBehindTheChip() {
