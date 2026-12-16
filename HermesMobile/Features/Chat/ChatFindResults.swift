@@ -7,6 +7,7 @@ struct ChatFindResults: View {
 
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var type
+    @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -196,20 +197,22 @@ struct ChatFindResults: View {
             } else if find.transcriptFailed {
                 Text("Could Not Load Messages")
             } else if let excerpt = find.pendingExcerpt {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let isUser = excerpt.isFromUser {
-                        ChatFindSpeaker(isUser: isUser, assistant: find.assistant)
+                if let preview = excerpt.preview(hidingAttachmentPaths: hidesAttachmentPaths) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let isUser = excerpt.isFromUser {
+                            ChatFindSpeaker(isUser: isUser, assistant: find.assistant)
+                        }
+                        Text(ChatFindResultRow.highlight(preview.text, term: find.term, selected: false))
+                            .font(AppFont.body())
+                            .lineLimit(type.isAccessibilitySize ? nil : 5)
                     }
-                    Text(ChatFindResultRow.highlight(excerpt.text, term: find.term, selected: false))
-                        .font(AppFont.body())
-                        .lineLimit(type.isAccessibilitySize ? nil : 5)
+                    .multilineTextAlignment(.leading)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.quinary, in: .rect(cornerRadius: 14))
+                    .overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 2) }
+                    .padding(.bottom, 8)
                 }
-                .multilineTextAlignment(.leading)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quinary, in: .rect(cornerRadius: 14))
-                .overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 2) }
-                .padding(.bottom, 8)
                 if find.hasSearched {
                     Text(find.hasOlder ? "Not in recent messages" : "No matching messages")
                     earlier

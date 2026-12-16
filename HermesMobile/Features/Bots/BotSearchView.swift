@@ -4,6 +4,7 @@ import SwiftUI
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
     let inbox: BotInbox
     let onSelect: (BotProfile, SessionSearchExcerpt?) -> Void
     let onSelectRoom: (BotGroupRoom, Int?) -> Void
@@ -228,8 +229,8 @@ import SwiftUI
                     Spacer(minLength: 8)
                     Text("Message").font(AppFont.subheadline()).foregroundStyle(.appTertiary)
                 }
-                if let excerpt {
-                    Text(excerpt.highlighted)
+                if let preview = excerpt?.preview(hidingAttachmentPaths: hidesAttachmentPaths) {
+                    Text(preview.highlighted)
                         .font(AppFont.body()).foregroundStyle(.appSecondary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                 }

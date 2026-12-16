@@ -78,6 +78,36 @@ final class SessionSearchExcerptTests: XCTestCase {
         XCTAssertFalse(plainText(excerpt).contains(">>>") || plainText(excerpt).contains("<<<"))
     }
 
+    func testHidingAClippedAttachmentStillLocatesTheOriginalPassage() throws {
+        let excerpt = SessionSearchExcerpt(
+            hermesSnippet: "Read >>>Juniper<<< [Attached files: /tmp/fieldnotes/...",
+            query: "Juniper", isFromUser: true
+        )
+        let preview = try XCTUnwrap(excerpt.preview(hidingAttachmentPaths: true))
+        XCTAssertEqual(plainText(preview), "Read Juniper")
+        XCTAssertEqual(boldRuns(preview), ["Juniper"])
+        XCTAssertEqual(excerpt.preview(hidingAttachmentPaths: false)?.text, "Read Juniper [Attached files: /tmp/fieldnotes/...")
+        let original = "Read Juniper\n\n[Attached files: /tmp/fieldnotes/guide.pdf]"
+        let other = "Read Juniper\n\n[Attached files: /tmp/other/guide.pdf]"
+        XCTAssertTrue(excerpt.matches(ChatMessage(role: "user", content: original, timestamp: nil, messageId: nil)))
+        XCTAssertFalse(excerpt.matches(ChatMessage(role: "user", content: other, timestamp: nil, messageId: nil)))
+
+        let tail = SessionSearchExcerpt(hermesSnippet: "...fieldnotes/>>>guide<<<.pdf]", query: "guide")
+        XCTAssertNil(tail.preview(hidingAttachmentPaths: true))
+    }
+
+    func testHermesPassageMatchesTheFileBehindTheChip() {
+        let excerpt = SessionSearchExcerpt(
+            hermesSnippet: "Read >>>Cedar<<<\n\n@file:`/tmp/field notes/guide.pdf`", query: "Cedar", isFromUser: true
+        )
+        func prompt(_ path: String) -> ChatMessage {
+            ChatMessage(role: "user", content: "Read Cedar", timestamp: nil, messageId: nil,
+                        attachments: [MessageAttachment(path: path)])
+        }
+        XCTAssertTrue(excerpt.matches(prompt("/tmp/field notes/guide.pdf")))
+        XCTAssertFalse(excerpt.matches(prompt("/tmp/other/guide.pdf")))
+    }
+
     func testAnUnmarkedHermesSnippetBoldsTheQuery() {
         let excerpt = SessionSearchExcerpt(hermesSnippet: "会议记录：部署计划", query: "部署")
 

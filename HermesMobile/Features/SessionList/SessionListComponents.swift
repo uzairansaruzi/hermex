@@ -1159,6 +1159,7 @@ struct SessionListRowsSection: View {
 
 struct SessionInteractiveRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
     let viewModel: SessionListViewModel
     let session: SessionSummary
     let showsMessageCount: Bool
@@ -1181,7 +1182,8 @@ struct SessionInteractiveRow: View {
                 isUnread: viewModel.isUnread(session),
                 attentionState: viewModel.attentionState(for: session),
                 isAttentionStale: viewModel.attentionStatesAreStale,
-                searchExcerpt: viewModel.searchExcerpt(for: session, searchText: searchText),
+                searchExcerpt: viewModel.searchExcerpt(for: session, searchText: searchText)?
+                    .preview(hidingAttachmentPaths: hidesAttachmentPaths),
                 labelsArchived: true,
                 profileTag: viewModel.hermesShowsAllProfiles ? session.profile : nil
             )

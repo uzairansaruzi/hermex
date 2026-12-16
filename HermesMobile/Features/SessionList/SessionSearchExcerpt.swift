@@ -5,10 +5,16 @@ extension HermesSessionSearchResult {
 }
 
 struct SessionSearchExcerpt: Hashable {
+    private struct AttachedPrompt: Hashable {
+        let text: String
+        let paths: Set<String>
+    }
+
     let text: String
     var query: String
     let isFromUser: Bool?
-    private let marked: AttributedString?
+    private var marked: AttributedString?
+    private var attachedPrompt: AttachedPrompt?
 
     init(text: String, query: String, isFromUser: Bool? = nil) {
         self.isFromUser = isFromUser
@@ -41,6 +47,14 @@ struct SessionSearchExcerpt: Hashable {
         self.text = text
         self.query = query
         self.marked = hasMarks ? marked : nil
+        if isFromUser != false, snippet.contains("\n\n") {
+            let original = snippet.replacingOccurrences(of: ">>>", with: "").replacingOccurrences(of: "<<<", with: "")
+            let shown = MessageAttachment.hermesReferences(in: original)
+            let paths = Set(shown.attachments.compactMap(\.path))
+            if !paths.isEmpty {
+                attachedPrompt = AttachedPrompt(text: Self.displayText(shown.text), paths: paths)
+            }
+        }
     }
 
     private static func displayText(_ raw: String) -> String {
@@ -63,9 +77,39 @@ struct SessionSearchExcerpt: Hashable {
 
     func matches(_ message: ChatMessage) -> Bool {
         guard isFromUser == nil || (message.role == "user") == isFromUser, let content = message.content else { return false }
-        let passage = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "….")))
+        if let attachedPrompt {
+            guard let attachments = message.attachments, attachedPrompt.paths.isSubset(of: attachments.compactMap(\.path)) else { return false }
+        }
+        let passage = (attachedPrompt?.text ?? text).trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "….")))
         guard !passage.isEmpty else { return false }
         return content.localizedStandardContains(passage) || Self.displayText(content).localizedStandardContains(passage)
+    }
+
+    func preview(hidingAttachmentPaths: Bool) -> Self? {
+        guard hidingAttachmentPaths, isFromUser != false else { return self }
+        guard let shown = textWithoutAttachmentPaths else { return nil }
+        guard shown != text else { return self }
+        var preview = Self(text: shown, query: searchTerm, isFromUser: isFromUser)
+        if let marked, text.hasPrefix(shown) {
+            let end = marked.characters.index(marked.startIndex, offsetBy: shown.count)
+            preview.marked = AttributedString(marked[..<end])
+        }
+        return preview
+    }
+
+    private var textWithoutAttachmentPaths: String? {
+        let text = attachedPrompt?.text ?? self.text
+        let clippedEnd = text.hasSuffix("...") || text.hasSuffix("…")
+        if clippedEnd, let marker = text.range(of: "[Attached files:", options: .backwards),
+           !text[marker.upperBound...].contains("]") {
+            return MessageAttachment.hermesTitle(String(text[..<marker.lowerBound]))
+        }
+        if text.hasPrefix("...") || text.hasPrefix("…"),
+           !text.contains("["), text.hasSuffix("]") || (clippedEnd && !text.contains(" ")),
+           text.contains("/") || text.contains("\\") {
+            return nil
+        }
+        return MessageAttachment.hermesTitle(MessageAttachment.contentWithoutAttachedFilesMarker(in: text))
     }
 
     var highlighted: AttributedString {
