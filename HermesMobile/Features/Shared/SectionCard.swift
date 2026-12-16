@@ -1,5 +1,34 @@
 import SwiftUI
 
+struct AppFilterChip: View {
+    let title: String
+    let isSelected: Bool
+    var systemImage: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(AppFont.caption(weight: .semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(verbatim: title)
+            }
+                .font(AppFont.subheadline(weight: .medium))
+                .foregroundStyle(isSelected ? Color(.appCanvas) : Color(.appText))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color(.appText).opacity(isSelected ? 1 : 0.07), in: Capsule())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.chatTactile(.compactControl))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 struct SectionCard<Content: View, Footer: View>: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast

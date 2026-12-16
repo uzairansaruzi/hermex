@@ -53,7 +53,7 @@ struct DefaultProfilePickerView: View {
             .scrollContentBackground(.hidden)
             .themedPageBackground()
             .navigationTitle("Default Profile")
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
@@ -364,7 +364,7 @@ private struct CreateProfileSheet: View {
             .disabled(isCreating)
             .themedPageBackground()
             .navigationTitle("New Profile")
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {

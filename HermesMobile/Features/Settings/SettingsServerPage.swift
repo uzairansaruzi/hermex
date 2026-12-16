@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsServerPage: View {
     @Bindable var authManager: AuthManager
     let account: ServerAccount
+    private let target: SettingsTarget?
     let onDefaultProfileSelected: (DefaultProfileSelection) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -16,16 +17,19 @@ struct SettingsServerPage: View {
     @State private var isRemoving = false
     @State private var webui: WebuiServerSettingsModel?
     @State private var hermesConnection: BotConnection?
+    @State private var didLoadHermesConnection = false
     @State private var profileServing: HermesProfileServing?
     @State private var moveRequest: MoveToHermesRequest?
 
     init(
         authManager: AuthManager,
         account: ServerAccount,
-        onDefaultProfileSelected: @escaping (DefaultProfileSelection) -> Void
+        onDefaultProfileSelected: @escaping (DefaultProfileSelection) -> Void,
+        target: SettingsTarget? = nil
     ) {
         self.authManager = authManager
         self.account = account
+        self.target = target
         self.onDefaultProfileSelected = onDefaultProfileSelected
         _displayName = State(initialValue: account.displayName)
         _initials = State(initialValue: account.initials)
@@ -38,18 +42,25 @@ struct SettingsServerPage: View {
     private var server: URL? { URL(string: account.urlString) }
     private var isActive: Bool { account.id == authManager.activeServerID }
     private var hasOtherServers: Bool { authManager.servers.count > 1 }
-    private var hostFallback: String { server?.host ?? account.urlString }
+    private var hostFallback: String { server?.serverLabel ?? account.urlString }
     private var activeHermesServer: URL? { isActive && account.kind == .hermes ? server : nil }
 
     var body: some View {
         let page = AppList {
-            Section(String(localized: "Identity")) {
+            Section {
                 ServerIdentityEditor(
                     displayName: $displayName,
                     initials: $initials,
                     colorHex: $colorHex,
-                    fallbackName: hostFallback
+                    fallbackName: hostFallback,
+                    allowsCollapse: true
                 )
+
+                if !isActive {
+                    Button("Switch to This Server", systemImage: "arrow.left.arrow.right") {
+                        authManager.switchActiveServer(to: account)
+                    }
+                }
             }
 
             if let webui {
@@ -67,12 +78,15 @@ struct SettingsServerPage: View {
             accountSections
         }
         .settingsPage(displayName.isEmpty ? hostFallback : displayName)
+        .modifier(SettingsTargetScroll(target: reachableTarget, isReady: didLoadHermesConnection))
+        .scrollDismissesKeyboard(.interactively)
         .onChange(of: displayName) { persistIdentity() }
         .onChange(of: initials) { persistIdentity() }
         .onChange(of: colorHex) { persistIdentity() }
         .task {
             guard let server = activeHermesServer else { return }
             hermesConnection = try? BotConnectionStore().load(server: server)
+            didLoadHermesConnection = true
             let updates = HermesUpdateModel.for(server: server)
             updates.onUpdated = { version in
                 authManager.hermesServerUpdated(server: server, to: version)
@@ -121,7 +135,9 @@ struct SettingsServerPage: View {
     private func hermesSections(server: URL) -> some View {
         Section {
             LabeledContent(String(localized: "URL")) {
-                Text(account.urlString).textSelection(.enabled)
+                Text(account.urlString)
+                    .forcedLeftToRight()
+                    .textSelection(.enabled)
             }
 
             NavigationLink {
@@ -146,31 +162,14 @@ struct SettingsServerPage: View {
                 OpenDashboardWarning()
             }
         }
-
-        BotScreenToggleSection(server: server)
+        .id(SettingsTarget.connection)
 
         if let hermesConnection {
             ProfileServingSection(serving: profileServing, connection: hermesConnection, server: server) {
                 profileServing = nil
             }
 
-            Section(String(localized: "Sessions")) {
-                NavigationLink {
-                    ArchivedSessionsView(server: server, hermes: .saved(hermesConnection, server: server, profile: nil))
-                } label: {
-                    SettingsLabel(title: String(localized: "Archived Sessions"), systemImage: "archivebox")
-                }
-
-                SessionRowDisplayToggles()
-                CronSessionsToggle()
-                HermesCliSessionsToggle(server: server)
-            }
-        }
-
-        MainPageSettingsSection(includesWebuiEntries: false)
-
-        if let hermesConnection {
-            Section {
+            Section("Hermes") {
                 NavigationLink {
                     HermesDefaultModelView(connection: hermesConnection, server: server)
                 } label: {
@@ -195,8 +194,30 @@ struct SettingsServerPage: View {
                     SettingsLabel(title: String(localized: "Connected Apps"), systemImage: "app.connected.to.app.below.fill")
                 }
             }
+            .id(SettingsTarget.hermes)
 
+            Section(String(localized: "Sessions")) {
+                NavigationLink {
+                    ArchivedSessionsView(server: server, hermes: .saved(hermesConnection, server: server, profile: nil))
+                } label: {
+                    SettingsLabel(title: String(localized: "Archived Sessions"), systemImage: "archivebox")
+                }
+
+                SessionRowDisplayToggles()
+                CronSessionsToggle()
+                HermesCliSessionsToggle(server: server)
+            }
+            .id(SettingsTarget.sessions)
+        }
+
+        MainPageSettingsSection(includesWebuiEntries: false)
+            .id(SettingsTarget.mainPage)
+        BotScreenToggleSection(server: server)
+            .id(SettingsTarget.screen)
+
+        if hermesConnection != nil {
             OfflineDataSection(server: server)
+                .id(SettingsTarget.offline)
         }
     }
 
@@ -204,7 +225,9 @@ struct SettingsServerPage: View {
     private var inactiveServerSection: some View {
         Section {
             LabeledContent(String(localized: "URL")) {
-                Text(account.urlString).textSelection(.enabled)
+                Text(account.urlString)
+                    .forcedLeftToRight()
+                    .textSelection(.enabled)
             }
 
             LabeledContent(String(localized: "Status")) {
@@ -227,22 +250,20 @@ struct SettingsServerPage: View {
         }
     }
 
+    private var reachableTarget: SettingsTarget? {
+        guard hermesConnection == nil, let target, [.hermes, .sessions, .offline].contains(target) else { return target }
+        return .connection
+    }
+
     @ViewBuilder
     private var accountSections: some View {
-        if !isActive {
-            Section {
-                Button(String(localized: "Switch to This Server")) {
-                    authManager.switchActiveServer(to: account)
-                }
-            }
-        }
-
         if activeHermesServer != nil {
             Section {
                 Button(String(localized: "Sign Out of This Server"), role: .destructive) {
                     isConfirmingSignOut = true
                 }
             }
+            .id(SettingsTarget.signOut)
         }
 
         Section {
@@ -257,6 +278,7 @@ struct SettingsServerPage: View {
             }
             .disabled(isRemoving)
         }
+        .id(SettingsTarget.removeServer)
     }
 
     private func persistIdentity() {

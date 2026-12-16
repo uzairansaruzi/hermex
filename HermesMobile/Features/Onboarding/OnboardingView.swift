@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct OnboardingView: View {
-    static let bottomFadeHeight: CGFloat = 50
-
     @Bindable var authManager: AuthManager
     private let savedServer: URL?
     @State private var isAddingServer: Bool
@@ -13,6 +11,7 @@ struct OnboardingView: View {
     @State private var bypassedSetupPrompts: Set<OnboardingSetupPrompt> = []
     @State private var isShowingCopyReminder = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     init(authManager: AuthManager, savedServer: URL? = nil) {
         self.authManager = authManager
@@ -26,32 +25,27 @@ struct OnboardingView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(isPresented: $isShowingSetup) { setupPages }
         }
-        .preferredColorScheme(.dark)
         .sheet(isPresented: $isAddingServer) {
             AddServerView(authManager: authManager, entry: .onboarding, savedServer: savedServer)
         }
     }
 
     private var setupPages: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
+        TabView(selection: $currentPage) {
+            setupPage(OnboardingFlowPolicy.agentPromptPageIndex) {
+                OnboardingAgentPromptPage(
+                    shownPrompt: $shownSetupPrompt,
+                    copiedPrompts: $copiedSetupPrompts
+                )
+            }
 
-            VStack(spacing: 0) {
-                TabView(selection: $currentPage) {
-                    OnboardingAgentPromptPage(
-                        shownPrompt: $shownSetupPrompt,
-                        copiedPrompts: $copiedSetupPrompts
-                    )
-                    .tag(OnboardingFlowPolicy.agentPromptPageIndex)
-
-                    OnboardingTailscalePage()
-                        .tag(OnboardingFlowPolicy.agentPromptPageIndex + 1)
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-
-                bottomBar
+            setupPage(OnboardingFlowPolicy.agentPromptPageIndex + 1) {
+                OnboardingTailscalePage()
             }
         }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .background(Color(.appCanvas).ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
         .onChange(of: currentPage) { oldPage, newPage in
             handlePageChange(from: oldPage, to: newPage)
         }
@@ -66,41 +60,45 @@ struct OnboardingView: View {
         }
     }
 
-    private var bottomBar: some View {
-        VStack(spacing: 16) {
-            OnboardingPageIndicator(
-                pageCount: OnboardingFlowPolicy.setupPageCount,
-                currentPage: currentPage
-            )
+    private func setupPage<Content: View>(_ index: Int, @ViewBuilder content: @escaping () -> Content) -> some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    content()
+                    Spacer(minLength: 20)
+                        .frame(maxHeight: horizontalSizeClass == .regular ? 56 : .infinity)
 
-            Button(action: handlePrimaryAction) {
-                Text("Continue")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(OnboardingPrimaryButtonStyle())
+                    Button(action: handlePrimaryAction) {
+                        if OnboardingFlowPolicy.page(after: index) == nil {
+                            Text("Add your server")
+                        } else {
+                            Text("Continue")
+                        }
+                    }
+                    .buttonStyle(OnboardingPrimaryButtonStyle())
 
-            Button("Already have a server?") {
-                isAddingServer = true
+                    if index == OnboardingFlowPolicy.agentPromptPageIndex {
+                        Button {
+                            isAddingServer = true
+                        } label: {
+                            Text("Already have a server?")
+                                .font(AppFont.subheadline(weight: .medium))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 4)
+                        .accessibilityHint("Skips setup and opens the connect screen.")
+                    }
+                }
+                .frame(maxWidth: 520)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
-            .font(AppFont.footnote(weight: .medium))
-            .foregroundStyle(.white.opacity(0.55))
-            .buttonStyle(.plain)
-            .accessibilityHint("Skips setup and opens the connect screen.")
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 12)
-        .padding(.bottom, 12)
-        .background(
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.6), .black],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: Self.bottomFadeHeight)
-            .offset(y: -Self.bottomFadeHeight)
-            .allowsHitTesting(false),
-            alignment: .top
-        )
+        .tag(index)
     }
 
     private func handlePrimaryAction() {

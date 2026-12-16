@@ -2,6 +2,11 @@ import AuthenticationServices
 import SwiftUI
 
 struct AddServerView: View {
+    private enum Field: Hashable { case address, username, password }
+    private enum SubmitPlacement { case inline, footer, toolbar }
+
+    @FocusState private var focusedField: Field?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var authManager: AuthManager
     @Environment(\.dismiss) private var dismiss
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
@@ -11,6 +16,7 @@ struct AddServerView: View {
     @State private var form: OnboardingViewModel
     @State private var operation: Task<Void, Never>?
     @State private var isConfirmingReplace = false
+    @State private var scrollPosition = ScrollPosition(idType: Field.self)
     @State private var displayName = ""
     @State private var initials = ""
     @State private var colorHex = HeaderLogoColor.defaultHex
@@ -38,6 +44,7 @@ struct AddServerView: View {
     }
 
     private var submitTitle: String {
+        if form.isWorking { return form.detectedKind == nil ? String(localized: "Checking server…") : String(localized: "Connecting…") }
         if form.showsHermesSignIn, form.signInMethod == .browser { return String(localized: "Sign In with Browser") }
         if form.detectedKind == nil, !form.showsPasswordField { return String(localized: "Continue") }
         return String(localized: "Connect")
@@ -49,42 +56,20 @@ struct AddServerView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        SettingsCard(title: String(localized: "Server")) {
-                            addressFields
-                        }
-                        .disabled(form.isConnectionLocked)
-
-                        statusLine
-                            .padding(.horizontal, 4)
-                    }
-
-                    if showsSignIn {
-                        SettingsCard(title: String(localized: "Sign In")) {
-                            signInFields
-                        }
-                        .disabled(form.isConnectionLocked)
-                    }
-
-                    SettingsCard {
-                        if let source = form.moveSource, !source.headers.isEmpty {
-                            moveSourceHeaders(source)
-                                .disabled(form.isConnectionLocked)
-                        }
-                        connectionOptionsRow
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 18)
-                .padding(.bottom, 24)
+            GeometryReader { proxy in
+                connectionForm(submitPlacement: submitPlacement(in: proxy.size))
             }
-            .background(Color(.appCanvas))
-            .safeAreaInset(edge: .bottom, spacing: 0) { submitButton }
+            .defaultFocus($focusedField, isSigningInAgain ? .password : .address)
+            .onChange(of: form.showsPasswordField) { _, shown in
+                if !shown {
+                    scrollPosition.scrollTo(edge: .top)
+                } else if form.savedSignIns.isEmpty, form.errorMessage == nil {
+                    focusedField = form.showsHermesCredentials ? .username : .password
+                }
+            }
             .themedPageBackground()
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -97,23 +82,147 @@ struct AddServerView: View {
             Text("Its sign-in, cached chats and drafts are removed from this iPhone. Conversations on the host stay.")
         }
         .adaptiveFormPresentation()
+        .onAppear {
+            if form.serverURLString.isEmpty { focusedField = .address }
+        }
         .onDisappear { operation?.cancel() }
+    }
+
+    private func submitPlacement(in size: CGSize) -> SubmitPlacement {
+        if dynamicTypeSize.isAccessibilitySize { return .inline }
+        if size.height < 240 { return .toolbar }
+        if !showsSignIn && size.width >= 520 && size.height >= 440 { return .inline }
+        return .footer
+    }
+
+    private func connectionForm(submitPlacement: SubmitPlacement) -> some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 10) {
+                    SettingsCard(title: String(localized: "Hermes address"), isFocused: focusedField == .address) {
+                        addressFields
+                    }
+                    .disabled(form.isConnectionLocked)
+
+                    statusLine
+                        .padding(.horizontal, 4)
+                }
+
+                if showsSignIn {
+                    SettingsCard(title: String(localized: "Sign In"), isFocused: focusedField == .username || focusedField == .password) {
+                        signInFields
+                    }
+                    .disabled(form.isConnectionLocked)
+                }
+
+                if let source = form.moveSource, !source.headers.isEmpty {
+                    SettingsCard {
+                        moveSourceHeaders(source)
+                    }
+                    .disabled(form.isConnectionLocked)
+                }
+                connectionOptionsRow
+                    .disabled(form.isConnectionLocked)
+
+                if submitPlacement == .inline { submitButton }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(submitPlacement == .inline ? .center : .top, for: .alignment)
+        .scrollDismissesKeyboard(.interactively)
+        .scrollPosition($scrollPosition)
+        .onChange(of: focusedField) { _, _ in revealFocusedField(submitPlacement: submitPlacement) }
+        .onScrollGeometryChange(for: CGSize.self) { geometry in
+            CGSize(width: geometry.containerSize.width, height: geometry.visibleRect.height)
+        } action: { previous, current in
+            if current.height < previous.height || current.width != previous.width {
+                revealFocusedField(submitPlacement: submitPlacement)
+            }
+        }
+        .onChange(of: form.errorMessage) { _, error in
+            if error != nil { scrollPosition.scrollTo(edge: .top) }
+        }
+        .background(Color(.appCanvas))
+        .toolbar {
+            if submitPlacement == .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(action: submit) { Text(verbatim: submitTitle) }
+                        .disabled(!canSubmit)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if submitPlacement == .footer {
+                submitButton
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: 560)
+                    .frame(maxWidth: .infinity)
+                    .background(.appMaterial(.bar))
+            }
+        }
+    }
+
+    private func revealFocusedField(submitPlacement: SubmitPlacement) {
+        guard let focusedField else { return }
+        if focusedField == .address {
+            scrollPosition.scrollTo(edge: .top)
+        } else {
+            let showsBothFields = submitPlacement == .footer && form.showsHermesCredentials
+            scrollPosition.scrollTo(id: showsBothFields ? .username : focusedField, anchor: .center)
+        }
     }
 
     @ViewBuilder
     private var addressFields: some View {
-        SettingsTextFieldRow(
-            title: String(localized: "URL"),
-            text: $form.serverURLString,
-            placeholder: "https://hermes.example.com",
-            keyboardType: .URL,
-            autocapitalization: .never,
-            submitLabel: .go,
-            isStacked: true,
-            onSubmit: submit
-        )
+        HStack(spacing: 8) {
+            Image(systemName: "link")
+                .foregroundStyle(.appSecondary)
+                .accessibilityHidden(true)
+            TextField("URL", text: $form.serverURLString, prompt: Text(verbatim: "https://hermes.example.com"))
+                .keyboardType(.URL)
+                .textContentType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focusedField, equals: .address)
+                .submitLabel(form.showsPasswordField ? .next : .go)
+                .onSubmit {
+                    if form.showsPasswordField {
+                        focusedField = form.showsHermesCredentials ? .username : .password
+                    } else {
+                        submit()
+                    }
+                }
+                .forcedLeftToRight()
+                .frame(minHeight: 44)
 
-        if let preview = form.addressPreview {
+            if form.serverURLString.isEmpty {
+                PasteButton(payloadType: String.self) { values in
+                    guard !form.isConnectionLocked, form.serverURLString.isEmpty, let value = values.first else { return }
+                    form.serverURLString = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                .labelStyle(.iconOnly)
+                .controlSize(.large)
+            } else if focusedField == .address {
+                Button {
+                    form.serverURLString = ""
+                } label: {
+                    Label("Clear", systemImage: "xmark.circle.fill")
+                        .labelStyle(.iconOnly)
+                        .font(AppFont.body())
+                        .foregroundStyle(.appSecondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .font(AppFont.body())
+
+        if let preview = form.addressPreview, preview.absoluteString != form.serverURLString {
             Text("Will connect to \(preview.absoluteString + "\u{200E}")")
                 .font(AppFont.caption())
                 .foregroundStyle(.appSecondary)
@@ -123,13 +232,8 @@ struct AddServerView: View {
 
     @ViewBuilder
     private var statusLine: some View {
-        if form.isWorking {
-            SettingsFootnote(String(localized: "Checking server…"))
-        } else if let errorMessage = form.errorMessage {
-            Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                .font(AppFont.footnote())
-                .foregroundStyle(.orange)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        if let errorMessage = form.errorMessage {
+            warning(errorMessage)
 
             if let attempt = form.failedAttempt {
                 ConnectionAttemptDetails(attempt: attempt)
@@ -137,14 +241,13 @@ struct AddServerView: View {
             }
 
             if form.offersWebuiReplace {
-                SettingsButton(String(localized: "Replace…")) { isConfirmingReplace = true }
+                Button("Replace…", role: .destructive) { isConfirmingReplace = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
                     .disabled(form.isConnectionLocked)
             }
         } else if form.showsHermesSignIn, form.signInMethod == .open {
-            Label(HermesSignInMethod.openWarning, systemImage: "exclamationmark.triangle.fill")
-                .font(AppFont.footnote())
-                .foregroundStyle(.orange)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            warning(HermesSignInMethod.openWarning)
                 .accessibilityIdentifier("hermes-open-dashboard-warning")
         } else if form.showsHermesSignIn {
             Label {
@@ -157,6 +260,18 @@ struct AddServerView: View {
         }
     }
 
+    private func warning(_ message: String) -> some View {
+        Label {
+            Text(message)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        }
+        .font(AppFont.subheadline())
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @ViewBuilder
     private var signInFields: some View {
         if form.offersSignInChoice {
@@ -164,35 +279,55 @@ struct AddServerView: View {
         }
 
         if let rejection = form.browserHeaderRejection {
-            Label(rejection, systemImage: "exclamationmark.triangle.fill")
-                .font(AppFont.footnote())
-                .foregroundStyle(.orange)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            warning(rejection)
         }
 
         if form.showsHermesCredentials {
             savedSignInRows
-
-            SettingsTextFieldRow(
-                title: String(localized: "Username"),
-                text: $form.username,
-                placeholder: String(localized: "Dashboard username"),
-                autocapitalization: .never,
-                submitLabel: .next
-            )
         }
 
         if form.showsPasswordField {
-            SettingsTextFieldRow(
-                title: String(localized: "Password"),
-                text: $form.password,
-                placeholder: form.detectedKind == .hermes
-                    ? String(localized: "Dashboard password") : String(localized: "Server password"),
-                autocapitalization: .never,
-                isSecure: true,
-                submitLabel: .go,
-                onSubmit: submit
-            )
+            VStack(spacing: 0) {
+                if form.showsHermesCredentials {
+                    HStack(spacing: 12) {
+                        Image(systemName: "person")
+                            .frame(minWidth: 22)
+                            .foregroundStyle(.appSecondary)
+                            .accessibilityHidden(true)
+                        TextField("Username", text: $form.username, prompt: Text("Dashboard username"))
+                            .textContentType(.username)
+                            .focused($focusedField, equals: .username)
+                            .submitLabel(.next)
+                            .onSubmit { focusedField = .password }
+                            .frame(minHeight: 48)
+                    }
+                    .id(Field.username)
+
+                    Divider()
+                }
+
+                HStack(spacing: 12) {
+                    Image(systemName: "lock")
+                        .frame(minWidth: 22)
+                        .foregroundStyle(.appSecondary)
+                        .accessibilityHidden(true)
+                    SecureField(
+                        "Password",
+                        text: $form.password,
+                        prompt: form.showsHermesCredentials ? Text("Dashboard password") : Text("Server password")
+                    )
+                    .textContentType(.password)
+                    .focused($focusedField, equals: .password)
+                    .submitLabel(.go)
+                    .onSubmit(submit)
+                    .frame(minHeight: 48)
+                }
+                .id(Field.password)
+            }
+            .scrollTargetLayout()
+            .font(AppFont.body())
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
         }
     }
 
@@ -205,6 +340,7 @@ struct AddServerView: View {
         } else {
             ForEach(form.savedSignIns, id: \.connection.id) { saved in
                 Button {
+                    focusedField = nil
                     form.useSavedSignIn(saved)
                 } label: {
                     HStack(spacing: 10) {
@@ -276,25 +412,22 @@ struct AddServerView: View {
             ConnectionOptionsPage(form: form, displayName: $displayName, initials: $initials, colorHex: $colorHex)
         } label: {
             HStack(spacing: 12) {
-                Text("Connection Options")
-                    .font(AppFont.subheadline())
+                Label("Connection Options", systemImage: "slider.horizontal.3")
                     .foregroundStyle(.appPrimary)
-                Spacer(minLength: 12)
-                Group {
-                    if changedOptionCount == 0 {
-                        Text("Default")
-                    } else {
-                        Text(changedOptionCount, format: .number)
-                    }
+                Spacer(minLength: 0)
+                if changedOptionCount > 0 {
+                    Text(changedOptionCount, format: .number)
+                        .font(AppFont.footnote(weight: .medium))
+                        .foregroundStyle(.appSecondary)
+                        .monospacedDigit()
                 }
-                .font(AppFont.subheadline())
-                .foregroundStyle(.appSecondary)
                 Image(systemName: "chevron.forward")
                     .font(AppFont.caption(weight: .semibold))
                     .foregroundStyle(.appTertiary)
                     .accessibilityHidden(true)
             }
-            .frame(minHeight: 30)
+            .font(AppFont.callout(weight: .medium))
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -302,32 +435,23 @@ struct AddServerView: View {
     }
 
     private var submitButton: some View {
-        Button(action: submit) {
-            Text(submitTitle)
-                .font(AppFont.subheadline(weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 30)
-        }
-        .buttonStyle(.appProminent)
-        .controlSize(.large)
-        .disabled(!canSubmit)
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 12)
-        .background(Color(.appCanvas))
+        Button(action: submit) { Text(verbatim: submitTitle) }
+            .buttonStyle(OnboardingPrimaryButtonStyle(usesAppAccent: form.entry != .onboarding))
+            .disabled(!canSubmit)
     }
 
     private func submit() { submit(replacingWebuiServer: false) }
 
     private func submit(replacingWebuiServer: Bool) {
         guard canSubmit, !form.isConnectionLocked else { return }
+        focusedField = nil
         let savedServers = Set(authManager.servers.map(\.id))
         operation = Task {
             guard let url = await form.connect(authManager: authManager, replacingWebuiServer: replacingWebuiServer,
-                                               browser: .init(webAuthenticationSession)) else { return }
+                                               browser: .init(webAuthenticationSession)), !Task.isCancelled else { return }
             let choseIdentity = !displayName.isEmpty || !initials.isEmpty || colorHex != HeaderLogoColor.defaultHex
             if !savedServers.contains(url.absoluteString) || choseIdentity { applyIdentity(to: url) }
-            if !Task.isCancelled { onAdded(url) }
+            onAdded(url)
             dismiss()
         }
     }
@@ -397,10 +521,11 @@ private struct ConnectionOptionsPage: View {
             .padding(.top, 18)
             .padding(.bottom, 36)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Color(.appCanvas))
         .themedPageBackground()
         .navigationTitle(String(localized: "Connection Options"))
-        .navigationBarTitleDisplayMode(.inline)
+        .editorNavigationBar()
     }
 }
 
@@ -409,6 +534,8 @@ struct ServerIdentityEditor: View {
     @Binding var initials: String
     @Binding var colorHex: String
     let fallbackName: String
+    var allowsCollapse = false
+    @State private var isEditing = false
 
     private var previewInitials: String {
         SessionIdentitySettings.displayInitials(
@@ -433,81 +560,89 @@ struct ServerIdentityEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                ServerAvatarBadge(initials: previewInitials, colorHex: colorHex, size: 36)
-
-                Text("Server Avatar")
-                    .font(AppFont.subheadline(weight: .medium))
+        VStack(alignment: .leading, spacing: 8) {
+            if allowsCollapse {
+                Button {
+                    isEditing.toggle()
+                } label: {
+                    HStack(spacing: 12) {
+                        avatar
+                        Text("Identity")
+                            .font(AppFont.body(weight: .medium))
+                        Spacer(minLength: 0)
+                        Text(isEditing ? String(localized: "Done") : String(localized: "Edit"))
+                            .foregroundStyle(.tint)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                HStack(spacing: 12) {
+                    avatar
+                    Text("Server Avatar")
+                        .font(AppFont.callout(weight: .medium))
+                }
             }
 
-            SettingsTextFieldRow(
-                title: String(localized: "Display Name"),
-                text: $displayName,
-                placeholder: fallbackName.isEmpty ? String(localized: "Server") : fallbackName
-            )
+            if !allowsCollapse || isEditing {
+                Divider()
+                SettingsTextFieldRow(
+                    title: String(localized: "Display Name"),
+                    text: $displayName,
+                    placeholder: fallbackName.isEmpty ? String(localized: "Server") : fallbackName
+                )
 
-            SettingsTextFieldRow(title: String(localized: "Initials"), text: initialsBinding, placeholder: previewInitials)
-
-            HeaderLogoColorSettings(selectedHex: $colorHex, customColor: colorBinding)
+                SettingsTextFieldRow(title: String(localized: "Initials"), text: initialsBinding, placeholder: previewInitials)
+                Divider()
+                HeaderLogoColorSettings(selectedHex: $colorHex, customColor: colorBinding)
+            }
         }
+    }
+
+    private var avatar: some View {
+        ServerAvatarBadge(initials: previewInitials, colorHex: colorHex, size: 44)
     }
 }
 
 private struct SettingsCard<Content: View>: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
-    @ScaledMetric(relativeTo: .body) private var contentSpacing: CGFloat = 12
 
-    var title: String?
-    @ViewBuilder let content: Content
+    let title: String?
+    let isFocused: Bool
+    let content: Content
 
-    init(title: String? = nil, @ViewBuilder content: () -> Content) {
+    init(title: String? = nil, isFocused: Bool = false, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.isFocused = isFocused
         self.content = content()
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18)
+        let highContrast = colorSchemeContrast == .increased
 
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 10) {
             if let title {
                 Text(title)
-                    .textCase(.uppercase)
-                    .font(AppFont.caption(weight: .semibold))
-                    .foregroundStyle(.appSecondary)
-                    .padding(.horizontal, 4)
-                    .padding(.bottom, 8)
+                    .font(AppFont.headline())
+                    .accessibilityAddTraits(.isHeader)
             }
 
-            VStack(alignment: .leading, spacing: contentSpacing) {
+            VStack(alignment: .leading, spacing: 10) {
                 content
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                shape.fill(Color(.appSurface).opacity(cardFillOpacity))
-            }
-            .adaptiveGlass(
-                .regular,
-                fallbackMaterial: .regularMaterial,
-                in: shape
-            )
+            .background(Color(.appSurface), in: shape)
             .overlay {
-                shape
-                    .stroke(Color(.appText).opacity(cardStrokeOpacity), lineWidth: 0.7)
-                    .allowsHitTesting(false)
+                shape.strokeBorder(
+                    isFocused ? Color.accentColor : Color(.appText).opacity(highContrast ? 0.45 : 0.07),
+                    lineWidth: isFocused ? 2 : 1
+                )
+                .allowsHitTesting(false)
             }
         }
-    }
-
-    private var cardFillOpacity: Double {
-        reduceTransparency ? 1 : 0.34
-    }
-
-    private var cardStrokeOpacity: Double {
-        colorSchemeContrast == .increased ? 0.16 : 0.06
     }
 }
 
@@ -523,60 +658,5 @@ private struct SettingsFootnote: View {
             .font(AppFont.caption())
             .foregroundStyle(.appSecondary)
             .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-private struct SettingsButton: View {
-    let title: String
-    var role: ButtonRole?
-    var isLoading = false
-    let action: () -> Void
-
-    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
-
-    init(_ title: String, role: ButtonRole? = nil, isLoading: Bool = false, action: @escaping () -> Void) {
-        self.title = title
-        self.role = role
-        self.isLoading = isLoading
-        self.action = action
-    }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-
-        Button(role: role, action: action) {
-            Group {
-                if isLoading {
-                    ProgressView()
-                } else {
-                    Text(title)
-                }
-            }
-            .font(AppFont.subheadline(weight: .medium))
-            .foregroundStyle(role == .destructive ? .red : Color(.appText))
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 46)
-            .background {
-                shape.fill((role == .destructive ? Color.red : Color(.appText)).opacity(0.08))
-            }
-            .adaptiveGlass(
-                .regular,
-                isInteractive: true,
-                tint: role == .destructive ? .red.opacity(0.08) : nil,
-                fallbackMaterial: .thinMaterial,
-                in: shape
-            )
-            .overlay {
-                shape
-                    .stroke((role == .destructive ? Color.red : Color(.appText)).opacity(strokeOpacity), lineWidth: 0.7)
-                    .allowsHitTesting(false)
-            }
-            .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var strokeOpacity: Double {
-        colorSchemeContrast == .increased ? 0.24 : 0.12
     }
 }

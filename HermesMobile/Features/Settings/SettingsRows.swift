@@ -32,7 +32,12 @@ struct ServerProfileRow: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var settingsSearchHighlight: String?
+}
+
 struct SettingsLabel: View {
+    @Environment(\.settingsSearchHighlight) private var searchHighlight
     let title: String
     let systemImage: String
     var note: String?
@@ -51,8 +56,14 @@ struct SettingsLabel: View {
             }
         } icon: {
             Image(systemName: systemImage)
-                .foregroundStyle(.appSecondary)
+                .foregroundStyle(searchHighlight == title ? Color(.appText) : Color(.appTextSecondary))
+                .background {
+                    if searchHighlight == title {
+                        Circle().fill(Color(.appAccent).opacity(0.16)).frame(width: 34, height: 34)
+                    }
+                }
         }
+        .fontWeight(searchHighlight == title ? .semibold : nil)
     }
 }
 
@@ -84,11 +95,14 @@ struct ServerAvatarBadge: View {
 
     var body: some View {
         Text(initials)
-            .font(AppFont.caption(weight: .semibold))
+            .font(AppFont.subheadline(weight: .bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+            .padding(4)
             .foregroundStyle(HeaderLogoColor.prefersDarkForeground(for: colorHex) ? Color.black : Color.white)
             .frame(width: size, height: size)
             .background(HeaderLogoColor.color(for: colorHex), in: Circle())
-            .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
+            .overlay(Circle().strokeBorder(Color(.appText).opacity(0.12), lineWidth: 1))
             .accessibilityHidden(true)
     }
 }
@@ -115,56 +129,47 @@ struct SettingsTextFieldRow: View {
     let title: String
     @Binding var text: String
     let placeholder: String
-    var keyboardType: UIKeyboardType = .default
     var autocapitalization: TextInputAutocapitalization = .words
     var isSecure = false
-    var submitLabel: SubmitLabel = .return
-    var isStacked = false
-    var onSubmit: (() -> Void)? = nil
+    @FocusState private var focused: Bool
 
     var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize || isStacked {
-                VStack(alignment: .leading, spacing: 6) {
-                    titleLabel
-                    textField
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        let stacked = dynamicTypeSize >= .xxLarge
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+
+        layout {
+            Text(title)
+                .font(AppFont.callout())
+                .accessibilityHidden(true)
+                .layoutPriority(1)
+
+            HStack(spacing: 0) {
+                Group {
+                    if isSecure {
+                        SecureField(title, text: $text, prompt: Text(placeholder))
+                    } else {
+                        TextField(title, text: $text, prompt: Text(placeholder))
+                    }
                 }
-            } else {
-                HStack(spacing: 12) {
-                    titleLabel
+                .focused($focused)
+                .font(AppFont.callout())
+                .textInputAutocapitalization(autocapitalization)
+                .autocorrectionDisabled()
+                .multilineTextAlignment(stacked ? .leading : .trailing)
+                .frame(maxWidth: .infinity, minHeight: 44)
 
-                    Spacer(minLength: 12)
-
-                    textField
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 190)
+                if focused && !text.isEmpty {
+                    Button { text = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.appSecondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Clear")
+                    .buttonStyle(.plain)
                 }
             }
         }
-    }
-
-    private var titleLabel: some View {
-        Text(title)
-            .font(AppFont.subheadline())
-    }
-
-    @ViewBuilder
-    private var textField: some View {
-        Group {
-            if isSecure {
-                SecureField(placeholder, text: $text)
-            } else {
-                TextField(placeholder, text: $text)
-            }
-        }
-        .font(AppFont.subheadline())
-        .textInputAutocapitalization(autocapitalization)
-        .autocorrectionDisabled()
-        .keyboardType(keyboardType)
-        .submitLabel(submitLabel)
-        .onSubmit { onSubmit?() }
     }
 }
 
@@ -195,14 +200,11 @@ struct HeaderLogoColorSettings: View {
                 .frame(height: 48)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
-                .background(Color.black.opacity(0.26), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                )
+                .background(Color(.appCanvas), in: .rect(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(.appSeparator), lineWidth: 1))
                 .accessibilityHidden(true)
 
-            HStack(spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 4) {
                 ForEach(HeaderLogoColor.presets) { preset in
                     HeaderLogoColorPresetButton(
                         preset: preset,
@@ -234,7 +236,7 @@ private struct HeaderLogoColorPresetButton: View {
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(AppFont.caption(weight: .bold))
-                        .foregroundStyle(preset.hex == "#FFFFFF" ? .black : .white)
+                        .foregroundStyle(HeaderLogoColor.prefersDarkForeground(for: preset.hex) ? Color.black : Color.white)
                         .accessibilityHidden(true)
                 }
             }

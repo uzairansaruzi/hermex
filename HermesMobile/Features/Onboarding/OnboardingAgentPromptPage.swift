@@ -5,35 +5,28 @@ struct OnboardingAgentPromptPage: View {
     @Binding var copiedPrompts: Set<OnboardingSetupPrompt>
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 28) {
-                OnboardingStepHeader(
-                    stepNumber: 1,
-                    icon: "terminal",
-                    title: shownPrompt.title,
-                    description: shownPrompt.description
-                )
+        VStack(spacing: 16) {
+            OnboardingStepHeader(
+                stepNumber: 1,
+                icon: "terminal",
+                title: shownPrompt.title,
+                description: shownPrompt.description
+            )
 
-                VStack(spacing: 16) {
-                    OnboardingAgentPromptCard(
-                        prompt: shownPrompt.text,
-                        isCopied: copiedPrompts.contains(shownPrompt),
-                        onCopy: { copiedPrompts.insert(shownPrompt) }
-                    )
+            OnboardingAgentPromptCard(
+                prompt: shownPrompt.text,
+                isCopied: copiedPrompts.contains(shownPrompt),
+                onCopy: { copiedPrompts.insert(shownPrompt) }
+            )
 
-                    Button(shownPrompt.switchTitle) {
-                        shownPrompt = shownPrompt.alternative
-                    }
-                    .font(AppFont.footnote(weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
+            Button {
+                shownPrompt = shownPrompt.alternative
+            } label: {
+                Text(shownPrompt.switchTitle)
+                    .font(AppFont.subheadline(weight: .medium))
                     .multilineTextAlignment(.center)
-                    .buttonStyle(.plain)
-                }
+                    .frame(minHeight: 44)
             }
-            .padding(.horizontal, 28)
-            .padding(.top, 24)
-            .padding(.bottom, OnboardingView.bottomFadeHeight + 16)
         }
-        .scrollBounceBehavior(.basedOnSize)
     }
 }

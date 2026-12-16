@@ -315,6 +315,15 @@ private extension UIColor {
     }
 }
 
+extension Color {
+    static func swipeBackground(_ color: UIColor) -> Color {
+        Color(uiColor: UIColor { traits in
+            color.resolvedColor(with: traits)
+                .adjustedForContrast(ColorContrast.minimum, on: [.white], toward: .black)
+        })
+    }
+}
+
 struct AppTextStyle: ShapeStyle {
     enum Level { case primary, secondary, tertiary }
 

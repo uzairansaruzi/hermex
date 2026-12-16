@@ -53,7 +53,7 @@ struct APIKeyForm: View {
         .interactiveDismissDisabled(isWriting)
         .themedPageBackground()
         .navigationTitle(key?.title ?? String(localized: "Custom Key"))
-        .navigationBarTitleDisplayMode(.inline)
+        .editorNavigationBar()
         .navigationBarBackButtonHidden(isWriting)
         .toolbar {
             if let onCancel {
@@ -145,7 +145,7 @@ struct APIKeyPicker: View {
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
             .themedPageBackground()
             .navigationTitle("Add Key")
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", action: onDone)

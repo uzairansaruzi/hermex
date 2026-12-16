@@ -217,7 +217,7 @@ private struct PluginFilterChips: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(PluginsModel.Filter.allCases, id: \.self) { filter in
-                    PluginChip(title: "\(filter.title) \(model.count(of: filter))", isSelected: model.filter == filter) {
+                    AppFilterChip(title: "\(filter.title) \(model.count(of: filter))", isSelected: model.filter == filter) {
                         model.filter = filter
                     }
                 }

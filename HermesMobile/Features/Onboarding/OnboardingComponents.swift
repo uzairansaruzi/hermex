@@ -1,32 +1,26 @@
 import SwiftUI
 import UIKit
 
-struct HeroBadge: View {
-    let systemImage: String
-    let title: String
-
-    var body: some View {
-        Label(title, systemImage: systemImage)
-            .font(AppFont.caption(weight: .medium))
-            .foregroundStyle(.white.opacity(0.68))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(Color.white.opacity(0.06), in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
-    }
+extension Color {
+    static let onboardingGold = Color(red: 1, green: 0.75, blue: 0.15)
 }
 
 struct OnboardingPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    var usesAppAccent = false
+
     func makeBody(configuration: Configuration) -> some View {
+        let ink = usesAppAccent ? Color(.appOnAccent) : .black
+        let fill = usesAppAccent ? Color(.appAccent) : .onboardingGold
         configuration.label
-            .font(AppFont.subheadline(weight: .semibold))
-            .foregroundStyle(.black)
-            .lineLimit(1)
-            .minimumScaleFactor(0.78)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 15)
-            .background(Color(red: 1.0, green: 0.74, blue: 0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .font(AppFont.body(weight: .semibold))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(isEnabled ? ink : Color(.appTextSecondary))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(isEnabled ? fill : Color(.appFillTertiary), in: Capsule())
+            .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.78 : 1)
     }
 }
@@ -37,44 +31,41 @@ struct OnboardingStepHeader: View {
     let title: String
     let description: String
 
-    private let accent = Color(red: 1.0, green: 0.74, blue: 0.10)
-
     var body: some View {
-        VStack(spacing: 20) {
-            Image(systemName: icon)
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(.white)
-                .frame(width: 80, height: 80)
-                .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color.white.opacity(0.06))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(accent.opacity(0.35), lineWidth: 1)
-                )
-                .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(AppFont.headline())
+                    .foregroundStyle(.black)
+                    .frame(minWidth: 36, minHeight: 36)
+                    .background(Color.onboardingGold, in: .rect(cornerRadius: 11))
+                    .accessibilityHidden(true)
 
-            VStack(spacing: 10) {
                 Text("STEP \(stepNumber)")
-                    .font(AppFont.caption2(weight: .bold))
-                    .foregroundStyle(accent.opacity(0.8))
-                    .kerning(1.5)
+                    .font(AppFont.caption(weight: .bold))
+                    .foregroundStyle(Color(.appText).opacity(0.70))
+                    .kerning(1)
 
-                Text(title)
-                    .font(AppFont.fixed(size: 28, weight: .bold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text(description)
-                    .font(AppFont.subheadline())
-                    .foregroundStyle(.white.opacity(0.45))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                ForEach(1...OnboardingFlowPolicy.setupPageCount, id: \.self) { step in
+                    Capsule()
+                        .fill(step == stepNumber ? Color(.appText) : Color(.appFill))
+                        .frame(width: step == stepNumber ? 24 : 8, height: 8)
+                        .accessibilityHidden(true)
+                }
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(String(localized: "Page \(stepNumber) of \(OnboardingFlowPolicy.setupPageCount)"))
+
+            Text(title)
+                .font(AppFont.title(weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+
+            Text(description)
+                .font(AppFont.callout())
+                .foregroundStyle(Color(.appText).opacity(0.70))
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -83,61 +74,125 @@ struct OnboardingAgentPromptCard: View {
     let isCopied: Bool
     let onCopy: () -> Void
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showsPrompt = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ScrollView(.vertical, showsIndicators: true) {
-                Text(prompt)
-                    .font(.system(.footnote, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.82))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-            }
-            .frame(maxHeight: 220)
+            Text(prompt)
+                .font(AppFont.mono(style: .footnote))
+                .lineLimit(4)
+                .forcedLeftToRight()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
 
-            Button {
-                UIPasteboard.general.string = prompt
-                ChatHaptics.copied(isEnabled: isHapticsEnabled)
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                    onCopy()
+            Divider()
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    copyButton
+                    Spacer(minLength: 0)
+                    previewButton
                 }
-            } label: {
-                Label(isCopied ? String(localized: "Copied") : String(localized: "Copy prompt"), systemImage: isCopied ? "checkmark" : "doc.on.doc")
-                    .font(AppFont.subheadline(weight: .semibold))
-                    .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 4) {
+                    copyButton
+                    previewButton
+                }
             }
-            .buttonStyle(OnboardingPrimaryButtonStyle())
-            .accessibilityLabel(isCopied ? String(localized: "Agent setup prompt copied") : String(localized: "Copy agent setup prompt"))
         }
         .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.white.opacity(0.055))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.white.opacity(0.1), lineWidth: 1)
-        )
+        .background(Color(.appSurface), in: .rect(cornerRadius: 20))
+        .sheet(isPresented: $showsPrompt) {
+            NavigationStack {
+                ScrollView {
+                    Text(prompt)
+                        .font(AppFont.mono(style: .footnote))
+                        .forcedLeftToRight()
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+                .safeAreaInset(edge: .bottom) {
+                    copyButton
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(.appMaterial(.bar))
+                }
+                .themedPageBackground()
+                .navigationTitle("Prompt")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showsPrompt = false }
+                    }
+                }
+            }
+            .adaptivePagePresentation()
+        }
+    }
+
+    private var previewButton: some View {
+        Button {
+            showsPrompt = true
+        } label: {
+            Text("Preview")
+                .font(AppFont.callout(weight: .medium))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+    }
+
+    private var copyButton: some View {
+        Button {
+            UIPasteboard.general.string = prompt
+            ChatHaptics.copied(isEnabled: isHapticsEnabled)
+            onCopy()
+        } label: {
+            Label(isCopied ? String(localized: "Copied") : String(localized: "Copy prompt"), systemImage: isCopied ? "checkmark" : "doc.on.doc")
+                .font(AppFont.callout(weight: .semibold))
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isCopied ? String(localized: "Agent setup prompt copied") : String(localized: "Copy agent setup prompt"))
     }
 }
 
-struct OnboardingPageIndicator: View {
-    let pageCount: Int
-    let currentPage: Int
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+struct HermexPixelField: View {
+    let tint: Color
 
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(0..<pageCount, id: \.self) { index in
-                Capsule()
-                    .fill(index == currentPage ? Color.white : Color.white.opacity(0.18))
-                    .frame(width: index == currentPage ? 24 : 8, height: 8)
+        GeometryReader { proxy in
+            let size = proxy.size
+            let pitch = size.width / 24
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            Path { pixels in
+                for row in -7...7 {
+                    for column in -11...11 {
+                        let x = CGFloat(column) / 12
+                        let y = CGFloat(row) / 8
+                        let side = min(3.5, pitch * 0.25) * max(0, 1 - x * x - y * y)
+                        guard side > 0 else { continue }
+                        pixels.addRect(CGRect(
+                            x: center.x + CGFloat(column) * pitch - side / 2,
+                            y: center.y + CGFloat(row) * pitch - side / 2,
+                            width: side, height: side
+                        ))
+                    }
+                }
             }
+            .fill(Color(.appText).opacity(0.16))
+            Path { stars in
+                for (x, y, scale) in [(-8, -4, 1.0), (5, -5, 0.55), (9, 4, 0.8), (-4, 5, 0.5)] {
+                    let unit = pitch * scale * 0.35
+                    let midX = center.x + CGFloat(x) * pitch
+                    let midY = center.y + CGFloat(y) * pitch
+                    for row in -2...2 {
+                        let width = CGFloat(5 - 2 * abs(row)) * unit
+                        stars.addRect(CGRect(x: midX - width / 2, y: midY + (CGFloat(row) - 0.5) * unit, width: width, height: unit))
+                    }
+                }
+            }
+            .fill(tint)
         }
-        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: currentPage)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "Page \(currentPage + 1) of \(pageCount)"))
+        .accessibilityHidden(true)
     }
 }

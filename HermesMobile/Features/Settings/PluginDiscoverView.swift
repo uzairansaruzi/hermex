@@ -67,9 +67,9 @@ struct PluginDiscoverSections: View {
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                PluginChip(title: String(localized: "All"), isSelected: model.discoverCategory == nil) { model.discoverCategory = nil }
+                AppFilterChip(title: String(localized: "All"), isSelected: model.discoverCategory == nil) { model.discoverCategory = nil }
                 ForEach(model.discoverCategories, id: \.self) { category in
-                    PluginChip(title: Self.title(of: category), isSelected: model.discoverCategory == category) {
+                    AppFilterChip(title: Self.title(of: category), isSelected: model.discoverCategory == category) {
                         model.discoverCategory = category
                     }
                 }
@@ -94,25 +94,6 @@ struct PluginDiscoverSections: View {
         case "desktop": String(localized: "Desktop")
         default: category.capitalized
         }
-    }
-}
-
-struct PluginChip: View {
-    let title: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(verbatim: title)
-                .font(AppFont.footnote(weight: isSelected ? .semibold : .regular))
-                .padding(.horizontal, 11)
-                .padding(.vertical, 5)
-                .foregroundStyle(isSelected ? Color(.appCanvas) : Color(.appText))
-                .background(isSelected ? Color(.appText) : Color(.appGroupedSurface), in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

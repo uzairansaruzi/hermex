@@ -80,9 +80,9 @@ struct ConnectedAppsView: View {
         if !model.categories.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    PluginChip(title: String(localized: "All"), isSelected: model.category == nil) { model.category = nil }
+                    AppFilterChip(title: String(localized: "All"), isSelected: model.category == nil) { model.category = nil }
                     ForEach(model.categories, id: \.self) { category in
-                        PluginChip(title: category, isSelected: model.category == category) { model.category = category }
+                        AppFilterChip(title: category, isSelected: model.category == category) { model.category = category }
                     }
                 }
             }

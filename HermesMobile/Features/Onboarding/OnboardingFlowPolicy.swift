@@ -5,7 +5,7 @@ enum OnboardingFlowPolicy {
     static let agentPromptPageIndex = 0
 
     static let webUISetupPrompt = """
-Set up Hermes Web UI on this machine for access from my iPhone via Tailscale.
+Set up Hermes Web UI on this machine for access from my iPhone or iPad via Tailscale.
 
 Hermes Web UI uses the Python standard library + vanilla JavaScript. Use only Python's standard library and the repository's existing frontend; do not add dependencies.
 
@@ -32,12 +32,12 @@ Verify in this order:
 
 Treat binding to `0.0.0.0` or using a Tailscale IP over plain HTTP as an explicit manual fallback only. Explain the additional exposure and require my confirmation. Do not automate it.
 
-Reply with the exact HTTPS URL, password, launcher, and both health-check results, plus any remaining action required on my iPhone. Do not include the full `.env` contents.
-Do not use Cloudflare. Optimize for Tailscale + iPhone.
+Reply with the exact HTTPS URL, password, launcher, and both health-check results, plus any remaining action required on my iPhone or iPad. Do not include the full `.env` contents.
+Do not use Cloudflare. Optimize for Tailscale on iOS and iPadOS.
 """
 
     static let hermesSetupPrompt = """
-Set up the Hermes dashboard on this machine for access from my iPhone.
+Set up the Hermes dashboard on this machine for access from my iPhone or iPad.
 
 Inventory before changing anything:
 - Find the running `hermes dashboard` process, its `--host` and `--port` (default 9119), its launcher or service, and its `config.yaml`. Reuse and preserve working state instead of reinstalling it.
@@ -50,17 +50,17 @@ Require sign-in:
 - Keep an existing `dashboard.basic_auth.secret`. Otherwise set it to a random value of at least 32 bytes (for example `openssl rand -base64 32`) so sign-ins survive a restart.
 - Edit only these keys and `dashboard.public_url` in `config.yaml`, and preserve every other line. Do not print `config.yaml` or the secret.
 
-Choose the address my iPhone will use:
+Choose the address my iPhone or iPad will use:
 - Prefer HTTPS: an existing Cloudflare Tunnel or private network (such as Tailscale) route to the dashboard, with the dashboard still bound to `127.0.0.1`. If none exists, propose the exact steps to add one and wait for me to approve them.
 - Treat same Wi-Fi over plain HTTP as an explicit manual fallback only. Explain that the password then crosses the network unencrypted, and require my confirmation before binding beyond loopback.
-- Set `dashboard.public_url` to the exact address my iPhone will use, scheme and host (for example `https://hermes.example.com`). Without it the dashboard rejects the phone with `400 Invalid Host header`.
+- Set `dashboard.public_url` to the exact address my iPhone or iPad will use, scheme and host (for example `https://hermes.example.com`). Without it the dashboard rejects the app with `400 Invalid Host header`.
 - Restart only the dashboard, through its existing launcher or service, and tell me before you do. Do not configure auto-start yourself; propose the exact OS-appropriate commands and wait for me to run them.
 
 Verify in this order:
 1. Confirm the dashboard locally with `curl --fail http://127.0.0.1:9119/api/status` (use the actual port).
-2. Confirm the phone's address with `curl --fail <exact-phone-address>/api/status`, keeping its scheme and port (`https://` unless I confirmed the same Wi-Fi fallback), and check that it reports `"auth_required": true` with `basic` in `auth_providers`.
+2. Confirm the app's address with `curl --fail <exact-phone-address>/api/status`, keeping its scheme and port (`https://` unless I confirmed the same Wi-Fi fallback), and check that it reports `"auth_required": true` with `basic` in `auth_providers`.
 
-Reply with the exact address, username, password, and both check results, plus any remaining action required on my iPhone. Do not include `config.yaml` or the secret.
+Reply with the exact address, username, password, and both check results, plus any remaining action required on my iPhone or iPad. Do not include `config.yaml` or the secret.
 """
 
     static let initialSetupPrompt: OnboardingSetupPrompt = .hermes
