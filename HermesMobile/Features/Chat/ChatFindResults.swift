@@ -3,6 +3,7 @@ import SwiftUI
 struct ChatFindResults: View {
     @Bindable var find: ChatFind
     var sidebar = false
+    var loadFailure: ChatTranscriptLoadFailure?
 
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var type
@@ -20,6 +21,7 @@ struct ChatFindResults: View {
                             .foregroundStyle(Color(.appTextSecondary))
                     }
                 }
+                .foregroundStyle(.appPrimary)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .accessibilityAddTraits(.isHeader)
                 .lineLimit(1)
@@ -28,8 +30,24 @@ struct ChatFindResults: View {
                 .padding(.top, 8)
             }
             field
+                .foregroundStyle(.appPrimary)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
+            if let loadFailure {
+                loadFailure
+            } else {
+                matches.foregroundStyle(.appPrimary)
+            }
+        }
+        .frame(maxWidth: ChatReadingWidth.maximum)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.appCanvas).ignoresSafeArea())
+        .onChange(of: find.focusRequest, initial: true) { focused = find.focusRequest != nil }
+        .onChange(of: focused) { find.searchFocusChanged(focused) }
+    }
+
+    private var matches: some View {
+        VStack(spacing: 0) {
             if !find.isPromptList {
                 speakers
                     .padding(.horizontal, 16)
@@ -58,12 +76,6 @@ struct ChatFindResults: View {
                 }
             }
         }
-        .frame(maxWidth: ChatReadingWidth.maximum)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .foregroundStyle(.appPrimary)
-        .background(Color(.appCanvas).ignoresSafeArea())
-        .onChange(of: find.focusRequest, initial: true) { focused = find.focusRequest != nil }
-        .onChange(of: focused) { find.searchFocusChanged(focused) }
     }
 
     private var field: some View {
@@ -360,13 +372,14 @@ struct ChatFindLayer: ViewModifier {
     let find: ChatFind
     let model: ChatViewModel
     let ready: Bool
+    let loadFailure: ChatTranscriptLoadFailure?
     @Environment(\.sidebarFind) private var sidebar
     @Environment(\.dismiss) private var dismiss
     let returnToSessionSearch: (() -> Void)?
 
     func body(content: Content) -> some View {
         let local = find.isPresented && sidebar !== find
-        let showingResults = local && !find.isReading && !find.transcriptFailed
+        let showingResults = local && !find.isReading
         VStack(spacing: 0) {
             if local && find.isReading {
                 ChatFindBar(find: find) {
@@ -381,7 +394,7 @@ struct ChatFindLayer: ViewModifier {
         }
         .overlay {
             if showingResults {
-                ChatFindResults(find: find)
+                ChatFindResults(find: find, loadFailure: loadFailure)
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
             }

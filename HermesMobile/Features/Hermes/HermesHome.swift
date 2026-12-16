@@ -9,7 +9,6 @@ struct HermesHome {
     let avatar: SessionsHeader.Avatar
     let tab: Binding<HermesHomeTab>
     var isSidebar = false
-    var openBotMatch: ((BotDestination) -> Void)?
 }
 
 struct HermesHomeSearch {
@@ -99,6 +98,7 @@ private struct HermesHomeRailItems<Filter: View, NewChat: View>: ToolbarContent 
 }
 
 extension EnvironmentValues {
+    @Entry var openBotMatch: ((BotDestination) -> Void)?
     @Entry var homeBarOwnsSearch = false
     @Entry var splitDetailHasVerticalBar = false
 }

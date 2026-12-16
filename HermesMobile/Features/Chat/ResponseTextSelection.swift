@@ -191,8 +191,9 @@ extension View {
 }
 
 extension View {
-    func responseSelectableText(_ text: String, separator: String = "\n", tableColumn: Int? = nil) -> some View {
-        modifier(ResponseSelectionLeaf(text: text, separator: separator, tableColumn: tableColumn))
+    func responseSelectableText(_ text: String, separator: String = "\n", tableColumn: Int? = nil,
+                                matchOffsets: IndexSet? = nil) -> some View {
+        modifier(ResponseSelectionLeaf(text: text, separator: separator, tableColumn: tableColumn, matchOffsets: matchOffsets))
     }
 }
 
@@ -200,12 +201,13 @@ private struct ResponseSelectionLeaf: ViewModifier {
     let text: String
     let separator: String
     let tableColumn: Int?
+    let matchOffsets: IndexSet?
     @Environment(\.responseSelectionScope) private var scope
     @Environment(\.chatFindMatch) private var highlight
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if let highlight, let matches = Self.offsets(of: highlight.term, in: text) {
+        if let highlight, let matches = matchOffsets ?? highlight.offsets(in: text), !matches.isEmpty {
             selectable(content).modifier(MatchedText(highlight: highlight, matches: matches, text: text))
         } else {
             selectable(content)
@@ -220,8 +222,22 @@ private struct ResponseSelectionLeaf: ViewModifier {
             content
         }
     }
+}
 
-    static func offsets(of term: String, in text: String) -> IndexSet? {
+extension TranscriptHighlight {
+    func segmentOffsets(in segments: [String]) -> [IndexSet] {
+        let matches = offsets(in: segments.joined()) ?? []
+        var start = 0
+        return segments.map { segment in
+            let end = start + segment.utf16.count
+            var local = matches.intersection(IndexSet(integersIn: start..<end))
+            local.shift(startingAt: start, by: -start)
+            start = end
+            return local
+        }
+    }
+
+    fileprivate func offsets(in text: String) -> IndexSet? {
         guard !term.isEmpty else { return nil }
         let source = text as NSString
         var hits = IndexSet()

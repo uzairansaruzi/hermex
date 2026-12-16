@@ -12,6 +12,11 @@ struct ContentView: View {
 
     var body: some View {
         content
+            .environment(\.openBotMatch, { destination in
+                guard case .loggedIn(let server) = authManager.state, server == destination.server else { return }
+                _ = pendingLinks.route(destination, state: authManager.state, servers: authManager.servers,
+                                       isBotModeEnabled: isBotModeEnabled)
+            })
             .moveToHermesNotices(authManager)
             .onOpenURL(perform: handleOpenURL)
             .task {
@@ -575,8 +580,7 @@ struct HermesServerHome: View {
 
     var body: some View {
         let identity = HermesServerIdentity(account: authManager.activeServer, server: server)
-        let home = HermesHome(title: identity.title, avatar: avatar(identity), tab: $tab, isSidebar: usesSplit,
-                              openBotMatch: { pendingBotDestination = $0 })
+        let home = HermesHome(title: identity.title, avatar: avatar(identity), tab: $tab, isSidebar: usesSplit)
         Group {
             if usesSplit {
                 homeContent(home)

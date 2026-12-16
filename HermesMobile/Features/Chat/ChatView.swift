@@ -1062,6 +1062,7 @@ struct ChatView: View {
             find: chatFind,
             model: viewModel,
             ready: isInitialComposerContentReady || !loadsInitialMessages,
+            loadFailure: showsLoadFailureInFind ? transcriptLoadFailure : nil,
             returnToSessionSearch: onReturnToSessionSearch
         ))
         .themedPageBackground()
@@ -2462,6 +2463,20 @@ struct ChatView: View {
         }
     }
 
+    private var showsLoadFailureInFind: Bool {
+        chatFind.transcriptFailed && !chatFind.isReading && sidebarFind !== chatFind
+    }
+
+    private var transcriptLoadFailure: ChatTranscriptLoadFailure? {
+        guard !viewModel.isLoading, let message = viewModel.errorMessage else { return nil }
+        return ChatTranscriptLoadFailure(
+            message: message,
+            hostReason: viewModel.errorUnserved?.hostReason,
+            retry: viewModel.errorMayRetry ? { await loadMessages() } : nil,
+            onServeEveryProfile: viewModel.errorUnserved == nil ? nil : { servingProfile = viewModel.errorUnserved?.profile }
+        )
+    }
+
     private func transcript(history: HermesPromptPageContext? = nil) -> some View {
         let page = history?.page
         let live = page == nil ? viewModel : nil
@@ -2469,10 +2484,7 @@ struct ChatView: View {
         let isScrolledNearBottom = live != nil && self.isScrolledNearBottom
         return ChatTranscriptView(
             isLoading: live?.isLoading == true,
-            errorMessage: live?.errorMessage,
-            errorMayRetry: live?.errorMayRetry == true,
-            errorHostReason: live?.errorUnserved?.hostReason,
-            onServeEveryProfile: live?.errorUnserved == nil ? nil : { servingProfile = viewModel.errorUnserved?.profile },
+            loadFailure: live == nil || showsLoadFailureInFind ? nil : transcriptLoadFailure,
             messages: page?.messages ?? viewModel.messages,
             displayedTranscriptMessages: page?.rows ?? displayedTranscriptMessages,
             compressionReferenceCard: page?.compression ?? live?.compressionReferenceCard,
@@ -3220,6 +3232,7 @@ struct ChatView: View {
     }
 
     private func sendVoiceNote(audioData: Data, filename: String) async {
+        chatFind.close()
         prepareTranscriptForExplicitSend()
 
         let didSend = await viewModel.sendVoiceNote(

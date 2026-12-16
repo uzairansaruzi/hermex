@@ -540,6 +540,25 @@ private struct DrawableFenceSheetPage: View {
     }
 }
 
+struct UnwrappedCodeLine<Segment>: View {
+    @Environment(\.chatFindMatch) private var highlight
+    let segments: [Segment]
+    let text: KeyPath<Segment, String>
+    let render: (Segment) -> Text
+
+    var body: some View {
+        let offsets = segments.count > 1 ? highlight?.segmentOffsets(in: segments.map { $0[keyPath: text] }) : nil
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            ForEach(segments.indices, id: \.self) { index in
+                let segment = segments[index]
+                render(segment)
+                    .responseSelectableText(segment[keyPath: text], separator: index == segments.indices.last ? "\n" : "",
+                                            matchOffsets: offsets?[index])
+            }
+        }
+    }
+}
+
 private struct PlainCodeBlockText: View {
     let content: String
     var wraps = false
@@ -561,11 +580,8 @@ private struct PlainCodeBlockText: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .multilineTextAlignment(.leading)
                 } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        ForEach(line.segments) { segment in
-                            Text(verbatim: segment.text)
-                                .responseSelectableText(segment.text, separator: segment.id == line.segments.last?.id ? "\n" : "")
-                        }
+                    UnwrappedCodeLine(segments: line.segments, text: \.text) {
+                        Text(verbatim: $0.text)
                     }
                 }
             }
@@ -602,11 +618,8 @@ private struct HighlightedCodeBlockText: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .multilineTextAlignment(.leading)
                 } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        ForEach(line.segments) { segment in
-                            Text(AttributedString(segment.attributedText))
-                                .responseSelectableText(segment.attributedText.string, separator: segment.id == line.segments.last?.id ? "\n" : "")
-                        }
+                    UnwrappedCodeLine(segments: line.segments, text: \.attributedText.string) {
+                        Text(AttributedString($0.attributedText))
                     }
                 }
             }

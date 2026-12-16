@@ -121,6 +121,7 @@ struct ChatMatch: Identifiable, Equatable {
     private(set) var timeline: HermesPromptJump.Timeline?
     private(set) var pendingSelection: ChatMatch?
     var revealedTarget: Target?
+    @ObservationIgnored private var scannedStreamID: String?
     @ObservationIgnored var readerMoved = false
     var transcriptFailed = false
     var loadingOlder = false
@@ -213,10 +214,11 @@ struct ChatMatch: Identifiable, Equatable {
 
     func run(_ input: Request, rows: [TranscriptMessage], streamingID: String?,
              hidesAttachmentPaths: Bool, selectsNewest: Bool = true) async {
-        guard input == request else { return }
+        guard !Task.isCancelled, input == request else { return }
+        scannedStreamID = streamingID
         let result = await ChatMatch.scan(rows, term: input.text, streamingID: streamingID,
                                           hidesAttachmentPaths: hidesAttachmentPaths, seeking: pendingExcerpt)
-        guard !Task.isCancelled, request == input else { return }
+        guard !Task.isCancelled, request == input, scannedStreamID == streamingID else { return }
         let previous = visible.last?.id
         if hits.first?.earlier != nil {
             let currentIDs = Set(result.hits.compactMap(\.rowID))
@@ -245,7 +247,7 @@ struct ChatMatch: Identifiable, Equatable {
         guard hasSearched, input == request, pendingExcerpt == nil, !input.text.isEmpty else { return }
         let result = await ChatMatch.scan([row], term: input.text, streamingID: row.message.messageId,
                                           hidesAttachmentPaths: hidesAttachmentPaths, seeking: nil)
-        guard !Task.isCancelled, input == request else { return }
+        guard !Task.isCancelled, input == request, let scannedStreamID, scannedStreamID == row.message.messageId else { return }
         let existed = hits.last?.id == row.renderID
         if existed && hits.last == result.hits.first { return }
         if existed { hits.removeLast() }

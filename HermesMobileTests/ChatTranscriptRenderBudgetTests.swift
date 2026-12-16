@@ -187,7 +187,7 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
         XCTAssertEqual(find.visible.count, 3)
         XCTAssertEqual(find.target, reading)
         stream.emit(.cancelled)
-        await waitUntil("the reply has settled") { find.visible.last?.isWriting == false }
+        await waitUntil("the reply has settled") { find.visible.first { $0.id == reply }?.isWriting == false }
         XCTAssertEqual(find.target, reading)
     }
 
@@ -308,7 +308,7 @@ private struct BudgetTranscriptHost: View {
         let transcript = viewModel.displayedTranscriptMessages
         ChatTranscriptView(
             isLoading: viewModel.isLoading,
-            errorMessage: viewModel.errorMessage,
+            loadFailure: viewModel.errorMessage.map { ChatTranscriptLoadFailure(message: $0) },
             messages: viewModel.messages,
             displayedTranscriptMessages: transcript,
             compressionReferenceCard: viewModel.compressionReferenceCard,

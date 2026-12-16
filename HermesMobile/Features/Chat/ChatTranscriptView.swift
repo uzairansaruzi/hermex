@@ -13,6 +13,34 @@ enum ChatReadingWidth {
     }
 }
 
+struct ChatTranscriptLoadFailure: View {
+    let message: String
+    var hostReason: String?
+    var retry: (() async -> Void)?
+    var onServeEveryProfile: (() -> Void)?
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Could Not Load Messages", systemImage: "exclamationmark.triangle")
+        } description: {
+            Text(message)
+        } actions: {
+            if let retry {
+                Button("Try Again") {
+                    Task { await retry() }
+                }
+            }
+            if let onServeEveryProfile {
+                Button("Fix on This Phone", action: onServeEveryProfile)
+                    .buttonStyle(.borderedProminent)
+            }
+            if let hostReason {
+                HostReasonDisclosure(text: hostReason)
+            }
+        }
+    }
+}
+
 struct ChatTranscriptView: View {
     @Environment(\.chatFind) private var find
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -21,10 +49,7 @@ struct ChatTranscriptView: View {
     @State private var recoveryChip = DelayedStatusDriver<ActiveStreamRecoveryState>()
 
     let isLoading: Bool
-    let errorMessage: String?
-    var errorMayRetry = true
-    var errorHostReason: String?
-    var onServeEveryProfile: (() -> Void)?
+    let loadFailure: ChatTranscriptLoadFailure?
     let messages: [ChatMessage]
     let displayedTranscriptMessages: [TranscriptMessage]
     let compressionReferenceCard: CompressionReferenceCard?
@@ -147,7 +172,7 @@ struct ChatTranscriptView: View {
     }
 
     private var awaitingTranscript: Bool {
-        messages.isEmpty && (isLoading || errorMessage != nil)
+        messages.isEmpty && (isLoading || loadFailure != nil)
     }
 
     var body: some View {
@@ -157,32 +182,15 @@ struct ChatTranscriptView: View {
 
     @ViewBuilder
     private var transcript: some View {
-        switch Placeholder(isLoading: isLoading, errorMessage: errorMessage, isEmpty: messages.isEmpty,
+        switch Placeholder(isLoading: isLoading, errorMessage: loadFailure?.message, isEmpty: messages.isEmpty,
                            showsTurnOutcome: turnOutcome != nil,
                            showsQueuedPrompt: !queuedPrompts.isEmpty || lostTurn != nil || queuePause != nil || waitingSend != nil,
                            showsDelegatedWork: (delegatedWork?.activeCount ?? 0) > 0, showsFind: find?.isPresented == true) {
         case .loading?:
             ChatTranscriptLoadingSkeletonView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .loadFailed(let errorMessage)?:
-            ContentUnavailableView {
-                Label("Could Not Load Messages", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(errorMessage)
-            } actions: {
-                if errorMayRetry {
-                    Button("Try Again") {
-                        Task { await onLoadMessages() }
-                    }
-                }
-                if let onServeEveryProfile {
-                    Button("Fix on This Phone", action: onServeEveryProfile)
-                        .buttonStyle(.borderedProminent)
-                }
-                if let errorHostReason {
-                    HostReasonDisclosure(text: errorHostReason)
-                }
-            }
+        case .loadFailed?:
+            loadFailure
         case .startPrompt? where promptPage == nil:
             Color.clear
             .contentShape(Rectangle())
@@ -244,27 +252,32 @@ struct ChatTranscriptView: View {
                         }
                     )
 
-                    if let find, let id = find.newMatchID {
-                        Button("New match", systemImage: "arrow.down") { find.select(id) }
-                            .font(AppFont.subheadline(weight: .semibold))
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                            .buttonBorderShape(.capsule)
-                            .padding(.bottom, scrollToBottomButtonBottomPadding + 6)
-                    } else if showsScrollToBottomButton {
-                        ChatScrollToBottomButton(
-                            bottomPadding: scrollToBottomButtonBottomPadding,
-                            progress: activityProgress,
-                            onTap: {
-                                releasingHold {
-                                    scrollPositionController.stopMomentum()
-                                    onScrollToBottom(proxy)
+                    HStack(spacing: 0) {
+                        if let find, let id = find.newMatchID {
+                            Button("New match", systemImage: "arrow.down") { find.select(id) }
+                                .font(AppFont.subheadline(weight: .semibold))
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.large)
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                                .buttonBorderShape(.capsule)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        if showsScrollToBottomButton {
+                            ChatScrollToBottomButton(
+                                bottomPadding: 0,
+                                progress: find?.newMatchID == nil ? activityProgress : nil,
+                                onTap: {
+                                    releasingHold {
+                                        scrollPositionController.stopMomentum()
+                                        onScrollToBottom(proxy)
+                                    }
                                 }
-                            }
-                        )
-                        .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))
+                            )
+                            .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))
+                        }
                     }
+                    .padding(.bottom, scrollToBottomButtonBottomPadding)
                 }
                 .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: showsScrollToBottomButton)
                 .task(id: find?.target.map { MatchPosition(target: $0, width: contentWidth, type: dynamicTypeSize) }) {

@@ -210,12 +210,7 @@ struct DiffCodeBlockText: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
         } else {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                ForEach(line.segments) { segment in
-                    Text(verbatim: segment.text)
-                        .responseSelectableText(segment.text, separator: segment.id == line.segments.last?.id ? "\n" : "")
-                }
-            }
+            UnwrappedCodeLine(segments: line.segments, text: \.text) { Text(verbatim: $0.text) }
         }
     }
 

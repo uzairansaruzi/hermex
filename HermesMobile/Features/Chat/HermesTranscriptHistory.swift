@@ -80,11 +80,16 @@ struct HermesTranscriptHistory: Equatable {
     }
 
     struct Page: Identifiable {
+        enum Continuation {
+            case prompt(HermesPromptWindow.Start)
+            case search(EarlierMessage)
+        }
+
         let id = UUID()
         let reader = TranscriptReader()
         let source: Source
         let date: Date?
-        var next: HermesPromptWindow.Start?
+        var next: Continuation?
         let trailingCalls: HermesTranscriptProjection.Calls
         let messages: [ChatMessage]
         let rows: [TranscriptMessage]
@@ -93,7 +98,7 @@ struct HermesTranscriptHistory: Equatable {
         let activityAnchorIDs: Set<String>
         let compression: CompressionReferenceCard?
 
-        @MainActor init(_ raw: [BotJSON], source: Source, next: HermesPromptWindow.Start? = nil,
+        @MainActor init(_ raw: [BotJSON], source: Source, next: Continuation? = nil,
                         precedingCalls: HermesTranscriptProjection.Calls = [:]) {
             self.source = source
             date = raw.first.flatMap(HermesPrompt.date)
@@ -209,12 +214,7 @@ struct HermesTranscriptHistory: Equatable {
     func select(_ message: EarlierMessage) async throws -> String {
         guard !Task.isCancelled, source == message.source else { throw CancellationError() }
         cancelNavigation()
-        let offset = max(0, message.offset - HermesREST.transcriptPageSize / 2)
-        let rows = try await earlierRows(from: message.source, offset: offset)
-        guard let index = rows.firstIndex(where: { HermesTranscriptHistory.id($0) == message.rowID })
-        else { throw HermesPromptReadError.missing }
-        let window = rows[max(rows.startIndex, index - 8)..<min(rows.endIndex, index + 24)]
-        let page = Page(Array(window), source: message.source)
+        guard let page = try await searchPage(at: message) else { throw HermesPromptReadError.missing }
         guard let match = page.rows.first(where: { $0.message.rowID == message.rowID }) else { throw HermesPromptReadError.missing }
         opened = page
         return match.renderID
@@ -223,7 +223,37 @@ struct HermesTranscriptHistory: Equatable {
     func advance(from page: Page) async throws {
         guard self.page?.id == page.id, let next = page.next, !Task.isCancelled else { throw CancellationError() }
         cancelNavigation()
-        try await showPage(startingAt: next, source: page.source, precedingCalls: page.trailingCalls)
+        switch next {
+        case .prompt(let start):
+            try await showPage(startingAt: start, source: page.source, precedingCalls: page.trailingCalls)
+        case .search(let anchor):
+            if let next = try await searchPage(at: anchor, following: page) {
+                opened = next
+            } else {
+                opened?.next = nil
+            }
+        }
+    }
+
+    private func searchPage(at anchor: EarlierMessage, following previous: Page? = nil) async throws -> Page? {
+        let stride = HermesREST.transcriptPageSize / 2
+        var offset = max(0, anchor.offset - stride)
+        var seen = Set<Int>()
+        while true {
+            let rows = try await earlierRows(from: anchor.source, offset: offset)
+            if let index = rows.firstIndex(where: { HermesTranscriptHistory.id($0) == anchor.rowID }) {
+                let window = previous == nil ? rows[...] : rows[(index + 1)...]
+                guard !window.isEmpty else { return nil }
+                let next = offset > 0 ? window.last.flatMap(HermesTranscriptHistory.id).map {
+                    Page.Continuation.search(EarlierMessage(source: anchor.source, rowID: $0, offset: offset))
+                } : nil
+                return Page(Array(window), source: anchor.source, next: next, precedingCalls: previous?.trailingCalls ?? [:])
+            }
+            guard rows.count >= HermesREST.transcriptPageSize,
+                  let first = rows.compactMap(HermesTranscriptHistory.id).first, seen.insert(first).inserted
+            else { throw HermesPromptReadError.missing }
+            offset += stride
+        }
     }
 
     func cancelNavigation() {
@@ -247,7 +277,8 @@ struct HermesTranscriptHistory: Equatable {
             opened?.next = nil
             return
         }
-        let page = Page(window.rows, source: source, next: window.next, precedingCalls: precedingCalls)
+        let page = Page(window.rows, source: source, next: window.next.map(Page.Continuation.prompt),
+                        precedingCalls: precedingCalls)
         if case .prompt(let id) = start, page.rows.first?.message.rowID != id { throw HermesPromptReadError.missing }
         opened = page
     }

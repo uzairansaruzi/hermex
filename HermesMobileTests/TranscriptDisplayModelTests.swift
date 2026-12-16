@@ -45,10 +45,18 @@ import UniformTypeIdentifiers
         await find.run(request, rows: [rows[0]], streamingID: nil, hidesAttachmentPaths: true)
         find.select(rows[0].renderID)
         await find.run(request, rows: rows, streamingID: nil, hidesAttachmentPaths: true)
+        await find.updateStream(rows[1], for: request, hidesAttachmentPaths: true)
+        XCTAssertFalse(try XCTUnwrap(find.visible.last).isWriting)
         XCTAssertEqual(find.target?.renderID, rows[0].renderID)
         find.select(try XCTUnwrap(find.newMatchID))
         XCTAssertEqual(find.target?.renderID, rows[1].renderID)
         XCTAssertNil(find.newMatchID)
+    }
+
+    func testCodeHighlightSpansSegmentsWithLocalUTF16Offsets() {
+        let highlight = TranscriptHighlight(term: "xyz", selected: true)
+        let offsets = highlight.segmentOffsets(in: ["📍X", "YZ next"])
+        XCTAssertEqual(offsets, [IndexSet(integer: 2), IndexSet(integersIn: 0..<2)])
     }
 
     func testSessionHitWaitsForTheOriginalSpeakerThenKeepsBothSpeakersInReach() async throws {

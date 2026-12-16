@@ -626,15 +626,26 @@ import Observation
             }
         }
 
-        let first = (1...230).map { $0 == 12 ? row(12, "assistant", "Answer 12?") : alternating($0) }
+        let declaration = row(1, "assistant", "", [
+            "tool_calls": .array((2...11).map { call("file-\($0)", "read", #"{"path":"notes"}"#) })
+        ])
+        let tools = (2...11).map { row($0, "tool", "Notes", ["tool_call_id": .string("file-\($0)")]) }
+        let first = [declaration] + tools + [row(12, "assistant", "Answer 12?")] + (13...230).map(alternating)
         serve(first)
         find.searchEarlier()
         await find.readEarlier(try XCTUnwrap(find.requestedEarlier), jump: jump, startingAt: chat.model.earlierHistoryOffset,
                                excluding: tail, hidesAttachmentPaths: true)
-        serve(first + [alternating(231), alternating(232)])
+        serve(first + (231...290).map(alternating))
         await find.resolve(try XCTUnwrap(find.pendingSelection), with: jump)
         let page = try XCTUnwrap(jump.page)
         XCTAssertEqual(page.rows.first { $0.renderID == find.target?.renderID }?.message.rowID, 12)
+        let tool = try XCTUnwrap(page.tools.values.flatMap { $0 }.flatMap(\.toolCalls).last)
+        XCTAssertEqual(tool.args?["path"], .string("notes"))
+
+        let lastID = try XCTUnwrap(page.rows.last?.message.rowID)
+        serve(first + (231...350).map(alternating))
+        try await jump.advance(from: page)
+        XCTAssertEqual(jump.page?.rows.first?.message.rowID, lastID + 1)
         XCTAssertEqual(chat.model.displayedTranscriptMessages, tail)
     }
 

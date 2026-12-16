@@ -13,6 +13,7 @@ struct HermesSessionListEntry: Hashable, Identifiable {
 }
 
 struct HermesSessionListView: View {
+    @Environment(\.openBotMatch) private var openBotMatch
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -867,10 +868,10 @@ struct HermesSessionListView: View {
             open: { session in
                 let excerpt = viewModel.searchExcerpt(for: session, searchText: searchText)
                 if var bot = session.hermesBot(on: entry.server, connectionID: entry.connection.id) {
-                    if let excerpt, let open = home?.openBotMatch {
+                    if let excerpt, let openBotMatch {
                         isSearchFieldFocused = false
                         bot.searchExcerpt = excerpt
-                        open(bot)
+                        openBotMatch(bot)
                     } else {
                         AppIntentRouter.shared.requestDeepLink(HermesDeepLink.botURL(for: bot))
                     }

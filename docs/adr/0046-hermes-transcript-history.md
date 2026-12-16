@@ -24,7 +24,9 @@ Lives in: `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`, `HermesMob
 
 A search can cross hundreds of rows before its first match. Rendering each page as a prepend makes the phone lay out every intervening message. `ChatFind` scans one page at a time on request, keeps excerpts and row IDs, and stops on a matching page or at the start. A search opened from a server excerpt keeps looking for that passage.
 
-A selected result opens in the same independent reader as Jump to Prompt. New messages can shift an offset between the search and the tap. `HermesPromptJump` uses the offset to fetch a window around the expected position and checks the stored row ID before showing it. A missing ID leaves the current page in place. Closing search or changing the query cancels the pending read.
+The host accepts only human prompts as anchors for `messages/around`. A search hit can also be a reply, so the independent reader starts a latest-first read near the saved offset. If new messages pushed the row out of that window, it reads older overlapping pages until it finds the exact row ID, reaches the beginning or sees a repeated boundary. It keeps the whole matching page so tool results retain the declarations that came with them.
+
+Continue locates the last displayed row again, drops the overlap and carries the last tool declarations into the next page. A missing ID leaves the current page in place. Closing search or changing the query cancels the pending selection.
 
 ## Restart history from the newest page after a compaction
 
