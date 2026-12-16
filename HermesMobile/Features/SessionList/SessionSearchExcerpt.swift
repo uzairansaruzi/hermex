@@ -89,7 +89,7 @@ struct SessionSearchExcerpt: Hashable {
         guard hidingAttachmentPaths, isFromUser != false else { return self }
         guard let shown = textWithoutAttachmentPaths else { return nil }
         guard shown != text else { return self }
-        var preview = Self(text: shown, query: searchTerm, isFromUser: isFromUser)
+        var preview = Self(text: shown, query: query, isFromUser: isFromUser)
         if let marked, text.hasPrefix(shown) {
             let end = marked.characters.index(marked.startIndex, offsetBy: shown.count)
             preview.marked = AttributedString(marked[..<end])
@@ -100,17 +100,21 @@ struct SessionSearchExcerpt: Hashable {
     private var textWithoutAttachmentPaths: String? {
         let text = attachedPrompt?.text ?? self.text
         let clippedEnd = text.hasSuffix("...") || text.hasSuffix("…")
-        if clippedEnd, let marker = text.range(of: "[Attached files:", options: .backwards),
-           !text[marker.upperBound...].contains("]") {
-            return MessageAttachment.hermesTitle(String(text[..<marker.lowerBound]))
+        let prompt: String
+        if clippedEnd, let marker = text.firstRange(of: /\[Attached files:|@file:/) {
+            prompt = String(text[..<marker.lowerBound])
+        } else {
+            prompt = MessageAttachment.contentWithoutAttachedFilesMarker(in: text)
         }
-        if let prefix = ["...", "…"].first(where: text.hasPrefix),
-           !text.contains("["), text.contains("/") || text.contains("\\") {
-            if text.hasSuffix("]") { return nil }
-            if clippedEnd, !text.contains(" "),
-               text.dropFirst(prefix.count).prefixMatch(of: #/https?:///#.ignoresCase()) == nil { return nil }
+        guard let shown = MessageAttachment.hermesTitle(prompt) else { return nil }
+        if shown.hasPrefix("...") || shown.hasPrefix("…") {
+            let withoutLinks = shown.replacing(#/https?://\S+/#.ignoresCase(), with: "")
+            if let separator = withoutLinks.firstIndex(where: { $0 == "/" || $0 == "\\" }),
+               clippedEnd || !shown.contains(" ") || withoutLinks[separator...].contains(where: { "]`'\"".contains($0) }) {
+                return nil
+            }
         }
-        return MessageAttachment.hermesTitle(MessageAttachment.contentWithoutAttachedFilesMarker(in: text))
+        return shown
     }
 
     var highlighted: AttributedString {

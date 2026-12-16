@@ -464,7 +464,7 @@ private struct ChatFindBar: View {
 
     private var caption: String {
         if find.isPromptList { return String(localized: "Prompts") }
-        return find.term.isEmpty ? String(localized: "Messages") : find.term
+        return find.trimmedQuery.isEmpty ? String(localized: "Messages") : find.trimmedQuery
     }
 
     private struct FindButtonStyle: ButtonStyle {

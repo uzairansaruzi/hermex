@@ -154,7 +154,8 @@ struct ChatMatch: Identifiable, Equatable {
 
     var isPresented: Bool { mode != nil }
     var isPromptList: Bool { mode == .prompts }
-    var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var term: String { request?.text ?? trimmedQuery }
     var index: Int { visible.firstIndex { $0.id == selectedID } ?? 0 }
     var resultLabel: String {
         guard hasSearched else { return "" }
@@ -174,7 +175,7 @@ struct ChatMatch: Identifiable, Equatable {
     func open(_ excerpt: SessionSearchExcerpt, returnsToSessions: Bool = true) {
         close()
         mode = .messages
-        query = excerpt.searchTerm
+        query = excerpt.query
         pendingExcerpt = excerpt
         self.returnsToSessions = returnsToSessions
         search()
@@ -205,6 +206,7 @@ struct ChatMatch: Identifiable, Equatable {
         nextOffset = nil
         historyEnded = false
         loadFailed = false
+        let term = pendingExcerpt?.searchTerm ?? trimmedQuery
         secondaryHighlight = term.isEmpty ? nil : TranscriptHighlight(term: term, selected: false)
         request = mode == .messages ? Request(text: term, immediate: immediate) : nil
         if isPromptList, let timeline { show(timeline) }

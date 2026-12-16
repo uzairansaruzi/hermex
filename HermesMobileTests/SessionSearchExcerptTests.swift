@@ -107,6 +107,18 @@ final class SessionSearchExcerptTests: XCTestCase {
         XCTAssertEqual(boldRuns(preview), ["guide"])
     }
 
+    func testClippedQuotedFileDoesNotRevealItsFolderOrFilename() {
+        let start = SessionSearchExcerpt(
+            hermesSnippet: "Read >>>Cedar<<<\n\n@file:`/tmp/field notes/Lake Camp...", query: "ced", isFromUser: true
+        )
+        XCTAssertEqual(start.preview(hidingAttachmentPaths: true)?.text, "Read Cedar")
+        let end = SessionSearchExcerpt(
+            hermesSnippet: "...field notes/>>>Cedar<<< Lake.pdf`", query: "ced", isFromUser: true
+        )
+        XCTAssertNil(end.preview(hidingAttachmentPaths: true))
+        XCTAssertEqual(end.preview(hidingAttachmentPaths: false)?.text, "...field notes/Cedar Lake.pdf`")
+    }
+
     func testHermesPassageMatchesTheFileBehindTheChip() {
         let excerpt = SessionSearchExcerpt(
             hermesSnippet: "Read >>>Cedar<<<\n\n@file:`/tmp/field notes/guide.pdf`", query: "Cedar", isFromUser: true

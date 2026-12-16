@@ -79,6 +79,23 @@ import UniformTypeIdentifiers
         XCTAssertEqual(find.target?.renderID, rows.last?.renderID)
     }
 
+    func testFindKeepsTheTypedQueryWhenHermesExpandsAPrefixInsideAnAttachment() async throws {
+        let find = ChatFind()
+        find.open(SessionSearchExcerpt(
+            hermesSnippet: "Review this [Attached files: /tmp/>>>JuniperLedger<<</>>>report<<<.pdf]",
+            query: "juni rep", isFromUser: true
+        ))
+        XCTAssertEqual(find.query, "juni rep")
+        let message = ChatMessage(role: "user", content: "Review this [Attached files: /tmp/JuniperLedger/report.pdf]",
+                                  timestamp: nil, messageId: "prompt")
+        let row = TranscriptMessage(loadedIndex: 0, renderID: message.id, anchorID: message.id, message: message)
+        await find.run(try XCTUnwrap(find.request), rows: [row], streamingID: nil, hidesAttachmentPaths: true)
+        XCTAssertTrue(find.visible.isEmpty)
+        await find.run(try XCTUnwrap(find.request), rows: [row], streamingID: nil, hidesAttachmentPaths: false)
+        XCTAssertEqual(find.target?.renderID, row.renderID)
+        XCTAssertEqual(find.query, "juni rep")
+    }
+
     func testRepeatedSessionExcerptLeavesBothOccurrencesForTheReaderToChoose() async throws {
         let rows = ["Snow at Pine Ridge?", "Snow at\nPine Ridge?"].enumerated().map { index, text in
             let message = ChatMessage(role: "user", content: text, timestamp: nil, messageId: "prompt-\(index)")
