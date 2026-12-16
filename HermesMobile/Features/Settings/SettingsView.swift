@@ -296,10 +296,10 @@ private struct SettingsSearchResult: Identifiable, Hashable {
         index(.composer, .controls, "Files Button", "Git Actions", "Prompt Cache Timer")
         index(.notifications, .push, "Push · Current server", choices: [
             String(localized: "Push notifications"), String(localized: "Turn on notifications…"),
-            String(localized: "Turn off notifications…")
+            String(localized: "Turn off notifications…"), String(localized: "Reply Notifications"),
+            String(localized: "Subagent Notifications"), String(localized: "Show Previews"),
+            String(localized: "Quiet the Open Chat"), String(localized: "Tasks and Kanban")
         ])
-        index(.notifications, .push, "Reply Notifications", "Subagent Notifications", "Show Previews",
-              "Quiet the Open Chat", "Tasks and Kanban")
         index(.notifications, .alerts, "Response Complete Alerts", "Live Activity Excerpts")
         index(.general, .haptics, "Haptic Feedback")
         if UserDefaults.standard.object(forKey: AppHaptics.isEnabledKey) as? Bool ?? true {
