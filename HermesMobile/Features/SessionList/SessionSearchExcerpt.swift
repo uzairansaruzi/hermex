@@ -107,10 +107,13 @@ struct SessionSearchExcerpt: Hashable {
             prompt = MessageAttachment.contentWithoutAttachedFilesMarker(in: text)
         }
         guard let shown = MessageAttachment.hermesTitle(prompt) else { return nil }
-        if shown.hasPrefix("...") || shown.hasPrefix("…") {
-            let withoutLinks = shown.replacing(#/https?://\S+/#.ignoresCase(), with: "")
-            if let separator = withoutLinks.firstIndex(where: { $0 == "/" || $0 == "\\" }),
-               clippedEnd || !shown.contains(" ") || withoutLinks[separator...].contains(where: { "]`'\"".contains($0) }) {
+        if shown.hasPrefix("...") || shown.hasPrefix("…"), shown.contains("/") || shown.contains("\\") {
+            let fractionOrDate = #/(?:^|[\s.…])\d+(?:/\d+){1,2}(?=[\s.,;!?…]|$)/#
+            let fragment = shown.replacing(#/https?://\S+/#.ignoresCase(), with: "")
+                .replacing(fractionOrDate, with: " ")
+            if clippedEnd, fragment.contains(#/\S[/\\]/#) { return nil }
+            if let separator = fragment.firstIndex(where: { $0 == "/" || $0 == "\\" }),
+               !shown.contains(" ") || fragment[separator...].contains(#/[\]`'"](?!\w)/#) {
                 return nil
             }
         }

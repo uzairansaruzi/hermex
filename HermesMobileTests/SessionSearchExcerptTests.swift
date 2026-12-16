@@ -107,6 +107,15 @@ final class SessionSearchExcerptTests: XCTestCase {
         XCTAssertEqual(boldRuns(preview), ["guide"])
     }
 
+    func testHidingAttachmentPathsKeepsFractionsInClippedPrompts() throws {
+        let excerpt = SessionSearchExcerpt(
+            hermesSnippet: "...add 3/4 cup of >>>flour<<<...", query: "flou", isFromUser: true
+        )
+        let preview = try XCTUnwrap(excerpt.preview(hidingAttachmentPaths: true))
+        XCTAssertEqual(plainText(preview), "...add 3/4 cup of flour...")
+        XCTAssertEqual(boldRuns(preview), ["flour"])
+    }
+
     func testClippedQuotedFileDoesNotRevealItsFolderOrFilename() {
         let start = SessionSearchExcerpt(
             hermesSnippet: "Read >>>Cedar<<<\n\n@file:`/tmp/field notes/Lake Camp...", query: "ced", isFromUser: true
@@ -117,6 +126,10 @@ final class SessionSearchExcerptTests: XCTestCase {
         )
         XCTAssertNil(end.preview(hidingAttachmentPaths: true))
         XCTAssertEqual(end.preview(hidingAttachmentPaths: false)?.text, "...field notes/Cedar Lake.pdf`")
+        let middle = SessionSearchExcerpt(
+            hermesSnippet: "...field notes/>>>Cedar<<< Lake...", query: "ced", isFromUser: true
+        )
+        XCTAssertNil(middle.preview(hidingAttachmentPaths: true))
     }
 
     func testHermesPassageMatchesTheFileBehindTheChip() {

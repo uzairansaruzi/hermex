@@ -22,7 +22,7 @@ If the passage is outside the loaded window, Find offers an earlier search. When
 
 Hermes expands search prefixes and marks whole words. A marked word can reveal a folder name the reader never typed. Find keeps the reader’s query in the field and reading bar. The original excerpt and its marked term are used for matching and highlighting.
 
-Sessions, Bots and Find apply Hide Attachment Paths to previews. A snippet can cut through either end of a quoted path, including a filename with spaces. Keep the prompt before a cut attachment marker and omit an ambiguous path fragment when the opening marker is missing. HTTP and HTTPS links can still appear in clipped previews.
+Sessions, Bots and Find apply Hide Attachment Paths to previews. A snippet can cut through either end of a quoted path, including a filename with spaces. Keep the prompt before a cut attachment marker. Ignore HTTP and HTTPS links, standalone fractions and dates when checking for paths. If both ends are missing, a separator attached to the preceding word can be the only clue left in a path like `field notes/Cedar Lake`. Omit that ambiguous preview even if the same spelling could occur in prose.
 
 Session search passes Bot matches through the in-memory `BotDestination` so they use the same connection and roster checks as a Bot link. The excerpt and query stay out of the URL. A Sessions list opened from a chat disappears when the tab changes, so the matching server’s home list keeps the query for Back.
 
