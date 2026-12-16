@@ -362,7 +362,8 @@ struct MessageBubbleView: View {
         let quote = isFolded ? UserBubbleFoldPolicy.quotedPrompt(in: text) : nil
         let visibleText = quote?.prompt ?? text
         let chips = textOnly ? [] : userBubbleChips(in: visibleText)
-        let visibleChips = chatFindMatch?.selected == true ? [] : chips
+        let promptMatches = chips.isEmpty ? nil : chatFindMatch?.offsets(in: visibleText)
+        let visibleChips = chatFindMatch?.selected == true || promptMatches != nil ? [] : chips
 
         return VStack(alignment: .leading, spacing: 6) {
             if let quote {
@@ -395,7 +396,7 @@ struct MessageBubbleView: View {
                         ? Text(verbatim: text)
                         : Text(verbatim: ComposerChipTokenizer.spokenText(in: text, tokens: chips))
                 )
-                .responseSelectableText(visibleChips.isEmpty ? visibleText : "")
+                .responseSelectableText(visibleChips.isEmpty ? visibleText : "", matchOffsets: promptMatches)
 
             if folds {
                 userBubbleFoldToggle

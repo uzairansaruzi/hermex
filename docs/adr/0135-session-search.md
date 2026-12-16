@@ -16,7 +16,7 @@ Lives in: `HermesMobile/Features/SessionList/SessionSearchExcerpt.swift`
 
 ## Open the passage the user picked
 
-A Hermes message hit can include a marked excerpt and a speaker without a message ID. An assistant can quote the entire prompt. `ChatFind` checks the passage and the supplied speaker when choosing the initial match, then keeps both speakers available for stepping. If the passage is outside the loaded window, show the excerpt and offer an earlier search.
+A Hermes message hit can include a marked excerpt and a speaker without a message ID. An assistant can quote the entire prompt. `ChatFind` checks the passage and the supplied speaker when choosing the initial match, then keeps both speakers available for stepping. When several messages on the scanned page match the same excerpt, the reader chooses from the dated results. If the passage is outside the loaded window, show the excerpt and offer an earlier search.
 
 Session search passes Bot matches through the in-memory `BotDestination` so they use the same connection and roster checks as a Bot link. The excerpt and query stay out of the URL. A Sessions list opened from a chat disappears when the tab changes, so the matching server’s home list keeps the query for Back.
 

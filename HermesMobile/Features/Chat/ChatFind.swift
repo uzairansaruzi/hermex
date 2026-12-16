@@ -8,6 +8,7 @@ extension EnvironmentValues {
 
 struct ChatMatch: Identifiable, Equatable {
     enum Speaker: CaseIterable { case all, user, assistant }
+    enum Passage: Equatable { case missing, unique(String), ambiguous }
 
     var id: String { earlier.map { "history:\($0.rowID)" } ?? renderID }
     let renderID: String
@@ -65,20 +66,22 @@ struct ChatMatch: Identifiable, Equatable {
     @concurrent static func scan(
         _ rows: [TranscriptMessage], term: String, streamingID: String?, hidesAttachmentPaths: Bool,
         seeking excerpt: SessionSearchExcerpt?, locations: [Int: HermesPromptJump.EarlierMessage]? = nil
-    ) async -> (hits: [Self], destination: String?) {
+    ) async -> (hits: [Self], passage: Passage) {
         var hits: [Self] = []
-        var destination: String?
+        var passage = Passage.missing
         for row in rows {
-            guard !Task.isCancelled else { return ([], nil) }
+            guard !Task.isCancelled else { return ([], .missing) }
             guard var hit = message(row, term: term, streamingID: streamingID, hidesAttachmentPaths: hidesAttachmentPaths) else { continue }
             if let locations {
                 guard let rowID = hit.rowID, let location = locations[rowID] else { continue }
                 hit.earlier = location
             }
             hits.append(hit)
-            if let excerpt, excerpt.matches(row.message) { destination = hit.id }
+            if let excerpt, passage != .ambiguous, excerpt.matches(row.message) {
+                passage = passage == .missing ? .unique(hit.id) : .ambiguous
+            }
         }
-        return (hits, destination)
+        return (hits, passage)
     }
 }
 
@@ -231,10 +234,9 @@ struct ChatMatch: Identifiable, Equatable {
         }
         hasSearched = true
         filter()
-        if let destination = result.destination, pendingExcerpt != nil {
-            select(destination)
-        } else if let newest = visible.last, !term.isEmpty, pendingExcerpt == nil {
-            if selectedID == nil, selectsNewest {
+        if followExcerpt(result.passage) { return }
+        if let newest = visible.last, !term.isEmpty, pendingExcerpt == nil {
+            if selectedID == nil, selectsNewest, previous == nil {
                 previewNewestIfNeeded()
             } else if let selectedID, let previous, previous != newest.id, selectedID != newest.id,
                       visible.contains(where: { $0.id == previous }) {
@@ -328,6 +330,16 @@ struct ChatMatch: Identifiable, Equatable {
     func previewNewestIfNeeded() {
         guard selectedID == nil, pendingExcerpt == nil, mode == .messages, !term.isEmpty, let newest = visible.last else { return }
         if newest.earlier == nil { reveal(newest.id, renderID: newest.id) }
+    }
+
+    private func followExcerpt(_ passage: ChatMatch.Passage) -> Bool {
+        guard pendingExcerpt != nil else { return false }
+        switch passage {
+        case .missing: return false
+        case .unique(let id): select(id)
+        case .ambiguous: showOtherResults()
+        }
+        return true
     }
 
     func select(_ id: String) {
@@ -452,10 +464,7 @@ struct ChatMatch: Identifiable, Equatable {
                     hits.insert(contentsOf: result.hits, at: 0)
                     filter()
                 }
-                if let destination = result.destination, pendingExcerpt != nil {
-                    select(destination)
-                    return
-                }
+                if followExcerpt(result.passage) { return }
                 if historyEnded || (pendingExcerpt == nil && result.hits.contains { speaker == .all || $0.speaker == speaker }) {
                     break
                 }

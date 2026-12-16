@@ -237,7 +237,7 @@ extension TranscriptHighlight {
         }
     }
 
-    fileprivate func offsets(in text: String) -> IndexSet? {
+    func offsets(in text: String) -> IndexSet? {
         guard !term.isEmpty else { return nil }
         let source = text as NSString
         var hits = IndexSet()

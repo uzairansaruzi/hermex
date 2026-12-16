@@ -78,6 +78,24 @@ import UniformTypeIdentifiers
         find.step(-1)
         XCTAssertEqual(find.target?.renderID, rows.last?.renderID)
     }
+
+    func testRepeatedSessionExcerptLeavesBothOccurrencesForTheReaderToChoose() async throws {
+        let rows = ["Snow at Pine Ridge?", "Snow at\nPine Ridge?"].enumerated().map { index, text in
+            let message = ChatMessage(role: "user", content: text, timestamp: nil, messageId: "prompt-\(index)")
+            return TranscriptMessage(loadedIndex: index, renderID: message.id, anchorID: message.id, message: message)
+        }
+        let find = ChatFind()
+        find.open(SessionSearchExcerpt(hermesSnippet: "Snow at Pine >>>Ridge<<<?", query: "Ridge", isFromUser: true))
+        await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: nil, hidesAttachmentPaths: true)
+        XCTAssertNil(find.pendingExcerpt)
+        XCTAssertNil(find.target)
+        XCTAssertEqual(find.visible.map(\.id), rows.map(\.renderID))
+        find.refresh()
+        await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: nil, hidesAttachmentPaths: true)
+        XCTAssertNil(find.target)
+        find.select(rows[0].renderID)
+        XCTAssertEqual(find.target?.renderID, rows[0].renderID)
+    }
 }
 
 final class TranscriptMessageTests: XCTestCase {
