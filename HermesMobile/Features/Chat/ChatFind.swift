@@ -337,7 +337,7 @@ struct ChatMatch: Identifiable, Equatable {
         switch passage {
         case .missing: return false
         case .unique(let id): select(id)
-        case .ambiguous: showOtherResults()
+        case .ambiguous: showResults()
         }
         return true
     }
@@ -397,13 +397,13 @@ struct ChatMatch: Identifiable, Equatable {
     }
 
     func showOtherResults() {
-        requestedEarlier = nil
-        pendingExcerpt = nil
         returnsToSessions = false
         showResults()
     }
 
     func showResults() {
+        requestedEarlier = nil
+        pendingExcerpt = nil
         pendingSelection = nil
         isReading = false
         focusRequest = nil

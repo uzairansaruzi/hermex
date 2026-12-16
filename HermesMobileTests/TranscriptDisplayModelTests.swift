@@ -95,6 +95,7 @@ import UniformTypeIdentifiers
         XCTAssertNil(find.target)
         find.select(rows[0].renderID)
         XCTAssertEqual(find.target?.renderID, rows[0].renderID)
+        XCTAssertTrue(find.returnsToSessions)
     }
 }
 
