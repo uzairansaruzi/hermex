@@ -199,27 +199,26 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.conflictedSection)
     }
 
-    func testMemoryReviewCombinesIndependentChangesAndRequiresAChoiceForOverlappingEdits() {
+    func testMemoryReviewCombinesIndependentChanges() {
         let review = MemoryReview(
             title: "Notes", loaded: "Train\n§\nThursday\n§\nPark\n§\nMap",
-            draft: "Tram\n§\nThursday\n§\nHill\n§\nMap",
+            draft: "Tram\n§\nThursday\n§\nPark\n§\nMap",
             server: "Train\n§\nFriday\n§\nDock\n§\nMap", usesEntries: true
         )
 
         let proposed = Set(review.changes.filter { $0.suggested == .draft }.map(\.id))
-        XCTAssertEqual(review.changes.filter { $0.suggested == nil }.map(\.draft), ["Hill"])
         XCTAssertEqual(review.content(keepingDraft: proposed), "Tram\n§\nFriday\n§\nDock\n§\nMap")
     }
 
-    func testMemoryReviewDoesNotCombineUnrelatedEntriesAfterAReorder() {
-        let draft = "Tram\n§\nThursday"
-        let server = "Friday\n§\nTrain"
-        let review = MemoryReview(title: "Notes", loaded: "Train\n§\nThursday", draft: draft, server: server, usesEntries: true)
+    func testMemoryReviewComparesWholeDocumentsWhenEntriesCannotBeMatched() {
+        for (draft, server) in [("Tram\n§\nThursday", "Friday\n§\nTrain"), ("Tram\n§\nThursday", "Thurs\n§\nTrains")] {
+            let review = MemoryReview(title: "Notes", loaded: "Train\n§\nThursday", draft: draft, server: server, usesEntries: true)
 
-        XCTAssertEqual(review.changes.count, 1)
-        XCTAssertNil(review.changes.first?.suggested)
-        XCTAssertEqual(review.content(keepingDraft: Set(review.changes.map(\.id))), draft)
-        XCTAssertEqual(review.content(keepingDraft: []), server)
+            XCTAssertEqual(review.changes.count, 1, server)
+            XCTAssertNil(review.changes.first?.suggested, server)
+            XCTAssertEqual(review.content(keepingDraft: Set(review.changes.map(\.id))), draft)
+            XCTAssertEqual(review.content(keepingDraft: []), server)
+        }
     }
 
     @MainActor

@@ -44,7 +44,9 @@ struct MemoryReview {
     }
 
     private static func canMatchEntries(_ original: [String], _ draft: [String], _ server: [String]) -> Bool {
-        guard draft.count == original.count, server.count == original.count else { return false }
+        guard draft.count == original.count, server.count == original.count,
+              !original.indices.contains(where: { draft[$0] != original[$0] && server[$0] != original[$0] && draft[$0] != server[$0] })
+        else { return false }
         var positions: [String: Int] = [:]
         for version in [original, draft, server] {
             for (index, entry) in version.enumerated() {
