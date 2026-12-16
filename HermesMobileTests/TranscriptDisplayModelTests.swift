@@ -96,6 +96,30 @@ import UniformTypeIdentifiers
         XCTAssertEqual(find.query, "juni rep")
     }
 
+    func testSessionHitInsideAnAttachmentKeepsTheRightPromptSelectedWithoutShowingItsPath() async throws {
+        let messages = ["Cedar Lake", "Cedar Grove"].map { (folder: String) in
+            HermesChatTurnCoordinator.displayed(ChatMessage(
+                role: "user", content: "Read this\n\n@file:`/tmp/\(folder)/guide.pdf`", timestamp: nil, messageId: folder
+            ))
+        }
+        let rows = ChatViewModel.transcriptMessages(from: messages)
+        let find = ChatFind()
+        find.open(SessionSearchExcerpt(
+            hermesSnippet: "Read this\n\n@file:`/tmp/>>>Cedar<<< Lake/guide.pdf`", query: "ced", isFromUser: true
+        ))
+        await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: nil, hidesAttachmentPaths: true)
+        XCTAssertEqual(find.target?.renderID, rows.first?.renderID)
+        XCTAssertEqual(find.visible.map(\.excerpt), ["Read this"])
+        XCTAssertEqual(find.query, "ced")
+
+        find.refresh()
+        await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: nil, hidesAttachmentPaths: true)
+        XCTAssertEqual(find.target?.renderID, rows.first?.renderID)
+        find.query = "Lake"
+        await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: nil, hidesAttachmentPaths: true)
+        XCTAssertTrue(find.visible.isEmpty)
+    }
+
     func testRepeatedSessionExcerptLeavesBothOccurrencesForTheReaderToChoose() async throws {
         let rows = ["Snow at Pine Ridge?", "Snow at\nPine Ridge?"].enumerated().map { index, text in
             let message = ChatMessage(role: "user", content: text, timestamp: nil, messageId: "prompt-\(index)")

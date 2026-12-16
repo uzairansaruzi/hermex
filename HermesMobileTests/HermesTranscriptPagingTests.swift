@@ -607,6 +607,24 @@ import Observation
         XCTAssertEqual(chat.pages.offsets, [0, 0])
     }
 
+    func testClippedAttachmentMatchOpensTheEarlierPromptWithoutRevealingItsFolder() async throws {
+        let older = row(1, "user", "Open the map\n\n@file:`/tmp/field notes/Cedar Lake/map.pdf`")
+        let tail = (2...101).map(alternating)
+        let chat = await openChat(pages: [0: tail, 100: [older], 50: [older] + tail.prefix(50)])
+        let jump = try XCTUnwrap(chat.model.promptJump)
+        let find = ChatFind()
+        find.open(SessionSearchExcerpt(hermesSnippet: "...field notes/>>>Cedar<<< Lake...", query: "ced", isFromUser: true))
+        let recent = chat.model.displayedTranscriptMessages
+        await find.run(try XCTUnwrap(find.request), rows: recent, streamingID: nil, hidesAttachmentPaths: true)
+        find.liveHasOlder = chat.model.hasOlderMessages
+        find.searchEarlier()
+        await find.readEarlier(try XCTUnwrap(find.requestedEarlier), jump: jump, startingAt: chat.model.earlierHistoryOffset,
+                               excluding: recent, hidesAttachmentPaths: true)
+        await find.resolve(try XCTUnwrap(find.pendingSelection), with: jump)
+        XCTAssertEqual(jump.page?.rows.first { $0.renderID == find.target?.renderID }?.message.rowID, 1)
+        XCTAssertEqual(find.visible.map(\.excerpt), ["Open the map"])
+    }
+
     func testFindingAnOlderReplyPreservesTheLiveTailAndChecksTheRowAfterNewMessagesArrive() async throws {
         let chat = await openChat(pages: [0: (131...230).map(alternating)])
         let jump = try XCTUnwrap(chat.model.promptJump)

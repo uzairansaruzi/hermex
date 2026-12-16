@@ -18,7 +18,9 @@ Lives in: `HermesMobile/Features/SessionList/SessionSearchExcerpt.swift`
 
 A Hermes message hit can include a marked excerpt and a speaker without a message ID. An assistant can quote the entire prompt. `ChatFind` checks the passage and the supplied speaker when choosing the initial match, then keeps both speakers available for stepping. When several messages on the scanned page match the same excerpt, the reader chooses from the dated results and can still return to the original Sessions search.
 
-If the passage is outside the loaded window, Find offers an earlier search. When the transcript turns a file reference into a chip, Find compares the prompt and the attachment paths so two uploads with the same filename stay distinguishable.
+If the passage is outside the loaded window, Find offers an earlier search. When the transcript turns a file reference into a chip, it keeps the original prompt in memory for matching. Hermes can return a snippet entirely inside a path, with neither the opening marker nor the filename. Find checks the selected passage against that original prompt even when the displayed text contains none of the search words. The result row uses the displayed prompt. Two uploads with the same filename stay distinguishable without showing their folders.
+
+The search request keeps the selected excerpt across transcript refreshes. Only the pending selection can move the reader. Editing the query starts an ordinary search of displayed text.
 
 Hermes expands search prefixes and marks whole words. A marked word can reveal a folder name the reader never typed. Find keeps the reader’s query in the field and reading bar. The original excerpt and its marked term are used for matching and highlighting.
 

@@ -49,7 +49,8 @@ struct ChatMatch: Identifiable, Equatable {
         return (clipped ? "…" : "") + part + (snippet.endIndex == end && end != text.endIndex ? "…" : "")
     }
 
-    static func message(_ row: TranscriptMessage, term: String, streamingID: String?, hidesAttachmentPaths: Bool) -> Self? {
+    private static func message(_ row: TranscriptMessage, term: String, streamingID: String?,
+                                hidesAttachmentPaths: Bool, seeking source: SessionSearchExcerpt?) -> (hit: Self, matches: Bool)? {
         let message = row.message
         guard message.role == "user" || message.role == "assistant" || message.role == "local_assistant",
               ChatMarkerMessageClassifier.classify(message) == nil else { return nil }
@@ -57,10 +58,15 @@ struct ChatMatch: Identifiable, Equatable {
         if hidesAttachmentPaths && message.role == "user" {
             text = MessageAttachment.contentWithoutAttachedFilesMarker(in: text)
         }
-        guard let excerpt = preview(text, matching: term) else { return nil }
-        return ChatMatch(renderID: row.renderID, speaker: message.role == "user" ? .user : .assistant,
-                         date: message.timestamp.flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0) : nil },
-                         excerpt: excerpt, isWriting: streamingID != nil && message.messageId == streamingID, rowID: message.rowID)
+        let excerpt = preview(text, matching: term)
+        let hasAttachment = message.role == "user" && message.attachments?.isEmpty == false
+        let matches = (excerpt != nil || hasAttachment) && source?.matches(message) == true
+        guard excerpt != nil || matches else { return nil }
+        let hit = ChatMatch(renderID: row.renderID, speaker: message.role == "user" ? .user : .assistant,
+                            date: message.timestamp.flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0) : nil },
+                            excerpt: excerpt ?? preview(text, matching: "") ?? String(localized: "File"),
+                            isWriting: streamingID != nil && message.messageId == streamingID, rowID: message.rowID)
+        return (hit, matches)
     }
 
     @concurrent static func scan(
@@ -71,14 +77,15 @@ struct ChatMatch: Identifiable, Equatable {
         var passage = Passage.missing
         for row in rows {
             guard !Task.isCancelled else { return ([], .missing) }
-            guard var hit = message(row, term: term, streamingID: streamingID, hidesAttachmentPaths: hidesAttachmentPaths) else { continue }
+            guard var result = message(row, term: term, streamingID: streamingID,
+                                       hidesAttachmentPaths: hidesAttachmentPaths, seeking: excerpt) else { continue }
             if let locations {
-                guard let rowID = hit.rowID, let location = locations[rowID] else { continue }
-                hit.earlier = location
+                guard let rowID = result.hit.rowID, let location = locations[rowID] else { continue }
+                result.hit.earlier = location
             }
-            hits.append(hit)
-            if let excerpt, passage != .ambiguous, excerpt.matches(row.message) {
-                passage = passage == .missing ? .unique(hit.id) : .ambiguous
+            hits.append(result.hit)
+            if result.matches {
+                passage = passage == .missing ? .unique(result.hit.id) : .ambiguous
             }
         }
         return (hits, passage)
@@ -92,6 +99,7 @@ struct ChatMatch: Identifiable, Equatable {
         let id = UUID()
         let text: String
         let immediate: Bool
+        let excerpt: SessionSearchExcerpt?
     }
 
     struct Target: Equatable {
@@ -208,13 +216,13 @@ struct ChatMatch: Identifiable, Equatable {
         loadFailed = false
         let term = pendingExcerpt?.searchTerm ?? trimmedQuery
         secondaryHighlight = term.isEmpty ? nil : TranscriptHighlight(term: term, selected: false)
-        request = mode == .messages ? Request(text: term, immediate: immediate) : nil
+        request = mode == .messages ? Request(text: term, immediate: immediate, excerpt: pendingExcerpt) : nil
         if isPromptList, let timeline { show(timeline) }
     }
 
     func refresh() {
         guard let request else { return }
-        self.request = Request(text: request.text, immediate: hasSearched || request.immediate)
+        self.request = Request(text: request.text, immediate: hasSearched || request.immediate, excerpt: request.excerpt)
     }
 
     func run(_ input: Request, rows: [TranscriptMessage], streamingID: String?,
@@ -222,7 +230,7 @@ struct ChatMatch: Identifiable, Equatable {
         guard !Task.isCancelled, input == request else { return }
         scannedStreamID = streamingID
         let result = await ChatMatch.scan(rows, term: input.text, streamingID: streamingID,
-                                          hidesAttachmentPaths: hidesAttachmentPaths, seeking: pendingExcerpt)
+                                          hidesAttachmentPaths: hidesAttachmentPaths, seeking: input.excerpt)
         guard !Task.isCancelled, request == input, scannedStreamID == streamingID else { return }
         let previous = visible.last?.id
         if hits.first?.earlier != nil {
@@ -457,7 +465,7 @@ struct ChatMatch: Identifiable, Equatable {
                 let page = HermesPromptJump.Page(rows, source: source)
                 let result = await ChatMatch.scan(page.rows, term: term, streamingID: nil,
                                                   hidesAttachmentPaths: hidesAttachmentPaths,
-                                                  seeking: pendingExcerpt, locations: locations)
+                                                  seeking: request?.excerpt, locations: locations)
                 guard !Task.isCancelled, requestedEarlier == token, source == jump.source else { return }
                 offset += rows.count
                 nextOffset = offset

@@ -77,10 +77,15 @@ struct SessionSearchExcerpt: Hashable {
 
     func matches(_ message: ChatMessage) -> Bool {
         guard isFromUser == nil || (message.role == "user") == isFromUser, let content = message.content else { return false }
+        let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "…."))
+        if let source = message.attachmentSource {
+            let passage = text.trimmingCharacters(in: edges)
+            if !passage.isEmpty, Self.displayText(source).contains(passage) { return true }
+        }
         if let attachedPrompt {
             guard let attachments = message.attachments, attachedPrompt.paths.isSubset(of: attachments.compactMap(\.path)) else { return false }
         }
-        let passage = (attachedPrompt?.text ?? text).trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "….")))
+        let passage = (attachedPrompt?.text ?? text).trimmingCharacters(in: edges)
         guard !passage.isEmpty else { return false }
         return content.localizedStandardContains(passage) || Self.displayText(content).localizedStandardContains(passage)
     }
