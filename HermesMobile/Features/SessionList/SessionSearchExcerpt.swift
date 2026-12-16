@@ -104,10 +104,11 @@ struct SessionSearchExcerpt: Hashable {
            !text[marker.upperBound...].contains("]") {
             return MessageAttachment.hermesTitle(String(text[..<marker.lowerBound]))
         }
-        if text.hasPrefix("...") || text.hasPrefix("…"),
-           !text.contains("["), text.hasSuffix("]") || (clippedEnd && !text.contains(" ")),
-           text.contains("/") || text.contains("\\") {
-            return nil
+        if let prefix = ["...", "…"].first(where: text.hasPrefix),
+           !text.contains("["), text.contains("/") || text.contains("\\") {
+            if text.hasSuffix("]") { return nil }
+            if clippedEnd, !text.contains(" "),
+               text.dropFirst(prefix.count).prefixMatch(of: #/https?:///#.ignoresCase()) == nil { return nil }
         }
         return MessageAttachment.hermesTitle(MessageAttachment.contentWithoutAttachedFilesMarker(in: text))
     }

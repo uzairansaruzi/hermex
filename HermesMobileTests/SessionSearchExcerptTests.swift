@@ -94,6 +94,17 @@ final class SessionSearchExcerptTests: XCTestCase {
 
         let tail = SessionSearchExcerpt(hermesSnippet: "...fieldnotes/>>>guide<<<.pdf]", query: "guide")
         XCTAssertNil(tail.preview(hidingAttachmentPaths: true))
+        let middle = SessionSearchExcerpt(hermesSnippet: "...fieldnotes/>>>guide<<</maps...", query: "guide")
+        XCTAssertNil(middle.preview(hidingAttachmentPaths: true))
+    }
+
+    func testHidingAttachmentPathsKeepsAClippedWebLink() throws {
+        let excerpt = SessionSearchExcerpt(
+            hermesSnippet: "...https://example.com/>>>guide<<<...", query: "guide", isFromUser: true
+        )
+        let preview = try XCTUnwrap(excerpt.preview(hidingAttachmentPaths: true))
+        XCTAssertEqual(plainText(preview), "...https://example.com/guide...")
+        XCTAssertEqual(boldRuns(preview), ["guide"])
     }
 
     func testHermesPassageMatchesTheFileBehindTheChip() {
