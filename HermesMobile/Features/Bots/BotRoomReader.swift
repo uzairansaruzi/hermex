@@ -542,7 +542,10 @@ import Observation
         if !renaming && room != updated { room = updated; onChanged(updated) }
         if let restored = restoredDraft {
             restoredDraft = nil
-            if !restored.isCurrent(in: updated) { reply = nil; replyPrefix = nil; uncertainSend = nil }
+            if !restored.isCurrent(in: updated) {
+                reply = nil; replyPrefix = nil; uncertainSend = nil
+                mergePendingShare()
+            }
         }
         if previousSummaryScope != summaryScope { ApprovalSummaries.shared.retain([], in: previousSummaryScope) }
         let nextStatus = BotRoomStatus(value["driver_status"])

@@ -700,13 +700,13 @@ import XCTest
         let wire = RoomWire(); wire.epoch = 2
         let saved = BotRoomReader.SavedDraft(
             text: "Still mine", reply: .init(threadID: "discussion", name: "Guide", quote: "Question"),
-            replyPrefix: nil, pendingShare: "", uncertainSend: .init(text: "Still mine", threadID: "discussion"),
+            replyPrefix: nil, pendingShare: "Shared later", uncertainSend: .init(text: "Still mine", threadID: "discussion"),
             authority: "fixture-install", epoch: 1)
         let reader = BotRoomReader(key: key(), connection: connection, room: try XCTUnwrap(BotGroupRoom(RoomFixture.room(latest: 0))),
                                    cache: BotHistoryCache(), restoring: saved, makeWire: { _ in wire })
         await reader.open()
         defer { reader.close() }
-        XCTAssertEqual(reader.draft, "Still mine")
+        XCTAssertEqual(reader.draft, "Still mine\n\nShared later")
         XCTAssertNil(reader.reply)
         XCTAssertFalse(reader.mayResend)
         XCTAssertTrue(reader.maySend)
@@ -715,7 +715,7 @@ import XCTest
         moved["authority_epoch"] = .number(2)
         let reopened = BotRoomReader(key: key(), connection: connection, room: try XCTUnwrap(BotGroupRoom(.object(moved))),
                                      cache: BotHistoryCache(), restoring: saved)
-        XCTAssertEqual(reopened.draft, "Still mine")
+        XCTAssertEqual(reopened.draft, "Still mine\n\nShared later")
         XCTAssertNil(reopened.reply)
         XCTAssertNil(reopened.uncertainSend)
     }
