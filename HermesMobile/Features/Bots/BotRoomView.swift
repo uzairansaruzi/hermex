@@ -23,6 +23,7 @@ import SwiftUI
             .onChange(of: NetworkPathMonitor.shared.changeCount) {
                 if foreground && reader.canAttach(owner) { reader.networkPathDidChange() }
             }
+            .onAppear { if scenePhase == .active { foreground = true } }
             .onDisappear(perform: leave)
     }
 
@@ -425,13 +426,14 @@ private struct BotRoomEventView: View {
     private var canReply: Bool { offersReply && reader.mayEditDraft }
 
     private func reply() {
+        guard canReply else { return }
         reader.reply(to: event)
         ChatHaptics.addedToPrompt(isEnabled: isHapticsEnabled)
     }
 
     private var actions: [ChatMessageActionItem] {
         let reply = offersReply ? ChatMessageActionItem(kind: .reply, title: String(localized: "Reply"),
-            systemImage: "arrowshape.turn.up.left", isEnabled: true, perform: reply) : nil
+            systemImage: "arrowshape.turn.up.left", isEnabled: canReply, perform: reply) : nil
         return [reply].compactMap { $0 } + BotMessageActions.items(copyText: messageText, isHapticsEnabled: isHapticsEnabled)
     }
 }
@@ -516,23 +518,23 @@ struct BotRoomWelcomeView: View {
 
     @ViewBuilder private func memberItem(_ member: BotGroupRoom.Member) -> some View {
         if allowsMentions, let handle = member.handle, !handle.isEmpty {
-            Button { onMention(handle) } label: { memberLabel(member, mention: true) }
+            Button { onMention(handle) } label: { memberLabel(member, mention: handle) }
                 .buttonStyle(.chatTactile(.icon))
                 .accessibilityLabel("Mention \(member.name)")
         } else {
-            memberLabel(member, mention: false)
+            memberLabel(member, mention: nil)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(member.name)
         }
     }
 
-    private func memberLabel(_ member: BotGroupRoom.Member, mention: Bool) -> some View {
+    private func memberLabel(_ member: BotGroupRoom.Member, mention handle: String?) -> some View {
         let accessible = dynamicTypeSize.isAccessibilitySize
         let layout = accessible ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 6))
         return layout {
             BotRoomMemberAvatar(member: member, roster: roster, avatars: avatars,
                                 size: accessible ? 44 : viewportIsShort ? 30 : 52)
-            Text(verbatim: (mention ? "@" : "") + member.name)
+            Text(verbatim: handle.map { "@" + $0 } ?? member.name)
                 .font(AppFont.subheadline(weight: .medium))
                 .foregroundStyle(.appPrimary)
                 .multilineTextAlignment(accessible ? .leading : .center)

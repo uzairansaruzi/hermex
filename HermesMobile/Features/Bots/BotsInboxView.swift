@@ -175,7 +175,7 @@ import SwiftUI
                 }
                 if !pinned.isEmpty { pinnedGrid(pinned) }
                 chatSections(sections)
-                if home == nil && !isEmpty && inbox.hiddenCount > 0 {
+                if home == nil && inbox.hiddenCount > 0 && !(isEmpty && inbox.link == .live) {
                     Button(inbox.showsHidden ? "Hide hidden" : "Show hidden (\(inbox.hiddenCount))") {
                         inbox.showsHidden.toggle()
                     }
@@ -958,10 +958,11 @@ struct BotInboxChatLabel: View {
     private var pinnedIndicator: (color: Color, label: String)? {
         if let status {
             let stale = inbox.liveStatusesAreStale
-            return switch status {
-            case .waiting: (stale ? Color(.secondaryLabel) : Color("AttentionApproval"), String(localized: "Waiting for you"))
-            case .working: (stale ? Color(.secondaryLabel) : Color("AttentionWorking"), String(localized: "Working"))
+            let (color, word) = switch status {
+            case .waiting: (Color("AttentionApproval"), String(localized: "Waiting for you"))
+            case .working: (Color("AttentionWorking"), String(localized: "Working"))
             }
+            return stale ? (Color(.secondaryLabel), String(localized: "Last known: \(word)")) : (color, word)
         }
         return unread ? (Color.accentColor, String(localized: "Unread")) : nil
     }

@@ -64,7 +64,9 @@ import Observation
         func kept(in room: BotGroupRoom) -> SavedDraft? {
             guard !room.disbanded else { return nil }
             if isCurrent(in: room) { return self }
-            guard !text.isEmpty || !pendingShare.isEmpty else { return nil }
+            var text = text
+            if let replyPrefix, text.hasPrefix(replyPrefix) { text.removeFirst(replyPrefix.count) }
+            guard text.contains(where: { !$0.isWhitespace }) || !pendingShare.isEmpty else { return nil }
             return SavedDraft(text: text, reply: nil, replyPrefix: nil, pendingShare: pendingShare,
                               uncertainSend: nil, authority: room.authority, epoch: room.epoch)
         }
@@ -73,16 +75,22 @@ import Observation
         let text: String
         let eventID: String
         let threadID: String
-        init(text: String, threadID: String?) {
+        let authority: String?
+        let epoch: Int?
+        init(text: String, threadID: String?, room: BotGroupRoom) {
             self.text = text; eventID = UUID().uuidString
             self.threadID = threadID ?? UUID().uuidString
+            authority = room.authority; epoch = room.epoch
+        }
+
+        func isCurrent(in room: BotGroupRoom) -> Bool {
+            authority == room.authority && epoch == room.epoch
         }
         var serverEventID: String {
             "user:" + SHA256.hash(data: Data(eventID.utf8)).map { String(format: "%02x", $0) }.joined()
         }
     }
     @ObservationIgnored private var didOpen = false
-    @ObservationIgnored private var restoredDraft: SavedDraft?
     @ObservationIgnored private var isRetired = false
     private var viewOwner: UUID?
     @ObservationIgnored private var commandID: UUID?
@@ -123,7 +131,6 @@ import Observation
             replyPrefix = saved.replyPrefix
             pendingShare = saved.pendingShare
             uncertainSend = saved.uncertainSend
-            restoredDraft = saved
             mergePendingShare()
         }
         if let recent = cache.recent.log(for: .init(key)) {
@@ -342,6 +349,13 @@ import Observation
         return prefix
     }
 
+    private func dropThreadState() {
+        guard !busy else { return }
+        removeReplyPrefix()
+        reply = nil; uncertainSend = nil
+        mergePendingShare()
+    }
+
     private func removeReplyPrefix() {
         guard let replyPrefix else { return }
         self.replyPrefix = nil
@@ -424,7 +438,7 @@ import Observation
 
     func send(retry: Bool = false) async {
         guard retry ? mayResend : maySend else { return }
-        let request = retry ? uncertainSend! : Send(text: draft, threadID: reply?.threadID)
+        let request = retry ? uncertainSend! : Send(text: draft, threadID: reply?.threadID, room: room)
         sending = request
         let send = HermesCall.groupsSend(roomID: key.roomID, eventID: request.eventID, text: request.text, threadID: request.threadID)
         await command(send, validate: {}, accept: { result in
@@ -539,14 +553,9 @@ import Observation
         guard revision == stateRevision else { return room.latestSeq }
         if updated.disbanded { throw BotRoomFailure(code: 4114, reason: nil) }
         let previousSummaryScope = summaryScope
+        let authorityMoved = room.epoch != nil && (room.authority != updated.authority || room.epoch != updated.epoch)
         if !renaming && room != updated { room = updated; onChanged(updated) }
-        if let restored = restoredDraft {
-            restoredDraft = nil
-            if !restored.isCurrent(in: updated) {
-                reply = nil; replyPrefix = nil; uncertainSend = nil
-                mergePendingShare()
-            }
-        }
+        if authorityMoved || uncertainSend.map({ !$0.isCurrent(in: updated) }) == true { dropThreadState() }
         if previousSummaryScope != summaryScope { ApprovalSummaries.shared.retain([], in: previousSummaryScope) }
         let nextStatus = BotRoomStatus(value["driver_status"])
         let pendingSummaries = nextStatus.actions.filter { $0.approval != nil }.map {
