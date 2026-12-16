@@ -376,7 +376,6 @@ struct MessageBubbleView: View {
             }
             ComposerChipTextLine.text(visibleText, tokens: visibleChips, style: chipStyle)
                 .font(AppFont.body())
-                .responseSelectableText(visibleChips.isEmpty ? visibleText : "")
                 .accessibilityValue(Text(verbatim: contextMenuTime ?? ""))
                 .lineLimit(isFolded ? UserBubbleFoldPolicy.visibleLines - (quote == nil ? 0 : 2) : nil)
                 .textSelection(.enabled)
@@ -396,6 +395,7 @@ struct MessageBubbleView: View {
                         ? Text(verbatim: text)
                         : Text(verbatim: ComposerChipTokenizer.spokenText(in: text, tokens: chips))
                 )
+                .responseSelectableText(visibleChips.isEmpty ? visibleText : "")
 
             if folds {
                 userBubbleFoldToggle
