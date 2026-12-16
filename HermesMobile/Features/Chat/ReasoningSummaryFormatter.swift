@@ -84,7 +84,7 @@ enum ReasoningSummaryFormatter {
         return nil
     }
 
-    private static func stripMarkup(_ text: Substring) -> String {
+    static func stripMarkup(_ text: Substring) -> String {
         text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
             .map { stripInlineMarkup(stripLeadingMarkers($0)) }
             .joined(separator: "\n")

@@ -14,6 +14,14 @@ Code and diff blocks apply `.forcedLeftToRight()` so they never mirror inside an
 
 Lives in: `HermesMobile/Features/Chat/MarkdownRenderer.swift`
 
+## Bound the width of unwrapped code
+
+On the Duo simulator, RenderBox failed to draw a 12,057-pixel-wide texture for 500 monospaced characters. The text disappeared even when Find drew a highlight behind it. Unwrapped code and diffs use shorter text segments, keeping composed characters intact. Wrapped lines use a single text value to avoid recursive SwiftUI concatenation.
+
+Find matches the complete line and maps the UTF-16 ranges back into each segment. Selecting a result reveals its first match inside a horizontal scroller as well as in the transcript.
+
+Lives in: `HermesMobile/Features/Chat/MarkdownRenderer.swift`, `HermesMobile/Features/Chat/ResponseTextSelection.swift`, `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
+
 ## Cap inline elements per markdown paragraph
 
 MarkdownUI joins a paragraph's inline elements with `Text` `+`, which SwiftUI resolves recursively; about 600 overflow an iPhone's 1 MB main-thread stack (#1333). `MarkdownContentRenderingPolicy.maxInlineElementsPerParagraph` is 300, and a paragraph over it (`hasTooManyInlineElements`) renders as one `Text`.

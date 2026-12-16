@@ -20,6 +20,14 @@ Resolve an already displayed prompt to its current render ID just before scrolli
 
 Lives in: `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`, `HermesMobileTests/Fixtures/HermesAgent/prompt-jump.json`
 
+## Search older messages without growing the live transcript
+
+A search can cross hundreds of rows before its first match. Rendering each page as a prepend makes the phone lay out every intervening message. `ChatFind` scans one page at a time on request, keeps excerpts and row IDs, and stops on a matching page or at the start. A search opened from a server excerpt keeps looking for that passage.
+
+The host accepts only human prompts as anchors for `messages/around`. A search hit can also be a reply, so the independent reader starts a latest-first read near the saved offset. If new messages pushed the row out of that window, it reads older overlapping pages until it finds the exact row ID, reaches the beginning or sees a repeated boundary. It keeps the whole matching page so tool results retain the declarations that came with them.
+
+Continue locates the last displayed row again, drops the overlap and carries the last tool declarations into the next page. A missing ID leaves the current page in place. Closing search or changing the query cancels the pending selection.
+
 ## Restart history from the newest page after a compaction
 
 `/compress` and `/compact` (#1050) send `session.compress` on the runtime once, with the Profile and any `focus`; a busy host refuses it (4009), and a rotated stored key in the reply's `info` is adopted first. Once the host removed rows, `HermesChatTurnCoordinator` starts the history again from the newest page, since the compaction archived or re-numbered every row held, and that page replaces the transcript, compaction card included; Load earlier reaches the rest. After a lost or unreadable answer, merging the newest page into the rows held could show turns twice, so `forgetHistoryUntilRebuild` resets the history and sets `needsRebuild`: the next attach, whether the recovery reattaches now or the chat already left, reads the newest page and rebuilds the transcript from it.

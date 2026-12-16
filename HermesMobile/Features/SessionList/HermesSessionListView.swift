@@ -13,6 +13,7 @@ struct HermesSessionListEntry: Hashable, Identifiable {
 }
 
 struct HermesSessionListView: View {
+    @Environment(\.openBotMatch) private var openBotMatch
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -468,7 +469,7 @@ struct HermesSessionListView: View {
     @ViewBuilder private var navigationSurface: some View {
         if usesSplit {
             SessionSplitView(rootRevision: covers.detailIdentity.hashValue, offersHideSidebar: true,
-                             sidebarRequests: searchRequests) {
+                             sidebarRequests: searchRequests, search: covers.chat == nil ? nil : covers.chatContinuity.find) {
                 sessionRows
             } detail: {
                 regularWidthDetail
@@ -550,7 +551,7 @@ struct HermesSessionListView: View {
                 searchText = opened.query
                 if !opened.query.isEmpty { isSearchExpanded = true }
             }, onDraftKeyChange: identifyChat(chat), waitingShortcut: shortcutReview.waiting(in: chat.id),
-            continuity: covers.chatContinuity)
+            onReturnToSessionSearch: openSearch, continuity: covers.chatContinuity)
             .modifier(SessionScreenModifier(chat: chat))
             .id(chat.id)
             .overlay(alignment: .top) {
@@ -631,6 +632,7 @@ struct HermesSessionListView: View {
     }
 
     private func openSearch() {
+        covers.chatContinuity.find.close()
         withAnimation(SessionListMotion.searchChromeAnimation(reduceMotion: reduceMotion)) {
             if navigation.projectList.isSearching {
                 navigation.projectList = SessionProjectList()
@@ -864,15 +866,23 @@ struct HermesSessionListView: View {
         SessionListRowActions(
             retryLoad: { Task { await viewModel.openHermes(modelContext: modelContext) } },
             open: { session in
-                if let bot = session.hermesBot(on: entry.server, connectionID: entry.connection.id) {
-                    AppIntentRouter.shared.requestDeepLink(HermesDeepLink.botURL(for: bot))
+                let excerpt = viewModel.searchExcerpt(for: session, searchText: searchText)
+                if let bot = session.hermesBot(on: entry.server, connectionID: entry.connection.id, excerpt: excerpt) {
+                    if bot.searchMatch != nil, let openBotMatch {
+                        isSearchFieldFocused = false
+                        openBotMatch(bot)
+                    } else {
+                        AppIntentRouter.shared.requestDeepLink(HermesDeepLink.botURL(for: bot))
+                    }
                     return
                 }
                 guard let listed = profile ?? session.profile,
                       let opened = session.hermesChat(on: entry.server, connection: entry.connection, listedIn: listed) else { return }
+                isSearchFieldFocused = false
                 viewModel.beginViewing(session)
                 prepareRootSelection()
                 covers.chat = opened
+                if let excerpt { covers.chatContinuity.find.open(excerpt) }
             },
             toggleUnread: { viewModel.toggleUnread($0) },
             togglePinned: { session in Task { await togglePinned(session) } },
@@ -1616,8 +1626,9 @@ extension SessionSummary {
         }
     }
 
-    func hermesBot(on server: URL, connectionID: UUID) -> BotDestination? {
+    func hermesBot(on server: URL, connectionID: UUID, excerpt: SessionSearchExcerpt? = nil) -> BotDestination? {
         guard hermes?.isBotChat == true, let profile, !profile.isEmpty else { return nil }
-        return BotDestination(server: server, connectionID: connectionID, profile: profile)
+        return BotDestination(server: server, connectionID: connectionID, profile: profile,
+                              searchMatch: excerpt.map { BotChatMatch(conversationID: id, excerpt: $0) })
     }
 }

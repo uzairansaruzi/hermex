@@ -201,6 +201,32 @@ import XCTest
                        .bot(server: serverB, connectionID: elsewhere.id, profile: "inbox-triage"))
     }
 
+    func testBotSearchOnlyShowsThePassageInTheConversationThatMatched() throws {
+        let profile = try XCTUnwrap(BotProfile(.object(["name": .string("inbox-triage")])))
+        let connection = BotConnection(id: connectionID, name: "Fixture", address: serverA,
+                                       username: "fixture", password: "fixture")
+        let excerpt = SessionSearchExcerpt(hermesSnippet: "Review >>>maps<<<", query: "maps", isFromUser: true)
+        let session = HermesSessionRow(id: "tip", title: "Bot Chat", hidden: true, lineageRootID: "root")
+            .summary(in: profile.id)
+        let matched = try XCTUnwrap(session.hermesBot(on: serverA, connectionID: connectionID, excerpt: excerpt))
+        XCTAssertEqual(HermesDeepLink.botURL(for: matched), HermesDeepLink.botURL(for: destination()))
+
+        var selection = BotInboxSelection()
+        selection.open(matched, connection: connection, profiles: [profile])
+        XCTAssertFalse(selection.chatContinuity.find.isPresented)
+        selection.chatContinuity.find.identifyBotChat(root: "replacement", tip: "replacement-tip")
+        XCTAssertFalse(selection.chatContinuity.find.isPresented)
+        XCTAssertEqual(selection.chat(server: serverA, connection: connection)?.target, .canonicalChat(profile: profile.id))
+
+        selection.open(matched, connection: connection, profiles: [profile])
+        let find = selection.chatContinuity.find
+        find.identifyBotChat(root: "root", tip: "new-tip")
+        XCTAssertEqual(find.pendingExcerpt, excerpt)
+        XCTAssertTrue(find.returnsToSessions)
+        find.identifyBotChat(root: "replacement", tip: "replacement-tip")
+        XCTAssertFalse(find.isPresented)
+    }
+
     func testAHeldLinkSurvivesAConnectingOrRetryingInboxButNotAMissingConnection() {
         XCTAssertTrue(BotDeepLinkRouter.inboxCanAnswer(link: .live, hasConnection: true, hasSettled: true))
         XCTAssertFalse(BotDeepLinkRouter.inboxCanAnswer(link: .connecting, hasConnection: true, hasSettled: true))

@@ -211,7 +211,7 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesSearchResults: [(profile: String, row: HermesSessionRow)] = []
     @ObservationIgnored private var hermesSearchWrites = 0
     private var hermesSearchRows: [SessionSummary] = []
-    private var hermesSearchSnippets: [String: String] = [:]
+    private var hermesSearchSnippets: [String: SessionSearchExcerpt] = [:]
     @ObservationIgnored private var hermesSearchAwaitsConnect = false
     @ObservationIgnored private var hermesCache: ModelContext?
 
@@ -582,8 +582,10 @@ final class SessionListViewModel {
     func searchExcerpt(for session: SessionSummary, searchText: String) -> SessionSearchExcerpt? {
         let query = Self.normalizedSearchQuery(searchText)
         if session.hermes != nil {
-            guard !query.isEmpty, activeRemoteSearchQuery == query, let snippet = hermesSearchSnippets[session.id] else { return nil }
-            return SessionSearchExcerpt(hermesSnippet: snippet, query: query)
+            guard !query.isEmpty, activeRemoteSearchQuery == query,
+                  var excerpt = hermesSearchSnippets[session.id] else { return nil }
+            excerpt.query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            return excerpt
         }
 
         guard !query.isEmpty, activeRemoteSearchQuery == query,
@@ -2450,8 +2452,11 @@ final class SessionListViewModel {
                       hermesListedProfiles == profiles else { return false }
             }
             guard writes == hermesSearchWrites else { continue }
-            hermesSearchSnippets = Dictionary(found.compactMap { match in match.result.snippet.map { (match.result.row.identity, $0) } },
-                                              uniquingKeysWith: { first, _ in first })
+            hermesSearchSnippets = Dictionary(found.compactMap { match in
+                match.result.snippet.map {
+                    (match.result.row.identity, SessionSearchExcerpt(hermesSnippet: $0, query: query, isFromUser: match.result.isFromUser))
+                }
+            }, uniquingKeysWith: { first, _ in first })
             showHermesSearch(found.map { ($0.profile, $0.result.row) })
             return true
         }

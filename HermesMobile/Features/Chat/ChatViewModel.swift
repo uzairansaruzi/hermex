@@ -265,6 +265,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     @ObservationIgnored private var patchesStreamingReplyInPlace = false
     private(set) var isLoading = false
     private(set) var isLoadingOlderMessages = false
+    var earlierHistoryOffset: Int { hermesTurn?.earlierHistoryOffset ?? 0 }
     private(set) var isStartingChat = false
     private(set) var isSendingVoiceNote = false
     private(set) var isForkingMessage = false

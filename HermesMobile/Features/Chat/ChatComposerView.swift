@@ -257,7 +257,7 @@ struct MessageComposerView: View {
     var hostSlashCompletion: HermesSlashCompletion?
     var onCompleteHostSlashArgument: (String?) async -> Void = { _ in }
     var showsModelAndProfileControls = false
-    var onFindInChat: (() -> Void)?
+    var onFindInChat: ((ChatFind.Mode) -> Void)?
     var configurationNotice: String?
     var sentReasoningEffort: String?
     var fastMode: Bool?
@@ -286,7 +286,6 @@ struct MessageComposerView: View {
     @State private var showsWorkspaceSheet = false
     @State private var showsGitBranchPicker = false
     @State private var afterChatSettingsDismiss: (() -> Void)?
-    @State private var showsPromptJump = false
     @State private var optimisticWorkspacePath: String?
     @State private var modelsByKey: [ModelFavoriteKey: ModelCatalogOption] = [:]
     @State private var favoriteModelKeys: [ModelFavoriteKey] = []
@@ -794,9 +793,6 @@ struct MessageComposerView: View {
         .onChange(of: isChatSettingsPresented.wrappedValue) { _, isPresented in
             if isPresented { prepareForComposerPresentation() }
         }
-        .sheet(isPresented: $showsPromptJump) {
-            if let promptJump { HermesPromptSheet(jump: promptJump) }
-        }
         .sheet(item: $selectedQuote, onDismiss: restoreFocusAfterPresentationIfNeeded) { quote in
             ComposerQuoteDetailView(
                 quote: quote,
@@ -1153,7 +1149,7 @@ struct MessageComposerView: View {
             onFind: onFindInChat.map { action in
                 {
                     shouldRestoreFocusAfterPresentation = false
-                    closeChatSettings(then: action)
+                    closeChatSettings { action(.messages) }
                 }
             },
             profileNote: nil,
@@ -1163,7 +1159,7 @@ struct MessageComposerView: View {
             promptJump: promptJump,
             onJumpToPrompt: {
                 shouldRestoreFocusAfterPresentation = false
-                closeChatSettings { showsPromptJump = true }
+                closeChatSettings { onFindInChat?(.prompts) }
             },
             workspacePicker: { workspacePickerSheet(perform: closeChatSettings(then:)) },
             profileControl: {

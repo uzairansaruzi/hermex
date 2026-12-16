@@ -59,6 +59,13 @@ struct HermexCommands: Commands {
             }
             .keyboardShortcut("f", modifiers: [.command, .shift])
             .disabled(findInChat == nil || AppLock.shared.isLocked)
+
+            if let findInChat, findInChat.isPresented, !AppLock.shared.isLocked {
+                Button("Previous match") { findInChat.step(-1) }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+                Button("Next match") { findInChat.step(1) }
+                    .keyboardShortcut("g", modifiers: .command)
+            }
         }
 
         CommandGroup(after: .sidebar) {

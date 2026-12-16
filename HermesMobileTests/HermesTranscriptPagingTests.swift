@@ -607,13 +607,138 @@ import Observation
         XCTAssertEqual(chat.pages.offsets, [0, 0])
     }
 
+    func testClippedAttachmentMatchOpensTheEarlierPromptWithoutRevealingItsFolder() async throws {
+        let older = row(1, "user", "Open the map\n\n@file:`/tmp/field notes/Cedar Lake/map.pdf`")
+        let tail = (2...101).map(alternating)
+        let chat = await openChat(pages: [0: tail, 100: [older], 50: [older] + tail.prefix(50)])
+        let jump = try XCTUnwrap(chat.model.promptJump)
+        let find = ChatFind()
+        find.open(SessionSearchExcerpt(hermesSnippet: "...field notes/>>>Cedar<<< Lake...", query: "ced", isFromUser: true))
+        let recent = chat.model.displayedTranscriptMessages
+        await find.run(try XCTUnwrap(find.request), rows: recent, streamingID: nil, hidesAttachmentPaths: true)
+        find.liveHasOlder = chat.model.hasOlderMessages
+        find.searchEarlier()
+        await find.readEarlier(try XCTUnwrap(find.requestedEarlier), jump: jump, startingAt: chat.model.earlierHistoryOffset,
+                               excluding: recent, hidesAttachmentPaths: true)
+        await find.resolve(try XCTUnwrap(find.pendingSelection), with: jump)
+        XCTAssertEqual(jump.page?.rows.first { $0.renderID == find.target?.renderID }?.message.rowID, 1)
+        XCTAssertEqual(find.visible.map(\.excerpt), ["Open the map"])
+    }
+
+    func testFindingAnOlderReplyPreservesTheLiveTailAndChecksTheRowAfterNewMessagesArrive() async throws {
+        let chat = await openChat(pages: [0: (131...230).map(alternating)])
+        let jump = try XCTUnwrap(chat.model.promptJump)
+        let find = ChatFind()
+        find.open(SessionSearchExcerpt(hermesSnippet: "Answer >>>12<<<?", query: "12", isFromUser: false))
+        let tail = chat.model.displayedTranscriptMessages
+        await find.run(try XCTUnwrap(find.request), rows: tail, streamingID: nil, hidesAttachmentPaths: true)
+        find.liveHasOlder = chat.model.hasOlderMessages
+
+        func serve(_ rows: [BotJSON]) {
+            _ = HermesHostFixture.configuration { request in
+                guard let url = request.url, url.path == Self.path,
+                      let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                      let offset = items.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
+                      let limit = items.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
+                return .json(200, .object(["messages": .array(Array(rows.dropLast(offset).suffix(limit)))]))
+            }
+        }
+
+        let declaration = row(1, "assistant", "", [
+            "tool_calls": .array((2...11).map { call("file-\($0)", "read", #"{"path":"notes"}"#) })
+        ])
+        let tools = (2...11).map { row($0, "tool", "Notes", ["tool_call_id": .string("file-\($0)")]) }
+        let first = [declaration] + tools + [row(12, "assistant", "Answer 12?")] + (13...230).map(alternating)
+        serve(first)
+        find.searchEarlier()
+        await find.readEarlier(try XCTUnwrap(find.requestedEarlier), jump: jump, startingAt: chat.model.earlierHistoryOffset,
+                               excluding: tail, hidesAttachmentPaths: true)
+        serve(first + (231...290).map(alternating))
+        await find.resolve(try XCTUnwrap(find.pendingSelection), with: jump)
+        let page = try XCTUnwrap(jump.page)
+        XCTAssertEqual(page.rows.first { $0.renderID == find.target?.renderID }?.message.rowID, 12)
+        let tool = try XCTUnwrap(page.tools.values.flatMap { $0 }.flatMap(\.toolCalls).last)
+        XCTAssertEqual(tool.args?["path"], .string("notes"))
+
+        let lastID = try XCTUnwrap(page.rows.last?.message.rowID)
+        serve(first + (231...350).map(alternating))
+        try await jump.advance(from: page)
+        XCTAssertEqual(jump.page?.rows.first?.message.rowID, lastID + 1)
+
+        let next = try XCTUnwrap(jump.page)
+        let boundary = try XCTUnwrap(next.rows.last?.message.rowID)
+        serve(Array((first + (231...350).map(alternating)).prefix(boundary + 10)))
+        try await jump.advance(from: next)
+        XCTAssertEqual(jump.page?.rows.first?.message.rowID, boundary + 1)
+        XCTAssertEqual(chat.model.displayedTranscriptMessages, tail)
+    }
+
+    func testEarlierSearchResumesBelowItsLastMatchAfterARewind() async throws {
+        let history = (1...400).map { $0 == 120 || $0 == 250 ? row($0, "user", "Needle \($0)") : alternating($0) }
+        let chat = await openChat(pages: [0: Array(history.suffix(100))])
+        let jump = try XCTUnwrap(chat.model.promptJump)
+        func serve(_ rows: [BotJSON]) {
+            _ = HermesHostFixture.configuration { request in
+                guard let url = request.url, url.path == Self.path,
+                      let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                      let offset = items.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
+                      let limit = items.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
+                return .json(200, .object(["messages": .array(Array(rows.dropLast(offset).suffix(limit)))]))
+            }
+        }
+        let find = ChatFind()
+        find.open()
+        find.query = "needle"
+        let recent = chat.model.displayedTranscriptMessages
+        await find.run(try XCTUnwrap(find.request), rows: recent, streamingID: nil, hidesAttachmentPaths: true)
+        find.liveHasOlder = true
+        func searchEarlier() async throws {
+            find.searchEarlier()
+            await find.readEarlier(try XCTUnwrap(find.requestedEarlier), jump: jump, startingAt: 100,
+                                   excluding: recent, hidesAttachmentPaths: true)
+        }
+        serve(history)
+        try await searchEarlier()
+        XCTAssertEqual(find.visible.map(\.excerpt), ["Needle 250"])
+
+        serve(Array(history.prefix(260)))
+        try await searchEarlier()
+        XCTAssertEqual(find.visible.map(\.excerpt), ["Needle 120", "Needle 250"])
+
+        serve(Array(history.prefix(200)))
+        find.select(try XCTUnwrap(find.visible.last?.id))
+        await find.resolve(try XCTUnwrap(find.pendingSelection), with: jump)
+        XCTAssertEqual(find.visible.map(\.excerpt), ["Needle 120"])
+    }
+
+    func testAnEarlierMatchAboveLowerRowIDsOpensAfterNewMessagesArrive() async throws {
+        let chat = await openChat(pages: [0: (131...230).map(alternating)])
+        let jump = try XCTUnwrap(chat.model.promptJump)
+        let source = try XCTUnwrap(jump.source)
+        let rows = [row(900, "user", "Copied prompt")] + (1...330).map(alternating)
+        _ = HermesHostFixture.configuration { request in
+            guard let url = request.url, url.path == Self.path,
+                  let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                  let offset = items.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
+                  let limit = items.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
+            return .json(200, .object(["messages": .array(Array(rows.dropLast(offset).suffix(limit)))]))
+        }
+        let match = try await jump.select(HermesPromptJump.EarlierMessage(source: source, rowID: 900, offset: 230))
+        XCTAssertEqual(jump.page?.rows.first { $0.renderID == match }?.message.rowID, 900)
+    }
+
     func testJumpFollowsTimelineCursorsAndContinuesWithoutReplacingTheStreamingTail() async throws {
         let (chat, jump, timeline, _) = try await promptChat()
         XCTAssertEqual(timeline.prompts.map(\.id), [7, 5, 3, 1])
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
-        XCTAssertEqual(timeline.days(matching: "TRAIN", calendar: calendar).map { $0.prompts.map(\.id) }, [[7], [5, 3], [1]])
-        XCTAssertEqual(timeline.days(matching: "route 1", calendar: calendar).first?.prompts.map(\.id), [1])
+        let find = ChatFind()
+        find.open(.prompts)
+        find.show(timeline)
+        find.query = "TRAIN"
+        XCTAssertEqual(find.days(in: calendar).map { $0.rows.compactMap(\.prompt?.id) }, [[7], [5, 3], [1]])
+        find.query = "route 1"
+        XCTAssertEqual(find.visible.compactMap(\.prompt?.id), [1])
 
         chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
         _ = await chat.model.sendMessage("New question")
@@ -634,13 +759,24 @@ import Observation
         XCTAssertTrue(chat.model.followLatch.isFollowing)
     }
 
-    func testJumpToLoadedPromptTargetsItsCurrentRowWithoutFetchingHistory() async throws {
+    func testJumpToLoadedPromptKeepsTheReaderOnTheSameMessageThroughReconnect() async throws {
         let (chat, jump, timeline, _) = try await promptChat()
-        try await jump.select(XCTUnwrap(timeline.prompts.first), in: timeline)
-        let scroll = try XCTUnwrap(jump.pendingScroll)
-        XCTAssertEqual(jump.takeScroll(scroll), try XCTUnwrap(renderID(of: "tip/row-7", in: chat.model)))
+        let find = ChatFind()
+        find.open(.prompts)
+        find.show(timeline)
+        find.select(try XCTUnwrap(find.visible.last).id)
+        await find.resolve(try XCTUnwrap(find.pendingSelection), with: jump)
+        XCTAssertEqual(find.target?.renderID, try XCTUnwrap(renderID(of: "tip/row-7", in: chat.model)))
         XCTAssertEqual(HermesHostFixture.count(Self.path + "/around"), 0)
         XCTAssertEqual(chat.pages.offsets, [0])
+
+        chat.turn.engine.suspend()
+        find.resetHistory()
+        XCTAssertTrue(find.isReading)
+        await chat.model.reconnectStreamIfNeeded()
+        find.show(try await jump.timeline(for: XCTUnwrap(jump.source)))
+        XCTAssertTrue(find.isReading)
+        XCTAssertEqual(find.target?.renderID, try XCTUnwrap(renderID(of: "tip/row-7", in: chat.model)))
     }
 
     func testContinueIncludesTheAnswerWhenAPageEndsOnAPrompt() async throws {

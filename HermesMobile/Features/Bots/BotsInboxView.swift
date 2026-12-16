@@ -12,7 +12,7 @@ import SwiftUI
     @Binding private var pendingDestination: BotDestination?
     @State private var inbox: BotInbox
     @State private var showingSearch = false
-    @State private var searchedProfile: (connectionID: UUID, profileID: String)?
+    @State private var searchedProfile: BotDestination?
     @State private var showingSetup = false
     @State private var updatingSignIn = false
     @State private var revision = UUID()
@@ -94,7 +94,8 @@ import SwiftUI
 
     @ViewBuilder private var navigationSurface: some View {
         if usesSplit {
-            SessionSplitView(rootRevision: inbox.selection.pick.hashValue, offersHideSidebar: true) {
+            SessionSplitView(rootRevision: inbox.selection.pick.hashValue, offersHideSidebar: true,
+                             search: inbox.selection.profile == nil ? nil : inbox.selection.chatContinuity.find) {
                 list
             } detail: {
                 regularWidthDetail
@@ -299,7 +300,7 @@ import SwiftUI
         if let key = searchedRoom, key.connectionID == inbox.connection?.id,
            inbox.rooms.contains(where: { $0.id == key.roomID }) { roomSequence = searchedSequence; inbox.selection.room = key; return }
         guard let searched = searchedProfile, inbox.connection?.id == searched.connectionID else { return }
-        inbox.selection.profile = inbox.profiles.first { $0.id == searched.profileID }
+        inbox.selection.open(searched, connection: inbox.connection, profiles: inbox.profiles, returnsToSessions: false)
     }
 
     @ViewBuilder private func chatSections(_ sections: [BotInbox.ChatSection]) -> some View {
@@ -374,9 +375,12 @@ import SwiftUI
 
     @ViewBuilder private func chat(_ profile: BotProfile, _ connection: BotConnection) -> some View {
         if let chat = inbox.selection.chat(server: server, connection: connection) {
-            ChatView(hermesSession: chat, continuity: inbox.selection.chatContinuity)
+            ChatView(hermesSession: chat, onReturnToSessionSearch: {
+                if usesSplit || home == nil { inbox.selection.profile = nil }
+                home?.tab.wrappedValue = .sessions
+            }, continuity: inbox.selection.chatContinuity)
             .modifier(HermesUpdateSignInModifier { inbox.noteRejectedSignIn(connection); inbox.selection.profile = nil; updateSignIn() })
-            .id([profile.id, connection.id.uuidString, inbox.selection.conversation ?? ""])
+            .id(ChatIdentity(profile: profile.id, connection: connection.id, continuity: ObjectIdentifier(inbox.selection.chatContinuity)))
             .onAppear { inbox.markSeen(profile); UsageReports.shared.record(.bots) }
             .onDisappear { inbox.noteReturn(from: profile) }
             .modifier(BotScreenOpenerModifier(isOffered: canOpenScreen) { takingOver in openScreen(profile, takingOver: takingOver) })
@@ -636,9 +640,10 @@ extension BotsInboxView {
             .sheet(isPresented: $showingSearch, onDismiss: openSearchSelection) {
                 BotSearchView(inbox: inbox, onSelectRoom: { room, sequence in
                     searchedRoom = inbox.roomKey(room); searchedSequence = sequence
-                }) { profile in
+                }) { profile, match in
                     guard let connection = inbox.connection else { return }
-                    searchedProfile = (connection.id, profile.id)
+                    searchedProfile = BotDestination(server: server, connectionID: connection.id, profile: profile.id,
+                                                     searchMatch: match)
                 }
             }
             .onChange(of: inbox.connection?.id) {
@@ -940,4 +945,10 @@ enum BotInboxDateLabel {
         }
         return date.formatted(style.month(.abbreviated).day())
     }
+}
+
+private struct ChatIdentity: Hashable {
+    let profile: String
+    let connection: UUID
+    let continuity: ObjectIdentifier
 }

@@ -1,248 +1,6 @@
 import SwiftUI
 import UIKit
 
-extension EnvironmentValues {
-    @Entry var chatFind: ChatFind? = nil
-    @Entry var chatFindMatch: UUID? = nil
-}
-
-@MainActor @Observable final class ChatFind {
-    struct Request: Equatable {
-        let id = UUID()
-        let text: String
-        let immediate: Bool
-    }
-
-    struct Target: Equatable {
-        let id = UUID()
-        let renderID: String
-    }
-
-    private(set) var isPresented = false
-    private(set) var focusRequest = UUID()
-    private(set) var request: Request?
-    private(set) var matches: [String] = []
-    private(set) var index = 0
-    private(set) var target: Target?
-    var revealedTarget: Target?
-    private(set) var hasSearched = false
-    var query = "" {
-        didSet { if oldValue != query { search(immediate: false) } }
-    }
-
-    var resultLabel: String {
-        guard hasSearched else { return "" }
-        return matches.isEmpty ? String(localized: "No matches") : String(localized: "\(index + 1) of \(matches.count)")
-    }
-
-    func open() {
-        isPresented = true
-        focusRequest = UUID()
-    }
-
-    func close() {
-        isPresented = false
-        query = ""
-    }
-
-    func search(immediate: Bool = true) {
-        matches = []
-        index = 0
-        target = nil
-        revealedTarget = nil
-        hasSearched = false
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        request = text.isEmpty ? nil : Request(text: text, immediate: immediate)
-    }
-
-    func refresh() {
-        guard let request else { return }
-        self.request = Request(text: request.text, immediate: hasSearched || request.immediate)
-    }
-
-    func run(_ input: Request, rows: [TranscriptMessage], streamingID: String?, hidesAttachmentPaths: Bool) async {
-        guard isPresented, input == request else { return }
-        if !input.immediate {
-            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-        }
-        let found = await Self.find(input.text, in: rows, streamingID: streamingID, hidesAttachmentPaths: hidesAttachmentPaths)
-        guard !Task.isCancelled, isPresented, request == input else { return }
-        matches = found
-        hasSearched = true
-        if let target, let current = found.firstIndex(of: target.renderID) {
-            index = current
-            return
-        }
-        index = 0
-        target = matches.first.map { Target(renderID: $0) }
-    }
-
-    func step(_ direction: Int) {
-        guard !matches.isEmpty else { return }
-        index = (index + direction + matches.count) % matches.count
-        target = Target(renderID: matches[index])
-    }
-
-    @concurrent
-    private static func find(
-        _ query: String, in rows: [TranscriptMessage], streamingID: String?, hidesAttachmentPaths: Bool
-    ) async -> [String] {
-        var matches: [String] = []
-        for row in rows {
-            if Task.isCancelled { return [] }
-            let message = row.message
-            guard message.role == "user" || message.role == "assistant",
-                  streamingID == nil || message.messageId != streamingID,
-                  let content = message.content, !content.isEmpty,
-                  ChatMarkerMessageClassifier.classify(message) == nil else { continue }
-            let text: String
-            if message.isSteerMessage {
-                text = message.steerText
-            } else if message.role == "user" && hidesAttachmentPaths {
-                text = MessageAttachment.contentWithoutAttachedFilesMarker(in: content)
-            } else {
-                text = content
-            }
-            if text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], locale: .current) != nil {
-                matches.append(row.renderID)
-            }
-        }
-        return matches
-    }
-}
-
-struct ChatFindHighlight: ViewModifier {
-    @Environment(\.chatFind) private var find
-    @AccessibilityFocusState private var focused: Bool
-    let renderID: String
-
-    func body(content: Content) -> some View {
-        let match = find?.target.flatMap { $0.renderID == renderID ? $0.id : nil }
-        content
-            .environment(\.chatFindMatch, match)
-            .background {
-                if match != nil {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(.tint.opacity(0.13))
-                        .padding(-4)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
-            .accessibilityFocused($focused)
-            .onChange(of: UIAccessibility.isVoiceOverRunning ? find?.revealedTarget : nil, initial: true) { _, target in
-                if target?.renderID == renderID { focused = true }
-            }
-    }
-}
-
-struct ChatFindBar: View {
-    @Bindable var find: ChatFind
-    let rows: [TranscriptMessage]
-    let streamingID: String?
-    let hasOlder: Bool
-    let loadingOlder: Bool
-    let awaitingTranscript: Bool
-    let revealMatch: () async -> Void
-    let loadEarlier: () async -> Void
-
-    @FocusState private var focused: Bool
-    @State private var requestedEarlier = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
-
-    var body: some View {
-        let large = dynamicTypeSize.isAccessibilitySize
-        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
-        VStack(spacing: 0) {
-            layout {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.appSecondary).accessibilityHidden(true)
-                    TextField("Find in Chat", text: $find.query)
-                        .focused($focused)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.search)
-                        .onSubmit { find.search() }
-                    if !large { counter }
-                }
-                .padding(.horizontal, 10)
-                .frame(minHeight: 40)
-                .background(.quaternary, in: .rect(cornerRadius: 12))
-                HStack(spacing: 0) {
-                    if large {
-                        counter
-                        Spacer(minLength: 0)
-                    }
-                    Button("Previous match", systemImage: "chevron.up") { find.step(-1) }
-                        .keyboardShortcut("g", modifiers: [.command, .shift])
-                        .disabled(find.matches.isEmpty)
-                    Button("Next match", systemImage: "chevron.down") { find.step(1) }
-                        .keyboardShortcut("g", modifiers: .command)
-                        .disabled(find.matches.isEmpty)
-                    Button("Done", systemImage: "xmark") { find.close() }
-                        .keyboardShortcut(.cancelAction)
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(FindButtonStyle())
-            }
-            if !awaitingTranscript {
-                HStack(spacing: 8) {
-                    Text("Loaded messages: \(rows.count)")
-                        .foregroundStyle(.appSecondary)
-                    Spacer(minLength: 0)
-                    if hasOlder {
-                        Button("Load earlier") { requestedEarlier = true }
-                            .disabled(loadingOlder || requestedEarlier)
-                            .frame(minHeight: 44)
-                    }
-                }
-                .font(AppFont.subheadline())
-                .padding(.vertical, hasOlder ? 0 : 6)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .frame(maxWidth: ChatReadingWidth.maximum)
-        .onChange(of: find.focusRequest, initial: true) { focused = true }
-        .onChange(of: rows.first?.renderID) { find.refresh() }
-        .onChange(of: rows.count) { find.refresh() }
-        .onChange(of: streamingID) { find.refresh() }
-        .onChange(of: hidesAttachmentPaths) { find.search() }
-        .task(id: find.request) {
-            if let request = find.request {
-                await find.run(request, rows: rows, streamingID: streamingID, hidesAttachmentPaths: hidesAttachmentPaths)
-            }
-        }
-        .task(id: find.target) { await revealMatch() }
-        .task(id: requestedEarlier) {
-            guard requestedEarlier else { return }
-            await loadEarlier()
-            if !Task.isCancelled { requestedEarlier = false }
-        }
-    }
-
-    private var counter: some View {
-        Text(verbatim: awaitingTranscript ? "" : find.resultLabel)
-            .font(AppFont.footnote().monospacedDigit())
-            .foregroundStyle(.appSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .layoutPriority(1)
-    }
-
-    private struct FindButtonStyle: ButtonStyle {
-        @Environment(\.isEnabled) private var isEnabled
-
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .foregroundStyle(.tint)
-                .opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.5 : 1)
-        }
-    }
-}
-
 struct ChatScrollMetrics: Equatable {
     let distanceFromBottom: CGFloat
     let isNearBottom: Bool
@@ -613,10 +371,8 @@ struct ChatScrollObserver: UIViewRepresentable {
 
     var didApplyInitialComposerFocusPolicy = false
 
-    let disclosures = TranscriptDisclosures()
-    private var transcriptsOnScreen: [ChatScrollPositionController] = []
-    private var lastTranscript: ChatScrollPositionController?
-    var visibleTranscript: ChatScrollPositionController? { transcriptsOnScreen.last }
+    let find = ChatFind()
+    let reader = TranscriptReader()
 
     nonisolated init() {}
 
@@ -648,8 +404,17 @@ struct ChatScrollObserver: UIViewRepresentable {
         }
         return true
     }
+}
 
-    func transcriptAppeared(_ controller: ChatScrollPositionController, isFollowing: Bool) {
+@MainActor final class TranscriptReader {
+    let disclosures = TranscriptDisclosures()
+    private var transcriptsOnScreen: [ChatScrollPositionController] = []
+    private var lastTranscript: ChatScrollPositionController?
+    var visible: ChatScrollPositionController? { transcriptsOnScreen.last }
+
+    nonisolated init() {}
+
+    func appeared(_ controller: ChatScrollPositionController, isFollowing: Bool) {
         let previous = transcriptsOnScreen.last ?? lastTranscript
         if let previous, previous !== controller, !isFollowing, let place = previous.readingPlace {
             controller.restore(place)
@@ -658,7 +423,7 @@ struct ChatScrollObserver: UIViewRepresentable {
         lastTranscript = nil
     }
 
-    func transcriptDisappeared(_ controller: ChatScrollPositionController) {
+    func disappeared(_ controller: ChatScrollPositionController) {
         transcriptsOnScreen.removeAll { $0 === controller }
         if transcriptsOnScreen.isEmpty { lastTranscript = controller }
     }
@@ -701,8 +466,10 @@ final class ChatScrollPositionController {
     private var lastPlace: ChatScrollPolicy.ReadingPlace?
     var resyncToTop: (() -> Void)?
 
+    var isPreservingPosition: Bool { baselineOffsetY != nil }
+
     var isHoldingPosition: Bool {
-        mode == .hold && baselineOffsetY != nil
+        mode == .hold && isPreservingPosition
     }
 
     func attach(to scrollView: UIScrollView, contentView: UIView? = nil) {
@@ -904,6 +671,33 @@ final class ChatScrollPositionController {
     func releaseHold() {
         guard mode != .prepend else { return }
         cancelPreservation()
+    }
+
+    func searchAnchor(for renderID: String, highlight: TranscriptHighlight?, fallback: UnitPoint) -> UnitPoint {
+        guard let scrollView, let highlight else { return fallback }
+        scrollView.layoutIfNeeded()
+        let markers = highlight.markers.allObjects.lazy
+            .filter { $0.window != nil && $0.isDescendant(of: scrollView) }
+            .map { (view: $0, point: $0.convert(CGPoint.zero, to: scrollView)) }
+        guard let first = markers.min(by: { ($0.point.y, $0.point.x) < ($1.point.y, $1.point.x) }) else { return fallback }
+        revealInHorizontalScrollView(first.view, inside: scrollView)
+        let visibleHeight = scrollView.bounds.inset(by: scrollView.adjustedContentInset).height
+        guard let frame = rowFrames[renderID], visibleHeight > 0, frame.height > visibleHeight else { return fallback }
+        let offset = first.point.y - contentOriginY(in: scrollView) - frame.minY
+        let fraction = (offset - visibleHeight * 0.4) / (frame.height - visibleHeight)
+        return UnitPoint(x: 0.5, y: min(max(fraction, 0), 1))
+    }
+
+    private func revealInHorizontalScrollView(_ marker: UIView, inside transcript: UIScrollView) {
+        var ancestor = marker.superview
+        while let view = ancestor, view !== transcript {
+            if let scroll = view as? UIScrollView, scroll.contentSize.width > scroll.bounds.width {
+                let rect = marker.convert(marker.bounds, to: scroll)
+                scroll.scrollRectToVisible(rect.insetBy(dx: -scroll.bounds.width / 3, dy: 0), animated: false)
+                return
+            }
+            ancestor = view.superview
+        }
     }
 
     func stopMomentum() {

@@ -845,6 +845,25 @@ final class CacheStoreTests: XCTestCase {
         XCTAssertEqual(try CacheStore.cachedHermesSessions(serverURL: hermesServer, profile: "default-extra", in: context).map(\.title), ["Elsewhere"])
     }
 
+    func testCachedAttachmentHitOpensThePromptWithoutSearchingExpandedFileContents() async throws {
+        let context = try makeContext()
+        let scope = CacheStore.hermesScope(profile: "default", lineageRoot: "root")
+        let prompt = "Open the map\n\n@file:`/tmp/field notes/Cedar Lake/map.pdf`\n\n--- Attached Context ---\nPrivate trail notes"
+        let message = HermesChatTurnCoordinator.displayed(ChatMessage(
+            role: "user", content: prompt, timestamp: nil, messageId: "root/row-7", rowID: 7
+        ))
+        try CacheStore.cacheHermesMessages([message], newestCoverage: .all, serverURL: hermesServer, scope: scope, in: context)
+        let cached = try CacheStore.cachedHermesMessages(serverURL: hermesServer, scope: scope, in: context, limit: 10)
+        let rows = ChatViewModel.transcriptMessages(from: cached)
+        let find = ChatFind()
+        find.open(SessionSearchExcerpt(hermesSnippet: "...field notes/>>>Cedar<<< Lake...", query: "ced", isFromUser: true))
+        await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: nil, hidesAttachmentPaths: true)
+        XCTAssertEqual(find.target?.renderID, try XCTUnwrap(rows.first).renderID)
+        XCTAssertEqual(find.visible.map(\.excerpt), ["Open the map"])
+        let contents = SessionSearchExcerpt(hermesSnippet: "...Private >>>trail<<< notes", query: "trail", isFromUser: true)
+        XCTAssertFalse(contents.matches(try XCTUnwrap(cached.first)))
+    }
+
     func testHermesTranscriptRemembersWhichRowsAnchorWork() throws {
         let context = try makeContext()
         let scope = CacheStore.hermesScope(profile: "default", lineageRoot: "root")

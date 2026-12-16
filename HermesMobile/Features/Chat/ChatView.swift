@@ -335,6 +335,7 @@ struct ChatView: View {
     private let hermesTranscriber: ComposerTranscriber?
     private let hermesSessionChatID: String?
     let onOpenHermesSessions: ((HermesSessionListEntry) -> Void)?
+    private var onReturnToSessionSearch: (() -> Void)?
 
     @State private var draftMessage = ""
     @State private var draftQuotes: [ComposerQuote] = []
@@ -416,7 +417,9 @@ struct ChatView: View {
     @State private var showsProcesses = false
     @State private var showsBotProfileEditor = false
     @State private var showsChatSettings = false
-    @State private var chatFind = ChatFind()
+    @Environment(\.sidebarFind) private var sidebarFind
+    private var chatFind: ChatFind { continuity.find }
+    private var browsingPrompts: Bool { chatFind.isPromptList && sidebarFind !== chatFind && !chatFind.isReading }
     @State private var pinnedNoticeStackHeight: CGFloat = 0
     @State private var hostNoticeHeight: CGFloat = 0
     @State private var composerIsFocused = false
@@ -513,7 +516,7 @@ struct ChatView: View {
     init(hermesSession: HermesSessionChat, onReplace: ((HermesSessionChat) -> Void)? = nil,
          onOpenSessions: ((HermesSessionListEntry) -> Void)? = nil,
          onDraftKeyChange: ((ChatDraftKey) -> Void)? = nil, waitingShortcut: WaitingShortcutText? = nil,
-         continuity: ChatContinuity? = nil) {
+         onReturnToSessionSearch: (() -> Void)? = nil, continuity: ChatContinuity? = nil) {
         self.init(
             session: SessionSummary(title: hermesSession.title, model: hermesSession.model,
                                     profile: hermesSession.target.profile),
@@ -528,6 +531,7 @@ struct ChatView: View {
             waitingShortcut: waitingShortcut,
             continuity: continuity
         )
+        self.onReturnToSessionSearch = onReturnToSessionSearch
     }
 
     private var attachmentSendInProgress: Bool {
@@ -1054,6 +1058,13 @@ struct ChatView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
         }
+        .modifier(ChatFindLayer(
+            find: chatFind,
+            model: viewModel,
+            ready: isInitialComposerContentReady || !loadsInitialMessages,
+            loadFailure: showsLoadFailureInFind ? transcriptLoadFailure : nil,
+            returnToSessionSearch: onReturnToSessionSearch
+        ))
         .themedPageBackground()
         .navigationTitle(viewModel.hermesBotChat?.botProfile?.name ?? displayTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -1202,7 +1213,8 @@ struct ChatView: View {
                 } else {
                     ToolbarItem(placement: .principal) {
                         Button { showsChatSettings = true } label: {
-                            ChatToolbarTitleLabel(title: displayTitle, subtitle: headerSubtitle)
+                            ChatToolbarTitleLabel(title: browsingPrompts ? String(localized: "Jump to Prompt") : displayTitle,
+                                                  subtitle: browsingPrompts ? displayTitle : headerSubtitle)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -1396,16 +1408,19 @@ struct ChatView: View {
             }
     }
 
-    private func openFind() {
+    private func openFind(_ mode: ChatFind.Mode) {
         guard isOnScreen, !AppLock.shared.isLocked else { return }
-        chatFind.open()
+        chatFind.open(mode)
     }
 
     private var chatWithFind: some View {
         chatContent
             .environment(\.chatFind, chatFind)
             .focusedSceneValue(\.findInChat, isOnScreen ? chatFind : nil)
-            .onChange(of: chatFind.focusRequest) {
+            .onChange(of: chatFind.mode, initial: true) {
+                guard chatFind.isPresented else { return }
+                chatFind.title = displayTitle
+                chatFind.assistant = viewModel.hermesBotChat?.botProfile?.name ?? "Hermes"
                 if composerIsFocused { composerFocusRevision += 1 }
                 composerIsFocused = false
                 completionScrollPolicy.readerDidInteract()
@@ -1413,7 +1428,7 @@ struct ChatView: View {
             }
             .onChange(of: session.sessionId) { chatFind.close() }
             .onChange(of: viewModel.transcriptRevision) { chatFind.refresh() }
-            .onChange(of: isOnScreen) { if !isOnScreen { chatFind.close() } }
+            .onChange(of: AppLock.shared.isLocked) { if AppLock.shared.isLocked { chatFind.close() } }
     }
 
     var body: some View {
@@ -2251,7 +2266,7 @@ struct ChatView: View {
 
     private func loadEarlierChatOutputs() async -> Bool {
         guard viewModel.hasOlderMessages, !viewModel.isLoadingOlderMessages else { return false }
-        guard !viewModel.followLatch.isFollowing, let transcript = continuity.visibleTranscript else {
+        guard !viewModel.followLatch.isFollowing, let transcript = continuity.reader.visible else {
             return await viewModel.loadOlderMessages()
         }
         var place = transcript.readingPlace
@@ -2261,7 +2276,7 @@ struct ChatView: View {
         return await transcript.loadOlderMessagesPreservingPosition {
             await viewModel.loadOlderMessages()
         } fallback: {
-            guard showsChatFiles, !viewModel.followLatch.isFollowing, continuity.visibleTranscript === transcript,
+            guard showsChatFiles, !viewModel.followLatch.isFollowing, continuity.reader.visible === transcript,
                   let place else { return }
             transcript.restore(place)
         }
@@ -2285,7 +2300,7 @@ struct ChatView: View {
         if let turn = target.expand { viewModel.expandedTurnKeys.insert(turn) }
         shouldRestoreComposerFocusAfterPreview = false
         showsChatFiles = false
-        continuity.visibleTranscript?.cancelPreservation()
+        continuity.reader.visible?.cancelPreservation()
         handleFollowEvent(.userScrollBegin)
         completedResponseRenderID = target.renderID
     }
@@ -2448,6 +2463,20 @@ struct ChatView: View {
         }
     }
 
+    private var showsLoadFailureInFind: Bool {
+        chatFind.transcriptFailed && !chatFind.isReading && sidebarFind !== chatFind
+    }
+
+    private var transcriptLoadFailure: ChatTranscriptLoadFailure? {
+        guard !viewModel.isLoading, let message = viewModel.errorMessage else { return nil }
+        return ChatTranscriptLoadFailure(
+            message: message,
+            hostReason: viewModel.errorUnserved?.hostReason,
+            retry: viewModel.errorMayRetry ? { await loadMessages() } : nil,
+            onServeEveryProfile: viewModel.errorUnserved == nil ? nil : { servingProfile = viewModel.errorUnserved?.profile }
+        )
+    }
+
     private func transcript(history: HermesPromptPageContext? = nil) -> some View {
         let page = history?.page
         let live = page == nil ? viewModel : nil
@@ -2455,10 +2484,7 @@ struct ChatView: View {
         let isScrolledNearBottom = live != nil && self.isScrolledNearBottom
         return ChatTranscriptView(
             isLoading: live?.isLoading == true,
-            errorMessage: live?.errorMessage,
-            errorMayRetry: live?.errorMayRetry == true,
-            errorHostReason: live?.errorUnserved?.hostReason,
-            onServeEveryProfile: live?.errorUnserved == nil ? nil : { servingProfile = viewModel.errorUnserved?.profile },
+            loadFailure: live == nil || showsLoadFailureInFind ? nil : transcriptLoadFailure,
             messages: page?.messages ?? viewModel.messages,
             displayedTranscriptMessages: page?.rows ?? displayedTranscriptMessages,
             compressionReferenceCard: page?.compression ?? live?.compressionReferenceCard,
@@ -2588,7 +2614,7 @@ struct ChatView: View {
             onQueuedPromptAction: handleQueuedPromptAction,
             waitingSend: live?.waitingSendMessage,
             onCancelWaitingSend: viewModel.cancelWaitingSend,
-            continuity: live == nil ? nil : continuity,
+            reader: page?.reader ?? continuity.reader,
             promptJump: live?.promptJump,
             promptPage: history,
             delegatedWork: live == nil ? nil : delegatedWork,
@@ -2617,7 +2643,8 @@ struct ChatView: View {
             jump.backToLatest()
             viewModel.followLatch = .init(isFollowing: false)
         }
-        .onChange(of: viewModel.promptJump?.page?.id) { _, pageID in
+        .onChange(of: viewModel.promptJump?.page?.id) { oldID, pageID in
+            if let oldID, chatFind.target?.pageID == oldID, chatFind.pendingSelection == nil { chatFind.close() }
             followScrollGeneration += 1
             if pageID != nil { completedResponseRenderID = nil }
             hydratedCompletionStreamID = nil
@@ -2684,7 +2711,7 @@ struct ChatView: View {
     }
 
     private var shouldFollowLatestMessage: Bool {
-        viewModel.followLatch.isFollowing
+        chatFind.target == nil && viewModel.followLatch.isFollowing
     }
 
     private var isFollowingLatestContent: Bool {
@@ -3077,6 +3104,7 @@ struct ChatView: View {
     }
 
     private func sendDraftMessage(behavior: StreamingSendBehavior?) async {
+        chatFind.close()
         guard !attachmentSendInProgress else { return }
         viewModel.clearSteerFailure()
         let submittedContent = ComposerDraftContent(text: draftMessage, quotes: draftQuotes)
@@ -3204,6 +3232,7 @@ struct ChatView: View {
     }
 
     private func sendVoiceNote(audioData: Data, filename: String) async {
+        chatFind.close()
         prepareTranscriptForExplicitSend()
 
         let didSend = await viewModel.sendVoiceNote(
@@ -3602,6 +3631,7 @@ struct ChatView: View {
     private func addSelectedPassageToDraft(_ passage: String) {
         guard !passage.isEmpty else { return }
         persistedQuotesBinding.wrappedValue = draftQuotes + [ComposerQuote(text: passage)]
+        chatFind.close()
         requestComposerFocusIfPossible(replacingSearch: true)
     }
 
@@ -4177,6 +4207,7 @@ struct ChatView: View {
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
+        chatFind.close()
         ChatHaptics.scrolledToLatest(isEnabled: isHapticsEnabled)
         scrollToLatestContent(proxy, isUserInitiated: true)
     }
@@ -4224,7 +4255,7 @@ struct ChatView: View {
     }
 
     private var canFocusComposer: Bool {
-        !viewModel.modelSelector.isPresented
+        !chatFind.isPresented && !viewModel.modelSelector.isPresented
             && !viewModel.isViewingCachedData
             && !viewModel.isUploadingAttachment
             && viewModel.uploadAttachmentErrorMessage == nil

@@ -381,7 +381,7 @@ final class ChatScrollPositionControllerTests: XCTestCase {
     }
 
     func testHandoffPassesThroughATranscriptThatNeverAttached() {
-        let continuity = ChatContinuity()
+        let reader = TranscriptReader()
         let narrow = ChatScrollPositionController.Layout(contentWidth: 288, dynamicTypeSize: .large)
         let wide = ChatScrollPositionController.Layout(contentWidth: 768, dynamicTypeSize: .large)
         let oldScrollView = makeScrollView()
@@ -389,12 +389,12 @@ final class ChatScrollPositionControllerTests: XCTestCase {
         old.attach(to: oldScrollView)
         old.rowFrameChanged(id: "reply", frame: CGRect(x: 0, y: 408, width: 288, height: 600), layout: narrow, isFollowing: false)
         oldScrollView.contentOffset.y = 648
-        continuity.transcriptAppeared(old, isFollowing: false)
+        reader.appeared(old, isFollowing: false)
 
-        continuity.transcriptAppeared(ChatScrollPositionController(), isFollowing: false)
+        reader.appeared(ChatScrollPositionController(), isFollowing: false)
         let newScrollView = makeScrollView()
         let new = ChatScrollPositionController()
-        continuity.transcriptAppeared(new, isFollowing: false)
+        reader.appeared(new, isFollowing: false)
         new.attach(to: newScrollView)
         new.rowFrameChanged(id: "reply", frame: CGRect(x: 0, y: 208, width: 768, height: 300), layout: wide, isFollowing: false)
 

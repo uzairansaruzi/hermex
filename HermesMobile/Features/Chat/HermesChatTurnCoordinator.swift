@@ -1623,6 +1623,8 @@ struct HermesLostTurn: Equatable {
         delegate?.hermesMoveSpeech(from: liveID, to: finalID)
     }
 
+    var earlierHistoryOffset: Int { history.nextOffset }
+
     func loadOlderHistory() async -> Bool {
         guard history.hasOlder, engine.connectionState == .connected else { return false }
         let attempt = engine.generation, turns = turnsStarted
@@ -1839,6 +1841,7 @@ struct HermesLostTurn: Equatable {
             name: message.name, toolCallId: message.toolCallId, toolUseId: message.toolUseId,
             toolCalls: message.toolCalls, contentParts: message.contentParts, reasoning: message.reasoning,
             attachments: chips.isEmpty ? message.attachments : (message.attachments ?? []) + chips,
+            attachmentSource: chips.isEmpty ? message.attachmentSource : content,
             displayKind: message.displayKind, displayMetadata: message.displayMetadata, turnTps: message.turnTps,
             turnDuration: message.turnDuration, rowID: message.rowID, isCompacted: message.isCompacted
         )

@@ -77,34 +77,19 @@ struct HermesTranscriptHistory: Equatable {
     struct Timeline {
         let source: Source
         let prompts: [HermesPrompt]
-
-        struct Day: Identifiable {
-            let id: Date?
-            var prompts: [HermesPrompt]
-        }
-
-        func days(matching search: String, calendar: Calendar) -> [Day] {
-            let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-            var days: [Day] = []
-            var indices: [Date?: Int] = [:]
-            for prompt in prompts where query.isEmpty || prompt.preview.localizedStandardContains(query) {
-                let day = prompt.date.map(calendar.startOfDay(for:))
-                if let index = indices[day] {
-                    days[index].prompts.append(prompt)
-                } else {
-                    indices[day] = days.count
-                    days.append(Day(id: day, prompts: [prompt]))
-                }
-            }
-            return days
-        }
     }
 
     struct Page: Identifiable {
+        enum Continuation {
+            case prompt(HermesPromptWindow.Start)
+            case search(EarlierMessage)
+        }
+
         let id = UUID()
+        let reader = TranscriptReader()
         let source: Source
         let date: Date?
-        var next: HermesPromptWindow.Start?
+        var next: Continuation?
         let trailingCalls: HermesTranscriptProjection.Calls
         let messages: [ChatMessage]
         let rows: [TranscriptMessage]
@@ -113,13 +98,13 @@ struct HermesTranscriptHistory: Equatable {
         let activityAnchorIDs: Set<String>
         let compression: CompressionReferenceCard?
 
-        @MainActor init(window: HermesPromptWindow, start: HermesPromptWindow.Start, source: Source,
-                        precedingCalls: HermesTranscriptProjection.Calls) throws {
+        @MainActor init(_ raw: [BotJSON], source: Source, next: Continuation? = nil,
+                        precedingCalls: HermesTranscriptProjection.Calls = [:]) {
             self.source = source
-            date = window.rows.first.flatMap(HermesPrompt.date)
-            next = window.next
+            date = raw.first.flatMap(HermesPrompt.date)
+            self.next = next
             var calls = precedingCalls
-            let projection = HermesTranscriptProjection.project(window.rows, root: source.key, carrying: &calls)
+            let projection = HermesTranscriptProjection.project(raw, root: source.key, carrying: &calls)
             trailingCalls = calls
             let messages = projection.messages.map(HermesChatTurnCoordinator.displayed)
             self.messages = messages
@@ -128,7 +113,6 @@ struct HermesTranscriptHistory: Equatable {
             tools = Dictionary(grouping: projection.toolCallGroups, by: \.anchorMessageID)
             activityAnchorIDs = Set(groups.compactMap(\.anchorMessageID)).union(projection.toolCallGroups.compactMap(\.anchorMessageID))
             let rows = ChatViewModel.transcriptMessages(from: messages, renderedActivityAnchorIDs: activityAnchorIDs)
-            if case .prompt(let id) = start, rows.first?.message.rowID != id { throw HermesPromptReadError.missing }
             self.rows = rows
             compression = projection.compaction.map {
                 ChatViewModel.hermesCompressionReferenceCard($0, messages: messages, transcriptMessages: rows)
@@ -213,10 +197,88 @@ struct HermesTranscriptHistory: Equatable {
         chat?.displayedTranscriptMessages.first { $0.message.role == "user" && $0.message.rowID == rowID }?.renderID
     }
 
+    struct EarlierMessage: Equatable {
+        let source: Source
+        let rowID: Int
+        let offset: Int
+    }
+
+    func earlierRows(from source: Source, offset: Int) async throws -> [BotJSON] {
+        try await read(from: source) {
+            guard let rows = try await engine.wire.sessionMessages(source.key, profile: source.profile, offset: offset)
+            else { throw HermesPromptReadError.missing }
+            return rows
+        }
+    }
+
+    func select(_ message: EarlierMessage) async throws -> String {
+        guard !Task.isCancelled, source == message.source else { throw CancellationError() }
+        cancelNavigation()
+        guard let page = try await searchPage(at: message) else { throw HermesPromptReadError.missing }
+        guard let match = page.rows.first(where: { $0.message.rowID == message.rowID }) else { throw HermesPromptReadError.missing }
+        opened = page
+        return match.renderID
+    }
+
     func advance(from page: Page) async throws {
         guard self.page?.id == page.id, let next = page.next, !Task.isCancelled else { throw CancellationError() }
         cancelNavigation()
-        try await showPage(startingAt: next, source: page.source, precedingCalls: page.trailingCalls)
+        switch next {
+        case .prompt(let start):
+            try await showPage(startingAt: start, source: page.source, precedingCalls: page.trailingCalls)
+        case .search(let anchor):
+            if let next = try await searchPage(at: anchor, following: page) {
+                opened = next
+            } else {
+                opened?.next = nil
+            }
+        }
+    }
+
+    func locate(_ anchor: EarlierMessage) async throws -> (rows: [BotJSON], index: Int, offset: Int)? {
+        let size = HermesREST.transcriptPageSize
+        let stride = size / 2
+        var offset = max(0, anchor.offset - stride)
+        var oldest = offset, newest = offset
+        var olderDone = false, prefersOlder = true
+        var seen = Set<Int>()
+        while true {
+            let rows = try await earlierRows(from: anchor.source, offset: offset)
+            if let index = rows.firstIndex(where: { HermesTranscriptHistory.id($0) == anchor.rowID }) {
+                return (rows, index, offset)
+            }
+            if offset == oldest {
+                let first = rows.compactMap(HermesTranscriptHistory.id).first
+                olderDone = rows.count < size || first.map { !seen.insert($0).inserted } ?? true
+            }
+            let canOlder = !olderDone, canNewer = newest > 0
+            guard canOlder || canNewer else { return nil }
+            if canOlder, prefersOlder || !canNewer {
+                oldest += stride
+                offset = oldest
+            } else {
+                newest -= min(stride, newest)
+                offset = newest
+            }
+            prefersOlder.toggle()
+        }
+    }
+
+    private func searchPage(at anchor: EarlierMessage, following previous: Page? = nil) async throws -> Page? {
+        guard var (rows, index, offset) = try await locate(anchor) else { throw HermesPromptReadError.missing }
+        while previous != nil, index == rows.count - 1 {
+            guard offset > 0 else { return nil }
+            offset -= min(HermesREST.transcriptPageSize / 2, offset)
+            rows = try await earlierRows(from: anchor.source, offset: offset)
+            guard let found = rows.firstIndex(where: { HermesTranscriptHistory.id($0) == anchor.rowID })
+            else { throw HermesPromptReadError.missing }
+            index = found
+        }
+        let window = previous == nil ? rows[...] : rows[(index + 1)...]
+        let next = offset > 0 ? window.last.flatMap(HermesTranscriptHistory.id).map {
+            Page.Continuation.search(EarlierMessage(source: anchor.source, rowID: $0, offset: offset))
+        } : nil
+        return Page(Array(window), source: anchor.source, next: next, precedingCalls: previous?.trailingCalls ?? [:])
     }
 
     func cancelNavigation() {
@@ -240,7 +302,10 @@ struct HermesTranscriptHistory: Equatable {
             opened?.next = nil
             return
         }
-        opened = try Page(window: window, start: start, source: source, precedingCalls: precedingCalls)
+        let page = Page(window.rows, source: source, next: window.next.map(Page.Continuation.prompt),
+                        precedingCalls: precedingCalls)
+        if case .prompt(let id) = start, page.rows.first?.message.rowID != id { throw HermesPromptReadError.missing }
+        opened = page
     }
 
     private func read<T>(from owner: Source, _ fetch: () async throws -> T) async throws -> T {

@@ -19,6 +19,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
     @Environment(\.markdownTableEdgeFadeColor) private var tableEdgeFadeColor
     @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
     @Environment(\.openURL) private var openURL
+    @Environment(\.chatFindMatch) private var searchHighlight
     @State private var contentHeight: CGFloat = 0
 
     func makeUIViewController(context: Context) -> ResponseSelectionController {
@@ -46,7 +47,8 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
             previewsHermesDocuments: previewsHermesDocuments,
             htmlReportLoader: htmlReportLoader,
             tableEdgeFadeColor: tableEdgeFadeColor,
-            chatDisclosureToggled: chatDisclosureToggled
+            chatDisclosureToggled: chatDisclosureToggled,
+            searchHighlight: searchHighlight
         ))
         guard controller.rendering != rendering else { return }
         controller.rendering = rendering
@@ -65,6 +67,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
             .environment(\.transcriptHTMLReportLoader, environment.htmlReportLoader)
             .environment(\.markdownTableEdgeFadeColor, environment.tableEdgeFadeColor)
             .environment(\.chatDisclosureToggled, environment.chatDisclosureToggled)
+            .environment(\.chatFindMatch, environment.searchHighlight)
             .environment(\.openURL, controller.forwardedOpenURL))
     }
 
@@ -84,6 +87,7 @@ struct ResponseSelectionEnvironment: Equatable {
     let htmlReportLoader: TranscriptHTMLReportLoader?
     let tableEdgeFadeColor: Color?
     let chatDisclosureToggled: ChatDisclosureToggleAction
+    let searchHighlight: TranscriptHighlight?
 }
 
 struct ResponseSelectionRendering: Equatable {
@@ -187,8 +191,9 @@ extension View {
 }
 
 extension View {
-    func responseSelectableText(_ text: String, separator: String = "\n", tableColumn: Int? = nil) -> some View {
-        modifier(ResponseSelectionLeaf(text: text, separator: separator, tableColumn: tableColumn))
+    func responseSelectableText(_ text: String, separator: String = "\n", tableColumn: Int? = nil,
+                                matchOffsets: IndexSet? = nil) -> some View {
+        modifier(ResponseSelectionLeaf(text: text, separator: separator, tableColumn: tableColumn, matchOffsets: matchOffsets))
     }
 }
 
@@ -196,15 +201,55 @@ private struct ResponseSelectionLeaf: ViewModifier {
     let text: String
     let separator: String
     let tableColumn: Int?
+    let matchOffsets: IndexSet?
     @Environment(\.responseSelectionScope) private var scope
+    @Environment(\.chatFindMatch) private var highlight
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        if let highlight, let matches = matchOffsets ?? highlight.offsets(in: text), !matches.isEmpty {
+            selectable(content).modifier(MatchedText(highlight: highlight, matches: matches, text: text))
+        } else {
+            selectable(content)
+        }
+    }
+
+    @ViewBuilder
+    private func selectable(_ content: Content) -> some View {
         if let scope {
             content.modifier(RegisteredResponseSelectionLeaf(text: text, separator: separator, tableColumn: tableColumn, scope: scope))
         } else {
             content
         }
+    }
+}
+
+extension TranscriptHighlight {
+    func segmentOffsets(in segments: [String]) -> [IndexSet] {
+        let matches = offsets(in: segments.joined()) ?? []
+        var start = 0
+        return segments.map { segment in
+            let end = start + segment.utf16.count
+            var local = matches.intersection(IndexSet(integersIn: start..<end))
+            local.shift(startingAt: start, by: -start)
+            start = end
+            return local
+        }
+    }
+
+    func offsets(in text: String) -> IndexSet? {
+        guard !term.isEmpty else { return nil }
+        let source = text as NSString
+        var hits = IndexSet()
+        var range = NSRange(location: 0, length: source.length)
+        while range.length > 0 {
+            let found = source.range(of: term, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                                     range: range, locale: .current)
+            guard found.location != NSNotFound, found.length > 0 else { break }
+            hits.insert(integersIn: found.location..<NSMaxRange(found))
+            range = NSRange(location: NSMaxRange(found), length: source.length - NSMaxRange(found))
+        }
+        return hits.isEmpty ? nil : hits
     }
 }
 
@@ -219,7 +264,7 @@ private struct RegisteredResponseSelectionLeaf: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             if scope.collectsGlyphs {
-                content.textRenderer(ResponseSelectionRenderer(geometry: geometry))
+                content.textRenderer(ResponseSelectionRenderer(geometry: geometry, text: text))
             } else {
                 content
             }
@@ -227,6 +272,46 @@ private struct RegisteredResponseSelectionLeaf: ViewModifier {
         .background(ResponseSelectionMarker(scope: scope, id: id, text: text, separator: separator, tableColumn: tableColumn, geometry: geometry))
         .preference(key: ResponseSelectionOrderKey.self, value: .leaf(id))
     }
+}
+
+private struct MatchedText: ViewModifier {
+    let highlight: TranscriptHighlight
+    let matches: IndexSet
+    let text: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content.backgroundPreferenceValue(Text.LayoutKey.self) { layouts in
+            if let layout = layouts.first {
+                let rects = layout.layout.responseGlyphs(in: text).compactMap { glyph in
+                    matches.intersects(integersIn: glyph.range.location..<NSMaxRange(glyph.range)) ? glyph.rect : nil
+                }
+                if let first = rects.first {
+                    GeometryReader { frame in
+                        let origin = frame[layout.origin]
+                        Path { $0.addRects(rects) }
+                            .fill(Color.yellow.opacity(highlight.selected ? (colorScheme == .dark ? 0.46 : 0.7) : 0.23))
+                            .offset(x: origin.x, y: origin.y)
+                        if highlight.selected {
+                            MatchAnchor(highlight: highlight)
+                                .frame(width: 1, height: 1)
+                                .position(x: origin.x + first.midX, y: origin.y + first.midY)
+                        }
+                    }
+                    .environment(\.layoutDirection, .leftToRight)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+        }
+    }
+}
+
+private struct MatchAnchor: UIViewRepresentable {
+    let highlight: TranscriptHighlight
+
+    func makeUIView(context: Context) -> UIView { UIView() }
+    func updateUIView(_ view: UIView, context: Context) { highlight.markers.add(view) }
 }
 
 struct ResponseSelectionGlyph {
@@ -256,40 +341,60 @@ struct ResponseSelectionImageAttribute: TextAttribute {}
 
 private struct ResponseSelectionRenderer: TextRenderer {
     let geometry: ResponseGlyphGeometry
+    let text: String
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-        let indices = layout.flatMap { $0.flatMap { $0.characterIndices } }
-        guard let start = indices.min() else { return }
-        let imageOffsets = layout.flatMap { line in
-            line.filter { $0[ResponseSelectionImageAttribute.self] != nil }
-                .flatMap { $0.characterIndices }
-        }.map { start.distance(to: $0) }.sorted()
-        func selectableOffset(_ raw: Int) -> Int {
-            var lower = 0
-            var upper = imageOffsets.count
-            while lower < upper {
-                let middle = (lower + upper) / 2
-                if imageOffsets[middle] < raw { lower = middle + 1 } else { upper = middle }
+        for line in layout { context.draw(line) }
+        geometry.replace(layout.responseGlyphs(in: text))
+    }
+}
+
+private extension Text.Layout {
+    func responseGlyphs(in text: String) -> [ResponseSelectionGlyph] {
+        let indices = flatMap { $0.flatMap(\.characterIndices) }
+        guard let start = indices.min() else { return [] }
+        var paragraphs: [Int] = []
+        if count > 1, text.rangeOfCharacter(from: .newlines) != nil {
+            let source = text as NSString
+            source.enumerateSubstrings(in: NSRange(location: 0, length: source.length),
+                                       options: [.byParagraphs, .substringNotRequired]) { _, range, _, _ in
+                if range.length > 0 { paragraphs.append(range.location) }
             }
-            return raw - lower
         }
+        var paragraph = paragraphs.makeIterator()
+        var base = 0
         var glyphs: [ResponseSelectionGlyph] = []
-        for line in layout {
-            context.draw(line)
+        glyphs.reserveCapacity(indices.count)
+        for line in self {
+            if !paragraphs.isEmpty, line.contains(where: { $0.characterIndices.contains(start) }),
+               let offset = paragraph.next() {
+                base = offset
+            }
+            let images = line.filter { $0[ResponseSelectionImageAttribute.self] != nil }
+                .flatMap(\.characterIndices).sorted()
+            func offset(_ index: CharacterIndex) -> Int {
+                var lower = 0
+                var upper = images.count
+                while lower < upper {
+                    let middle = (lower + upper) / 2
+                    if images[middle] < index { lower = middle + 1 } else { upper = middle }
+                }
+                return base + start.distance(to: index) - lower
+            }
             for run in line where run[ResponseSelectionImageAttribute.self] == nil {
                 for slice in run {
                     guard let lower = slice.characterIndices.min(), let upper = slice.characterIndices.max() else { continue }
-                    let location = selectableOffset(start.distance(to: lower))
-                    let end = selectableOffset(start.distance(to: upper) + 1)
+                    let location = offset(lower)
                     glyphs.append(ResponseSelectionGlyph(
-                        range: NSRange(location: location, length: end - location),
+                        range: NSRange(location: location, length: offset(upper) + 1 - location),
                         rect: slice.typographicBounds.rect,
                         rightToLeft: run.layoutDirection == .rightToLeft
                     ))
                 }
             }
+            base -= images.count
         }
-        geometry.replace(glyphs)
+        return glyphs
     }
 }
 

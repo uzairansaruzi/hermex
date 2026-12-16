@@ -16,6 +16,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
     let contentParts: [JSONValue]?
     let reasoning: String?
     let attachments: [MessageAttachment]?
+    let attachmentSource: String?
     let displayKind: String?
     let displayMetadata: [String: JSONValue]?
     let turnTps: Double?
@@ -35,6 +36,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         contentParts: [JSONValue]? = nil,
         reasoning: String? = nil,
         attachments: [MessageAttachment]? = nil,
+        attachmentSource: String? = nil,
         displayKind: String? = nil,
         displayMetadata: [String: JSONValue]? = nil,
         turnTps: Double? = nil,
@@ -53,6 +55,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         self.contentParts = contentParts
         self.reasoning = reasoning
         self.attachments = attachments
+        self.attachmentSource = attachmentSource
         self.displayKind = displayKind
         self.displayMetadata = displayMetadata
         self.turnTps = turnTps
@@ -96,6 +99,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         reasoning = container.decodeLossyStringIfPresent(forKey: .reasoning)
         let decodedAttachments = Self.decodeAttachmentsTolerantly(from: container)
         attachments = Self.attachments(decodedAttachments, enrichedByMarkerIn: content)
+        attachmentSource = nil
         displayKind = container.decodeLossyStringIfPresent(forKey: .displayKind)
             ?? container.decodeLossyStringIfPresent(forKey: .displayKindSnake)
         displayMetadata = try? container.decodeIfPresent([String: JSONValue].self, forKey: .displayMetadata)

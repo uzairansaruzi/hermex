@@ -262,8 +262,14 @@ struct SessionRowView: View {
             .accessibilityHidden(true)
     }
 
+    private func speakerPrefix(_ excerpt: SessionSearchExcerpt) -> String {
+        guard let isFromUser = excerpt.isFromUser, isFromUser || session.hermes?.isBotChat != true else { return "" }
+        let name = isFromUser ? String(localized: "You") : "Hermes"
+        return name + " · "
+    }
+
     private func excerptText(_ excerpt: SessionSearchExcerpt) -> some View {
-        Text(excerpt.highlighted)
+        Text(AttributedString(speakerPrefix(excerpt)) + excerpt.highlighted)
             .font(AppFont.caption())
             .foregroundStyle(.appSecondary)
             .lineLimit(excerptLineLimit)
@@ -402,7 +408,8 @@ struct SessionRowView: View {
         var parts = [displayTitle]
 
         if let searchExcerpt {
-            parts.append(String(localized: "Matched: \(searchExcerpt.text)"))
+            let line = speakerPrefix(searchExcerpt) + searchExcerpt.text
+            parts.append(String(localized: "Matched: \(line)"))
         }
 
         if let profileTag {

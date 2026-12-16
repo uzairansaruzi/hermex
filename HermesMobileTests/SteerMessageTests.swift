@@ -22,7 +22,7 @@ final class SteerMessageTests: XCTestCase {
             TranscriptMessage(loadedIndex: index, renderID: "row-\(index)", anchorID: message.id, message: message)
         }
         await find.run(try XCTUnwrap(find.request), rows: rows, streamingID: nil, hidesAttachmentPaths: true)
-        XCTAssertEqual(find.matches, ["row-1"])
+        XCTAssertEqual(find.visible.map(\.id), ["row-1"])
     }
 
     func testDisplayKindDecodesFromSnakeCaseWireFormat() throws {

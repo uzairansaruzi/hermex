@@ -12,6 +12,7 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
     let rootRevision: Int
     var offersHideSidebar = false
     var sidebarRequests = 0
+    var search: ChatFind?
     @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let detail: () -> Detail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -24,12 +25,14 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebar
+                .modifier(SidebarFindLayer(find: columnVisibility.showsSidebar ? search : nil))
                 .toolbar(removing: offersSidebarToggle ? .sidebarToggle : nil)
                 .navigationSplitViewColumnWidth(min: 280, ideal: 380, max: 420)
                 .environment(\.splitDetailHasVerticalBar, detailHasVerticalBar)
         } detail: {
             NavigationStack {
                 detail()
+                    .environment(\.sidebarFind, columnVisibility.showsSidebar ? search : nil)
                     .background { DetailColumnNavigationReader(column: detailColumn) }
                     .background {
                         VerticalBarReader { hasVerticalBar in
@@ -72,6 +75,21 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
     }
 
     private var offersSidebarToggle: Bool { offersHideSidebar && detailHasVerticalBar }
+}
+
+private struct SidebarFindLayer: ViewModifier {
+    let find: ChatFind?
+
+    func body(content: Content) -> some View {
+        let searching = find?.isPresented == true
+        content
+            .opacity(searching ? 0 : 1)
+            .allowsHitTesting(!searching)
+            .accessibilityHidden(searching)
+            .overlay {
+                if let find, searching { ChatFindResults(find: find, sidebar: true) }
+            }
+    }
 }
 
 @MainActor
@@ -1141,6 +1159,7 @@ struct SessionListRowsSection: View {
 
 struct SessionInteractiveRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
     let viewModel: SessionListViewModel
     let session: SessionSummary
     let showsMessageCount: Bool
@@ -1163,7 +1182,8 @@ struct SessionInteractiveRow: View {
                 isUnread: viewModel.isUnread(session),
                 attentionState: viewModel.attentionState(for: session),
                 isAttentionStale: viewModel.attentionStatesAreStale,
-                searchExcerpt: viewModel.searchExcerpt(for: session, searchText: searchText),
+                searchExcerpt: viewModel.searchExcerpt(for: session, searchText: searchText)?
+                    .preview(hidingAttachmentPaths: hidesAttachmentPaths),
                 labelsArchived: true,
                 profileTag: viewModel.hermesShowsAllProfiles ? session.profile : nil
             )

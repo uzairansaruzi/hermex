@@ -98,6 +98,7 @@ private struct HermesHomeRailItems<Filter: View, NewChat: View>: ToolbarContent 
 }
 
 extension EnvironmentValues {
+    @Entry var openBotMatch: ((BotDestination) -> Void)?
     @Entry var homeBarOwnsSearch = false
     @Entry var splitDetailHasVerticalBar = false
 }

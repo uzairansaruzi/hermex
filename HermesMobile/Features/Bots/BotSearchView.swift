@@ -4,8 +4,9 @@ import SwiftUI
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
     let inbox: BotInbox
-    let onSelect: (BotProfile) -> Void
+    let onSelect: (BotProfile, BotChatMatch?) -> Void
     let onSelectRoom: (BotGroupRoom, Int?) -> Void
     @State private var query = ""
     @State private var scope: Scope = .all
@@ -19,7 +20,9 @@ import SwiftUI
     @State private var isSearchingBots = false
     let cache: BotHistoryCache
 
-    init(inbox: BotInbox, cache: BotHistoryCache = .shared, query: String = "", onSelectRoom: @escaping (BotGroupRoom, Int?) -> Void = { _, _ in }, onSelect: @escaping (BotProfile) -> Void) {
+    init(inbox: BotInbox, cache: BotHistoryCache = .shared, query: String = "",
+         onSelectRoom: @escaping (BotGroupRoom, Int?) -> Void = { _, _ in },
+         onSelect: @escaping (BotProfile, BotChatMatch?) -> Void) {
         self.inbox = inbox; self.cache = cache; self.onSelect = onSelect; self.onSelectRoom = onSelectRoom
         _query = State(initialValue: query)
     }
@@ -40,6 +43,11 @@ import SwiftUI
     }
     private var visibleHits: [BotHistoryCache.Hit] { hitRequest == request ? hits : [] }
     private var visibleBotHits: [BotInbox.BotChatHit] { hitRequest == request ? botHits : [] }
+
+    private var showsNoMessages: Bool {
+        guard visibleHits.isEmpty, visibleBotHits.isEmpty, !isSearchingBots, botSearchError == nil else { return false }
+        return scope == .messages || (matches.isEmpty && inbox.rooms(matching: request.query).isEmpty)
+    }
 
     private enum Scope: String, CaseIterable {
         case all, bots, messages
@@ -64,7 +72,7 @@ import SwiftUI
                     ForEach(matches) { profile in
                         Button {
                             searchFocused = false
-                            onSelect(profile)
+                            onSelect(profile, nil)
                             dismiss()
                         } label: {
                             result(profile)
@@ -89,12 +97,13 @@ import SwiftUI
                         ForEach(visibleBotHits) { hit in
                             if let profile = inbox.profiles.first(where: { $0.id == hit.profileID }) {
                                 Button {
+                                    guard hitRequest == request else { return }
                                     searchFocused = false
-                                    onSelect(profile)
+                                    onSelect(profile, hit.match)
                                     dismiss()
                                 } label: {
-                                    if let isFromUser = hit.isFromUser {
-                                        botChatResult(hit, isFromUser: isFromUser, profile: profile)
+                                    if hit.match != nil || hit.isFromUser != nil {
+                                        botChatResult(hit.match?.excerpt, isFromUser: hit.isFromUser, profile: profile)
                                     } else {
                                         result(profile)
                                     }
@@ -126,8 +135,9 @@ import SwiftUI
                         }
                         if isSearching { status("Searching…") }
                         else if searchError { status("Could not search saved messages.") }
-                        else if visibleHits.isEmpty { status("No saved messages found.") }
-                        else if visibleHits.count == BotHistoryCache.maximumHits {
+                        else if showsNoMessages {
+                            status("No saved messages found.")
+                        } else if visibleHits.count == BotHistoryCache.maximumHits {
                             status("Showing the first 100 matches. Refine your search to find more.")
                         }
                     }
@@ -204,19 +214,21 @@ import SwiftUI
             .frame(maxWidth: .infinity, alignment: .leading).padding(20)
     }
 
-    private func botChatResult(_ hit: BotInbox.BotChatHit, isFromUser: Bool, profile: BotProfile) -> some View {
-        HStack(spacing: 14) {
+    private func botChatResult(_ excerpt: SessionSearchExcerpt?, isFromUser: Bool?, profile: BotProfile) -> some View {
+        let speaker = isFromUser.map {
+            $0 ? String(localized: "You to \(profile.name)") : String(localized: "\(profile.name) to you")
+        }
+        return HStack(spacing: 14) {
             BotAvatarView(profile: profile, avatar: inbox.avatars[profile.id], size: 44)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(isFromUser
-                         ? String(localized: "You to \(profile.name)") : String(localized: "\(profile.name) to you"))
+                    Text(verbatim: speaker ?? profile.name)
                         .font(AppFont.body()).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     Spacer(minLength: 8)
                     Text("Message").font(AppFont.subheadline()).foregroundStyle(.appTertiary)
                 }
-                if let snippet = hit.snippet {
-                    Text(SessionSearchExcerpt(hermesSnippet: snippet, query: request.query).highlighted)
+                if let preview = excerpt?.preview(hidingAttachmentPaths: hidesAttachmentPaths) {
+                    Text(preview.highlighted)
                         .font(AppFont.body()).foregroundStyle(.appSecondary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                 }

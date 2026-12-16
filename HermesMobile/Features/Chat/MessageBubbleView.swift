@@ -121,7 +121,7 @@ struct MessageBubbleView: View {
             if mayFold {
                 Color.clear
                     .onChange(of: chatFindMatch, initial: true) {
-                        if chatFindMatch != nil { userBubbleIsExpanded = true }
+                        if chatFindMatch?.selected == true { userBubbleIsExpanded = true }
                     }
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth in
                         measureUserBubbleFold(text, rowWidth: rowWidth, bodyFont: bodyFont)
@@ -168,6 +168,7 @@ struct MessageBubbleView: View {
 
             if !message.steerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(message.steerText)
+                    .responseSelectableText(message.steerText)
                     .font(AppFont.callout())
                     .textSelection(.enabled)
                     .padding(.horizontal, 12)
@@ -361,6 +362,8 @@ struct MessageBubbleView: View {
         let quote = isFolded ? UserBubbleFoldPolicy.quotedPrompt(in: text) : nil
         let visibleText = quote?.prompt ?? text
         let chips = textOnly ? [] : userBubbleChips(in: visibleText)
+        let promptMatches = chips.isEmpty ? nil : chatFindMatch?.offsets(in: visibleText)
+        let visibleChips = chatFindMatch?.selected == true || promptMatches != nil ? [] : chips
 
         return VStack(alignment: .leading, spacing: 6) {
             if let quote {
@@ -372,7 +375,7 @@ struct MessageBubbleView: View {
                 .foregroundStyle(userBubbleForeground.opacity(0.75))
                 .accessibilityHidden(true)
             }
-            ComposerChipTextLine.text(visibleText, tokens: chips, style: chipStyle)
+            ComposerChipTextLine.text(visibleText, tokens: visibleChips, style: chipStyle)
                 .font(AppFont.body())
                 .accessibilityValue(Text(verbatim: contextMenuTime ?? ""))
                 .lineLimit(isFolded ? UserBubbleFoldPolicy.visibleLines - (quote == nil ? 0 : 2) : nil)
@@ -393,6 +396,7 @@ struct MessageBubbleView: View {
                         ? Text(verbatim: text)
                         : Text(verbatim: ComposerChipTokenizer.spokenText(in: text, tokens: chips))
                 )
+                .responseSelectableText(visibleChips.isEmpty ? visibleText : "", matchOffsets: promptMatches)
 
             if folds {
                 userBubbleFoldToggle
@@ -403,7 +407,8 @@ struct MessageBubbleView: View {
         .background(userBubbleBackground, in: userBubbleShape)
         .foregroundStyle(userBubbleForeground)
         .overlay(
-            userBubbleShape.stroke(userBubbleBorder, lineWidth: 0.5)
+            userBubbleShape.stroke(chatFindMatch?.selected == true ? Color(.appAccent) : userBubbleBorder,
+                                   lineWidth: chatFindMatch?.selected == true ? 1.5 : 0.5)
         )
     }
 
