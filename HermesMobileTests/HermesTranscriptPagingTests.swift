@@ -704,6 +704,11 @@ import Observation
         serve(Array(history.prefix(260)))
         try await searchEarlier()
         XCTAssertEqual(find.visible.map(\.excerpt), ["Needle 120", "Needle 250"])
+
+        serve(Array(history.prefix(200)))
+        find.select(try XCTUnwrap(find.visible.last?.id))
+        await find.resolve(try XCTUnwrap(find.pendingSelection), with: jump)
+        XCTAssertEqual(find.visible.map(\.excerpt), ["Needle 120"])
     }
 
     func testAnEarlierMatchAboveLowerRowIDsOpensAfterNewMessagesArrive() async throws {

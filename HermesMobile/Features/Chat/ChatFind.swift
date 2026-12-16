@@ -286,7 +286,7 @@ struct ChatMatch: Identifiable, Equatable {
     }
 
     func resetHistory() {
-        guard isPromptList || cursor != nil || requestedEarlier != nil else { return }
+        guard isPromptList || cursor != nil || historyEnded || requestedEarlier != nil else { return }
         requestedEarlier = nil
         cursor = nil
         historyEnded = false
@@ -401,6 +401,10 @@ struct ChatMatch: Identifiable, Equatable {
         } catch {
             guard !Task.isCancelled, selection == pendingSelection else { return }
             pendingSelection = nil
+            if selection.earlier != nil, error as? HermesPromptReadError == .missing {
+                hits.removeAll { $0.id == selection.id }
+                filter()
+            }
             if !(error is CancellationError) {
                 failure = selection.prompt == nil ? String(localized: "Could Not Load Messages") : HermesPromptJump.message(for: error)
             }
