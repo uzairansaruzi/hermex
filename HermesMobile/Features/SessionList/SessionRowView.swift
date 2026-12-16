@@ -264,7 +264,7 @@ struct SessionRowView: View {
 
     private func excerptText(_ excerpt: SessionSearchExcerpt) -> some View {
         var line = excerpt.highlighted
-        if let isFromUser = excerpt.isFromUser {
+        if let isFromUser = excerpt.isFromUser, isFromUser || session.hermes?.isBotChat != true {
             let name = isFromUser ? String(localized: "You") : "Hermes"
             line = AttributedString(name + " · ") + line
         }

@@ -550,7 +550,7 @@ struct HermesSessionListView: View {
                 searchText = opened.query
                 if !opened.query.isEmpty { isSearchExpanded = true }
             }, onDraftKeyChange: identifyChat(chat), waitingShortcut: shortcutReview.waiting(in: chat.id),
-            continuity: covers.chatContinuity)
+            onReturnToSessionSearch: openSearch, continuity: covers.chatContinuity)
             .modifier(SessionScreenModifier(chat: chat))
             .id(chat.id)
             .overlay(alignment: .top) {

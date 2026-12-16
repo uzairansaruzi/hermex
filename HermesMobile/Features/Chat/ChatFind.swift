@@ -259,8 +259,21 @@ struct ChatMatch: Identifiable, Equatable {
 
     func resetHistory() {
         guard isPromptList || nextOffset != nil || requestedEarlier != nil else { return }
-        timeline = nil
-        search()
+        requestedEarlier = nil
+        nextOffset = nil
+        historyEnded = false
+        loadFailed = false
+        pendingSelection = nil
+        if isPromptList {
+            timeline = nil
+            hits = []
+            visible = []
+            hasSearched = false
+            if target?.pageID != nil { clearSelection() }
+        } else {
+            hits.removeAll { $0.earlier != nil }
+            filter()
+        }
     }
 
     func show(_ timeline: HermesPromptJump.Timeline) {

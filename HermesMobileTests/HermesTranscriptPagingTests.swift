@@ -670,13 +670,24 @@ import Observation
         XCTAssertTrue(chat.model.followLatch.isFollowing)
     }
 
-    func testJumpToLoadedPromptTargetsItsCurrentRowWithoutFetchingHistory() async throws {
+    func testJumpToLoadedPromptKeepsTheReaderOnTheSameMessageThroughReconnect() async throws {
         let (chat, jump, timeline, _) = try await promptChat()
-        try await jump.select(XCTUnwrap(timeline.prompts.first), in: timeline)
-        let scroll = try XCTUnwrap(jump.pendingScroll)
-        XCTAssertEqual(jump.takeScroll(scroll), try XCTUnwrap(renderID(of: "tip/row-7", in: chat.model)))
+        let find = ChatFind()
+        find.open(.prompts)
+        find.show(timeline)
+        find.select(try XCTUnwrap(find.visible.last).id)
+        await find.resolve(try XCTUnwrap(find.pendingSelection), with: jump)
+        XCTAssertEqual(find.target?.renderID, try XCTUnwrap(renderID(of: "tip/row-7", in: chat.model)))
         XCTAssertEqual(HermesHostFixture.count(Self.path + "/around"), 0)
         XCTAssertEqual(chat.pages.offsets, [0])
+
+        chat.turn.engine.suspend()
+        find.resetHistory()
+        XCTAssertTrue(find.isReading)
+        await chat.model.reconnectStreamIfNeeded()
+        find.show(try await jump.timeline(for: XCTUnwrap(jump.source)))
+        XCTAssertTrue(find.isReading)
+        XCTAssertEqual(find.target?.renderID, try XCTUnwrap(renderID(of: "tip/row-7", in: chat.model)))
     }
 
     func testContinueIncludesTheAnswerWhenAPageEndsOnAPrompt() async throws {
