@@ -57,7 +57,7 @@ final class OnboardingViewModel {
     @ObservationIgnored private let hermesGateway: HermesGateway.Options
     @ObservationIgnored private var probedConnectionIdentity: String?
     @ObservationIgnored private var operationGeneration = 0
-    @ObservationIgnored private var savedSignIn: (address: URL, headers: [CustomHeader])?
+    @ObservationIgnored private var savedSignIn: (address: URL, headerIDs: Set<UUID>)?
 
     init(
         entry: Entry = .onboarding,
@@ -78,7 +78,7 @@ final class OnboardingViewModel {
         }
         customHeaders = savedHeaders
         if let savedServer, let address = try? BotConnection.address(savedServer.absoluteString) {
-            savedSignIn = (address, savedHeaders)
+            savedSignIn = (address, Set(savedHeaders.map(\.id)))
         }
         errorMessage = initialErrorMessage
         if initialErrorMessage != nil {
@@ -263,7 +263,7 @@ final class OnboardingViewModel {
         savedSignIn = nil
         password = ""
         webuiNeedsPassword = false
-        customHeaders.removeAll { saved.headers.contains($0) }
+        customHeaders.removeAll { saved.headerIDs.contains($0.id) }
     }
 
     private func dropReusedSignIn() {

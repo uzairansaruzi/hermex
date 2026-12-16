@@ -298,6 +298,8 @@ private struct SettingsSearchResult: Identifiable, Hashable {
             String(localized: "Push notifications"), String(localized: "Turn on notifications…"),
             String(localized: "Turn off notifications…")
         ])
+        index(.notifications, .push, "Reply Notifications", "Subagent Notifications", "Show Previews",
+              "Quiet the Open Chat", "Tasks and Kanban")
         index(.notifications, .alerts, "Response Complete Alerts", "Live Activity Excerpts")
         index(.general, .haptics, "Haptic Feedback")
         if UserDefaults.standard.object(forKey: AppHaptics.isEnabledKey) as? Bool ?? true {

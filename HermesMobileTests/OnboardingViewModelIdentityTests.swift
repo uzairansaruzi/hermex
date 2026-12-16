@@ -95,6 +95,7 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         XCTAssertEqual(viewModel.password, "typed")
         XCTAssertEqual(viewModel.customHeaders, [saved])
 
+        viewModel.customHeaders[0].name = "cf-access-client-secret"
         viewModel.serverURLString = "https://other.example.com"
         XCTAssertEqual(viewModel.password, "")
         XCTAssertTrue(viewModel.customHeaders.isEmpty)
