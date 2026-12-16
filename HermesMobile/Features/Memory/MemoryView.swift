@@ -455,6 +455,11 @@ private struct MemoryEditSheet: View {
                     title: section.title, loaded: loaded, draft: content, server: text, usesEntries: draft.usesEntries
                 )
                 if comparison.changes.isEmpty || text == loaded {
+                    let merged = comparison.content(keepingDraft: [])
+                    if text != loaded, merged != content {
+                        removed = nil
+                        draft = MemoryDraft(merged, usesEntries: draft.usesEntries)
+                    }
                     loaded = text
                     review = nil
                 } else {

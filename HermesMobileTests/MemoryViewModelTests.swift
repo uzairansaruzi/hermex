@@ -206,8 +206,8 @@ final class MemoryViewModelTests: XCTestCase {
             server: "Train\n§\nFriday\n§\nDock\n§\nMap", usesEntries: true
         )
 
-        let proposed = Set(review.changes.filter { $0.suggested == .draft }.map(\.id))
-        XCTAssertEqual(review.content(keepingDraft: proposed), "Tram\n§\nFriday\n§\nDock\n§\nMap")
+        XCTAssertEqual(review.changes.map(\.id), [0], "Only the draft's own edit is offered")
+        XCTAssertEqual(review.content(keepingDraft: [0]), "Tram\n§\nFriday\n§\nDock\n§\nMap")
     }
 
     func testMemoryReviewComparesWholeDocumentsWhenEntriesCannotBeMatched() {

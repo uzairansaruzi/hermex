@@ -23,7 +23,7 @@ struct MemoryReview {
             return entries.enumerated().map { ($0.offset + 1).formatted() + ". " + $0.element }.joined(separator: "\n\n")
         }
         changes = latest.indices.compactMap { index in
-            guard latest[index] != drafts[index] else { return nil }
+            guard latest[index] != drafts[index], !byEntry || drafts[index] != baseline[index] else { return nil }
             let suggested: EditSource?
             if drafts[index] == baseline[index] {
                 suggested = .server

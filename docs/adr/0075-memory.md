@@ -28,7 +28,7 @@ Lives in: `HermesMobile/Networking/APIClient+Memory.swift`
 
 ## Review edits before replacing a Memory draft
 
-A conflict keeps the draft in the editor. Review reads the latest copy for the same profile. For entries that still line up, the editor suggests each independent change. The files have no stable entry IDs, so a reordered and rewritten entry looks like two edits of different entries. A count change, an entry seen at a different position, or an entry both sides changed differently switches the comparison to the whole document. Plain text uses the same whole-document choice.
+A conflict keeps the draft in the editor. Review reads the latest copy for the same profile. For entries that still line up, the editor takes the host's version of every entry the draft left alone and offers only the draft's own edits. The files have no stable entry IDs, so a reordered and rewritten entry looks like two edits of different entries, and keeping an untouched entry over the host's rewrite could duplicate one entry and drop another. A count change, an entry seen at a different position, or an entry both sides changed differently switches the comparison to the whole document. Plain text uses the same whole-document choice.
 
 Cancel leaves the draft intact. Apply updates the editor and takes the exact server text as the new baseline. Only Save writes to the host, subject to the same preflight check. A section that becomes unavailable while the editor is open allows copying the draft and blocks writes.
 
