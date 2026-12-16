@@ -136,7 +136,9 @@ import SwiftUI
         await inbox.open()
         let hits = try await inbox.searchBotChats("nimbus")
 
-        XCTAssertEqual(hits, [BotInbox.BotChatHit(profileID: "triage", snippet: "the >>>nimbus<<< cluster", isFromUser: false)])
+        XCTAssertEqual(hits.map(\.profileID), ["triage"])
+        XCTAssertEqual(hits.first?.match?.excerpt.text, "the nimbus cluster")
+        XCTAssertEqual(hits.first?.match?.excerpt.isFromUser, false)
         XCTAssertEqual(wire.searches.map(\.query), ["nimbus", "nimbus"])
         XCTAssertEqual(wire.searches.map(\.profile), ["triage", "research"])
     }
@@ -150,7 +152,9 @@ import SwiftUI
 
         let hits = try await inbox.searchBotChats("nimbus")
 
-        XCTAssertEqual(hits, [BotInbox.BotChatHit(profileID: "triage", snippet: "the >>>nimbus<<< cluster", isFromUser: false)])
+        XCTAssertEqual(hits.map(\.profileID), ["triage"])
+        XCTAssertEqual(hits.first?.match?.conversationID, "chat-2")
+        XCTAssertEqual(hits.first?.match?.excerpt.text, "the nimbus cluster")
     }
 
     func testMessageSearchFindsABotChatBehindFiftyOtherMatches() async throws {
@@ -162,7 +166,7 @@ import SwiftUI
 
         let hits = try await inbox.searchBotChats("nimbus")
 
-        XCTAssertEqual(hits, [BotInbox.BotChatHit(profileID: "triage", snippet: "the >>>nimbus<<< cluster", isFromUser: false)])
+        XCTAssertEqual(hits.map(\.profileID), ["triage"])
         XCTAssertEqual(wire.searches.map(\.limit), [100])
     }
 
@@ -175,7 +179,7 @@ import SwiftUI
         let hits = try await inbox.searchBotChats("bot")
 
         XCTAssertEqual(hits.map(\.profileID), ["triage"])
-        XCTAssertNil(hits.first?.snippet)
+        XCTAssertNil(hits.first?.match)
         XCTAssertNil(hits.first?.isFromUser)
     }
 

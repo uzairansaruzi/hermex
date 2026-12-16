@@ -12,7 +12,7 @@ import SwiftUI
     @Binding private var pendingDestination: BotDestination?
     @State private var inbox: BotInbox
     @State private var showingSearch = false
-    @State private var searchedProfile: (connectionID: UUID, profileID: String, excerpt: SessionSearchExcerpt?)?
+    @State private var searchedProfile: BotDestination?
     @State private var showingSetup = false
     @State private var updatingSignIn = false
     @State private var revision = UUID()
@@ -300,10 +300,7 @@ import SwiftUI
         if let key = searchedRoom, key.connectionID == inbox.connection?.id,
            inbox.rooms.contains(where: { $0.id == key.roomID }) { roomSequence = searchedSequence; inbox.selection.room = key; return }
         guard let searched = searchedProfile, inbox.connection?.id == searched.connectionID else { return }
-        inbox.selection.profile = inbox.profiles.first { $0.id == searched.profileID }
-        if let excerpt = searched.excerpt, inbox.selection.profile != nil {
-            inbox.selection.chatContinuity.find.open(excerpt, returnsToSessions: false)
-        }
+        inbox.selection.open(searched, connection: inbox.connection, profiles: inbox.profiles, returnsToSessions: false)
     }
 
     @ViewBuilder private func chatSections(_ sections: [BotInbox.ChatSection]) -> some View {
@@ -643,9 +640,10 @@ extension BotsInboxView {
             .sheet(isPresented: $showingSearch, onDismiss: openSearchSelection) {
                 BotSearchView(inbox: inbox, onSelectRoom: { room, sequence in
                     searchedRoom = inbox.roomKey(room); searchedSequence = sequence
-                }) { profile, excerpt in
+                }) { profile, match in
                     guard let connection = inbox.connection else { return }
-                    searchedProfile = (connection.id, profile.id, excerpt)
+                    searchedProfile = BotDestination(server: server, connectionID: connection.id, profile: profile.id,
+                                                     searchMatch: match)
                 }
             }
             .onChange(of: inbox.connection?.id) {

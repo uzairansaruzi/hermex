@@ -6,7 +6,7 @@ import SwiftUI
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
     let inbox: BotInbox
-    let onSelect: (BotProfile, SessionSearchExcerpt?) -> Void
+    let onSelect: (BotProfile, BotChatMatch?) -> Void
     let onSelectRoom: (BotGroupRoom, Int?) -> Void
     @State private var query = ""
     @State private var scope: Scope = .all
@@ -22,7 +22,7 @@ import SwiftUI
 
     init(inbox: BotInbox, cache: BotHistoryCache = .shared, query: String = "",
          onSelectRoom: @escaping (BotGroupRoom, Int?) -> Void = { _, _ in },
-         onSelect: @escaping (BotProfile, SessionSearchExcerpt?) -> Void) {
+         onSelect: @escaping (BotProfile, BotChatMatch?) -> Void) {
         self.inbox = inbox; self.cache = cache; self.onSelect = onSelect; self.onSelectRoom = onSelectRoom
         _query = State(initialValue: query)
     }
@@ -96,16 +96,14 @@ import SwiftUI
                     if !request.query.isEmpty {
                         ForEach(visibleBotHits) { hit in
                             if let profile = inbox.profiles.first(where: { $0.id == hit.profileID }) {
-                                let excerpt = hit.snippet.map {
-                                    SessionSearchExcerpt(hermesSnippet: $0, query: request.query, isFromUser: hit.isFromUser)
-                                }
                                 Button {
+                                    guard hitRequest == request else { return }
                                     searchFocused = false
-                                    onSelect(profile, excerpt)
+                                    onSelect(profile, hit.match)
                                     dismiss()
                                 } label: {
-                                    if excerpt != nil || hit.isFromUser != nil {
-                                        botChatResult(excerpt, isFromUser: hit.isFromUser, profile: profile)
+                                    if hit.match != nil || hit.isFromUser != nil {
+                                        botChatResult(hit.match?.excerpt, isFromUser: hit.isFromUser, profile: profile)
                                     } else {
                                         result(profile)
                                     }

@@ -619,7 +619,7 @@ struct HermesServerHome: View {
         }
         .onChange(of: pendingBotDestination, initial: true) {
             guard let destination = pendingBotDestination else { return }
-            if let sessions, let excerpt = destination.searchExcerpt,
+            if let sessions, let excerpt = destination.searchMatch?.excerpt,
                destination.server == server, destination.connectionID == sessions.entry.connection.id {
                 sessions.navigation.searchText = excerpt.query
                 sessions.navigation.isSearchExpanded = true

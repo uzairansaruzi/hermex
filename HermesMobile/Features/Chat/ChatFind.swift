@@ -120,6 +120,8 @@ struct ChatMatch: Identifiable, Equatable {
     private(set) var highlight: TranscriptHighlight?
     private(set) var secondaryHighlight: TranscriptHighlight?
     private(set) var pendingExcerpt: SessionSearchExcerpt?
+    @ObservationIgnored var pendingBotMatch: (match: BotChatMatch, returnsToSessions: Bool)?
+    @ObservationIgnored private var matchedBotRoot: String?
     private(set) var returnsToSessions = false
     private(set) var hasSearched = false
     private(set) var isReading = false
@@ -144,6 +146,7 @@ struct ChatMatch: Identifiable, Equatable {
     var query = "" {
         didSet {
             guard oldValue != query else { return }
+            matchedBotRoot = nil
             pendingExcerpt = nil
             returnsToSessions = false
             search(immediate: false)
@@ -180,6 +183,15 @@ struct ChatMatch: Identifiable, Equatable {
         isReading = false
     }
 
+    func identifyBotChat(root: String, tip: String?) {
+        if let matchedBotRoot, matchedBotRoot != root { close() }
+        guard let pending = pendingBotMatch else { return }
+        pendingBotMatch = nil
+        guard pending.match.conversationID == root || pending.match.conversationID == tip else { return }
+        open(pending.match.excerpt, returnsToSessions: pending.returnsToSessions)
+        matchedBotRoot = root
+    }
+
     func open(_ excerpt: SessionSearchExcerpt, returnsToSessions: Bool = true) {
         close()
         mode = .messages
@@ -190,6 +202,8 @@ struct ChatMatch: Identifiable, Equatable {
     }
 
     func close() {
+        pendingBotMatch = nil
+        matchedBotRoot = nil
         guard isPresented else { return }
         mode = nil
         query = ""

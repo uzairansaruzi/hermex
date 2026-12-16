@@ -26,7 +26,9 @@ Hermes expands search prefixes and marks whole words. A marked word can reveal a
 
 Sessions, Bots and Find apply Hide Attachment Paths to previews. A snippet can cut through either end of a quoted path, including a filename with spaces. Keep the prompt before a cut attachment marker. Ignore HTTP and HTTPS links, standalone fractions and dates when checking for paths. A file extension after a number rules out a date. If both ends are missing, a separator touching either word can be the only clue left in a path like `field notes /Cedar Lake`. Omit that ambiguous preview even if the same spelling could occur in prose.
 
-Session search passes Bot matches through the in-memory `BotDestination` so they use the same connection and roster checks as a Bot link. The excerpt and query stay out of the URL. A Sessions list opened from a chat disappears when the tab changes, so the matching server’s home list keeps the query for Back.
+Sessions and Bots attach the matched conversation ID and excerpt to an in-memory `BotDestination`. Neither goes into the link. A profile can keep its name after Hermes replaces its Bot Chat. Open the current chat as usual, but wait for Hermes to identify its root and tip before showing a matching passage. A new tip under the same root keeps the search. A replacement root drops it.
+
+A Sessions list opened from a chat disappears when the tab changes, so the matching server’s home list keeps the query for Back.
 
 On the compact Duo, switching tabs replaces the navigation stack and clears the outgoing selection. Popping Bot Chat in the same update left the next chat’s composer behind the keyboard. Back lets the tab change clear the selection on compact layouts. The split view keeps its stack, so Back clears the Bot selection there.
 

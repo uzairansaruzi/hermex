@@ -867,10 +867,9 @@ struct HermesSessionListView: View {
             retryLoad: { Task { await viewModel.openHermes(modelContext: modelContext) } },
             open: { session in
                 let excerpt = viewModel.searchExcerpt(for: session, searchText: searchText)
-                if var bot = session.hermesBot(on: entry.server, connectionID: entry.connection.id) {
-                    if let excerpt, let openBotMatch {
+                if let bot = session.hermesBot(on: entry.server, connectionID: entry.connection.id, excerpt: excerpt) {
+                    if bot.searchMatch != nil, let openBotMatch {
                         isSearchFieldFocused = false
-                        bot.searchExcerpt = excerpt
                         openBotMatch(bot)
                     } else {
                         AppIntentRouter.shared.requestDeepLink(HermesDeepLink.botURL(for: bot))
@@ -1627,8 +1626,9 @@ extension SessionSummary {
         }
     }
 
-    func hermesBot(on server: URL, connectionID: UUID) -> BotDestination? {
+    func hermesBot(on server: URL, connectionID: UUID, excerpt: SessionSearchExcerpt? = nil) -> BotDestination? {
         guard hermes?.isBotChat == true, let profile, !profile.isEmpty else { return nil }
-        return BotDestination(server: server, connectionID: connectionID, profile: profile)
+        return BotDestination(server: server, connectionID: connectionID, profile: profile,
+                              searchMatch: excerpt.map { BotChatMatch(conversationID: id, excerpt: $0) })
     }
 }

@@ -1,12 +1,17 @@
 import Foundation
 
+struct BotChatMatch: Hashable {
+    let conversationID: String
+    let excerpt: SessionSearchExcerpt
+}
+
 struct BotDestination: Equatable, Hashable {
     let server: URL
     let connectionID: UUID
     let profile: String
     var conversation: String?
     var opensScreen = false
-    var searchExcerpt: SessionSearchExcerpt?
+    var searchMatch: BotChatMatch?
 }
 
 extension HermesDeepLink {
@@ -148,12 +153,14 @@ struct BotInboxSelection {
     }
 
     @MainActor mutating func open(
-        _ destination: BotDestination, connection: BotConnection?, profiles: [BotProfile]
+        _ destination: BotDestination, connection: BotConnection?, profiles: [BotProfile], returnsToSessions: Bool = true
     ) {
         profile = BotDeepLinkRouter.profile(for: destination, connection: connection, profiles: profiles)
         room = nil
         conversation = profile == nil ? nil : destination.conversation
-        if profile != nil, let excerpt = destination.searchExcerpt { chatContinuity.find.open(excerpt) }
+        if profile != nil, let match = destination.searchMatch {
+            chatContinuity.find.pendingBotMatch = (match, returnsToSessions)
+        }
     }
 
     func chat(server: URL, connection: BotConnection) -> HermesSessionChat? {

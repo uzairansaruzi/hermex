@@ -406,6 +406,10 @@ struct ChatFindLayer: ViewModifier {
             if find.mode == .messages { ChatFindDriver(find: find, model: model, ready: ready) }
             if find.isPresented, let jump = model.promptJump { ChatPromptDriver(find: find, jump: jump) }
         }
+        .onChange(of: model.hermesBotChat?.engine.root, initial: true) {
+            guard let engine = model.hermesBotChat?.engine, let root = engine.root else { return }
+            find.identifyBotChat(root: root, tip: engine.storedKey)
+        }
         .alert(Text(verbatim: find.failure ?? ""), isPresented: Binding(
             get: { find.failure != nil }, set: { if !$0 { find.failure = nil } }
         )) {}

@@ -214,7 +214,7 @@ import UIKit
 
     struct BotChatHit: Identifiable, Equatable {
         let profileID: String
-        let snippet: String?
+        let match: BotChatMatch?
         let isFromUser: Bool?
         var id: String { profileID }
     }
@@ -229,7 +229,11 @@ import UIKit
             try Task.checkCancellation()
             let current = Set([profile.canonicalID, profile.canonicalTipID].compactMap { $0 })
             if let match = results.first(where: { $0.row.isBotChat && (current.contains($0.row.id) || current.contains($0.row.identity)) }) {
-                hits.append(BotChatHit(profileID: profile.id, snippet: match.snippet, isFromUser: match.isFromUser))
+                let passage = match.snippet.map {
+                    BotChatMatch(conversationID: profile.canonicalID ?? match.row.identity,
+                                 excerpt: SessionSearchExcerpt(hermesSnippet: $0, query: query, isFromUser: match.isFromUser))
+                }
+                hits.append(BotChatHit(profileID: profile.id, match: passage, isFromUser: match.isFromUser))
             }
         }
         return hits
