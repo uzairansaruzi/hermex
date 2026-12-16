@@ -179,7 +179,7 @@ struct CronJobProfilePickerSheet: View {
             .scrollContentBackground(.hidden)
             .themedPageBackground()
             .navigationTitle("Task Profile")
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),

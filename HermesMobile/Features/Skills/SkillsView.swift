@@ -7,6 +7,9 @@ struct SkillsView: View {
     @State private var viewModel: SkillsViewModel
     @State private var changes: HermesChangeFeed?
     @State private var searchText = ""
+    @State private var isSearching = false
+    @State private var filter: SkillFilter = .all
+    @State private var collapsedCategories = Set<String>()
     @State private var toast = ActionToastState()
 
     init(server: URL, onAPIError: @escaping (Error) -> Void) {
@@ -23,11 +26,27 @@ struct SkillsView: View {
 
     var body: some View {
         content
+            .onChange(of: searchText) { collapsedCategories.removeAll() }
+            .onChange(of: filter) { collapsedCategories.removeAll() }
             .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
             .modifier(SkillsTitle(profile: profile))
             .onAppear { UsageReports.shared.record(.skills) }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if filter != .all || viewModel.skills.contains(where: { $0.disabled != nil }) {
+                        Menu {
+                            Picker("Filter", selection: $filter) {
+                                ForEach(SkillFilter.allCases, id: \.self) { option in
+                                    let count = viewModel.skills.count { option.includes($0) }
+                                    Text(verbatim: "\(option.title) · \(count.formatted())").tag(option)
+                                }
+                            }
+                        } label: {
+                            Label("Filter", systemImage: filter == .all
+                                  ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                        }
+                        .accessibilityValue(filter.title)
+                    }
                     Button {
                         Task { await loadSkills() }
                     } label: {
@@ -44,7 +63,8 @@ struct SkillsView: View {
                 await loadSkills()
             }
             .followsHermesChanges(changes) { await viewModel.refresh() }
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search skills...")
+            .searchable(text: $searchText, isPresented: $isSearching,
+                        placement: .navigationBarDrawer(displayMode: .always), prompt: "Search skills")
             .overlay(alignment: .bottom) {
                 ActionToastView(state: toast)
                     .frame(maxWidth: 420)
@@ -60,7 +80,16 @@ struct SkillsView: View {
     }
 
     private var filteredGroups: [(category: String, skills: [SkillSummary])] {
-        viewModel.filteredGroupedSkills(searchText: searchText)
+        let groups = viewModel.filteredGroupedSkills(searchText: searchText)
+        guard filter != .all else { return groups }
+        return groups.compactMap { group in
+            let matches = group.skills.filter { skill in
+                if let name = skill.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   viewModel.togglingSkillNames.contains(name) { return true }
+                return filter.includes(skill)
+            }
+            return matches.isEmpty ? nil : (group.category, matches)
+        }
     }
 
     @ViewBuilder
@@ -81,38 +110,100 @@ struct SkillsView: View {
             ContentUnavailableView {
                 Label("No Skills", systemImage: "hammer")
             }
-        } else if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && filteredGroups.isEmpty {
+        } else {
+            results
+        }
+    }
+
+    @ViewBuilder
+    private var results: some View {
+        let groups = filteredGroups
+        if groups.isEmpty {
             ContentUnavailableView {
                 Label("No Results", systemImage: "magnifyingglass")
             } description: {
-                Text("No skills match \"\(searchText)\".")
+                if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text("No skills match \"\(searchText)\".")
+                }
+            } actions: {
+                if filter != .all {
+                    Button("Clear Filters") { filter = .all }
+                }
             }
         } else {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 24) {
-                    ForEach(filteredGroups, id: \.category) { group in
-                        SkillCategorySection(
-                            category: group.category,
-                            skills: group.skills,
-                            client: viewModel.client,
-                            togglingSkillNames: viewModel.togglingSkillNames,
-                            onToggleSkill: { skill, enabled in
-                                await toggle(skill: skill, enabled: enabled)
-                            },
-                            onAPIError: onAPIError
-                        )
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                    ForEach(groups, id: \.category) { group in
+                        Section {
+                            if !collapsedCategories.contains(group.category) {
+                                ForEach(SkillListItem.items(group)) { item in
+                                    VStack(spacing: 0) {
+                                        SkillRow(
+                                            skill: item.skill,
+                                            client: viewModel.client,
+                                            togglingSkillNames: viewModel.togglingSkillNames,
+                                            onToggle: { enabled in
+                                                Task { await toggle(skill: item.skill, enabled: enabled) }
+                                            },
+                                            onAPIError: onAPIError
+                                        )
+                                        if !item.isLast { Divider() }
+                                    }
+                                }
+                            }
+                        } header: {
+                            categoryHeader(group.category, count: group.skills.count)
+                        }
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 32)
+                .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollDismissesKeyboard(.interactively)
             .refreshable {
                 await loadSkills()
             }
             .background(Color(.appCanvas))
         }
+    }
+
+    private func categoryHeader(_ category: String, count: Int) -> some View {
+        let collapsed = collapsedCategories.contains(category)
+        let words = category.replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ")
+        let title = words.split(separator: " ").map { word in
+            if word == "ai" { return "AI" }
+            return word.prefix(1).localizedUppercase + word.dropFirst()
+        }.joined(separator: " ")
+
+        return Button {
+            if collapsed { collapsedCategories.remove(category) } else { collapsedCategories.insert(category) }
+        } label: {
+            HStack(spacing: 8) {
+                Text(verbatim: title)
+                    .font(AppFont.headline())
+                    .multilineTextAlignment(.leading)
+                Text(count, format: .number)
+                    .font(AppFont.footnote(weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.appSecondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color(.appFillTertiary), in: Capsule())
+                Spacer(minLength: 4)
+                Image(systemName: collapsed ? "chevron.forward" : "chevron.down")
+                    .font(AppFont.footnote(weight: .semibold))
+                    .foregroundStyle(.appSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 8)
+            .frame(minHeight: 48)
+            .background(Color(.appCanvas))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(collapsed ? Text("Collapsed") : Text("Expanded"))
     }
 
     private func loadSkills() async {
@@ -130,142 +221,127 @@ struct SkillsView: View {
     }
 }
 
-private struct SkillCategorySection: View {
-    let category: String
-    let skills: [SkillSummary]
-    let client: any SkillsDataClient
-    let togglingSkillNames: Set<String>
-    let onToggleSkill: (SkillSummary, Bool) async -> Void
-    let onAPIError: (Error) -> Void
+private struct SkillListItem: Identifiable {
+    struct ID: Hashable {
+        let category: String
+        let name: String?
+        let path: String?
+        var occurrence = 0
+    }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(category)
-                .textCase(.uppercase)
-                .font(AppFont.caption(weight: .semibold))
-                .foregroundStyle(.appSecondary)
-                .padding(.horizontal, 4)
+    let id: ID
+    let skill: SkillSummary
+    let isLast: Bool
 
-            VStack(spacing: 0) {
-                ForEach(Array(skills.enumerated()), id: \.offset) { _, skill in
-                    NavigationLink {
-                        SkillDetailView(
-                            skill: skill,
-                            client: client,
-                            onAPIError: onAPIError
-                        )
-                    } label: {
-                        SkillRow(
-                            skill: skill,
-                            isToggling: isToggling(skill),
-                            onToggle: canToggle(skill) ? { enabled in
-                                Task { await onToggleSkill(skill, enabled) }
-                            } : nil
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .opacity(skill.disabled == true ? 0.55 : 1)
-                    .contextMenu {
-                        if canToggle(skill) {
-                            let isDisabled = skill.disabled == true
-                            Button {
-                                Task { await onToggleSkill(skill, isDisabled) }
-                            } label: {
-                                Label(isDisabled ? "Enable" : "Disable", systemImage: isDisabled ? "checkmark.circle" : "pause.circle")
-                            }
-                            .disabled(isToggling(skill))
-                        }
-                    }
-                }
-            }
+    static func items(_ group: (category: String, skills: [SkillSummary])) -> [Self] {
+        var counts = [ID: Int]()
+        return group.skills.enumerated().map { index, skill in
+            var id = ID(category: group.category, name: skill.name, path: skill.path)
+            let occurrence = counts[id, default: 0]
+            counts[id] = occurrence + 1
+            id.occurrence = occurrence
+            return Self(id: id, skill: skill, isLast: index == group.skills.count - 1)
         }
     }
+}
 
-    private func canToggle(_ skill: SkillSummary) -> Bool {
-        guard skill.disabled != nil else { return false }
-        let name = skill.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !(name ?? "").isEmpty
+private enum SkillFilter: CaseIterable {
+    case all, enabled, disabled
+
+    func includes(_ skill: SkillSummary) -> Bool {
+        self == .all || skill.disabled == (self == .disabled)
     }
 
-    private func isToggling(_ skill: SkillSummary) -> Bool {
-        guard let name = skill.name?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
-        return togglingSkillNames.contains(name)
+    var title: String {
+        switch self {
+        case .all: String(localized: "All")
+        case .enabled: String(localized: "Enabled")
+        case .disabled: String(localized: "Disabled")
+        }
     }
 }
 
 private struct SkillRow: View {
     let skill: SkillSummary
-    var isToggling: Bool = false
-    var onToggle: ((Bool) -> Void)? = nil
+    let client: any SkillsDataClient
+    let togglingSkillNames: Set<String>
+    let onToggle: (Bool) -> Void
+    let onAPIError: (Error) -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(displayName)
-                    .font(AppFont.body(weight: .semibold))
-                    .foregroundStyle(.appPrimary)
-                    .lineLimit(2)
+        let name = skill.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let canToggle = skill.disabled != nil && !name.isEmpty
+        let isToggling = togglingSkillNames.contains(name)
+        let isDisabled = skill.disabled == true
+        let actionTitle = isDisabled ? String(localized: "Enable") : String(localized: "Disable")
 
-                if let description {
-                    Text(description)
-                        .font(AppFont.subheadline())
-                        .foregroundStyle(.appSecondary)
-                        .lineLimit(3)
-                }
-
-                if skill.disabled == true || !tags.isEmpty {
-                    HStack(spacing: 6) {
-                        if skill.disabled == true {
-                            Text("Disabled")
-                                .font(AppFont.caption2(weight: .semibold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .foregroundStyle(.appSecondary)
-                                .background(Color(.appFillTertiary), in: Capsule())
-                        }
-
-                        ForEach(tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(AppFont.caption2(weight: .medium))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .foregroundStyle(.appSecondary)
-                                .background(Color(.appFillSecondary).opacity(0.8), in: Capsule())
-                        }
-                    }
+        HStack(alignment: .top, spacing: 12) {
+            NavigationLink {
+                SkillDetailView(skill: skill, client: client, onAPIError: onAPIError)
+            } label: {
+                details
+            }
+            .buttonStyle(.plain)
+            .accessibilityActions {
+                if canToggle && !isToggling {
+                    Button(actionTitle) { onToggle(isDisabled) }
                 }
             }
 
-            Spacer(minLength: 8)
-
-            if let onToggle {
-                Toggle(skill.disabled == true ? "Enable" : "Disable", isOn: Binding(
-                    get: { skill.disabled != true },
-                    set: { onToggle($0) }
-                ))
+            if canToggle {
+                Toggle(isOn: Binding(get: { !isDisabled }, set: onToggle)) {
+                    Text(displayName)
+                }
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .scaleEffect(0.8, anchor: .trailing)
+                .frame(minWidth: 44, minHeight: 44)
                 .disabled(isToggling)
-                .padding(.top, 6)
+            }
+        }
+        .padding(.vertical, 9)
+        .contextMenu {
+            if canToggle {
+                Button {
+                    onToggle(isDisabled)
+                } label: {
+                    Label(actionTitle, systemImage: isDisabled ? "checkmark.circle" : "pause.circle")
+                }
+                .disabled(isToggling)
+            }
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(displayName)
+                    .font(AppFont.body(weight: .semibold))
+                    .foregroundStyle(skill.disabled == true ? .appSecondary : .appPrimary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                Image(systemName: "chevron.forward")
+                    .font(AppFont.caption(weight: .semibold))
+                    .foregroundStyle(.appTertiary)
+                    .accessibilityHidden(true)
             }
 
-            Image(systemName: "chevron.forward")
-                .font(AppFont.caption(weight: .semibold))
-                .foregroundStyle(.appTertiary)
-                .padding(.top, 12)
-        }
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityActions {
-            if let onToggle {
-                Button(skill.disabled == true ? "Enable" : "Disable") {
-                    guard !isToggling else { return }
-                    onToggle(skill.disabled == true)
-                }
+            if let description {
+                Text(description)
+                    .font(AppFont.subheadline())
+                    .foregroundStyle(.appSecondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 5 : 2)
+            }
+
+            if let metadata {
+                Text(verbatim: metadata)
+                    .font(AppFont.footnote(weight: .medium))
+                    .foregroundStyle(.appSecondary)
             }
         }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private var displayName: String {
@@ -281,10 +357,55 @@ private struct SkillRow: View {
         return text?.isEmpty == false ? text : nil
     }
 
-    private var tags: [String] {
-        (skill.tags ?? [])
+    private var metadata: String? {
+        var tags = (skill.tags ?? [])
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+        if skill.disabled == true { tags.insert(String(localized: "Disabled"), at: 0) }
+        return tags.isEmpty ? nil : tags.joined(separator: " · ")
+    }
+}
+
+struct SkillInstructions {
+    let metadata: String?
+    let body: String
+
+    init(_ text: String) {
+        guard let block = text.range(
+            of: #"(?ms)\A\uFEFF?---[ \t]*\R.*?^(?:---|\.\.\.)[ \t]*(?:\R|\z)"#,
+            options: .regularExpression
+        ), text[block].range(of: #"(?m)^(?:name|description):"#, options: .regularExpression) != nil else {
+            metadata = nil
+            body = text
+            return
+        }
+        metadata = String(text[block]).trimmingCharacters(in: .newlines)
+        body = String(text[block.upperBound...])
+    }
+}
+
+private struct SkillInstructionText: View {
+    let source: String
+
+    var body: some View {
+        let instructions = SkillInstructions(source)
+        if let metadata = instructions.metadata {
+            DisclosureGroup {
+                Text(verbatim: metadata)
+                    .font(AppFont.mono(style: .footnote))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+            } label: {
+                Label("Metadata", systemImage: "doc.text")
+                    .font(AppFont.subheadline(weight: .medium))
+                    .foregroundStyle(.appPrimary)
+                    .frame(minHeight: 44)
+            }
+            .padding(.horizontal, 12)
+            .background(Color(.appFillTertiary), in: .rect(cornerRadius: 14))
+        }
+        MarkdownRenderer(content: instructions.body)
     }
 }
 
@@ -294,6 +415,7 @@ struct SkillDetailView: View {
     let onAPIError: (Error) -> Void
 
     @State private var detail: SkillDetailResponse?
+    @State private var refreshID = UUID()
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var selectedFile: String?
@@ -304,10 +426,12 @@ struct SkillDetailView: View {
         content
             .themedPageBackground()
             .navigationTitle(skill.name ?? String(localized: "Skill"))
+            .navigationBarTitleDisplayMode(.inline)
+            .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        Task { await loadDetail() }
+                        refreshID = UUID()
                     } label: {
                         if isLoading {
                             ProgressView()
@@ -318,7 +442,7 @@ struct SkillDetailView: View {
                     .disabled(isLoading)
                 }
             }
-            .task {
+            .task(id: refreshID) {
                 await loadDetail()
             }
             .sheet(item: $selectedFile) { fileName in
@@ -332,6 +456,7 @@ struct SkillDetailView: View {
                     )
                 }
                 .adaptivePagePresentation()
+                .task(id: fileName) { await loadLinkedFile(named: fileName) }
             }
             .transcriptLinks()
     }
@@ -347,14 +472,14 @@ struct SkillDetailView: View {
                 Text(errorMessage)
             } actions: {
                 Button("Try Again") {
-                    Task { await loadDetail() }
+                    refreshID = UUID()
                 }
             }
         } else if let detail {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let content = detail.content, !content.isEmpty {
-                        MarkdownRenderer(content: content)
+                        SkillInstructionText(source: content)
                             .padding(.horizontal)
                     }
 
@@ -362,7 +487,9 @@ struct SkillDetailView: View {
                         SkillLinkedFilesSection(
                             fileNames: linkedFiles,
                             onSelect: { fileName in
-                                Task { await loadLinkedFile(named: fileName) }
+                                openedFile = nil
+                                isLoadingFile = true
+                                selectedFile = fileName
                             }
                         )
                     }
@@ -380,22 +507,21 @@ struct SkillDetailView: View {
         guard let name = skill.name else { isLoading = false; return }
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer { if !Task.isCancelled { isLoading = false } }
 
         do {
             let response = try await client.skillContent(name: name, file: nil)
+            guard !Task.isCancelled else { return }
             detail = response
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
             onAPIError(error)
         }
     }
 
     private func loadLinkedFile(named fileName: String) async {
-        guard let name = skill.name else { return }
-        isLoadingFile = true
-        selectedFile = fileName
-        openedFile = nil
+        guard let name = skill.name else { isLoadingFile = false; return }
 
         let loaded: SkillDetailResponse
         do {
@@ -404,7 +530,7 @@ struct SkillDetailView: View {
             loaded = SkillDetailResponse(name: name, content: String(localized: "Could not load file: \(error.localizedDescription)"),
                                          linkedFiles: nil)
         }
-        guard selectedFile == fileName else { return }
+        guard !Task.isCancelled, selectedFile == fileName else { return }
         openedFile = loaded
         isLoadingFile = false
     }
@@ -498,7 +624,14 @@ struct SkillLinkedFileView: View {
                                 .font(AppFont.caption())
                                 .foregroundStyle(.appSecondary)
                         }
-                        MarkdownRenderer(content: content)
+                        if ["md", "markdown", "mdx"].contains((fileName as NSString).pathExtension.lowercased()) {
+                            SkillInstructionText(source: content)
+                        } else {
+                            Text(verbatim: content)
+                                .font(AppFont.mono(style: .footnote))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                        }
                     }
                     .padding()
                 }

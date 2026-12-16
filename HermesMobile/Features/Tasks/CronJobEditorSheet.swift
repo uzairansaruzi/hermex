@@ -5,12 +5,19 @@ struct CronJobEditorSheet: View {
     let saveTitle: String
     let isSaving: Bool
     let errorMessage: String?
-    let onSave: (CronJobEditorDraft) async -> Bool
+    let onSave: (_ draft: CronJobEditorDraft, _ original: CronJobEditorDraft) async -> Bool
     private let server: URL
     private let client: any CronDataClient
     private let locksProfile: Bool
     private let offersMissedRuns: Bool
 
+    private enum Field { case name, prompt, schedule }
+    @Environment(\.calendar) private var calendar
+    @FocusState private var focusedField: Field?
+    @State private var initialDraft: CronJobEditorDraft
+    @State private var schedule: TaskScheduleSelection
+    @State private var showsDiscardConfirmation = false
+    @State private var saveRequested = false
     @State private var draft: CronJobEditorDraft
     @State private var configuration: CronJobEditorConfigurationLoader
     @State private var isPresentingModelPicker = false
@@ -20,13 +27,12 @@ struct CronJobEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private let serverDeliveryOptions: [CronDeliveryOption]?
-    private let initialDeliver: String
 
     private var deliverPickerOptions: [CronDeliverPickerOption]? {
         CronDeliverPicker.options(
             serverOptions: configuration.deliveryOptions ?? serverDeliveryOptions,
             currentValue: draft.deliver,
-            initialValue: initialDeliver
+            initialValue: initialDraft.deliver
         )
     }
 
@@ -41,7 +47,7 @@ struct CronJobEditorSheet: View {
         client: (any CronDataClient)? = nil,
         locksProfile: Bool = false,
         offersMissedRuns: Bool = false,
-        onSave: @escaping (CronJobEditorDraft) async -> Bool
+        onSave: @escaping (_ draft: CronJobEditorDraft, _ original: CronJobEditorDraft) async -> Bool
     ) {
         let client = client ?? APIClient(baseURL: server)
         self.title = title
@@ -54,7 +60,8 @@ struct CronJobEditorSheet: View {
         self.locksProfile = locksProfile
         self.offersMissedRuns = offersMissedRuns
         self.serverDeliveryOptions = deliveryOptions
-        self.initialDeliver = draft.deliver
+        _initialDraft = State(initialValue: draft)
+        _schedule = State(initialValue: TaskScheduleSelection(draft.trimmedSchedule))
         _draft = State(initialValue: draft)
         _configuration = State(initialValue: CronJobEditorConfigurationLoader(
             server: server, client: client, profile: draft.trimmedProfile
@@ -64,15 +71,33 @@ struct CronJobEditorSheet: View {
     var body: some View {
         NavigationStack {
             AppForm {
+                if let errorMessage {
+                    Section {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle")
+                            .font(AppFont.callout())
+                            .foregroundStyle(.red)
+                    }
+                }
+
                 Section("Task") {
-                    TextField("Name", text: $draft.name)
+                    TextField("Name (optional)", text: $draft.name)
+                        .focused($focusedField, equals: .name)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .prompt }
 
                     TextField("Prompt", text: $draft.prompt, axis: .vertical)
                         .lineLimit(3...8)
+                        .focused($focusedField, equals: .prompt)
 
-                    TextField("Schedule", text: $draft.schedule)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    if client.cronFeatures != .hermes {
+                        TextField("Schedule", text: $draft.schedule)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                }
+
+                if client.cronFeatures == .hermes {
+                    scheduleSection
                 }
 
                 Section("Delivery") {
@@ -133,18 +158,12 @@ struct CronJobEditorSheet: View {
                 } header: {
                     Text("Configuration")
                 }
-
-                if let formMessage {
-                    Section {
-                        Text(formMessage)
-                            .font(AppFont.footnote())
-                            .foregroundStyle(messageColor)
-                    }
-                }
             }
+            .disabled(isBusy)
+            .scrollDismissesKeyboard(.immediately)
             .themedPageBackground()
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .task(id: ObjectIdentifier(configuration)) {
                 let loader = configuration
                 await loader.load()
@@ -211,30 +230,122 @@ struct CronJobEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
-                        dismiss()
+                        if hasChanges {
+                            showsDiscardConfirmation = true
+                        } else {
+                            dismiss()
+                        }
                     }
-                    .disabled(isSaving)
+                    .disabled(isBusy)
                 }
 
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
-                        Task {
-                            if await onSave(draft) {
-                                dismiss()
-                            }
-                        }
+                        focusedField = nil
+                        saveRequested = true
                     } label: {
-                        if isSaving {
+                        if isBusy {
                             ProgressView()
                         } else {
                             Text(saveTitle)
                         }
                     }
-                    .disabled(isSaving || draft.validationMessage != nil)
+                    .keyboardShortcut("s", modifiers: .command)
+                    .disabled(isBusy || !hasChanges || draft.validationMessage != nil || isPast || becomesOneTime)
                 }
             }
         }
+        .task(id: saveRequested) {
+            guard saveRequested else { return }
+            guard !isPast, !becomesOneTime else {
+                saveRequested = false
+                return
+            }
+            let saved = await onSave(draft, initialDraft)
+            guard !Task.isCancelled else { return }
+            saveRequested = false
+            if saved { dismiss() }
+        }
+        .interactiveDismissDisabled(isBusy || hasChanges)
+        .alert("Discard local changes?", isPresented: $showsDiscardConfirmation) {
+            Button("Discard Changes", role: .destructive) { dismiss() }
+            Button("Keep Editing", role: .cancel) {}
+        }
         .adaptiveFormPresentation()
+    }
+
+    private var isBusy: Bool { isSaving || saveRequested }
+    private var hasChanges: Bool { draft != initialDraft }
+    private var isPast: Bool {
+        guard client.cronFeatures == .hermes, draft.schedule != initialDraft.schedule else { return false }
+        let runAt = schedule.kind == .once ? schedule.runAt : CronDateValue.isoDate(from: draft.trimmedSchedule)
+        return runAt.map { $0 <= .now } ?? false
+    }
+
+    private var becomesOneTime: Bool {
+        !offersOnce && draft.trimmedSchedule != initialDraft.trimmedSchedule
+            && TaskScheduleSelection.runsOnce(draft.trimmedSchedule)
+    }
+
+    private var offersOnce: Bool {
+        client.cronFeatures != .hermes || initialDraft.trimmedSchedule.isEmpty
+            || TaskScheduleSelection.runsOnce(initialDraft.trimmedSchedule)
+    }
+
+    private var scheduleSection: some View {
+        Section {
+            Picker("Schedule", selection: $schedule.kind) {
+                if schedule.kind == nil {
+                    Text("Choose…").tag(TaskScheduleSelection.Kind?.none).disabled(true)
+                }
+                ForEach(TaskScheduleSelection.Kind.allCases.filter { $0 != .once || offersOnce }, id: \.self) { kind in
+                    Text(kind.label).tag(kind as TaskScheduleSelection.Kind?)
+                }
+            }
+            switch schedule.kind {
+            case .none:
+                EmptyView()
+            case .once:
+                DatePicker("Run at", selection: $schedule.runAt, in: min(schedule.runAt, .now)...)
+                    .datePickerStyle(.compact)
+            case .weekly, .weekdays, .weekends, .daily:
+                if schedule.kind == .weekly {
+                    Picker("Day", selection: $schedule.weekday) {
+                        ForEach(0..<7, id: \.self) { index in
+                            let day = (calendar.firstWeekday - 1 + index) % 7
+                            Text(calendar.standaloneWeekdaySymbols[day]).tag(day)
+                        }
+                    }
+                }
+                DatePicker("Hermes time", selection: $schedule.time, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.compact)
+                    .environment(\.timeZone, .gmt)
+            case .custom:
+                TextField("Schedule", text: $schedule.custom, axis: .vertical)
+                    .font(AppFont.body().monospaced())
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($focusedField, equals: .schedule)
+            }
+        } footer: {
+            if becomesOneTime {
+                Text("Repeating tasks can't become one-time runs.")
+            } else if isPast {
+                Text("Choose a future time.")
+            } else if schedule.kind == .custom, let summary = CronScheduleHumanizer.describe(schedule.custom) {
+                Text(summary.sentence)
+            }
+        }
+        .onChange(of: schedule) { previous, selection in
+            if selection.kind != previous.kind {
+                focusedField = selection.kind == .custom ? .schedule : nil
+            }
+            if selection.kind == .custom, previous.kind != .custom, selection.custom.isEmpty {
+                schedule.custom = draft.schedule
+            } else {
+                draft.schedule = selection.expression(preserving: initialDraft.schedule)
+            }
+        }
     }
 
     private var modelSelection: ModelCatalogOption? {
@@ -251,13 +362,5 @@ struct CronJobEditorSheet: View {
             return .failed(message)
         }
         return .loaded
-    }
-
-    private var formMessage: String? {
-        errorMessage ?? draft.validationMessage
-    }
-
-    private var messageColor: Color {
-        errorMessage == nil ? Color(.appTextSecondary) : .red
     }
 }

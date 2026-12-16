@@ -90,7 +90,7 @@ struct CronJobSkillsPickerSheet: View {
             .scrollContentBackground(.hidden)
             .themedPageBackground()
             .navigationTitle("Task Skills")
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),

@@ -12,19 +12,25 @@ struct UsageChartCard: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var selectedBucketID: Int?
+    @State private var pinnedBucketID: Int?
+    @GestureState private var scrubbedBucketID: Int?
 
-    private static let chartHeight: CGFloat = 180
+    private var selectedBucketID: Int? { scrubbedBucketID ?? pinnedBucketID }
+
+    private static let chartHeight: CGFloat = 160
 
     var body: some View {
         SectionCard {
             VStack(alignment: .leading, spacing: 14) {
                 header
-
-                if showsChart {
-                    chart
-                    footer
+                if showsChart { chart }
+                if let caption = hero.caption {
+                    Text(caption)
+                        .font(AppFont.footnote())
+                        .foregroundStyle(.appSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                if showsChart { footer }
 
                 if let hourlyNote {
                     Text(hourlyNote)
@@ -35,7 +41,7 @@ struct UsageChartCard: View {
             }
         }
         .onChange(of: buckets) { _, _ in
-            selectedBucketID = nil
+            pinnedBucketID = nil
         }
     }
 
@@ -47,41 +53,60 @@ struct UsageChartCard: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            let hero = hero
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(hero.label)
-                    .font(AppFont.subheadline())
-                    .foregroundStyle(.appSecondary)
-
-                Text(hero.value)
-                    .font(AppFont.title(weight: .bold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-
-                if let caption = hero.caption {
-                    Text(caption)
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-
+        let figure = hero
+        let label = Text(figure.label)
+            .font(AppFont.subheadline(weight: .medium))
+            .foregroundStyle(.appSecondary)
+            .accessibilityHidden(true)
+        return VStack(alignment: .leading, spacing: 3) {
             if showsMetricToggle {
-                Picker(String(localized: "Metric"), selection: $metric) {
-                    ForEach(UsageMetric.allCases) { option in
-                        Text(option.title).tag(option)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        label
+                        Spacer(minLength: 0)
+                        metricPicker.pickerStyle(.segmented).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        metricPicker.pickerStyle(.menu)
+                        label
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+            } else {
+                label
+            }
+
+            HStack(spacing: 10) {
+                Text(figure.value)
+                    .font(AppFont.largeTitle(weight: .bold))
+                    .monospacedDigit()
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityLabel(figure.label)
+                    .accessibilityValue(figure.value)
+
+                if pinnedBucketID != nil {
+                    Button { pinnedBucketID = nil } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(AppFont.title3())
+                            .foregroundStyle(.appSecondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, -5)
+                    .accessibilityLabel("Clear selection")
+                }
             }
         }
+    }
+
+    private var metricPicker: some View {
+        Picker(String(localized: "Metric"), selection: $metric) {
+            ForEach(UsageMetric.allCases) { option in
+                Text(option.title).tag(option)
+            }
+        }
+        .labelsHidden()
     }
 
     private var hasActivity: Bool {
@@ -105,9 +130,28 @@ struct UsageChartCard: View {
                         .accessibilityHidden(index != 0)
                     }
                 }
+                if let selectedBucketID, let selection = buckets.first(where: { $0.id == selectedBucketID }) {
+                    RuleMark(x: .value("Bucket", selection.label))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        .foregroundStyle(Color(.appTextSecondary).opacity(0.6))
+                        .accessibilityHidden(true)
+                }
             }
             .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
+            .chartYAxis {
+                AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { tick in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        .foregroundStyle(Color(.appSeparator))
+                    if let value = tick.as(Double.self) {
+                        AxisValueLabel {
+                            Text(verbatim: axisLabel(value))
+                                .font(AppFont.caption())
+                                .monospacedDigit()
+                                .foregroundStyle(Color(.appText))
+                        }
+                    }
+                }
+            }
             .chartLegend(.hidden)
             .frame(height: Self.chartHeight)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: buckets)
@@ -127,76 +171,73 @@ struct UsageChartCard: View {
                 .font(AppFont.body())
                 .foregroundStyle(.appSecondary)
                 .frame(maxWidth: .infinity)
-                .frame(height: Self.chartHeight)
+                .padding(.vertical, 24)
         }
     }
 
+    private func axisLabel(_ value: Double) -> String {
+        if metric == .cost && showsMetricToggle {
+            return value.formatted(.currency(code: "USD").precision(.fractionLength(0...4)))
+        }
+        return value.formatted(.number.notation(.compactName))
+    }
+
     private func selectionGesture(proxy: ChartProxy, geometry: GeometryProxy) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.12)
+        func bucket(at x: CGFloat) -> Int? {
+            guard let plotFrame = proxy.plotFrame,
+                  let label: String = proxy.value(atX: x - geometry[plotFrame].origin.x) else { return nil }
+            return buckets.first { $0.label == label }?.id
+        }
+
+        let scrub = LongPressGesture(minimumDuration: 0.12)
             .sequenced(before: DragGesture(minimumDistance: 0))
-            .onChanged { phase in
-                guard case let .second(_, drag?) = phase, let plotFrame = proxy.plotFrame else { return }
-                let plotOrigin = geometry[plotFrame].origin.x
-                guard let label: String = proxy.value(atX: drag.location.x - plotOrigin) else { return }
-                selectedBucketID = buckets.first { $0.label == label }?.id
+            .updating($scrubbedBucketID) { phase, selection, _ in
+                guard case let .second(_, drag?) = phase else { return }
+                selection = bucket(at: drag.location.x)
             }
-            .onEnded { _ in
-                selectedBucketID = nil
-            }
+        let tap = SpatialTapGesture().onEnded { value in
+            guard let id = bucket(at: value.location.x) else { return }
+            pinnedBucketID = pinnedBucketID == id ? nil : id
+        }
+        return tap.simultaneously(with: scrub)
     }
 
     private var legendSegments: [UsageChartSegment] {
         usageChartLegendSegments(buckets: buckets, metric: metric)
     }
 
-    private var showsLegendInline: Bool {
-        !legendSegments.isEmpty && !dynamicTypeSize.isAccessibilitySize
-    }
-
-    @ViewBuilder
     private var footer: some View {
-        VStack(spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                edgeLabel(buckets.first?.label ?? "", alignment: .leading)
-
-                if showsLegendInline {
-                    legend
+        VStack(alignment: .leading, spacing: 10) {
+            if let first = buckets.first, let last = buckets.last {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(first.label)
+                    Spacer(minLength: 0)
+                    if first.id != last.id {
+                        Text(last.label)
+                    }
                 }
-
-                edgeLabel(buckets.last?.label ?? "", alignment: .trailing)
             }
-
-            if !legendSegments.isEmpty && !showsLegendInline {
-                legend
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if !legendSegments.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) { legend }
+                    VStack(alignment: .leading, spacing: 6) { legend }
+                }
+                .accessibilityHidden(true)
             }
         }
-        .font(AppFont.caption2())
+        .font(AppFont.caption())
         .foregroundStyle(.appSecondary)
         .accessibilityHidden(!hasActivity)
     }
 
-    private func edgeLabel(_ text: String, alignment: Alignment) -> some View {
-        Text(text)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity, alignment: alignment)
-    }
-
     private var legend: some View {
-        HStack(spacing: 10) {
-            ForEach(legendSegments) { segment in
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(segment.color)
-                        .frame(width: 7, height: 7)
-
-                    Text(segment.title)
-                        .lineLimit(1)
-                }
+        ForEach(legendSegments) { segment in
+            HStack(spacing: 5) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(segment.color)
+                    .frame(width: 9, height: 9)
+                Text(segment.title)
             }
         }
-        .fixedSize(horizontal: true, vertical: false)
-        .accessibilityHidden(true)
     }
 }

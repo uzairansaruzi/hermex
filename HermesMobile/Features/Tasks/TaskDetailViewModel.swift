@@ -553,7 +553,7 @@ final class TaskDetailViewModel {
         }
     }
 
-    func update(from draft: CronJobEditorDraft) async -> Bool {
+    func update(from draft: CronJobEditorDraft, original: CronJobEditorDraft) async -> Bool {
         guard draft.validationMessage == nil else {
             actionErrorMessage = draft.validationMessage
             return false
@@ -562,11 +562,12 @@ final class TaskDetailViewModel {
         let profile = client.cronFeatures.isProfileScoped
             ? job.profile
             : draft.profile.trimmingCharacters(in: .whitespacesAndNewlines)
+        let keepSchedule = client.cronFeatures == .hermes && draft.trimmedSchedule == original.trimmedSchedule
         return await mutateJob { jobID in
             try await client.updateCron(
                 jobID: jobID,
                 prompt: draft.trimmedPrompt,
-                schedule: draft.trimmedSchedule,
+                schedule: keepSchedule ? nil : draft.trimmedSchedule,
                 name: draft.name.trimmingCharacters(in: .whitespacesAndNewlines),
                 deliver: draft.deliver.trimmingCharacters(in: .whitespacesAndNewlines),
                 skills: draft.skills,
@@ -574,7 +575,7 @@ final class TaskDetailViewModel {
                 provider: draft.provider.trimmingCharacters(in: .whitespacesAndNewlines),
                 profile: profile,
                 toastNotifications: draft.toastNotifications,
-                missedRuns: draft.missedRuns == CronMissedRuns(catchUp: job.catchUp) ? nil : draft.missedRuns
+                missedRuns: draft.missedRuns == original.missedRuns ? nil : draft.missedRuns
             )
         }
     }

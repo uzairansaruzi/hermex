@@ -5,6 +5,92 @@ struct CronScheduleDescription: Equatable {
     let sentence: String
 }
 
+struct TaskScheduleSelection: Equatable {
+    enum Kind: CaseIterable {
+        case once, daily, weekdays, weekends, weekly, custom
+
+        var label: String {
+            switch self {
+            case .once: String(localized: "Once")
+            case .daily: String(localized: "Daily")
+            case .weekdays: String(localized: "Weekdays")
+            case .weekends: String(localized: "Weekends")
+            case .weekly: String(localized: "Weekly")
+            case .custom: String(localized: "Custom")
+            }
+        }
+    }
+
+    var kind: Kind?
+    var runAt: Date
+    var time = Date(timeIntervalSinceReferenceDate: 9 * 3600)
+    var weekday = 1
+    var custom = ""
+
+    static func runsOnce(_ expression: String) -> Bool {
+        let text = expression.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.lowercased().hasPrefix("in ") { return true }
+        guard text.split(whereSeparator: \.isWhitespace).count < 5 else { return false }
+        return CronDateValue.isoDate(from: text) != nil
+            || text.range(of: #"^\d{4}-\d{2}-\d{2}"#, options: .regularExpression) != nil
+    }
+
+    init(_ expression: String, now: Date = .now) {
+        runAt = Date(timeIntervalSinceReferenceDate: floor(now.timeIntervalSinceReferenceDate / 60) * 60 + 3600)
+        guard !expression.isEmpty else { return }
+        if expression.contains("T"), let date = CronDateValue.isoDate(from: expression) {
+            kind = .once
+            runAt = date
+            return
+        }
+        let fields = expression.split(whereSeparator: \.isWhitespace)
+        guard fields.count == 5, fields[2] == "*", fields[3] == "*",
+              let minute = Int(fields[0]), (0...59).contains(minute),
+              let hour = Int(fields[1]), (0...23).contains(hour) else {
+            kind = .custom
+            custom = expression
+            return
+        }
+        switch fields[4] {
+        case "*": kind = .daily
+        case "1-5", "1,2,3,4,5": kind = .weekdays
+        case "0,6", "6,0", "6,7": kind = .weekends
+        default:
+            guard let day = Int(fields[4]), (0...7).contains(day) else {
+                kind = .custom
+                custom = expression
+                return
+            }
+            kind = .weekly
+            weekday = day % 7
+        }
+        time = Date(timeIntervalSinceReferenceDate: TimeInterval((hour * 60 + minute) * 60))
+    }
+
+    func expression(preserving original: String) -> String {
+        let edited = expression
+        guard kind != .custom, !original.isEmpty else { return edited }
+        let initial = Self(original)
+        return initial.kind == kind && initial.expression == edited ? original : edited
+    }
+
+    var expression: String {
+        let days: String
+        switch kind {
+        case .none: return ""
+        case .once: return runAt.ISO8601Format()
+        case .custom: return custom
+        case .daily: days = "*"
+        case .weekdays: days = "1-5"
+        case .weekends: days = "0,6"
+        case .weekly: days = String(weekday)
+        }
+        var clock = Calendar(identifier: .gregorian)
+        clock.timeZone = .gmt
+        return "\(clock.component(.minute, from: time)) \(clock.component(.hour, from: time)) * * \(days)"
+    }
+}
+
 enum CronScheduleHumanizer {
     static func describe(
         _ expression: String?,
@@ -12,6 +98,12 @@ enum CronScheduleHumanizer {
         calendar: Calendar = .current
     ) -> CronScheduleDescription? {
         guard let expression else { return nil }
+        if expression.contains("T"), let date = CronDateValue.isoDate(from: expression) {
+            let style = Date.FormatStyle(
+                date: .abbreviated, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone
+            )
+            return CronScheduleDescription(recurrence: String(localized: "Once"), sentence: style.format(date))
+        }
 
         let fields = expression.split(whereSeparator: \.isWhitespace).map(String.init)
         guard fields.count == 5 else { return nil }
@@ -111,11 +203,11 @@ enum CronScheduleHumanizer {
         if field.contains("-") {
             let bounds = field.split(separator: "-", omittingEmptySubsequences: false)
             guard bounds.count == 2,
-                  let lower = normalized(String(bounds[0])),
-                  let upper = normalized(String(bounds[1])),
-                  lower <= upper
+                  let lower = Int(bounds[0]), let upper = Int(bounds[1]),
+                  (0...7).contains(lower), (0...7).contains(upper),
+                  lower < upper
             else { return nil }
-            return Set(lower...upper)
+            return Set((lower...upper).map { $0 % 7 })
         }
 
         let tokens = field.split(separator: ",", omittingEmptySubsequences: false)

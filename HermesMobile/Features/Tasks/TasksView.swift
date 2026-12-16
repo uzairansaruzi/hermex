@@ -38,6 +38,7 @@ struct TasksView: View {
         content
             .themedPageBackground()
             .navigationTitle("Tasks")
+            .editorNavigationBar()
             .onAppear { UsageReports.shared.record(.tasks) }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -74,7 +75,7 @@ struct TasksView: View {
                     deliveryOptions: viewModel.deliveryOptions,
                     client: viewModel.client,
                     offersMissedRuns: viewModel.offersMissedRuns
-                ) { draft in
+                ) { draft, _ in
                     let didCreate = await viewModel.create(from: draft)
                     if let lastError = viewModel.lastError {
                         onAPIError(lastError)
@@ -159,20 +160,19 @@ struct TasksView: View {
         }
     }
 
-    private var sections: [TaskAgendaSection] {
-        viewModel.sections()
-    }
-
     @ViewBuilder
     private var agenda: some View {
-        Group {
-            if sections.isEmpty && viewModel.recentRuns.isEmpty && viewModel.schedulerStallAge == nil {
+        let sections = viewModel.sections()
+        let showsHistory = viewModel.filter == .all && !viewModel.recentRuns.isEmpty
+        let beforeHistory = sections.prefix { $0.group == .now || $0.group == .needsAttention }
+        VStack(spacing: 0) {
+            filterPicker
+                .fixedSize(horizontal: false, vertical: true)
+            if sections.isEmpty && !showsHistory && viewModel.schedulerStallAge == nil {
                 noMatchingTasks
             } else {
                 AppList {
                     schedulerNotice
-                    recentRunsSection
-
                     if sections.isEmpty {
                         Section {
                             noMatchingTasks
@@ -180,39 +180,104 @@ struct TasksView: View {
                         }
                     }
 
-                    ForEach(sections) { section in
-                        Section(section.group.title) {
-                            ForEach(section.jobs) { job in
-                                row(for: job, in: section.group)
-                            }
-                        }
+                    ForEach(beforeHistory) { section in
+                        agendaSection(section)
+                    }
+                    if showsHistory { recentRunsSection }
+                    ForEach(sections.dropFirst(beforeHistory.count)) { section in
+                        agendaSection(section)
                     }
                 }
+                .listSectionSpacing(.compact)
                 .refreshable {
                     await loadTasks()
                 }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            filterPicker
+    }
+
+    private func agendaSection(_ section: TaskAgendaSection) -> some View {
+        Section {
+            ForEach(section.jobs) { job in
+                row(for: job, in: section.group)
+            }
+        } header: {
+            HStack(spacing: 6) {
+                Group {
+                    switch section.group {
+                    case .needsAttention:
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    case .now:
+                        Image(systemName: "play.fill").foregroundStyle(.tint)
+                    case .paused:
+                        Image(systemName: "pause.fill").foregroundStyle(.appSecondary)
+                    default:
+                        EmptyView()
+                    }
+                }
+                .accessibilityHidden(true)
+                Text(section.group.title)
+                    .font(AppFont.headline())
+                    .foregroundStyle(.appPrimary)
+                Text(section.jobs.count, format: .number)
+                    .font(AppFont.subheadline())
+                    .foregroundStyle(.appSecondary)
+                    .monospacedDigit()
+            }
+            .textCase(nil)
+            .accessibilityElement(children: .combine)
         }
     }
 
     private var noMatchingTasks: some View {
         ContentUnavailableView {
             Label("No Matching Tasks", systemImage: "line.3.horizontal.decrease.circle")
+        } actions: {
+            Button("Clear Filters") { viewModel.filter = .all }
         }
     }
 
     private var filterPicker: some View {
-        Picker("Filter", selection: $viewModel.filter) {
-            ForEach(TaskFilter.allCases) { filter in
-                Text(filter.title(count: viewModel.count(for: filter))).tag(filter)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+                ForEach(TaskFilter.allCases) { filter in
+                    let selected = filter == viewModel.filter
+                    Button {
+                        viewModel.filter = filter
+                    } label: {
+                        Text(filter.title(count: viewModel.count(for: filter)))
+                            .font(AppFont.subheadline(weight: selected ? .semibold : .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(selected ? .appPrimary : .appSecondary)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 7)
+                            .background(selected ? Color(.appFillSecondary) : .clear, in: Capsule())
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            Menu {
+                Picker("Filter", selection: $viewModel.filter) {
+                    ForEach(TaskFilter.allCases) { filter in
+                        Text(filter.title(count: viewModel.count(for: filter))).tag(filter)
+                    }
+                }
+            } label: {
+                Label(viewModel.filter.title(count: viewModel.count(for: viewModel.filter)),
+                      systemImage: "line.3.horizontal.decrease.circle")
+                    .font(AppFont.body(weight: .medium))
+                    .foregroundStyle(.appPrimary)
+                    .frame(minHeight: 44)
             }
         }
-        .pickerStyle(.segmented)
-        .padding(.horizontal)
-        .padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Filter"))
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity)
         .background(.appMaterial(.bar))
     }
 
@@ -240,7 +305,7 @@ struct TasksView: View {
             let isTruncated = recentRuns.count > Self.compactRecentRunCount && !isShowingAllRecentRuns
             let visibleRuns = isTruncated ? Array(recentRuns.prefix(Self.compactRecentRunCount)) : recentRuns
 
-            Section("Ran Recently") {
+            Section {
                 ForEach(visibleRuns) { completion in
                     if let job = viewModel.job(for: completion) {
                         NavigationLink {
@@ -261,6 +326,11 @@ struct TasksView: View {
                             .font(AppFont.subheadline())
                     }
                 }
+            } header: {
+                Text("Ran Recently")
+                    .font(AppFont.headline())
+                    .foregroundStyle(.appPrimary)
+                    .textCase(nil)
             }
         }
     }

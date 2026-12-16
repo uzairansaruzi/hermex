@@ -363,13 +363,13 @@ extension CronManagementViewModelTests {
         var draft = CronJobEditorDraft(job: job)
         draft.applyProfileSelection("default")
 
-        let didUpdate = await viewModel.update(from: draft)
+        let didUpdate = await viewModel.update(from: draft, original: CronJobEditorDraft(job: job))
 
         XCTAssertTrue(didUpdate)
         let request = try XCTUnwrap(HermesHostFixture.requests.last)
         XCTAssertEqual(request.url?.query, "profile=research")
-        XCTAssertEqual(HermesCronFixture.body(request)["updates"].fields.map { Set($0.keys) },
-                       ["prompt", "schedule", "name", "deliver", "skills", "model", "provider"])
+        let updates = try XCTUnwrap(HermesCronFixture.body(request)["updates"].fields)
+        XCTAssertNil(updates["profile"])
     }
 
     @MainActor

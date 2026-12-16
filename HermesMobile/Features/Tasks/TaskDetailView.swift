@@ -82,8 +82,9 @@ struct TaskDetailView: View {
             .padding()
         }
         .themedPageBackground()
-        .navigationTitle(viewModel.job.displayName)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Task")
+        .editorNavigationBar()
+        .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
         .refreshable { await loadDetail() }
         .toolbar { toolbarContent }
         .sheet(isPresented: $isPresentingEditTask, onDismiss: viewModel.clearActionError) {
@@ -98,8 +99,8 @@ struct TaskDetailView: View {
                 client: viewModel.client,
                 locksProfile: features.isProfileScoped,
                 offersMissedRuns: viewModel.offersMissedRuns
-            ) { draft in
-                let didUpdate = await viewModel.update(from: draft)
+            ) { draft, original in
+                let didUpdate = await viewModel.update(from: draft, original: original)
                 handleActionResult(didUpdate)
                 return didUpdate
             }
@@ -119,7 +120,7 @@ struct TaskDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes the scheduled task from the Hermes server.")
+            Text("“\(viewModel.job.displayName)” will be removed from the Hermes server.")
         }
         .alert("Run Now?", isPresented: $isConfirmingRunNow) {
             Button("Run Now", action: startRunNow)
@@ -195,53 +196,66 @@ struct TaskDetailView: View {
     private var configurationCard: some View {
         let fields = TaskConfigurationField.fields(for: viewModel.job)
 
-        return SectionCard(title: String(localized: "Configuration")) {
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(fields) { field in
-                            VStack(alignment: .leading, spacing: 1) {
-                                configurationLabel(field)
-                                configurationValue(field)
-                            }
-                            .accessibilityElement(children: .combine)
+        return SectionCard {
+            DisclosureGroup {
+                configurationFields(fields)
+                    .padding(.top, 12)
+            } label: {
+                Label("Configuration", systemImage: "slider.horizontal.3")
+                    .font(AppFont.callout(weight: .medium))
+                    .foregroundStyle(.appPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+        }
+    }
+
+    private func configurationFields(_ fields: [TaskConfigurationField]) -> some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(fields) { field in
+                        VStack(alignment: .leading, spacing: 1) {
+                            configurationLabel(field)
+                            configurationValue(field)
                         }
+                        .accessibilityElement(children: .combine)
                     }
-                } else {
-                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 8) {
-                        ForEach(fields) { field in
-                            GridRow {
-                                configurationLabel(field)
-                                    .gridColumnAlignment(.leading)
-                                configurationValue(field)
-                            }
-                            .accessibilityElement(children: .combine)
+                }
+            } else {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 8) {
+                    ForEach(fields) { field in
+                        GridRow {
+                            configurationLabel(field)
+                                .gridColumnAlignment(.leading)
+                            configurationValue(field)
                         }
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
-            .font(AppFont.footnote())
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .font(AppFont.subheadline())
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func configurationLabel(_ field: TaskConfigurationField) -> some View {
         Text(field.title)
             .foregroundStyle(.appSecondary)
-            .fixedSize(horizontal: true, vertical: false)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func configurationValue(_ field: TaskConfigurationField) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(field.value)
                 .foregroundStyle(.appPrimary)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 3)
+                .textSelection(.enabled)
 
             if let detail = field.detail {
                 Text(detail)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(.appTertiary)
-                    .lineLimit(1)
+                    .font(AppFont.caption().monospaced())
+                    .foregroundStyle(.appSecondary)
+                    .textSelection(.enabled)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -251,15 +265,12 @@ struct TaskDetailView: View {
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button {
-                Task { await loadDetail() }
+                viewModel.clearActionError()
+                isPresentingEditTask = true
             } label: {
-                if viewModel.isLoading {
-                    ProgressView()
-                } else {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
+                Label("Edit Task", systemImage: "pencil")
             }
-            .disabled(viewModel.isLoading)
+            .disabled(isActionDisabled)
 
             Menu {
                 if viewModel.offersStop {
@@ -285,12 +296,11 @@ struct TaskDetailView: View {
                 .disabled(isActionDisabled)
 
                 Button {
-                    viewModel.clearActionError()
-                    isPresentingEditTask = true
+                    Task { await loadDetail() }
                 } label: {
-                    Label("Edit", systemImage: "pencil")
+                    Label("Refresh", systemImage: "arrow.clockwise")
                 }
-                .disabled(isActionDisabled)
+                .disabled(viewModel.isLoading)
 
                 Divider()
 
