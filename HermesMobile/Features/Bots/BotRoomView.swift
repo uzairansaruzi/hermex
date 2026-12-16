@@ -375,7 +375,7 @@ private struct BotRoomEventView: View {
             VStack(alignment: .leading, spacing: 6) {
                 sender
                 ResponseTextSelection(identity: messageText, collectsGlyphs: responseIsVisible,
-                                      onReply: offersReply ? reply : nil) {
+                                      onReply: canReply ? reply : nil) {
                     MarkdownRenderer(content: messageText)
                         .environment(\.markdownTableEdgeFadeColor, nil)
                 }
