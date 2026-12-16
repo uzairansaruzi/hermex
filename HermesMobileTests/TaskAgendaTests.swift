@@ -93,6 +93,8 @@ final class TaskAgendaTests: XCTestCase {
             "*/15 * * *",
             "*/15 * * * * *",
             "0 7 * * 9",
+            "0 9 * * 0-7",
+            "0 9 * * 1-1",
             "0 99 * * *",
             "*/0 * * * *",
             "0 7 1 * 1",
@@ -104,6 +106,40 @@ final class TaskAgendaTests: XCTestCase {
         for expression in unrecognised {
             XCTAssertNil(describe(expression), expression)
         }
+    }
+
+    func testEditingTheWeekdayKeepsTheHermesWallClock() {
+        var schedule = TaskScheduleSelection("5 0 * * 7")
+        XCTAssertEqual(schedule.weekday, 0)
+        schedule.weekday = 2
+        XCTAssertEqual(schedule.expression, "5 0 * * 2")
+    }
+
+    func testOneTimeScheduleKeepsItsInstantAcrossTimeZones() throws {
+        let original = "2027-02-18T00:05:00+05:30"
+        var schedule = TaskScheduleSelection(original)
+        XCTAssertEqual(schedule.kind, .once)
+        schedule.kind = .daily
+        schedule.kind = .once
+        XCTAssertEqual(schedule.expression(preserving: original), original)
+        schedule.runAt.addTimeInterval(3600)
+        let edited = try Date(schedule.expression(preserving: original), strategy: .iso8601)
+        XCTAssertEqual(edited, try Date(original, strategy: .iso8601).addingTimeInterval(3600))
+    }
+
+    func testOneTimeSchedulesAreRecognisedInEveryHostForm() {
+        XCTAssertTrue(TaskScheduleSelection.runsOnce("2027-02-18T09:00:00+05:30"))
+        XCTAssertTrue(TaskScheduleSelection.runsOnce("2027-02-18 09:00"))
+        XCTAssertTrue(TaskScheduleSelection.runsOnce("in 30m"))
+        XCTAssertFalse(TaskScheduleSelection.runsOnce("every 30m"))
+        XCTAssertFalse(TaskScheduleSelection.runsOnce("0 9 * * 1-5"))
+    }
+
+    func testMonthlyAndWeekdayConstraintsStayEditableAsWritten() {
+        let expression = "0 7 1 * 1"
+        let schedule = TaskScheduleSelection(expression)
+        XCTAssertEqual(schedule.kind, .custom)
+        XCTAssertEqual(schedule.expression, expression)
     }
 
     private func group(

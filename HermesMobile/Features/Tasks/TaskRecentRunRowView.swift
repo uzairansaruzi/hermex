@@ -7,29 +7,33 @@ struct TaskRecentRunRowView: View {
 
     var body: some View {
         let status = statusPresentation
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Circle()
-                .fill(status.color)
-                .frame(width: 8, height: 8)
+            Image(systemName: status.symbol)
+                .font(AppFont.subheadline(weight: .medium))
+                .foregroundStyle(status.color)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(completion.displayName)
-                    .font(AppFont.subheadline())
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                if completion.outcome == .stopped {
-                    Text(verbatim: status.word)
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(completion.displayName)
+                        .font(AppFont.subheadline())
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    if completion.outcome == .stopped {
+                        Text(status.word)
+                            .font(AppFont.footnote())
+                            .foregroundStyle(.appSecondary)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(relativeTime)
+                    .font(AppFont.footnote())
+                    .monospacedDigit()
+                    .foregroundStyle(.appSecondary)
+                    .layoutPriority(1)
             }
-
-            Spacer(minLength: 8)
-
-            Text(relativeTime)
-                .font(AppFont.caption())
-                .foregroundStyle(.appSecondary)
-                .lineLimit(1)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
@@ -40,12 +44,12 @@ struct TaskRecentRunRowView: View {
         completion.completedAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
     }
 
-    private var statusPresentation: (word: String, color: Color) {
+    private var statusPresentation: (word: String, symbol: String, color: Color) {
         switch completion.outcome {
-        case .completed: (String(localized: "Completed"), .green)
-        case .failed: (String(localized: "Failed"), .red)
-        case .stopped: (String(localized: "Stopped"), .secondary)
-        case .unknown: (String(localized: "Unknown Status"), .secondary)
+        case .completed: (String(localized: "Completed"), "checkmark.circle", .green)
+        case .failed: (String(localized: "Failed"), "exclamationmark.circle.fill", .red)
+        case .stopped: (String(localized: "Stopped"), "stop.circle", Color(.appTextSecondary))
+        case .unknown: (String(localized: "Unknown Status"), "questionmark.circle", Color(.appTextSecondary))
         }
     }
 }

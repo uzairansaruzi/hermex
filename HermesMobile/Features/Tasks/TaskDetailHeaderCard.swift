@@ -34,19 +34,21 @@ struct TaskDetailHeaderCard: View {
     }
 
     private var titleRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        return layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(job.displayName)
                     .font(AppFont.title3().bold())
-                    .lineLimit(3)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
 
                 Text(scheduleSentence)
                     .font(AppFont.subheadline())
                     .foregroundStyle(.appSecondary)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             }
-
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             StatusBadge(text: statusText, color: statusColor)
         }
@@ -57,9 +59,11 @@ struct TaskDetailHeaderCard: View {
     private var nextRunBlock: some View {
         if let running = runningElapsed {
             VStack(alignment: .leading, spacing: 1) {
-                Text(CronJobRowView.elapsedText(running))
+                Text(ChatWorkingElapsedFormatter.label(seconds: running))
                     .font(AppFont.title2(weight: .semibold))
-                    .foregroundStyle(.blue)
+                    .monospacedDigit()
+                    .foregroundStyle(.tint)
+                    .accessibilityLabel(ChatWorkingElapsedFormatter.spokenLabel(seconds: running))
                 Text("Running now")
                     .font(AppFont.footnote())
                     .foregroundStyle(.appSecondary)
@@ -209,7 +213,10 @@ struct TaskDetailHeaderCard: View {
     }
 
     private var scheduleSentence: String {
-        job.scheduleDescription?.sentence ?? job.scheduleText ?? String(localized: "Not available")
+        if job.nextRunAt != nil, let recurrence = job.scheduleDescription?.recurrence {
+            return recurrence
+        }
+        return job.scheduleDescription?.sentence ?? job.scheduleText ?? String(localized: "Not available")
     }
 
     private var statusText: String {
@@ -217,7 +224,7 @@ struct TaskDetailHeaderCard: View {
     }
 
     private var statusColor: Color {
-        guard runningElapsed == nil else { return .blue }
+        guard runningElapsed == nil else { return .accentColor }
 
         switch job.status {
         case .active:

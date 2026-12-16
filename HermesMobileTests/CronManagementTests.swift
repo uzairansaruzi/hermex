@@ -539,27 +539,37 @@ final class CronManagementViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func testAnEditSendsMissedRunsOnlyWhenChangedAndNullForTheDefault() async throws {
+    func testAnEditKeepsTheScheduleAndMissedRunsUnlessTheyChange() async throws {
+        let fields = HermesCronFixture.job("a1", profile: "research", [
+            "catch_up": .bool(false),
+            "schedule": .object(["kind": .string("cron"), "expr": .string("5 0 * * 7")])
+        ])
         let client = HermesCronFixture.client { request in
-            request.httpMethod == "PUT"
-                ? .json(200, HermesCronFixture.job("a1", profile: "research", ["catch_up": .bool(false)])) : nil
+            request.httpMethod == "PUT" ? .json(200, fields) : nil
         }
-        let job = try XCTUnwrap(HermesCronFixture.decode([
-            HermesCronFixture.job("a1", profile: "research", ["catch_up": .bool(false)])
-        ]).first)
+        let job = try XCTUnwrap(HermesCronFixture.decode([fields]).first)
         let viewModel = TaskDetailViewModel(job: job, runningElapsed: nil, tracksLiveRuns: true,
                                             server: try XCTUnwrap(URL(string: "https://hermes.example")), client: client)
-        let unchanged = CronJobEditorDraft(job: job)
+        var unchanged = CronJobEditorDraft(job: job)
         XCTAssertEqual(unchanged.missedRuns, .skip)
+        var selection = TaskScheduleSelection(unchanged.trimmedSchedule)
+        selection.kind = .custom
+        selection.custom = unchanged.schedule
+        selection.kind = .weekly
+        unchanged.schedule = selection.expression(preserving: unchanged.schedule)
+        unchanged.name = "Weekend digest"
         var reset = unchanged
         reset.missedRuns = .serverDefault
+        reset.schedule = "15 8 * * 1-5"
 
-        let keptUnchanged = await viewModel.update(from: unchanged)
-        let didReset = await viewModel.update(from: reset)
+        let original = CronJobEditorDraft(job: job)
+        let keptUnchanged = await viewModel.update(from: unchanged, original: original)
+        let didReset = await viewModel.update(from: reset, original: original)
 
         XCTAssertTrue(keptUnchanged && didReset)
         let edits = HermesHostFixture.requests.filter { $0.httpMethod == "PUT" }.suffix(2).map { HermesCronFixture.body($0)["updates"] }
         XCTAssertEqual(edits.map { $0.fields?["catch_up"] }, [nil, .null])
+        XCTAssertEqual(edits.map { $0.fields?["schedule"] }, [nil, .string(reset.schedule)])
     }
 
     @MainActor

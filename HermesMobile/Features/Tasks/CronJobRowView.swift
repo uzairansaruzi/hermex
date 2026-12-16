@@ -10,60 +10,73 @@ struct CronJobRowView: View {
     @Environment(\.calendar) private var calendar
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Capsule(style: .continuous)
-                .fill(tint)
-                .frame(width: 3)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 2) {
-                if let profile, !dynamicTypeSize.isAccessibilitySize {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        name
-                        Spacer(minLength: 0)
-                        profileLabel(profile)
-                    }
-                } else {
-                    name
-                    if let profile { profileLabel(profile) }
+        let stacked = dynamicTypeSize >= .xxLarge
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        let timing = timingText
+        let summary = summaryText
+        VStack(alignment: .leading, spacing: 4) {
+            layout {
+                Text(job.displayName)
+                    .font(AppFont.body(weight: .semibold))
+                    .foregroundStyle(group == .paused ? .appSecondary : .appPrimary)
+                    .lineLimit(stacked ? nil : 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let timing {
+                    Text(timing)
+                        .font(AppFont.subheadline(weight: .medium))
+                        .monospacedDigit()
+                        .layoutPriority(1)
                 }
-
-                Text(metaText)
-                    .font(AppFont.caption())
-                    .foregroundStyle(metaStyle)
-                    .lineLimit(metaLineLimit)
             }
+            layout {
+                Text(summary)
+                    .font(AppFont.footnote())
+                    .lineLimit(stacked ? nil : group == .needsAttention ? 2 : 1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let profile {
+                    Text(verbatim: profile)
+                        .font(AppFont.footnote())
+                        .lineLimit(stacked ? nil : 1)
+                }
+            }
+            .foregroundStyle(.appSecondary)
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: accessibilityParts.joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: accessibilityLabel(timing: timing, summary: summary)))
     }
 
-    private var name: some View {
-        Text(job.displayName)
-            .font(AppFont.subheadline(weight: .semibold))
-            .foregroundStyle(isDimmed ? AnyShapeStyle(.appSecondary) : AnyShapeStyle(.appPrimary))
-            .lineLimit(nameLineLimit)
+    private func accessibilityLabel(timing: String?, summary: String) -> String {
+        var parts = [job.displayName, statusWord]
+        if group == .now, let runningElapsed {
+            parts.append(ChatWorkingElapsedFormatter.spokenLabel(seconds: runningElapsed))
+        } else if let timing {
+            parts.append(timing)
+        }
+        if group != .now { parts.append(summary) }
+        if let profile { parts += [String(localized: "Profile"), profile] }
+        return parts.joined(separator: ", ")
     }
 
-    private func profileLabel(_ profile: String) -> some View {
-        Text(verbatim: profile)
-            .font(AppFont.caption())
-            .foregroundStyle(.appSecondary)
-            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-    }
-
-    private var accessibilityParts: [String] {
-        let parts = [job.displayName, statusWord, metaText]
-        guard let profile else { return parts }
-        return parts + [String(localized: "Profile"), profile]
-    }
-
-    private var metaText: String {
+    private var timingText: String? {
         switch group {
         case .now:
-            guard let runningElapsed else { return String(localized: "Running") }
-            return "\(String(localized: "Running")) · \(Self.elapsedText(runningElapsed))"
+            runningElapsed.map { ChatWorkingElapsedFormatter.label(seconds: $0) }
+        case .needsAttention:
+            job.state == "paused" ? String(localized: "Paused") : nil
+        case .paused:
+            nil
+        case .laterToday, .tomorrow, .thisWeek, .later:
+            job.nextRunAt.map { nextRunText($0.date) }
+        }
+    }
+
+    private var summaryText: String {
+        switch group {
+        case .now:
+            return String(localized: "Running")
         case .needsAttention:
             let headline = String(localized: "Last run failed")
             guard let reason = job.failureSummary else { return headline }
@@ -71,8 +84,7 @@ struct CronJobRowView: View {
         case .paused:
             return scheduleSentence
         case .laterToday, .tomorrow, .thisWeek, .later:
-            guard let next = job.nextRunAt?.date else { return scheduleSentence }
-            return "\(nextRunText(next)) · \(scheduleRecurrence)"
+            return job.nextRunAt?.date == nil ? scheduleSentence : scheduleRecurrence
         }
     }
 
@@ -89,50 +101,6 @@ struct CronJobRowView: View {
             return date.formatted(date: .omitted, time: .shortened)
         }
         return date.formatted(.dateTime.month().day().hour().minute())
-    }
-
-    static func elapsedText(_ elapsed: Double) -> String {
-        if elapsed < 60 {
-            return "\(Int(elapsed.rounded()))s"
-        }
-
-        let minutes = Int(elapsed / 60)
-        let seconds = Int(elapsed.truncatingRemainder(dividingBy: 60))
-        return "\(minutes)m \(seconds)s"
-    }
-
-    private var tint: Color {
-        switch group {
-        case .now:
-            return .blue
-        case .needsAttention:
-            return .red
-        case .paused:
-            return .secondary
-        case .laterToday, .tomorrow, .thisWeek, .later:
-            return .green
-        }
-    }
-
-    private var isDimmed: Bool { group == .paused }
-
-    private var metaStyle: AnyShapeStyle {
-        switch group {
-        case .needsAttention:
-            return AnyShapeStyle(.red)
-        case .paused:
-            return AnyShapeStyle(.appTertiary)
-        default:
-            return AnyShapeStyle(.appSecondary)
-        }
-    }
-
-    private var nameLineLimit: Int {
-        dynamicTypeSize.isAccessibilitySize ? 3 : 1
-    }
-
-    private var metaLineLimit: Int {
-        dynamicTypeSize.isAccessibilitySize ? 4 : 1
     }
 
     private var statusWord: String {

@@ -24,11 +24,11 @@ enum TaskFilter: Int, CaseIterable, Identifiable {
 
 enum TaskAgendaGroup: Int, CaseIterable, Identifiable {
     case now
+    case needsAttention
     case laterToday
     case tomorrow
     case thisWeek
     case later
-    case needsAttention
     case paused
 
     var id: Int { rawValue }
@@ -42,7 +42,7 @@ enum TaskAgendaGroup: Int, CaseIterable, Identifiable {
         case .tomorrow:
             return String(localized: "Tomorrow")
         case .thisWeek:
-            return String(localized: "This Week")
+            return String(localized: "Next 7 days")
         case .later:
             return String(localized: "Later")
         case .needsAttention:

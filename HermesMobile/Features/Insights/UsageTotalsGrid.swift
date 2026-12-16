@@ -4,13 +4,11 @@ struct UsageTotalsGrid: View {
     let cells: [UsageTotalsCell]
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var columns: [GridItem] {
-        let count = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-        return Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .topLeading), count: count)
-    }
+    @ScaledMetric(relativeTo: .title3) private var minimumCellWidth: CGFloat = 135
 
     var body: some View {
+        let sizing: GridItem.Size = dynamicTypeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: minimumCellWidth)
+        let columns = [GridItem(sizing, spacing: 16, alignment: .topLeading)]
         SectionCard(title: String(localized: "Totals")) {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
                 ForEach(cells) { cell in
@@ -33,13 +31,13 @@ private struct UsageMetricCell: View {
             Text(cell.value)
                 .font(AppFont.title3(weight: .semibold))
                 .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
 
             if let detail = cell.detail {
                 Text(detail)
-                    .font(AppFont.caption2())
-                    .foregroundStyle(.appTertiary)
+                    .font(AppFont.caption())
+                    .foregroundStyle(.appSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
