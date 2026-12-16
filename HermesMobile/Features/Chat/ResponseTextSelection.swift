@@ -295,7 +295,7 @@ private struct MatchedText: ViewModifier {
                         if highlight.selected {
                             MatchAnchor(highlight: highlight)
                                 .frame(width: 1, height: 1)
-                                .position(x: 0, y: origin.y + first.midY)
+                                .position(x: origin.x + first.midX, y: origin.y + first.midY)
                         }
                     }
                     .environment(\.layoutDirection, .leftToRight)

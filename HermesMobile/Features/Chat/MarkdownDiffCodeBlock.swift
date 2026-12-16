@@ -204,9 +204,9 @@ struct DiffCodeBlockText: View {
     @ViewBuilder
     private func rowText(for line: MarkdownDiffLine) -> some View {
         if wraps {
-            line.segments
-                .reduce(Text(verbatim: "")) { partial, segment in partial + Text(verbatim: segment.text) }
-                .responseSelectableText(line.segments.map(\.text).joined())
+            let text = line.text.isEmpty ? " " : line.text
+            Text(verbatim: text)
+                .responseSelectableText(text)
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
         } else {

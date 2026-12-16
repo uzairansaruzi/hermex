@@ -98,14 +98,15 @@ final class CodeBlockWrappingSettingsTests: XCTestCase {
     }
 
     func testAttributedFormatterSegmentsRejoinLosslesslyPreservingAttributes() throws {
-        let source = String(repeating: "x", count: 1200)
+        let prefix = String(repeating: "x", count: MarkdownAttributedCodeFormatter.maxSegmentLength - 1)
+        let source = prefix + "🧭" + String(repeating: "x", count: 1200)
         let attributed = NSMutableAttributedString(string: source)
         attributed.addAttribute(.kern, value: NSNumber(value: 3), range: NSRange(location: 480, length: 40))
 
         let lines = MarkdownAttributedCodeFormatter.lines(in: attributed)
         XCTAssertEqual(lines.count, 1)
         let line = try XCTUnwrap(lines.first)
-        XCTAssertGreaterThan(line.segments.count, 1, "A 1200-char line should split into multiple segments")
+        XCTAssertEqual(line.segments.map { $0.attributedText.string }.joined(), source)
 
         let rejoined = NSMutableAttributedString()
         for segment in line.segments {

@@ -379,7 +379,7 @@ import SwiftUI
     @ViewBuilder private func chat(_ profile: BotProfile, _ connection: BotConnection) -> some View {
         if let chat = inbox.selection.chat(server: server, connection: connection) {
             ChatView(hermesSession: chat, onReturnToSessionSearch: {
-                inbox.selection.profile = nil
+                if usesSplit || home == nil { inbox.selection.profile = nil }
                 home?.tab.wrappedValue = .sessions
             }, continuity: inbox.selection.chatContinuity)
             .modifier(HermesUpdateSignInModifier { inbox.noteRejectedSignIn(connection); inbox.selection.profile = nil; updateSignIn() })

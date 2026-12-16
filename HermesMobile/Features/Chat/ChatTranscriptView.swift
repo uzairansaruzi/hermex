@@ -47,6 +47,7 @@ struct ChatTranscriptView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var scrollPositionController = ChatScrollPositionController()
     @State private var recoveryChip = DelayedStatusDriver<ActiveStreamRecoveryState>()
+    @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCode = false
 
     let isLoading: Bool
     let loadFailure: ChatTranscriptLoadFailure?
@@ -280,7 +281,9 @@ struct ChatTranscriptView: View {
                     .padding(.bottom, scrollToBottomButtonBottomPadding)
                 }
                 .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: showsScrollToBottomButton)
-                .task(id: find?.target.map { MatchPosition(target: $0, width: contentWidth, type: dynamicTypeSize) }) {
+                .task(id: find?.target.map {
+                    MatchPosition(target: $0, width: contentWidth, type: dynamicTypeSize, wrapsCode: wrapsCode)
+                }) {
                     await revealMatch(proxy: proxy)
                 }
                 .task(id: find?.requestedEarlier) {
@@ -365,6 +368,7 @@ struct ChatTranscriptView: View {
         let target: ChatFind.Target
         let width: CGFloat
         let type: DynamicTypeSize
+        let wrapsCode: Bool
     }
 
     private func revealMatch(proxy: ScrollViewProxy) async {
@@ -865,7 +869,12 @@ struct HermesPromptPageView<Transcript: View>: View {
         } catch {
             guard !Task.isCancelled, jump.page?.id == page.id else { return }
             advancing = false
-            if !(error is CancellationError) { alert = HermesPromptJump.message(for: error) }
+            guard !(error is CancellationError) else { return }
+            if case .search = page.next {
+                alert = String(localized: "Could Not Load Messages")
+            } else {
+                alert = HermesPromptJump.message(for: error)
+            }
         }
     }
 

@@ -574,8 +574,9 @@ private struct PlainCodeBlockText: View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(lines) { line in
                 if wraps {
-                    combinedText(for: line)
-                        .responseSelectableText(line.segments.map(\.text).joined())
+                    let text = line.segments.map(\.text).joined()
+                    Text(verbatim: text)
+                        .responseSelectableText(text)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .multilineTextAlignment(.leading)
@@ -588,12 +589,6 @@ private struct PlainCodeBlockText: View {
         }
         .font(ChatTypography(dynamicTypeSize: dynamicTypeSize).codeFont(customSize: customCodeSize))
         .foregroundStyle(.appPrimary)
-    }
-
-    private func combinedText(for line: MarkdownPlainCodeLine) -> Text {
-        line.segments.reduce(Text(verbatim: "")) { partial, segment in
-            partial + Text(verbatim: segment.text)
-        }
     }
 }
 
@@ -628,9 +623,10 @@ private struct HighlightedCodeBlockText: View {
     }
 
     private func combinedText(for line: MarkdownAttributedCodeLine) -> Text {
-        line.segments.reduce(Text(verbatim: "")) { partial, segment in
-            partial + Text(AttributedString(segment.attributedText))
+        let text = line.segments.reduce(into: AttributedString()) { result, segment in
+            result.append(AttributedString(segment.attributedText))
         }
+        return Text(text)
     }
 }
 
@@ -655,7 +651,7 @@ struct MarkdownAttributedCodeSegment: Identifiable {
 }
 
 enum MarkdownPlainCodeFormatter {
-    static let maxSegmentLength = 500
+    static let maxSegmentLength = 80
 
     static func lines(in code: String) -> [MarkdownPlainCodeLine] {
         rawLines(in: code).enumerated().map { lineIndex, line in
@@ -771,14 +767,16 @@ enum MarkdownAttributedCodeFormatter {
 
         while location < upperBound {
             let length = min(maxSegmentLength, upperBound - location)
-            let segmentRange = NSRange(location: location, length: length)
+            let proposed = NSRange(location: location, length: length)
+            let segmentRange = NSMaxRange(proposed) == upperBound ? proposed
+                : (attributedCode.string as NSString).rangeOfComposedCharacterSequences(for: proposed)
             segments.append(
                 MarkdownAttributedCodeSegment(
                     id: segments.count,
                     attributedText: attributedCode.attributedSubstring(from: segmentRange)
                 )
             )
-            location += length
+            location = NSMaxRange(segmentRange)
         }
 
         return segments

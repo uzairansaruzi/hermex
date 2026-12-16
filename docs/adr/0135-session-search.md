@@ -18,7 +18,9 @@ Lives in: `HermesMobile/Features/SessionList/SessionSearchExcerpt.swift`
 
 A Hermes message hit can include a marked excerpt and a speaker without a message ID. An assistant can quote the entire prompt. `ChatFind` checks the passage and the supplied speaker when choosing the initial match, then keeps both speakers available for stepping. If the passage is outside the loaded window, show the excerpt and offer an earlier search.
 
-Session search passes Bot matches through the in-memory `BotDestination` so they use the same connection and roster checks as a Bot link. The excerpt and query stay out of the URL.
+Session search passes Bot matches through the in-memory `BotDestination` so they use the same connection and roster checks as a Bot link. The excerpt and query stay out of the URL. A Sessions list opened from a chat disappears when the tab changes, so the matching server’s home list keeps the query for Back.
+
+On the compact Duo, switching tabs replaces the navigation stack and clears the outgoing selection. Popping Bot Chat in the same update left the next chat’s composer behind the keyboard. Back lets the tab change clear the selection on compact layouts. The split view keeps its stack, so Back clears the Bot selection there.
 
 ## Paint highlights in the text layout's coordinate system
 

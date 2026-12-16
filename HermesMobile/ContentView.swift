@@ -618,7 +618,14 @@ struct HermesServerHome: View {
             if pendingShare != nil { tab = .sessions; settings = nil; isPresentingAddServer = false }
         }
         .onChange(of: pendingBotDestination, initial: true) {
-            if pendingBotDestination != nil { tab = .bots; settings = nil }
+            guard let destination = pendingBotDestination else { return }
+            if let sessions, let excerpt = destination.searchExcerpt,
+               destination.server == server, destination.connectionID == sessions.entry.connection.id {
+                sessions.navigation.searchText = excerpt.query
+                sessions.navigation.isSearchExpanded = true
+            }
+            tab = .bots
+            settings = nil
         }
         .onChange(of: pendingSessionDestination, initial: true) {
             guard pendingSessionDestination != nil else { return }

@@ -676,13 +676,28 @@ final class ChatScrollPositionController {
     func searchAnchor(for renderID: String, highlight: TranscriptHighlight?, fallback: UnitPoint) -> UnitPoint {
         guard let scrollView, let highlight else { return fallback }
         scrollView.layoutIfNeeded()
+        let markers = highlight.markers.allObjects.lazy
+            .filter { $0.window != nil && $0.isDescendant(of: scrollView) }
+            .map { (view: $0, point: $0.convert(CGPoint.zero, to: scrollView)) }
+        guard let first = markers.min(by: { ($0.point.y, $0.point.x) < ($1.point.y, $1.point.x) }) else { return fallback }
+        revealInHorizontalScrollView(first.view, inside: scrollView)
         let visibleHeight = scrollView.bounds.inset(by: scrollView.adjustedContentInset).height
         guard let frame = rowFrames[renderID], visibleHeight > 0, frame.height > visibleHeight else { return fallback }
-        let markers = highlight.markers.allObjects.filter { $0.window != nil && $0.isDescendant(of: scrollView) }
-        guard let y = markers.map({ $0.convert(CGPoint.zero, to: scrollView).y }).min() else { return fallback }
-        let offset = y - contentOriginY(in: scrollView) - frame.minY
+        let offset = first.point.y - contentOriginY(in: scrollView) - frame.minY
         let fraction = (offset - visibleHeight * 0.4) / (frame.height - visibleHeight)
         return UnitPoint(x: 0.5, y: min(max(fraction, 0), 1))
+    }
+
+    private func revealInHorizontalScrollView(_ marker: UIView, inside transcript: UIScrollView) {
+        var ancestor = marker.superview
+        while let view = ancestor, view !== transcript {
+            if let scroll = view as? UIScrollView, scroll.contentSize.width > scroll.bounds.width {
+                let rect = marker.convert(marker.bounds, to: scroll)
+                scroll.scrollRectToVisible(rect.insetBy(dx: -scroll.bounds.width / 3, dy: 0), animated: false)
+                return
+            }
+            ancestor = view.superview
+        }
     }
 
     func stopMomentum() {
