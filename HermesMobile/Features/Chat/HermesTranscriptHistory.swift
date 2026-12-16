@@ -245,7 +245,7 @@ struct HermesTranscriptHistory: Equatable {
                 let window = previous == nil ? rows[...] : rows[(index + 1)...]
                 if window.isEmpty {
                     guard offset > 0 else { return nil }
-                    offset = max(0, offset - stride)
+                    offset -= min(stride, offset)
                     continue
                 }
                 let next = offset > 0 ? window.last.flatMap(HermesTranscriptHistory.id).map {
@@ -253,8 +253,14 @@ struct HermesTranscriptHistory: Equatable {
                 } : nil
                 return Page(Array(window), source: anchor.source, next: next, precedingCalls: previous?.trailingCalls ?? [:])
             }
-            guard rows.count >= HermesREST.transcriptPageSize,
-                  let first = rows.compactMap(HermesTranscriptHistory.id).first, seen.insert(first).inserted
+            let ids = rows.compactMap(HermesTranscriptHistory.id)
+            if ids.last.map({ $0 < anchor.rowID }) ?? true {
+                guard offset > 0 else { throw HermesPromptReadError.missing }
+                offset -= min(stride, offset)
+                continue
+            }
+            guard rows.count >= HermesREST.transcriptPageSize, let first = ids.first, first > anchor.rowID,
+                  seen.insert(first).inserted
             else { throw HermesPromptReadError.missing }
             offset += stride
         }
