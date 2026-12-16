@@ -91,6 +91,7 @@ import Observation
         }
     }
     @ObservationIgnored private var didOpen = false
+    @ObservationIgnored private var dropsThreadStateWhenIdle = false
     @ObservationIgnored private var isRetired = false
     private var viewOwner: UUID?
     @ObservationIgnored private var commandID: UUID?
@@ -292,6 +293,7 @@ import Observation
             commandMessage = String(localized: "Outcome unknown. Reconnect to check the room. Commands are never resent automatically.")
         }
         commandID = nil; busy = false; sending = nil; dispatched = false; renaming = false
+        if dropsThreadStateWhenIdle { dropThreadState() }
         mergePendingShare()
         let old = wire; wire = nil
         pollTask?.cancel(); pollTask = nil
@@ -350,7 +352,8 @@ import Observation
     }
 
     private func dropThreadState() {
-        guard !busy else { return }
+        guard !busy else { dropsThreadStateWhenIdle = true; return }
+        dropsThreadStateWhenIdle = false
         removeReplyPrefix()
         reply = nil; uncertainSend = nil
         mergePendingShare()
@@ -532,6 +535,7 @@ import Observation
         }
         guard commandID == token, wire === client else { return }
         commandID = nil; busy = false; dispatched = false; sending = nil; renaming = false
+        if dropsThreadStateWhenIdle { dropThreadState() }
         mergePendingShare()
         if uncertainDisband {
             do { if try await reconcileDisband(client) { return } }
