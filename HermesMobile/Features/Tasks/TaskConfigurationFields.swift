@@ -29,10 +29,11 @@ extension TaskConfigurationField {
             )
         )
 
+        let delivery = trimmed(job.deliver) ?? "local"
         fields.append(
             TaskConfigurationField(
                 title: String(localized: "Deliver"),
-                value: trimmed(job.deliver) ?? "local"
+                value: delivery == "local" ? String(localized: "Local") : delivery
             )
         )
 
@@ -44,7 +45,7 @@ extension TaskConfigurationField {
             fields.append(TaskConfigurationField(title: String(localized: "Provider"), value: provider))
         }
 
-        if let profile = trimmed(job.profile) {
+        if let profile = job.profileLabel {
             fields.append(TaskConfigurationField(title: String(localized: "Profile"), value: profile))
         }
 

@@ -562,11 +562,13 @@ final class TaskDetailViewModel {
         let profile = client.cronFeatures.isProfileScoped
             ? job.profile
             : draft.profile.trimmingCharacters(in: .whitespacesAndNewlines)
+        let keepSchedule = client.cronFeatures == .hermes
+            && draft.trimmedSchedule == job.editableScheduleText?.trimmingCharacters(in: .whitespacesAndNewlines)
         return await mutateJob { jobID in
             try await client.updateCron(
                 jobID: jobID,
                 prompt: draft.trimmedPrompt,
-                schedule: draft.trimmedSchedule,
+                schedule: keepSchedule ? nil : draft.trimmedSchedule,
                 name: draft.name.trimmingCharacters(in: .whitespacesAndNewlines),
                 deliver: draft.deliver.trimmingCharacters(in: .whitespacesAndNewlines),
                 skills: draft.skills,

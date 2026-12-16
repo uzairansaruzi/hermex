@@ -2,6 +2,13 @@ import XCTest
 @testable import HermesMobile
 
 final class SkillsViewModelTests: APIClientTestCase {
+    func testSkillMetadataStopsAtTheFirstClosingFenceAndLeavesInstructionDividersIntact() {
+        let instructions = "# Review\r\nRead the diff.\r\n---\r\nShow findings."
+        let source = SkillInstructions("---\r\nname: review\r\n---\r\n" + instructions)
+        XCTAssertEqual(source.body, instructions)
+        XCTAssertTrue(source.metadata?.contains("name: review") == true)
+    }
+
     @MainActor
     func testGroupedSkillsNormalizesBlankCategoriesAndSortsRows() {
         let groups = SkillsViewModel.groupedSkills(for: [

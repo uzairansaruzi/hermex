@@ -106,6 +106,32 @@ final class TaskAgendaTests: XCTestCase {
         }
     }
 
+    func testEditingTheWeekdayKeepsTheHermesWallClock() {
+        var schedule = TaskScheduleSelection("5 0 * * 7")
+        XCTAssertEqual(schedule.weekday, 0)
+        schedule.weekday = 2
+        XCTAssertEqual(schedule.expression, "5 0 * * 2")
+    }
+
+    func testOneTimeScheduleKeepsItsInstantAcrossTimeZones() throws {
+        let original = "2027-02-18T00:05:00+05:30"
+        var schedule = TaskScheduleSelection(original)
+        XCTAssertEqual(schedule.kind, .once)
+        schedule.kind = .daily
+        schedule.kind = .once
+        XCTAssertEqual(schedule.expression(preserving: original), original)
+        schedule.runAt.addTimeInterval(3600)
+        let edited = try Date(schedule.expression(preserving: original), strategy: .iso8601)
+        XCTAssertEqual(edited, try Date(original, strategy: .iso8601).addingTimeInterval(3600))
+    }
+
+    func testMonthlyAndWeekdayConstraintsStayEditableAsWritten() {
+        let expression = "0 7 1 * 1"
+        let schedule = TaskScheduleSelection(expression)
+        XCTAssertEqual(schedule.kind, .custom)
+        XCTAssertEqual(schedule.expression, expression)
+    }
+
     private func group(
         _ job: CronJob,
         isRunning: Bool = false,

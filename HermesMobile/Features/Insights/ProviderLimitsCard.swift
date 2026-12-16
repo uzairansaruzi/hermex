@@ -10,9 +10,8 @@ struct ProviderLimitsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Limits")
-                .textCase(.uppercase)
-                .font(AppFont.caption(weight: .semibold))
-                .foregroundStyle(.appSecondary)
+                .font(AppFont.title3(weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 4)
 
             if refreshFailed, !cards.isEmpty {
@@ -56,16 +55,12 @@ struct ProviderLimitsSection: View {
 private struct ProviderLimitsPlaceholderCard: View {
     var body: some View {
         SectionCard {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 14) {
                 Text(verbatim: "Provider")
                     .font(AppFont.headline())
                     .foregroundStyle(.appPrimary)
-                    .padding(.bottom, 14)
-
                 row
-
                 row
-                    .padding(.top, 28)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .redacted(reason: .placeholder)
@@ -77,21 +72,20 @@ private struct ProviderLimitsPlaceholderCard: View {
     }
 
     private var row: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: "Session")
-                    .font(AppFont.body())
+                    .font(AppFont.subheadline())
 
                 Spacer(minLength: 8)
 
                 Text(verbatim: "100% left")
-                    .font(AppFont.body(weight: .semibold))
+                    .font(AppFont.subheadline(weight: .semibold))
             }
-
-            ProviderLimitBar(fraction: 0, tint: .normal)
 
             Text(verbatim: "Resets in 12h 00m")
                 .font(AppFont.caption())
+            ProviderLimitBar(fraction: 0, tint: .normal)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -101,66 +95,59 @@ struct ProviderLimitsCard: View {
     let card: ProviderLimitCard
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var minimumRowWidth: CGFloat = 240
 
     var body: some View {
         let now = Date()
+        let sizing: GridItem.Size = card.rows.count > 1 && !dynamicTypeSize.isAccessibilitySize
+            ? .adaptive(minimum: minimumRowWidth)
+            : .flexible()
 
         SectionCard {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-
-                ForEach(Array(card.rows.enumerated()), id: \.element.id) { index, row in
-                    ProviderLimitRowView(row: row, now: now)
-                        .padding(.top, index > 0 ? 28 : 0)
-                }
-
-                if let updated = providerLimitUpdatedText(card.updatedAt, now: now) {
-                    Divider()
-                        .padding(.vertical, 14)
-
-                    Text(updated)
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
+            VStack(alignment: .leading, spacing: 14) {
+                header(now: now)
+                LazyVGrid(columns: [GridItem(sizing, spacing: 20, alignment: .topLeading)], spacing: 14) {
+                    ForEach(card.rows) { row in
+                        ProviderLimitRowView(row: row, now: now)
+                    }
                 }
             }
         }
     }
 
+    private func header(now: Date) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                provider
+                Spacer(minLength: 0)
+                updatedTime(now)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                provider
+                updatedTime(now)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
     @ViewBuilder
-    private var header: some View {
-        let title = Text(card.title)
+    private var provider: some View {
+        Text(card.title)
             .font(AppFont.headline())
-            .foregroundStyle(.appPrimary)
-
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 6) {
-                    title
-                    planCapsule
-                }
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    title
-                    Spacer(minLength: 8)
-                    planCapsule
-                }
-            }
-        }
-        .padding(.bottom, 14)
-    }
-
-    @ViewBuilder
-    private var planCapsule: some View {
         if let plan = card.plan {
             Text(plan)
-                .font(AppFont.caption(weight: .medium))
+                .font(AppFont.footnote())
                 .foregroundStyle(.appSecondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .overlay {
-                    Capsule()
-                        .stroke(Color(.appText).opacity(0.18), lineWidth: 0.8)
-                }
+        }
+    }
+
+    @ViewBuilder
+    private func updatedTime(_ now: Date) -> some View {
+        if let updated = providerLimitUpdatedText(card.updatedAt, now: now) {
+            Text(updated)
+                .font(AppFont.caption())
+                .foregroundStyle(.appSecondary)
         }
     }
 }
@@ -174,27 +161,17 @@ private struct ProviderLimitRowView: View {
     var body: some View {
         let resetText = providerLimitResetText(row.resetAt, now: now)
 
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 5) {
             amountRow
+
+            if let detail = resetText ?? row.note {
+                Text(detail)
+                    .font(AppFont.caption())
+                    .foregroundStyle(.appSecondary)
+            }
 
             if let fraction = row.fraction {
                 ProviderLimitBar(fraction: fraction, tint: tint)
-            }
-
-            if let secondary = resetText {
-                Label {
-                    Text(secondary)
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
-                } icon: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
-                }
-            } else if let note = row.note {
-                Text(note)
-                    .font(AppFont.caption())
-                    .foregroundStyle(.appSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -205,15 +182,22 @@ private struct ProviderLimitRowView: View {
     @ViewBuilder
     private var amountRow: some View {
         let label = Text(row.label)
-            .font(AppFont.body())
+            .font(AppFont.subheadline())
             .foregroundStyle(.appPrimary)
 
         let amount = Group {
             if let amount = row.amount {
-                Text(amount)
-                    .font(AppFont.body(weight: .semibold))
-                    .foregroundStyle(tintColor)
-                    .monospacedDigit()
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    if tint != .normal {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(AppFont.caption())
+                            .foregroundStyle(tint.color)
+                    }
+                    Text(amount)
+                        .font(AppFont.subheadline(weight: .semibold))
+                        .monospacedDigit()
+                }
+                .layoutPriority(1)
             }
         }
 
@@ -235,17 +219,6 @@ private struct ProviderLimitRowView: View {
         providerLimitTint(remainingPercent: row.remainingPercent)
     }
 
-    private var tintColor: Color {
-        switch tint {
-        case .normal:
-            .accentColor
-        case .warning:
-            .orange
-        case .critical:
-            .red
-        }
-    }
-
     private var accessibilityLabel: String {
         [
             row.label,
@@ -263,20 +236,22 @@ private struct ProviderLimitBar: View {
 
     var body: some View {
         Capsule()
-            .fill(Color(.appText).opacity(0.14))
-            .frame(height: 8)
+            .fill(Color(.appFillTertiary))
+            .frame(height: 6)
             .overlay(alignment: .leading) {
                 GeometryReader { proxy in
                     Capsule()
-                        .fill(fillColor)
-                        .frame(width: max(proxy.size.width * min(max(fraction, 0), 1), fraction > 0 ? 8 : 0))
+                        .fill(tint.color)
+                        .frame(width: proxy.size.width * min(max(fraction, 0), 1))
                 }
             }
             .accessibilityHidden(true)
     }
+}
 
-    private var fillColor: Color {
-        switch tint {
+private extension ProviderLimitTint {
+    var color: Color {
+        switch self {
         case .normal:
             .accentColor
         case .warning:

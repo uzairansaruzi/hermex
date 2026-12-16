@@ -625,8 +625,7 @@ struct CronDateValue: Decodable, Equatable {
             return
         }
 
-        if let parsed = Self.isoFormatter.date(from: stringValue)
-            ?? Self.fractionalISOFormatter.date(from: stringValue) {
+        if let parsed = Self.isoDate(from: stringValue) {
             date = parsed
             return
         }
@@ -639,6 +638,10 @@ struct CronDateValue: Decodable, Equatable {
 
     var formatted: String {
         Self.displayFormatter.string(from: date)
+    }
+
+    static func isoDate(from value: String) -> Date? {
+        isoFormatter.date(from: value) ?? fractionalISOFormatter.date(from: value)
     }
 
     private static let isoFormatter: ISO8601DateFormatter = {

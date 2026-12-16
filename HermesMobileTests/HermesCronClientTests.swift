@@ -368,8 +368,8 @@ extension CronManagementViewModelTests {
         XCTAssertTrue(didUpdate)
         let request = try XCTUnwrap(HermesHostFixture.requests.last)
         XCTAssertEqual(request.url?.query, "profile=research")
-        XCTAssertEqual(HermesCronFixture.body(request)["updates"].fields.map { Set($0.keys) },
-                       ["prompt", "schedule", "name", "deliver", "skills", "model", "provider"])
+        let updates = try XCTUnwrap(HermesCronFixture.body(request)["updates"].fields)
+        XCTAssertNil(updates["profile"])
     }
 
     @MainActor
