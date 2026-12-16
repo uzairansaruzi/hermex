@@ -271,6 +271,7 @@ struct SettingsServerPage: View {
             }
             .disabled(isRemoving)
         }
+        .id(SettingsTarget.removeServer)
     }
 
     private func persistIdentity() {

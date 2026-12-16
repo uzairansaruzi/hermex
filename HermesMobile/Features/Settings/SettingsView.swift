@@ -229,7 +229,7 @@ enum SettingsTarget: Hashable {
     case sending, dictation, controls
     case push, alerts, haptics, privacy
     case version, diagnostics, support, acknowledgements
-    case connection, hermes, sessions, mainPage, screen, offline, signOut
+    case connection, hermes, sessions, mainPage, screen, offline, signOut, removeServer
 }
 
 struct SettingsTargetScroll: ViewModifier {
@@ -319,7 +319,8 @@ private struct SettingsSearchResult: Identifiable, Hashable {
             index(.server, .mainPage, "Main Page", "Tasks", "Kanban", "Skills", "Memory", "Usage", "Projects")
             index(.server, .screen, "Bot Screen (beta)")
             index(.server, .offline, "Offline Data", "Clear Offline Cache")
-            index(.server, .signOut, "Sign Out of This Server", "Remove Server")
+            index(.server, .signOut, "Sign Out of This Server")
+            index(.server, .removeServer, "Remove Server")
         }
         return results
     }
