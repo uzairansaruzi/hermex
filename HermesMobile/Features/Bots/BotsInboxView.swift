@@ -380,7 +380,7 @@ import SwiftUI
                 home?.tab.wrappedValue = .sessions
             }, continuity: inbox.selection.chatContinuity)
             .modifier(HermesUpdateSignInModifier { inbox.noteRejectedSignIn(connection); inbox.selection.profile = nil; updateSignIn() })
-            .id([profile.id, connection.id.uuidString, inbox.selection.conversation ?? ""])
+            .id(ChatIdentity(profile: profile.id, connection: connection.id, continuity: ObjectIdentifier(inbox.selection.chatContinuity)))
             .onAppear { inbox.markSeen(profile); UsageReports.shared.record(.bots) }
             .onDisappear { inbox.noteReturn(from: profile) }
             .modifier(BotScreenOpenerModifier(isOffered: canOpenScreen) { takingOver in openScreen(profile, takingOver: takingOver) })
@@ -945,4 +945,10 @@ enum BotInboxDateLabel {
         }
         return date.formatted(style.month(.abbreviated).day())
     }
+}
+
+private struct ChatIdentity: Hashable {
+    let profile: String
+    let connection: UUID
+    let continuity: ObjectIdentifier
 }

@@ -243,7 +243,11 @@ struct HermesTranscriptHistory: Equatable {
             let rows = try await earlierRows(from: anchor.source, offset: offset)
             if let index = rows.firstIndex(where: { HermesTranscriptHistory.id($0) == anchor.rowID }) {
                 let window = previous == nil ? rows[...] : rows[(index + 1)...]
-                guard !window.isEmpty else { return nil }
+                if window.isEmpty {
+                    guard offset > 0 else { return nil }
+                    offset = max(0, offset - stride)
+                    continue
+                }
                 let next = offset > 0 ? window.last.flatMap(HermesTranscriptHistory.id).map {
                     Page.Continuation.search(EarlierMessage(source: anchor.source, rowID: $0, offset: offset))
                 } : nil

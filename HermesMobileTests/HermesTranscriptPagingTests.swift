@@ -664,6 +664,12 @@ import Observation
         serve(first + (231...350).map(alternating))
         try await jump.advance(from: page)
         XCTAssertEqual(jump.page?.rows.first?.message.rowID, lastID + 1)
+
+        let next = try XCTUnwrap(jump.page)
+        let boundary = try XCTUnwrap(next.rows.last?.message.rowID)
+        serve(first + (231...300).map(alternating))
+        try await jump.advance(from: next)
+        XCTAssertEqual(jump.page?.rows.first?.message.rowID, boundary + 1)
         XCTAssertEqual(chat.model.displayedTranscriptMessages, tail)
     }
 
