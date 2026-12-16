@@ -13,8 +13,6 @@ import SwiftUI
     @State private var cue: BotFaceCue?
     @Environment(\.scenePhase) private var scenePhase
 
-    private let colors = BotAvatarColor.palette
-
     init(server: URL, connection: BotConnection, profile: BotProfile, avatar: UIImage?,
          onSaved: @escaping () -> Void = {}) {
         _editor = State(initialValue: BotProfileEditor(server: server, connection: connection,
@@ -27,7 +25,7 @@ import SwiftUI
         Group {
             switch editor.state {
             case .idle, .loading:
-                ProgressView("Loading profiles...")
+                Text("Loading profiles...").font(AppFont.callout()).foregroundStyle(.appSecondary)
             case .failed(let message):
                 ContentUnavailableView {
                     Label("Could Not Load Profiles", systemImage: "exclamationmark.triangle")
@@ -45,7 +43,7 @@ import SwiftUI
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Save") { Task { await editor.save() } }
+                Button(editor.isSaving ? "Saving…" : "Save") { Task { await editor.save() } }
                     .fontWeight(.semibold)
                     .disabled(!editor.canSave)
             }
@@ -91,46 +89,43 @@ import SwiftUI
             LazyVStack(alignment: .leading, spacing: 0) {
                 identityHeader
                 if !editor.outcomes.isEmpty { saveResults }
-                sectionLabel("Identity")
-                card {
+                BotEditorHeading(title: "Identity")
+                BotEditorGroup {
                     editorField("Display Name", text: Binding(get: { editor.draft.appearance.title }, set: { editor.setTitle($0); cue = BotFaceCue(.glanceDown) }))
+                    Divider().padding(.leading, 16)
+                    editorField("Description", text: Binding(get: { editor.draft.description }, set: { editor.setDescription($0) }))
                 }
 
-                sectionLabel("Appearance")
+                BotEditorHeading(title: "Appearance")
                 characterCard
 
-                card {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Description").font(AppFont.caption()).foregroundStyle(.appSecondary)
-                        TextField("Description", text: Binding(get: { editor.draft.description }, set: { editor.setDescription($0) }), axis: .vertical)
-                            .lineLimit(2...4)
-                    }
-                    .padding(16)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Instructions").font(AppFont.caption()).foregroundStyle(.appSecondary)
-                        TextEditor(text: Binding(get: { editor.draft.instructions }, set: { editor.setInstructions($0) }))
-                            .frame(minHeight: 130)
-                            .scrollContentBackground(.hidden)
-                    }
-                    .padding(16)
+                BotEditorHeading(title: "Instructions")
+                BotEditorGroup {
+                    TextEditor(text: Binding(get: { editor.draft.instructions }, set: { editor.setInstructions($0) }))
+                        .frame(minHeight: 130)
+                        .scrollContentBackground(.hidden)
+                        .padding(12)
+                        .accessibilityLabel("Instructions")
                 }
-                .padding(.top, 16)
 
-                sectionLabel("Model")
-                card { navigationRow(String(localized: "Default Model"), subtitle: editor.draft.model?.providerID,
-                                     value: editor.draft.model?.displayName ?? "—",
-                                     systemImage: "cpu") { showsModels = true } }
+                BotEditorHeading(title: "Model")
+                BotEditorGroup {
+                    BotEditorLink(title: String(localized: "Default Model"), subtitle: editor.draft.model?.providerID,
+                                  value: editor.draft.model?.displayName ?? "—", systemImage: "cpu") { showsModels = true }
+                }
 
-                sectionLabel("Capabilities")
-                card {
+                BotEditorHeading(title: "Capabilities")
+                BotEditorGroup {
                     capabilityRow(.skills, systemImage: "sparkles")
+                    Divider().padding(.leading, 52)
                     capabilityRow(.toolsets, systemImage: "wrench.and.screwdriver")
+                    Divider().padding(.leading, 52)
                     capabilityRow(.mcpServers, systemImage: "server.rack")
                 }
-                sectionLabel("Server")
-                card {
+                BotEditorHeading(title: "Server")
+                BotEditorGroup {
                     HStack(spacing: 12) {
-                        Image(systemName: "circle.fill").font(AppFont.caption()).foregroundStyle(.green)
+                        Image(systemName: "server.rack").foregroundStyle(.appSecondary).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(editor.connection.name)
                             Text(editor.connection.address.host ?? editor.connection.address.absoluteString)
@@ -141,13 +136,13 @@ import SwiftUI
                     .padding(16)
                 }
             }
+            .frame(maxWidth: 620)
             .padding(.horizontal, 16)
             .padding(.bottom, 36)
         }
         .background(Color(uiColor: .appCanvas))
         .scrollDismissesKeyboard(.interactively)
         .disabled(editor.isSaving)
-        .overlay { if editor.isSaving { ProgressView().padding(18).background(.appMaterial(.regularMaterial), in: Circle()) } }
     }
 
     private var identityHeader: some View {
@@ -164,20 +159,16 @@ import SwiftUI
                 .accessibilityHidden(true)
                 photoMenu
             }
-            VStack(spacing: 10) {
+            VStack(spacing: 4) {
                 Text(editor.draft.appearance.title.isEmpty ? editor.profile.name : editor.draft.appearance.title)
                     .font(AppFont.title2(weight: .bold)).multilineTextAlignment(.center)
-                if !editor.draft.description.isEmpty {
-                    Text(editor.draft.description).font(AppFont.subheadline()).foregroundStyle(.appSecondary)
-                        .multilineTextAlignment(.center).lineLimit(3)
-                }
                 Text(verbatim: "\(editor.profile.id) · \(editor.connection.name)")
-                    .font(AppFont.caption()).foregroundStyle(.appTertiary)
+                    .font(AppFont.footnote()).foregroundStyle(.appSecondary)
             }
             .accessibilityElement(children: .combine)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 26).padding(.bottom, 12)
+        .padding(.top, 12)
     }
 
     private var photoMenu: some View {
@@ -191,39 +182,32 @@ import SwiftUI
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.appPrimary)
                 .frame(width: 30, height: 30)
-                .background(Color(uiColor: .appGroupedSurface), in: Circle())
+                .background(Color(.appSurface), in: Circle())
                 .overlay(Circle().stroke(Color(uiColor: .appCanvas), lineWidth: 3))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .offset(x: 6, y: 6)
+        .offset(x: 10, y: 10)
         .accessibilityLabel("Change Photo")
     }
 
     private var characterCard: some View {
-        card {
+        BotEditorGroup {
             BotAvatarShapePicker(name: editor.profile.id, appearance: editor.draft.appearance) { shape in
                 editor.setShape(shape); cue = BotFaceCue(.hop)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 15) {
-                ForEach(colors) { color in
-                    Button { editor.setColor(color.hex); cue = BotFaceCue(.wobble) } label: {
-                        Circle().fill(color.swatch).frame(width: 30, height: 30)
-                            .overlay { if editor.draft.appearance.color == color.hex { Circle().stroke(.secondary, lineWidth: 3).padding(-5) } }
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "Avatar color \(color.localizedName)"))
-                    .accessibilityAddTraits(editor.draft.appearance.color == color.hex ? .isSelected : [])
-                }
+            BotAvatarPalette(selection: editor.draft.appearance.color) { hex in
+                editor.setColor(hex); cue = BotFaceCue(.wobble)
             }
-            .padding(.horizontal, 16).padding(.bottom, 10)
-            navigationRow(String(localized: "Describe It"), subtitle: nil, value: "", systemImage: "sparkles") { showsDescribe = true }
+            Divider().padding(.horizontal, 16)
+            BotEditorLink(title: String(localized: "Describe It"), subtitle: nil, value: "", systemImage: "sparkles") { showsDescribe = true }
                 .disabled(!editor.holdsConnection)
-            navigationRow(String(localized: "Expression"), subtitle: nil,
+            Divider().padding(.leading, 52)
+            BotEditorLink(title: String(localized: "Expression"), subtitle: nil,
                           value: BotAvatarExpression.resolve(editor.draft.appearance.expression).localizedName,
                           systemImage: "face.smiling") { showsExpressions = true }
             Button("Reset to default", systemImage: "arrow.counterclockwise") { editor.resetAppearance() }
                 .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
-                .tint(.secondary)
                 .padding(.bottom, 14)
         }
     }
@@ -248,13 +232,13 @@ import SwiftUI
                 }
             }
         }
-        .padding(16).background(Color(uiColor: .appGroupedSurface), in: RoundedRectangle(cornerRadius: 18))
+        .padding(16).background(Color(.appSurface), in: RoundedRectangle(cornerRadius: 18))
         .padding(.top, 10)
     }
 
     private func capabilityRow(_ field: BotProfileEditor.Field, systemImage: String) -> some View {
         let values = capabilities(field)
-        return navigationRow(field.title, subtitle: values.filter(\.enabled).map(\.name).prefix(3).joined(separator: ", "),
+        return BotEditorLink(title: field.title, subtitle: values.filter(\.enabled).map(\.name).prefix(3).joined(separator: ", "),
                              value: "\(values.filter(\.enabled).count)/\(values.count)", systemImage: systemImage) {
             capabilitySheet = field
         }
@@ -295,39 +279,12 @@ import SwiftUI
         )
     }
 
-    private func sectionLabel(_ title: LocalizedStringKey) -> some View {
-        Text(title).font(AppFont.subheadline()).foregroundStyle(.appTertiary).padding(.leading, 10).padding(.top, 24).padding(.bottom, 8)
-    }
-
-    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(spacing: 0, content: content)
-            .background(Color(uiColor: .appGroupedSurface), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-    }
-
     private func editorField(_ title: LocalizedStringKey, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(AppFont.caption()).foregroundStyle(.appSecondary)
-            TextField(title, text: text, axis: .vertical).lineLimit(1...3)
+            Text(title).font(AppFont.subheadline(weight: .medium)).foregroundStyle(.appSecondary)
+            TextField(title, text: text, axis: .vertical).lineLimit(1...4)
         }
         .padding(16)
-    }
-
-    private func navigationRow(_ title: String, subtitle: String?, value: String, systemImage: String,
-                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: systemImage).foregroundStyle(.appSecondary).frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).foregroundStyle(.appPrimary)
-                    if let subtitle, !subtitle.isEmpty { Text(subtitle).font(AppFont.caption()).foregroundStyle(.appSecondary).lineLimit(1) }
-                }
-                Spacer(minLength: 8)
-                Text(value).font(AppFont.subheadline()).foregroundStyle(.appSecondary).lineLimit(1)
-                Image(systemName: "chevron.forward").font(AppFont.caption(weight: .semibold)).foregroundStyle(.appTertiary)
-            }
-            .padding(16).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     private func capabilities(_ field: BotProfileEditor.Field) -> [BotProfileCapability] {
@@ -367,5 +324,99 @@ import SwiftUI
                 try editor.selectAvatar(data)
             } catch { imageError = error.localizedDescription }
         }
+    }
+}
+
+struct BotEditorHeading: View {
+    let title: LocalizedStringKey
+
+    var body: some View {
+        Text(title).font(AppFont.headline())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 6).padding(.top, 20).padding(.bottom, 8)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+struct BotEditorGroup<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .frame(maxWidth: .infinity)
+            .background(Color(.appSurface), in: .rect(cornerRadius: 18))
+    }
+}
+
+struct BotEditorLink: View {
+    let title: String
+    let subtitle: String?
+    let value: String
+    let systemImage: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage).foregroundStyle(.appSecondary).frame(width: 24)
+                    .accessibilityHidden(true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        label
+                        Spacer(minLength: 0)
+                        detail
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        label
+                        detail
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.forward").font(AppFont.caption(weight: .semibold))
+                    .foregroundStyle(.appTertiary).accessibilityHidden(true)
+            }
+            .padding(.vertical, 13).padding(.horizontal, 16).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var label: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle).font(AppFont.footnote()).foregroundStyle(.appSecondary).lineLimit(2)
+            }
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if !value.isEmpty {
+            Text(value).font(AppFont.subheadline()).foregroundStyle(.appSecondary)
+        }
+    }
+}
+
+struct BotAvatarPalette: View {
+    let selection: String?
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 6)], spacing: 6) {
+            ForEach(BotAvatarColor.palette) { color in
+                let selected = selection == color.hex
+                Button { onSelect(color.hex) } label: {
+                    Circle().fill(color.swatch).frame(width: 30, height: 30)
+                        .overlay {
+                            if selected { Circle().stroke(Color(.appText), lineWidth: 2).padding(-4) }
+                        }
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Avatar color \(color.localizedName)"))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .frame(maxWidth: 304)
+        .padding(.horizontal, 12).padding(.bottom, 12)
     }
 }

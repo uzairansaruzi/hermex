@@ -30,6 +30,7 @@ enum ComposerChipIcon: Equatable {
 struct ComposerBotReference: Equatable {
     let profile: BotProfile
     let avatar: UIImage?
+    var showsRoomHandle = false
 }
 
 struct ComposerChipToken: Equatable {
@@ -143,6 +144,9 @@ enum ComposerChipTokenizer {
                 guard let skillLabel = catalog.label(forSlug: body) else { continue }
                 kind = .skill
                 label = skillLabel
+            } else if !catalog.bots.isEmpty, let member = catalog.bots[body.lowercased()], member.showsRoomHandle {
+                kind = .bot(member)
+                label = source
             } else {
                 guard catalog.containsFile(path: body) else { continue }
                 kind = .file
@@ -157,9 +161,9 @@ enum ComposerChipTokenizer {
             tokens.append(ComposerChipToken(range: range, source: source, label: label, kind: kind))
         }
 
-        if !catalog.bots.isEmpty {
+        if catalog.bots.values.contains(where: { !$0.showsRoomHandle }) {
             for mention in BotMentions.proseMentions(in: draft) {
-                guard let bot = catalog.bots[mention.form] else { continue }
+                guard let bot = catalog.bots[mention.form], !bot.showsRoomHandle else { continue }
                 let range = mention.range
                 let source = text.substring(with: range)
                 let end = range.upperBound

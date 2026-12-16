@@ -4,60 +4,170 @@ struct BotRoomComposerView: View {
     @Bindable var reader: BotRoomReader
     let roster: [BotProfile]
     let avatars: [String: UIImage]
+    let chipBots: [String: ComposerBotReference]
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.composerViewportIsShort) private var viewportIsShort
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HeaderLogoColor.storageKey) private var themeHex = HeaderLogoColor.defaultHex
     @AppStorage(PrimaryActionTintSettings.isEnabledKey) private var tintsPrimaryActions = false
     @AppStorage(AppAppearanceSettings.accentHexKey) private var accentHex: String?
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
+    @State private var editorID = UUID()
     @State private var selection = ComposerSelection()
     @State private var focused = false
+    @State private var expandsDraft = false
+    @State private var memberPicker = MemberPicker.automatic
+    private enum MemberPicker { case automatic, browsing, dismissed }
     @State private var inputHeight: CGFloat = 22
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 16
 
     var body: some View {
-        AdaptiveGlassContainer(spacing: 6) {
-            VStack(spacing: 8) {
-                if focused, reader.mayEditDraft,
-                   let trigger = BotMentionTrigger.detect(in: reader.draft, selection: selection.range) {
-                    let completions = BotRoomMentions.completions(room: reader.room, query: trigger.query)
-                    if !completions.isEmpty {
-                        BotMentionAutocompleteView(completions: completions, avatars: avatars, room: reader.room, roster: roster) { item in
-                            let result = trigger.applying(tag: item.tag, to: reader.draft)
-                            reader.draft = result.draft
-                            selection = selection.moved(to: result.selection)
-                            ChatHaptics.autocompleteAccepted(isEnabled: isHapticsEnabled)
-                        }
-                        .layoutPriority(-1)
-                    }
-                }
+        let options = completions
+        let canExpand = focused && reader.mayEditDraft && !reader.draft.isEmpty && options.isEmpty
+        let expanded = expandsDraft && canExpand
+        VStack(spacing: viewportIsShort ? 4 : 8) {
+            if !options.isEmpty {
+                suggestions(options)
+            }
+            VStack(spacing: 0) {
                 if let reply = reader.reply {
-                    BotRoomReplyChip(reply: reply, canCancel: reader.mayEditDraft) { reader.cancelReply() }
+                    BotRoomReplyChip(reply: reply, canCancel: reader.mayEditDraft, onCancel: cancelReply)
+                        .padding(4)
                 }
-                HStack(spacing: 4) {
+                HStack(alignment: .bottom, spacing: 2) {
+                    if !expanded { mentionButton(isOpen: !options.isEmpty) }
                     ComposerTextInputView(
                         text: $reader.draft, selection: $selection, isFocused: $focused,
                         inputHeight: $inputHeight,
                         isDisabled: !reader.mayEditDraft, isCollapsed: !focused,
                         keyboardCommands: ComposerKeyboardCommands(send: reader.maySend
                             ? .init(title: String(localized: "Send Message"), perform: send) : nil),
-                        verticalPadding: 12, chipSkills: [], chipFilePaths: [], quotes: [],
+                        verticalPadding: 10, chipSkills: [], chipFilePaths: [], chipBots: chipBots, quotes: [],
                         onPasteFileProviders: { _ in }, onPasteFileURLs: { _ in },
                         onPasteImageProviders: { _ in }, onPasteImages: { _ in },
                         onTapChip: { _ in }, onTapQuote: { _ in }, onRemoveQuote: { _ in },
-                        placeholder: String(localized: "Message \(reader.room.name)"), acceptsAttachments: false
+                        placeholder: String(localized: "Message \(reader.room.name)"), acceptsAttachments: false,
+                        collapsedHorizontalPadding: expanded ? 10 : 4, fillsViewport: expanded
                     )
-                    actionButton
+                    .lineLimit(1)
+                    if !expanded {
+                        if canExpand && inputHeight > (viewportIsShort ? 44 : 72) {
+                            expansionButton(isExpanded: expanded)
+                        }
+                        actionButton
+                    }
                 }
-                .padding(ChatComposerMetrics.pillInset)
-                .modifier(ChatComposerSurfaceStyle(isExpanded: focused))
+                if expanded {
+                    HStack(spacing: 4) {
+                        mentionButton(isOpen: false)
+                        Spacer(minLength: 0)
+                        expansionButton(isExpanded: expanded)
+                        actionButton
+                    }
+                }
+            }
+            .padding(ChatComposerMetrics.pillInset)
+            .modifier(ChatComposerSurfaceStyle(isExpanded: focused || reader.reply != nil, fillsViewport: expanded))
+        }
+        .padding(.horizontal, 12).padding(.bottom, viewportIsShort ? 4 : 8)
+        .onAppear {
+            if let saved = reader.showEditor(editorID) {
+                selection = selection.moved(to: saved.selection)
+                focused = saved.focused
+                expandsDraft = saved.expanded
+            }
+            reader.remember(editorPosition, editor: editorID)
+        }
+        .onDisappear { reader.hideEditor(editorID) }
+        .onChange(of: editorPosition) { _, position in reader.remember(position, editor: editorID) }
+        .onChange(of: focused) {
+            if !focused {
+                expandsDraft = false
+                memberPicker = .automatic
             }
         }
-        .padding(.horizontal, 16).padding(.bottom, 8)
-        .onChange(of: reader.replyRequest) {
+        .onChange(of: reader.draft) {
+            memberPicker = .automatic
+            if reader.draft.isEmpty { expandsDraft = false }
+        }
+        .onChange(of: reader.composerFocusRequest) {
             selection = selection.moved(to: NSRange(location: (reader.draft as NSString).length, length: 0))
             focused = true
         }
+    }
+
+    private func expansionButton(isExpanded: Bool) -> some View {
+        Button {
+            withAnimation(ChatMotion.quickState(reduceMotion: reduceMotion)) {
+                expandsDraft.toggle()
+                if expandsDraft { focused = true }
+                selection = selection.moved(to: selection.range)
+            }
+        } label: {
+            Image(systemName: isExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.appSecondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.chatTactile(.compactControl))
+        .accessibilityLabel(isExpanded ? Text("Collapse draft") : Text("Expand draft"))
+    }
+
+    private var editorPosition: ComposerEditorPosition {
+        ComposerEditorPosition(draft: reader.draft, selection: selection.range, focused: focused, expanded: expandsDraft, search: nil)
+    }
+
+    private func mentionButton(isOpen: Bool) -> some View {
+        Button {
+            if isOpen {
+                memberPicker = .dismissed
+            } else {
+                let caret = focused ? selection.range : NSRange(location: reader.draft.utf16.count, length: 0)
+                selection = selection.moved(to: caret)
+                memberPicker = .browsing
+                focused = true
+            }
+        } label: {
+            Image(systemName: isOpen ? "xmark" : "at")
+                .font(.system(size: min(iconSize + 4, 26), weight: .medium))
+                .foregroundStyle(.appSecondary)
+                .frame(width: ChatComposerMetrics.actionSize, height: ChatComposerMetrics.actionSize)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(isOpen ? Text("Close") : Text("Choose a bot"))
+        .buttonStyle(.chatTactile(.icon))
+        .disabled(!reader.mayEditDraft)
+    }
+
+    private var completions: [BotMentions.Completion] {
+        guard focused, reader.mayEditDraft, memberPicker != .dismissed else { return [] }
+        if memberPicker == .browsing { return BotRoomMentions.completions(room: reader.room, query: "") }
+        guard let trigger = BotMentionTrigger.detect(in: reader.draft, selection: selection.range, inRoom: true) else { return [] }
+        return BotRoomMentions.completions(room: reader.room, query: trigger.query)
+    }
+
+    private func suggestions(_ options: [BotMentions.Completion]) -> some View {
+        BotMentionAutocompleteView(completions: options, avatars: avatars, room: reader.room, roster: roster) { item in
+            guard reader.mayEditDraft, completions.contains(where: { $0.id == item.id && $0.tag == item.tag }) else { return }
+            let result = BotRoomMentions.inserting(item.tag, into: reader.draft, selection: selection.range)
+            memberPicker = .automatic
+            reader.draft = result.draft
+            selection = selection.moved(to: result.selection)
+            ChatHaptics.autocompleteAccepted(isEnabled: isHapticsEnabled)
+        }
+        .layoutPriority(-1)
+    }
+
+    private func cancelReply() {
+        let length = reader.draft.utf16.count
+        let range = selection.range
+        reader.cancelReply()
+        let removed = length - reader.draft.utf16.count
+        guard removed > 0 else { return }
+        let start = max(0, range.location - removed)
+        let end = max(start, range.upperBound - removed)
+        selection = selection.moved(to: NSRange(location: start, length: end - start))
     }
 
     private var actionButton: some View {
@@ -70,11 +180,15 @@ struct BotRoomComposerView: View {
             if stop { Task { await reader.stop() } } else { send() }
         } label: {
             Group {
-                if reader.awaitingStop || reader.status.stopping > 0 {
-                    Text("Stopping…").font(AppFont.caption()).padding(.horizontal, 8)
+                if reader.finishingStop {
+                    ViewThatFits(in: .horizontal) {
+                        Text("Stopping…").font(AppFont.caption(weight: .medium)).padding(.horizontal, 8)
+                        Image(systemName: "stop.fill").frame(width: ChatComposerMetrics.actionSize)
+                    }
+                    .frame(maxWidth: 94)
                 } else {
                     Image(systemName: stop ? "stop.fill" : "arrow.up")
-                        .font(.system(size: iconSize, weight: .semibold))
+                        .font(.system(size: min(iconSize, 24), weight: .semibold))
                         .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                         .frame(width: ChatComposerMetrics.actionSize)
                 }
@@ -83,7 +197,7 @@ struct BotRoomComposerView: View {
             .background(appearance.background).foregroundStyle(appearance.foreground).clipShape(Capsule())
         }
         .buttonStyle(.chatTactile(.icon)).disabled(!enabled)
-        .accessibilityLabel(stop ? Text("Stop every bot in this room") : Text("Send"))
+        .accessibilityLabel(reader.finishingStop ? Text("Stopping…") : stop ? Text("Stop every bot in this room") : Text("Send"))
     }
 
     private func send() { Task { await reader.send() } }
@@ -93,33 +207,63 @@ private struct BotRoomReplyChip: View {
     let reply: BotRoomReader.Reply
     let canCancel: Bool
     let onCancel: () -> Void
+    @Environment(\.composerViewportIsShort) private var viewportIsShort
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .footnote) private var glyphSize: CGFloat = 12
+
+    private var showQuote: Bool { !viewportIsShort || !dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
         HStack(spacing: 10) {
             Capsule().fill(.tint).frame(width: 3)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Replying to \(reply.name)").font(AppFont.footnote(weight: .semibold))
-                Text(reply.quote).font(AppFont.footnote()).foregroundStyle(.appSecondary)
+                if showQuote {
+                    Text(verbatim: reply.quote).font(AppFont.footnote()).foregroundStyle(Color(.appText).opacity(0.75))
+                }
             }
             .lineLimit(1)
             .accessibilityElement(children: .combine)
+            .accessibilityValue(showQuote ? "" : reply.quote)
             Spacer(minLength: 0)
             Button(action: onCancel) {
                 Image(systemName: "xmark").font(.system(size: glyphSize, weight: .semibold))
-                    .frame(width: 28, height: 28).chatMinimumHitTarget(in: Rectangle())
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain).foregroundStyle(.appSecondary).disabled(!canCancel)
             .accessibilityLabel(Text("Cancel reply"))
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 8)
-        .chatTimelineAccessorySurface(fallbackMaterial: .regularMaterial, cornerRadius: 14)
+        .padding(.leading, 12).padding(.vertical, viewportIsShort ? 0 : 4)
+        .background(Color(.appAccent).opacity(0.09), in: .rect(cornerRadius: 16))
         .accessibilityElement(children: .contain)
     }
 }
 
 enum BotRoomMentions {
+    static func inserting(_ tag: String, into draft: String, selection: NSRange) -> (draft: String, selection: NSRange) {
+        if let trigger = BotMentionTrigger.detect(in: draft, selection: selection, inRoom: true) {
+            return trigger.applying(tag: tag, to: draft)
+        }
+        let caret = Range(selection, in: draft)?.upperBound ?? draft.endIndex
+        let prefix = draft[..<caret]
+        let separator = prefix.isEmpty || prefix.last?.isWhitespace == true ? "" : " "
+        let range = NSRange(location: caret.utf16Offset(in: draft), length: 0)
+        return ComposerSlashTrigger(range: range, text: "", startsDraft: false).applying(separator + "@" + tag + " ", to: draft)
+    }
+
+    static func chipReferences(room: BotGroupRoom, roster: [BotProfile], avatars: [String: UIImage]) -> [String: ComposerBotReference] {
+        var references: [String: ComposerBotReference] = [:]
+        var seen: Set<String> = ["all", "everyone"]
+        for member in room.members {
+            guard let handle = member.handle?.lowercased(), !handle.isEmpty else { continue }
+            guard seen.insert(handle).inserted else { references[handle] = nil; continue }
+            guard let profile = roster.first(where: { $0.id == member.profile }) else { continue }
+            references[handle] = ComposerBotReference(profile: profile, avatar: avatars[profile.id], showsRoomHandle: true)
+        }
+        return references
+    }
+
     static func completions(room: BotGroupRoom, query: String) -> [BotMentions.Completion] {
         let members = room.members.compactMap { member -> BotMentions.Completion? in
             guard let handle = member.handle, !handle.isEmpty,
@@ -152,7 +296,7 @@ struct BotRoomActionCard: View {
                 summary: reader.summaryPresentation(for: action))
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                Text(identity).font(AppFont.caption()).foregroundStyle(.appSecondary)
+                Text(identity).font(AppFont.footnote(weight: .semibold)).foregroundStyle(.appSecondary)
                 if action.isRetry {
                     Button("Retry") { Task { await reader.act(action) } }.disabled(!reader.mayAct(action))
                 } else if action.isDiscard {
@@ -171,6 +315,7 @@ struct BotRoomActionCard: View {
                         .font(AppFont.callout())
                 }
             }
+            .buttonStyle(.bordered).buttonBorderShape(.capsule)
             .padding(16).frame(maxWidth: 560, alignment: .leading)
             .pendingRequestCardSurface(cornerRadius: BotPendingRequestCard.cornerRadius)
         }
@@ -217,9 +362,15 @@ struct BotComposerPillView: View {
         Group {
             switch pill {
             case .request(let text):
-                Button(action: onShowRequest) { Label(text, systemImage: "arrow.down.circle") }
+                Button(action: onShowRequest) {
+                    Label {
+                        Text(text).font(AppFont.footnote(weight: .semibold))
+                    } icon: {
+                        Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color("AttentionApproval"))
+                    }
+                }
             case .notice(let text):
-                Label(text, systemImage: "exclamationmark.circle")
+                Label(text, systemImage: "desktopcomputer")
             case .error(let text):
                 Button(action: onDismissError) { Label(text, systemImage: "exclamationmark.triangle") }
                     .accessibilityHint(Text("Dismisses this message"))

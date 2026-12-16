@@ -14,6 +14,13 @@ struct BotConnection: Codable, Equatable, Identifiable {
 
     var hasNoCredentials: Bool { username.isEmpty && oauth == nil }
 
+    func sharesRoomIdentity(with other: BotConnection) -> Bool {
+        id == other.id && address == other.address && username == other.username && password == other.password
+            && (headers ?? []) == (other.headers ?? [])
+            && oauth?.provider == other.oauth?.provider && oauth?.userID == other.oauth?.userID
+            && (installID == nil || other.installID == nil || installID == other.installID)
+    }
+
     static func installID(in status: BotJSON) -> String? {
         guard let value = status["install_id"].text, !value.isEmpty else { return nil }
         return value

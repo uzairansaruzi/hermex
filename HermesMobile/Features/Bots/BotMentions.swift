@@ -118,7 +118,10 @@ struct BotMentionTrigger {
     let query: String
     private static let token = try! NSRegularExpression(pattern: #"(^|\s)@([a-z0-9_-]*)$"#, options: .caseInsensitive)
 
-    static func detect(in text: String, selection: NSRange) -> Self? {
+    private static let roomToken = try! NSRegularExpression(pattern: #"(^|\s)@([a-z0-9._:-]*)$"#, options: .caseInsensitive)
+
+    static func detect(in text: String, selection: NSRange, inRoom: Bool = false) -> Self? {
+        let token = inRoom ? roomToken : Self.token
         let text = text as NSString
         guard selection.length == 0, selection.location >= 0, selection.location <= text.length else { return nil }
         let prefix = text.substring(to: selection.location)

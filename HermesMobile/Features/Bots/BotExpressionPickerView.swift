@@ -3,7 +3,8 @@ import SwiftUI
 @MainActor struct BotExpressionPickerView: View {
     let editor: BotProfileEditor
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
+    @ScaledMetric(relativeTo: .caption) private var columnWidth: CGFloat = 76
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var selected: BotAvatarExpression { BotAvatarExpression.resolve(editor.draft.appearance.expression) }
 
     var body: some View {
@@ -13,19 +14,22 @@ import SwiftUI
                     .padding(.top, 20)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(selected.localizedName)
-                LazyVGrid(columns: columns, spacing: 12) {
+                let column = GridItem(.adaptive(minimum: min(180, max(72, columnWidth))), spacing: 10)
+                LazyVGrid(columns: [column], spacing: 10) {
                     ForEach(BotAvatarExpression.allCases) { expression in
                         Button { editor.setExpression(expression) } label: {
                             VStack(spacing: 4) {
                                 BotAvatarMarkView(name: editor.profile.id, appearance: appearance(expression), size: 52)
-                                Text(expression.localizedName).font(AppFont.caption2()).foregroundStyle(.appSecondary).lineLimit(1)
-                                    .minimumScaleFactor(0.8)
+                                Text(expression.localizedName).font(AppFont.caption(weight: .medium))
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                                    .multilineTextAlignment(.center)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 78)
-                            .background(Color(uiColor: .appGroupedSurface), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .padding(.vertical, 10).padding(.horizontal, 4)
+                            .frame(maxWidth: .infinity, minHeight: 94)
+                            .background(Color(.appSurface), in: .rect(cornerRadius: 14))
                             .overlay {
                                 if selected == expression {
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.secondary, lineWidth: 2)
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.tint, lineWidth: 2)
                                 }
                             }
                         }
@@ -34,6 +38,7 @@ import SwiftUI
                         .accessibilityAddTraits(selected == expression ? .isSelected : [])
                     }
                 }
+                .frame(maxWidth: 520)
                 .padding(.horizontal, 16)
             }
             .padding(.bottom, 32)

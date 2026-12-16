@@ -16,7 +16,7 @@ Lives in: `HermesMobile/Features/Bots/BotsInboxView.swift`
 
 ## Reserve status space on pinned bot tiles
 
-`BotHeroTile` draws the longer status (`.waiting`), hidden, to hold the status line's height at the current text size whether a status shows or not. Statuses arrive after the tiles, and a tile changing height moved the whole list under the pinned bots. The line allows two lines so a long translation at a large text size still reads whole.
+`BotInboxChatLabel` draws the longer status (`.waiting`), hidden, to hold the status line's height at the current text size whether a status shows or not. Statuses arrive after the tiles, and a tile changing height moved the whole list under the pinned bots. The line allows two lines so a long translation at a large text size still reads whole.
 
 Lives in: `HermesMobile/Features/Bots/BotsInboxView.swift`
 
