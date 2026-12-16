@@ -21,7 +21,6 @@ final class OnboardingViewModel {
         didSet {
             invalidateProbedAuthStatusIfNeeded()
             dropReusedSignInIfMoved()
-            withholdSavedSignInAwayFromItsServer()
         }
     }
     var username = "" {
@@ -57,13 +56,6 @@ final class OnboardingViewModel {
     @ObservationIgnored private let hermesGateway: HermesGateway.Options
     @ObservationIgnored private var probedConnectionIdentity: String?
     @ObservationIgnored private var operationGeneration = 0
-    @ObservationIgnored private var savedSignIn: SavedSignIn?
-
-    private struct SavedSignIn {
-        let address: URL
-        let headerIDs: Set<UUID>
-        var withheld: (headers: [CustomHeader], password: String, needsPassword: Bool)?
-    }
 
     init(
         entry: Entry = .onboarding,
@@ -83,9 +75,6 @@ final class OnboardingViewModel {
             webuiNeedsPassword = true
         }
         customHeaders = savedHeaders
-        if let savedServer, let address = try? BotConnection.address(savedServer.absoluteString) {
-            savedSignIn = SavedSignIn(address: address, headerIDs: Set(savedHeaders.map(\.id)))
-        }
         errorMessage = initialErrorMessage
         if initialErrorMessage != nil {
             probedConnectionIdentity = nil
@@ -260,27 +249,6 @@ final class OnboardingViewModel {
               (try? BotConnection.address(serverURLString))
                 != (try? BotConnection.address(reused.connection.address.absoluteString)) else { return }
         dropReusedSignIn()
-    }
-
-    private func withholdSavedSignInAwayFromItsServer() {
-        guard var saved = savedSignIn,
-              !serverURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        let isAtSavedServer = (try? BotConnection.address(serverURLString)) == saved.address
-        if isAtSavedServer, let withheld = saved.withheld {
-            let names = Set(customHeaders.map { $0.sanitizedName.lowercased() })
-            customHeaders += withheld.headers.filter { !names.contains($0.sanitizedName.lowercased()) }
-            if password.isEmpty { password = withheld.password }
-            webuiNeedsPassword = withheld.needsPassword
-            saved.withheld = nil
-        } else if !isAtSavedServer, saved.withheld == nil {
-            saved.withheld = (customHeaders.filter { saved.headerIDs.contains($0.id) }, password, webuiNeedsPassword)
-            password = ""
-            webuiNeedsPassword = false
-            customHeaders.removeAll { saved.headerIDs.contains($0.id) }
-        } else {
-            return
-        }
-        savedSignIn = saved
     }
 
     private func dropReusedSignIn() {

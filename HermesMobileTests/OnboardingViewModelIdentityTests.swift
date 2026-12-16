@@ -86,25 +86,6 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         XCTAssertNil(viewModel.errorMessage, "inherited banner has no owner once inputs change")
     }
 
-    func testSavedPasswordAndHeadersStayWithTheirServer() {
-        let saved = CustomHeader(name: "CF-Access-Client-Secret", value: "secret")
-        let viewModel = OnboardingViewModel(savedServer: URL(string: "https://old.example.com"), savedHeaders: [saved])
-        viewModel.password = "typed"
-
-        viewModel.serverURLString = "https://old.example.com/"
-        XCTAssertEqual(viewModel.password, "typed")
-        XCTAssertEqual(viewModel.customHeaders, [saved])
-
-        viewModel.customHeaders[0].name = "cf-access-client-secret"
-        viewModel.serverURLString = "https://other.example.com"
-        XCTAssertEqual(viewModel.password, "")
-        XCTAssertTrue(viewModel.customHeaders.isEmpty)
-
-        viewModel.serverURLString = "https://old.example.com"
-        XCTAssertEqual(viewModel.password, "typed")
-        XCTAssertEqual(viewModel.customHeaders.map(\.id), [saved.id])
-    }
-
     enum GatePhase: String {
         case health
         case authStatus

@@ -17,6 +17,7 @@ struct SettingsServerPage: View {
     @State private var isRemoving = false
     @State private var webui: WebuiServerSettingsModel?
     @State private var hermesConnection: BotConnection?
+    @State private var didLoadHermesConnection = false
     @State private var profileServing: HermesProfileServing?
     @State private var moveRequest: MoveToHermesRequest?
 
@@ -77,7 +78,7 @@ struct SettingsServerPage: View {
             accountSections
         }
         .settingsPage(displayName.isEmpty ? hostFallback : displayName)
-        .modifier(SettingsTargetScroll(target: target, isReady: hermesConnection != nil))
+        .modifier(SettingsTargetScroll(target: target, isReady: didLoadHermesConnection))
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: displayName) { persistIdentity() }
         .onChange(of: initials) { persistIdentity() }
@@ -85,6 +86,7 @@ struct SettingsServerPage: View {
         .task {
             guard let server = activeHermesServer else { return }
             hermesConnection = try? BotConnectionStore().load(server: server)
+            didLoadHermesConnection = true
             let updates = HermesUpdateModel.for(server: server)
             updates.onUpdated = { version in
                 authManager.hermesServerUpdated(server: server, to: version)
