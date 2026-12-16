@@ -15,12 +15,12 @@ import SwiftUI
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    BotInteractiveFaceView(name: creator.name, appearance: creator.draft.appearance, size: 150, cue: cue)
-                        .padding(.top, 24).padding(.bottom, 20)
+                    BotInteractiveFaceView(name: creator.name, appearance: creator.draft.appearance, size: 104, cue: cue)
+                        .padding(.top, 12).padding(.bottom, 16)
                     if creator.hasStarted { results }
-                    card {
+                    BotEditorGroup {
                         TextField("Name your bot", text: Binding(get: { creator.draft.title }, set: { creator.setTitle($0); cue = BotFaceCue(.glanceDown) }))
-                            .font(AppFont.title3()).multilineTextAlignment(.center)
+                            .font(AppFont.title3(weight: .semibold)).multilineTextAlignment(.center)
                             .textInputAutocapitalization(.words)
                             .submitLabel(.done)
                             .disabled(creator.hasStarted)
@@ -37,19 +37,22 @@ import SwiftUI
                             .padding(.top, 10).padding(.horizontal, 12)
                     }
 
-                    lookCard.padding(.top, 20).disabled(creator.hasStarted)
+                    BotEditorHeading(title: "Appearance")
+                    lookCard.disabled(creator.hasStarted)
 
-                    sectionLabel("Setup")
-                    card {
+                    BotEditorHeading(title: "Setup")
+                    BotEditorGroup {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Role").font(AppFont.caption()).foregroundStyle(.appSecondary)
+                            Text("Role").font(AppFont.subheadline(weight: .medium)).foregroundStyle(.appSecondary)
                             TextField("What this bot is for (optional)", text: Binding(get: { creator.draft.role }, set: { creator.setRole($0) }), axis: .vertical)
                                 .lineLimit(1...3)
                         }
                         .padding(16)
-                        navigationRow(String(localized: "Model"), subtitle: creator.draft.model?.providerID,
+                        Divider().padding(.leading, 16)
+                        BotEditorLink(title: String(localized: "Model"), subtitle: creator.draft.model?.providerID,
                                       value: creator.draft.model?.displayName ?? String(localized: "Host default"),
                                       systemImage: "cpu") { showsModels = true }
+                        Divider().padding(.leading, 16)
                         Toggle(isOn: Binding(get: { creator.draft.sharesCredentials }, set: { creator.setSharesCredentials($0) })) {
                             Text("Use this Hermes’s API keys")
                         }
@@ -58,11 +61,12 @@ import SwiftUI
                     .disabled(creator.hasStarted)
                     if !creator.draft.sharesCredentials {
                         Text("The bot starts with no API keys. Add them in Hermes Desktop before it can answer.")
-                            .font(AppFont.caption2()).foregroundStyle(.appTertiary).padding(.horizontal, 12).padding(.top, 7)
+                            .font(AppFont.footnote()).foregroundStyle(.appSecondary).padding(.horizontal, 12).padding(.top, 7)
                     }
 
                     if !creator.isDuplicate { startingPoint.disabled(creator.hasStarted) }
                 }
+                .frame(maxWidth: 620)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
             }
@@ -74,15 +78,16 @@ import SwiftUI
                     if creator.phase == .created { dismiss() } else { Task { await creator.create() } }
                 } label: {
                     Group {
-                        if creator.phase == .creating { ProgressView().tint(.primary) }
+                        if creator.phase == .creating { Text("Creating…") }
                         else if creator.phase == .created { Text("Done") }
                         else { Text(creator.hasStarted ? "Try Again" : creator.isDuplicate ? "Duplicate" : "Create") }
                     }
-                    .font(AppFont.headline()).frame(maxWidth: .infinity).frame(height: 30)
+                    .font(AppFont.headline()).frame(maxWidth: 580, minHeight: 32)
                 }
                 .buttonStyle(.appProminent).buttonBorderShape(.capsule)
                 .disabled(!creator.canCreate && creator.phase != .created)
-                .padding(.horizontal, 24).padding(.vertical, 12)
+                .padding(.horizontal, 20).padding(.vertical, 10)
+                .frame(maxWidth: .infinity)
                 .background(.appMaterial(.bar))
             }
             .themedPageBackground()
@@ -110,8 +115,8 @@ import SwiftUI
     }
 
     @ViewBuilder private var startingPoint: some View {
-        sectionLabel("Instructions")
-        card {
+        BotEditorHeading(title: "Instructions")
+        BotEditorGroup {
             TextEditor(text: Binding(get: { creator.draft.instructions }, set: { creator.setInstructions($0) }))
                 .frame(minHeight: 130)
                 .scrollContentBackground(.hidden)
@@ -128,8 +133,8 @@ import SwiftUI
                 .padding(12)
         }
 
-        sectionLabel("Skills")
-        card {
+        BotEditorHeading(title: "Skills")
+        BotEditorGroup {
             Toggle(isOn: Binding(get: { creator.draft.skipsBundledSkills }, set: { creator.setSkipsBundledSkills($0) })) {
                 Text("Start without bundled skills")
             }
@@ -138,26 +143,18 @@ import SwiftUI
     }
 
     private var lookCard: some View {
-        card {
+        BotEditorGroup {
             BotAvatarShapePicker(name: creator.name, appearance: creator.draft.appearance) { shape in
                 creator.setShape(shape); cue = BotFaceCue(.hop)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 15) {
-                ForEach(BotAvatarColor.palette) { color in
-                    Button { creator.setColor(color.hex); cue = BotFaceCue(.wobble) } label: {
-                        Circle().fill(color.swatch).frame(width: 30, height: 30)
-                            .overlay { if creator.draft.appearance.color == color.hex { Circle().stroke(.secondary, lineWidth: 3).padding(-5) } }
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "Avatar color \(color.localizedName)"))
-                    .accessibilityAddTraits(creator.draft.appearance.color == color.hex ? .isSelected : [])
-                }
+            BotAvatarPalette(selection: creator.draft.appearance.color) { hex in
+                creator.setColor(hex); cue = BotFaceCue(.wobble)
             }
-            .padding(.horizontal, 16).padding(.bottom, 10)
-            navigationRow(String(localized: "Describe It"), subtitle: nil, value: "", systemImage: "sparkles") { showsDescribe = true }
+            Divider().padding(.horizontal, 16)
+            BotEditorLink(title: String(localized: "Describe It"), subtitle: nil, value: "", systemImage: "sparkles") { showsDescribe = true }
                 .disabled(!creator.holdsConnection)
-            navigationRow(String(localized: "Expression"), subtitle: nil,
+            Divider().padding(.leading, 52)
+            BotEditorLink(title: String(localized: "Expression"), subtitle: nil,
                           value: BotAvatarExpression.resolve(creator.draft.appearance.expression).localizedName,
                           systemImage: "face.smiling") { showsExpressions = true }
         }
@@ -179,7 +176,7 @@ import SwiftUI
             if let note = creator.note { Text(note).font(AppFont.caption()).foregroundStyle(.appSecondary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16).background(Color(uiColor: .appGroupedSurface), in: RoundedRectangle(cornerRadius: 18))
+        .padding(16).background(Color(.appSurface), in: RoundedRectangle(cornerRadius: 18))
         .padding(.bottom, 16)
     }
 
@@ -215,35 +212,6 @@ import SwiftUI
             isSelected: { creator.draft.model?.matchesSelection(modelID: $0.id, providerID: $0.providerID) == true },
             onSelect: { creator.setModel($0); showsModels = false }
         )
-    }
-
-    private func sectionLabel(_ title: LocalizedStringKey) -> some View {
-        Text(title).font(AppFont.subheadline()).foregroundStyle(.appTertiary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 10).padding(.top, 24).padding(.bottom, 8)
-    }
-
-    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(spacing: 0, content: content)
-            .background(Color(uiColor: .appGroupedSurface), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-    }
-
-    private func navigationRow(_ title: String, subtitle: String?, value: String, systemImage: String,
-                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: systemImage).foregroundStyle(.appSecondary).frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).foregroundStyle(.appPrimary)
-                    if let subtitle, !subtitle.isEmpty { Text(subtitle).font(AppFont.caption()).foregroundStyle(.appSecondary).lineLimit(1) }
-                }
-                Spacer(minLength: 8)
-                Text(value).font(AppFont.subheadline()).foregroundStyle(.appSecondary).lineLimit(1)
-                Image(systemName: "chevron.forward").font(AppFont.caption(weight: .semibold)).foregroundStyle(.appTertiary)
-            }
-            .padding(16).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     private func appearance(expression: BotAvatarExpression) -> BotProfileAppearance {

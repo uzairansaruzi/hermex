@@ -1,31 +1,31 @@
 import SwiftUI
 
 @MainActor struct BotRoomProfileView: View {
-    @Environment(\.scenePhase) private var scenePhase
     @Bindable var reader: BotRoomReader
     let roster: [BotProfile]
     let avatars: [String: UIImage]
     var onUpdateSignIn: () -> Void = {}
     @State private var name = ""
     @State private var confirmingDisband = false
-    @State private var visible = false
-    @State private var owner = UUID()
     @State private var revision = UUID()
     @FocusState private var editingName: Bool
 
     var body: some View {
         AppList {
             Section {
-                VStack(spacing: 24) {
-                    BotRoomAvatars(room: reader.room, roster: roster, avatars: avatars, size: 84)
+                VStack(spacing: 14) {
+                    BotRoomAvatars(room: reader.room, roster: roster, avatars: avatars, size: 72)
                     if reader.showsRename {
                         TextField("Group name", text: $name)
                             .font(AppFont.title2().bold()).multilineTextAlignment(.center)
+                            .padding(.vertical, 10).padding(.horizontal, 12)
+                            .background(Color(.appFillTertiary), in: .rect(cornerRadius: 14))
                             .focused($editingName).submitLabel(.done)
                             .disabled(!reader.mayRename)
                             .onSubmit { commitName() }
                         if name != reader.room.name {
                             Button("Save name") { commitName() }
+                                .buttonStyle(.appProminent).buttonBorderShape(.capsule)
                                 .disabled(!reader.mayRename || !BotRoomRPC.validName(name))
                         }
                         if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !BotRoomRPC.validName(name) {
@@ -33,7 +33,7 @@ import SwiftUI
                         }
                     } else { Text(reader.room.name).font(AppFont.title2().bold()) }
                 }
-                .frame(maxWidth: .infinity).padding(.vertical, 24)
+                .frame(maxWidth: .infinity).padding(.vertical, 12)
             }
             Section {
                 ForEach(reader.room.members) { member in
@@ -57,6 +57,7 @@ import SwiftUI
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if reader.showsDisband {
@@ -76,21 +77,8 @@ import SwiftUI
         } message: {
             Text("The room and its history will be removed from every device. All bots in it will stop. The room cannot be restored.")
         }
-        .task(id: revision) {
-            visible = true; name = reader.room.name
-            if scenePhase == .active { await reader.open(owner: owner) }
-        }
-        .onChange(of: reader.room.name) { if !editingName { name = reader.room.name } }
-        .onChange(of: scenePhase) {
-            guard visible else { return }
-            switch scenePhase {
-            case .background: reader.leave(owner: owner)
-            case .active where reader.link == .idle: revision = UUID()
-            default: break
-            }
-        }
-        .onDisappear { visible = false; reader.leave(owner: owner) }
-        .onChange(of: NetworkPathMonitor.shared.changeCount) { if visible { reader.networkPathDidChange() } }
+        .modifier(BotRoomConnectionLifecycle(reader: reader, revision: revision))
+        .onChange(of: reader.room.name, initial: true) { if !editingName { name = reader.room.name } }
     }
     private func commitName() {
         guard reader.mayRename, BotRoomRPC.validName(name) else { return }
@@ -99,9 +87,16 @@ import SwiftUI
         Task { await reader.rename(submitted) }
     }
     private func memberRow(_ member: BotGroupRoom.Member) -> some View {
-        HStack(spacing: 14) {
-            BotRoomMemberAvatar(member: member, roster: roster, avatars: avatars, size: 36)
-            Text(member.name)
+        HStack(spacing: 12) {
+            BotRoomMemberAvatar(member: member, roster: roster, avatars: avatars, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(member.name).font(AppFont.body(weight: .medium))
+                if let handle = member.handle, !handle.isEmpty, handle != member.name {
+                    Text(verbatim: "@" + handle).font(AppFont.subheadline()).foregroundStyle(.appSecondary)
+                }
+            }
         }
+        .frame(minHeight: 46)
+        .accessibilityElement(children: .combine)
     }
 }

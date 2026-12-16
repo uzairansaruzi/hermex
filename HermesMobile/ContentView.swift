@@ -605,6 +605,7 @@ struct HermesServerHome: View {
             }
         }
         .onChange(of: usesSplit, initial: true) { settings = settings?.afterWidthChange(usesSplit: usesSplit) }
+        .onChange(of: usesSplit) { if tab == .bots { inbox.selectedRoomReader?.homeLayoutWillChange() } }
         .modifier(HermesUpdateSignInModifier { authManager.hermesSignInRejected(server: server) })
         .onChange(of: tab) {
             readConnection()

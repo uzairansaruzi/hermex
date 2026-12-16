@@ -95,8 +95,12 @@ struct BotRoomEvent: Identifiable, Equatable {
     var isMessage: Bool { kind == "message.user" || kind == "message.member" }
     var replyQuote: String? {
         guard isMessage else { return nil }
-        return payload["text"].text?.split(whereSeparator: \.isNewline)
+        let first = payload["text"].text?.split(whereSeparator: \.isNewline)
             .lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+        guard kind == "message.member", let first, first.utf8.count <= 4096,
+              let formatted = try? AttributedString(markdown: first, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)),
+              !formatted.characters.isEmpty else { return first }
+        return String(formatted.characters)
     }
 
     static func hasConversation(in events: some Sequence<BotRoomEvent>) -> Bool {

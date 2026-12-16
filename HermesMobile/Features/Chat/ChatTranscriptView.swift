@@ -360,7 +360,7 @@ struct ChatTranscriptView: View {
 
     private let transcriptContentID = "chat-transcript-content"
 
-    fileprivate static let contentCoordinateSpace = "chat-transcript-content-space"
+    static let contentCoordinateSpace = "chat-transcript-content-space"
     private static let planRowID = "hermes-plan"
     private static let compressionCardFrameID = "compression-reference-card"
 
@@ -1583,7 +1583,7 @@ enum ChatTranscriptRowFreshness {
     }
 }
 
-private extension View {
+extension View {
     func reportsReflowFrame(
         _ id: String,
         to controller: ChatScrollPositionController,

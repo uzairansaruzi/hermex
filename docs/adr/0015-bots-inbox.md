@@ -14,9 +14,9 @@ The pinned bots' `LazyVGrid` is one List row, and a row merges every `.contextMe
 
 Lives in: `HermesMobile/Features/Bots/BotsInboxView.swift`
 
-## Reserve status space on pinned bot tiles
+## Show pinned bot status as a dot beside the name
 
-`BotHeroTile` draws the longer status (`.waiting`), hidden, to hold the status line's height at the current text size whether a status shows or not. Statuses arrive after the tiles, and a tile changing height moved the whole list under the pinned bots. The line allows two lines so a long translation at a large text size still reads whole.
+Pinned tiles hold only the avatar and the name, so they keep one height whether a status has arrived or not and the list under them never shifts. A waiting or working bot shows a dot in its attention color after the name, and an unread bot shows the accent dot; VoiceOver reads the status word. The full status text stays on the timeline rows.
 
 Lives in: `HermesMobile/Features/Bots/BotsInboxView.swift`
 

@@ -6,6 +6,8 @@ import SwiftUI
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var minimumTileWidth: CGFloat = 104
     @AppStorage(HeaderLogoColor.storageKey) private var headerLogoColorHex = HeaderLogoColor.defaultHex
     let server: URL
     private let home: HermesHome?
@@ -16,6 +18,8 @@ import SwiftUI
     @State private var showingSetup = false
     @State private var updatingSignIn = false
     @State private var revision = UUID()
+    @State private var listOwner = UUID()
+    @State private var openedRevision: UUID?
     @State private var editSelection: BotProfileEditSelection?
     @State private var creation: BotCreationIntent?
     @State private var roomCreator: BotRoomCreator?
@@ -29,8 +33,6 @@ import SwiftUI
     @State private var showingSectionOrder = false
     @State private var searchedRoom: BotRoomKey?
     @State private var searchedSequence: Int?
-    @State private var roomSequence: Int?
-    @State private var toast: String?
     @State private var hasSettled = false
     @State private var screenTarget: BotScreenTarget?
     @State private var hostLacksScreen = false
@@ -74,16 +76,16 @@ import SwiftUI
                 heldScreens = ScreenHoldStore.shared.holds(server: server).keys.sorted()
             }
             .overlay(alignment: .bottom) {
-                if let toast {
+                if let toast = inbox.roomExpiryToast {
                     Text(toast).font(AppFont.callout()).padding()
                         .background(.appMaterial(.regularMaterial), in: RoundedRectangle(cornerRadius: 16))
                         .padding().accessibilityAddTraits(.updatesFrequently)
                 }
             }
-            .task(id: toast) {
-                guard toast != nil else { return }
+            .task(id: inbox.roomExpiryToast) {
+                guard let toast = inbox.roomExpiryToast else { return }
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
-                toast = nil
+                if inbox.roomExpiryToast == toast { inbox.roomExpiryToast = nil }
             }
         attachPresentations(to: toasted)
     }
@@ -111,18 +113,23 @@ import SwiftUI
 
     @ViewBuilder private var regularWidthDetail: some View {
         if let profile = inbox.selection.profile, let connection = inbox.connection { chat(profile, connection) }
-        else if let key = inbox.selection.room, let connection = inbox.connection, connection.id == key.connectionID,
-                let room = inbox.rooms.first(where: { $0.id == key.roomID }) {
-            BotRoomView(reader: BotRoomReader(key: key, connection: connection, room: room, initialSequence: roomSequence, draft: inbox.selection.roomDraft, onExpired: {
-                inbox.expireRoom(key); inbox.selection.room = nil
-                toast = String(localized: "This room’s history is no longer available.")
-            }, onChanged: { inbox.updateRoom($0, connectionID: key.connectionID) }, onDisbanded: {
-                inbox.removeRoom(key); inbox.selection.room = nil
-            }), roster: inbox.profiles, avatars: inbox.avatars,
-                onUpdateSignIn: { inbox.noteRejectedSignIn(connection); inbox.selection.room = nil; updateSignIn() })
-                .id(key)
-                .onAppear { UsageReports.shared.record(.bots); inbox.selection.clearRoomDraft() }
-        } else { ContentUnavailableView("Select a Bot", systemImage: "bubble.left.and.bubble.right") }
+        else if let key = inbox.selection.room, let reader = inbox.roomReader(for: key) {
+            roomDetail(reader)
+        } else {
+            ContentUnavailableView("Select a Bot", systemImage: "bubble.left.and.bubble.right")
+        }
+    }
+
+    private func roomDetail(_ reader: BotRoomReader) -> some View {
+        BotRoomView(reader: reader, roster: inbox.profiles, avatars: inbox.avatars) {
+            guard inbox.selectedRoomReader === reader else { return }
+            inbox.noteRejectedSignIn(reader.connection)
+            inbox.selection.room = nil
+            updateSignIn()
+        }
+        .id(ObjectIdentifier(reader))
+        .onAppear { UsageReports.shared.record(.bots) }
+        .onChange(of: inbox.selection.roomDraft, initial: true) { inbox.adoptRoomDraft(in: reader) }
     }
 
     private var compactList: some View {
@@ -131,18 +138,7 @@ import SwiftUI
                 if let connection = inbox.connection { chat(profile, connection) }
             }
             .navigationDestination(item: $inbox.selection.room) { key in
-                if let connection = inbox.connection, connection.id == key.connectionID,
-                   let room = inbox.rooms.first(where: { $0.id == key.roomID }) {
-                    BotRoomView(reader: BotRoomReader(key: key, connection: connection, room: room, initialSequence: roomSequence, draft: inbox.selection.roomDraft, onExpired: {
-                        inbox.expireRoom(key); inbox.selection.room = nil
-                        toast = String(localized: "This room’s history is no longer available.")
-                    }, onChanged: { inbox.updateRoom($0, connectionID: key.connectionID) }, onDisbanded: {
-                        inbox.removeRoom(key); inbox.selection.room = nil
-                    }), roster: inbox.profiles, avatars: inbox.avatars,
-                        onUpdateSignIn: { inbox.noteRejectedSignIn(connection); inbox.selection.room = nil; updateSignIn() })
-                    .id(key)
-                    .onAppear { UsageReports.shared.record(.bots); inbox.selection.clearRoomDraft() }
-                }
+                if let reader = inbox.roomReader(for: key) { roomDetail(reader) }
             }
             .navigationDestination(item: $editSelection) { selection in
                 editProfile(selection)
@@ -158,63 +154,33 @@ import SwiftUI
                 }
             }
             if inbox.connection != nil {
+                let pinned = inbox.pinned
+                let sections = inbox.sections
+                let isEmpty = pinned.isEmpty && sections.isEmpty
                 if let message = inbox.errorMessage ?? inbox.routeAdvice {
-                    Text(message).font(AppFont.callout())
-                    if inbox.needsSignIn {
-                        Button("Update sign-in", action: updateSignIn)
-                    } else if inbox.needsAddress {
-                        if let home {
-                            Button("Add Server", action: home.avatar.addServer)
-                        } else {
-                            Button("Hermes connection") { showingSetup = true }
-                        }
-                    } else {
-                        Button("Reconnect") { revision = UUID() }
-                    }
-                } else if inbox.isLoadingRoster {
+                    recovery(message)
+                } else if inbox.isLoadingRoster && isEmpty {
                     ForEach(0..<4, id: \.self) { index in
-                        BotInboxSkeletonRow().listRowSeparator(.hidden).padding(.vertical, 12)
+                        BotInboxSkeletonRow()
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(Text("Loading bots"))
                             .accessibilityHidden(index > 0)
                     }
-                } else if inbox.profiles.isEmpty && inbox.link == .live {
-                    home == nil ? Text("No bots yet. Tap + to create one.") : Text("No bots yet. Tap New Chat to create one.")
+                } else if isEmpty && inbox.link == .live {
+                    emptyInbox
                 }
                 if let notice = inbox.notice {
-                    Text(notice).font(AppFont.callout()).foregroundStyle(.appSecondary).listRowSeparator(.hidden)
+                    Label(notice, systemImage: "info.circle")
+                        .font(AppFont.subheadline()).foregroundStyle(.appSecondary)
                 }
-                let pinned = inbox.pinned
-                if !pinned.isEmpty {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: min(pinned.count, 3)), spacing: 24) {
-                        ForEach(pinned) { chat in
-                            switch chat {
-                            case .bot(let profile):
-                                Menu { organizeMenu(profile) } label: {
-                                    BotHeroTile(profile: profile, avatar: inbox.avatars[profile.id], unread: inbox.isUnread(profile),
-                                                status: inbox.liveStatuses[profile.id], statusIsStale: inbox.liveStatusesAreStale)
-                                } primaryAction: { inbox.selection.profile = profile }
-                                .buttonStyle(.plain)
-                            case .room(let room):
-                                Menu { roomOrganizeMenu(room) } label: {
-                                    BotRoomHeroTile(room: room, roster: inbox.profiles, avatars: inbox.avatars)
-                                } primaryAction: { openRoom(room) }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 20)
-                    .listRowSeparator(.hidden)
-                }
-                chatSections(inbox.sections)
-                if home == nil && inbox.hiddenCount > 0 {
+                if !pinned.isEmpty { pinnedGrid(pinned) }
+                chatSections(sections)
+                if home == nil && inbox.hiddenCount > 0 && !(isEmpty && inbox.link == .live) {
                     Button(inbox.showsHidden ? "Hide hidden" : "Show hidden (\(inbox.hiddenCount))") {
                         inbox.showsHidden.toggle()
                     }
                     .font(AppFont.subheadline()).foregroundStyle(.appSecondary)
-                    .listRowSeparator(.hidden)
                 }
-            } else {
             }
         }
         .listStyle(.plain)
@@ -237,6 +203,71 @@ import SwiftUI
         .modifier(chrome)
     }
 
+    private func recovery(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label {
+                Text(message).font(AppFont.subheadline())
+            } icon: {
+                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color("AttentionApproval"))
+            }
+            Group {
+                if inbox.needsSignIn {
+                    Button("Update sign-in", systemImage: "key", action: updateSignIn)
+                } else if inbox.needsAddress {
+                    if let home {
+                        Button("Add Server", systemImage: "plus", action: home.avatar.addServer)
+                    } else {
+                        Button("Hermes connection", systemImage: "gearshape") { showingSetup = true }
+                    }
+                } else {
+                    Button("Reconnect", systemImage: "arrow.clockwise") { revision = UUID() }
+                }
+            }
+            .buttonStyle(.bordered).buttonBorderShape(.capsule)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.appFillTertiary), in: .rect(cornerRadius: 18))
+    }
+
+    private var emptyInbox: some View {
+        VStack(spacing: 16) {
+            if inbox.hiddenCount > 0 {
+                Button("Show hidden (\(inbox.hiddenCount))", systemImage: "eye") { inbox.showsHidden = true }
+            } else {
+                BotAvatarMarkView(name: "Hermes", appearance: BotProfileAppearance(look: [:], fallbackTitle: "Hermes"), size: 72)
+                Button("Add a bot", systemImage: "plus") { creation = .new }
+            }
+        }
+        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+        .padding(.vertical, 32)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func pinnedGrid(_ pinned: [BotInbox.ChatRow]) -> some View {
+        let accessibility = dynamicTypeSize.isAccessibilitySize
+        let column: GridItem.Size = accessibility ? .flexible() : .adaptive(minimum: min(150, max(100, minimumTileWidth)))
+        return LazyVGrid(columns: [GridItem(column, spacing: 8, alignment: .top)], spacing: 8) {
+            ForEach(pinned) { chat in
+                Menu {
+                    switch chat {
+                    case .bot(let profile): organizeMenu(profile)
+                    case .room(let room): roomOrganizeMenu(room)
+                    }
+                } label: {
+                    BotInboxChatLabel(chat: chat, inbox: inbox, pinned: true, selected: usesSplit && selectedChatID == chat.id)
+                } primaryAction: { open(chat) }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: accessibility ? .infinity : CGFloat(min(3, pinned.count)) * 132)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Pinned")
+        .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
+    }
+
     @ViewBuilder private var homeHeader: some View {
         if let home {
             SessionsHeader(logoColor: HeaderLogoColor.color(for: headerLogoColorHex), avatar: home.avatar,
@@ -252,16 +283,20 @@ import SwiftUI
                         openSetup: { showingSetup = true }, filter: { filterMenu }, newChat: { newChatMenu })
     }
 
+    @ViewBuilder private var creationButtons: some View {
+        Button("New Bot", systemImage: "plus.bubble") { creation = .new }
+        Button("New Group Chat", systemImage: "person.2") {
+            guard let connection = inbox.connection else { return }
+            roomCreator = BotRoomCreator(server: server, connection: connection, roster: inbox.profiles,
+                seatable: inbox.roomCapabilities.seatableProfiles,
+                onReconciled: { inbox.reconcileRooms($0, connectionID: connection.id) })
+        }
+        .disabled(!inbox.roomCapabilities.enabled || !inbox.roomCapabilities.methods.contains("groups.create"))
+    }
+
     private var newChatMenu: some View {
         Menu {
-            Button("New Bot", systemImage: "plus.bubble") { creation = .new }
-            Button("New Group Chat", systemImage: "person.2") {
-                guard let connection = inbox.connection else { return }
-                roomCreator = BotRoomCreator(server: server, connection: connection, roster: inbox.profiles,
-                    seatable: inbox.roomCapabilities.seatableProfiles,
-                    onReconciled: { inbox.reconcileRooms($0, connectionID: connection.id) })
-            }
-            .disabled(!inbox.roomCapabilities.enabled || !inbox.roomCapabilities.methods.contains("groups.create"))
+            creationButtons
             if home == nil && inbox.reorderableSectionNames.count >= 2 {
                 Divider()
                 Button("Reorder Sections…", systemImage: "arrow.up.arrow.down") { showingSectionOrder = true }
@@ -298,7 +333,11 @@ import SwiftUI
     private func openSearchSelection() {
         defer { searchedProfile = nil; searchedRoom = nil; searchedSequence = nil }
         if let key = searchedRoom, key.connectionID == inbox.connection?.id,
-           inbox.rooms.contains(where: { $0.id == key.roomID }) { roomSequence = searchedSequence; inbox.selection.room = key; return }
+           inbox.rooms.contains(where: { $0.id == key.roomID }) {
+            inbox.selection.room = key
+            inbox.roomReader(for: key)?.initialSequence = searchedSequence
+            return
+        }
         guard let searched = searchedProfile, inbox.connection?.id == searched.connectionID else { return }
         inbox.selection.open(searched, connection: inbox.connection, profiles: inbox.profiles, returnsToSessions: false)
     }
@@ -313,8 +352,8 @@ import SwiftUI
                     Group {
                         if let name = section.name { Text(verbatim: name) } else { Text("Other chats") }
                     }
-                    .font(AppFont.subheadline(weight: .semibold)).foregroundStyle(.appSecondary)
-                    .lineLimit(1).truncationMode(.tail).textCase(nil)
+                    .font(AppFont.title3(weight: .bold)).foregroundStyle(.appPrimary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2).textCase(nil)
                     .accessibilityAddTraits(.isHeader)
                 }
             } else {
@@ -327,20 +366,19 @@ import SwiftUI
         ForEach(chats) { chat in
             switch chat {
             case .bot(let profile):
-                row(profile, dimmed: profile.hidden)
+                row(profile)
             case .room(let room):
                 if let key = inbox.roomKey(room) { roomRow(room, key: key) }
             }
         }
     }
 
-    private func row(_ profile: BotProfile, dimmed: Bool) -> some View {
+    private func row(_ profile: BotProfile) -> some View {
         Button { inbox.selection.profile = profile } label: {
-            BotInboxRow(profile: profile, avatar: inbox.avatars[profile.id], unread: inbox.isUnread(profile),
-                        status: inbox.liveStatuses[profile.id], statusIsStale: inbox.liveStatusesAreStale)
+            BotInboxChatLabel(chat: .bot(profile), inbox: inbox, selected: usesSplit && inbox.selection.profile?.id == profile.id)
         }
         .buttonStyle(.plain)
-        .opacity(dimmed ? 0.5 : 1)
+        .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
         .contextMenu { organizeMenu(profile) }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             Button {
@@ -365,8 +403,6 @@ import SwiftUI
                 }
             }
         }
-        .listRowSeparator(.hidden)
-        .padding(.vertical, 12)
     }
 
     private func updateSignIn() {
@@ -402,10 +438,10 @@ import SwiftUI
         let pinned = inbox.isRoomPinned(room)
         let hidden = inbox.isRoomHidden(room)
         return Button { openRoom(room) } label: {
-            BotRoomInboxRow(room: room, roster: inbox.profiles, avatars: inbox.avatars)
+            BotInboxChatLabel(chat: .room(room), inbox: inbox, selected: usesSplit && inbox.selection.room == key)
         }
-        .id(key).buttonStyle(.plain).listRowSeparator(.hidden)
-        .opacity(hidden ? 0.5 : 1)
+        .id(key).buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
         .contextMenu { roomOrganizeMenu(room) }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             Button { inbox.setRoomPinned(!pinned, room) } label: {
@@ -419,7 +455,8 @@ import SwiftUI
             }
             .tint(.gray)
             if inbox.mayDisbandRoom(room) {
-                Button(role: .destructive) { disbanding = room } label: {
+                Divider()
+        Button(role: .destructive) { disbanding = room } label: {
                     Label("Disband", systemImage: "trash")
                 }
             }
@@ -428,7 +465,7 @@ import SwiftUI
 
     private func openRoom(_ room: BotGroupRoom) {
         guard let key = inbox.roomKey(room) else { return }
-        roomSequence = nil; inbox.selection.room = key
+        inbox.selection.room = key
     }
 
     private var sceneActions: HermexSceneActions? {
@@ -515,6 +552,7 @@ import SwiftUI
         } label: {
             Label(inbox.isRoomHidden(room) ? "Unhide" : "Hide group", systemImage: inbox.isRoomHidden(room) ? "eye" : "eye.slash")
         }
+        Divider()
         Button(role: .destructive) { disbanding = room } label: {
             Label("Disband", systemImage: "trash")
         }
@@ -545,6 +583,7 @@ import SwiftUI
                 Label(profile.hidden ? "Unhide" : "Hide bot", systemImage: profile.hidden ? "eye" : "eye.slash")
             }
             sectionMenu(profile)
+            Divider()
             Button { creation = .duplicate(profile) } label: {
                 Label("Duplicate", systemImage: "plus.square.on.square")
             }
@@ -581,7 +620,7 @@ extension BotsInboxView {
     private func attachPresentations(to content: some View) -> some View {
         content
             .sheet(isPresented: Binding(get: { roomCreator != nil }, set: { if !$0 { roomCreator = nil } }), onDismiss: {
-                if let key = createdRoom, key.connectionID == inbox.connection?.id { roomSequence = nil; inbox.selection.room = key }
+                if let key = createdRoom, key.connectionID == inbox.connection?.id { inbox.selection.room = key }
                 createdRoom = nil
             }) {
                 if let creator = roomCreator {
@@ -649,7 +688,7 @@ extension BotsInboxView {
             .onChange(of: inbox.connection?.id) {
                 showingSearch = false
                 searchedProfile = nil
-                searchedRoom = nil; searchedSequence = nil; roomSequence = nil
+                searchedRoom = nil; searchedSequence = nil
                 inbox.selection.room = nil; inbox.selection.conversation = nil
                 editSelection = nil
                 creation = nil
@@ -679,8 +718,14 @@ extension BotsInboxView {
                 }
             }
             .task(id: revision) {
+                guard !Task.isCancelled else { return }
                 inbox.offlineCache = modelContext
-                await inbox.open(); hasSettled = true; openPendingDestination()
+                if openedRevision != nil, openedRevision != revision { inbox.listReaders.cancelOpening() }
+                openedRevision = revision
+                let opening = inbox.listReaders.enter(listOwner) { [inbox] in await inbox.open() }
+                await opening.value
+                guard !Task.isCancelled, !opening.isCancelled else { return }
+                hasSettled = true; openPendingDestination()
                 if let connection = inbox.connection { await ScreenHolds.reconcile(server: server, connection: connection) }
             }
             .onChange(of: inbox.link) { openPendingDestination() }
@@ -688,12 +733,14 @@ extension BotsInboxView {
             .refreshable { await inbox.open() }
             .onChange(of: scenePhase) {
                 switch scenePhase {
-                case .background: inbox.close()
+                case .background:
+                    inbox.listReaders.cancelOpening()
+                    inbox.close()
                 case .active where inbox.link == .idle: revision = UUID()
                 default: break
                 }
             }
-            .onDisappear { inbox.close() }
+            .onDisappear { inbox.listReaders.leave(listOwner) { inbox.close() } }
             .onChange(of: NetworkPathMonitor.shared.changeCount) { inbox.networkPathDidChange() }
     }
 }
@@ -791,107 +838,197 @@ private struct BotProfileEditSelection: Identifiable, Hashable {
     var id: String { connectionID.uuidString + "|" + profileID }
 }
 
-private struct BotHeroTile: View {
-    let profile: BotProfile
-    let avatar: UIImage?
-    let unread: Bool
-    let status: BotLiveStatus?
-    let statusIsStale: Bool
+private struct BotInboxAvatar: View {
+    let chat: BotInbox.ChatRow
+    let inbox: BotInbox
+    let size: CGFloat
+
     var body: some View {
-        VStack(spacing: 14) {
-            BotAvatarView(profile: profile, avatar: avatar, size: 84)
-            VStack(spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(profile.name).font(AppFont.body()).foregroundStyle(.appSecondary).lineLimit(1)
-                    if unread { BotUnreadDot() }
-                }
-                BotLiveStatusLabel(status: .waiting, font: AppFont.footnote(weight: .semibold), isStale: false)
-                    .lineLimit(2).multilineTextAlignment(.center).hidden().accessibilityHidden(true)
-                    .overlay(alignment: .top) {
-                        if let status {
-                            BotLiveStatusLabel(status: status, font: AppFont.footnote(weight: .semibold), isStale: statusIsStale)
-                                .lineLimit(2).multilineTextAlignment(.center)
+        switch chat {
+        case .bot(let profile):
+            BotAvatarView(profile: profile, avatar: inbox.avatars[profile.id], size: size)
+        case .room(let room):
+            BotRoomAvatars(room: room, roster: inbox.profiles, avatars: inbox.avatars, size: size, clustered: true)
+        }
+    }
+}
+
+struct BotInboxChatLabel: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let chat: BotInbox.ChatRow
+    let inbox: BotInbox
+    var pinned = false
+    var selected = false
+
+    private var profile: BotProfile? {
+        if case .bot(let profile) = chat { return profile }
+        return nil
+    }
+
+    private var hidden: Bool {
+        switch chat {
+        case .bot(let profile): profile.hidden
+        case .room(let room): inbox.isRoomHidden(room)
+        }
+    }
+
+    private var status: BotLiveStatus? { profile.flatMap { inbox.liveStatuses[$0.id] } }
+    private var waiting: Bool { status == .waiting && !inbox.liveStatusesAreStale }
+    private var unread: Bool { profile.map { inbox.isUnread($0) } ?? false }
+    private var accessibility: Bool { dynamicTypeSize.isAccessibilitySize }
+    private var draftStatus: String? {
+        guard case .room(let room) = chat else { return nil }
+        return inbox.draftStatus(for: room)
+    }
+
+    var body: some View {
+        Group {
+            if pinned && !accessibility {
+                VStack(spacing: 0) {
+                    BotInboxAvatar(chat: chat, inbox: inbox, size: 104)
+                    HStack(spacing: 6) {
+                        title.lineLimit(1)
+                        if let indicator = pinnedIndicator {
+                            Circle().fill(indicator.color).frame(width: 9, height: 9)
+                                .accessibilityLabel(indicator.label)
                         }
                     }
-            }
-        }
-        .frame(maxWidth: 132)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct BotRoomHeroTile: View {
-    let room: BotGroupRoom
-    let roster: [BotProfile]
-    let avatars: [String: UIImage]
-    var body: some View {
-        VStack(spacing: 14) {
-            BotRoomAvatars(room: room, roster: roster, avatars: avatars, size: 60).frame(height: 84)
-            Text(room.name).font(AppFont.body()).foregroundStyle(.appSecondary).lineLimit(1)
-        }
-        .frame(maxWidth: 132)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(room.name))
-    }
-}
-
-private struct BotInboxRow: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    let profile: BotProfile
-    let avatar: UIImage?
-    let unread: Bool
-    let status: BotLiveStatus?
-    let statusIsStale: Bool
-    private var chip: String? {
-        guard let description = profile.description, description.count <= 24,
-              profile.preview?.isEmpty == false else { return nil }
-        return description
-    }
-    private var subline: String {
-        if let preview = profile.preview, !preview.isEmpty { return preview }
-        return profile.description ?? profile.id
-    }
-    var body: some View {
-        HStack(spacing: 14) {
-            BotAvatarView(profile: profile, avatar: avatar, size: 44)
-            VStack(alignment: .leading, spacing: 4) {
-                if dynamicTypeSize.isAccessibilitySize {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) { nameAndChip }
-                    trailingSlot
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        nameAndChip
-                        Spacer(minLength: 8)
-                        trailingSlot
+                    if let draftStatus { draftLabel(draftStatus) }
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+            } else {
+                HStack(spacing: 10) {
+                    BotInboxAvatar(chat: chat, inbox: inbox, size: 56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        heading
+                        if let draftStatus {
+                            let preview = chat.preview
+                            let detail = accessibility ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 5))
+                            detail {
+                                draftLabel(draftStatus)
+                                if let preview {
+                                    if !accessibility {
+                                        Text(verbatim: "·").foregroundStyle(.appSecondary).accessibilityHidden(true)
+                                    }
+                                    previewLabel(preview)
+                                }
+                            }
+                        } else if let preview = chat.preview {
+                            previewLabel(preview)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if unread {
+                        Circle().fill(Color.accentColor).frame(width: 10, height: 10)
+                            .accessibilityLabel("Unread")
                     }
                 }
-                HStack(spacing: 8) {
-                    Text(subline).font(AppFont.body()).foregroundStyle(.appSecondary).lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 12)
+            }
+        }
+        .background {
+            if selected || waiting {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(selected ? Color(.appAccent).opacity(0.13) : Color("AttentionApproval").opacity(0.09))
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func previewLabel(_ text: String) -> some View {
+        Text(text)
+            .font(AppFont.body())
+            .foregroundStyle(.appSecondary)
+            .lineLimit(accessibility ? 3 : 1)
+    }
+
+    private func draftLabel(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(AppFont.footnote(weight: .semibold))
+            .foregroundStyle(.tint)
+            .lineLimit(accessibility ? nil : 2)
+            .layoutPriority(1)
+    }
+
+    private var pinnedIndicator: (color: Color, label: String)? {
+        if let status {
+            let stale = inbox.liveStatusesAreStale
+            let (color, word) = switch status {
+            case .waiting: (Color("AttentionApproval"), String(localized: "Waiting for you"))
+            case .working: (Color("AttentionWorking"), String(localized: "Working"))
+            }
+            return stale ? (Color(.secondaryLabel), String(localized: "Last known: \(word)")) : (color, word)
+        }
+        return unread ? (Color.accentColor, String(localized: "Unread")) : nil
+    }
+
+    @ViewBuilder private var heading: some View {
+        if accessibility {
+            title
+            role
+            activity
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    title
+                    role
                     Spacer(minLength: 0)
-                    if unread { BotUnreadDot() }
+                    activity
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    title
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        role
+                        activity
+                    }
                 }
             }
         }
-        .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private var nameAndChip: some View {
-        Text(profile.name).font(AppFont.headline()).lineLimit(1)
-        if let chip {
-            Text(chip).font(AppFont.footnote()).foregroundStyle(.appSecondary).lineLimit(1)
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 6))
-                .layoutPriority(-1)
+    private var title: some View {
+        HStack(spacing: 5) {
+            Text(chat.name)
+                .font(pinned && !accessibility ? AppFont.body() : AppFont.title3(weight: .medium))
+                .foregroundStyle(hidden ? .appSecondary : .appPrimary)
+                .lineLimit(accessibility ? nil : 2)
+            if pinned && accessibility {
+                Image(systemName: "pin.fill").font(AppFont.caption()).foregroundStyle(.appSecondary)
+                    .accessibilityLabel("Pinned")
+            }
+            if hidden {
+                Image(systemName: "eye.slash").font(AppFont.caption()).foregroundStyle(.appSecondary)
+                    .accessibilityLabel("Hidden")
+            }
         }
     }
 
-    @ViewBuilder private var trailingSlot: some View {
+    @ViewBuilder private var role: some View {
+        if let description = profile?.description, description.count <= 24, profile?.preview?.isEmpty == false {
+            Text(description).font(AppFont.caption(weight: .medium)).foregroundStyle(.appSecondary)
+                .lineLimit(accessibility ? nil : 1)
+                .padding(.horizontal, 7).padding(.vertical, 2)
+                .background(Color(.appFillTertiary), in: .rect(cornerRadius: 6))
+        }
+    }
+
+    @ViewBuilder private var activity: some View {
         if let status {
-            BotLiveStatusLabel(status: status, font: AppFont.subheadline(weight: .semibold), isStale: statusIsStale)
-                .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
-        } else if let date = profile.lastActive {
+            statusLabel(status).layoutPriority(1)
+        } else if let date = chat.activity {
             Text(BotInboxDateLabel.text(for: date)).font(AppFont.subheadline()).foregroundStyle(.appSecondary)
         }
+    }
+
+    private func statusLabel(_ status: BotLiveStatus) -> some View {
+        let font = pinned && !accessibility ? AppFont.caption(weight: .semibold) : AppFont.footnote(weight: .semibold)
+        return BotLiveStatusLabel(status: status, font: font, isStale: inbox.liveStatusesAreStale)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -912,25 +1049,18 @@ private struct BotLiveStatusLabel: View {
 
 private struct BotInboxSkeletonRow: View {
     var body: some View {
-        HStack(spacing: 14) {
-            Circle().fill(.fill.tertiary).frame(width: 44, height: 44)
+        HStack(spacing: 12) {
+            Circle().fill(Color(.appFillTertiary)).frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(verbatim: "Chief of Staff").font(AppFont.headline())
                     Spacer(minLength: 8)
                     Text(verbatim: "Saturday").font(AppFont.subheadline())
                 }
-                Text(verbatim: "Reading the latest conversation").font(AppFont.body())
+                Text(verbatim: "Reading the latest conversation").font(AppFont.subheadline()).lineLimit(1)
             }
             .redacted(reason: .placeholder)
         }
-    }
-}
-
-private struct BotUnreadDot: View {
-    var body: some View {
-        Circle().fill(Color.accentColor).frame(width: 10, height: 10)
-            .accessibilityLabel("Unread")
     }
 }
 

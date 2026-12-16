@@ -1710,8 +1710,9 @@ A share (not a Shortcut text) first opens the Share To sheet over the list (#191
 session over the list, a Bot Chat through `pendingBotDestination` on the Bots tab. A group room
 takes text only, since `groups.send` carries no files: its row is disabled for a share with files,
 and a text share is consumed as the room opens, its text handed over in memory
-(`BotInboxSelection.open(room:draft:)`) and cleared once the room shows, so a rebuilt room view
-never offers it again. Rooms list from the inbox's room list, cached rows included; the sheet opens the inbox if it is idle and closes it on dismiss unless it handed a room to Bots; a Bot Chat pick closes it before the draft move, so the Bots tab opens its own inbox and dismissal can't close that one. The sheet lists what the extension skipped, since Bot Chat and rooms show no share notice. A share queued behind a room pick waits while that room stays open (`sharedRoom`), then turns to Sessions once the user leaves it: in compact layout, turning to Sessions clears the Bots selection and the room's handed-over text with it. Cancel or swipe-down releases the share,
+(`BotInboxSelection.open(room:draft:)`). The reader consumes that handoff once and appends the text
+to any existing draft. Text that arrives during an unresolved send waits in memory until the draft
+can be edited again. Rooms list from the inbox's room list, cached rows included; the sheet opens the inbox if it is idle and closes it on dismiss unless it handed a room to Bots; a Bot Chat pick closes it before the draft move, so the Bots tab opens its own inbox and dismissal can't close that one. The sheet lists what the extension skipped, since Bot Chat and rooms show no share notice. A share queued behind a room pick waits while that room stays open (`sharedRoom`), then turns to Sessions once the user leaves it. In compact layout this clears the Bots selection and parks the draft in the inbox. Cancel or swipe-down releases the share,
 which is offered again on the next foreground. A share stays reserved while the sheet is open, and the extension skips
 content already queued or reserved, so a reservation left by an earlier launch (the app quit or was
 killed over the sheet) returns to the queue on the next reserve (`reservationOwner`) instead of after
@@ -2381,9 +2382,9 @@ depends on a command in flight, so rows don't change while one runs. It sets
 a scheduled post's task included) with the message's first non-empty line, the
 message's `thread_id` (an unthreaded member message starts a fresh one), and
 `@handle` before the draft for a member unless the draft's first word already is
-that mention. Cancelling the chip or an accepted send clears it. A reply becomes that
-thread's current discussion instead of queuing an independent thread. It does not
-promise immediate cancellation of already running work.
+that mention. Cancelling or switching a reply removes only the unchanged prefix that
+Hermex inserted. Typed mentions stay in the draft. An accepted send clears the chip.
+A reply continues its thread. Work already in progress may still finish.
 `groups.send` acknowledges a durable append and admission, not a bot response.
 The result inserts one bubble by sequence without advancing the log read cursor;
 polling cannot duplicate that bubble or skip earlier events. The server may trim
@@ -2395,8 +2396,11 @@ thread and text; ordinary Send in that composer stays disabled while its outcome
 is unresolved, and the reply chip cannot be cancelled. The room keeps one draft and one uncertain send.
 Pending log suppression matches the exact server event identity, not the thread,
 so earlier user messages in a continued thread remain visible.
-Pending commands are invalidated before a room closes or backgrounds. Drafts and
-uncertain commands stay with that room reader in memory, never another connection.
+Pending commands are invalidated before a room closes or backgrounds. While the
+inbox is alive, leaving a room preserves its draft, reply and unconfirmed send in
+memory. Reopening the same room can resume them under the same connection and
+authority epoch. Only Retry can resubmit an unconfirmed send. Removing a room or
+changing the connection identity clears the corresponding drafts.
 
 Stop targets every bot in the room without confirmation. Its `cancelled` receipt
 is informational; the status stays Stopping until a subsequent state read reports

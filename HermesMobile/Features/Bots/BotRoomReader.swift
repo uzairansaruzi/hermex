@@ -6,7 +6,13 @@ import Observation
     enum Link: Equatable { case idle, connecting, live, stopped }
     let key: BotRoomKey
     let connection: BotConnection
-    let initialSequence: Int?
+    @ObservationIgnored var initialSequence: Int? {
+        didSet {
+            didOpen = false
+            transcript = BotRoomTranscriptState(sequence: initialSequence)
+        }
+    }
+    @ObservationIgnored private(set) var transcript: BotRoomTranscriptState
     @ObservationIgnored private let cache: BotHistoryCache
     @ObservationIgnored private(set) var historyRemoval: Task<Void, Never>?
     private(set) var room: BotGroupRoom
@@ -18,9 +24,17 @@ import Observation
     private(set) var hasEarlier = false
     private(set) var loadingEarlier = false
     private(set) var foreignAuthority = false
-    var draft = ""
+    var draft = "" {
+        didSet {
+            if let replyPrefix, !draft.hasPrefix(replyPrefix) { self.replyPrefix = nil }
+        }
+    }
+    @ObservationIgnored private var replyPrefix: String?
+    @ObservationIgnored private var pendingShare = ""
+    @ObservationIgnored private var visibleEditors: [UUID] = []
+    @ObservationIgnored private var editorPosition: ComposerEditorPosition?
     private(set) var reply: Reply?
-    private(set) var replyRequest = 0
+    private(set) var composerFocusRequest = 0
     private(set) var uncertainSend: Send?
     private(set) var commandMessage: String?
     private(set) var uncertainDisband = false
@@ -34,20 +48,55 @@ import Observation
         let name: String
         let quote: String
     }
+    struct SavedDraft {
+        let text: String
+        let reply: Reply?
+        let replyPrefix: String?
+        let pendingShare: String
+        let uncertainSend: Send?
+        let authority: String?
+        let epoch: Int?
+
+        func isCurrent(in room: BotGroupRoom) -> Bool {
+            authority == room.authority && epoch == room.epoch
+        }
+
+        func kept(in room: BotGroupRoom) -> SavedDraft? {
+            guard !room.disbanded else { return nil }
+            return isCurrent(in: room) ? self : textOnly(authority: room.authority, epoch: room.epoch)
+        }
+
+        func textOnly(authority: String?, epoch: Int?) -> SavedDraft? {
+            var text = text
+            if let replyPrefix, text.hasPrefix(replyPrefix) { text.removeFirst(replyPrefix.count) }
+            guard text.contains(where: { !$0.isWhitespace }) || !pendingShare.isEmpty else { return nil }
+            return SavedDraft(text: text, reply: nil, replyPrefix: nil, pendingShare: pendingShare,
+                              uncertainSend: nil, authority: authority, epoch: epoch)
+        }
+    }
     struct Send: Equatable {
         let text: String
         let eventID: String
         let threadID: String
-        init(text: String, threadID: String?) {
+        let authority: String?
+        let epoch: Int?
+        init(text: String, threadID: String?, room: BotGroupRoom) {
             self.text = text; eventID = UUID().uuidString
             self.threadID = threadID ?? UUID().uuidString
+            authority = room.authority; epoch = room.epoch
+        }
+
+        func isCurrent(in room: BotGroupRoom) -> Bool {
+            authority == room.authority && epoch == room.epoch
         }
         var serverEventID: String {
             "user:" + SHA256.hash(data: Data(eventID.utf8)).map { String(format: "%02x", $0) }.joined()
         }
     }
     @ObservationIgnored private var didOpen = false
-    @ObservationIgnored private var viewOwner: UUID?
+    @ObservationIgnored private var dropsThreadStateWhenIdle = false
+    @ObservationIgnored private var isRetired = false
+    private var viewOwner: UUID?
     @ObservationIgnored private var commandID: UUID?
     @ObservationIgnored private var dispatched = false
     @ObservationIgnored private var sending: Send?
@@ -66,7 +115,7 @@ import Observation
     @ObservationIgnored private let reconnect: BotReconnectSchedule
 
     init(key: BotRoomKey, connection: BotConnection, room: BotGroupRoom,
-         cache: BotHistoryCache = .shared, initialSequence: Int? = nil, draft: String = "",
+         cache: BotHistoryCache = .shared, initialSequence: Int? = nil, restoring saved: SavedDraft? = nil,
          makeWire: (@MainActor (BotConnection) -> any BotTransport)? = nil,
          onExpired: @escaping () -> Void = {},
          onChanged: @escaping (BotGroupRoom) -> Void = { _ in },
@@ -74,18 +123,64 @@ import Observation
          reconnectDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(16), .seconds(30)],
          isNetworkAvailable: @escaping @MainActor () -> Bool = { NetworkPathMonitor.shared.isSatisfied }) {
         self.key = key; self.connection = connection; self.room = room
-        self.cache = cache; self.initialSequence = initialSequence; self.draft = draft
+        self.cache = cache; self.initialSequence = initialSequence
+        transcript = BotRoomTranscriptState(sequence: initialSequence)
         self.onChanged = onChanged; self.onDisbanded = onDisbanded
         self.makeWire = makeWire ?? { BotClient(saved: $0, server: key.server) }; self.onExpired = onExpired
         reconnect = BotReconnectSchedule(delays: reconnectDelays, limit: reconnectDelays.count,
                                          isNetworkAvailable: isNetworkAvailable)
+        if let saved = saved?.kept(in: room) {
+            draft = saved.text
+            reply = saved.reply
+            replyPrefix = saved.replyPrefix
+            pendingShare = saved.pendingShare
+            uncertainSend = saved.uncertainSend
+            mergePendingShare()
+        }
         if let recent = cache.recent.log(for: .init(key)) {
             log = recent; publishLog()
             hasRecentLog = true
         }
     }
 
+    func homeLayoutWillChange() {
+        visibleEditors.removeAll()
+    }
+
+    func showEditor(_ id: UUID) -> ComposerEditorPosition? {
+        hideEditor(id)
+        visibleEditors.append(id)
+        guard mayEditDraft, editorPosition?.draft == draft else { return nil }
+        return editorPosition
+    }
+
+    func hideEditor(_ id: UUID) {
+        visibleEditors.removeAll { $0 == id }
+    }
+
+    func remember(_ position: ComposerEditorPosition, editor: UUID) {
+        guard visibleEditors.last == editor else { return }
+        editorPosition = position
+    }
+
+    func canAttach(_ owner: UUID) -> Bool {
+        !isRetired && (viewOwner == nil || viewOwner == owner)
+    }
+
+    func retire() -> SavedDraft? {
+        isRetired = true
+        viewOwner = nil
+        visibleEditors.removeAll()
+        close()
+        guard !uncertainDisband,
+              reply != nil || uncertainSend != nil || draft.contains(where: { !$0.isWhitespace }) else { return nil }
+        let saved = SavedDraft(text: draft, reply: reply, replyPrefix: replyPrefix, pendingShare: pendingShare,
+                               uncertainSend: uncertainSend, authority: room.authority, epoch: room.epoch)
+        return foreignAuthority ? saved.textOnly(authority: room.authority, epoch: room.epoch) : saved
+    }
+
     func open(owner: UUID? = nil, preservingLoadedHistory: Bool = false) async {
+        guard !isRetired, !Task.isCancelled else { return }
         viewOwner = owner
         suspend()
         if preservingLoadedHistory && !log.events.isEmpty {
@@ -100,14 +195,14 @@ import Observation
         if needsSignIn {
             await historyRemoval?.value
             let cached = try? await cache.roomHistory(key)
-            guard viewOwner == owner, wire == nil, !Task.isCancelled else { return }
+            guard !isRetired, viewOwner == owner, wire == nil, !Task.isCancelled else { return }
             restore(cached); link = .stopped
             return
         }
         let client = makeWire(connection)
         wire = client; link = .connecting; errorMessage = nil
-        client.onDisconnect = { [weak self] error in
-            guard let self, self.wire === client else { return }
+        client.onDisconnect = { [weak self, weak client] error in
+            guard let self, let client, self.wire === client else { return }
             self.fail(error, client)
         }
         do {
@@ -146,10 +241,10 @@ import Observation
             link = .live; didOpen = true; hasRecentLog = true
             reconnect.succeeded()
             saveRecentTranscript()
-            pollTask = Task { [weak self] in
-                while let self, self.wire === client, !Task.isCancelled {
-                    do { try await Task.sleep(for: self.status.interval) } catch { return }
-                    guard self.wire === client, !Task.isCancelled else { return }
+            pollTask = Task { [weak self, weak client] in
+                while let interval = self?.status.interval, !Task.isCancelled {
+                    do { try await Task.sleep(for: interval) } catch { return }
+                    guard let self, let client, self.wire === client, !Task.isCancelled else { return }
                     await self.poll()
                 }
             }
@@ -170,16 +265,19 @@ import Observation
     }
 
     func loadEarlier() async {
-        guard let client = wire, link == .live, hasEarlier, !loadingEarlier else { return }
+        guard let client = wire, link == .live, hasEarlier, !loadingEarlier, !Task.isCancelled else { return }
         loadingEarlier = true
+        defer { if wire === client { loadingEarlier = false } }
         let boundary = log.earlierBoundary
         let start = BotRoomLog.windowStart(before: boundary)
         do {
             let pages = try await readPages(client, since: start, through: boundary)
             try check(client)
             for page in pages { log.apply(page) }
-            log.loadedEarlier(from: start); publishLog(); loadingEarlier = false
-        } catch { fail(error, client) }
+            log.loadedEarlier(from: start); publishLog()
+        } catch {
+            if !Task.isCancelled { fail(error, client) }
+        }
     }
 
     func leave(owner: UUID, preservingLoadedHistory: Bool = false) {
@@ -199,6 +297,8 @@ import Observation
             commandMessage = String(localized: "Outcome unknown. Reconnect to check the room. Commands are never resent automatically.")
         }
         commandID = nil; busy = false; sending = nil; dispatched = false; renaming = false
+        if dropsThreadStateWhenIdle { dropThreadState() }
+        mergePendingShare()
         let old = wire; wire = nil
         pollTask?.cancel(); pollTask = nil
         old?.onDisconnect = nil; old?.onEvent = nil
@@ -219,7 +319,11 @@ import Observation
     var showsStop: Bool { status.working || status.stopping > 0 || awaitingStop }
     var mayStop: Bool { allows("groups.stop") && !busy && !awaitingStop && status.stopping == 0 && status.stoppable > 0 }
     var mayEditDraft: Bool { !busy && uncertainSend == nil }
-    var maySend: Bool { allows("groups.send") && mayEditDraft && BotRoomRPC.validText(draft) }
+    var maySend: Bool {
+        guard allows("groups.send"), mayEditDraft, BotRoomRPC.validText(draft) else { return false }
+        guard let replyPrefix else { return true }
+        return draft.dropFirst(replyPrefix.count).contains { !$0.isWhitespace }
+    }
     var mayResend: Bool { allows("groups.send") && !busy && uncertainSend != nil }
     func offersReply(to event: BotRoomEvent) -> Bool {
         allows("groups.send") && uncertainSend == nil && event.isMessage
@@ -229,16 +333,41 @@ import Observation
 
     func reply(to event: BotRoomEvent) {
         guard mayEditDraft, offersReply(to: event), let quote = event.replyQuote else { return }
+        removeReplyPrefix()
         reply = Reply(threadID: event.threadID,
                       name: event.kind == "message.user" ? event.actor["display_name"].text ?? String(localized: "You") : event.sender(in: room),
                       quote: quote)
-        replyRequest += 1
-        if let handle = replyHandle(for: event) {
-            let first = draft.split(whereSeparator: \.isWhitespace).first.map(String.init)
-            if first?.caseInsensitiveCompare("@" + handle) != .orderedSame {
-                draft = draft.isEmpty ? "@\(handle) " : "@\(handle) \(draft)"
-            }
-        }
+        replyPrefix = insertMention(replyHandle(for: event))
+    }
+
+    func focusComposer(mentioning handle: String?) {
+        guard showsComposer, mayEditDraft else { return }
+        _ = insertMention(handle)
+    }
+
+    private func insertMention(_ handle: String?) -> String? {
+        composerFocusRequest += 1
+        guard let handle, !handle.isEmpty else { return nil }
+        let first = draft.split(maxSplits: 1, whereSeparator: \.isWhitespace).first.map(String.init)
+        guard first?.caseInsensitiveCompare("@" + handle) != .orderedSame else { return nil }
+        let prefix = "@\(handle) "
+        draft = prefix + draft
+        return prefix
+    }
+
+    private func dropThreadState() {
+        guard !busy else { dropsThreadStateWhenIdle = true; return }
+        dropsThreadStateWhenIdle = false
+        removeReplyPrefix()
+        reply = nil; uncertainSend = nil
+        mergePendingShare()
+        publishLog()
+    }
+
+    private func removeReplyPrefix() {
+        guard let replyPrefix else { return }
+        self.replyPrefix = nil
+        if draft.hasPrefix(replyPrefix) { draft.removeFirst(replyPrefix.count) }
     }
 
     private func replyHandle(for event: BotRoomEvent) -> String? {
@@ -246,10 +375,24 @@ import Observation
         return handle
     }
 
+    func acceptSharedText(_ text: String) {
+        guard !isRetired, !text.isEmpty else { return }
+        pendingShare += (pendingShare.isEmpty ? "" : "\n\n") + text
+        mergePendingShare()
+    }
+
+    private func mergePendingShare() {
+        guard mayEditDraft, !pendingShare.isEmpty else { return }
+        draft += (draft.isEmpty ? "" : "\n\n") + pendingShare
+        pendingShare = ""
+    }
+
     func cancelReply() {
         guard mayEditDraft else { return }
+        removeReplyPrefix()
         reply = nil
     }
+
     private func allows(_ method: String) -> Bool { canParticipate && capabilities.methods.contains(method) }
     func mayAct(_ action: BotRoomAction) -> Bool { !busy && isPendingAndAnswerable(action) }
 
@@ -303,7 +446,7 @@ import Observation
 
     func send(retry: Bool = false) async {
         guard retry ? mayResend : maySend else { return }
-        let request = retry ? uncertainSend! : Send(text: draft, threadID: reply?.threadID)
+        let request = retry ? uncertainSend! : Send(text: draft, threadID: reply?.threadID, room: room)
         sending = request
         let send = HermesCall.groupsSend(roomID: key.roomID, eventID: request.eventID, text: request.text, threadID: request.threadID)
         await command(send, validate: {}, accept: { result in
@@ -397,6 +540,8 @@ import Observation
         }
         guard commandID == token, wire === client else { return }
         commandID = nil; busy = false; dispatched = false; sending = nil; renaming = false
+        if dropsThreadStateWhenIdle { dropThreadState() }
+        mergePendingShare()
         if uncertainDisband {
             do { if try await reconcileDisband(client) { return } }
             catch { fail(error, client); return }
@@ -417,7 +562,9 @@ import Observation
         guard revision == stateRevision else { return room.latestSeq }
         if updated.disbanded { throw BotRoomFailure(code: 4114, reason: nil) }
         let previousSummaryScope = summaryScope
+        let authorityMoved = room.epoch != nil && (room.authority != updated.authority || room.epoch != updated.epoch)
         if !renaming && room != updated { room = updated; onChanged(updated) }
+        if authorityMoved || uncertainSend.map({ !$0.isCurrent(in: updated) }) == true { dropThreadState() }
         if previousSummaryScope != summaryScope { ApprovalSummaries.shared.retain([], in: previousSummaryScope) }
         let nextStatus = BotRoomStatus(value["driver_status"])
         let pendingSummaries = nextStatus.actions.filter { $0.approval != nil }.map {

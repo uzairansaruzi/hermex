@@ -8,18 +8,19 @@ final class BotFilePathSearchTests: XCTestCase {
         XCTAssertEqual(["", "View"].map(BotFilePathSearch.listingWord(for:)), [".", "View"])
     }
 
-    func testPlainAndDirectiveItemsDecodeToRows() throws {
+    func testPlainAndDirectiveCompletionsShareOneRowPerPath() {
         let reply = BotJSON.object(["items": .array([
             .object(["text": .string("src/"), "display": .string("src/"), "meta": .string("dir")]),
             .object(["text": .string("README.md"), "display": .string("README.md"), "meta": .string("")]),
             .object(["text": .string("@file:research/notes.md"), "display": .string("notes.md"), "meta": .string("research")]),
             .object(["text": .string("@folder:src/"), "display": .string("src/"), "meta": .string("dir")]),
+            .object(["text": .string("@folder:docs/"), "display": .string("docs/"), "meta": .string("dir")]),
             .object(["text": .string(".env"), "display": .string(".env"), "meta": .string("")])
         ])])
 
         let matches = BotFilePathSearch.matches(from: reply)
 
-        XCTAssertEqual(matches.map(\.path), ["src", "README.md", "research/notes.md", "src", ".env"])
+        XCTAssertEqual(matches.map(\.path), ["src", "README.md", "research/notes.md", "docs", ".env"])
         XCTAssertEqual(matches.map(\.isDirectory), [true, false, false, true, false])
         XCTAssertEqual(matches[0].name, "src")
         XCTAssertEqual(matches[0].parentPath, "")

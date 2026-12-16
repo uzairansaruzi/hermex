@@ -7,7 +7,7 @@ import Observation
     let roster: [BotProfile]
     private(set) var seatable: Set<String>?
     private(set) var selected: [BotProfile] = []
-    var name = "Group Chat"
+    var name = ""
     var query = ""
     private(set) var busy = false
     private(set) var message: String?
@@ -30,7 +30,12 @@ import Observation
     }
     var locked: Bool { attempt != nil }
     var mayContinue: Bool { (2...6).contains(selected.count) }
-    var mayCreate: Bool { !busy && created == nil && mayContinue && BotRoomRPC.validName(name) }
+    var suggestedName: String {
+        let proposal = selected.map(\.name).formatted(.list(type: .and, width: .narrow))
+        return BotRoomRPC.validName(proposal) ? proposal : String(localized: "New Group Chat")
+    }
+    private var roomName: String { attempt?.name ?? (name.isEmpty ? suggestedName : name) }
+    var mayCreate: Bool { !busy && created == nil && mayContinue && BotRoomRPC.validName(roomName) }
     func seats(_ bot: BotProfile) -> Bool { seatable?.contains(bot.id) ?? true }
     var leavesOutBots: Bool { roster.contains { !$0.hidden && !seats($0) } }
     var tooFewToSeat: Bool { seatable != nil && roster.filter(seats).count < 2 }
@@ -53,7 +58,7 @@ import Observation
         HermesCall.RoomMember(memberID: bot.id, profile: bot.id, handle: bot.id, displayName: bot.displayName)
     }
     var preview: BotGroupRoom {
-        BotGroupRoom(.object(["room_id": .string("preview"), "name": .string(name),
+        BotGroupRoom(.object(["room_id": .string("preview"), "name": .string(roomName),
                               "members": .array(selected.map { Self.member($0).json })]))!
     }
 
@@ -86,7 +91,7 @@ import Observation
                 message = String(localized: "A bot you chose can’t join group chats on this Hermes any more. Go back and choose again.")
                 return
             }
-            let creation = attempt ?? HermesCall.RoomCreation(roomID: UUID().uuidString, name: name,
+            let creation = attempt ?? HermesCall.RoomCreation(roomID: UUID().uuidString, name: roomName,
                                                               members: selected.map(Self.member))
             let result = try await client.call(.groupsCreate(creation), validateDispatch: { [weak self] in
                 guard let self else { throw BotFailure.stale }

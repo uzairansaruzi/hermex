@@ -22,6 +22,23 @@ import UIKit
             }
         }
 
+        var name: String {
+            switch self {
+            case .bot(let profile): profile.name
+            case .room(let room): room.name
+            }
+        }
+
+        var preview: String? {
+            switch self {
+            case .bot(let profile):
+                if let preview = profile.preview, !preview.isEmpty { return preview }
+                return profile.description ?? (profile.name == profile.id ? nil : profile.id)
+            case .room(let room):
+                return room.members.isEmpty ? nil : room.members.map(\.name).formatted(.list(type: .and, width: .narrow))
+            }
+        }
+
         var activity: Date? {
             switch self {
             case .bot(let profile): return profile.lastActive
@@ -120,6 +137,7 @@ import UIKit
         }.map(\.row)
     }
 
+    let listReaders = HomeListReaders()
     let server: URL
     private(set) var connection: BotConnection?
     private(set) var profiles: [BotProfile] = []
@@ -138,7 +156,22 @@ import UIKit
     private(set) var editing: Set<String> = []
     private var uncertainDeletions: Set<String> = []
     var showsHidden = false
-    var selection = BotInboxSelection()
+    var selection = BotInboxSelection() {
+        didSet {
+            if selection.room != oldValue.room {
+                if let reader = selectedRoomReader {
+                    reader.acceptSharedText(oldValue.roomDraft)
+                    roomDrafts[reader.key] = reader.retire()
+                    selectedRoomReader = nil
+                }
+            } else if selection.pick != oldValue.pick {
+                selectedRoomReader?.initialSequence = nil
+            }
+        }
+    }
+    @ObservationIgnored private(set) var selectedRoomReader: BotRoomReader?
+    private var roomDrafts: [BotRoomKey: BotRoomReader.SavedDraft] = [:]
+    var roomExpiryToast: String?
     private(set) var seen: [String: Double] = [:]
     private(set) var liveStatuses: [String: BotLiveStatus] = [:]
     private(set) var liveStatusesAreStale = false
@@ -262,9 +295,14 @@ import UIKit
             let saved = try store.load(server: server)
             if connection?.id != saved?.id {
                 selection = BotInboxSelection()
+                roomExpiryToast = nil
                 profiles = []; avatars = [:]; seen = [:]; rooms = []; roomCapabilities = BotRoomCapabilities(.null)
                 roomFlags = BotRoomOrganizeStore.Flags(); sectionOrder = []; setLiveStatuses([:])
                 setReconnecting(false)
+            }
+            if let connection, saved.map({ connection.sharesRoomIdentity(with: $0) }) != true {
+                selection.room = nil
+                roomDrafts.removeAll()
             }
             if connection?.id != saved?.id || connection?.address != saved?.address {
                 routeFailures = 0; routeAdvice = nil
@@ -579,6 +617,31 @@ import UIKit
         connection.map { BotRoomKey(server: server, connectionID: $0.id, roomID: room.id) }
     }
 
+    func draftStatus(for room: BotGroupRoom) -> String? {
+        guard let key = roomKey(room), selection.room != key,
+              let saved = roomDrafts[key]?.kept(in: room) else { return nil }
+        return saved.uncertainSend == nil ? String(localized: "Draft") : String(localized: "Outcome Uncertain")
+    }
+
+    func roomReader(for key: BotRoomKey) -> BotRoomReader? {
+        guard selection.room == key, key.server == server, let connection, connection.id == key.connectionID else { return nil }
+        if let selectedRoomReader { return selectedRoomReader }
+        guard let room = rooms.first(where: { $0.id == key.roomID }) else { return nil }
+        let reader = BotRoomReader(key: key, connection: connection, room: room, cache: historyCache,
+                                   restoring: roomDrafts[key], makeWire: makeWire,
+                                   onExpired: { [weak self] in self?.expireRoom(key) },
+                                   onChanged: { [weak self] room in self?.updateRoom(room, connectionID: key.connectionID) },
+                                   onDisbanded: { [weak self] in self?.removeRoom(key) })
+        selectedRoomReader = reader
+        return reader
+    }
+
+    func adoptRoomDraft(in reader: BotRoomReader) {
+        guard selectedRoomReader === reader, !selection.roomDraft.isEmpty else { return }
+        reader.acceptSharedText(selection.roomDraft)
+        selection.clearRoomDraft()
+    }
+
     var searchableRoomIDs: Set<String>? {
         hasRoomList && link == .live ? Set(rooms.map(\.id)) : nil
     }
@@ -608,17 +671,26 @@ import UIKit
     }
     func removeRoom(_ key: BotRoomKey) {
         guard key.server == server, key.connectionID == connection?.id else { return }
+        if selection.room == key { selection.room = nil }
+        roomDrafts.removeValue(forKey: key)
         rooms.removeAll { $0.id == key.roomID }
     }
-    func reconcileRooms(_ values: [BotGroupRoom], connectionID: UUID) {
+    func reconcileRooms(_ values: [BotGroupRoom], connectionID: UUID, isComplete: Bool = true) {
         guard connection?.id == connectionID else { return }
+        if let key = selection.room, !values.contains(where: { $0.id == key.roomID }) { selection.room = nil }
+        if isComplete, !roomDrafts.isEmpty {
+            roomDrafts = roomDrafts.reduce(into: [:]) { kept, entry in
+                guard let room = values.first(where: { $0.id == entry.key.roomID }) else { return }
+                kept[entry.key] = entry.value.kept(in: room)
+            }
+        }
         rooms = values
     }
 
     func expireRoom(_ key: BotRoomKey) {
         guard key.server == server, key.connectionID == connection?.id else { return }
-        rooms.removeAll { $0.id == key.roomID }
-        notice = String(localized: "This room’s history is no longer available.")
+        removeRoom(key)
+        roomExpiryToast = String(localized: "This room’s history is no longer available.")
     }
 
     func isRoomPinned(_ room: BotGroupRoom) -> Bool { roomFlags.pinned.contains(room.id) }
@@ -671,7 +743,7 @@ import UIKit
         let disbanded = await commandRoom(room, .groupsDisband(roomID: room.id), client) { result in
             guard result["tombstone"]["room_id"].text == room.id,
                   result["tombstone"]["disbanded_at"].number != nil else { throw BotFailure.unsupported }
-            rooms.removeAll { $0.id == room.id }
+            removeRoom(key)
             roomFlags.pinned.remove(room.id); roomFlags.hidden.remove(room.id); persistRoomFlags()
         }
         if disbanded { try? await historyCache.removeRoom(key) }
@@ -707,26 +779,31 @@ import UIKit
             guard wire === client, !Task.isCancelled else { return }
             let capabilities = BotRoomCapabilities(value)
             roomCapabilities = capabilities
-            guard capabilities.enabled else { rooms = []; hasRoomList = true; return }
+            guard let connectionID = connection?.id else { return }
+            guard capabilities.enabled else {
+                reconcileRooms([], connectionID: connectionID, isComplete: false); hasRoomList = true; return
+            }
             var found: [BotGroupRoom] = []
             var offset = 0
+            var isComplete = true
             while true {
                 let page = try await client.call(.groupsList(offset: offset))
                 guard wire === client, !Task.isCancelled else { return }
                 guard let rows = page["rooms"].list else { throw BotFailure.unsupported }
-                found += rows.compactMap(BotGroupRoom.init).filter { !$0.disbanded }
-                guard let next = page["next_offset"].integer else { break }
-                guard next > offset else { throw BotFailure.unsupported }
+                let decoded = rows.compactMap(BotGroupRoom.init)
+                if decoded.count != rows.count { isComplete = false }
+                found += decoded.filter { !$0.disbanded }
+                guard page["next_offset"] != .null else { break }
+                guard let next = page["next_offset"].integer, next > offset else { throw BotFailure.unsupported }
                 offset = next
             }
             var ids = Set<String>()
-            rooms = found.filter { ids.insert($0.id).inserted }; hasRoomList = true
+            reconcileRooms(found.filter { ids.insert($0.id).inserted }, connectionID: connectionID, isComplete: isComplete)
+            hasRoomList = true
             let pruned = BotRoomOrganizeStore.Flags(pinned: roomFlags.pinned.intersection(ids),
                                                    hidden: roomFlags.hidden.intersection(ids))
             if pruned != roomFlags { roomFlags = pruned; persistRoomFlags() }
-            if let connectionID = connection?.id {
-                try? await historyCache.retainRooms(ids, scope: .init(server: server, connectionID: connectionID))
-            }
+            try? await historyCache.retainRooms(ids, scope: .init(server: server, connectionID: connectionID))
         } catch {
             guard wire === client, !Task.isCancelled else { return }
             rooms = []; hasRoomList = false; roomCapabilities = BotRoomCapabilities(.null)

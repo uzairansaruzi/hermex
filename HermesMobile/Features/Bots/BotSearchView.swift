@@ -66,6 +66,8 @@ import SwiftUI
     }
 
     var body: some View {
+        let matchingRooms = inbox.rooms(matching: request.query)
+        let hasConversationMatch = scope != .messages && (!matches.isEmpty || !matchingRooms.isEmpty)
         ScrollView {
             LazyVStack(spacing: 0) {
                 if scope != .messages {
@@ -79,16 +81,16 @@ import SwiftUI
                         }
                         .buttonStyle(.plain)
                     }
-                    ForEach(inbox.rooms(matching: request.query), id: \.id) { room in
+                    ForEach(matchingRooms, id: \.id) { room in
                         Button {
                             searchFocused = false; onSelectRoom(room, nil); dismiss()
                         } label: {
-                            BotRoomInboxRow(room: room, roster: inbox.profiles, avatars: inbox.avatars)
-                                .padding(.horizontal, 20)
+                            BotInboxChatLabel(chat: .room(room), inbox: inbox)
+                                .padding(.horizontal, 10)
                         }
                         .buttonStyle(.plain)
                     }
-                    if matches.isEmpty && inbox.rooms(matching: request.query).isEmpty && scope == .bots {
+                    if !hasConversationMatch && scope == .bots {
                         ContentUnavailableView("No bots found", systemImage: "magnifyingglass")
                     }
                 }
@@ -230,7 +232,7 @@ import SwiftUI
                 if let preview = excerpt?.preview(hidingAttachmentPaths: hidesAttachmentPaths) {
                     Text(preview.highlighted)
                         .font(AppFont.body()).foregroundStyle(.appSecondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
                 }
             }
         }
@@ -241,7 +243,7 @@ import SwiftUI
 
     private func roomMessageResult(_ hit: BotHistoryCache.Hit, room: BotGroupRoom) -> some View {
         HStack(spacing: 14) {
-            BotRoomAvatars(room: room, roster: inbox.profiles, avatars: inbox.avatars, size: 32).frame(width: 44)
+            BotRoomAvatars(room: room, roster: inbox.profiles, avatars: inbox.avatars, size: 44, clustered: true)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(verbatim: [room.name, hit.message.sender].compactMap { $0 }.joined(separator: " · "))
@@ -251,7 +253,7 @@ import SwiftUI
                 }
                 Text(SessionSearchExcerpt(text: hit.excerpt, query: request.query).highlighted)
                     .font(AppFont.body()).foregroundStyle(.appSecondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 16)
