@@ -4,56 +4,29 @@ import Observation
 struct MemoryReview {
     let server: String
     let changes: [EditChange<Int>]
-    private let serverEntries: [String]
-    private let draftEntries: [String]
+    private let draft: String
 
     init(title: String, loaded: String, draft: String, server: String, usesEntries: Bool) {
         self.server = server
-        let original = usesEntries ? MemoryCanonicalizer.entries(in: loaded) : [loaded]
-        let local = usesEntries ? MemoryCanonicalizer.entries(in: draft) : [draft]
-        let remote = usesEntries ? MemoryCanonicalizer.entries(in: server) : [server]
-        let byEntry = usesEntries && Self.canMatchEntries(original, local, remote)
-        let baseline = byEntry ? original : [loaded]
-        let drafts = byEntry ? local : [draft]
-        let latest = byEntry ? remote : [server]
-        draftEntries = drafts
-        serverEntries = latest
-        func display(_ version: String, entries: [String]) -> String {
-            guard usesEntries, !byEntry else { return version }
-            return entries.enumerated().map { ($0.offset + 1).formatted() + ". " + $0.element }.joined(separator: "\n\n")
+        self.draft = draft
+        func same(_ first: String, _ second: String) -> Bool {
+            usesEntries ? MemoryCanonicalizer.canonical(first) == MemoryCanonicalizer.canonical(second) : first == second
         }
-        changes = latest.indices.compactMap { index in
-            guard latest[index] != drafts[index], !byEntry || drafts[index] != baseline[index] else { return nil }
-            let suggested: EditSource?
-            if drafts[index] == baseline[index] {
-                suggested = .server
-            } else if latest[index] == baseline[index] {
-                suggested = .draft
-            } else {
-                suggested = nil
-            }
-            let label = byEntry ? String(localized: "Memory entry") + " " + (index + 1).formatted() : title
-            return EditChange(id: index, label: label, server: display(latest[index], entries: remote),
-                              draft: display(drafts[index], entries: local), suggested: suggested)
+        func display(_ text: String) -> String {
+            guard usesEntries else { return text }
+            return MemoryCanonicalizer.entries(in: text).enumerated()
+                .map { ($0.offset + 1).formatted() + ". " + $0.element }.joined(separator: "\n\n")
         }
+        guard !same(server, draft) else {
+            changes = []
+            return
+        }
+        let suggested: EditSource? = same(draft, loaded) ? .server : same(server, loaded) ? .draft : nil
+        changes = [EditChange(id: 0, label: title, server: display(server), draft: display(draft), suggested: suggested)]
     }
 
     func content(keepingDraft indices: Set<Int>) -> String {
-        serverEntries.indices.map { indices.contains($0) ? draftEntries[$0] : serverEntries[$0] }
-            .joined(separator: MemoryCanonicalizer.separator)
-    }
-
-    private static func canMatchEntries(_ original: [String], _ draft: [String], _ server: [String]) -> Bool {
-        guard draft.count == original.count, server.count == original.count,
-              !original.indices.contains(where: { draft[$0] != original[$0] && server[$0] != original[$0] && draft[$0] != server[$0] })
-        else { return false }
-        var positions: [String: Int] = [:]
-        for version in [original, draft, server] {
-            for (index, entry) in version.enumerated() {
-                if let position = positions.updateValue(index, forKey: entry), position != index { return false }
-            }
-        }
-        return true
+        indices.contains(0) ? draft : server
     }
 }
 

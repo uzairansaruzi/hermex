@@ -199,26 +199,15 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.conflictedSection)
     }
 
-    func testMemoryReviewCombinesIndependentChanges() {
-        let review = MemoryReview(
-            title: "Notes", loaded: "Train\n§\nThursday\n§\nPark\n§\nMap",
-            draft: "Tram\n§\nThursday\n§\nPark\n§\nMap",
-            server: "Train\n§\nFriday\n§\nDock\n§\nMap", usesEntries: true
-        )
+    func testMemoryReviewChoosesBetweenWholeDocuments() {
+        let draft = "Tram\n§\nThursday"
+        let server = "Train\n§\nFriday"
+        let review = MemoryReview(title: "Notes", loaded: "Train\n§\nThursday", draft: draft, server: server, usesEntries: true)
 
-        XCTAssertEqual(review.changes.map(\.id), [0], "Only the draft's own edit is offered")
-        XCTAssertEqual(review.content(keepingDraft: [0]), "Tram\n§\nFriday\n§\nDock\n§\nMap")
-    }
-
-    func testMemoryReviewComparesWholeDocumentsWhenEntriesCannotBeMatched() {
-        for (draft, server) in [("Tram\n§\nThursday", "Friday\n§\nTrain"), ("Tram\n§\nThursday", "Thurs\n§\nTrains")] {
-            let review = MemoryReview(title: "Notes", loaded: "Train\n§\nThursday", draft: draft, server: server, usesEntries: true)
-
-            XCTAssertEqual(review.changes.count, 1, server)
-            XCTAssertNil(review.changes.first?.suggested, server)
-            XCTAssertEqual(review.content(keepingDraft: Set(review.changes.map(\.id))), draft)
-            XCTAssertEqual(review.content(keepingDraft: []), server)
-        }
+        XCTAssertEqual(review.changes.count, 1)
+        XCTAssertNil(review.changes.first?.suggested)
+        XCTAssertEqual(review.content(keepingDraft: Set(review.changes.map(\.id))), draft)
+        XCTAssertEqual(review.content(keepingDraft: []), server)
     }
 
     @MainActor
