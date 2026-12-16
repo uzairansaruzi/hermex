@@ -32,7 +32,7 @@ struct ChatTranscriptLoadFailure: View {
             }
             if let onServeEveryProfile {
                 Button("Fix on This Phone", action: onServeEveryProfile)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.appProminent)
             }
             if let hostReason {
                 HostReasonDisclosure(text: hostReason)
@@ -257,7 +257,7 @@ struct ChatTranscriptView: View {
                         if let find, let id = find.newMatchID {
                             Button("New match", systemImage: "arrow.down") { find.select(id) }
                                 .font(AppFont.subheadline(weight: .semibold))
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.appProminent)
                                 .controlSize(.large)
                                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                                 .buttonBorderShape(.capsule)
