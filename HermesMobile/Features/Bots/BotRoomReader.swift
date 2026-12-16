@@ -63,12 +63,15 @@ import Observation
 
         func kept(in room: BotGroupRoom) -> SavedDraft? {
             guard !room.disbanded else { return nil }
-            if isCurrent(in: room) { return self }
+            return isCurrent(in: room) ? self : textOnly(authority: room.authority, epoch: room.epoch)
+        }
+
+        func textOnly(authority: String?, epoch: Int?) -> SavedDraft? {
             var text = text
             if let replyPrefix, text.hasPrefix(replyPrefix) { text.removeFirst(replyPrefix.count) }
             guard text.contains(where: { !$0.isWhitespace }) || !pendingShare.isEmpty else { return nil }
             return SavedDraft(text: text, reply: nil, replyPrefix: nil, pendingShare: pendingShare,
-                              uncertainSend: nil, authority: room.authority, epoch: room.epoch)
+                              uncertainSend: nil, authority: authority, epoch: epoch)
         }
     }
     struct Send: Equatable {
@@ -169,10 +172,11 @@ import Observation
         viewOwner = nil
         visibleEditors.removeAll()
         close()
-        guard !foreignAuthority, !uncertainDisband,
+        guard !uncertainDisband,
               reply != nil || uncertainSend != nil || draft.contains(where: { !$0.isWhitespace }) else { return nil }
-        return SavedDraft(text: draft, reply: reply, replyPrefix: replyPrefix, pendingShare: pendingShare,
-                          uncertainSend: uncertainSend, authority: room.authority, epoch: room.epoch)
+        let saved = SavedDraft(text: draft, reply: reply, replyPrefix: replyPrefix, pendingShare: pendingShare,
+                               uncertainSend: uncertainSend, authority: room.authority, epoch: room.epoch)
+        return foreignAuthority ? saved.textOnly(authority: room.authority, epoch: room.epoch) : saved
     }
 
     func open(owner: UUID? = nil, preservingLoadedHistory: Bool = false) async {
@@ -357,6 +361,7 @@ import Observation
         removeReplyPrefix()
         reply = nil; uncertainSend = nil
         mergePendingShare()
+        publishLog()
     }
 
     private func removeReplyPrefix() {
