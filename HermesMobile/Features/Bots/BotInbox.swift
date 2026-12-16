@@ -619,7 +619,7 @@ import UIKit
 
     func draftStatus(for room: BotGroupRoom) -> String? {
         guard let key = roomKey(room), selection.room != key,
-              let saved = roomDrafts[key], saved.belongs(to: room) else { return nil }
+              let saved = roomDrafts[key]?.kept(in: room) else { return nil }
         return saved.uncertainSend == nil ? String(localized: "Draft") : String(localized: "Outcome Uncertain")
     }
 
@@ -679,8 +679,9 @@ import UIKit
         guard connection?.id == connectionID else { return }
         if let key = selection.room, !values.contains(where: { $0.id == key.roomID }) { selection.room = nil }
         if !roomDrafts.isEmpty {
-            roomDrafts = roomDrafts.filter { key, draft in
-                values.contains { $0.id == key.roomID && draft.belongs(to: $0) }
+            roomDrafts = roomDrafts.reduce(into: [:]) { kept, entry in
+                guard let room = values.first(where: { $0.id == entry.key.roomID }) else { return }
+                kept[entry.key] = entry.value.kept(in: room)
             }
         }
         rooms = values

@@ -710,6 +710,14 @@ import XCTest
         XCTAssertNil(reader.reply)
         XCTAssertFalse(reader.mayResend)
         XCTAssertTrue(reader.maySend)
+
+        var moved = try XCTUnwrap(RoomFixture.room(latest: 0).fields)
+        moved["authority_epoch"] = .number(2)
+        let reopened = BotRoomReader(key: key(), connection: connection, room: try XCTUnwrap(BotGroupRoom(.object(moved))),
+                                     cache: BotHistoryCache(), restoring: saved)
+        XCTAssertEqual(reopened.draft, "Still mine")
+        XCTAssertNil(reopened.reply)
+        XCTAssertNil(reopened.uncertainSend)
     }
 
     func testRoomDraftFollowsItsRoomAndIsDroppedWhenTheAccountChanges() async throws {

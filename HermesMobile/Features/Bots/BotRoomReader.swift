@@ -57,8 +57,16 @@ import Observation
         let authority: String?
         let epoch: Int?
 
-        func belongs(to room: BotGroupRoom) -> Bool {
-            !room.disbanded && authority == room.authority && epoch == room.epoch
+        func isCurrent(in room: BotGroupRoom) -> Bool {
+            authority == room.authority && epoch == room.epoch
+        }
+
+        func kept(in room: BotGroupRoom) -> SavedDraft? {
+            guard !room.disbanded else { return nil }
+            if isCurrent(in: room) { return self }
+            guard !text.isEmpty || !pendingShare.isEmpty else { return nil }
+            return SavedDraft(text: text, reply: nil, replyPrefix: nil, pendingShare: pendingShare,
+                              uncertainSend: nil, authority: room.authority, epoch: room.epoch)
         }
     }
     struct Send: Equatable {
@@ -109,7 +117,7 @@ import Observation
         self.makeWire = makeWire ?? { BotClient(saved: $0, server: key.server) }; self.onExpired = onExpired
         reconnect = BotReconnectSchedule(delays: reconnectDelays, limit: reconnectDelays.count,
                                          isNetworkAvailable: isNetworkAvailable)
-        if let saved, saved.belongs(to: room) {
+        if let saved = saved?.kept(in: room) {
             draft = saved.text
             reply = saved.reply
             replyPrefix = saved.replyPrefix
@@ -534,7 +542,7 @@ import Observation
         if !renaming && room != updated { room = updated; onChanged(updated) }
         if let restored = restoredDraft {
             restoredDraft = nil
-            if !restored.belongs(to: updated) { reply = nil; replyPrefix = nil; uncertainSend = nil }
+            if !restored.isCurrent(in: updated) { reply = nil; replyPrefix = nil; uncertainSend = nil }
         }
         if previousSummaryScope != summaryScope { ApprovalSummaries.shared.retain([], in: previousSummaryScope) }
         let nextStatus = BotRoomStatus(value["driver_status"])
