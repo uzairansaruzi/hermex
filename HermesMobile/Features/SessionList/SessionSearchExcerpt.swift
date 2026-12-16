@@ -113,7 +113,7 @@ struct SessionSearchExcerpt: Hashable {
         }
         guard let shown = MessageAttachment.hermesTitle(prompt) else { return nil }
         if shown.hasPrefix("...") || shown.hasPrefix("…"), shown.contains("/") || shown.contains("\\") {
-            let fractionOrDate = #/(?:^|\s)\d+(?:/\d+){1,2}(?=[.,;!?]?(?:\s|$))/#
+            let fractionOrDate = #/(?:^|\s)\d+(?:/\d+){1,2}(?=[.,;!?…]*(?:\s|$))/#
             let fragment = shown.trimmingCharacters(in: CharacterSet(charactersIn: "…."))
                 .replacing(#/https?://\S+/#.ignoresCase(), with: "")
                 .replacing(fractionOrDate, with: " ")

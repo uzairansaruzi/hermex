@@ -109,10 +109,10 @@ final class SessionSearchExcerptTests: XCTestCase {
 
     func testHidingAttachmentPathsKeepsFractionsInClippedPrompts() throws {
         let excerpt = SessionSearchExcerpt(
-            hermesSnippet: "...add 3/4 cup of >>>flour<<<...", query: "flou", isFromUser: true
+            hermesSnippet: "...mix 1/2... then add 3/4 cup of >>>flour<<<...", query: "flou", isFromUser: true
         )
         let preview = try XCTUnwrap(excerpt.preview(hidingAttachmentPaths: true))
-        XCTAssertEqual(plainText(preview), "...add 3/4 cup of flour...")
+        XCTAssertEqual(plainText(preview), "...mix 1/2... then add 3/4 cup of flour...")
         XCTAssertEqual(boldRuns(preview), ["flour"])
     }
 
