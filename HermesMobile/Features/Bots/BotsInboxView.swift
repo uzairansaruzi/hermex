@@ -7,7 +7,7 @@ import SwiftUI
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .subheadline) private var minimumTileWidth: CGFloat = 120
+    @ScaledMetric(relativeTo: .subheadline) private var minimumTileWidth: CGFloat = 104
     @AppStorage(HeaderLogoColor.storageKey) private var headerLogoColorHex = HeaderLogoColor.defaultHex
     let server: URL
     private let home: HermesHome?
@@ -245,7 +245,7 @@ import SwiftUI
 
     private func pinnedGrid(_ pinned: [BotInbox.ChatRow]) -> some View {
         let accessibility = dynamicTypeSize.isAccessibilitySize
-        let column: GridItem.Size = accessibility ? .flexible() : .adaptive(minimum: min(150, max(116, minimumTileWidth)))
+        let column: GridItem.Size = accessibility ? .flexible() : .adaptive(minimum: min(150, max(100, minimumTileWidth)))
         return LazyVGrid(columns: [GridItem(column, spacing: 8, alignment: .top)], spacing: 8) {
             ForEach(pinned) { chat in
                 Menu {
@@ -881,27 +881,24 @@ struct BotInboxChatLabel: View {
     var body: some View {
         Group {
             if pinned && !accessibility {
-                VStack(spacing: 4) {
-                    avatar(size: 96)
-                        .padding(.bottom, 4)
-                    title
-                    if let draftStatus {
-                        draftLabel(draftStatus)
-                    } else if profile != nil {
-                        ZStack(alignment: .top) {
-                            statusLabel(.waiting).hidden().accessibilityHidden(true)
-                            if let status { statusLabel(status) }
+                VStack(spacing: 0) {
+                    BotInboxAvatar(chat: chat, inbox: inbox, size: 104)
+                    HStack(spacing: 6) {
+                        title.lineLimit(1)
+                        if let indicator = pinnedIndicator {
+                            Circle().fill(indicator.color).frame(width: 9, height: 9)
+                                .accessibilityLabel(indicator.label)
                         }
-                        .lineLimit(2)
                     }
+                    if let draftStatus { draftLabel(draftStatus) }
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, 4).padding(.vertical, 6)
+                .padding(.vertical, 4)
             } else {
-                HStack(spacing: 14) {
+                HStack(spacing: 10) {
                     BotInboxAvatar(chat: chat, inbox: inbox, size: 56)
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
                         heading
                         if let draftStatus {
                             let preview = chat.preview
@@ -958,15 +955,15 @@ struct BotInboxChatLabel: View {
             .layoutPriority(1)
     }
 
-    private func avatar(size: CGFloat) -> some View {
-        BotInboxAvatar(chat: chat, inbox: inbox, size: size)
-            .overlay(alignment: .topTrailing) {
-                if unread {
-                    Circle().fill(Color.accentColor).frame(width: 10, height: 10)
-                        .background(Circle().fill(Color(.appCanvas)).padding(-2))
-                        .accessibilityLabel("Unread")
-                }
+    private var pinnedIndicator: (color: Color, label: String)? {
+        if let status {
+            let stale = inbox.liveStatusesAreStale
+            return switch status {
+            case .waiting: (stale ? Color(.secondaryLabel) : Color("AttentionApproval"), String(localized: "Waiting for you"))
+            case .working: (stale ? Color(.secondaryLabel) : Color("AttentionWorking"), String(localized: "Working"))
             }
+        }
+        return unread ? (Color.accentColor, String(localized: "Unread")) : nil
     }
 
     @ViewBuilder private var heading: some View {
