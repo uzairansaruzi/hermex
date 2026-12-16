@@ -283,12 +283,13 @@ struct CronJobEditorSheet: View {
     }
 
     private var becomesOneTime: Bool {
-        !offersOnce && TaskScheduleSelection.runsOnce(draft.trimmedSchedule)
+        !offersOnce && draft.trimmedSchedule != initialDraft.trimmedSchedule
+            && TaskScheduleSelection.runsOnce(draft.trimmedSchedule)
     }
 
     private var offersOnce: Bool {
         client.cronFeatures != .hermes || initialDraft.trimmedSchedule.isEmpty
-            || TaskScheduleSelection(initialDraft.trimmedSchedule).kind == .once
+            || TaskScheduleSelection.runsOnce(initialDraft.trimmedSchedule)
     }
 
     private var scheduleSection: some View {
