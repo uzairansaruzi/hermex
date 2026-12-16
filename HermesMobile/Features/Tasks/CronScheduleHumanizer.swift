@@ -27,6 +27,14 @@ struct TaskScheduleSelection: Equatable {
     var weekday = 1
     var custom = ""
 
+    static func runsOnce(_ expression: String) -> Bool {
+        let text = expression.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.lowercased().hasPrefix("in ") { return true }
+        guard text.split(whereSeparator: \.isWhitespace).count < 5 else { return false }
+        return CronDateValue.isoDate(from: text) != nil
+            || text.range(of: #"^\d{4}-\d{2}-\d{2}"#, options: .regularExpression) != nil
+    }
+
     init(_ expression: String, now: Date = .now) {
         runAt = Date(timeIntervalSinceReferenceDate: floor(now.timeIntervalSinceReferenceDate / 60) * 60 + 3600)
         guard !expression.isEmpty else { return }

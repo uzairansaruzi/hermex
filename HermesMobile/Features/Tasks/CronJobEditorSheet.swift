@@ -251,13 +251,13 @@ struct CronJobEditorSheet: View {
                         }
                     }
                     .keyboardShortcut("s", modifiers: .command)
-                    .disabled(isBusy || !hasChanges || draft.validationMessage != nil || isPast)
+                    .disabled(isBusy || !hasChanges || draft.validationMessage != nil || isPast || becomesOneTime)
                 }
             }
         }
         .task(id: saveRequested) {
             guard saveRequested else { return }
-            guard !isPast else {
+            guard !isPast, !becomesOneTime else {
                 saveRequested = false
                 return
             }
@@ -280,6 +280,10 @@ struct CronJobEditorSheet: View {
         guard client.cronFeatures == .hermes, draft.schedule != initialDraft.schedule else { return false }
         let runAt = schedule.kind == .once ? schedule.runAt : CronDateValue.isoDate(from: draft.trimmedSchedule)
         return runAt.map { $0 <= .now } ?? false
+    }
+
+    private var becomesOneTime: Bool {
+        !offersOnce && TaskScheduleSelection.runsOnce(draft.trimmedSchedule)
     }
 
     private var offersOnce: Bool {
@@ -323,7 +327,9 @@ struct CronJobEditorSheet: View {
                     .focused($focusedField, equals: .schedule)
             }
         } footer: {
-            if isPast {
+            if becomesOneTime {
+                Text("Repeating tasks can't become one-time runs.")
+            } else if isPast {
                 Text("Choose a future time.")
             } else if schedule.kind == .custom, let summary = CronScheduleHumanizer.describe(schedule.custom) {
                 Text(summary.sentence)

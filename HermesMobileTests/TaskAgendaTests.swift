@@ -127,6 +127,14 @@ final class TaskAgendaTests: XCTestCase {
         XCTAssertEqual(edited, try Date(original, strategy: .iso8601).addingTimeInterval(3600))
     }
 
+    func testOneTimeSchedulesAreRecognisedInEveryHostForm() {
+        XCTAssertTrue(TaskScheduleSelection.runsOnce("2027-02-18T09:00:00+05:30"))
+        XCTAssertTrue(TaskScheduleSelection.runsOnce("2027-02-18 09:00"))
+        XCTAssertTrue(TaskScheduleSelection.runsOnce("in 30m"))
+        XCTAssertFalse(TaskScheduleSelection.runsOnce("every 30m"))
+        XCTAssertFalse(TaskScheduleSelection.runsOnce("0 9 * * 1-5"))
+    }
+
     func testMonthlyAndWeekdayConstraintsStayEditableAsWritten() {
         let expression = "0 7 1 * 1"
         let schedule = TaskScheduleSelection(expression)
