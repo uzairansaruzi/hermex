@@ -345,6 +345,21 @@ final class KanbanCardEditorStateTests: XCTestCase {
         XCTAssertEqual(state.title, "Changed remotely")
     }
 
+    func testACardArchivedDuringEditingDropsTheDraftsOverrides() async {
+        let archived: KanbanCardDetailEnvelope = decode(#"{"task":{"id":"CARD-1","title":"Original","status":"archived"}}"#)
+        let client = CardEditorClient(detailResults: [.success(archived)], backend: .hermes)
+        let state = KanbanCardEditorState(mode: .edit(cardID: "CARD-1"), board: "main", client: client, card: .overridden)
+        state.thinking = "high"
+
+        await state.save(allowsMutation: true)
+        XCTAssertEqual(state.submission, .conflict)
+        state.reloadServerVersion(keepingDraft: Set(state.reviewChanges.filter { $0.suggested == .draft }.map(\.id)))
+
+        XCTAssertNil(state.thinking)
+        XCTAssertNil(state.modelOverride)
+        XCTAssertFalse(state.hasChanges)
+    }
+
     func testACardsOverridesSeedTheEditor() {
         let state = KanbanCardEditorState(mode: .edit(cardID: "CARD-1"), board: "main", client: CardEditorClient(),
                                           card: .overridden)
@@ -391,6 +406,7 @@ private actor CardEditorClient: KanbanDataClient {
     private var editResults: [Result<KanbanCardMutationEnvelope, Error>]
     private var detailResults: [Result<KanbanCardDetailEnvelope, Error>]
     private var boardResults: [Result<KanbanBoardSnapshot, Error>]
+    nonisolated let backend: KanbanBackend
     private(set) var idempotencyKeys: [String] = []
     private(set) var createCallCount = 0
     private(set) var editCallCount = 0
@@ -400,8 +416,10 @@ private actor CardEditorClient: KanbanDataClient {
         createResults: [Result<KanbanCardMutationEnvelope, Error>] = [],
         editResults: [Result<KanbanCardMutationEnvelope, Error>] = [],
         detailResults: [Result<KanbanCardDetailEnvelope, Error>] = [],
-        boardResults: [Result<KanbanBoardSnapshot, Error>] = []
+        boardResults: [Result<KanbanBoardSnapshot, Error>] = [],
+        backend: KanbanBackend = .webui
     ) {
+        self.backend = backend
         self.createResults = createResults
         self.editResults = editResults
         self.detailResults = detailResults

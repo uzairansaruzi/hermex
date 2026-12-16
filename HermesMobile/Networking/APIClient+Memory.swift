@@ -78,7 +78,10 @@ private struct MemoryWriteRequest: Encodable {
             guard current == loaded || current == content else { throw MemoryConflict() }
             _ = try accepted(try await reply(.setProfileSoul(name: profile, content: content)))
         case .memory, .user:
+            async let configRead = memoryConfig()
             let folder = try await memoriesFolder()
+            let config = try await configRead
+            guard section == .user ? config.userProfileEnabled : config.memoryEnabled else { throw MemoryConflict() }
             let path = folder + (section == .user ? "/USER.md" : "/MEMORY.md")
             let text = MemoryCanonicalizer.canonical(content)
             let current = try await read(path)

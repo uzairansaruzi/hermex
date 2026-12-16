@@ -439,6 +439,19 @@ enum AgentMemoryDrift {
         XCTAssertEqual(host.soul, "Be direct.\n\n")
     }
 
+    func testSaveRefusesASectionTheConfigTurnedOffAndWritesNothing() async throws {
+        let host = MemoryHost(files: [Self.notes: "x"])
+        host.config = ["memory_enabled": .bool(false)]
+
+        do {
+            _ = try await client(host).saveMemory(section: .memory, content: "y", loaded: "x")
+            XCTFail("Expected a conflict")
+        } catch {
+            XCTAssertTrue(error is MemoryConflict)
+        }
+        XCTAssertEqual(host.files[Self.notes], "x")
+    }
+
     func testAProfileTheHostNoLongerListsIsNeitherReadNorWritten() async throws {
         let host = MemoryHost(files: [Self.notes: "x"])
 

@@ -299,8 +299,9 @@ final class KanbanCardEditorState: Identifiable {
     var reviewChanges: [EditChange<KanbanReviewField>] {
         guard let current = remoteCard, let opened = baselineCard, submission == .conflict else { return [] }
         var changes: [EditChange<KanbanReviewField>] = []
-        func append(_ key: KanbanReviewField, _ label: String, _ server: String?, _ draft: String?, edited: Bool) {
-            guard server != draft else { return }
+        func append(_ key: KanbanReviewField, _ label: String, _ server: String?, _ draft: String?, edited: Bool,
+                    differs: Bool? = nil) {
+            guard differs ?? (server != draft) else { return }
             changes.append(EditChange(id: key, label: label, server: server, draft: draft, suggested: edited ? .draft : .server))
         }
         func modelName(_ model: ModelCatalogOption?) -> String? {
@@ -311,7 +312,7 @@ final class KanbanCardEditorState: Identifiable {
         append(.body, String(localized: "Description"), current.body ?? "", body, edited: body != (opened.body ?? ""))
         if createStatuses.contains(status), let remote = current.status?.rawValue {
             append(.status, String(localized: "Status"), KanbanStatusPresentation(remote).title,
-                   KanbanStatusPresentation(status).title, edited: status != statusAtOpen)
+                   KanbanStatusPresentation(status).title, edited: status != statusAtOpen, differs: remote != status)
         }
         append(.priority, String(localized: "Priority"), String(current.priority ?? 0), priorityText,
                edited: priorityText != String(opened.priority ?? 0))
@@ -321,7 +322,7 @@ final class KanbanCardEditorState: Identifiable {
             append(.tenant, String(localized: "Tenant"), normalized(current.tenant), normalized(tenant),
                    edited: tenant != (opened.tenant ?? ""))
         }
-        if backend == .hermes {
+        if backend == .hermes, current.status?.rawValue != "archived" {
             append(.model, String(localized: "Model"), modelName(Self.modelOverride(of: current)), modelName(modelOverride),
                    edited: modelOverride?.favoriteKey != Self.modelOverride(of: opened)?.favoriteKey)
             append(.thinking, String(localized: "Thinking"), normalized(current.reasoningEffort).map(Self.thinkingTitle),
@@ -531,8 +532,9 @@ final class KanbanCardEditorState: Identifiable {
         skillsText = (card.skills ?? []).joined(separator: ", ")
         maximumRuntimeText = card.maxRuntimeSeconds.map(String.init) ?? ""
         self.prerequisiteID = prerequisiteID ?? ""
-        if !fields.contains(.model) { modelOverride = Self.modelOverride(of: card) }
-        if !fields.contains(.thinking) { thinking = normalized(card.reasoningEffort) }
+        let keepsOverrides = card.status?.rawValue != "archived"
+        if !fields.contains(.model) || !keepsOverrides { modelOverride = Self.modelOverride(of: card) }
+        if !fields.contains(.thinking) || !keepsOverrides { thinking = normalized(card.reasoningEffort) }
     }
 
     private static func modelOverride(of card: KanbanCard) -> ModelCatalogOption? {
