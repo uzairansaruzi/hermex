@@ -320,7 +320,6 @@ struct SessionsHeader: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.homeBarOwnsSearch) private var barOwnsSearch
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let logoColor: Color
     let avatar: Avatar
     var field: Field?
@@ -329,7 +328,6 @@ struct SessionsHeader: View {
     var connection = HomeConnectionStatus.Facts()
     var reconnectNow: () -> Void = {}
     var compact = false
-    var profiles: HermesProfileChoices?
     let openSearch: () -> Void
     @State private var connectionStatus = DelayedStatusDriver<HomeConnectionStatus>()
 
@@ -343,13 +341,6 @@ struct SessionsHeader: View {
                     .clipped()
                     .accessibilityHidden(isExpanded)
 
-                if let profiles, !isExpanded, !dynamicTypeSize.isAccessibilitySize {
-                    if barOwnsSearch { Spacer(minLength: 0) }
-                    profileMenu(profiles)
-                        .padding(.leading, 8)
-                        .layoutPriority(1)
-                }
-
                 if isExpanded || !barOwnsSearch {
                     if !isExpanded { Spacer(minLength: 0) }
                     pill
@@ -357,9 +348,6 @@ struct SessionsHeader: View {
                         .padding(.leading, isExpanded ? 0 : 6)
                         .layoutPriority(2)
                 }
-            }
-            if let profiles, !isExpanded, dynamicTypeSize.isAccessibilitySize {
-                profileMenu(profiles)
             }
             HomeConnectionStatusLine(driver: connectionStatus, reconnectNow: reconnectNow)
         }
@@ -369,33 +357,6 @@ struct SessionsHeader: View {
         .animation(SessionListMotion.searchChromeAnimation(reduceMotion: reduceMotion), value: isExpanded)
         .animation(SessionListMotion.searchFocusAnimation(reduceMotion: reduceMotion), value: showsClearButton)
         .drivesHomeConnectionStatus(connectionStatus, connection: connection)
-    }
-
-    private func profileMenu(_ profiles: HermesProfileChoices) -> some View {
-        Menu {
-            profiles
-        } label: {
-            HStack(spacing: 5) {
-                Text(verbatim: profiles.title)
-                    .font(AppFont.subheadline(weight: .medium))
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.9)
-                    .truncationMode(.middle)
-                Image(systemName: "chevron.down")
-                    .font(AppFont.caption2(weight: .bold))
-                    .foregroundStyle(.appSecondary)
-            }
-            .foregroundStyle(.appPrimary)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .frame(minHeight: 32)
-            .background(Color(.appText).opacity(0.09), in: Capsule())
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Profile")
-        .accessibilityValue(Text(verbatim: profiles.title))
     }
 
     private var isExpanded: Bool { field?.isExpanded == true }

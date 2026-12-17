@@ -148,7 +148,6 @@ struct HermesSessionListView: View {
                                                 isFocused: $isSearchFieldFocused, close: closeSearch),
                     connection: viewModel.hermesConnection, reconnectNow: viewModel.reconnectNow,
                     compact: true,
-                    profiles: showsProfileSwitch ? profilePicker : nil,
                     openSearch: openSearch
                 )
                 .sessionsTopChromeListRow()
@@ -812,10 +811,6 @@ struct HermesSessionListView: View {
         }
     }
 
-    private var showsProfileSwitch: Bool {
-        viewModel.hermesShowsAllProfiles || viewModel.hermesProfiles.count > 1 || (profile != nil && profile != "default")
-    }
-
     private var profilePicker: HermesProfileChoices {
         HermesProfileChoices(
             names: viewModel.hermesProfiles.isEmpty ? [profile].compactMap(\.self) : viewModel.hermesProfiles,
@@ -1310,11 +1305,6 @@ struct HermesProfileChoices: View {
     let current: String?
     let showsAll: Bool
     let pick: (String?) -> Void
-
-    var title: String {
-        guard !showsAll, let current else { return String(localized: "All Profiles") }
-        return HermesProfileName.display(current)
-    }
 
     var body: some View {
         Section {
