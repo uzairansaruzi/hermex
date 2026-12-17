@@ -2353,24 +2353,43 @@ struct SessionRowSkeletonConfiguration: Identifiable {
     ]
 }
 
-struct OfflineCacheBanner: View {
+struct OfflineBanner: View {
+    let reconnect: () async -> Void
+    @State private var attempt: Task<Void, Never>?
+
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wifi.slash")
-                .imageScale(.small)
-                .accessibilityHidden(true)
-
-            Text("Offline - viewing cached version")
-                .font(AppFont.subheadline())
-                .fontWeight(.semibold)
-
-            Spacer()
+        Button {
+            guard attempt == nil else { return }
+            attempt = Task {
+                await reconnect()
+                if !Task.isCancelled { attempt = nil }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Label(attempt == nil ? "Offline — viewing cached version" : "Reconnecting…", systemImage: "wifi.slash")
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.clockwise")
+                    .accessibilityHidden(true)
+            }
+            .font(AppFont.subheadline(weight: .medium))
+            .foregroundStyle(.appPrimary)
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: 16))
+            .contentShape(.rect(cornerRadius: 16))
         }
-        .foregroundStyle(.orange)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
-        .background(Color.orange.opacity(0.12))
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .disabled(attempt != nil)
+        .accessibilityHint("Reconnects now.")
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+        .onDisappear {
+            attempt?.cancel()
+            attempt = nil
+        }
     }
 }
 

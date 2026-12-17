@@ -669,7 +669,7 @@ struct SessionListView: View {
             MoveToHermesBanner(serverID: server.absoluteString)
 
             if viewModel.isViewingCachedData {
-                OfflineCacheBanner()
+                OfflineBanner(reconnect: refreshSessionsAndActiveProfile)
                     .padding(.top, 16)
                     .sessionsScreenListRow()
             }

@@ -60,7 +60,6 @@ struct HermesSessionListView: View {
     @FocusState private var isSearchFieldFocused: Bool
     @State private var searchRequests = 0
     @State private var draftRows: Set<ChatDraftStore.DraftRow> = []
-    @State private var draftReads = 0
     @State private var wasBackgrounded = false
     @State private var showingAPIKeys = false
     @State private var ratingRequestID: UUID?
@@ -149,7 +148,7 @@ struct HermesSessionListView: View {
                 MoveToHermesBanner(serverID: entry.server.absoluteString)
             }
             if viewModel.showsOfflineCache {
-                OfflineCacheBanner()
+                OfflineBanner { await viewModel.refreshHermes(modelContext: modelContext) }
                     .padding(.top, 16)
                     .sessionsScreenListRow()
             } else if viewModel.providerMissing {
@@ -327,6 +326,8 @@ struct HermesSessionListView: View {
         }
         .sheet(item: Binding(get: { shareChoice }, set: { if $0 == nil { declineShareChoice() } })) { choice in
             HermesShareDestinationSheet(share: choice.share.sharedImport,
+                                        serverName: home?.title ?? entry.server.serverLabel,
+                                        newChatProfile: choice.newChat.target.profile,
                                         sessions: HermesShareDestinationSheet.sessions(from: viewModel.sessions),
                                         inbox: shareBots?.inbox, pick: { route(choice, to: $0) },
                                         cancel: declineShareChoice)
@@ -342,10 +343,11 @@ struct HermesSessionListView: View {
                 await viewModel.openHermes(modelContext: modelContext)
             }.value
         }
-        .task(id: DraftRead(filter: statusFilter, chatCloses: draftReads)) {
+        .task(id: DraftRead(connection: entry.connection.id, showsDrafts: statusFilter == .draft,
+                            revision: ChatDraftStore.shared.sessionDraftRevision)) {
             guard statusFilter == .draft else { return }
             let rows = await ChatDraftStore.shared.hermesSessionDraftKeys(server: entry.server, connectionID: entry.connection.id)
-            if !Task.isCancelled { draftRows = rows }
+            if !Task.isCancelled, draftRows != rows { draftRows = rows }
         }
         .onChange(of: pendingLink, initial: true) { if pendingLink != nil { covers.accept(pendingLink, on: entry.server) } }
         .task(id: pendingLink) { await openPendingLink() }
@@ -388,7 +390,6 @@ struct HermesSessionListView: View {
         }
         .onChange(of: covers.chat) { old, new in
             if case .session(_, let key)? = old?.target, new?.id != old?.id { viewModel.noteHermesReturn(from: key) }
-            if old != nil, new?.id != old?.id { draftReads += 1 }
             if let new, new.id != old?.id { SessionOpenSignpost.begin(sessionID: new.id.uuidString) }
             if let old, new?.id != old.id { shortcutReview.end(old.id) }
             ratingRequestID = nil
@@ -785,7 +786,7 @@ struct HermesSessionListView: View {
             Toggle(isOn: Binding(get: { picked == nil }, set: { _ in pickProfile(nil) })) { Text("All Profiles") }
             ForEach(listed, id: \.self) { name in
                 Toggle(isOn: Binding(get: { picked == name }, set: { _ in pickProfile(name) })) {
-                    Text(verbatim: name == "default" ? String(localized: "Default") : name)
+                    Text(verbatim: HermesProfileName.display(name))
                     if let model = viewModel.hermesProfileModels[name] { Text(verbatim: model) }
                 }
             }
@@ -1287,8 +1288,9 @@ private struct HermesStatusFilterSection: View {
 }
 
 private struct DraftRead: Hashable {
-    let filter: HermesSessionStatusFilter
-    let chatCloses: Int
+    let connection: UUID
+    let showsDrafts: Bool
+    let revision: Int
 }
 
 private struct HomeHeaderScroll: ViewModifier {

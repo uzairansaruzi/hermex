@@ -1404,6 +1404,26 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(keys, [.init(profile: "default", key: "root"), .init(profile: "research", key: "other")])
     }
 
+    func testSessionListSeesDraftAppearAndClearWhileChatStaysOpen() async {
+        let store = ChatDraftStore(persistence: RecordingChatDraftPersistence(), debounceDuration: .seconds(10))
+        let server = URL(string: "https://hermes.example")!
+        let connection = UUID()
+        let key = ChatDraftKey.hermesSession(server: server, connectionID: connection, profile: "default", key: "root")
+        let initial = store.sessionDraftRevision
+        store.setDraft("Plan", for: key)
+        let editing = store.sessionDraftRevision
+        XCTAssertNotEqual(editing, initial)
+        store.setDraft("Plan a route", for: key)
+        XCTAssertEqual(store.sessionDraftRevision, editing)
+        let visible = await store.hermesSessionDraftKeys(server: server, connectionID: connection)
+        XCTAssertEqual(visible, [.init(profile: "default", key: "root")])
+
+        store.clearDraft(for: key)
+        XCTAssertNotEqual(store.sessionDraftRevision, editing)
+        let remaining = await store.hermesSessionDraftKeys(server: server, connectionID: connection)
+        XCTAssertTrue(remaining.isEmpty)
+    }
+
     private func temporaryDirectory() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("ChatDraftStoreTests-\(UUID().uuidString)", isDirectory: true)

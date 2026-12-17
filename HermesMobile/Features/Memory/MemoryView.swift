@@ -28,7 +28,7 @@ struct MemoryView: View {
             .themedPageBackground()
             .navigationTitle("Memory")
             .onAppear { UsageReports.shared.record(.memory) }
-            .modifier(MemoryProfileSubtitle(profile: profile))
+            .modifier(MemoryProfileSubtitle(profile: profile.map(HermesProfileName.display)))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

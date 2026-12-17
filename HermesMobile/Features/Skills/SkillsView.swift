@@ -29,7 +29,7 @@ struct SkillsView: View {
             .onChange(of: searchText) { collapsedCategories.removeAll() }
             .onChange(of: filter) { collapsedCategories.removeAll() }
             .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
-            .modifier(SkillsTitle(profile: profile))
+            .modifier(SkillsTitle(profile: profile.map(HermesProfileName.display)))
             .onAppear { UsageReports.shared.record(.skills) }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {

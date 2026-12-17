@@ -60,33 +60,17 @@ struct SessionListCardSlot: View {
 struct UsageReportsCard: View {
     let question: UsageReportConsent.Question
     @State private var isShowingPreview = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         SessionListCardShell(card: .usageReports, title: title, message: message, faceShape: "circle",
-                             hasCloseButton: false) {
-            VStack(spacing: 4) {
-                HStack(spacing: 10) {
-                    SessionListCardAnswerButton(title: "No thanks") { UsageReports.shared.decline() }
-                    SessionListCardAnswerButton(title: "Allow", isProminent: true) { UsageReports.shared.allow() }
-                }
-                Button {
-                    isShowingPreview = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("See what’s sent")
-                        Image(systemName: "chevron.forward")
-                            .font(AppFont.caption(weight: .semibold))
-                            .accessibilityHidden(true)
-                    }
-                    .foregroundStyle(.appSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .font(AppFont.subheadline())
+                             preview: { isShowingPreview = true }) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+            layout {
+                SessionListCardAnswerButton(title: "No thanks") { UsageReports.shared.decline() }
+                SessionListCardAnswerButton(title: "Allow") { UsageReports.shared.allow() }
             }
-            .padding(.top, 2)
         }
         .sheet(isPresented: $isShowingPreview) {
             UsageReportPreviewSheet()
@@ -224,7 +208,7 @@ private struct SessionListCardAnswerButton: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(isProminent ? Color.sessionListCardYellow : Color(.secondarySystemFill), in: Capsule())
+                .background(isProminent ? Color.sessionListCardYellow : Color(.appText).opacity(0.09), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -245,19 +229,19 @@ private struct SessionListCardShell<Actions: View>: View {
     let message: Text?
     let faceShape: String
     let eyeLayout: BotAvatarEyeLayout?
-    let hasCloseButton: Bool
+    let preview: (() -> Void)?
     let dismiss: (() -> Void)?
     let actions: Actions
 
     init(card: SessionListCard, title: LocalizedStringKey, message: Text?, faceShape: String,
-         eyeLayout: BotAvatarEyeLayout? = nil, hasCloseButton: Bool = true, dismiss: (() -> Void)? = nil,
+         eyeLayout: BotAvatarEyeLayout? = nil, preview: (() -> Void)? = nil, dismiss: (() -> Void)? = nil,
          @ViewBuilder actions: () -> Actions) {
         self.card = card
         self.title = title
         self.message = message
         self.faceShape = faceShape
         self.eyeLayout = eyeLayout
-        self.hasCloseButton = hasCloseButton
+        self.preview = preview
         self.dismiss = dismiss
         self.actions = actions()
     }
@@ -268,17 +252,34 @@ private struct SessionListCardShell<Actions: View>: View {
         isVisible && scenePhase == .active && !reduceMotion
     }
 
-    private var faceSize: CGFloat { dynamicTypeSize.isAccessibilitySize ? 36 : 50 }
+    private var faceSize: CGFloat { dynamicTypeSize.isAccessibilitySize ? 36 : 44 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 face(canAnimate ? greetingPhase : .neutral)
-                Text(title)
-                    .font(AppFont.headline())
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: faceSize, alignment: .leading)
-                if hasCloseButton { closeButton }
+                if let preview {
+                    Button(action: preview) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            heading
+                            HStack(spacing: 4) {
+                                Text("See what’s sent")
+                                    .font(AppFont.footnote(weight: .medium))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Image(systemName: "chevron.forward")
+                                    .font(AppFont.caption(weight: .semibold))
+                                    .accessibilityHidden(true)
+                            }
+                            .foregroundStyle(Color(.appLink))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    heading
+                    closeButton
+                }
             }
             if let message {
                 message
@@ -292,7 +293,7 @@ private struct SessionListCardShell<Actions: View>: View {
                     return .systemAction(url)
                 })
         }
-        .padding(18)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isThemed ? Color(.appSurface) : colorScheme == .dark ? Color(white: 0.14) : .white,
                     in: RoundedRectangle(cornerRadius: 18))
@@ -311,6 +312,13 @@ private struct SessionListCardShell<Actions: View>: View {
             guard isVisible, scenePhase == .active else { return }
             await SessionListCardGreeting.shared.play(reduceMotion: reduceMotion) { greetingPhase = $0 }
         }
+    }
+
+    private var heading: some View {
+        Text(title)
+            .font(AppFont.headline())
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func face(_ phase: SessionListCardGreeting.Phase) -> some View {
@@ -353,7 +361,7 @@ private struct SessionListCardShell<Actions: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding([.top, .trailing], -12)
+        .padding(.trailing, -8)
         .accessibilityLabel("Not now")
     }
 }
