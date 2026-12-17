@@ -32,6 +32,7 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     private func checkedBackend() async throws -> String {
         let config = try Self.json(try await send(.config(profile: context.profile)))
         try Task.checkCancellation()
+        confirmedBackend = nil
         guard let backend = config["terminal"]["backend"].text?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
               backend == "local" || backend == "ssh",
               expectedBackend == nil || expectedBackend == backend else { throw BotArtifactFailure.unavailable }

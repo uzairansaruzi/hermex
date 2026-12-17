@@ -25,6 +25,24 @@ import XCTest
         }
     }
 
+    func testABackendSwitchToSSHWithdrawsFileMentions() async throws {
+        let context = Self.context(terminalBackend: nil)
+        var backend = "local"
+        let client = Self.client(context: context) { request in
+            switch request.url?.path {
+            case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string(backend)])]))
+            case "/api/fs/list": return Self.listing(context.cwd, [("notes.md", false)])
+            default: return nil
+            }
+        }
+        _ = try await client.directoryList(path: FileTree.rootPath)
+        XCTAssertTrue(client.supportsFileMentions)
+
+        backend = "ssh"
+        _ = try? await client.directoryList(path: FileTree.rootPath)
+        XCTAssertFalse(client.supportsFileMentions)
+    }
+
     func testMissingSessionBackendCannotExposeHostFilesFromASandbox() async {
         let client = Self.client(context: Self.context(terminalBackend: nil)) { request in
             request.url?.path == "/api/config" ? .json(200, .object(["terminal": .object(["backend": .string("docker")])])) : nil

@@ -304,7 +304,8 @@ final class InlineAudioPlayerModel: ChatAudioPlaybackOwner {
     private func activateSession() {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default)
-        ownsAudioSession = (try? session.setActive(true)) != nil
+        try? session.setActive(true)
+        ownsAudioSession = true
     }
 
     private func deactivateSession() {

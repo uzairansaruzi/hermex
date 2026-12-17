@@ -151,10 +151,8 @@ struct ImageLightboxView<Actions: View>: View {
 
             Spacer(minLength: 0)
 
-            if let path, !path.isEmpty, path != title {
-                caption(path: path)
-            } else if dynamicTypeSize.isAccessibilitySize {
-                caption(path: title)
+            if captionPath != nil || dynamicTypeSize.isAccessibilitySize {
+                caption(title: dynamicTypeSize.isAccessibilitySize ? title : nil, path: captionPath)
             }
         }
         .opacity(isChromeVisible ? 1 : 0)
@@ -212,14 +210,26 @@ struct ImageLightboxView<Actions: View>: View {
         )
     }
 
-    private func caption(path: String) -> some View {
+    private var captionPath: String? {
+        guard let path, !path.isEmpty, path != title else { return nil }
+        return path
+    }
+
+    private func caption(title: String?, path: String?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(path)
-                .font(AppFont.caption2())
-                .fontDesign(.monospaced)
-                .foregroundStyle(.white.opacity(0.86))
-                .lineLimit(2)
-                .truncationMode(.head)
+            if let title {
+                Text(verbatim: title)
+                    .font(AppFont.caption(weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            if let path {
+                Text(verbatim: path)
+                    .font(AppFont.caption2())
+                    .fontDesign(.monospaced)
+                    .foregroundStyle(.white.opacity(0.86))
+                    .lineLimit(2)
+                    .truncationMode(.head)
+            }
 
             if let imageDetail {
                 Text(imageDetail)
