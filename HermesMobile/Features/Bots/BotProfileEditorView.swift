@@ -40,6 +40,7 @@ import SwiftUI
         }
         .themedPageBackground()
         .navigationTitle(editor.profile.name)
+        .preserveNavigationOnResize()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

@@ -85,6 +85,7 @@ struct TaskDetailView: View {
         .navigationTitle("Task")
         .editorNavigationBar()
         .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
+        .preserveNavigationOnResize()
         .refreshable { await loadDetail() }
         .toolbar { toolbarContent }
         .sheet(isPresented: $isPresentingEditTask, onDismiss: viewModel.clearActionError) {

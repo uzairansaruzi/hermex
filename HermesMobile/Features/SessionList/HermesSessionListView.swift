@@ -15,8 +15,7 @@ struct HermesSessionListEntry: Hashable, Identifiable {
 struct HermesSessionListView: View {
     @Environment(\.openBotMatch) private var openBotMatch
 
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.homeUsesSplit) private var homeUsesSplit
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.requestReview) private var requestReview
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -386,6 +385,7 @@ struct HermesSessionListView: View {
             openPendingNewChat()
             openPendingShare()
         }
+        .preserveNavigationOnResize(while: shareTransfer != nil || failedShare != nil)
         .onDisappear {
             ratingRequestID = nil
             reconnectAttempt?.cancel()
@@ -483,9 +483,7 @@ struct HermesSessionListView: View {
             && covers.moving == nil && !covers.showingPushSettings
     }
 
-    private var usesSplit: Bool {
-        HermesHomeLayout.usesSplit(isHome: home != nil, horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
-    }
+    private var usesSplit: Bool { home != nil && homeUsesSplit }
 
     private var selectedSessionID: String? {
         covers.selectedSessionID
@@ -498,8 +496,11 @@ struct HermesSessionListView: View {
 
     @ViewBuilder private var navigationSurface: some View {
         if usesSplit {
-            SessionSplitView(rootRevision: covers.detailIdentity.hashValue, offersHideSidebar: true,
-                             sidebarRequests: searchRequests, search: covers.chat == nil ? nil : covers.chatContinuity.find) {
+            SessionSplitView(rootRevision: covers.detailIdentity.hashValue, offersHideSidebar: home?.isSidebar == true,
+                             sidebarRequests: searchRequests, search: covers.chat == nil ? nil : covers.chatContinuity.find,
+                             onCompactBack: {
+                if home?.isSidebar == false { covers.bringForward() }
+            }) {
                 sessionRows
             } detail: {
                 regularWidthDetail

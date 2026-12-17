@@ -182,6 +182,7 @@ struct KanbanCardEditorView: View {
             }
         }
         .interactiveDismissDisabled(isBusy || state.hasChanges)
+        .preserveNavigationOnResize()
     }
 
     private var primaryFields: some View {

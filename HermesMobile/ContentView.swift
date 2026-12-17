@@ -537,15 +537,10 @@ enum HermesSettingsPresentation {
     init(usesSplit: Bool) {
         self = usesSplit ? .sheet : .pushed
     }
-
-    func afterWidthChange(usesSplit: Bool) -> Self {
-        usesSplit ? .sheet : self
-    }
 }
 
 struct HermesServerHome: View {
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.homeUsesSplit) private var preferredSplit
     @Bindable var authManager: AuthManager
     let server: URL
     @Binding var pendingBotDestination: BotDestination?
@@ -565,6 +560,8 @@ struct HermesServerHome: View {
     @State private var settings: HermesSettingsPresentation?
     @State private var isPresentingAddServer = false
     @State private var sharedRoom: BotRoomKey?
+    @State private var activePresentations: Set<UUID> = []
+    @State private var heldSplitLayout: Bool?
 
     init(authManager: AuthManager, server: URL, pendingBotDestination: Binding<BotDestination?>,
          pendingSessionDestination: Binding<HermesSessionDestination?>, pendingNewChat: Binding<HermesNewChatDestination?>,
@@ -594,7 +591,7 @@ struct HermesServerHome: View {
 
     var body: some View {
         let identity = HermesServerIdentity(account: authManager.activeServer, server: server)
-        let home = HermesHome(title: identity.title, avatar: avatar(identity), tab: $tab, isSidebar: usesSplit)
+        let home = HermesHome(title: identity.title, avatar: avatar(identity), tab: $tab, isSidebar: usesSplit && preferredSplit)
         Group {
             if usesSplit {
                 homeContent(home)
@@ -608,6 +605,11 @@ struct HermesServerHome: View {
                 .id(tab)
             }
         }
+        .environment(\.homePresentationIDs, $activePresentations)
+        .environment(\.homeSplitOverride, usesSplit)
+        .onChange(of: activePresentations.isEmpty) {
+            heldSplitLayout = activePresentations.isEmpty ? nil : usesSplit
+        }
         .sheet(isPresented: isPresenting(.sheet), onDismiss: readConnection) {
             NavigationStack {
                 SettingsView(authManager: authManager, server: server)
@@ -618,7 +620,6 @@ struct HermesServerHome: View {
                     }
             }
         }
-        .onChange(of: usesSplit, initial: true) { settings = settings?.afterWidthChange(usesSplit: usesSplit) }
         .onChange(of: usesSplit) { if tab == .bots { inbox.selectedRoomReader?.homeLayoutWillChange() } }
         .modifier(HermesUpdateSignInModifier { authManager.hermesSignInRejected(server: server) })
         .onChange(of: tab) {
@@ -668,7 +669,7 @@ struct HermesServerHome: View {
     }
 
     private var usesSplit: Bool {
-        HermesHomeLayout.usesSplit(isHome: true, horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
+        HermesHomeLayout.resolvedSplit(preferred: preferredSplit, held: heldSplitLayout, settings: settings)
     }
 
     private func isPresenting(_ presentation: HermesSettingsPresentation) -> Binding<Bool> {

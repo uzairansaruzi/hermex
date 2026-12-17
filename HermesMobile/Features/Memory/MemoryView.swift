@@ -211,6 +211,7 @@ private struct MemoryDocument<Content: View>: View {
                     .padding(.bottom, 6)
             }
         }
+        .preserveNavigationOnResize(while: !isExpanded)
         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
     }
 }

@@ -80,6 +80,7 @@ struct FilePreviewView: View {
         }
         .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.workspace)
         .themedPageBackground()
+        .preserveNavigationOnResize()
         .navigationTitle(displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -125,6 +126,7 @@ struct FilePreviewView: View {
         }
         .fullScreenCover(item: $selectableText) { selection in
             SelectableTextPresentationView(selection: selection)
+                .preserveNavigationOnResize()
         }
         .alert(
             "Export Failed",

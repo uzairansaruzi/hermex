@@ -67,6 +67,7 @@ struct ChatOutputsView: View {
                     server: files.context.server, files: files, item: output.preview, page: page, onAPIError: onAPIError
                 )
             }
+            .preserveNavigationOnResize()
         }
         .sheet(item: $openedFile) { output in
             if output.reference.isVideoCandidate {
@@ -77,6 +78,7 @@ struct ChatOutputsView: View {
                     },
                     item: output.preview, onAPIError: onAPIError
                 )
+                .preserveNavigationOnResize()
             } else {
                 BotArtifactPreview(reference: output.reference, downloadOriginal: {
                     guard isCurrent else { throw BotFailure.stale }
@@ -87,6 +89,7 @@ struct ChatOutputsView: View {
                     guard isCurrent else { throw BotFailure.stale }
                     return try await files.mediaData(path: output.reference.rawReference)
                 }
+                .preserveNavigationOnResize()
             }
         }
     }

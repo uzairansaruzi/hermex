@@ -139,6 +139,7 @@ struct ChatAttachmentPreviewView: View {
             }
             .fullScreenCover(item: $selectableText) { selection in
                 SelectableTextPresentationView(selection: selection)
+                    .preserveNavigationOnResize()
             }
             .task(id: refreshID) {
                 await loadAttachment(force: refreshID > 0)

@@ -30,6 +30,7 @@ struct SkillsView: View {
             .onChange(of: filter) { collapsedCategories.removeAll() }
             .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
             .modifier(SkillsTitle(profile: profile.map(HermesProfileName.display)))
+            .preserveNavigationOnResize(while: isSearching || !searchText.isEmpty || filter != .all || !collapsedCategories.isEmpty)
             .onAppear { UsageReports.shared.record(.skills) }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -426,6 +427,7 @@ struct SkillDetailView: View {
         content
             .themedPageBackground()
             .navigationTitle(skill.name ?? String(localized: "Skill"))
+            .preserveNavigationOnResize()
             .navigationBarTitleDisplayMode(.inline)
             .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
             .toolbar {

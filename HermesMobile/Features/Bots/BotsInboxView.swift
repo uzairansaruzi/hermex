@@ -2,8 +2,7 @@ import SwiftData
 import SwiftUI
 
 @MainActor struct BotsInboxView: View {
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.homeUsesSplit) private var homeUsesSplit
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -90,14 +89,15 @@ import SwiftUI
         attachPresentations(to: toasted)
     }
 
-    private var usesSplit: Bool {
-        HermesHomeLayout.usesSplit(isHome: home != nil, horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
-    }
+    private var usesSplit: Bool { home != nil && homeUsesSplit }
 
     @ViewBuilder private var navigationSurface: some View {
         if usesSplit {
-            SessionSplitView(rootRevision: inbox.selection.pick.hashValue, offersHideSidebar: true,
-                             search: inbox.selection.profile == nil ? nil : inbox.selection.chatContinuity.find) {
+            SessionSplitView(rootRevision: inbox.selection.pick.hashValue, offersHideSidebar: home?.isSidebar == true,
+                             search: inbox.selection.profile == nil ? nil : inbox.selection.chatContinuity.find,
+                             onCompactBack: {
+                if home?.isSidebar == false { inbox.selection = BotInboxSelection() }
+            }) {
                 list
             } detail: {
                 regularWidthDetail
@@ -684,6 +684,7 @@ extension BotsInboxView {
                     searchedProfile = BotDestination(server: server, connectionID: connection.id, profile: profile.id,
                                                      searchMatch: match)
                 }
+                .preserveNavigationOnResize()
             }
             .onChange(of: inbox.connection?.id) {
                 showingSearch = false
@@ -699,12 +700,13 @@ extension BotsInboxView {
                 screenTarget = nil; hostLacksScreen = false
             }
             .sheet(isPresented: $showingSectionOrder) {
-                BotSectionOrderView(inbox: inbox)
+                BotSectionOrderView(inbox: inbox).preserveNavigationOnResize()
             }
             .sheet(isPresented: $showingSetup, onDismiss: { updatingSignIn = false; revision = UUID() }) {
                 NavigationStack {
                     BotConnectionView(server: server, focusesPassword: updatingSignIn) { inbox.signInSaved() }
                 }
+                .preserveNavigationOnResize()
             }
             .sheet(item: Binding(get: { usesSplit ? editSelection : nil },
                                  set: { editSelection = $0 })) { selection in

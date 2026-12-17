@@ -230,6 +230,7 @@ struct KanbanStatusFocusView: View {
         }
         .themedPageBackground()
         .navigationTitle(String(localized: "Kanban"))
+        .preserveNavigationOnResize()
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $model.searchText, prompt: Text("Search Cards"))
         .toolbar { toolbarContent }

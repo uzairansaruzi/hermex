@@ -6,6 +6,47 @@ enum HermesHomeLayout {
                           verticalSizeClass: UserInterfaceSizeClass?) -> Bool {
         isHome && horizontalSizeClass == .regular && verticalSizeClass != .compact
     }
+
+    static func resolvedSplit(preferred: Bool, held: Bool?, settings: HermesSettingsPresentation?) -> Bool {
+        if settings == .pushed { return false }
+        return held ?? preferred
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var homePresentationIDs: Binding<Set<UUID>>?
+    @Entry var homeSplitOverride: Bool?
+
+    var homeUsesSplit: Bool {
+        homeSplitOverride ?? HermesHomeLayout.usesSplit(
+            isHome: true, horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass
+        )
+    }
+}
+
+private struct HomeNavigationPreservation: ViewModifier {
+    let isActive: Bool
+    @Environment(\.homePresentationIDs) private var presentations
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isActive, initial: true) { _, active in
+                if active {
+                    presentations?.wrappedValue.insert(id)
+                } else {
+                    presentations?.wrappedValue.remove(id)
+                }
+            }
+            .onAppear { if isActive { presentations?.wrappedValue.insert(id) } }
+            .onDisappear { presentations?.wrappedValue.remove(id) }
+    }
+}
+
+extension View {
+    func preserveNavigationOnResize(while isActive: Bool = true) -> some View {
+        modifier(HomeNavigationPreservation(isActive: isActive))
+    }
 }
 
 struct SessionSplitView<Sidebar: View, Detail: View>: View {
@@ -13,17 +54,20 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
     var offersHideSidebar = false
     var sidebarRequests = 0
     var search: ChatFind?
+    var onCompactBack: (() -> Void)?
     @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let detail: () -> Detail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var compactColumn: NavigationSplitViewColumn = .detail
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var isRoomy = false
     @State private var isCollapsedByUser = false
     @State private var detailColumn = DetailColumnNavigation()
     @State private var detailHasVerticalBar = false
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
             sidebar
                 .modifier(SidebarFindLayer(find: columnVisibility.showsSidebar ? search : nil))
                 .toolbar(removing: offersSidebarToggle ? .sidebarToggle : nil)
@@ -65,12 +109,19 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
         .onChange(of: columnVisibility) { old, new in
             isCollapsedByUser = new.isCollapsedByUser(after: old, was: isCollapsedByUser)
         }
+        .onChange(of: compactColumn) { _, column in
+            if column == .sidebar { onCompactBack?() }
+        }
         .onChange(of: rootRevision) {
             columnVisibility = .settled(isRoomy: isRoomy, isCollapsedByUser: isCollapsedByUser)
             detailColumn.popToRoot()
         }
         .onChange(of: sidebarRequests) {
-            if !columnVisibility.showsSidebar { columnVisibility = .doubleColumn }
+            if horizontalSizeClass == .compact {
+                compactColumn = .sidebar
+            } else if !columnVisibility.showsSidebar {
+                columnVisibility = .doubleColumn
+            }
         }
     }
 
