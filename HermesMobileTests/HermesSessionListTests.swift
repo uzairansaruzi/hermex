@@ -1624,6 +1624,22 @@ import Observation
         XCTAssertEqual(list.visibleSessions(searchText: "trail", selectedProjectID: nil).compactMap(\.sessionId), ["current"])
     }
 
+    func testRetryingAFailedSearchClearsTheFailure() async {
+        let wire = HermesSessionListWire()
+        wire.searchResults = [HermesSessionSearchResult(row: HermesSessionRow(id: "found", title: "Trail", profile: "default"))]
+        wire.searchFailure = BotFailure.rejected(500)
+        let list = makeList(wire)
+        await list.openHermes()
+
+        await list.searchSessions(query: "trail", debounceNanoseconds: 0)
+        XCTAssertEqual(list.searchStatus(for: "trail"), .failed)
+
+        wire.searchFailure = nil
+        await list.searchSessions(query: "trail", debounceNanoseconds: 0)
+        XCTAssertNil(list.searchStatus(for: "trail"))
+        XCTAssertEqual(list.visibleSessions(searchText: "trail", selectedProjectID: nil).compactMap(\.sessionId), ["found"])
+    }
+
     func testAWriteConfirmedDuringARepeatedSearchIsNotUndoneByItsAnswer() async throws {
         let wire = HermesSessionListWire()
         wire.searchResults = ["gone", "kept"].map { HermesSessionSearchResult(row: HermesSessionRow(id: $0, title: "Old \($0)", profile: "default")) }
@@ -1721,6 +1737,7 @@ import Observation
     private(set) var scheduledReads: [(profile: String, offset: Int)] = []
     private(set) var scheduledSearches: [(query: String, profile: String)] = []
     var searchResults: [HermesSessionSearchResult] = []
+    var searchFailure: Error?
     var holdsSearch = false
     var holdsConnect = false
     var connectFailure: Error?
@@ -1841,6 +1858,7 @@ import Observation
     func searchSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult] {
         guard attached else { throw BotFailure.stale }
         searches.append((query, profile))
+        if let searchFailure { throw searchFailure }
         let reply = searchResults
         if holdsSearch { await withCheckedContinuation { held.append($0) } }
         return reply
