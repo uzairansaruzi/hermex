@@ -257,11 +257,12 @@ struct ContentView: View {
 
     private func consumePendingSharedImport(_ reservation: SharedImportReservation) {
         if reservation.sharedImport.shortcut == nil { UsageReports.shared.record(.shareExtension) }
-        discardPendingSharedImport(reservation)
+        shares.consume(reservation, in: HermesShareDraft.containerURL(), active: authManager.state.server,
+                       servers: authManager.servers)
     }
 
     private func discardPendingSharedImport(_ reservation: SharedImportReservation) {
-        shares.consume(reservation, in: HermesShareDraft.containerURL(), active: authManager.state.server,
+        shares.discard(reservation, in: HermesShareDraft.containerURL(), active: authManager.state.server,
                        servers: authManager.servers)
     }
 
@@ -311,6 +312,11 @@ struct SharedImportQueue {
     mutating func consume(_ reservation: SharedImportReservation, in directory: URL?, active: URL?,
                           servers: [ServerAccount]) {
         hasRouted = true
+        discard(reservation, in: directory, active: active, servers: servers)
+    }
+
+    mutating func discard(_ reservation: SharedImportReservation, in directory: URL?, active: URL?,
+                          servers: [ServerAccount]) {
         settle(reservation)
         guard let directory else { return }
         do {
