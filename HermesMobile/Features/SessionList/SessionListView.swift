@@ -103,6 +103,7 @@ struct SessionListView: View {
     @State private var projectPendingDeletion: ProjectSummary?
     @State private var projectPendingRename: ProjectSummary?
     @State private var searchText = ""
+    @State private var searchRetry = 0
     @State private var isSearchVisible = false
     @State private var isSearchFocused = false
     @State private var searchChromeIsExpanded = false
@@ -719,6 +720,8 @@ struct SessionListView: View {
             SessionListRowsSection(
                 viewModel: viewModel,
                 searchText: searchText,
+                searchStatus: viewModel.searchStatus(for: searchText),
+                retrySearch: { searchRetry += 1 },
                 sessions: groups.ordinary,
                 emptyTitle: emptySessionsTitle,
                 emptyDescription: emptySessionsDescription,
@@ -971,8 +974,8 @@ struct SessionListView: View {
         isSearchVisible || isSearchFocused
     }
 
-    private var remoteSearchTaskID: SessionSearchTaskID {
-        SessionSearchTaskID(query: normalizedSearchText, isViewingCachedData: viewModel.isViewingCachedData)
+    private var remoteSearchTaskID: SessionSearchScope {
+        SessionSearchScope(query: normalizedSearchText, retry: searchRetry, isViewingCachedData: viewModel.isViewingCachedData)
     }
 
     private var activeSessionMonitorTaskID: ActiveSessionMonitorTaskID {
@@ -1569,6 +1572,37 @@ enum SessionListDestinationReturn {
     }
 }
 
+struct HermexChatMark: View {
+    @AppStorage(HeaderLogoColor.storageKey) private var headerLogoColorHex = HeaderLogoColor.defaultHex
+
+    var body: some View {
+        let tint = HeaderLogoColor.color(for: headerLogoColorHex)
+        Color.clear
+            .aspectRatio(1.55, contentMode: .fit)
+            .overlay {
+                HermexPixelField(tint: tint)
+                GeometryReader { geometry in
+                    let height = geometry.size.height * 0.5
+                    let width = height * 12 / 14
+                    let shadow = tint.mix(with: .black, by: 0.48)
+                    let mark = ComposerStartMark.path(height: height)
+                    ZStack {
+                        mark.fill(shadow).offset(y: height / 16)
+                        mark.fill(.linearGradient(
+                            colors: [tint.mix(with: .white, by: 0.24), tint, tint.mix(with: .orange, by: 0.55)],
+                            startPoint: .top, endPoint: .bottom
+                        ))
+                        mark.stroke(shadow.opacity(0.8), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+                    }
+                    .frame(width: width, height: height)
+                    .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 struct HermesHeaderLogo: View {
     let selectedColor: Color
 
@@ -1662,11 +1696,6 @@ enum SessionListUtilityDestination: Hashable, Identifiable {
     case scheduled
 
     var id: Self { self }
-}
-
-private struct SessionSearchTaskID: Hashable {
-    let query: String
-    let isViewingCachedData: Bool
 }
 
 struct ActiveSessionMonitorTaskID: Hashable {

@@ -1250,7 +1250,7 @@ import Observation
     func testTheStatusFiltersKeepOnlyMatchingRowsInTheLane() async {
         let wire = HermesSessionListWire()
         wire.pages["default"] = [0: page([
-            HermesSessionRow(id: "a", lastActive: 5, unread: true), HermesSessionRow(id: "b", lastActive: 4, unread: false),
+            HermesSessionRow(id: "a", lastActive: 5, pinned: true, unread: true), HermesSessionRow(id: "b", lastActive: 4, unread: false),
             HermesSessionRow(id: "c", lastActive: 3, unread: true), HermesSessionRow(id: "tip", lastActive: 2, lineageRootID: "root"),
         ])]
         wire.projectTree = launchLane(sessionIDs: ["a", "b", "tip"])
@@ -1265,6 +1265,7 @@ import Observation
 
         XCTAssertEqual(ids(.unread), ["a"], "c is unread but outside the lane")
         XCTAssertEqual(ids(.working), ["b"])
+        XCTAssertEqual(ids(.pinned), ["a"])
         XCTAssertEqual(ids(.draft, drafts: [.init(profile: "default", key: "root"), .init(profile: "research", key: "a")]), ["tip"])
         XCTAssertEqual(ids(.all), ["a", "b", "tip"])
     }
@@ -1602,6 +1603,43 @@ import Observation
         await other.value
     }
 
+    func testAnEarlierReplyCannotReplaceANewSearchForTheSameWords() async {
+        let wire = HermesSessionListWire()
+        wire.searchResults = [HermesSessionSearchResult(row: HermesSessionRow(id: "old", title: "First", profile: "default"))]
+        let list = makeList(wire)
+        await list.openHermes()
+        wire.holdsSearch = true
+        let first = Task { await list.searchSessions(query: "trail", debounceNanoseconds: 0) }
+        await waitUntil("search parked") { wire.searches.count == 1 }
+        XCTAssertEqual(list.searchStatus(for: "trail"), .searching)
+
+        await list.searchSessions(query: "")
+        wire.holdsSearch = false
+        wire.searchResults = [HermesSessionSearchResult(row: HermesSessionRow(id: "current", title: "Second", profile: "default"))]
+        await list.searchSessions(query: "trail", debounceNanoseconds: 0)
+        wire.release()
+        await first.value
+
+        XCTAssertNil(list.searchStatus(for: "trail"))
+        XCTAssertEqual(list.visibleSessions(searchText: "trail", selectedProjectID: nil).compactMap(\.sessionId), ["current"])
+    }
+
+    func testRetryingAFailedSearchClearsTheFailure() async {
+        let wire = HermesSessionListWire()
+        wire.searchResults = [HermesSessionSearchResult(row: HermesSessionRow(id: "found", title: "Trail", profile: "default"))]
+        wire.searchFailure = BotFailure.rejected(500)
+        let list = makeList(wire)
+        await list.openHermes()
+
+        await list.searchSessions(query: "trail", debounceNanoseconds: 0)
+        XCTAssertEqual(list.searchStatus(for: "trail"), .failed)
+
+        wire.searchFailure = nil
+        await list.searchSessions(query: "trail", debounceNanoseconds: 0)
+        XCTAssertNil(list.searchStatus(for: "trail"))
+        XCTAssertEqual(list.visibleSessions(searchText: "trail", selectedProjectID: nil).compactMap(\.sessionId), ["found"])
+    }
+
     func testAWriteConfirmedDuringARepeatedSearchIsNotUndoneByItsAnswer() async throws {
         let wire = HermesSessionListWire()
         wire.searchResults = ["gone", "kept"].map { HermesSessionSearchResult(row: HermesSessionRow(id: $0, title: "Old \($0)", profile: "default")) }
@@ -1699,6 +1737,7 @@ import Observation
     private(set) var scheduledReads: [(profile: String, offset: Int)] = []
     private(set) var scheduledSearches: [(query: String, profile: String)] = []
     var searchResults: [HermesSessionSearchResult] = []
+    var searchFailure: Error?
     var holdsSearch = false
     var holdsConnect = false
     var connectFailure: Error?
@@ -1819,6 +1858,7 @@ import Observation
     func searchSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult] {
         guard attached else { throw BotFailure.stale }
         searches.append((query, profile))
+        if let searchFailure { throw searchFailure }
         let reply = searchResults
         if holdsSearch { await withCheckedContinuation { held.append($0) } }
         return reply

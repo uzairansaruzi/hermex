@@ -254,6 +254,48 @@ extension EnvironmentValues {
     @Entry var sessionProjectName: String?
 }
 
+struct HomeStartButton: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let action: () -> Void
+
+    @AppStorage(PrimaryActionTintSettings.isEnabledKey) private var tintsPrimaryActions = false
+    @AppStorage(AppAppearanceSettings.accentHexKey) private var accentHex: String?
+    @AppStorage(HeaderLogoColor.storageKey) private var logoColor = HeaderLogoColor.defaultHex
+
+    var body: some View {
+        let tint = PrimaryActionTintSettings.colors(accentHex: accentHex, serverHex: logoColor)
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(AppFont.headline())
+                .foregroundStyle(tintsPrimaryActions ? tint.label : Color(.appCanvas))
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(tintsPrimaryActions ? tint.fill : Color(.appText), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.chatTactile(.compactControl))
+    }
+}
+
+struct SessionStartAction: View {
+    let allowsNewChat: Bool
+    let markHeight: CGFloat
+    let create: () -> Void
+
+    var body: some View {
+        VStack(spacing: markHeight < 165 ? 10 : 18) {
+            HermexChatMark()
+                .frame(maxWidth: 260, maxHeight: markHeight)
+            if allowsNewChat {
+                HomeStartButton(title: "New Chat", systemImage: "square.and.pencil", action: create)
+            }
+        }
+        .frame(maxWidth: 318)
+    }
+}
+
 struct SessionsHeader: View {
     struct Field {
         let isExpanded: Bool
@@ -1009,9 +1051,53 @@ private struct HomeConnectionStatusDriving: ViewModifier {
     }
 }
 
+struct SessionSearchScope: Equatable {
+    let query: String
+    var retry = 0
+    var profile: String?
+    var showsAll = false
+    var showingScheduled = false
+    var isViewingCachedData = false
+}
+
+private struct SessionSearchStatusRow: View {
+    let status: SessionListViewModel.SearchStatus
+    let retry: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Group {
+            switch status {
+            case .searching:
+                Label("Searching…", systemImage: "magnifyingglass")
+                    .foregroundStyle(.appSecondary)
+            case .failed:
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    Label("Search failed", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.appPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    Button("Retry", action: retry)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .frame(minHeight: 44)
+                }
+            }
+        }
+        .font(AppFont.subheadline(weight: .medium))
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    }
+}
+
 struct SessionListRowsSection: View {
     let viewModel: SessionListViewModel
     var searchText: String = ""
+    let searchStatus: SessionListViewModel.SearchStatus?
+    let retrySearch: () -> Void
     let sessions: [SessionSummary]
     let emptyTitle: String
     let emptyDescription: String?
@@ -1025,9 +1111,11 @@ struct SessionListRowsSection: View {
     var statusFilter: Binding<HermesSessionStatusFilter>?
 
     var body: some View {
-        sessionsHeaderRow
-            .padding(.top, isSearchActive ? 4 : 12)
-            .sessionsScreenListRow()
+        if (!isSearchActive && (!sessions.isEmpty || !suppressEmptyState)) || hasFilter {
+            sessionsHeaderRow
+                .padding(.top, isSearchActive ? 4 : 12)
+                .sessionsScreenListRow()
+        }
 
         if showsErrorOverRows, let errorMessage = viewModel.hermesRefusalOverRows {
             sessionsErrorRow(message: errorMessage)
@@ -1039,11 +1127,11 @@ struct SessionListRowsSection: View {
         } else if let errorMessage = viewModel.errorMessage, viewModel.sessions.isEmpty {
             sessionsErrorRow(message: errorMessage)
                 .sessionsScreenListRow()
-        } else if sessions.isEmpty && !suppressEmptyState {
+        } else if sessions.isEmpty && !suppressEmptyState && searchStatus == nil {
             SessionListStatusRow(
                 title: emptyTitle,
                 description: emptyDescription,
-                systemImage: "bubble.left"
+                systemImage: isSearchActive ? "magnifyingglass" : statusFilter?.wrappedValue.systemImage ?? "bubble.left"
             )
                 .padding(.horizontal, 24)
                 .sessionsScreenListRow()
@@ -1059,7 +1147,15 @@ struct SessionListRowsSection: View {
                     searchText: searchText
                 )
             }
+            if let searchStatus {
+                SessionSearchStatusRow(status: searchStatus, retry: retrySearch)
+                    .sessionsScreenListRow()
+            }
         }
+    }
+
+    private var hasFilter: Bool {
+        (statusFilter?.wrappedValue ?? .all) != .all
     }
 
     private var sessionsHeaderRow: some View {
@@ -1071,12 +1167,7 @@ struct SessionListRowsSection: View {
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: 0)
-            if viewModel.isSearchingRemoteSessions {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel("Searching sessions")
-            }
-            if let statusFilter, statusFilter.wrappedValue != .all {
+            if let statusFilter, hasFilter {
                 Button {
                     statusFilter.wrappedValue = .all
                 } label: {
@@ -1424,13 +1515,21 @@ struct ScheduledSessionsView: View {
     var draftRows: Set<ChatDraftStore.DraftRow> = []
 
     @State private var searchText = ""
+    @State private var retry = 0
 
     var body: some View {
         let sessions = self.sessions
+        let status = viewModel.isHermes ? viewModel.searchStatus(for: searchText) : nil
         let canLoadMore = showsCronSessions && viewModel.isHermes && !viewModel.isViewingCachedData
             && viewModel.hasMoreScheduledSessions && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         AppList(rows: .plain) {
-            if sessions.isEmpty && !canLoadMore {
+            if sessions.isEmpty, viewModel.isHermes, let errorMessage = viewModel.errorMessage {
+                let content = SessionListRowsSection.errorContent(for: viewModel.sessionLoadError, fallbackMessage: errorMessage)
+                SessionListStatusRow(title: content.title, description: content.description,
+                                     systemImage: "exclamationmark.triangle", descriptionLineLimit: 3)
+                    .padding(.horizontal, 24)
+                    .sessionsScreenListRow()
+            } else if sessions.isEmpty && !canLoadMore && status == nil {
                 SessionListStatusRow(
                     title: searchText.isEmpty && selectedProjectID == nil && statusFilter == .all
                         ? String(localized: "No sessions yet")
@@ -1453,6 +1552,10 @@ struct ScheduledSessionsView: View {
                     )
                 }
             }
+            if let status {
+                SessionSearchStatusRow(status: status) { retry += 1 }
+                    .sessionsScreenListRow()
+            }
             if canLoadMore {
                 Button("Load more") { Task { await viewModel.loadMoreHermesScheduledSessions() } }
                     .font(AppFont.subheadline())
@@ -1469,7 +1572,7 @@ struct ScheduledSessionsView: View {
         .themedPageBackground()
         .navigationTitle("Scheduled sessions")
         .searchable(text: $searchText, prompt: "Search sessions")
-        .task(id: searchText) {
+        .task(id: SessionSearchScope(query: searchText, retry: retry)) {
             if viewModel.isHermes { await viewModel.searchSessions(query: searchText) }
         }
         .overlay(alignment: .bottom) {

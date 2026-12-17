@@ -47,3 +47,9 @@ Lives in: `HermesMobile/Networking/Hermes/HermesREST.swift`
 A group room's session (#1127) is hidden and titled `Group: <room id>`, or Desktop's older `Group: <name> · …`. No screen lists or opens one (#1146): the host refuses a prompt into a room it runs (4122), and a regular chat on a Desktop room would fall out of step with it. A search result carries no `hidden`, so there the title alone tells, and `HermesSessionListTests` covers that a room session is never a search match.
 
 Lives in: `HermesMobile/Networking/Hermes/HermesSessionPage.swift`, `HermesMobileTests/HermesSessionListTests.swift`
+
+## Keep local matches stable during a host search
+
+The host may match text inside a session even when none of the local titles match. While the query settles and the host searches, show progress below the local matches. A failed search offers a retry there. This keeps the rows stationary and reserves the empty state for a completed search. Each request has a separate identity because clearing and retyping the same words can leave two identical queries in flight. Only the current request can publish matches or finish the search.
+
+Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Features/SessionList/SessionListComponents.swift`
