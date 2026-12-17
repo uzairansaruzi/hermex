@@ -3,7 +3,7 @@ import XCTest
 
 @MainActor final class HermesWorkspaceFileClientTests: XCTestCase {
     func testWorkspaceReadsUseTheChatProfileForGatewayAndSSHChats() async throws {
-        for (reported, configured) in [(nil as String?, "local"), ("ssh", "ssh")] {
+        for (reported, configured) in [(nil as String?, "local"), ("local", "local"), ("ssh", "ssh")] {
             let context = Self.context(terminalBackend: reported)
             let client = Self.client(context: context) { request in
                 guard Self.query(request)?.contains(URLQueryItem(name: "profile", value: context.profile)) == true else { return nil }
@@ -17,7 +17,9 @@ import XCTest
             }
 
             XCTAssertTrue(context.supportsFileBrowser)
+            XCTAssertFalse(client.supportsFileMentions)
             let root = try await client.directoryList(path: FileTree.rootPath)
+            XCTAssertEqual(client.supportsFileMentions, configured == "local")
             let file = try await client.file(path: XCTUnwrap(root.entries?.first?.path))
             XCTAssertEqual(file.content, "From this workspace")
         }

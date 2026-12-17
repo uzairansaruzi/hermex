@@ -18,6 +18,7 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     private let http: HermesConnection
     private let previewLimit: Int
     private var expectedBackend: String?
+    private var confirmedBackend: String?
 
     init(context: HermesWorkspaceContext, http: HermesConnection, previewLimit: Int = BotArtifactBuffer.maximumBytes,
          requiresLocalBackend: Bool = false) {
@@ -35,8 +36,11 @@ struct HermesWorkspaceContext: Hashable, Sendable {
               backend == "local" || backend == "ssh",
               expectedBackend == nil || expectedBackend == backend else { throw BotArtifactFailure.unavailable }
         expectedBackend = backend
+        confirmedBackend = backend
         return backend
     }
+
+    var supportsFileMentions: Bool { confirmedBackend == "local" }
 
     func allowsWorkspaceSearch() async throws -> Bool {
         guard context.supportsFileBrowser, expectedBackend != "ssh" else { return false }

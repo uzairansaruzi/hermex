@@ -887,6 +887,7 @@ struct ChatView: View {
                 initialLine: reference.line,
                 onAPIError: onAPIError,
                 onAddToPrompt: reviewCommentHook,
+                onMentionFile: fileMentionHook,
                 onReturnToChat: { openedFileReference = nil }
             )
             .id(reference)
@@ -1658,6 +1659,24 @@ struct ChatView: View {
         }
     }
 
+    private var fileMentionHook: ((WorkspaceFileMention) -> Void)? {
+        guard viewModel.offersFilePathSearch, !session.isSessionReadOnly,
+              !viewModel.isViewingCachedData, let scope = workspaceFiles?.scope else { return nil }
+        let workspace = viewModel.hermesWorkspace
+        let key = draftKey
+        return { mention in
+            guard draftKey == key, !AppLock.shared.isLocked, workspaceFiles?.scope == scope,
+                  viewModel.hermesWorkspace == workspace, viewModel.offersFilePathSearch,
+                  !viewModel.isViewingCachedData, !session.isSessionReadOnly else { return }
+            viewModel.recordFileChipReference(mention.path)
+            draftMessage = mention.appending(to: draftMessage)
+            persistDraftEdit(draftMessage)
+            shouldRestoreComposerFocusAfterPreview = true
+            showsChatFiles = false
+            openedFileReference = nil
+        }
+    }
+
     private var reviewCommentHook: ((String) -> Void)? {
         guard !session.isSessionReadOnly else { return nil }
         return { markdown in
@@ -2259,7 +2278,8 @@ struct ChatView: View {
                                                  onAPIError: onAPIError, loadEarlier: loadEarlierChatOutputs,
                                                  showInChat: showChatOutput),
                     onAPIError: onAPIError,
-                    onAddToPrompt: reviewCommentHook
+                    onAddToPrompt: reviewCommentHook,
+                    onMentionFile: fileMentionHook
                 )
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {

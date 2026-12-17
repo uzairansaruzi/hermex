@@ -60,7 +60,7 @@ struct WorkspaceManagerView: View {
             .themedPageBackground()
             .navigationTitle("Manage Workspaces")
             .onAppear { UsageReports.shared.record(.workspace) }
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Done") {
@@ -243,7 +243,7 @@ private struct WorkspaceAddSheet: View {
             }
             .themedPageBackground()
             .navigationTitle("Add Workspace")
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") {

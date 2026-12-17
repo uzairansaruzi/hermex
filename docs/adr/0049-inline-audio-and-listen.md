@@ -8,6 +8,12 @@ A cancelled `.task` (for example the row scrolled off-screen mid-load) surfaces 
 
 Lives in: `HermesMobile/Features/Chat/InlineAudioPlayerView.swift`
 
+## Prepare an inline clip only on Play
+
+Loading a clip does not prepare the audio hardware; Play does. Pause and stop release only the session activation that clip made, so a clip that never played, or one whose activation failed, never deactivates audio another player owns.
+
+Lives in: `HermesMobile/Features/Chat/InlineAudioPlayerView.swift`
+
 ## Release the audio session on pause
 
 `InlineAudioPlayerModel` releases the shared `AVAudioSession` (`deactivateSession`, `.notifyOthersOnDeactivation`) on a manual pause too, so an audio app Hermex interrupted (Spotify, Podcasts) is told it can resume instead of staying blocked until the view disappears. If another clip takes over, its `activateSession()` immediately reclaims the session. If another clip is still playing, iOS refuses to deactivate a session with running I/O, so this never cuts off an active clip.

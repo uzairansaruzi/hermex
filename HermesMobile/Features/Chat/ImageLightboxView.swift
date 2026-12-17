@@ -50,6 +50,7 @@ struct ImageLightboxView<Actions: View>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(
         content: ImageLightboxContent,
@@ -74,9 +75,10 @@ struct ImageLightboxView<Actions: View>: View {
             Color.black.ignoresSafeArea()
 
             contentLayer
-
-            chromeLayer
         }
+        .overlay { chromeLayer }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
         .preferredColorScheme(.dark)
     }
 
@@ -109,6 +111,7 @@ struct ImageLightboxView<Actions: View>: View {
         case let .image(image, _):
             ZoomableImageView(
                 image: image,
+                viewport: page?.viewport,
                 reduceMotion: reduceMotion,
                 onSingleTap: { showsChrome.wrappedValue.toggle() },
                 onZoomChange: { zoomed in
@@ -148,8 +151,10 @@ struct ImageLightboxView<Actions: View>: View {
 
             Spacer(minLength: 0)
 
-            if let path, !path.isEmpty {
+            if let path, !path.isEmpty, path != title {
                 caption(path: path)
+            } else if dynamicTypeSize.isAccessibilitySize {
+                caption(path: title)
             }
         }
         .opacity(isChromeVisible ? 1 : 0)
@@ -157,40 +162,54 @@ struct ImageLightboxView<Actions: View>: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isChromeVisible)
     }
 
+    private var imageDetail: String? {
+        guard case let .image(_, detail) = content else { return nil }
+        return detail
+    }
+
     private var topBar: some View {
-        ZStack {
+        HStack(spacing: 10) {
+            ImageLightboxActionButton(
+                systemImage: "xmark",
+                accessibilityLabel: String(localized: "Done"),
+                action: { dismiss() }
+            )
+
             VStack(spacing: 1) {
-                Text(title)
-                    .font(AppFont.subheadline(weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .foregroundStyle(.white)
-
-                if let positionText {
-                    Text(positionText)
-                        .font(AppFont.caption())
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.6))
-                        .fixedSize()
-                        .accessibilityHidden(true)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Text(verbatim: title)
+                        .font(AppFont.subheadline(weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
+                HStack(spacing: 8) {
+                    if let positionText {
+                        Text(positionText).accessibilityHidden(true)
+                    }
+                    if !dynamicTypeSize.isAccessibilitySize, path == title, let imageDetail {
+                        Text(imageDetail)
+                    }
+                }
+                .font(AppFont.caption())
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.9))
+                .lineLimit(1)
             }
-            .padding(.horizontal, 104)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
 
-            HStack(spacing: 10) {
-                ImageLightboxActionButton(
-                    systemImage: "xmark",
-                    accessibilityLabel: String(localized: "Done"),
-                    action: { dismiss() }
-                )
-
-                Spacer(minLength: 0)
-
-                actions
-            }
+            actions
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 24)
+        .background(
+            LinearGradient(
+                colors: [.black.opacity(0.78), .black.opacity(0.66), .clear],
+                startPoint: .top, endPoint: .bottom
+            )
+            .allowsHitTesting(false)
+        )
     }
 
     private func caption(path: String) -> some View {
@@ -198,14 +217,14 @@ struct ImageLightboxView<Actions: View>: View {
             Text(path)
                 .font(AppFont.caption2())
                 .fontDesign(.monospaced)
-                .foregroundStyle(.white.opacity(0.75))
+                .foregroundStyle(.white.opacity(0.86))
                 .lineLimit(2)
                 .truncationMode(.head)
 
-            if case let .image(_, detail) = content, let detail {
-                Text(detail)
+            if let imageDetail {
+                Text(imageDetail)
                     .font(AppFont.caption2())
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(.white.opacity(0.8))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -214,7 +233,7 @@ struct ImageLightboxView<Actions: View>: View {
         .padding(.bottom, 14)
         .background(
             LinearGradient(
-                colors: [.black.opacity(0), .black.opacity(0.7)],
+                colors: [.clear, .black.opacity(0.66), .black.opacity(0.78)],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -283,6 +302,7 @@ struct ImageLightboxActionButton: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(AppFont.body(weight: .medium))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
@@ -297,6 +317,7 @@ struct ImageLightboxActionButton: View {
 
 struct ZoomableImageView: UIViewRepresentable {
     let image: UIImage
+    var viewport: ImageLightboxViewport?
     let reduceMotion: Bool
     let onSingleTap: () -> Void
     let onZoomChange: (Bool) -> Void
@@ -306,6 +327,7 @@ struct ZoomableImageView: UIViewRepresentable {
         let coordinator = context.coordinator
 
         let scrollView = ZoomableScrollView()
+        if let viewport { scrollView.viewport = viewport }
         scrollView.delegate = coordinator
         scrollView.backgroundColor = .clear
         scrollView.showsVerticalScrollIndicator = false
@@ -391,6 +413,8 @@ struct ZoomableImageView: UIViewRepresentable {
                   image.size.width > 0, image.size.height > 0
             else { return }
 
+            let previousScale = scrollView.viewport.scale
+            let focus = scrollView.viewport.center
             let scale = min(size.width / image.size.width, size.height / image.size.height)
             let fitted = CGSize(
                 width: image.size.width * scale,
@@ -406,8 +430,21 @@ struct ZoomableImageView: UIViewRepresentable {
                 imagePixelWidth: image.size.width * image.scale,
                 fittedWidth: fitted.width
             )
-            centerContent()
-            onZoomChange(false)
+            if previousScale > 1.01 {
+                scrollView.zoomScale = min(previousScale, scrollView.maximumZoomScale)
+                centerContent()
+                let content = scrollView.contentSize
+                let inset = scrollView.contentInset
+                let x = content.width * focus.x - size.width / 2
+                let y = content.height * focus.y - size.height / 2
+                scrollView.contentOffset = CGPoint(
+                    x: max(-inset.left, min(content.width - size.width + inset.right, x)),
+                    y: max(-inset.top, min(content.height - size.height + inset.bottom, y))
+                )
+            } else {
+                centerContent()
+            }
+            onZoomChange(scrollView.zoomScale > 1.01)
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
@@ -568,14 +605,22 @@ struct ZoomableImageView: UIViewRepresentable {
 
 final class ZoomableScrollView: UIScrollView {
     var onLayoutSizeChange: ((CGSize) -> Void)?
+    var viewport = ImageLightboxViewport()
 
     private var lastLaidOutSize: CGSize = .zero
 
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        guard bounds.width > 0, bounds.height > 0, bounds.size != lastLaidOutSize else { return }
-        lastLaidOutSize = bounds.size
-        onLayoutSizeChange?(bounds.size)
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        if bounds.size != lastLaidOutSize {
+            lastLaidOutSize = bounds.size
+            onLayoutSizeChange?(bounds.size)
+        }
+        guard window != nil, contentSize.width > 0, contentSize.height > 0 else { return }
+        viewport.scale = zoomScale
+        if zoomScale > minimumZoomScale + 0.01 {
+            viewport.center = CGPoint(x: bounds.midX / contentSize.width, y: bounds.midY / contentSize.height)
+        }
     }
 }

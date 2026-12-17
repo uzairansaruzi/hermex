@@ -40,6 +40,22 @@ final class ImageGalleryTests: XCTestCase {
         XCTAssertEqual(scrollView.contentOffset.x, scrollView.bounds.width * 2, accuracy: 1)
     }
 
+    func testResizingKeepsTheCurrentImageAfterPaging() async throws {
+        let probe = PageProbe()
+        let pager = try await hostPager(startingAt: 0, of: 4, probe: probe)
+        try XCTUnwrap(probe.pages["page-0"]?.onStep)(1)
+        await settle()
+        XCTAssertEqual(pager.contentOffset.x, pager.bounds.width, accuracy: 1)
+
+        let window = try XCTUnwrap(window)
+        let phoneWidth = pager.bounds.width
+        window.frame.size.width = phoneWidth * 2
+        await settle()
+
+        XCTAssertGreaterThan(pager.bounds.width, phoneWidth)
+        XCTAssertEqual(pager.contentOffset.x, pager.bounds.width, accuracy: 1)
+    }
+
     func testGalleryPagesKeepTheScreensSafeArea() async throws {
         let probe = PageProbe()
         _ = try await hostPager(startingAt: 0, of: 2, probe: probe)
@@ -49,6 +65,7 @@ final class ImageGalleryTests: XCTestCase {
         XCTAssertGreaterThan(screen.top, 0)
         XCTAssertEqual(safeArea.top, screen.top, accuracy: 1)
         XCTAssertEqual(safeArea.bottom, screen.bottom, accuracy: 1)
+        XCTAssertEqual(safeArea.trailing + safeArea.leading, screen.left + screen.right, accuracy: 1)
     }
 
     func testZoomingALoadedImageKeepsTheZoomAndStopsPaging() async throws {
@@ -82,6 +99,25 @@ final class ImageGalleryTests: XCTestCase {
 
         try await zoom(first, to: 1)
         XCTAssertTrue(pager.isScrollEnabled)
+    }
+
+    func testResizingKeepsTheZoomedAreaInView() async throws {
+        let photo = try XCTUnwrap(UIImage(data: Self.photo))
+        let scroll = try await host(ZoomableImageView(
+            image: photo, reduceMotion: true, onSingleTap: {}, onZoomChange: { _ in }, onDismiss: {}
+        ))
+        let image = try XCTUnwrap(scroll as? ZoomableScrollView)
+        try await zoom(image, to: 2.5)
+        image.contentOffset.x = image.contentSize.width * 0.68 - image.bounds.width / 2
+        await settle()
+        let focus = image.bounds.midX / image.contentSize.width
+
+        let window = try XCTUnwrap(window)
+        window.frame.size = CGSize(width: 780, height: 600)
+        await settle()
+
+        XCTAssertEqual(image.zoomScale, 2.5, accuracy: 0.01)
+        XCTAssertEqual(image.bounds.midX / image.contentSize.width, focus, accuracy: 0.01)
     }
 
     func testAPageLeftWhileLoadingLoadsAgainWhenTheUserComesBack() async throws {
@@ -125,7 +161,7 @@ final class ImageGalleryTests: XCTestCase {
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         let controller = UIHostingController(rootView: root.transaction { $0.disablesAnimations = true })
-        controller.additionalSafeAreaInsets = UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
+        controller.additionalSafeAreaInsets = UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 64)
         window.rootViewController = controller
         window.makeKeyAndVisible()
         self.window = window
