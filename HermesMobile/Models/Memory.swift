@@ -134,6 +134,11 @@ struct MemoryWriteResponse: Decodable, Equatable {
 enum MemoryCanonicalizer {
     static let separator = "\n§\n"
 
+    static func entries(in text: String) -> [String] {
+        let normalized = canonical(text)
+        return normalized.isEmpty ? [] : normalized.components(separatedBy: separator)
+    }
+
     static func canonical(_ text: String) -> String {
         var scalars = Array(text.unicodeScalars)
         if scalars.first == "\u{FEFF}" { scalars.removeFirst() }

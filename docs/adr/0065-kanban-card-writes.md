@@ -8,9 +8,27 @@ A Hermes host's write reports no `changed` and can move other Cards too: a promo
 
 Lives in: `HermesMobile/Features/Kanban/KanbanFeatureState.swift`
 
+## Resolve links against the current Board
+
+A detail response identifies related Cards by ID. The Board supplies titles and Status for links it contains, including the options in the searchable Prerequisite picker. A filtered or missing Card keeps its selectable ID. Opening a link uses a fresh detail request on the same Board. A read-only detail or unknown Status blocks writes even when the surrounding Board allows changes.
+
+Lives in: `HermesMobile/Features/Kanban/KanbanCardDetailView.swift`, `HermesMobile/Features/Kanban/KanbanCardEditorView.swift`, `HermesMobile/Features/Kanban/KanbanFeatureState.swift`
+
+## Resolve uncertain comments before sending again
+
+Comments are permanent. When a write loses its response and the next read fails, the composer keeps the draft and waits for a refresh before accepting another send. A refresh that finds the original comment clears only a matching draft, leaving any new text intact.
+
+Lives in: `HermesMobile/Features/Kanban/KanbanCardDetailState.swift`, `HermesMobile/Features/Kanban/KanbanCardDetailView.swift`
+
+## Review competing Card edits before saving
+
+A Card update can replace fields the editor never touched. During a conflict, select the local value for fields the user edited and the latest host value for other fields. Each editable difference can be selected independently. Applying the selection updates the draft and its comparison point. Save reads the Card again before sending anything because the host has no revision token. A second change reopens review. Leaving Running still needs confirmation, even if the Card only started running during the first edit.
+
+Lives in: `HermesMobile/Features/Kanban/KanbanCardEditorState.swift`, `HermesMobile/Features/Kanban/KanbanCardEditorView.swift`, `HermesMobile/Features/Shared/EditReview.swift`
+
 ## Send a Card's assignee to a Hermes host only when it changed
 
-`changesAssignee` on the Card update request says whether `assignee` differs from the server's Card the save replaces: the one the editor opened, or the newer one a Review and Overwrite overwrites. A Hermes host reassigns on any `assignee` it gets, and refuses a running Card's with a 409, so it gets one only when it changed (#1044). webui always gets it.
+`changesAssignee` on the Card update request says whether `assignee` differs from the server's Card the save replaces: the one the editor opened or the version the user reviewed. A Hermes host reassigns on any `assignee` it gets, and refuses a running Card's with a 409, so it gets one only when it changed (#1044). webui always gets it.
 
 Lives in: `HermesMobile/Models/Kanban.swift`
 

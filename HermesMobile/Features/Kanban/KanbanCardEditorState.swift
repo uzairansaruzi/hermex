@@ -6,6 +6,10 @@ enum KanbanCardEditorMode: Equatable, Sendable {
     case edit(cardID: String)
 }
 
+enum KanbanReviewField: Hashable {
+    case title, body, status, priority, assignee, tenant, model, thinking
+}
+
 enum KanbanCardEditorField: Equatable, Sendable {
     case title
     case priority
@@ -156,12 +160,32 @@ final class KanbanCardEditorState: Identifiable {
         !isEditing && status == "ready" && normalized(assignee) == nil
     }
 
-    var canSubmit: Bool {
-        !submission.isInFlight && submission != .conflict
+    var needsRunningExitConfirmation: Bool {
+        guard isEditing, status != statusAtOpen else { return false }
+        return originalStatus == "running"
     }
 
-    var validationMessage: String? {
-        guard case let .validationFailed(field) = submission else { return nil }
+    var hasChanges: Bool {
+        if title != (baselineCard?.title ?? "") || body != (baselineCard?.body ?? "") ||
+            priorityText != String(baselineCard?.priority ?? 0) || status != statusAtOpen ||
+            assignee != normalized(baselineCard?.assignee) || tenant != (baselineCard?.tenant ?? "") ||
+            modelOverride?.favoriteKey != baselineCard.flatMap(Self.modelOverride)?.favoriteKey ||
+            thinking != normalized(baselineCard?.reasoningEffort) {
+            return true
+        }
+        return !isEditing && (workspaceKind != defaultWorkspaceKind || !workspacePath.isEmpty || !skillsText.isEmpty ||
+            !maximumRuntimeText.isEmpty || !prerequisiteID.isEmpty)
+    }
+
+    var canSubmit: Bool {
+        switch submission {
+        case .conflict, .checkingResult, .saving, .succeeded: false
+        default: true
+        }
+    }
+
+    func validationMessage(for field: KanbanCardEditorField) -> String? {
+        guard submission == .validationFailed(field), invalidField == field else { return nil }
         switch field {
         case .title:
             return String(localized: "Title is required.")
@@ -178,8 +202,8 @@ final class KanbanCardEditorState: Identifiable {
         }
     }
 
-    func save(allowsMutation: Bool, readyUnassignedConfirmed: Bool = false, overwriteConflict: Bool = false) async {
-        guard !submission.isInFlight else { return }
+    func save(allowsMutation: Bool, readyUnassignedConfirmed: Bool = false) async {
+        guard !Task.isCancelled, canSubmit else { return }
         guard allowsMutation else {
             submission = .failed
             return
@@ -194,13 +218,19 @@ final class KanbanCardEditorState: Identifiable {
         failureMessage = nil
         submission = .saving
 
-        if case let .edit(cardID) = mode, !overwriteConflict {
+        if case let .edit(cardID) = mode {
             do {
                 let detail = try await client.kanbanCardDetail(
                     KanbanCardDetailRequest(cardID: cardID, board: board)
                 )
                 try KanbanCardDetailValidator.validate(detail, requestedCardID: cardID)
                 guard isCurrent(attemptID), let latest = detail.card else { return }
+                guard detail.readOnly != true, latest.hasSupportedStatus else {
+                    failureMessage = latest.hasSupportedStatus ? String(localized: "Read-only") : String(localized: "Unknown Status")
+                    submission = .failed
+                    activeAttemptID = nil
+                    return
+                }
                 if hasRemoteChange(latest) {
                     remoteCard = latest
                     remotePrerequisiteID = detail.links?.prerequisites?.first
@@ -266,9 +296,44 @@ final class KanbanCardEditorState: Identifiable {
         }
     }
 
-    func reloadServerVersion() {
-        guard let remoteCard else { return }
-        populate(from: remoteCard, prerequisiteID: remotePrerequisiteID)
+    var reviewChanges: [EditChange<KanbanReviewField>] {
+        guard let current = remoteCard, let opened = baselineCard, submission == .conflict else { return [] }
+        var changes: [EditChange<KanbanReviewField>] = []
+        func append(_ key: KanbanReviewField, _ label: String, _ server: String?, _ draft: String?, edited: Bool,
+                    differs: Bool? = nil) {
+            guard differs ?? (server != draft) else { return }
+            changes.append(EditChange(id: key, label: label, server: server, draft: draft, suggested: edited ? .draft : .server))
+        }
+        func modelName(_ model: ModelCatalogOption?) -> String? {
+            guard let model else { return nil }
+            return model.providerID.map { $0 + " · " + model.id } ?? model.id
+        }
+        append(.title, String(localized: "Title"), current.title ?? "", title, edited: title != (opened.title ?? ""))
+        append(.body, String(localized: "Description"), current.body ?? "", body, edited: body != (opened.body ?? ""))
+        if createStatuses.contains(status), let remote = current.status?.rawValue {
+            append(.status, String(localized: "Status"), KanbanStatusPresentation(remote).title,
+                   KanbanStatusPresentation(status).title, edited: status != statusAtOpen, differs: remote != status)
+        }
+        append(.priority, String(localized: "Priority"), String(current.priority ?? 0), priorityText,
+               edited: priorityText != String(opened.priority ?? 0))
+        append(.assignee, String(localized: "Assigned Profile"), normalized(current.assignee), assignee,
+               edited: assignee != normalized(opened.assignee))
+        if canEditTenant {
+            append(.tenant, String(localized: "Tenant"), normalized(current.tenant), normalized(tenant),
+                   edited: tenant != (opened.tenant ?? ""))
+        }
+        if backend == .hermes, current.status?.rawValue != "archived" {
+            append(.model, String(localized: "Model"), modelName(Self.modelOverride(of: current)), modelName(modelOverride),
+                   edited: modelOverride?.favoriteKey != Self.modelOverride(of: opened)?.favoriteKey)
+            append(.thinking, String(localized: "Thinking"), normalized(current.reasoningEffort).map(Self.thinkingTitle),
+                   thinking.map(Self.thinkingTitle), edited: thinking != normalized(opened.reasoningEffort))
+        }
+        return changes
+    }
+
+    func reloadServerVersion(keepingDraft fields: Set<KanbanReviewField> = []) {
+        guard let remoteCard, submission == .conflict else { return }
+        populate(from: remoteCard, prerequisiteID: remotePrerequisiteID, keepingDraft: fields)
         baselineCard = remoteCard
         self.remoteCard = nil
         remotePrerequisiteID = nil
@@ -285,39 +350,22 @@ final class KanbanCardEditorState: Identifiable {
         return cardID
     }
 
-    private func validate() -> Bool {
-        if normalized(title) == nil {
-            submission = .validationFailed(.title)
-            return false
-        }
-        guard let priority = Int(priorityText), (-100...100).contains(priority) else {
-            submission = .validationFailed(.priority)
-            return false
-        }
-        guard createStatuses.contains(status) || (isEditing && status == statusAtOpen) else {
-            submission = .validationFailed(.status)
-            return false
-        }
-        if !isEditing {
-            guard Self.workspaceKinds.contains(workspaceKind) else {
-                submission = .validationFailed(.workspacePath)
-                return false
-            }
-            if offersWorkspacePath, workspaceKind != "scratch", normalized(workspacePath) == nil {
-                submission = .validationFailed(.workspacePath)
-                return false
-            }
-            if !maximumRuntimeText.isEmpty,
-               Int(maximumRuntimeText).map({ $0 > 0 }) != true {
-                submission = .validationFailed(.maximumRuntime)
-                return false
-            }
-            if prerequisiteID.count > 255 {
-                submission = .validationFailed(.prerequisite)
-                return false
-            }
-        }
-        return true
+    func validate() -> Bool {
+        guard let field = invalidField else { return true }
+        submission = .validationFailed(field)
+        return false
+    }
+
+    private var invalidField: KanbanCardEditorField? {
+        guard normalized(title) != nil else { return .title }
+        guard let priority = Int(priorityText), (-100...100).contains(priority) else { return .priority }
+        guard createStatuses.contains(status) || (isEditing && status == statusAtOpen) else { return .status }
+        guard !isEditing else { return nil }
+        guard Self.workspaceKinds.contains(workspaceKind) else { return .workspacePath }
+        if offersWorkspacePath, workspaceKind != "scratch", normalized(workspacePath) == nil { return .workspacePath }
+        if !maximumRuntimeText.isEmpty, Int(maximumRuntimeText).map({ $0 > 0 }) != true { return .maximumRuntime }
+        if prerequisiteID.count > 255 { return .prerequisite }
+        return nil
     }
 
     private func createRequest() -> KanbanCreateCardRequest {
@@ -342,7 +390,7 @@ final class KanbanCardEditorState: Identifiable {
     }
 
     private func editRequest(cardID: String) -> KanbanEditCardRequest {
-        let current = remoteCard ?? baselineCard
+        let current = baselineCard
         return KanbanEditCardRequest(
             cardID: cardID,
             board: board,
@@ -456,7 +504,7 @@ final class KanbanCardEditorState: Identifiable {
     private func fingerprint(_ card: KanbanCard) -> [String] {
         [
             normalized(card.title) ?? "",
-            normalized(card.body) ?? "",
+            card.body ?? "",
             normalized(card.assignee) ?? "",
             normalized(card.tenant) ?? "",
             String(card.priority ?? 0),
@@ -471,21 +519,22 @@ final class KanbanCardEditorState: Identifiable {
         ]
     }
 
-    private func populate(from card: KanbanCard, prerequisiteID: String?) {
-        title = card.title ?? ""
-        body = card.body ?? ""
-        status = card.status?.rawValue ?? "triage"
-        statusAtOpen = status
-        priorityText = String(card.priority ?? 0)
-        assignee = normalized(card.assignee)
-        tenant = card.tenant ?? ""
-        workspaceKind = Self.workspaceKinds.contains(card.workspaceKind ?? "") ? card.workspaceKind! : "scratch"
+    private func populate(from card: KanbanCard, prerequisiteID: String?, keepingDraft fields: Set<KanbanReviewField> = []) {
+        if !fields.contains(.title) { title = card.title ?? "" }
+        if !fields.contains(.body) { body = card.body ?? "" }
+        statusAtOpen = card.status?.rawValue ?? "triage"
+        if !fields.contains(.status) || !createStatuses.contains(status) { status = statusAtOpen }
+        if !fields.contains(.priority) { priorityText = String(card.priority ?? 0) }
+        if !fields.contains(.assignee) { assignee = normalized(card.assignee) }
+        if !fields.contains(.tenant) || !canEditTenant { tenant = card.tenant ?? "" }
+        workspaceKind = card.workspaceKind.flatMap { Self.workspaceKinds.contains($0) ? $0 : nil } ?? "scratch"
         workspacePath = card.workspacePath ?? ""
         skillsText = (card.skills ?? []).joined(separator: ", ")
         maximumRuntimeText = card.maxRuntimeSeconds.map(String.init) ?? ""
         self.prerequisiteID = prerequisiteID ?? ""
-        modelOverride = Self.modelOverride(of: card)
-        thinking = normalized(card.reasoningEffort)
+        let keepsOverrides = card.status?.rawValue != "archived"
+        if !fields.contains(.model) || !keepsOverrides { modelOverride = Self.modelOverride(of: card) }
+        if !fields.contains(.thinking) || !keepsOverrides { thinking = normalized(card.reasoningEffort) }
     }
 
     private static func modelOverride(of card: KanbanCard) -> ModelCatalogOption? {
@@ -495,7 +544,7 @@ final class KanbanCardEditorState: Identifiable {
     }
 
     private func isCurrent(_ attemptID: UUID) -> Bool {
-        activeAttemptID == attemptID
+        activeAttemptID == attemptID && !Task.isCancelled
     }
 
     private func isDefinitiveWriteFailure(_ error: Error) -> Bool {

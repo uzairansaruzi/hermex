@@ -136,7 +136,7 @@ final class KanbanCardEditorStateTests: XCTestCase {
     func testEditConflictPreservesDraftAndOffersReloadOrOverwrite() async {
         let client = CardEditorClient(
             editResults: [.success(.overwritten)],
-            detailResults: [.success(.remoteChanged)]
+            detailResults: [.success(.remoteChanged), .success(.remoteChanged)]
         )
         let state = makeEditState(client: client)
         state.title = "My local draft"
@@ -144,11 +144,13 @@ final class KanbanCardEditorStateTests: XCTestCase {
         await state.save(allowsMutation: true)
         XCTAssertEqual(state.submission, .conflict)
         XCTAssertEqual(state.title, "My local draft")
+        XCTAssertTrue(state.hasChanges)
         XCTAssertEqual(state.remoteCard?.title, "Changed remotely")
         var editCalls = await client.editCallCount
         XCTAssertEqual(editCalls, 0)
 
-        await state.save(allowsMutation: true, overwriteConflict: true)
+        state.reloadServerVersion(keepingDraft: [.title])
+        await state.save(allowsMutation: true)
         XCTAssertEqual(state.submission, .succeeded(cardID: "CARD-1"))
         editCalls = await client.editCallCount
         XCTAssertEqual(editCalls, 1)
@@ -160,6 +162,36 @@ final class KanbanCardEditorStateTests: XCTestCase {
         reload.reloadServerVersion()
         XCTAssertEqual(reload.submission, .idle)
         XCTAssertEqual(reload.title, "Changed remotely")
+        XCTAssertFalse(reload.hasChanges)
+    }
+
+    func testReviewKeepsIndependentEditsAndStopsOnAnotherServerChange() async {
+        let client = CardEditorClient(detailResults: [.success(.remoteChanged), .success(.remoteChangedRunning)])
+        let state = makeEditState(client: client)
+        state.body = "Revised description"
+        await state.save(allowsMutation: true)
+
+        state.reloadServerVersion(keepingDraft: Set(state.reviewChanges.filter { $0.suggested == .draft }.map(\.id)))
+        XCTAssertEqual(state.title, "Changed remotely")
+        XCTAssertEqual(state.body, "Revised description")
+        await state.save(allowsMutation: true)
+
+        XCTAssertEqual(state.submission, .conflict)
+        let writes = await client.editCallCount
+        XCTAssertEqual(writes, 0)
+    }
+
+    func testCardBecomingReadOnlyDuringEditingKeepsTheDraftAndStopsSave() async {
+        let locked: KanbanCardDetailEnvelope = decode(#"{"read_only":true,"task":{"id":"CARD-1","status":"ready"}}"#)
+        let client = CardEditorClient(detailResults: [.success(locked)])
+        let state = makeEditState(client: client)
+        state.title = "New title"
+        await state.save(allowsMutation: true)
+
+        XCTAssertEqual(state.submission, .failed)
+        XCTAssertEqual(state.title, "New title")
+        let writes = await client.editCallCount
+        XCTAssertEqual(writes, 0)
     }
 
     func testPreflightReadFailureIsNotReportedAsUncertainWrite() async {
@@ -179,7 +211,7 @@ final class KanbanCardEditorStateTests: XCTestCase {
     func testConflictOverwriteAcceptsServerStatusWhenDraftDidNotChangeStatus() async {
         let client = CardEditorClient(
             editResults: [.success(.overwrittenRunning)],
-            detailResults: [.success(.remoteChangedRunning)]
+            detailResults: [.success(.remoteChangedRunning), .success(.remoteChangedRunning)]
         )
         let state = makeEditState(client: client)
         state.title = "My local draft"
@@ -187,8 +219,14 @@ final class KanbanCardEditorStateTests: XCTestCase {
         await state.save(allowsMutation: true)
         XCTAssertEqual(state.submission, .conflict)
         XCTAssertEqual(state.remoteCard?.status?.rawValue, "running")
+        state.reloadServerVersion(keepingDraft: Set(state.reviewChanges.filter { $0.suggested == .draft }.map(\.id)))
+        XCTAssertEqual(state.status, "running")
+        XCTAssertFalse(state.needsRunningExitConfirmation)
+        state.status = "triage"
+        XCTAssertTrue(state.needsRunningExitConfirmation)
+        state.status = "running"
 
-        await state.save(allowsMutation: true, overwriteConflict: true)
+        await state.save(allowsMutation: true)
         XCTAssertEqual(state.submission, .succeeded(cardID: "CARD-1"))
         let request = await client.lastEditRequest
         XCTAssertNil(request?.status)
@@ -251,10 +289,26 @@ final class KanbanCardEditorStateTests: XCTestCase {
         await state.save(allowsMutation: true)
         await client.finishFirstRead(with: .baseline)
         await staleSave.value
+        await state.save(allowsMutation: true)
 
         XCTAssertEqual(state.submission, .succeeded(cardID: "CARD-1"))
         let calls = await client.editCallCount
         XCTAssertEqual(calls, 1)
+    }
+
+    func testClosingTheEditorDuringPreflightPreventsThePendingWrite() async {
+        let client = StaleEditorClient()
+        let state = KanbanCardEditorState(mode: .edit(cardID: "CARD-1"), board: "main", client: client, card: .baseline)
+        state.title = "Edited"
+        let save = Task { await state.save(allowsMutation: true) }
+        await fulfillment(of: [client.firstReadStarted], timeout: 5)
+
+        save.cancel()
+        await client.finishFirstRead(with: .baseline)
+        await save.value
+
+        let calls = await client.editCallCount
+        XCTAssertEqual(calls, 0)
     }
 
     func testDraftInvalidatedDuringPreflightFailsValidationWithoutWriting() async throws {
@@ -289,6 +343,21 @@ final class KanbanCardEditorStateTests: XCTestCase {
 
         XCTAssertEqual(state.prerequisiteID, "CARD-2")
         XCTAssertEqual(state.title, "Changed remotely")
+    }
+
+    func testACardArchivedDuringEditingDropsTheDraftsOverrides() async {
+        let archived: KanbanCardDetailEnvelope = decode(#"{"task":{"id":"CARD-1","title":"Original","status":"archived"}}"#)
+        let client = CardEditorClient(detailResults: [.success(archived)], backend: .hermes)
+        let state = KanbanCardEditorState(mode: .edit(cardID: "CARD-1"), board: "main", client: client, card: .overridden)
+        state.thinking = "high"
+
+        await state.save(allowsMutation: true)
+        XCTAssertEqual(state.submission, .conflict)
+        state.reloadServerVersion(keepingDraft: Set(state.reviewChanges.filter { $0.suggested == .draft }.map(\.id)))
+
+        XCTAssertNil(state.thinking)
+        XCTAssertNil(state.modelOverride)
+        XCTAssertFalse(state.hasChanges)
     }
 
     func testACardsOverridesSeedTheEditor() {
@@ -337,6 +406,7 @@ private actor CardEditorClient: KanbanDataClient {
     private var editResults: [Result<KanbanCardMutationEnvelope, Error>]
     private var detailResults: [Result<KanbanCardDetailEnvelope, Error>]
     private var boardResults: [Result<KanbanBoardSnapshot, Error>]
+    nonisolated let backend: KanbanBackend
     private(set) var idempotencyKeys: [String] = []
     private(set) var createCallCount = 0
     private(set) var editCallCount = 0
@@ -346,8 +416,10 @@ private actor CardEditorClient: KanbanDataClient {
         createResults: [Result<KanbanCardMutationEnvelope, Error>] = [],
         editResults: [Result<KanbanCardMutationEnvelope, Error>] = [],
         detailResults: [Result<KanbanCardDetailEnvelope, Error>] = [],
-        boardResults: [Result<KanbanBoardSnapshot, Error>] = []
+        boardResults: [Result<KanbanBoardSnapshot, Error>] = [],
+        backend: KanbanBackend = .webui
     ) {
+        self.backend = backend
         self.createResults = createResults
         self.editResults = editResults
         self.detailResults = detailResults

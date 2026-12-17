@@ -199,6 +199,17 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.conflictedSection)
     }
 
+    func testMemoryReviewChoosesBetweenWholeDocuments() {
+        let draft = "Tram\n§\nThursday"
+        let server = "Train\n§\nFriday"
+        let review = MemoryReview(title: "Notes", loaded: "Train\n§\nThursday", draft: draft, server: server, usesEntries: true)
+
+        XCTAssertEqual(review.changes.count, 1)
+        XCTAssertNil(review.changes.first?.suggested)
+        XCTAssertEqual(review.content(keepingDraft: Set(review.changes.map(\.id))), draft)
+        XCTAssertEqual(review.content(keepingDraft: []), server)
+    }
+
     @MainActor
     func testASectionReloadFindsReadOnlyIsNotSent() async throws {
         let client = StubMemoryClient(memory: "Prefers short PRs")
@@ -225,6 +236,9 @@ final class MemoryViewModelTests: XCTestCase {
 
         XCTAssertEqual(viewModel.visibleSections, [.memory, .soul])
         XCTAssertTrue(viewModel.isReadOnly(.memory))
+        let saved = await viewModel.save(section: .user, content: "Draft")
+        XCTAssertFalse(saved)
+        XCTAssertTrue(client.saves.isEmpty)
         XCTAssertFalse(viewModel.isReadOnly(.soul))
     }
 
