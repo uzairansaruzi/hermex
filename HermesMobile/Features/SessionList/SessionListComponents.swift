@@ -59,6 +59,7 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @State private var compactColumn: NavigationSplitViewColumn = .detail
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var isRoomy = false
     @State private var isCollapsedByUser = false
     @State private var detailColumn = DetailColumnNavigation()
@@ -115,7 +116,11 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
             detailColumn.popToRoot()
         }
         .onChange(of: sidebarRequests) {
-            if !columnVisibility.showsSidebar { columnVisibility = .doubleColumn }
+            if horizontalSizeClass == .compact {
+                compactColumn = .sidebar
+            } else if !columnVisibility.showsSidebar {
+                columnVisibility = .doubleColumn
+            }
         }
     }
 

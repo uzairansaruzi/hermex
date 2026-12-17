@@ -385,6 +385,7 @@ struct HermesSessionListView: View {
             openPendingNewChat()
             openPendingShare()
         }
+        .preserveNavigationOnResize(while: shareTransfer != nil || failedShare != nil)
         .onDisappear {
             ratingRequestID = nil
             reconnectAttempt?.cancel()
