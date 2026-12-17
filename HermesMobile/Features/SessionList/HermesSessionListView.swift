@@ -61,6 +61,7 @@ struct HermesSessionListView: View {
     @State private var actionToast = ActionToastState()
     @FocusState private var isSearchFieldFocused: Bool
     @State private var searchRequests = 0
+    @State private var searchRetry = 0
     @State private var draftRows: Set<ChatDraftStore.DraftRow> = []
     @State private var wasBackgrounded = false
     @State private var showingAPIKeys = false
@@ -134,6 +135,11 @@ struct HermesSessionListView: View {
 
     private var sessionRows: some View {
         let groups = scheduledSessionGroups
+        let canStartHere = selectedProjectID == nil || viewModel.hermesNewSessionFolder(lane: selectedProjectID) != nil
+        let offersFirstChat = home != nil && !usesSplit && !isSearchExpanded && !isSearching && statusFilter == .all && canStartHere
+            && groups.ordinary.isEmpty && groups.needsYou.isEmpty && groups.scheduled.isEmpty
+            && !showsLoadMore && viewModel.isHermesLive && !viewModel.providerMissing
+            && !viewModel.isLoading && viewModel.errorMessage == nil && canOpenNewSession
         return AppList(rows: .plain) {
             if let home {
                 SessionsHeader(
@@ -142,14 +148,22 @@ struct HermesSessionListView: View {
                                                 isFocused: $isSearchFieldFocused, close: closeSearch),
                     connection: viewModel.hermesConnection, reconnectNow: viewModel.reconnectNow,
                     compact: true,
+                    profiles: showsProfileSwitch ? profilePicker : nil,
                     openSearch: openSearch
                 )
                 .sessionsTopChromeListRow()
                 .id(HomeHeaderScroll.headerID)
-                SessionListCardSlot(hasSharedImport: pendingShare != nil, pluginUpdateServer: entry.server) {
-                    covers.showingPushSettings = true
+                if isSearchExpanded {
+                    AppFilterStrip(options: HermesSessionStatusFilter.allCases,
+                                   selection: statusFilter, title: \.title, pick: pickStatus)
+                        .contentMargins(.horizontal, 20, for: .scrollContent)
+                        .sessionsScreenListRow()
+                } else {
+                    SessionListCardSlot(hasSharedImport: pendingShare != nil, pluginUpdateServer: entry.server) {
+                        covers.showingPushSettings = true
+                    }
+                    MoveToHermesBanner(serverID: entry.server.absoluteString)
                 }
-                MoveToHermesBanner(serverID: entry.server.absoluteString)
             }
             if viewModel.showsOfflineCache {
                 OfflineBanner(isReconnecting: reconnectAttempt != nil, reconnect: reconnectNow)
@@ -190,18 +204,27 @@ struct HermesSessionListView: View {
             SessionListRowsSection(
                 viewModel: viewModel,
                 searchText: searchText,
+                searchStatus: covers.showingScheduled ? nil : viewModel.searchStatus(for: searchText),
+                retrySearch: { searchRetry += 1 },
                 sessions: groups.ordinary,
                 emptyTitle: emptyTitle,
                 emptyDescription: emptyDescription,
-                isSearchActive: false,
+                isSearchActive: isSearching || showsSearchFilters,
                 showsMessageCount: showsMessageCount,
                 showsWorkspace: showsWorkspace,
                 selectedSessionID: usesSplit ? selectedSessionID : nil,
                 actions: actions,
-                suppressEmptyState: !groups.scheduled.isEmpty || !groups.needsYou.isEmpty,
+                suppressEmptyState: offersFirstChat || !groups.scheduled.isEmpty || !groups.needsYou.isEmpty,
                 showsErrorOverRows: true,
-                statusFilter: $navigation.statusFilter
+                statusFilter: showsSearchFilters ? nil : $navigation.statusFilter
             )
+            if offersFirstChat {
+                SessionStartAction(allowsNewChat: true, markHeight: 118, create: openNewSession)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 20)
+                    .frame(maxWidth: .infinity)
+                    .sessionsScreenListRow()
+            }
             if showsLoadMore && !isSearching { loadMoreRow }
             if !viewModel.isViewingCachedData && !viewModel.hermesShowsAllProfiles && viewModel.archivedCount != 0 { archivedRow }
         }
@@ -228,11 +251,12 @@ struct HermesSessionListView: View {
                 .padding(.bottom, 22)
         }
         .refreshable { await viewModel.refreshHermes(modelContext: modelContext) }
-        .task(id: SearchScope(profile: profile, showsAll: viewModel.hermesShowsAllProfiles, text: searchText, showingScheduled: covers.showingScheduled)) {
+        .task(id: SessionSearchScope(query: searchText, retry: searchRetry, profile: profile,
+                                     showsAll: viewModel.hermesShowsAllProfiles, showingScheduled: covers.showingScheduled)) {
             guard !covers.showingScheduled else { return }
             await viewModel.searchSessions(query: searchText)
         }
-        .onChange(of: SearchScope(profile: profile, showsAll: viewModel.hermesShowsAllProfiles, text: searchText, showingScheduled: false)) {
+        .onChange(of: SessionSearchScope(query: searchText, profile: profile, showsAll: viewModel.hermesShowsAllProfiles)) {
             if usesSplit && covers.showingScheduled { covers.showingScheduled = false }
         }
         .sheet(item: $navigation.covers.renaming, onDismiss: { viewModel.clearRenameError() }) { session in
@@ -607,7 +631,7 @@ struct HermesSessionListView: View {
         return SidebarSectionVisibility(
             bots: false, tasks: isHome && showsTasks, kanban: isHome && showsKanban, skills: isHome && showsSkills,
             memory: isHome && showsMemory, insights: isHome && showsInsights, activeProfile: false,
-            projects: showsProjects && !viewModel.hermesShowsAllProfiles
+            projects: showsProjects && !viewModel.hermesShowsAllProfiles && (!isSearchExpanded || selectedProjectID != nil)
         )
     }
 
@@ -719,9 +743,12 @@ struct HermesSessionListView: View {
 
     private var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    private var showsSearchFilters: Bool { home != nil && isSearchExpanded }
+
     private var emptyTitle: String {
         if isSearching { return String(localized: "No matching sessions") }
         switch statusFilter {
+        case .pinned: return String(localized: "No pinned sessions")
         case .working: return String(localized: "No working chats")
         case .unread: return String(localized: "No unread chats")
         case .draft: return String(localized: "No drafts")
@@ -731,8 +758,8 @@ struct HermesSessionListView: View {
     }
 
     private var emptyDescription: String? {
-        if isSearching { return nil }
-        return statusFilter == .all ? nil : String(localized: "Only chats already loaded are filtered.")
+        guard !isSearching, showsLoadMore, statusFilter != .all else { return nil }
+        return String(localized: "Only chats already loaded are filtered.")
     }
 
     private var profileMenu: some View {
@@ -785,19 +812,18 @@ struct HermesSessionListView: View {
         }
     }
 
-    @ViewBuilder private var profilePicker: some View {
-        let listed = viewModel.hermesProfiles.isEmpty ? [profile].compactMap(\.self) : viewModel.hermesProfiles
-        let picked = viewModel.hermesShowsAllProfiles ? nil : profile
-        Section {
-            Toggle(isOn: Binding(get: { picked == nil }, set: { _ in pickProfile(nil) })) { Text("All Profiles") }
-            ForEach(listed, id: \.self) { name in
-                Toggle(isOn: Binding(get: { picked == name }, set: { _ in pickProfile(name) })) {
-                    Text(verbatim: HermesProfileName.display(name))
-                    if let model = viewModel.hermesProfileModels[name] { Text(verbatim: model) }
-                }
-            }
-        }
-        .disabled(profile == nil)
+    private var showsProfileSwitch: Bool {
+        viewModel.hermesShowsAllProfiles || viewModel.hermesProfiles.count > 1 || (profile != nil && profile != "default")
+    }
+
+    private var profilePicker: HermesProfileChoices {
+        HermesProfileChoices(
+            names: viewModel.hermesProfiles.isEmpty ? [profile].compactMap(\.self) : viewModel.hermesProfiles,
+            models: viewModel.hermesProfileModels,
+            current: profile,
+            showsAll: viewModel.hermesShowsAllProfiles,
+            pick: pickProfile
+        )
     }
 
     private func pickProfile(_ picked: String?) {
@@ -1273,16 +1299,35 @@ private struct RatingCheck: Hashable {
     let isLive: Bool
 }
 
-private struct SearchScope: Hashable {
-    let profile: String?
-    let showsAll: Bool
-    let text: String
-    let showingScheduled: Bool
-}
-
 private struct ProfileScope: Equatable {
     let profile: String?
     let showsAll: Bool
+}
+
+struct HermesProfileChoices: View {
+    let names: [String]
+    let models: [String: String]
+    let current: String?
+    let showsAll: Bool
+    let pick: (String?) -> Void
+
+    var title: String {
+        guard !showsAll, let current else { return String(localized: "All Profiles") }
+        return HermesProfileName.display(current)
+    }
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { showsAll }, set: { _ in pick(nil) })) { Text("All Profiles") }
+            ForEach(names, id: \.self) { name in
+                Toggle(isOn: Binding(get: { !showsAll && current == name }, set: { _ in pick(name) })) {
+                    Text(verbatim: HermesProfileName.display(name))
+                    if let model = models[name] { Text(verbatim: model) }
+                }
+            }
+        }
+        .disabled(current == nil)
+    }
 }
 
 private struct HermesStatusFilterSection: View {
@@ -1298,7 +1343,7 @@ private struct HermesStatusFilterSection: View {
         Section {
             ForEach(HermesSessionStatusFilter.choices, id: \.self) { status in
                 Toggle(isOn: Binding(get: { statusFilter == status }, set: { _ in pick(status) })) {
-                    Text(verbatim: status.title)
+                    Label(status.title, systemImage: status.systemImage)
                 }
             }
             Button("Mark \(unread.count) Chats as Read", systemImage: "checkmark.circle") { markAll(unread) }
@@ -1383,13 +1428,24 @@ private struct SessionsToolbarTitle: View {
 }
 
 enum HermesSessionStatusFilter: Equatable, CaseIterable {
-    case all, working, unread, draft
+    case all, pinned, unread, working, draft
 
-    static let choices: [HermesSessionStatusFilter] = [.working, .unread, .draft]
+    static let choices = allCases.filter { $0 != .all }
+
+    var systemImage: String {
+        switch self {
+        case .all: "bubble.left"
+        case .pinned: "pin"
+        case .working: "bolt"
+        case .unread: "envelope.badge"
+        case .draft: "square.and.pencil"
+        }
+    }
 
     var title: String {
         switch self {
         case .all: return String(localized: "All")
+        case .pinned: return String(localized: "Pinned")
         case .working: return String(localized: "Working")
         case .unread: return String(localized: "Unread")
         case .draft: return String(localized: "Draft")
