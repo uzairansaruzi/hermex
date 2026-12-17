@@ -1,14 +1,56 @@
 import Foundation
 import Observation
 
+@MainActor @Observable final class BotQuestionDraft {
+    var picked: [String: Set<Int>] = [:]
+    var typed: [String: String] = [:]
+    var focusedQuestion: String?
+
+    var isEmpty: Bool {
+        focusedQuestion == nil && picked.values.allSatisfy(\.isEmpty) && typed.values.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+}
+
+@MainActor final class BotQuestionDrafts {
+    static let shared = BotQuestionDrafts()
+    private var kept: [ApprovalSummaries.Scope: (request: BotServerRequest, draft: BotQuestionDraft)] = [:]
+
+    func draft(for request: BotServerRequest, in scope: ApprovalSummaries.Scope) -> BotQuestionDraft? {
+        guard let entry = kept[scope], entry.request == request else { return nil }
+        return entry.draft
+    }
+
+    func keep(_ draft: BotQuestionDraft, for request: BotServerRequest, in scope: ApprovalSummaries.Scope) {
+        kept[scope] = (request, draft)
+    }
+
+    func forget(_ scope: ApprovalSummaries.Scope) { kept[scope] = nil }
+
+    func forget(server: URL) { kept = kept.filter { $0.key.server != server } }
+
+    func forgetAll() { kept = [:] }
+}
+
 @MainActor @Observable final class HermesChatRequests {
     private let engine: HermesConversation
     @ObservationIgnored var onFailure: (String) -> Void = { _ in }
     @ObservationIgnored var onNeedsReattach: () -> Void = {}
     @ObservationIgnored var onOpenChange: () -> Void = {}
 
+    @ObservationIgnored private var isSuspending = false
+    private(set) var questionDraft = BotQuestionDraft()
     private(set) var open: [BotServerRequest] = [] {
         didSet {
+            let question = open.first(where: Self.isQuestion)
+            if question != oldValue.first(where: Self.isQuestion) {
+                if let question, let scope = summaryScope {
+                    questionDraft = BotQuestionDrafts.shared.draft(for: question, in: scope) ?? BotQuestionDraft()
+                    BotQuestionDrafts.shared.keep(questionDraft, for: question, in: scope)
+                } else {
+                    questionDraft = BotQuestionDraft()
+                    if !isSuspending, let scope = summaryScope { BotQuestionDrafts.shared.forget(scope) }
+                }
+            }
             if let id = errorRequestID, !open.contains(where: { $0.pending?.requestID == id }) {
                 errorMessage = nil; errorRequestID = nil
             }
@@ -39,6 +81,11 @@ import Observation
 
     init(engine: HermesConversation) {
         self.engine = engine
+    }
+
+    private static func isQuestion(_ request: BotServerRequest) -> Bool {
+        if case .question? = request.pending { return true }
+        return false
     }
 
     var onScreen: BotPendingRequest? {
@@ -170,9 +217,8 @@ import Observation
     @discardableResult
     func skipApprovals(_ action: HermesAnswerAction) async -> Bool {
         guard case .approval(let approval)? = onScreen, approval.requestID == action.requestID,
-              action == prepareAnswer() else { return false }
+              approval.target == nil, approval.choices.contains(.once), action == prepareAnswer() else { return false }
         guard await setApprovalBypass(true, for: action) else { return false }
-        guard approval.choices.contains(.once) else { return false }
         let released = await deliver(.approval(.once), action)
         return released == .answered || released == .alreadyResolved
     }
@@ -417,7 +463,16 @@ import Observation
     func promptAccepted() { withdrawal = nil }
 
     func willLeave() {
-        if let scope = summaryScope { ApprovalSummaries.shared.leave(scope) }
+        if let scope = summaryScope {
+            ApprovalSummaries.shared.leave(scope)
+            if let question = open.first(where: Self.isQuestion) {
+                if questionDraft.isEmpty {
+                    BotQuestionDrafts.shared.forget(scope)
+                } else {
+                    BotQuestionDrafts.shared.keep(questionDraft, for: question, in: scope)
+                }
+            }
+        }
         guard engine.connectionState == .connected else { return }
         envelopeShownWhenLeft = envelopeOnScreen
     }
@@ -428,7 +483,9 @@ import Observation
 
     func reset() {
         if let scope = summaryScope { ApprovalSummaries.shared.leave(scope) }
+        isSuspending = true
         open = []; answeringRequestID = nil; isChangingApprovalBypass = false
+        isSuspending = false
         errorMessage = nil; withdrawal = nil
         connection = nil; hasUnreadableConnection = false
     }
@@ -450,7 +507,10 @@ import Observation
     func willReadSnapshot() { snapshotRevision = revision }
 
     func didReadSnapshot(_ snapshot: BotJSON) {
-        if snapshotRevision == revision { restore(snapshot["open_requests"]) }
+        if snapshotRevision == revision {
+            restore(snapshot["open_requests"])
+            if !open.contains(where: Self.isQuestion), let scope = summaryScope { BotQuestionDrafts.shared.forget(scope) }
+        }
         restoreConnection(snapshot["pending_connection"])
         applyBypass(snapshot["info"])
         if withdrawal != nil, onScreen != nil { withdrawal = nil }

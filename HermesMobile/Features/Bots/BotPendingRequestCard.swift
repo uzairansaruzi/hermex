@@ -18,9 +18,21 @@ struct BotPendingRequestCard: View {
     let onConnection: (BotConnectionOperation.Answer) -> Void
     var subject: HermesRequestSubject = .bot
     var summary: ApprovalSummaryPresentation? = nil
+    var questionDraft: BotQuestionDraft?
+    var compact = false
+    @State private var localQuestionDraft = BotQuestionDraft()
+    @Environment(\.pendingRequestExpansion) private var expansion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        if expansion == nil {
+            content.pendingRequestCardSurface(cornerRadius: Self.cornerRadius)
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: compact ? 8 : 14) {
             switch request {
             case .approval(let approval):
                 BotApprovalRequestBody(
@@ -29,7 +41,8 @@ struct BotPendingRequestCard: View {
                 )
             case .question(let question):
                 BotQuestionRequestBody(
-                    question: question, identity: identity, isEnabled: isEnabled,
+                    question: question, draft: questionDraft ?? localQuestionDraft, compact: compact,
+                    identity: identity, isEnabled: isEnabled,
                     isAnswering: isAnswering, onAnswer: onAnswer, onSkip: onSkip
                 )
             case .credential(let credential):
@@ -54,9 +67,9 @@ struct BotPendingRequestCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, compact ? 8 : 16)
         .frame(maxWidth: 560, alignment: .leading)
-        .pendingRequestCardSurface(cornerRadius: Self.cornerRadius)
         .accessibilityElement(children: .contain)
         .onChange(of: request.requestID, initial: true) { announce() }
     }
@@ -92,7 +105,7 @@ private struct BotApprovalRequestBody: View {
     var body: some View {
         HermesRequestHeader(
             systemImage: approval.target?.systemImage ?? "exclamationmark.triangle.fill",
-            tint: approval.target == nil ? .yellow : .orange,
+            tint: .orange,
             title: approval.target?.title ?? String(localized: "Approval required"), identity: identity
         )
         if let target = approval.target {
@@ -106,22 +119,14 @@ private struct BotApprovalRequestBody: View {
                 .foregroundStyle(.appSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        VStack(spacing: 8) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 8) {
-                    ForEach(row, id: \.self) { choice in
-                        Button(role: choice == .deny ? .destructive : nil) {
-                            onApprove(choice)
-                        } label: {
-                            Label(title(for: choice), systemImage: Self.symbol(for: choice))
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.chatDecision(Self.emphasis(for: choice)))
-                        .disabled(!isEnabled || isAnswering)
-                    }
-                }
+        ApprovalActions(
+            content: approval.requestContent(pendingCount: 1),
+            isResponding: !isEnabled || isAnswering,
+            onChoice: { choice in
+                guard let answer = BotApprovalRequest.Choice(rawValue: choice.rawValue) else { return }
+                onApprove(answer)
             }
-        }
+        )
     }
 
     @ViewBuilder private var commandDetails: some View {
@@ -132,56 +137,18 @@ private struct BotApprovalRequestBody: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let command = approval.command {
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(command)
-                    .font(.system(.footnote, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-            .pendingRequestBlockSurface()
+            ApprovalCommandText(command: command)
         }
         if explainsApprovals, let summary {
             ApprovalSummaryLine(presentation: summary)
-        }
-    }
-
-    private var rows: [[BotApprovalRequest.Choice]] {
-        stride(from: 0, to: approval.choices.count, by: 2).map {
-            Array(approval.choices[$0..<min($0 + 2, approval.choices.count)])
-        }
-    }
-
-    private func title(for choice: BotApprovalRequest.Choice) -> String {
-        if approval.target != nil, let title = ApprovalChoice(rawValue: choice.rawValue).flatMap(BotApprovalRequest.Target.choiceTitle) {
-            return title
-        }
-        switch choice {
-        case .once: return String(localized: "Allow once")
-        case .session: return String(localized: "Allow session")
-        case .always: return String(localized: "Always allow")
-        case .deny: return String(localized: "Deny")
-        }
-    }
-
-    private static func symbol(for choice: BotApprovalRequest.Choice) -> String {
-        switch choice {
-        case .once: return "checkmark.circle.fill"
-        case .session: return "lock.open"
-        case .always: return "star.fill"
-        case .deny: return "xmark.circle.fill"
-        }
-    }
-
-    private static func emphasis(for choice: BotApprovalRequest.Choice) -> ChatDecisionButtonStyle.Emphasis {
-        switch choice {
-        case .once: return .primary
-        case .deny: return .destructive
-        default: return .secondary
         }
     }
 }
 
 private struct BotQuestionRequestBody: View {
     let question: BotQuestionRequest
+    let draft: BotQuestionDraft
+    let compact: Bool
     let identity: String
     let isEnabled: Bool
     let isAnswering: Bool
@@ -189,12 +156,16 @@ private struct BotQuestionRequestBody: View {
     let onSkip: () -> Void
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var picked: [String: Set<Int>] = [:]
-    @State private var typed: [String: String] = [:]
+    @FocusState private var focusedQuestion: String?
 
     private var submitsOnTap: Bool {
         !question.isBatch && question.questions.first?.allowsMultipleChoices == false
+    }
+
+    private var headerPrompt: String? {
+        guard question.questions.count == 1, let prompt = question.questions.first?.prompt,
+              !prompt.contains(where: \.isNewline), prompt.count <= 100 else { return nil }
+        return prompt
     }
 
     private var unanswered: [BotQuestionRequest.Question] { question.questions.filter { !$0.isAnswered } }
@@ -203,8 +174,8 @@ private struct BotQuestionRequestBody: View {
 
     private var hasAnswer: Bool {
         !unanswered.isEmpty && unanswered.allSatisfy { item in
-            !(picked[item.id]?.isEmpty ?? true)
-                || !(typed[item.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            !(draft.picked[item.id]?.isEmpty ?? true)
+                || !(draft.typed[item.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
 
@@ -213,18 +184,21 @@ private struct BotQuestionRequestBody: View {
             systemImage: "questionmark.circle", tint: Color(.appTextSecondary),
             title: question.questions.count > 1
                 ? String(localized: "\(question.questions.count) questions")
-                : String(localized: "Clarification Required"),
+                : headerPrompt ?? String(localized: "Input needed"),
             identity: question.questions.count > 1
                 ? String(localized: "\(question.unansweredCount) still to answer · \(identity)")
                 : identity
         )
+        .onAppear { focusedQuestion = draft.focusedQuestion }
+        .onChange(of: focusedQuestion) { _, id in draft.focusedQuestion = id }
         ForEach(question.questions) { item in
-            VStack(alignment: .leading, spacing: 10) {
-                Text(item.prompt)
-                    .font(AppFont.subheadline())
-                    .foregroundStyle(.appPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pendingRequestBlockSurface()
+            VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+                if headerPrompt == nil {
+                    Text(item.prompt)
+                        .font(AppFont.body(weight: .medium))
+                        .foregroundStyle(.appPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let locked = item.lockedAnswer {
                     Label(locked, systemImage: "checkmark.circle.fill")
                         .font(AppFont.caption())
@@ -257,7 +231,7 @@ private struct BotQuestionRequestBody: View {
 
     @ViewBuilder
     private func choiceButton(_ choice: BotQuestionRequest.Choice, in item: BotQuestionRequest.Question) -> some View {
-        let isPicked = picked[item.id]?.contains(choice.id) == true
+        let isPicked = draft.picked[item.id]?.contains(choice.id) == true
         Button {
             if submitsOnTap {
                 onAnswer([BotQuestionAnswer(questionID: item.wireID, text: choice.wireLabel)])
@@ -296,9 +270,10 @@ private struct BotQuestionRequestBody: View {
         HStack(alignment: .bottom, spacing: 10) {
             TextField("Type a response", text: binding(for: item), axis: .vertical)
                 .textFieldStyle(.plain)
-                .lineLimit(2...5)
-                .tint(PendingRequestSubmitButton.fill(canSubmit: canSubmit, colorScheme: colorScheme))
-                .pendingRequestFieldSurface()
+                .lineLimit(1...5)
+                .focused($focusedQuestion, equals: item.id)
+                .tint(Color(.appAccent))
+                .pendingRequestFieldSurface(focused: focusedQuestion == item.id)
                 .disabled(!isEnabled || isAnswering)
 
             if submitsOnTap {
@@ -314,23 +289,23 @@ private struct BotQuestionRequestBody: View {
     }
 
     private func binding(for item: BotQuestionRequest.Question) -> Binding<String> {
-        Binding(get: { typed[item.id] ?? "" }, set: { typed[item.id] = $0 })
+        Binding(get: { draft.typed[item.id] ?? "" }, set: { draft.typed[item.id] = $0 })
     }
 
     private func toggle(_ choice: BotQuestionRequest.Choice, in item: BotQuestionRequest.Question) {
-        var selection = picked[item.id] ?? []
+        var selection = draft.picked[item.id] ?? []
         if item.allowsMultipleChoices {
             if selection.contains(choice.id) { selection.remove(choice.id) } else { selection.insert(choice.id) }
         } else {
             selection = selection.contains(choice.id) ? [] : [choice.id]
         }
-        picked[item.id] = selection
+        draft.picked[item.id] = selection
     }
 
     private func answers() -> [BotQuestionAnswer] {
         unanswered.map { item in
-            let labels = item.choices.filter { picked[item.id]?.contains($0.id) == true }.map(\.wireLabel)
-            let free = (typed[item.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let labels = item.choices.filter { draft.picked[item.id]?.contains($0.id) == true }.map(\.wireLabel)
+            let free = (draft.typed[item.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if item.allowsMultipleChoices {
                 return BotQuestionAnswer(questionID: item.wireID, selections: labels + (free.isEmpty ? [] : [free]))
             }
@@ -390,7 +365,7 @@ private struct BotCredentialRequestBody: View {
                     .focused($focus, equals: .identifier)
                     .onSubmit { focus = .value }
                     .tint(fieldTint)
-                    .pendingRequestFieldSurface()
+                    .pendingRequestFieldSurface(focused: focus == .identifier)
                     .disabled(!canEdit)
             }
             HStack(alignment: .bottom, spacing: 10) {
@@ -401,7 +376,7 @@ private struct BotCredentialRequestBody: View {
                     .focused($focus, equals: .value)
                     .onSubmit(submit)
                     .tint(fieldTint)
-                    .pendingRequestFieldSurface()
+                    .pendingRequestFieldSurface(focused: focus == .value)
                     .disabled(!canEdit)
 
                 PendingRequestSubmitButton(isBusy: isAnswering, canSubmit: canSubmit, action: submit)

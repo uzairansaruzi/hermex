@@ -62,3 +62,15 @@ approves everything itself (`approvals.mode: off`) shows the bypass too, and the
 sends a session-scoped off, which cannot clear it.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatRequests.swift`, `HermesMobileTests/HermesChatRequestTests.swift`
+
+## Keep an unfinished answer with its question
+
+Suspending a chat clears the pending request list before the gateway replays it, and leaving a chat discards its request state. The question's draft, including the focused field, is kept in memory per server, connection and session until the question resolves, so a reconnect or reopening the chat restores it. Leaving with nothing picked or typed keeps nothing, and a snapshot read clears a draft only when its request list was applied. Only an equal server request can reclaim it. Reuse of a request ID for a different question or prompt generation must start with a fresh answer. Credential and connection answers stay in the editor that owns them.
+
+Lives in: `HermesMobile/Features/Chat/HermesChatRequests.swift`, `HermesMobile/Features/Bots/BotPendingRequestCard.swift`
+
+## Check the available approval choice before changing the session
+
+Skipping further approvals also answers the current command with a one-time grant. Check that the same command is still pending and offers that choice before enabling the bypass. A targeted or deny-only request must leave the session policy alone.
+
+Lives in: `HermesMobile/Features/Chat/HermesChatRequests.swift`

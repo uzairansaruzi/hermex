@@ -339,6 +339,7 @@ struct ChatView: View {
 
     @State private var draftMessage = ""
     @State private var draftQuotes: [ComposerQuote] = []
+    @State private var composerHidesStop = false
     @State private var isReconcilingAttachmentDraft = false
     @State private var draftRevision = 0
     @State private var isScrolledNearBottom = true
@@ -1040,8 +1041,10 @@ struct ChatView: View {
                 composerAccessoryStack
 
                 clarificationInset(maximumExpandedHeight: clarificationMaximumHeight)
+                    .environment(\.composerOffersStop, composerOffersStop)
 
                 messageComposer
+                    .onPreferenceChange(ComposerHidesResponseStop.self) { composerHidesStop = $0 }
                     .frame(maxWidth: composerMaximumWidth, maxHeight: viewport.size.height, alignment: .bottom)
                     .environment(\.composerViewportHeight, viewport.size.height)
 
@@ -1895,6 +1898,15 @@ struct ChatView: View {
         }
     }
 
+    private var composerOffersStop: Bool {
+        guard requestInsetID != nil, !session.isSessionReadOnly, !composerHidesStop else { return false }
+        return ChatComposerSendGate.showsStopButton(
+            isWaitingForStream: viewModel.activeStreamID != nil,
+            hasText: !draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            hasQuotes: !draftQuotes.isEmpty
+        ) && (!isHermesSession || viewModel.pendingAttachments.isEmpty)
+    }
+
     private func clarificationInset(maximumExpandedHeight: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
             if let requests = viewModel.hermesRequests {
@@ -2003,7 +2015,7 @@ struct ChatView: View {
         maximumExpandedHeight: CGFloat
     ) -> some View {
         HermesRequestInset(
-            request: request,
+            request: request, questionDraft: requests.questionDraft,
             identity: viewModel.hermesRequestIdentity ?? "",
             maximumExpandedHeight: maximumExpandedHeight,
             isEnabled: requests.mayAnswer,
