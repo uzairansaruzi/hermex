@@ -1523,7 +1523,13 @@ struct ScheduledSessionsView: View {
         let canLoadMore = showsCronSessions && viewModel.isHermes && !viewModel.isViewingCachedData
             && viewModel.hasMoreScheduledSessions && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         AppList(rows: .plain) {
-            if sessions.isEmpty && !canLoadMore && status == nil {
+            if sessions.isEmpty, viewModel.isHermes, let errorMessage = viewModel.errorMessage {
+                let content = SessionListRowsSection.errorContent(for: viewModel.sessionLoadError, fallbackMessage: errorMessage)
+                SessionListStatusRow(title: content.title, description: content.description,
+                                     systemImage: "exclamationmark.triangle", descriptionLineLimit: 3)
+                    .padding(.horizontal, 24)
+                    .sessionsScreenListRow()
+            } else if sessions.isEmpty && !canLoadMore && status == nil {
                 SessionListStatusRow(
                     title: searchText.isEmpty && selectedProjectID == nil && statusFilter == .all
                         ? String(localized: "No sessions yet")
