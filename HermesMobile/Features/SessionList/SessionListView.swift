@@ -95,6 +95,7 @@ struct SessionListView: View {
     @State private var sessionPendingDeletion: SessionSummary?
     @State private var sessionPendingProjectCreation: SessionSummary?
     @State private var sessionOpenTask: Task<Void, Never>?
+    @State private var reconnectAttempt: Task<Void, Never>?
     @State private var openingSignpostSessionID: String?
     @State private var sessionExportShareItem: SessionExportShareItem?
     @State private var isPresentingProjectCreation = false
@@ -375,6 +376,8 @@ struct SessionListView: View {
             }
             .onDisappear {
                 ratingRequestID = nil
+                reconnectAttempt?.cancel()
+                reconnectAttempt = nil
                 cancelSessionOpening()
                 viewModel.invalidateSessionOpening()
                 actionToast.dismiss()
@@ -669,7 +672,7 @@ struct SessionListView: View {
             MoveToHermesBanner(serverID: server.absoluteString)
 
             if viewModel.isViewingCachedData {
-                OfflineBanner(reconnect: refreshSessionsAndActiveProfile)
+                OfflineBanner(isReconnecting: reconnectAttempt != nil, reconnect: reconnectNow)
                     .padding(.top, 16)
                     .sessionsScreenListRow()
             }
@@ -1026,6 +1029,14 @@ struct SessionListView: View {
                 Task { await export(session, format: format) }
             }
         )
+    }
+
+    private func reconnectNow() {
+        guard reconnectAttempt == nil else { return }
+        reconnectAttempt = Task {
+            await refreshSessionsAndActiveProfile()
+            if !Task.isCancelled { reconnectAttempt = nil }
+        }
     }
 
     private func refreshSessionsAndActiveProfile() async {

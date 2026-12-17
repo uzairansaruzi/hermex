@@ -53,6 +53,7 @@ struct HermesSessionListView: View {
     @State private var shareTransfer: Task<Void, Never>?
     @State private var failedShare: HermesShareFailure?
     @State private var shareChoice: HermesShareChoice?
+    @State private var reconnectAttempt: Task<Void, Never>?
     @State private var listOwner = UUID()
     @State private var viewModel: SessionListViewModel
     @State private var navigation: HermesSessionListNavigation
@@ -148,7 +149,7 @@ struct HermesSessionListView: View {
                 MoveToHermesBanner(serverID: entry.server.absoluteString)
             }
             if viewModel.showsOfflineCache {
-                OfflineBanner { await viewModel.refreshHermes(modelContext: modelContext) }
+                OfflineBanner(isReconnecting: reconnectAttempt != nil, reconnect: reconnectNow)
                     .padding(.top, 16)
                     .sessionsScreenListRow()
             } else if viewModel.providerMissing {
@@ -361,6 +362,8 @@ struct HermesSessionListView: View {
         }
         .onDisappear {
             ratingRequestID = nil
+            reconnectAttempt?.cancel()
+            reconnectAttempt = nil
             shareTransfer?.cancel()
             shareTransfer = nil
             queueFailedShareAgain()
@@ -1000,6 +1003,14 @@ struct HermesSessionListView: View {
             case .nothing?, nil:
                 didDeclineShare(share)
             }
+        }
+    }
+
+    private func reconnectNow() {
+        guard reconnectAttempt == nil else { return }
+        reconnectAttempt = Task {
+            await viewModel.refreshHermes(modelContext: modelContext)
+            if !Task.isCancelled { reconnectAttempt = nil }
         }
     }
 

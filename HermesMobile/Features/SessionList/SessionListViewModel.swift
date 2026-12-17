@@ -287,7 +287,7 @@ final class SessionListViewModel {
             guard let selectedProjectID else { return true }
             return session.projectId == selectedProjectID
         }.filter { matches($0, statusFilter, draftRows) }
-        let sortedLocalMatches = Self.sortedSessions(projectFilteredSessions, matching: query)
+        let sortedLocalMatches = Self.sortedSessions(projectFilteredSessions, matching: rawSearchText)
 
         guard !query.isEmpty, activeRemoteSearchQuery == query else {
             return sortedLocalMatches

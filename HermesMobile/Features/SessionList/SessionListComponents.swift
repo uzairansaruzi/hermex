@@ -2354,19 +2354,13 @@ struct SessionRowSkeletonConfiguration: Identifiable {
 }
 
 struct OfflineBanner: View {
-    let reconnect: () async -> Void
-    @State private var attempt: Task<Void, Never>?
+    let isReconnecting: Bool
+    let reconnect: () -> Void
 
     var body: some View {
-        Button {
-            guard attempt == nil else { return }
-            attempt = Task {
-                await reconnect()
-                if !Task.isCancelled { attempt = nil }
-            }
-        } label: {
+        Button(action: reconnect) {
             HStack(spacing: 10) {
-                Label(attempt == nil ? "Offline — viewing cached version" : "Reconnecting…", systemImage: "wifi.slash")
+                Label(isReconnecting ? "Reconnecting…" : "Offline — viewing cached version", systemImage: "wifi.slash")
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -2382,14 +2376,10 @@ struct OfflineBanner: View {
             .contentShape(.rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)
-        .disabled(attempt != nil)
+        .disabled(isReconnecting)
         .accessibilityHint("Reconnects now.")
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
-        .onDisappear {
-            attempt?.cancel()
-            attempt = nil
-        }
     }
 }
 
