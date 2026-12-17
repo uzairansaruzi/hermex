@@ -67,3 +67,9 @@ Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
 Exports can leak from a previous run when the view is dismissed while a download is in flight, so the share sheet and its on-dismiss cleanup never appear; `SessionListViewModel` sweeps `exportsRootDirectory` to remove them. `State(initialValue:)` re-runs the init on every parent redraw, so the sweep is a lazy static (`sweepLeakedExportsOnce`) that runs once per process; sweeping on every init would delete a file an active share sheet is presenting. The first init always precedes the first export, so the single sweep can never race an in-flight export.
 
 Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
+
+## Track drafts while a conversation stays open
+
+The sidebar can stay on screen while a chat is edited. The Draft filter reads saved session keys for the current server and connection. It refreshes when a session draft appears, disappears or moves to another session. Editing the rest of a message leaves that list alone.
+
+Lives in: `HermesMobile/Persistence/ChatDraftStore.swift`, `HermesMobile/Features/SessionList/HermesSessionListView.swift`

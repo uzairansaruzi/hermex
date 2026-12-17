@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import os
 
 struct ChatDraftAttachment: Equatable, Sendable {
@@ -613,6 +614,14 @@ final class ChatDraftStore {
         return drafts[key]
     }
 
+    @Observable fileprivate final class SessionDraftChanges {
+        var revision = 0
+    }
+
+    private let sessionDraftChanges = SessionDraftChanges()
+
+    var sessionDraftRevision: Int { sessionDraftChanges.revision }
+
     struct DraftRow: Hashable, Sendable {
         let profile: String
         let key: String
@@ -923,6 +932,7 @@ final class ChatDraftStore {
             lease.key = targetKey
         }
         let movedDraft = Self.applyMove(from: sourceKey, to: targetKey, in: &drafts, timestamp: now)
+        sessionDraftChanges.revision &+= 1
         schedulePersist()
         return movedDraft
     }
@@ -971,7 +981,10 @@ final class ChatDraftStore {
         do {
             try await flush()
         } catch {
-            if drafts[source] == nil { drafts[source] = original }
+            if drafts[source] == nil {
+                drafts[source] = original
+                sessionDraftChanges.revision &+= 1
+            }
             try? await flush()
             throw error
         }
@@ -1090,6 +1103,7 @@ final class ChatDraftStore {
                 throw ChatDraftStorageError.unavailable
             }
             drafts = updated.filter { !$0.value.isEmpty }
+            if drafts.count != original.count { sessionDraftChanges.revision &+= 1 }
             retiringAttachmentFiles = selected
             defer { retiringAttachmentFiles = [] }
             for file in selected.sorted() {
@@ -1179,7 +1193,11 @@ final class ChatDraftStore {
         if !isLoaded {
             changesBeforeLoad.append { Self.applyUpdate(for: key, in: &$0, timestamp: now, mutate: mutate) }
         }
+        let listed = drafts[key]?.isEmpty == false
         if Self.applyUpdate(for: key, in: &drafts, retiring: retiringAttachmentFiles, timestamp: now, mutate: mutate) {
+            if case .hermesSession(_, _, .some, _) = key.context, listed != (drafts[key]?.isEmpty == false) {
+                sessionDraftChanges.revision &+= 1
+            }
             schedulePersist()
         }
     }
@@ -1196,6 +1214,7 @@ final class ChatDraftStore {
         guard !discardedKeys.isEmpty else { return }
 
         let discardedDrafts = discardedKeys.compactMap { drafts.removeValue(forKey: $0) }
+        sessionDraftChanges.revision &+= 1
         let stillReferencedFiles = Set(drafts.values.flatMap { $0.attachments.compactMap(\.file) })
         let filesToDelete = Set(discardedDrafts.flatMap { $0.attachments.compactMap(\.file) })
             .subtracting(stillReferencedFiles)
@@ -1222,6 +1241,7 @@ final class ChatDraftStore {
         }
         drafts = merged
         isLoaded = true
+        sessionDraftChanges.revision &+= 1
         if !pendingChanges.isEmpty, drafts != persistedDrafts {
             schedulePersist()
         }

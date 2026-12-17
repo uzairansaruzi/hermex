@@ -40,7 +40,7 @@ struct SessionRenameSheet: View {
             }
             .themedPageBackground()
             .navigationTitle("Rename Session")
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", action: onCancel)

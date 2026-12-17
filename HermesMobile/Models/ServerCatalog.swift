@@ -538,6 +538,12 @@ enum ProfileNameRules {
     }
 }
 
+enum HermesProfileName {
+    static func display(_ name: String) -> String {
+        name == "default" ? String(localized: "Default") : name
+    }
+}
+
 struct ProfileSwitchResponse: Decodable, Equatable {
     let profiles: [ProfileSummary]?
     let active: String?
@@ -561,7 +567,7 @@ struct ProfileSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
 
     var displayName: String {
         guard let name, !name.isEmpty else { return String(localized: "Profile") }
-        return name == "default" ? String(localized: "Default") : name
+        return HermesProfileName.display(name)
     }
 
     var normalizedName: String? {
@@ -592,7 +598,7 @@ extension ProfilesResponse {
         guard let profileName = normalizedProfileName(profileName) else { return nil }
 
         return profile(matching: profileName)?.displayName
-            ?? (profileName == "default" ? String(localized: "Default") : profileName)
+            ?? HermesProfileName.display(profileName)
     }
 
     func profile(matching profileName: String?) -> ProfileSummary? {

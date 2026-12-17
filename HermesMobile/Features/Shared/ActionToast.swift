@@ -101,7 +101,8 @@ final class ActionToastState {
         guard !waitsForUser, newToast.tone != .busy else { return }
 
         let toastID = newToast.id
-        let duration = newToast.detailLines.isEmpty ? Self.displayDuration : Self.detailedDisplayDuration
+        let duration = newToast.detailLines.isEmpty && newToast.tone != .failure
+            ? Self.displayDuration : Self.detailedDisplayDuration
         dismissTask = Task { [weak self, sleep] in
             do {
                 try await sleep(duration)
@@ -131,6 +132,7 @@ struct ActionToastView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AccessibilityFocusState private var messageIsFocused: Bool
+    @State private var failureDetails: String?
 
     var body: some View {
         ZStack {
@@ -153,6 +155,15 @@ struct ActionToastView: View {
             }
         }
         .animation(ActionToastState.animation(reduceMotion: reduceMotion), value: state.toast(at: edge)?.id)
+        .alert(
+            "Action Failed",
+            isPresented: Binding(get: { failureDetails != nil }, set: { if !$0 { failureDetails = nil } }),
+            presenting: failureDetails
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { details in
+            Text(verbatim: details)
+        }
     }
 
     @ViewBuilder
@@ -212,13 +223,54 @@ struct ActionToastView: View {
         }
     }
 
+    @ViewBuilder
     private func message(_ toast: ActionToast) -> some View {
+        if toast.tone == .failure {
+            ViewThatFits(in: .vertical) {
+                accessibleMessage(toast, limit: nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    failureDetails = ([toast.message] + toast.detailLines).joined(separator: "\n")
+                    state.dismiss(toast.id)
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 9) {
+                        Image(systemName: toast.systemImage)
+                            .foregroundStyle(glyphStyle(.failure))
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        VStack(alignment: .leading, spacing: 4) {
+                            if dynamicTypeSize.isAccessibilitySize {
+                                Text("Action Failed")
+                            } else {
+                                Text(verbatim: toast.message).lineLimit(2)
+                            }
+                            Text("Details").foregroundStyle(.tint)
+                        }
+                    }
+                    .font(AppFont.subheadline(weight: .semibold))
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Details")
+                .accessibilityValue(Text(verbatim: accessibilityLabel(toast)))
+                .accessibilityFocused($messageIsFocused)
+            }
+            .frame(maxHeight: dynamicTypeSize.isAccessibilitySize ? 186 : 110)
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+            let limit = toast.actionTitle == nil ? 2 : 1
+            accessibleMessage(toast, limit: dynamicTypeSize.isAccessibilitySize ? nil : limit)
+        }
+    }
+
+    private func messageBody(_ toast: ActionToast, limit: Int?) -> some View {
         HStack(alignment: usesCard(toast) ? .firstTextBaseline : .center, spacing: 9) {
             Image(systemName: toast.systemImage)
                 .foregroundStyle(glyphStyle(toast.tone))
             VStack(alignment: .leading, spacing: 2) {
-                Text(toast.message)
-                    .lineLimit(messageLineLimit(toast))
+                Text(verbatim: toast.message)
+                    .lineLimit(limit)
                 ForEach(Array(toast.detailLines.enumerated()), id: \.offset) { _, line in
                     Text(line)
                         .font(AppFont.caption())
@@ -227,10 +279,14 @@ struct ActionToastView: View {
             }
         }
         .font(AppFont.subheadline(weight: .semibold))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel(toast))
-        .accessibilityValue(toneValue(toast.tone))
-        .accessibilityFocused($messageIsFocused)
+    }
+
+    private func accessibleMessage(_ toast: ActionToast, limit: Int?) -> some View {
+        messageBody(toast, limit: limit)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityLabel(toast))
+            .accessibilityValue(toneValue(toast.tone))
+            .accessibilityFocused($messageIsFocused)
     }
 
     private func usesCard(_ toast: ActionToast) -> Bool {
@@ -239,12 +295,6 @@ struct ActionToastView: View {
 
     private func accessibilityLabel(_ toast: ActionToast) -> String {
         ([toast.accessibilityLabel] + toast.detailLines).joined(separator: ", ")
-    }
-
-    private func messageLineLimit(_ toast: ActionToast) -> Int? {
-        if dynamicTypeSize.isAccessibilitySize { return nil }
-        if toast.tone == .failure { return 3 }
-        return toast.actionTitle == nil ? 2 : 1
     }
 
     private func glyphStyle(_ tone: ActionToast.Tone) -> Color {
@@ -288,7 +338,7 @@ struct ActionToastView: View {
             Image(systemName: "xmark")
                 .font(AppFont.footnote(weight: .semibold))
                 .foregroundStyle(.appSecondary)
-                .frame(minWidth: 40, minHeight: 44)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

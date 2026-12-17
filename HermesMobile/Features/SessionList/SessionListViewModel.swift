@@ -282,18 +282,12 @@ final class SessionListViewModel {
         draftRows: Set<ChatDraftStore.DraftRow> = []
     ) -> [SessionSummary] {
         let query = Self.normalizedSearchQuery(rawSearchText)
-        let searchTerms = query.split(whereSeparator: \.isWhitespace)
         let baseSessions = candidates.filter { automatedVisibility.shows($0) }
         let projectFilteredSessions = baseSessions.filter { session in
             guard let selectedProjectID else { return true }
             return session.projectId == selectedProjectID
         }.filter { matches($0, statusFilter, draftRows) }
-        let localMatches = projectFilteredSessions.filter { session in
-            guard !searchTerms.isEmpty else { return true }
-            let searchableText = Self.searchableText(for: session)
-            return searchTerms.allSatisfy { searchableText.contains($0) }
-        }
-        let sortedLocalMatches = Self.sortedSessions(localMatches)
+        let sortedLocalMatches = Self.sortedSessions(projectFilteredSessions, matching: rawSearchText)
 
         guard !query.isEmpty, activeRemoteSearchQuery == query else {
             return sortedLocalMatches
@@ -1543,8 +1537,17 @@ final class SessionListViewModel {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private static func sortedSessions(_ sessions: [SessionSummary]) -> [SessionSummary] {
-        sessions.sorted { left, right in
+    static func localMatches(_ sessions: [SessionSummary], matching query: String) -> [SessionSummary] {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !terms.isEmpty else { return sessions }
+        return sessions.filter { session in
+            let text = searchableText(for: session)
+            return terms.allSatisfy { text.localizedStandardContains($0) }
+        }
+    }
+
+    static func sortedSessions(_ sessions: [SessionSummary], matching query: String = "") -> [SessionSummary] {
+        localMatches(sessions, matching: query).sorted { left, right in
             if (left.pinned == true) != (right.pinned == true) {
                 return left.pinned == true
             }
@@ -1567,7 +1570,7 @@ final class SessionListViewModel {
             session.profile,
             session.sourceLabel
         ]
-        .compactMap { $0?.lowercased() }
+        .compactMap { $0 }
         .joined(separator: " ")
     }
 

@@ -43,3 +43,9 @@ Lives in: `HermesMobile/Features/Shared/ActionToast.swift`
 `SessionListCard.current(completedResponses:tipDismissedRelease:starDismissedRelease:usageReportConsent:...)` picks the card the session list shows on the device's standard defaults. The caller passes the stored counter, dismissed releases, and usage report answers from its `@AppStorage`, so reading them subscribes its view and an answer hides a card at once.
 
 Lives in: `HermesMobile/Config/SessionListCardState.swift`
+
+## Keep the full error available
+
+A failed session action can include an explanation and a suggested recovery. Show both when they fit. A taller failure offers Details in a scrollable system alert and gives VoiceOver the complete message as the button value. The alert owns the text so it remains available once the toast closes. Failures use the six-second timeout for detailed results. With VoiceOver they wait for dismissal.
+
+Lives in: `HermesMobile/Features/Shared/ActionToast.swift`
