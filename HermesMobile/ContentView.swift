@@ -622,7 +622,7 @@ struct HermesServerHome: View {
             }
         }
         .openNotificationSettings { isShowingNotificationSettings = true }
-        .sheet(isPresented: $isShowingNotificationSettings) {
+        .sheet(isPresented: $isShowingNotificationSettings, onDismiss: readConnection) {
             NavigationStack {
                 SettingsNotificationsPage(server: server, offersPluginUpdate: true)
                     .toolbar {

@@ -258,7 +258,7 @@ import SwiftUI
 
     private var emptyInbox: some View {
         VStack(spacing: 16) {
-            if inbox.hiddenCount > 0 {
+            if inbox.hiddenCount > 0, !inbox.showsHidden {
                 Button("Show hidden (\(inbox.hiddenCount))", systemImage: "eye") { inbox.showsHidden = true }
             } else {
                 BotAvatarMarkView(name: "Hermes", appearance: BotProfileAppearance(look: [:], fallbackTitle: "Hermes"), size: 72)
