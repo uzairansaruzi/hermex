@@ -298,7 +298,7 @@ import SwiftUI
         if let home {
             SessionsHeader(logoColor: HeaderLogoColor.color(for: headerLogoColorHex), avatar: home.avatar,
                            searchLabel: "Search bots and messages", isSearchDisabled: inbox.connection == nil,
-                           connection: inbox.homeConnection, reconnectNow: inbox.reconnectNow,
+                           connection: inbox.homeConnection, reconnectNow: inbox.reconnectNow, compact: true,
                            openSearch: { showingSearch = true })
                 .sessionsTopChromeListRow()
         }

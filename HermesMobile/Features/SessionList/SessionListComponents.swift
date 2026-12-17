@@ -431,6 +431,7 @@ struct SessionsHeader: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.homeBarOwnsSearch) private var barOwnsSearch
+    @Environment(\.homeUsesSplit) private var usesSplit
     let logoColor: Color
     let avatar: Avatar
     var field: Field?
@@ -464,13 +465,19 @@ struct SessionsHeader: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, compact ? 20 : 24)
-        .padding(.top, compact ? (barOwnsSearch ? 8 : 14) : 28)
+        .padding(.top, topPadding)
         .animation(SessionListMotion.searchChromeAnimation(reduceMotion: reduceMotion), value: isExpanded)
         .animation(SessionListMotion.searchFocusAnimation(reduceMotion: reduceMotion), value: showsClearButton)
         .drivesHomeConnectionStatus(connectionStatus, connection: connection)
     }
 
     private var isExpanded: Bool { field?.isExpanded == true }
+
+    private var topPadding: CGFloat {
+        guard compact else { return 28 }
+        guard barOwnsSearch else { return 14 }
+        return usesSplit ? 22 : 8
+    }
 
     private var showsClearButton: Bool {
         guard let field else { return false }
