@@ -608,9 +608,10 @@ struct HermesSessionListView: View {
             ArchivedSessionsView(server: entry.server, hermes: .saved(entry.connection, server: entry.server, profile: profile))
         } else {
             let groups = scheduledSessionGroups
+            let needsYou = viewModel.attentionStatesAreStale ? nil : groups.needsYou.first
             SessionStartView(
-                suggestion: groups.needsYou.first ?? groups.ordinary.first { $0.archived != true },
-                needsAttention: !groups.needsYou.isEmpty,
+                suggestion: needsYou ?? groups.ordinary.first { $0.archived != true },
+                needsAttention: needsYou != nil,
                 allowsNewChat: canOpenNewSession && viewModel.isHermesLive,
                 create: openNewSession,
                 open: actions.open

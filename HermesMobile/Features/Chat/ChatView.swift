@@ -1035,8 +1035,7 @@ struct ChatView: View {
 
                     listenPlaybackBar
 
-                    if let offer = pendingNotificationOffer, requestInsetID == nil,
-                       !viewModel.isWaitingForUser, !viewModel.isViewingCachedData {
+                    if let offer = pendingNotificationOffer {
                         NotificationOfferRow(offer: offer, turnOn: { acceptNotificationOffer(offer) },
                                              dismiss: { setNotificationOffer(nil) })
                             .frame(maxWidth: composerMaximumWidth)
