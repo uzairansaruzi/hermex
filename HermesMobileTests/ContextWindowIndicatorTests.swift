@@ -23,7 +23,6 @@ final class ContextWindowIndicatorTests: XCTestCase {
         )
         let presentation = ContextWindowIndicatorPresentation(snapshot: snapshot)
 
-        XCTAssertEqual(presentation.percentageLabel, "25")
         XCTAssertTrue(presentation.isInteractive)
         XCTAssertEqual(presentation.percentage, 0.25)
     }
@@ -75,6 +74,19 @@ final class ContextWindowIndicatorTests: XCTestCase {
             contextLength: 0,
             thresholdTokens: nil,
             lastPromptTokens: 1_000,
+            inputTokens: nil,
+            outputTokens: nil,
+            estimatedCost: nil
+        )
+
+        XCTAssertNil(ContextWindowFormatter.compactIndicator(from: snapshot))
+    }
+
+    func testOutOfRangeTokenCountsHaveNoCompactPercentage() {
+        let snapshot = ContextWindowSnapshot(
+            contextLength: 1,
+            thresholdTokens: nil,
+            lastPromptTokens: .max,
             inputTokens: nil,
             outputTokens: nil,
             estimatedCost: nil

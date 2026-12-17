@@ -88,7 +88,7 @@ struct ThinkingControl: View {
 
     var body: some View {
         if dynamicTypeSize.isAccessibilitySize {
-            levelList
+            levelMenu
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -145,27 +145,36 @@ struct ThinkingControl: View {
         onCommit(level)
     }
 
-    private var levelList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Thinking")
-            ForEach(Array(ladder.levels.enumerated()), id: \.offset) { position, level in
+    private var levelMenu: some View {
+        Menu {
+            ForEach(Array(ladder.levels.enumerated()), id: \.offset) { index, level in
                 Button {
-                    if let level = ladder.commit(at: position) { onCommit(level) }
+                    send(index)
                 } label: {
-                    HStack {
-                        Text(verbatim: ReasoningEffortOption.title(for: level)).foregroundStyle(.appPrimary)
-                        Spacer(minLength: 8)
-                        if position == ladder.currentIndex {
-                            Image(systemName: "checkmark").accessibilityHidden(true)
-                        }
+                    let title = ReasoningEffortOption.title(for: level)
+                    if index == ladder.currentIndex {
+                        Label(title, systemImage: "checkmark")
+                    } else {
+                        Text(verbatim: title)
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .disabled(isDisabled)
-                .accessibilityAddTraits(position == ladder.currentIndex ? .isSelected : [])
+                .accessibilityAddTraits(index == ladder.currentIndex ? .isSelected : [])
             }
+        } label: {
+            LabeledContent("Thinking") {
+                HStack(spacing: 8) {
+                    Text(verbatim: valueTitle)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(AppFont.footnote(weight: .medium))
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(.appSecondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
     }
 }
 

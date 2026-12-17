@@ -321,13 +321,15 @@ struct ChatDecisionButtonStyle: ButtonStyle {
 
         configuration.label
             .font(AppFont.callout(weight: .semibold))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(foregroundColor)
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, minHeight: 40)
-            .background(backgroundColor(isPressed: isPressed), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(backgroundColor(isPressed: isPressed), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
                     .strokeBorder(borderColor, lineWidth: 1)
             )
             .scaleEffect(reduceMotion ? 1 : (isPressed ? 0.975 : 1))
@@ -342,9 +344,9 @@ struct ChatDecisionButtonStyle: ButtonStyle {
 
         switch emphasis {
         case .primary:
-            return colorScheme == .dark ? .black : .white
+            return Color(.appCanvas)
         case .secondary:
-            return .primary
+            return Color(.appText)
         case .destructive:
             return .red
         }
@@ -357,7 +359,7 @@ struct ChatDecisionButtonStyle: ButtonStyle {
 
         switch emphasis {
         case .primary:
-            return colorScheme == .dark ? .white : .black
+            return Color(.appText)
         case .secondary:
             return colorScheme == .dark ? Color.white.opacity(isPressed ? 0.12 : 0.08) : Color.black.opacity(isPressed ? 0.07 : 0.045)
         case .destructive:

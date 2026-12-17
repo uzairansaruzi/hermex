@@ -59,3 +59,9 @@ Lives in: `HermesMobile/Features/Chat/ChatView.swift`
 A change made in Chat settings can raise an alert from `ChatView`, and SwiftUI cannot present that alert over the open sheet. `ChatComposerView.chatSettingsSheet` offers the same controls and gates as the new-chat row plus the context details, and queues every change in `afterChatSettingsDismiss`, which runs only once the sheet has closed.
 
 Lives in: `HermesMobile/Features/Chat/ChatComposerView.swift`
+
+## Distinguish waiting for a connection from a normal send
+
+A cached chat and a disconnected live chat can both hold one plain-text message. The composer offers Send on reconnect for eligible text and hides unavailable host controls. Attachments, quoted replies and slash commands still require a connection. Cancel returns the text to the draft, as does leaving the chat before delivery. The message expires after ten minutes. Delivery still requires a fresh connection to the same conversation.
+
+Lives in: `HermesMobile/Features/Chat/ChatComposerSendGate.swift`, `HermesMobile/Features/Chat/ChatComposerView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`

@@ -719,9 +719,10 @@ struct HermesLostTurn: Equatable {
     }
 
     func completeFolder(_ word: String) async -> [String] {
-        guard HermesFolderCompletion.completes(word),
-              let reply = try? await engine.request(.completeFolder(word: word, profile: engine.target.profile),
-                                                    attempt: engine.generation) else { return [] }
+        guard HermesFolderCompletion.completes(word), !isCanonical || engine.runtime != nil else { return [] }
+        let call = HermesCall.completeFolder(word: word, profile: engine.target.profile,
+                                             sessionID: isCanonical ? engine.runtime : nil)
+        guard let reply = try? await engine.request(call, attempt: engine.generation) else { return [] }
         return HermesFolderCompletion.suggestions(from: reply, typed: word).folders
     }
 

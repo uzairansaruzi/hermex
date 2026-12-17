@@ -9,7 +9,7 @@ import OSLog
 final class ComposerVoiceNoteRecorder {
     enum State: Equatable {
         case idle
-        case requestingPermission
+        case requestingPermission(UUID)
         case recording
     }
 
@@ -25,6 +25,7 @@ final class ComposerVoiceNoteRecorder {
     private(set) var state: State = .idle
     private(set) var elapsed: TimeInterval = 0
     private(set) var errorMessage: String?
+    private(set) var microphoneDenied = false
 
     @ObservationIgnored private var recorder: AVAudioRecorder?
     @ObservationIgnored private var fileURL: URL?
@@ -46,7 +47,10 @@ final class ComposerVoiceNoteRecorder {
     }
 
     var isRecording: Bool { state == .recording }
-    var isRequestingPermission: Bool { state == .requestingPermission }
+    var isRequestingPermission: Bool {
+        if case .requestingPermission = state { return true }
+        return false
+    }
 
     static let recordingSettings: [String: Any] = [
         AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
@@ -55,15 +59,26 @@ final class ComposerVoiceNoteRecorder {
         AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
     ]
 
-    func begin() async {
-        guard state == .idle else { return }
+    func dismissError() {
         errorMessage = nil
+        microphoneDenied = false
+    }
+
+    func begin() async {
+        guard state == .idle, !Task.isCancelled else { return }
+        dismissError()
         elapsed = 0
-        state = .requestingPermission
+        let request = UUID()
+        state = .requestingPermission(request)
 
         let granted = await permissionRequester()
-        guard state == .requestingPermission else { return }
+        guard state == .requestingPermission(request) else { return }
+        guard !Task.isCancelled else {
+            resetState()
+            return
+        }
         guard granted else {
+            microphoneDenied = true
             fail(String(localized: "Microphone access is disabled. Enable it in Settings to record a voice note."))
             return
         }
@@ -121,13 +136,13 @@ final class ComposerVoiceNoteRecorder {
         didActivateSession = true
 
         let url = Self.makeTemporaryFileURL()
+        fileURL = url
         let recorder = try recorderFactory(url)
         recorder.prepareToRecord()
         guard recorder.record() else {
             throw ComposerVoiceNoteRecorderError.couldNotStart
         }
         self.recorder = recorder
-        self.fileURL = url
         ComposerAudioCaptureState.shared.setCapturing(true)
     }
 
@@ -135,8 +150,8 @@ final class ComposerVoiceNoteRecorder {
         if recorder?.isRecording == true {
             recorder?.stop()
         }
+        if recorder != nil { ComposerAudioCaptureState.shared.setCapturing(false) }
         recorder = nil
-        ComposerAudioCaptureState.shared.setCapturing(false)
         stopTicker()
     }
 

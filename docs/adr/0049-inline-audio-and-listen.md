@@ -43,3 +43,9 @@ Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobileTests/C
 iOS shows Now Playing as Stopped right after a mid-play playback-rate change, so the Lock Screen would offer a dead play button. `ChatViewModel.setListenPlaybackSpeed` sends Now Playing again once that settles (`listenSpeedChangeSettleDelay`).
 
 Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobileTests/ChatViewModelSendTests.swift`
+
+## Leave shared audio alone on an ordinary chat exit
+
+Chat teardown calls `stopListening` even for text-only conversations. An idle exit or cancellation during speech preparation has no audio session or Now Playing controls to release. Releasing them anyway made navigation wait on audio hardware and could clear another player's controls. Listen deactivates the session only when its own playback activated it.
+
+Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobileTests/ChatViewModelSendTests.swift`

@@ -39,16 +39,7 @@ struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
                     }
                 }
 
-                LabeledContent {
-                    ContextWindowIndicatorView(snapshot: contextSnapshot, loadBreakdown: loadContextBreakdown)
-                } label: {
-                    Label {
-                        Text("Context")
-                        if let contextSnapshot { Text(ContextWindowFormatter.tokensLabel(from: contextSnapshot)) }
-                    } icon: {
-                        Image(systemName: "gauge.with.dots.needle.33percent")
-                    }
-                }
+                ContextWindowIndicatorView(snapshot: contextSnapshot, loadBreakdown: loadContextBreakdown)
 
                 if let onFind {
                     Button("Find in Chat", systemImage: "magnifyingglass", action: onFind)

@@ -556,7 +556,7 @@ struct ChatView: View {
             isCompressingSession: viewModel.isCompressingSession,
             isWaitingForStream: viewModel.activeStreamID != nil,
             isCancellingStream: viewModel.isCancellingStream,
-            access: ChatComposerAccess(session: session, isViewingCachedData: viewModel.showsOfflineCache,
+            access: ChatComposerAccess(session: session, isViewingCachedData: viewModel.composerIsOffline,
                                        offersWaitingSend: viewModel.offersWaitingSend,
                                        hasWaitingSend: viewModel.waitingSend != nil),
             errorMessage: viewModel.sendErrorMessage,

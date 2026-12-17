@@ -5,30 +5,65 @@ struct ComposerVoiceStatus: Equatable {
     let text: String
     let systemImage: String
     let isError: Bool
+    var deniedPermission: ComposerVoicePermission?
 }
 
 struct ComposerVoiceStatusView: View {
+    @Environment(\.openURL) private var openURL
     let status: ComposerVoiceStatus
-    var onDismiss: (() -> Void)?
+    let onDismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            Label(status.text, systemImage: status.systemImage)
-                .font(AppFont.caption())
-                .foregroundStyle(status.isError ? Color.red : Color(.appTextSecondary))
+        HStack(spacing: 8) {
+            if let permission = status.deniedPermission, let url = URL(string: UIApplication.openSettingsURLString) {
+                Button {
+                    onDismiss()
+                    openURL(url)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: permission == .microphone ? "mic.slash" : "waveform.slash")
+                            .font(AppFont.body())
+                            .foregroundStyle(.appSecondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(permission == .microphone ? "Microphone access is disabled." : "Speech recognition is disabled.")
+                                .font(AppFont.footnote())
+                                .foregroundStyle(.appPrimary)
+                            Text("Open Settings")
+                                .font(AppFont.footnote(weight: .semibold))
+                                .foregroundStyle(.tint)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Label(status.text, systemImage: status.systemImage)
+                    .font(AppFont.footnote())
+                    .foregroundStyle(status.isError ? Color(.appText) : Color(.appTextSecondary))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
 
-            if let onDismiss {
+            if status.isError {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
-                        .font(AppFont.caption2(weight: .semibold))
+                        .font(AppFont.caption(weight: .semibold))
                         .foregroundStyle(.appSecondary)
-                        .frame(width: 44, height: 28)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Dismiss"))
             }
         }
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .padding(.vertical, 6)
+        .background(Color(.appFillTertiary), in: RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, 14)
     }
 }
 
@@ -150,7 +185,7 @@ struct ComposerVoiceControlButton: View {
     let isRecordingVoiceNote: Bool
     var supportsVoiceNotes = true
     let onTap: () -> Void
-    let onRecordingStart: () -> Void
+    let onRecordingStart: (_ isHeld: Bool) -> Void
     let onRecordingDragChanged: (CGFloat) -> Void
     let onRecordingEnd: (CGFloat) -> Void
 
@@ -168,7 +203,12 @@ struct ComposerVoiceControlButton: View {
                     if !isDisabled { onTap() }
                 }
                 .accessibilityAction(named: Text("Record voice note")) {
-                    onRecordingStart()
+                    onRecordingStart(false)
+                }
+                .onDisappear {
+                    cancelScheduledRecordingStart()
+                    isPressing = false
+                    didTriggerRecording = false
                 }
         } else {
             Button {
@@ -214,6 +254,7 @@ struct ComposerVoiceControlButton: View {
                 }
             }
             .onEnded { value in
+                guard isPressing else { return }
                 cancelScheduledRecordingStart()
                 let triggered = didTriggerRecording
                 isPressing = false
@@ -230,8 +271,9 @@ struct ComposerVoiceControlButton: View {
     private func scheduleRecordingStart() {
         didTriggerRecording = false
         let item = DispatchWorkItem {
+            guard isPressing else { return }
             didTriggerRecording = true
-            onRecordingStart()
+            onRecordingStart(true)
         }
         holdWorkItem = item
         DispatchQueue.main.asyncAfter(
@@ -281,12 +323,14 @@ struct ComposerVoiceRecordingBar: View {
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
+                .accessibilityLabel("Cancel recording")
                 Button(action: onStop) {
                     Image(systemName: "arrow.up")
                         .fontWeight(.semibold)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
+                .accessibilityLabel("Stop and send")
             }
         }
         .padding(.horizontal, 14)
@@ -295,7 +339,7 @@ struct ComposerVoiceRecordingBar: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color(.appSurface))
         )
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: isHeld ? .ignore : .contain)
         .accessibilityLabel(Text("Recording voice note, \(AudioDurationFormatter.string(from: elapsed))"))
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityAction(named: Text("Stop and send"), onStop)

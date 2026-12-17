@@ -10,7 +10,7 @@ Lives in: `HermesMobile/Features/Chat/ChatComposerVoiceControls.swift`
 
 ## Handle VoiceOver activation of the mic explicitly
 
-VoiceOver synthesizes an activation rather than a real touch, so the `DragGesture` tap path never fires for it. `ComposerVoiceControlButton` adds an `accessibilityAction` that calls `onTap()`, and a separate named "Record voice note" action covers the hold, which VoiceOver cannot perform.
+VoiceOver synthesizes an activation rather than a real touch, so the `DragGesture` tap path never fires for it. `ComposerVoiceControlButton` adds an `accessibilityAction` that calls `onTap()`, and a named "Record voice note" action starts a hands-free note. Both the visible controls and the accessibility actions support sending or canceling without a held touch.
 
 Lives in: `HermesMobile/Features/Chat/ChatComposerVoiceControls.swift`
 
@@ -55,3 +55,9 @@ Lives in: `HermesMobile/Features/Chat/ComposerVoiceInputController.swift`
 `ChatViewModel.sendVoiceNote` sends the bare transcript as the API message text, not `PendingAttachment.chatMessageText(...)`, which would append an "[Attached files: <clip>.m4a]" suffix. The webui server strips attachment metadata before the model call and never embeds audio, so that suffix is the agent's only signal about a non-image attachment and makes it try to inspect or transcribe the clip instead of answering the transcript (#330). The clip still rides in `messageAttachments` and `apiPayloads` purely so the inline player renders and persists; it never reaches the model.
 
 Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`
+
+## Keep permission responses with the recording that asked
+
+Permission prompts can outlive a hold, a session switch, or a fold. Two consecutive voice notes can both be waiting for the system. Only the matching request may start recording or display a denial. Both dictation and voice notes offer Settings for denied permissions. Restrictions, transcription errors, and temporary interruptions stay dismissible without directing anyone to an unrelated setting.
+
+Lives in: `HermesMobile/Features/Chat/ComposerVoiceNoteRecorder.swift`, `HermesMobile/Features/Chat/ComposerVoiceInputController.swift`, `HermesMobile/Features/Chat/ChatComposerVoiceControls.swift`
