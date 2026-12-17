@@ -363,7 +363,9 @@ struct FilePreviewView: View {
         if let onMentionFile, !entry.isBrowsableDirectory, entry.type != "symlink",
            entry.targetOutsideWorkspace != true, viewModel.canMentionFile,
            let path = viewModel.copyablePath, let mention = WorkspaceFileMention(path: path) {
-            Button("Mention in Chat", systemImage: "at") { onMentionFile(mention) }
+            Button("Mention in Chat", systemImage: "at") {
+                if viewModel.canMentionFile { onMentionFile(mention) }
+            }
         }
     }
 

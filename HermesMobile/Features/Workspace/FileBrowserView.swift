@@ -215,8 +215,10 @@ struct FileBrowserView: View {
     @ViewBuilder
     private func fileActions(path: String, canMention: Bool) -> some View {
         if canMention, let onMentionFile = mentionAction, let mention = WorkspaceFileMention(path: path) {
-            Button("Mention in Chat", systemImage: "at") { onMentionFile(mention) }
-                .tint(.swipeBackground(.appAccent))
+            Button("Mention in Chat", systemImage: "at") {
+                if mentionAction != nil { onMentionFile(mention) }
+            }
+            .tint(.swipeBackground(.appAccent))
         }
         if let copyablePath = FilePreviewViewModel.copyablePath(path) {
             Button("Copy Path", systemImage: "link") {
