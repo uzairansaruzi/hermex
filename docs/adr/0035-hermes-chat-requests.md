@@ -65,7 +65,7 @@ Lives in: `HermesMobile/Features/Chat/HermesChatRequests.swift`, `HermesMobileTe
 
 ## Keep an unfinished answer with its question
 
-Suspending a chat clears the pending request list before the gateway replays it. The chat retains the question's draft in memory across that gap, including the focused field. Only an equal server request can reclaim it. Reuse of a request ID for a different question or prompt generation must start with a fresh answer. Credential and connection answers stay in the editor that owns them.
+Suspending a chat clears the pending request list before the gateway replays it, and leaving a chat discards its request state. The question's draft, including the focused field, is kept in memory per server, connection and session until the question resolves, so a reconnect or reopening the chat restores it. Only an equal server request can reclaim it. Reuse of a request ID for a different question or prompt generation must start with a fresh answer. Credential and connection answers stay in the editor that owns them.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatRequests.swift`, `HermesMobile/Features/Bots/BotPendingRequestCard.swift`
 

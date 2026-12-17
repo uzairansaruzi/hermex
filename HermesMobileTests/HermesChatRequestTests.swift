@@ -365,6 +365,18 @@ import XCTest
         XCTAssertNil(chat.requests.questionDraft.typed["q1"])
     }
 
+    func testReopeningAChatRestoresItsUnfinishedAnswer() async {
+        let question = request("clarify", id: "srq-c1", ["questions": .array([question("q1", "Which project?")])])
+        let first = await openChat()
+        first.receive(question)
+        first.requests.questionDraft.typed["q1"] = "Atlas"
+        first.model.suspendStreamForBackground()
+
+        let reopened = await openChat(openRequests: [question])
+        defer { reopened.model.suspendStreamForBackground() }
+        XCTAssertEqual(reopened.requests.questionDraft.typed["q1"], "Atlas")
+    }
+
     func testASingleQuestionIsAnsweredAndSkippedWithRequestAnswer() async throws {
         let chat = await openChat()
         chat.host.always("request.answer", .init(result: .object(["status": .string("ok")])))
@@ -1157,7 +1169,7 @@ import XCTest
     private func openChat(runtime: String = "runtime", openRequests: [BotJSON] = [], info: [String: BotJSON] = [:],
                           pendingConnection: BotJSON? = nil, rpcDeadline: Duration = .seconds(30),
                           canonical prompts: [BotJSON]? = nil) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset() }
+        addTeardownBlock { HermesHostFixture.reset(); BotQuestionDrafts.shared.forgetAll() }
         let host = BotSocketHost()
         let runtime = prompts == nil ? runtime : "tip"
         var snapshot = resume(runtime: runtime, openRequests: openRequests, info: info, pendingConnection: pendingConnection)
