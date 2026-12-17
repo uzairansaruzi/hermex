@@ -223,7 +223,13 @@ struct ChatAttachmentPreviewView: View {
                     onRefresh: { refreshID += 1 }
                 )
             } else {
-                SelectableTextView(text: file.content ?? "")
+                ScrollView {
+                    Text(file.content ?? "")
+                        .font(AppFont.body())
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
             }
         }
         .background(Color(.appCanvas))
