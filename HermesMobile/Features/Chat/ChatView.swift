@@ -1040,6 +1040,7 @@ struct ChatView: View {
                 composerAccessoryStack
 
                 clarificationInset(maximumExpandedHeight: clarificationMaximumHeight)
+                    .environment(\.composerOffersStop, composerOffersStop)
 
                 messageComposer
                     .frame(maxWidth: composerMaximumWidth, maxHeight: viewport.size.height, alignment: .bottom)
@@ -1895,6 +1896,15 @@ struct ChatView: View {
         }
     }
 
+    private var composerOffersStop: Bool {
+        guard requestInsetID != nil, !session.isSessionReadOnly else { return false }
+        return ChatComposerSendGate.showsStopButton(
+            isWaitingForStream: viewModel.activeStreamID != nil,
+            hasText: !draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            hasQuotes: !draftQuotes.isEmpty
+        ) && (!isHermesSession || viewModel.pendingAttachments.isEmpty)
+    }
+
     private func clarificationInset(maximumExpandedHeight: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
             if let requests = viewModel.hermesRequests {
@@ -2003,7 +2013,7 @@ struct ChatView: View {
         maximumExpandedHeight: CGFloat
     ) -> some View {
         HermesRequestInset(
-            request: request,
+            request: request, questionDraft: requests.questionDraft,
             identity: viewModel.hermesRequestIdentity ?? "",
             maximumExpandedHeight: maximumExpandedHeight,
             isEnabled: requests.mayAnswer,

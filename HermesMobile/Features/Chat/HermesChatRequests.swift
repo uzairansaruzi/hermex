@@ -1,14 +1,31 @@
 import Foundation
 import Observation
 
+@MainActor @Observable final class BotQuestionDraft {
+    var picked: [String: Set<Int>] = [:]
+    var typed: [String: String] = [:]
+    var focusedQuestion: String?
+}
+
 @MainActor @Observable final class HermesChatRequests {
     private let engine: HermesConversation
     @ObservationIgnored var onFailure: (String) -> Void = { _ in }
     @ObservationIgnored var onNeedsReattach: () -> Void = {}
     @ObservationIgnored var onOpenChange: () -> Void = {}
 
+    @ObservationIgnored private var suspendedQuestion: (request: BotServerRequest, draft: BotQuestionDraft)?
+    private(set) var questionDraft = BotQuestionDraft()
     private(set) var open: [BotServerRequest] = [] {
         didSet {
+            let question = open.first(where: Self.isQuestion)
+            if question != oldValue.first(where: Self.isQuestion) {
+                if let suspendedQuestion, question == suspendedQuestion.request {
+                    questionDraft = suspendedQuestion.draft
+                } else {
+                    questionDraft = BotQuestionDraft()
+                }
+            }
+            if question != nil { suspendedQuestion = nil }
             if let id = errorRequestID, !open.contains(where: { $0.pending?.requestID == id }) {
                 errorMessage = nil; errorRequestID = nil
             }
@@ -39,6 +56,11 @@ import Observation
 
     init(engine: HermesConversation) {
         self.engine = engine
+    }
+
+    private static func isQuestion(_ request: BotServerRequest) -> Bool {
+        if case .question? = request.pending { return true }
+        return false
     }
 
     var onScreen: BotPendingRequest? {
@@ -170,9 +192,8 @@ import Observation
     @discardableResult
     func skipApprovals(_ action: HermesAnswerAction) async -> Bool {
         guard case .approval(let approval)? = onScreen, approval.requestID == action.requestID,
-              action == prepareAnswer() else { return false }
+              approval.target == nil, approval.choices.contains(.once), action == prepareAnswer() else { return false }
         guard await setApprovalBypass(true, for: action) else { return false }
-        guard approval.choices.contains(.once) else { return false }
         let released = await deliver(.approval(.once), action)
         return released == .answered || released == .alreadyResolved
     }
@@ -428,6 +449,9 @@ import Observation
 
     func reset() {
         if let scope = summaryScope { ApprovalSummaries.shared.leave(scope) }
+        if let request = open.first(where: Self.isQuestion) {
+            suspendedQuestion = (request, questionDraft)
+        }
         open = []; answeringRequestID = nil; isChangingApprovalBypass = false
         errorMessage = nil; withdrawal = nil
         connection = nil; hasUnreadableConnection = false
@@ -451,6 +475,7 @@ import Observation
 
     func didReadSnapshot(_ snapshot: BotJSON) {
         if snapshotRevision == revision { restore(snapshot["open_requests"]) }
+        suspendedQuestion = nil
         restoreConnection(snapshot["pending_connection"])
         applyBypass(snapshot["info"])
         if withdrawal != nil, onScreen != nil { withdrawal = nil }
