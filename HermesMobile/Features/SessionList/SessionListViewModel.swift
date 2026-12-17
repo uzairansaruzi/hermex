@@ -527,6 +527,7 @@ final class SessionListViewModel {
     func searchStatus(for text: String) -> SearchStatus? {
         let query = Self.normalizedSearchQuery(text)
         guard !query.isEmpty, !isViewingCachedData else { return nil }
+        if let sessionLoadError, !BotConnectionAdvice.isRetryable(sessionLoadError) { return nil }
         if activeRemoteSearchQuery != query || remoteSearchID != nil || hermesSearchAwaitsConnect { return .searching }
         return searchErrorMessage == nil ? nil : .failed
     }
