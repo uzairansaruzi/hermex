@@ -372,6 +372,7 @@ import XCTest
         first.requests.questionDraft.typed["q1"] = "Atlas"
         first.requests.willLeave()
         first.model.suspendStreamForBackground()
+        first.requests.willLeave()
 
         let reopened = await openChat(openRequests: [question])
         defer { reopened.model.suspendStreamForBackground() }

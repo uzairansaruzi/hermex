@@ -463,10 +463,12 @@ import Observation
     func willLeave() {
         if let scope = summaryScope {
             ApprovalSummaries.shared.leave(scope)
-            if let question = open.first(where: Self.isQuestion), !questionDraft.isEmpty {
-                BotQuestionDrafts.shared.keep(questionDraft, for: question, in: scope)
-            } else {
-                BotQuestionDrafts.shared.forget(scope)
+            if let question = open.first(where: Self.isQuestion) {
+                if questionDraft.isEmpty {
+                    BotQuestionDrafts.shared.forget(scope)
+                } else {
+                    BotQuestionDrafts.shared.keep(questionDraft, for: question, in: scope)
+                }
             }
         }
         guard engine.connectionState == .connected else { return }
