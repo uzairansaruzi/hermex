@@ -119,11 +119,6 @@ struct ArchivedSessionsView: View {
                     .padding(.horizontal, 12)
                     if viewModel.hasMore {
                         if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            ArchivedStatusRow(
-                                title: String(localized: "Only chats already loaded are filtered."),
-                                systemImage: "line.3.horizontal.decrease"
-                            )
-                            .padding(.horizontal, 24)
                             loadMoreRow
                         } else {
                             loadMoreRow.onAppear { Task { await viewModel.loadMore() } }

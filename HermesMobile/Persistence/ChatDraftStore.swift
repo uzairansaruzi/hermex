@@ -1241,6 +1241,7 @@ final class ChatDraftStore {
         }
         drafts = merged
         isLoaded = true
+        sessionDraftChanges.revision &+= 1
         if !pendingChanges.isEmpty, drafts != persistedDrafts {
             schedulePersist()
         }
