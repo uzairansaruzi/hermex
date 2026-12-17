@@ -607,13 +607,14 @@ struct HermesSessionListView: View {
         } else if covers.showingArchived, let profile {
             ArchivedSessionsView(server: entry.server, hermes: .saved(entry.connection, server: entry.server, profile: profile))
         } else {
-            ContentUnavailableView {
-                Label("Select a Chat", systemImage: "bubble.left.and.bubble.right")
-            } actions: {
-                Button("New Chat", action: openNewSession)
-                    .buttonStyle(.appProminent)
-                    .disabled(!canOpenNewSession || !viewModel.isHermesLive)
-            }
+            let groups = scheduledSessionGroups
+            SessionStartView(
+                suggestion: groups.needsYou.first ?? groups.ordinary.first { $0.archived != true },
+                needsAttention: !groups.needsYou.isEmpty,
+                allowsNewChat: canOpenNewSession && viewModel.isHermesLive,
+                create: openNewSession,
+                open: actions.open
+            )
         }
     }
 

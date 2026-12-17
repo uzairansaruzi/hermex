@@ -116,7 +116,33 @@ import SwiftUI
         else if let key = inbox.selection.room, let reader = inbox.roomReader(for: key) {
             roomDetail(reader)
         } else {
-            ContentUnavailableView("Select a Bot", systemImage: "bubble.left.and.bubble.right")
+            HomeStartLayout { isShort in
+                if inbox.connection == nil {
+                    HermexChatMark().frame(maxHeight: isShort ? 84 : 160)
+                    HomeStartButton(title: "Connect", systemImage: "link") { showingSetup = true }
+                } else if let chat = inbox.suggestedChat {
+                    Button { open(chat) } label: {
+                        BotInboxChatLabel(chat: chat, inbox: inbox, disclosure: true)
+                            .padding(2)
+                            .background(Color(.appSurface), in: .rect(cornerRadius: 18))
+                            .contentShape(.rect(cornerRadius: 18))
+                    }
+                    .buttonStyle(.plain)
+                    if inbox.link == .live {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 10) { creationButtons }.fixedSize(horizontal: true, vertical: false)
+                            VStack(spacing: 10) { creationButtons }
+                        }
+                        .buttonStyle(ChatDecisionButtonStyle(emphasis: .secondary))
+                    }
+                } else if let message = inbox.errorMessage ?? inbox.routeAdvice {
+                    recovery(message)
+                } else if inbox.link == .live {
+                    emptyInbox
+                } else {
+                    HermexChatMark().frame(maxHeight: isShort ? 84 : 160)
+                }
+            }
         }
     }
 
@@ -861,6 +887,7 @@ struct BotInboxChatLabel: View {
     let inbox: BotInbox
     var pinned = false
     var selected = false
+    var disclosure = false
 
     private var profile: BotProfile? {
         if case .bot(let profile) = chat { return profile }
@@ -926,6 +953,12 @@ struct BotInboxChatLabel: View {
                     if unread {
                         Circle().fill(Color.accentColor).frame(width: 10, height: 10)
                             .accessibilityLabel("Unread")
+                    }
+                    if disclosure {
+                        Image(systemName: "chevron.forward")
+                            .font(AppFont.footnote(weight: .semibold))
+                            .foregroundStyle(.appSecondary)
+                            .accessibilityHidden(true)
                     }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 12)

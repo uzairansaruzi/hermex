@@ -347,6 +347,66 @@ struct SessionStartAction: View {
     }
 }
 
+struct HomeStartLayout<Content: View>: View {
+    @ViewBuilder let content: (_ isShort: Bool) -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            let isShort = proxy.size.height < 380
+            ScrollView {
+                VStack(spacing: isShort ? 10 : 18) { content(isShort) }
+                    .frame(maxWidth: 318)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, isShort ? 12 : 24)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .themedPageBackground()
+    }
+}
+
+struct SessionStartView: View {
+    let suggestion: SessionSummary?
+    var needsAttention = false
+    let allowsNewChat: Bool
+    let create: () -> Void
+    let open: (SessionSummary) -> Void
+
+    var body: some View {
+        HomeStartLayout { isShort in
+            SessionStartAction(allowsNewChat: allowsNewChat, markHeight: isShort ? 64 : 165, create: create)
+
+            if let suggestion {
+                Button { open(suggestion) } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Label(needsAttention ? "Needs you" : "Continue",
+                                  systemImage: needsAttention ? "exclamationmark.circle" : "clock.arrow.circlepath")
+                                .font(AppFont.footnote(weight: .medium))
+                                .foregroundStyle(.appSecondary)
+                            Text(verbatim: SessionRowView.displayTitle(for: suggestion))
+                                .font(AppFont.callout(weight: .semibold))
+                                .foregroundStyle(.appPrimary)
+                                .lineLimit(3)
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward")
+                            .font(AppFont.footnote(weight: .semibold))
+                            .foregroundStyle(.appSecondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(18)
+                    .background(Color(.appSurface), in: .rect(cornerRadius: 20))
+                    .contentShape(.rect(cornerRadius: 20))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
 struct SessionsHeader: View {
     struct Field {
         let isExpanded: Bool
