@@ -26,6 +26,8 @@ import Observation
 
     func forget(_ scope: ApprovalSummaries.Scope) { kept[scope] = nil }
 
+    func forget(server: URL) { kept = kept.filter { $0.key.server != server } }
+
     func forgetAll() { kept = [:] }
 }
 

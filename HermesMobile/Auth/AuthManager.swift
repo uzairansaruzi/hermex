@@ -385,6 +385,7 @@ final class AuthManager {
         }
 
         await ScreenHolds.handBackAll(server: active)
+        BotQuestionDrafts.shared.forget(server: active)
         if kind(of: active) == .hermes {
             try? await BotHistoryCache.shared.removeServer(active, activeConnectionID: (try? BotConnectionStore(keychain: keychain).load(server: active))?.id)
             await ChatDraftStore.shared.discardBotDrafts(server: active)
@@ -417,6 +418,7 @@ final class AuthManager {
         limitsPublisher.invalidate(server: serverURL)
         dropStaleMoveSheets()
         await ScreenHolds.handBackAll(server: serverURL)
+        BotQuestionDrafts.shared.forget(server: serverURL)
         let movedSources = (servers.first { $0.id == account.id } ?? account).movedWebuiServers.map(\.sourceServerID)
         try? await BotHistoryCache.shared.removeServer(serverURL, activeConnectionID: (try? BotConnectionStore(keychain: keychain).load(server: serverURL))?.id)
         SessionUnreadStore().remove(for: serverURL)

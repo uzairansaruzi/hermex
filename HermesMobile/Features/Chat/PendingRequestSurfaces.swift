@@ -120,7 +120,7 @@ struct PendingRequestSubmitButton: View {
     }
 }
 
-struct ComposerToolSearchActive: PreferenceKey {
+struct ComposerHidesResponseStop: PreferenceKey {
     static let defaultValue = false
 
     static func reduce(value: inout Bool, nextValue: () -> Bool) {
