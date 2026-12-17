@@ -45,6 +45,7 @@ struct HermesSessionListView: View {
     private let pendingShare: SharedImportReservation?
     private let claimShare: (SharedImportReservation) -> Bool
     private let didRouteShare: (SharedImportReservation) -> Void
+    private let didDiscardShare: (SharedImportReservation) -> Void
     private let didDeclineShare: (SharedImportReservation) -> Void
     private let didAbandonShare: (SharedImportReservation) -> Void
     private let shareBots: HermesShareBots?
@@ -78,6 +79,7 @@ struct HermesSessionListView: View {
          pendingShare: SharedImportReservation? = nil,
          claimShare: @escaping (SharedImportReservation) -> Bool = { _ in false },
          didRouteShare: @escaping (SharedImportReservation) -> Void = { _ in },
+         didDiscardShare: @escaping (SharedImportReservation) -> Void = { _ in },
          didDeclineShare: @escaping (SharedImportReservation) -> Void = { _ in },
          didAbandonShare: @escaping (SharedImportReservation) -> Void = { _ in },
          shareBots: HermesShareBots? = nil,
@@ -92,6 +94,7 @@ struct HermesSessionListView: View {
         self.pendingShare = pendingShare
         self.claimShare = claimShare
         self.didRouteShare = didRouteShare
+        self.didDiscardShare = didDiscardShare
         self.didDeclineShare = didDeclineShare
         self.didAbandonShare = didAbandonShare
         self.shareBots = shareBots
@@ -318,7 +321,7 @@ struct HermesSessionListView: View {
                presenting: failedShare) { failure in
             Button(failure.share.sharedImport.shortcut == nil ? "Discard Share" : "Discard", role: .destructive) {
                 failedShare = nil
-                didRouteShare(failure.share)
+                didDiscardShare(failure.share)
             }
         } message: { failure in
             Text(verbatim: failure.reason + "\n\n" + (failure.share.sharedImport.shortcut == nil
@@ -1023,7 +1026,7 @@ struct HermesSessionListView: View {
     private func discardShareChoice() {
         guard let choice = shareChoice else { return }
         shareChoice = nil
-        didRouteShare(choice.share)
+        didDiscardShare(choice.share)
     }
 
     private func route(_ choice: HermesShareChoice, to destination: HermesShareDestination) {

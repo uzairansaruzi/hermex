@@ -104,7 +104,8 @@ struct ContentView: View {
                              pendingSessionDestination: $pendingLinks.hermesSession,
                              pendingNewChat: $pendingLinks.hermesNewChat, pendingUsage: $pendingLinks.hermesUsage,
                              pendingShare: shares.offered(to: server), claimShare: { shares.claim($0) },
-                             didRouteShare: consumePendingSharedImport, didDeclineShare: releasePendingSharedImport,
+                             didRouteShare: consumePendingSharedImport, didDiscardShare: discardPendingSharedImport,
+                             didDeclineShare: releasePendingSharedImport,
                              didAbandonShare: { shares.abandon($0) }, shortcutReview: shortcutReview)
                 .id(server)
         case .loggedOut(let server):
@@ -256,6 +257,10 @@ struct ContentView: View {
 
     private func consumePendingSharedImport(_ reservation: SharedImportReservation) {
         if reservation.sharedImport.shortcut == nil { UsageReports.shared.record(.shareExtension) }
+        discardPendingSharedImport(reservation)
+    }
+
+    private func discardPendingSharedImport(_ reservation: SharedImportReservation) {
         shares.consume(reservation, in: HermesShareDraft.containerURL(), active: authManager.state.server,
                        servers: authManager.servers)
     }
@@ -544,6 +549,7 @@ struct HermesServerHome: View {
     let pendingShare: SharedImportReservation?
     let claimShare: (SharedImportReservation) -> Bool
     let didRouteShare: (SharedImportReservation) -> Void
+    let didDiscardShare: (SharedImportReservation) -> Void
     let didDeclineShare: (SharedImportReservation) -> Void
     let didAbandonShare: (SharedImportReservation) -> Void
     let shortcutReview: ShortcutTextReview
@@ -559,6 +565,7 @@ struct HermesServerHome: View {
          pendingUsage: Binding<HermesUsageDestination?> = .constant(nil),
          pendingShare: SharedImportReservation?, claimShare: @escaping (SharedImportReservation) -> Bool,
          didRouteShare: @escaping (SharedImportReservation) -> Void,
+         didDiscardShare: @escaping (SharedImportReservation) -> Void,
          didDeclineShare: @escaping (SharedImportReservation) -> Void,
          didAbandonShare: @escaping (SharedImportReservation) -> Void,
          shortcutReview: ShortcutTextReview = ShortcutTextReview()) {
@@ -571,6 +578,7 @@ struct HermesServerHome: View {
         self.pendingShare = pendingShare
         self.claimShare = claimShare
         self.didRouteShare = didRouteShare
+        self.didDiscardShare = didDiscardShare
         self.didDeclineShare = didDeclineShare
         self.didAbandonShare = didAbandonShare
         self.shortcutReview = shortcutReview
@@ -669,7 +677,8 @@ struct HermesServerHome: View {
                                       pendingLink: $pendingSessionDestination, pendingNewChat: $pendingNewChat,
                                       pendingUsage: $pendingUsage,
                                       pendingShare: pendingShare, claimShare: claimShare,
-                                      didRouteShare: didRouteShare, didDeclineShare: didDeclineShare,
+                                      didRouteShare: didRouteShare, didDiscardShare: didDiscardShare,
+                                      didDeclineShare: didDeclineShare,
                                       didAbandonShare: didAbandonShare,
                                       shareBots: HermesShareBots(inbox: inbox, openBotChat: { profile in
                                           pendingBotDestination = BotDestination(

@@ -58,6 +58,6 @@ Lives in: `HermesShareExtension/ShareViewController.swift`
 
 ## Delete a share when its destination sheet is cancelled
 
-Cancelling the Share To sheet (or swiping it down) deletes the share, like Discard Share after a failure, so it doesn't reopen on the next launch. Only the list going away (a server switch or sign-out) puts the share back in the inbox.
+Cancelling the Share To sheet (or swiping it down) deletes the share, like Discard Share after a failure, so it doesn't reopen on the next launch. A deleted share isn't a consumed share, so neither counts as share use in usage reports. Only the list going away (a server switch or sign-out) puts the share back in the inbox.
 
 Lives in: `HermesMobile/Features/SessionList/HermesSessionListView.swift`
