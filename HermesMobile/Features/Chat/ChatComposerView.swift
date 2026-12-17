@@ -1236,6 +1236,10 @@ struct MessageComposerView: View {
             onRecordingEnd: { height in
                 guard voiceNoteIsHeld else { return }
                 finishVoiceNote(translationHeight: height)
+            },
+            onRecordingDetached: {
+                voiceNoteIsHeld = false
+                voiceNoteCancelArmed = false
             }
         )
     }

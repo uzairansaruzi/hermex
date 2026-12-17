@@ -6,6 +6,8 @@ Area: chat-composer
 
 `ComposerVoiceControlButton.pressGesture` uses a single `DragGesture(minimumDistance: 0)`. Touch-down schedules a delayed `DispatchWorkItem` that starts a voice note; a release before it fires cancels it and counts as a tap, which starts dictation. Composing `LongPressGesture`, `TapGesture`, and `highPriorityGesture` was far less reliable because the press kept claiming the touch and the tap never won. Because the delay is timer-driven, not movement-driven, a perfectly still hold still records.
 
+SwiftUI can drop a press without calling `onEnded` when the mic is rebuilt (the composer switches between pill and card) or the scene goes inactive. The button then releases the press itself: a pending start is cancelled, and a recording that already started switches to hands-free with Stop and Cancel instead of waiting for a release that never comes.
+
 Lives in: `HermesMobile/Features/Chat/ChatComposerVoiceControls.swift`
 
 ## Handle VoiceOver activation of the mic explicitly

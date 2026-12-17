@@ -188,8 +188,10 @@ struct ComposerVoiceControlButton: View {
     let onRecordingStart: (_ isHeld: Bool) -> Void
     let onRecordingDragChanged: (CGFloat) -> Void
     let onRecordingEnd: (CGFloat) -> Void
+    let onRecordingDetached: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isPressing = false
     @State private var didTriggerRecording = false
     @State private var holdWorkItem: DispatchWorkItem?
@@ -205,10 +207,9 @@ struct ComposerVoiceControlButton: View {
                 .accessibilityAction(named: Text("Record voice note")) {
                     onRecordingStart(false)
                 }
-                .onDisappear {
-                    cancelScheduledRecordingStart()
-                    isPressing = false
-                    didTriggerRecording = false
+                .onDisappear(perform: releasePress)
+                .onChange(of: scenePhase) { _, phase in
+                    if phase != .active { releasePress() }
                 }
         } else {
             Button {
@@ -285,6 +286,13 @@ struct ComposerVoiceControlButton: View {
     private func cancelScheduledRecordingStart() {
         holdWorkItem?.cancel()
         holdWorkItem = nil
+    }
+
+    private func releasePress() {
+        cancelScheduledRecordingStart()
+        if didTriggerRecording { onRecordingDetached() }
+        isPressing = false
+        didTriggerRecording = false
     }
 }
 

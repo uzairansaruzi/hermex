@@ -9184,7 +9184,7 @@ final class ListenAudioSessionController: ListenAudioSessionControlling {
             ListenAudioSessionConfiguration.category,
             mode: ListenAudioSessionConfiguration.mode
         )
-        try? session.setActive(true)
+        guard (try? session.setActive(true)) != nil else { return }
         ownsAudioSession = true
     }
 
