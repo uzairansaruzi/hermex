@@ -107,6 +107,7 @@ import SwiftUI
             }
         }
         .interactiveDismissDisabled(creator.phase == .creating)
+        .preserveNavigationOnResize()
         .sheet(isPresented: $showsModels) { modelPicker }
         .task { await creator.load() }
         .onDisappear { creator.close() }

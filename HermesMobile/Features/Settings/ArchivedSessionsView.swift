@@ -11,6 +11,7 @@ struct ArchivedSessionsView: View {
     @State private var openedHermesChat: HermesSessionChat?
     @State private var sessionPendingDeletion: SessionSummary?
     @State private var searchText = ""
+    @State private var isSearching = false
     @AppStorage(SessionRowDisplaySettings.showMessageCountKey) private var showsSessionMessageCount = true
     @AppStorage(SessionRowDisplaySettings.showWorkspaceKey) private var showsSessionWorkspace = true
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
@@ -32,12 +33,14 @@ struct ArchivedSessionsView: View {
             .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
             .themedPageBackground()
             .navigationTitle("Archived Sessions")
-            .searchable(text: $searchText, prompt: "Search sessions")
+            .searchable(text: $searchText, isPresented: $isSearching, prompt: "Search sessions")
+            .preserveNavigationOnResize(while: isSearching || !searchText.isEmpty)
             .navigationDestination(item: $openedSession) { session in
                 ChatView(session: session, server: server, onAPIError: onAPIError)
             }
             .navigationDestination(item: $openedHermesChat) { chat in
                 ChatView(hermesSession: chat).modifier(SessionScreenModifier(chat: chat)).id(chat.id)
+                    .preserveNavigationOnResize()
             }
             .task {
                 await load()

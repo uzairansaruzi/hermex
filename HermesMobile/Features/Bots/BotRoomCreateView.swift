@@ -42,6 +42,7 @@ import SwiftUI
             .onDisappear { creator.suspend() }
         }
         .interactiveDismissDisabled(creator.busy)
+        .preserveNavigationOnResize()
     }
 
     private var needsSearch: Bool {

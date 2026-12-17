@@ -34,7 +34,7 @@ extension View {
     }
 
     func adaptiveFormPresentation() -> some View {
-        themedPageBackground().presentationSizing(.form)
+        themedPageBackground().presentationSizing(.form).preserveNavigationOnResize()
     }
 
     @ViewBuilder
@@ -48,7 +48,7 @@ extension View {
     }
 
     func adaptivePagePresentation() -> some View {
-        themedPageBackground().presentationSizing(.page)
+        themedPageBackground().presentationSizing(.page).preserveNavigationOnResize()
     }
 
     func adaptiveSecondaryNavigationTitle() -> some View {

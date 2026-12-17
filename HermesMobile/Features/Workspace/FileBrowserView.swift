@@ -66,6 +66,7 @@ struct FileBrowserView: View {
             guard !Task.isCancelled else { return }
             handleLastError()
         }
+        .preserveNavigationOnResize()
         .navigationTitle("Files")
         .onAppear { UsageReports.shared.record(.workspace) }
         .navigationBarTitleDisplayMode(.inline)

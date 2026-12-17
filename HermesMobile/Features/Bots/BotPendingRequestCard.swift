@@ -383,6 +383,7 @@ private struct BotCredentialRequestBody: View {
                     .accessibilityLabel(sendLabel)
             }
         }
+        .preserveNavigationOnResize(while: focus != nil || !value.isEmpty || !identifier.isEmpty)
         if let handling = credential.handling {
             Text(handling)
                 .font(AppFont.caption())

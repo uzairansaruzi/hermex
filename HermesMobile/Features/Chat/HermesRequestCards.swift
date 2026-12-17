@@ -102,6 +102,7 @@ private struct HermesConnectionTargetRow: View {
         }
         .pendingRequestBlockSurface()
         .accessibilityElement(children: .contain)
+        .preserveNavigationOnResize(while: focusedKey != nil || values.values.contains { !$0.isEmpty })
     }
 
     private var subtitle: String? {

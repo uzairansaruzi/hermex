@@ -842,6 +842,7 @@ struct ChatView: View {
                 onAPIError: onAPIError
             )
         }
+        .preserveNavigationOnResize()
     }
 
     private func transcriptMediaPreviewView(for item: TranscriptMediaPreviewItem) -> some View {
@@ -1255,14 +1256,16 @@ struct ChatView: View {
             }
             .navigationDestination(item: $pushedSession) { session in
                 ChatView(session: session, server: server, onAPIError: onAPIError)
+                    .preserveNavigationOnResize()
             }
             .navigationDestination(item: $pushedHermesSession) { chat in
                 ChatView(hermesSession: chat, onReplace: { pushedHermesSession = $0 }, onOpenSessions: onOpenHermesSessions)
                     .modifier(SessionScreenModifier(chat: chat))
                     .id(chat.id)
+                    .preserveNavigationOnResize()
             }
             .navigationDestination(item: $pushedHermesSessionList) { entry in
-                HermesSessionListView(entry: entry).id(entry.id)
+                HermesSessionListView(entry: entry).id(entry.id).preserveNavigationOnResize()
             }
             .navigationDestination(isPresented: $showsBotProfileEditor) { botProfileEditor }
             .onChange(of: showsBotProfileEditor) { _, isShown in
@@ -1288,6 +1291,7 @@ struct ChatView: View {
                     load: { await viewModel.stagedPasteText(item.attachment) },
                     save: { await viewModel.saveStagedPaste(item.attachment, text: $0) }
                 )
+                .preserveNavigationOnResize()
             }
             .onChange(of: stagedPasteItem == nil) { _, isDismissed in
                 if isDismissed {
@@ -1305,6 +1309,7 @@ struct ChatView: View {
                         onAPIError: onAPIError
                     )
                 }
+                .preserveNavigationOnResize()
             }
             .onChange(of: attachmentImageGallery == nil) { _, isDismissed in
                 if isDismissed {
@@ -1315,6 +1320,7 @@ struct ChatView: View {
                 BotArtifactPreview(reference: item.reference, title: item.name) {
                     try await hermesFilePreviewData(for: item)
                 }
+                .preserveNavigationOnResize()
             }
             .onChange(of: hermesFilePreviewItem == nil) { _, isDismissed in
                 if isDismissed {

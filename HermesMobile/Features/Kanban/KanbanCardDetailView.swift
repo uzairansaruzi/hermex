@@ -20,6 +20,7 @@ struct KanbanCardDetailView: View {
         .themedPageBackground()
         .navigationTitle("Card")
         .editorNavigationBar()
+        .preserveNavigationOnResize()
         .transcriptLinks()
     }
 }

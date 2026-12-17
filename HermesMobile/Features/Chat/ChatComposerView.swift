@@ -784,7 +784,7 @@ struct MessageComposerView: View {
             if !modelSelector.showsSettings, let draft = modelSelector.catalog {
                 allModelsPicker(draft, onSelect: selectModel)
             } else {
-                modelSettingsSheet
+                modelSettingsSheet.preserveNavigationOnResize()
             }
         }
         .onChange(of: modelSelector.isPresented, initial: true) {
@@ -797,7 +797,7 @@ struct MessageComposerView: View {
             workspacePickerSheet()
         }
         .sheet(isPresented: isChatSettingsPresented, onDismiss: chatSettingsDidDismiss) {
-            chatSettingsSheet
+            chatSettingsSheet.preserveNavigationOnResize()
         }
         .onChange(of: isChatSettingsPresented.wrappedValue) { _, isPresented in
             if isPresented { prepareForComposerPresentation() }

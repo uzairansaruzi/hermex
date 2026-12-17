@@ -80,6 +80,7 @@ struct FilePreviewView: View {
         }
         .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.workspace)
         .themedPageBackground()
+        .preserveNavigationOnResize()
         .navigationTitle(displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

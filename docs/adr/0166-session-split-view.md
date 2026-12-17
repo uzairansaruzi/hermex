@@ -35,3 +35,11 @@ When the Duo changes width, SwiftUI can show the incoming list before the outgoi
 Each visible list registers with the model. Overlapping lists share the first read, even if it's still in flight. Only the last one to leave closes the connection or hands it to a covering chat. Backgrounding always cancels the read and closes the connection.
 
 Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Features/SessionList/HermesSessionListView.swift`, `HermesMobileTests/HermesSessionListTests.swift`
+
+## Hold the home layout while something is presented
+
+A size-class change (a Duo fold, an iPad resize, Stage Manager) rebuilds the Hermes home as a split or a single stack. Replacing the presenter dismisses its sheets and covers, pops pushed editors and drops their local state. Editors, previews, pushed destinations and tools with an active search or filter call `preserveNavigationOnResize(while:)`, which registers an ID with `HermesServerHome` while the view is visible and removes it on disappear. While any ID is registered, the home keeps its current layout; once the last one leaves, it adopts the layout for the new size. Pushed Settings keeps the compact stack the same way instead of turning into a sheet on unfold.
+
+A held split prefers the detail column when it collapses and hides the sidebar controls. Back clears the selection, so the compact stack that takes over doesn't push the same destination again.
+
+Lives in: `HermesMobile/ContentView.swift`, `HermesMobile/Features/SessionList/SessionListComponents.swift`
