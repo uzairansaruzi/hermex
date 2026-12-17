@@ -598,6 +598,7 @@ struct MessageComposerView: View {
                 .opacity(toolSearch == nil ? 1 : 0)
                 .allowsHitTesting(toolSearch == nil)
                 .accessibilityHidden(toolSearch != nil)
+                .preference(key: ComposerToolSearchActive.self, value: toolSearch != nil)
         }
     }
 

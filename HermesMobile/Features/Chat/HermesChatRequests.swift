@@ -5,6 +5,10 @@ import Observation
     var picked: [String: Set<Int>] = [:]
     var typed: [String: String] = [:]
     var focusedQuestion: String?
+
+    var isEmpty: Bool {
+        focusedQuestion == nil && picked.values.allSatisfy(\.isEmpty) && typed.values.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
 }
 
 @MainActor final class BotQuestionDrafts {
@@ -457,7 +461,14 @@ import Observation
     func promptAccepted() { withdrawal = nil }
 
     func willLeave() {
-        if let scope = summaryScope { ApprovalSummaries.shared.leave(scope) }
+        if let scope = summaryScope {
+            ApprovalSummaries.shared.leave(scope)
+            if let question = open.first(where: Self.isQuestion), !questionDraft.isEmpty {
+                BotQuestionDrafts.shared.keep(questionDraft, for: question, in: scope)
+            } else {
+                BotQuestionDrafts.shared.forget(scope)
+            }
+        }
         guard engine.connectionState == .connected else { return }
         envelopeShownWhenLeft = envelopeOnScreen
     }
@@ -492,8 +503,10 @@ import Observation
     func willReadSnapshot() { snapshotRevision = revision }
 
     func didReadSnapshot(_ snapshot: BotJSON) {
-        if snapshotRevision == revision { restore(snapshot["open_requests"]) }
-        if !open.contains(where: Self.isQuestion), let scope = summaryScope { BotQuestionDrafts.shared.forget(scope) }
+        if snapshotRevision == revision {
+            restore(snapshot["open_requests"])
+            if !open.contains(where: Self.isQuestion), let scope = summaryScope { BotQuestionDrafts.shared.forget(scope) }
+        }
         restoreConnection(snapshot["pending_connection"])
         applyBypass(snapshot["info"])
         if withdrawal != nil, onScreen != nil { withdrawal = nil }

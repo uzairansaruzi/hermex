@@ -120,6 +120,14 @@ struct PendingRequestSubmitButton: View {
     }
 }
 
+struct ComposerToolSearchActive: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 struct PendingRequestFocus: PreferenceKey {
     static let defaultValue: UUID? = nil
 

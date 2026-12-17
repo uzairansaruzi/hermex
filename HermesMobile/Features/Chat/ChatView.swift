@@ -339,6 +339,7 @@ struct ChatView: View {
 
     @State private var draftMessage = ""
     @State private var draftQuotes: [ComposerQuote] = []
+    @State private var isComposerSearching = false
     @State private var isReconcilingAttachmentDraft = false
     @State private var draftRevision = 0
     @State private var isScrolledNearBottom = true
@@ -1043,6 +1044,7 @@ struct ChatView: View {
                     .environment(\.composerOffersStop, composerOffersStop)
 
                 messageComposer
+                    .onPreferenceChange(ComposerToolSearchActive.self) { isComposerSearching = $0 }
                     .frame(maxWidth: composerMaximumWidth, maxHeight: viewport.size.height, alignment: .bottom)
                     .environment(\.composerViewportHeight, viewport.size.height)
 
@@ -1897,7 +1899,7 @@ struct ChatView: View {
     }
 
     private var composerOffersStop: Bool {
-        guard requestInsetID != nil, !session.isSessionReadOnly else { return false }
+        guard requestInsetID != nil, !session.isSessionReadOnly, !isComposerSearching else { return false }
         return ChatComposerSendGate.showsStopButton(
             isWaitingForStream: viewModel.activeStreamID != nil,
             hasText: !draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

@@ -370,6 +370,7 @@ import XCTest
         let first = await openChat()
         first.receive(question)
         first.requests.questionDraft.typed["q1"] = "Atlas"
+        first.requests.willLeave()
         first.model.suspendStreamForBackground()
 
         let reopened = await openChat(openRequests: [question])
