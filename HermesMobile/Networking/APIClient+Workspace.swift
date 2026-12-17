@@ -3,6 +3,7 @@ import Foundation
 protocol WorkspaceFileClient: Sendable {
     var scope: String { get }
     var opensTopLevelFolders: Bool { get }
+    @MainActor var supportsFileMentions: Bool { get }
     func allowsWorkspaceSearch() async throws -> Bool
     func directoryList(path: String) async throws -> DirectoryListResponse
     func file(path: String) async throws -> FileResponse
@@ -14,6 +15,7 @@ protocol WorkspaceFileClient: Sendable {
 }
 
 extension WorkspaceFileClient {
+    @MainActor var supportsFileMentions: Bool { false }
     func allowsWorkspaceSearch() async throws -> Bool { true }
 }
 

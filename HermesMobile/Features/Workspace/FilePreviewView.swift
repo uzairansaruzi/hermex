@@ -10,6 +10,7 @@ struct FilePreviewView: View {
 
     let onAPIError: (Error) -> Void
     let onAddToPrompt: ((String) -> Void)?
+    let onMentionFile: ((WorkspaceFileMention) -> Void)?
     let onReturnToChat: (() -> Void)?
 
     private let entry: WorkspaceEntry
@@ -34,12 +35,14 @@ struct FilePreviewView: View {
         prefetchedFile: Task<FileResponse, Error>? = nil,
         onAPIError: @escaping (Error) -> Void,
         onAddToPrompt: ((String) -> Void)? = nil,
+        onMentionFile: ((WorkspaceFileMention) -> Void)? = nil,
         onReturnToChat: (() -> Void)? = nil
     ) {
         self.entry = entry
         self.initialLine = initialLine
         self.onAPIError = onAPIError
         self.onAddToPrompt = onAddToPrompt
+        self.onMentionFile = onMentionFile
         self.onReturnToChat = onReturnToChat
         _renderedMode = State(initialValue: initialLine == nil ? .preview : .source)
         _viewModel = State(initialValue: FilePreviewViewModel(
@@ -182,6 +185,7 @@ struct FilePreviewView: View {
                 if content != nil, !isRenderedFile || renderedMode == .source {
                     Toggle("Wrap Lines", systemImage: "text.justify.leading", isOn: $wrapsLines)
                 }
+                mentionButton
                 if let copyablePath {
                     Button {
                         copyToPasteboard(copyablePath)
@@ -354,26 +358,57 @@ struct FilePreviewView: View {
         }
     }
 
-    private var fileHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(displayPath)
-                .font(AppFont.caption())
-                .fontDesign(.monospaced)
-                .foregroundStyle(.appSecondary)
-                .textSelection(.enabled)
-
-            if let metadataText {
-                Text(metadataText)
-                    .font(AppFont.footnote())
-                    .foregroundStyle(.appSecondary)
-            }
-
-            if case let .text(file) = viewModel.preview, file.isTruncated {
-                Label("Preview truncated", systemImage: "scissors")
-                    .font(AppFont.caption())
-                    .foregroundStyle(.appSecondary)
+    @ViewBuilder
+    private var mentionButton: some View {
+        if let onMentionFile, !entry.isBrowsableDirectory, entry.type != "symlink",
+           entry.targetOutsideWorkspace != true, viewModel.canMentionFile,
+           let path = viewModel.copyablePath, let mention = WorkspaceFileMention(path: path) {
+            Button("Mention in Chat", systemImage: "at") {
+                if viewModel.canMentionFile { onMentionFile(mention) }
             }
         }
+    }
+
+    private var fileHeader: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: displayPath)
+                    .font(AppFont.mono(style: .caption))
+                    .foregroundStyle(.appPrimary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+
+                if let metadataText {
+                    Text(metadataText)
+                        .font(AppFont.footnote())
+                        .foregroundStyle(.appSecondary)
+                }
+
+                if case let .text(file) = viewModel.preview, file.isTruncated {
+                    Label("Preview truncated", systemImage: "scissors")
+                        .labelStyle(.titleAndIcon)
+                        .font(AppFont.caption())
+                        .foregroundStyle(.appSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if isRenderedFile {
+                Button {
+                    renderedMode = renderedMode == .source ? .preview : .source
+                } label: {
+                    if renderedMode == .source {
+                        Label("Preview", systemImage: "eye")
+                    } else {
+                        Label("Source", systemImage: "chevron.left.forwardslash.chevron.right")
+                    }
+                }
+                .buttonStyle(FileHeaderButtonStyle())
+            }
+            mentionButton.buttonStyle(FileHeaderButtonStyle())
+        }
+        .labelStyle(.iconOnly)
     }
 
     private var displayName: String {
@@ -410,7 +445,7 @@ struct FilePreviewView: View {
             parts.append(String(localized: "\(lines) lines"))
         }
 
-        return parts.isEmpty ? nil : parts.joined(separator: " - ")
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func loadFile() async {
@@ -455,5 +490,16 @@ struct FilePreviewView: View {
 
     private var exportActionsAreDisabled: Bool {
         viewModel.isExporting || isSavingToPhotos
+    }
+}
+
+private struct FileHeaderButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(AppFont.callout(weight: .medium))
+            .foregroundStyle(.appPrimary)
+            .frame(minWidth: 44, minHeight: 44)
+            .background(Color(.appText).opacity(configuration.isPressed ? 0.16 : 0.065), in: Circle())
+            .contentShape(Rectangle())
     }
 }

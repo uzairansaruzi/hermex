@@ -27,7 +27,7 @@ struct ReviewCommentSheet: View {
             .padding(.top, 8)
             .themedPageBackground()
             .navigationTitle("Comment")
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

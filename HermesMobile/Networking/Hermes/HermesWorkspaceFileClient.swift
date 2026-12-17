@@ -18,6 +18,8 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     private let http: HermesConnection
     private let previewLimit: Int
     private var expectedBackend: String?
+    private var confirmedBackend: String?
+    private var backendCheck = 0
 
     init(context: HermesWorkspaceContext, http: HermesConnection, previewLimit: Int = BotArtifactBuffer.maximumBytes,
          requiresLocalBackend: Bool = false) {
@@ -29,14 +31,20 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     }
 
     private func checkedBackend() async throws -> String {
+        backendCheck += 1
+        let check = backendCheck
+        confirmedBackend = nil
         let config = try Self.json(try await send(.config(profile: context.profile)))
         try Task.checkCancellation()
         guard let backend = config["terminal"]["backend"].text?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
               backend == "local" || backend == "ssh",
               expectedBackend == nil || expectedBackend == backend else { throw BotArtifactFailure.unavailable }
         expectedBackend = backend
+        if check == backendCheck { confirmedBackend = backend }
         return backend
     }
+
+    var supportsFileMentions: Bool { confirmedBackend == "local" }
 
     func allowsWorkspaceSearch() async throws -> Bool {
         guard context.supportsFileBrowser, expectedBackend != "ssh" else { return false }

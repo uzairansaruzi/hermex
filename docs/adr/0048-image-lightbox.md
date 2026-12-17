@@ -4,9 +4,15 @@ Area: chat-transcript
 
 ## Open the lightbox pager with a unit-point anchor
 
-`ImageLightboxPager` opens on the tapped page through a computed start anchor: across n pages, page i sits at unit point i / (n - 1). Its stack is not lazy, and the starting `scrollPosition` id alone does not move a stack that is not lazy.
+Across n pages, page i sits at unit point i / (n - 1). The eager stack needs this initial anchor as well as the selected `scrollPosition` ID. On Duo the horizontal safe area belongs to the controls. The page spans the entire viewport, including that inset, from the first layout. Otherwise the starting offset can expose part of the previous image.
 
 Lives in: `HermesMobile/Features/Chat/ImageLightboxPager.swift`
+
+## Keep the current image and its zoom with the open gallery
+
+Folding Duo can resize a viewer in place or rebuild the full-screen cover above Files. A resize realigns the selected page. A rebuilt cover reads the same selection, control visibility and image-relative center from its gallery. Each image remembers only its scale and center so the viewer can still release distant pages. UIKit can lay out a discarded scroll view at fit scale during the handoff. Only a scroll view attached to a window can save a new position.
+
+Lives in: `HermesMobile/Features/Chat/ImageLightboxPager.swift`, `HermesMobile/Features/Chat/ImageLightboxView.swift`
 
 ## Limit the lightbox dismiss pan to one finger
 

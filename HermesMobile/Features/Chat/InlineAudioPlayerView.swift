@@ -190,6 +190,7 @@ final class InlineAudioPlayerModel: ChatAudioPlaybackOwner {
     var displayTime: Double { scrubTime ?? currentTime }
 
     @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private var ownsAudioSession = false
     @ObservationIgnored private let delegateProxy = AudioPlayerDelegateProxy()
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var loadedKey: Int?
@@ -228,7 +229,6 @@ final class InlineAudioPlayerModel: ChatAudioPlaybackOwner {
                 Task { @MainActor in self?.handleDecodeError() }
             }
             player.delegate = delegateProxy
-            player.prepareToPlay()
             self.player = player
             duration = player.duration
             phase = .ready
@@ -254,6 +254,7 @@ final class InlineAudioPlayerModel: ChatAudioPlaybackOwner {
     }
 
     private func pause() {
+        guard isPlaying else { return }
         player?.pause()
         isPlaying = false
         stopTicker()
@@ -282,6 +283,7 @@ final class InlineAudioPlayerModel: ChatAudioPlaybackOwner {
         pause()
         player?.currentTime = 0
         currentTime = 0
+        scrubTime = nil
     }
 
     private func handlePlaybackFinished() {
@@ -303,11 +305,14 @@ final class InlineAudioPlayerModel: ChatAudioPlaybackOwner {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default)
         try? session.setActive(true)
+        ownsAudioSession = true
     }
 
     private func deactivateSession() {
         guard ChatAudioPlaybackCenter.shared.active === self else { return }
         ChatAudioPlaybackCenter.shared.release(self)
+        guard ownsAudioSession else { return }
+        ownsAudioSession = false
         guard !ComposerAudioCaptureState.shared.isCapturing else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }

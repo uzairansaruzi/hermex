@@ -961,7 +961,6 @@ struct TranscriptMediaPreviewView: View {
             .sheet(item: $sharedFile) { file in
                 FileShareSheet(fileURL: file.url)
                     .presentationDetents([.medium, .large])
-                    .ignoresSafeArea()
             }
             .fileExporter(
                 isPresented: $isFileExporterPresented,

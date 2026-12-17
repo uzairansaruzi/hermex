@@ -43,11 +43,17 @@ final class FilePreviewViewModel {
         !rasterImageExtensions.contains(pathExtension(of: path)) && BinaryFilePreview(path: path) == nil
     }
 
-    var copyablePath: String? {
+    var copyablePath: String? { Self.copyablePath(path) }
+
+    static func copyablePath(_ path: String) -> String? {
         guard !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !path.hasPrefix("/"), !path.hasPrefix("~"),
               !path.split(separator: "/").contains("..") else { return nil }
         return path
+    }
+
+    @MainActor var canMentionFile: Bool {
+        preview != nil && files?.supportsFileMentions == true
     }
 
     var canExportFile: Bool {
