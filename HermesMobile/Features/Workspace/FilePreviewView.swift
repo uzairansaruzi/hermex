@@ -126,6 +126,7 @@ struct FilePreviewView: View {
         }
         .fullScreenCover(item: $selectableText) { selection in
             SelectableTextPresentationView(selection: selection)
+                .preserveNavigationOnResize()
         }
         .alert(
             "Export Failed",
