@@ -1240,6 +1240,7 @@ struct MessageComposerView: View {
             onRecordingDetached: {
                 voiceNoteIsHeld = false
                 voiceNoteCancelArmed = false
+                voiceNoteStart?.cancel()
             }
         )
     }
