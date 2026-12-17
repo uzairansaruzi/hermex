@@ -913,7 +913,6 @@ final class ComposerFocusTransitionTests: XCTestCase {
     private func show(_ root: UIViewController) throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.frame = UIScreen.main.bounds
         window.rootViewController = root
         window.makeKeyAndVisible()
         root.view.layoutIfNeeded()

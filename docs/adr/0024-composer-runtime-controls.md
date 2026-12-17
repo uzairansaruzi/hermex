@@ -49,3 +49,9 @@ Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`
 In a Hermes session `ChatViewModel.switchHermesReasoningFromSlashCommand` sends a `/reasoning` level through the effort chip's pick, for this chat only (#1016). Display words are refused before anything is sent, because on the host they rewrite the display settings every client shares.
 
 Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`
+
+## Scope folder completion to the running chat
+
+A canonical gateway resolves `complete.path` against the runtime session. A missing session ID yields an empty result even when the typed folder exists. The composer passes the active runtime ID for canonical chats. In-process completions and the project picker can have no runtime, so the request omits that field there. A canonical request waits until the connection is back and resumed, and a reply is dropped if the runtime changed while it was in flight, so a reconnect never shows folders from a stale session.
+
+Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`, `HermesMobile/Networking/Hermes/HermesCall.swift`

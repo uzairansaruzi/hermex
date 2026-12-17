@@ -591,9 +591,11 @@ final class ChatViewModelSendTests: XCTestCase {
         var release: CheckedContinuation<Void, Never>?
         speech.hold = { await withCheckedContinuation { release = $0; rendering.fulfill() } }
         let audioSession = SpyListenAudioSession()
+        let remoteControls = SpyListenRemoteControlCenter()
         let viewModel = try makeViewModel(
             renderOnDeviceSpeech: speech.render,
             listenAudioSession: audioSession,
+            listenRemoteControlCenter: remoteControls,
             listenAudioPlayerFactory: { _ in
                 XCTFail("A stopped Listen must not create a player")
                 return SpyListenAudioPlayer()
@@ -602,6 +604,7 @@ final class ChatViewModelSendTests: XCTestCase {
             Self.ttsUnavailableResponse(for: request)
         }
 
+        viewModel.stopListening()
         viewModel.toggleListening(to: try listenContext("Stop mid-render.", id: "render"))
         let pending = viewModel.listenPreparationTask
         await fulfillment(of: [rendering], timeout: 3)
@@ -611,6 +614,8 @@ final class ChatViewModelSendTests: XCTestCase {
         await pending?.value
 
         XCTAssertEqual(audioSession.activateCount, 0)
+        XCTAssertEqual(audioSession.deactivateCount, 0)
+        XCTAssertEqual(remoteControls.clearCount, 0)
         XCTAssertNil(viewModel.listeningMessageID)
         XCTAssertEqual(viewModel.listenPlaybackPhase, .idle)
     }

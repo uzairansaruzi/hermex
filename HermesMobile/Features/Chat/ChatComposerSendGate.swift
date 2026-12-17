@@ -112,10 +112,11 @@ struct ChatComposerSendButton: Equatable {
     let showsStop: Bool
     let runningBehavior: StreamingSendBehavior?
     let stagedFilesDropSteer: Bool
+    let waitsForConnection: Bool
     private let queuesStagedFilesOnly: Bool
 
     init(isWaitingForStream: Bool, hasText: Bool, hasQuotes: Bool, defaultBehavior: StreamingSendBehavior,
-         stagedFilesDropSteer: Bool = false) {
+         stagedFilesDropSteer: Bool = false, waitsForConnection: Bool = false) {
         showsStop = ChatComposerSendGate.showsStopButton(
             isWaitingForStream: isWaitingForStream, hasText: hasText, hasQuotes: hasQuotes
         ) && !stagedFilesDropSteer
@@ -124,15 +125,18 @@ struct ChatComposerSendButton: Equatable {
             stagedFilesDropSteer && (queuesStagedFilesOnly || defaultBehavior == .steer) ? .queue : defaultBehavior
         runningBehavior = isWaitingForStream && !showsStop ? behavior : nil
         self.stagedFilesDropSteer = stagedFilesDropSteer
+        self.waitsForConnection = waitsForConnection && hasText && !isWaitingForStream
     }
 
     var systemName: String {
         if showsStop { return "stop.fill" }
+        if waitsForConnection { return "clock" }
         return runningBehavior?.systemImage ?? "arrow.up"
     }
 
     var accessibilityLabel: String {
         if showsStop { return String(localized: "Stop response") }
+        if waitsForConnection { return String(localized: "Send on reconnect") }
         return runningBehavior?.settingsDescription ?? String(localized: "Send")
     }
 

@@ -192,6 +192,8 @@ final class HermesRequestTests: XCTestCase {
              ["word": .string("src"), "session_id": .string("runtime"), "profile": .string("triage")]),
             (.completeFolder(word: "~/src/ap", profile: "triage"), "complete.path",
              ["word": .string("~/src/ap"), "profile": .string("triage")]),
+            (.completeFolder(word: "~/src/ap", profile: "triage", sessionID: "runtime"), "complete.path",
+             ["word": .string("~/src/ap"), "profile": .string("triage"), "session_id": .string("runtime")]),
             (.completeSlash(text: "/approvals ", sessionID: "runtime"), "complete.slash",
              ["text": .string("/approvals "), "session_id": .string("runtime")]),
             (.slashExec(sessionID: "runtime", command: "/context all"), "slash.exec",
