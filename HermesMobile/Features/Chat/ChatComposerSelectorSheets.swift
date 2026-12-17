@@ -631,9 +631,8 @@ private struct PromptCacheSettingsRow: View {
         } label: {
             Label {
                 Text("Prompt Cache")
-                switch state {
-                case .live: Text("Until \(clock.warmUntil, format: .dateTime.hour().minute())")
-                case .cold: Text("Next message re-processes the full prompt")
+                if case .live = state {
+                    Text("Until \(clock.warmUntil, format: .dateTime.hour().minute())")
                 }
             } icon: {
                 Image(systemName: state.systemImage).foregroundStyle(state.tint)
