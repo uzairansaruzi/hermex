@@ -1135,6 +1135,20 @@ import SwiftUI
         ])
     }
 
+    func testTheSuggestedChatIsAWaitingBotBeforeANewerIdleOneAndNeverAHiddenChat() async throws {
+        let wire = BotInboxFixtureWire(roster: [
+            row("idle", lastActive: 900),
+            row("waiting", lastActive: 50),
+            row("hidden", lastActive: 999, look: ["hidden": .bool(true)])
+        ])
+        wire.active = [live("waiting-tip", "waiting"), live("hidden-tip", "waiting")]
+        let inbox = try makeInbox(wires: [wire])
+        await inbox.open()
+        defer { inbox.close() }
+
+        XCTAssertEqual(inbox.suggestedChat?.id, "bot:waiting")
+    }
+
     func testBusyBotsAreReReadUntilIdleWithoutARosterRead() async throws {
         let wire = BotInboxFixtureWire(roster: [row("triage")])
         wire.active = [live("triage-tip", "working")]

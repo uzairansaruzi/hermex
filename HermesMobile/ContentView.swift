@@ -559,6 +559,7 @@ struct HermesServerHome: View {
     @State private var sessions: HermesSessionsSide?
     @State private var settings: HermesSettingsPresentation?
     @State private var isPresentingAddServer = false
+    @State private var isShowingNotificationSettings = false
     @State private var sharedRoom: BotRoomKey?
     @State private var activePresentations: Set<UUID> = []
     @State private var heldSplitLayout: Bool?
@@ -620,6 +621,18 @@ struct HermesServerHome: View {
                     }
             }
         }
+        .openNotificationSettings { isShowingNotificationSettings = true }
+        .sheet(isPresented: $isShowingNotificationSettings, onDismiss: readConnection) {
+            NavigationStack {
+                SettingsNotificationsPage(server: server, offersPluginUpdate: true)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { isShowingNotificationSettings = false }
+                        }
+                    }
+            }
+            .preserveNavigationOnResize()
+        }
         .onChange(of: usesSplit) { if tab == .bots { inbox.selectedRoomReader?.homeLayoutWillChange() } }
         .modifier(HermesUpdateSignInModifier { authManager.hermesSignInRejected(server: server) })
         .onChange(of: tab) {
@@ -631,7 +644,7 @@ struct HermesServerHome: View {
         .onChange(of: inbox.selection.room) {
             guard let sharedRoom, inbox.selection.room != sharedRoom else { return }
             self.sharedRoom = nil
-            if pendingShare != nil { tab = .sessions; settings = nil; isPresentingAddServer = false }
+            if pendingShare != nil { tab = .sessions; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false }
         }
         .onChange(of: pendingBotDestination, initial: true) {
             guard let destination = pendingBotDestination else { return }
@@ -642,26 +655,27 @@ struct HermesServerHome: View {
             }
             tab = .bots
             settings = nil
+            isShowingNotificationSettings = false
         }
         .onChange(of: pendingSessionDestination, initial: true) {
             guard pendingSessionDestination != nil else { return }
             if sessions == nil { pendingSessionDestination = nil; return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = .sessions; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false
         }
         .onChange(of: pendingNewChat, initial: true) {
             guard pendingNewChat != nil else { return }
             if sessions == nil { pendingNewChat = nil; return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = .sessions; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false
         }
         .onChange(of: pendingUsage, initial: true) {
             guard let pendingUsage else { return }
             if sessions?.entry.connection.id != pendingUsage.connectionID { self.pendingUsage = nil; return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = .sessions; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false
         }
         .onChange(of: pendingShare?.reservationID, initial: true) {
             guard let pendingShare, sharedRoom == nil else { return }
             if sessions == nil { didDeclineShare(pendingShare); return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = .sessions; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false
         }
         .sheet(isPresented: $isPresentingAddServer) {
             AddServerView(authManager: authManager)

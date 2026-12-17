@@ -303,6 +303,7 @@ struct ChatView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.hermesUpdateSignIn) private var updateHermesSignIn
     @Environment(\.openBotScreen) private var openBotScreen
+    @Environment(\.openNotificationSettings) private var openNotificationSettings
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(AppHaptics.streamingPulseIsEnabledKey) private var isStreamingPulseEnabled = false
     @AppStorage(SessionChatPreferences.dismissKeyboardKey) private var dismissKeyboardAfterSend = false
@@ -1034,6 +1035,12 @@ struct ChatView: View {
 
                     listenPlaybackBar
 
+                    if let offer = pendingNotificationOffer {
+                        NotificationOfferRow(offer: offer, turnOn: { acceptNotificationOffer(offer) },
+                                             dismiss: { setNotificationOffer(nil) })
+                            .frame(maxWidth: composerMaximumWidth)
+                    }
+
                     messageContent
                         .environment(\.layoutDirection, chatLayoutDirection)
                 }
@@ -1500,7 +1507,6 @@ struct ChatView: View {
                     onConfirm: confirmClearConversation
                 )
             )
-            .notificationOfferAlert($pendingNotificationOffer)
             .modifier(HermesModelConfirmationModifier(
                 controls: viewModel.hermesSettings?.controls,
                 isActive: { !viewModel.modelSelector.isPresented }
@@ -3365,7 +3371,19 @@ struct ChatView: View {
         guard isOnScreen else { return }
         Task {
             guard let offer = await NotificationOffer.claim(server: server, isCurrent: { isOnScreen }) else { return }
-            pendingNotificationOffer = offer
+            setNotificationOffer(offer)
+        }
+    }
+
+    private func setNotificationOffer(_ offer: NotificationOffer.Offer?) {
+        withAnimation(ChatMotion.quickState(reduceMotion: reduceMotion)) { pendingNotificationOffer = offer }
+    }
+
+    private func acceptNotificationOffer(_ offer: NotificationOffer.Offer) {
+        setNotificationOffer(nil)
+        switch offer {
+        case .localAlerts: Task { _ = await ResponseCompletionNotificationService.enable() }
+        case .push: openNotificationSettings()
         }
     }
 

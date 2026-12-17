@@ -48,47 +48,8 @@ enum NotificationOffer {
 }
 
 extension View {
-    func notificationOfferAlert(_ offer: Binding<NotificationOffer.Offer?>) -> some View {
-        modifier(NotificationOfferAlertModifier(offer: offer))
-    }
-
     func openNotificationSettings(perform handler: @escaping () -> Void) -> some View {
         modifier(OpenNotificationSettingsModifier(handler: handler))
-    }
-}
-
-private struct NotificationOfferAlertModifier: ViewModifier {
-    @Binding var offer: NotificationOffer.Offer?
-    @Environment(\.openNotificationSettings) private var openNotificationSettings
-
-    func body(content: Content) -> some View {
-        content.alert(
-            "Want a notification when it’s done?",
-            isPresented: Binding(
-                get: { offer != nil },
-                set: { if !$0 { offer = nil } }
-            ),
-            presenting: offer
-        ) { offer in
-            Button("Not now", role: .cancel) {}
-            switch offer {
-            case .localAlerts:
-                Button("Notify Me") {
-                    Task { _ = await ResponseCompletionNotificationService.enable() }
-                }
-                .keyboardShortcut(.defaultAction)
-            case .push:
-                Button("Open Settings") { openNotificationSettings() }
-                    .keyboardShortcut(.defaultAction)
-            }
-        } message: { offer in
-            switch offer {
-            case .localAlerts:
-                Text("Hermex can alert you when a reply finishes or fails while the app is in the background. You can change this in Settings → Notifications.")
-            case .push:
-                Text("Push notifications reach this iPhone even when Hermex is closed. Setup can change your Hermes host, so it runs step by step in Settings.")
-            }
-        }
     }
 }
 

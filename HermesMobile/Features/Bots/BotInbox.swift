@@ -117,6 +117,21 @@ import UIKit
 
     private var visibleRooms: [BotGroupRoom] { roomCapabilities.enabled ? rooms : [] }
 
+    var suggestedChat: ChatRow? {
+        func priority(_ chat: ChatRow) -> Int {
+            guard case .bot(let profile) = chat else { return 2 }
+            if !liveStatusesAreStale, liveStatuses[profile.id] == .waiting { return 0 }
+            return isUnread(profile) ? 1 : 2
+        }
+        let bots = profiles.filter { !$0.hidden }.map(ChatRow.bot)
+        let groups = visibleRooms.filter { !isRoomHidden($0) }.map(ChatRow.room)
+        return (bots + groups).min { left, right in
+            let first = priority(left), second = priority(right)
+            if first != second { return first < second }
+            return (left.activity ?? .distantPast) > (right.activity ?? .distantPast)
+        }
+    }
+
     private func byAttention(_ rows: [ChatRow]) -> [ChatRow] {
         func rank(_ row: ChatRow) -> Int {
             guard case .bot(let profile) = row else { return 3 }
