@@ -324,13 +324,13 @@ struct HermesSessionListView: View {
                 ? String(localized: "Nothing was added. Discard deletes this saved share from Hermex.")
                 : String(localized: "Nothing was sent. Discard deletes this text from Hermex.")))
         }
-        .sheet(item: Binding(get: { shareChoice }, set: { if $0 == nil { declineShareChoice() } })) { choice in
+        .sheet(item: Binding(get: { shareChoice }, set: { if $0 == nil { discardShareChoice() } })) { choice in
             HermesShareDestinationSheet(share: choice.share.sharedImport,
                                         serverName: home?.title ?? entry.server.serverLabel,
                                         newChatProfile: choice.newChat.target.profile,
                                         sessions: HermesShareDestinationSheet.sessions(from: viewModel.sessions),
                                         inbox: shareBots?.inbox, pick: { route(choice, to: $0) },
-                                        cancel: declineShareChoice)
+                                        cancel: discardShareChoice)
         }
         .modifier(SessionActionConfirmations(
             viewModel: viewModel, showFailure: { actionToast.show(.failure($0)) }, sessionPendingDeletion: $navigation.covers.deleting, projectPendingDeletion: $navigation.covers.deletingProject,
@@ -1007,6 +1007,12 @@ struct HermesSessionListView: View {
         guard let choice = shareChoice else { return }
         shareChoice = nil
         didDeclineShare(choice.share)
+    }
+
+    private func discardShareChoice() {
+        guard let choice = shareChoice else { return }
+        shareChoice = nil
+        didRouteShare(choice.share)
     }
 
     private func route(_ choice: HermesShareChoice, to destination: HermesShareDestination) {
