@@ -495,3 +495,44 @@ private extension JSONValue {
         return String(data: data, encoding: .utf8)
     }
 }
+
+extension ChatMessage {
+    var failedTurnErrorText: String? {
+        guard displayKind == "failed_turn",
+              let metadata = displayMetadata,
+              case let .object(surface) = metadata["error_surface"],
+              let errorText = Self.nonBlankString(metadata["error"])
+        else {
+            return nil
+        }
+
+        let hasValidDescriptor =
+            Self.nonBlankString(surface["layer"]) != nil
+            || Self.nonBlankString(surface["code"]) != nil
+            || Self.nonBlankString(surface["provider"]) != nil
+            || Self.nonBlankString(surface["message"]) != nil
+        guard hasValidDescriptor else {
+            return nil
+        }
+
+        return errorText
+    }
+
+    var assistantDisplayText: String {
+        if let failedTurnErrorText {
+            return failedTurnErrorText
+        }
+
+        guard let content, !content.isEmpty else {
+            return " "
+        }
+
+        return content
+    }
+
+    private static func nonBlankString(_ value: JSONValue?) -> String? {
+        guard case let .string(raw) = value else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}

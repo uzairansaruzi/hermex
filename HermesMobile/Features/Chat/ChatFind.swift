@@ -54,7 +54,14 @@ struct ChatMatch: Identifiable, Equatable {
         let message = row.message
         guard message.role == "user" || message.role == "assistant" || message.role == "local_assistant",
               ChatMarkerMessageClassifier.classify(message) == nil else { return nil }
-        var text = message.isSteerMessage ? message.steerText : message.content ?? ""
+        var text: String
+        if message.isSteerMessage {
+            text = message.steerText
+        } else if message.role == "assistant" || message.role == "local_assistant" {
+            text = message.assistantDisplayText
+        } else {
+            text = message.content ?? ""
+        }
         if hidesAttachmentPaths && message.role == "user" {
             text = MessageAttachment.contentWithoutAttachedFilesMarker(in: text)
         }
