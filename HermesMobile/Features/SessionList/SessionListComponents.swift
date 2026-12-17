@@ -38,6 +38,7 @@ private struct HomeNavigationPreservation: ViewModifier {
                     presentations?.wrappedValue.remove(id)
                 }
             }
+            .onAppear { if isActive { presentations?.wrappedValue.insert(id) } }
             .onDisappear { presentations?.wrappedValue.remove(id) }
     }
 }
