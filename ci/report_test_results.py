@@ -56,7 +56,11 @@ def render(outcomes, logs, summary=None, tests=None):
         log = logs / filename
         if log.exists():
             content = log.read_text(errors="replace").splitlines()
-            errors = [line for line in content if re.search(r"error:|failed|timed out|unable to|lost connection", line, re.I)]
+            errors = [
+                line for line in content
+                if re.search(r"error:|failed|timed out|unable to|lost connection|STALL:|STOP:|INFRA RETRY:", line, re.I)
+                and not re.search(r"Test [Cc]ase '[^']+' passed\b", line)
+            ]
             lines += ["", code_block("\n".join((errors or content)[-30:])[:16000])]
         else:
             lines += ["", "No phase log was produced; inspect the Actions step log."]

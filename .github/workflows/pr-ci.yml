@@ -80,7 +80,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run_ios == 'true'
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 50
 
     env:
       PROJECT_PATH: HermesMobile.xcodeproj
@@ -94,7 +94,6 @@ jobs:
       SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-0
       SIMULATOR_NAME: iPhone 17
       CI_LOG_DIR: ci-logs
-      TEST_WORKER_COUNT: 1
       # Matches scripts/test-sim: a hung test fails by name after 3 minutes
       # and the runner restarts, instead of silently holding the job.
       TEST_ALLOWANCE_SECONDS: 180
@@ -143,6 +142,7 @@ jobs:
 
       - name: Build for testing
         id: build
+        timeout-minutes: 20
         env:
           SIMULATOR_UDID: ${{ steps.sim.outputs.udid }}
         run: |
@@ -163,42 +163,27 @@ jobs:
 
       - name: Test without building
         id: tests
-        # Bound worker clone/boot and suite execution, leaving time for diagnostics.
-        timeout-minutes: 30
+        # ci/run_ios_tests.py enforces a 22-minute internal budget (with cleanup)
+        # inside this 25-minute hard cap so xcodebuild and the simulator shut down
+        # cleanly before downstream steps run.
+        timeout-minutes: 25
         env:
           SIMULATOR_UDID: ${{ steps.sim.outputs.udid }}
-        run: |
-          set -euo pipefail
-          start_seconds=${SECONDS}
-          report_duration() {
-            echo "- Tests (one worker): $((SECONDS - start_seconds))s" >> "${GITHUB_STEP_SUMMARY}"
-          }
-          trap report_duration EXIT
-          xcodebuild test-without-building \
-            -project "${PROJECT_PATH}" \
-            -scheme "${SCHEME}" \
-            -destination "platform=iOS Simulator,id=${SIMULATOR_UDID}" \
-            -derivedDataPath "${DERIVED_DATA_PATH}" \
-            -resultBundlePath "${RESULT_BUNDLE_PATH}" \
-            -disableAutomaticPackageResolution \
-            -parallel-testing-enabled YES \
-            -parallel-testing-worker-count "${TEST_WORKER_COUNT}" \
-            -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance "${TEST_ALLOWANCE_SECONDS}" \
-            -collect-test-diagnostics never \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "${CI_LOG_DIR}/tests.log"
+        run: python3 ci/run_ios_tests.py
 
       - name: Check String Catalog coverage
         # Reads the .stringsdata the build step already wrote; no extra build.
         # Runs after failed tests too, so a flake can't hide a missing key,
         # but only when the build succeeded and its output exists.
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
         run: python3 ci/check_string_catalog.py --derived-data "${DERIVED_DATA_PATH}"
 
       - name: Report results
         # Not on a cancel: a newer push superseded the run, and its report held the
         # runner for minutes. A test step timeout is a failure and still reports.
         if: ${{ !cancelled() }}
+        timeout-minutes: 5
         continue-on-error: true
         env:
           TOOLCHAIN_OUTCOME: ${{ steps.toolchain.outcome }}
@@ -209,6 +194,8 @@ jobs:
 
       - name: Upload test results on failure
         if: failure()
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: test-results
