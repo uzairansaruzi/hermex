@@ -44,6 +44,7 @@ struct HermesSessionChat: Hashable, Identifiable {
     var linkedRoot: String? = nil
     var lineageRoot: String? = nil
     var title: String? = nil
+    var preview: String? = nil
     var workspace: String? = nil
     var model: String? = nil
     var bot: BotProfile? = nil

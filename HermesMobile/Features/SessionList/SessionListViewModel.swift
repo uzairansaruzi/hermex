@@ -320,11 +320,14 @@ final class SessionListViewModel {
         case .pinned: return session.pinned == true
         case .working: return attentionState(for: session) != nil
         case .unread: return isUnread(session)
-        case .draft:
-            guard let root = session.hermes?.lineageRoot, let profile = Self.nonEmpty(session.profile) ?? hermesProfile
-            else { return false }
-            return draftRows.contains(.init(profile: profile, key: root))
+        case .draft: return hasDraft(for: session, in: draftRows)
         }
+    }
+
+    func hasDraft(for session: SessionSummary, in rows: Set<ChatDraftStore.DraftRow>) -> Bool {
+        guard !rows.isEmpty, let root = session.hermes?.lineageRoot,
+              let profile = Self.nonEmpty(session.profile) ?? hermesProfile else { return false }
+        return rows.contains(.init(profile: profile, key: root))
     }
 
     func scheduledSessionGroups(

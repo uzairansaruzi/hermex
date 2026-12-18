@@ -3,7 +3,7 @@ import SwiftUI
 struct MessageBubbleView: View {
     @State private var responseReach = ScrollReach.nearby
     @State private var userBubbleFold: UserBubbleFold?
-    @State private var userBubbleIsExpanded = false
+    private var promptExpansion = TranscriptDisclosure()
     @State private var settledReplyMedia = SettledReplyMedia()
     @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
     @Environment(\.chatFindMatch) private var chatFindMatch
@@ -35,6 +35,7 @@ struct MessageBubbleView: View {
     let contextMenuActions: [ChatMessageActionItem]
     let contextMenuTime: String?
     let isQueued: Bool
+    let renderID: String?
 
     init(
         message: ChatMessage,
@@ -52,10 +53,12 @@ struct MessageBubbleView: View {
         contextMenuActions: [ChatMessageActionItem] = [],
         contextMenuTime: String? = nil,
         textOnly: Bool = false,
-        isQueued: Bool = false
+        isQueued: Bool = false,
+        renderID: String? = nil
     ) {
         self.textOnly = textOnly
         self.isQueued = isQueued
+        self.renderID = renderID
         self.message = message
         self.loadAttachmentImage = loadAttachmentImage
         self.attachmentAudio = attachmentAudio
@@ -410,6 +413,15 @@ struct MessageBubbleView: View {
             userBubbleShape.stroke(chatFindMatch?.selected == true ? Color(.appAccent) : userBubbleBorder,
                                    lineWidth: chatFindMatch?.selected == true ? 1.5 : 0.5)
         )
+    }
+
+    private var userBubbleIsExpanded: Bool {
+        get { promptExpansion[promptExpansionKey] == true }
+        nonmutating set { promptExpansion[promptExpansionKey] = newValue }
+    }
+
+    private var promptExpansionKey: TranscriptDisclosures.Key {
+        .prompt("\(renderID ?? message.id):\(message.content?.hashValue ?? 0)")
     }
 
     private var userBubbleFoldToggle: some View {
