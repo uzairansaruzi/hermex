@@ -550,6 +550,7 @@ struct ComposerWorkspacePickerSheet: View {
             .sheet(isPresented: $showsManagerSheet) {
                 if let managementServer {
                     WorkspaceManagerView(server: managementServer) {
+                        loadedPrefix = nil
                         await onRegistryChanged()
                         registryRevision += 1
                     }
