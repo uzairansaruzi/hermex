@@ -550,6 +550,7 @@ struct ComposerWorkspacePickerSheet: View {
                 if let managementServer {
                     WorkspaceManagerView(server: managementServer) {
                         await onRegistryChanged()
+                        await onLoadSuggestions(query)
                     }
                     .adaptiveFormPresentation()
                 }
