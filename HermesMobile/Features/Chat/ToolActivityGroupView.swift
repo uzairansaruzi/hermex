@@ -29,12 +29,12 @@ extension EnvironmentValues {
 
 @MainActor struct TranscriptDisclosure: DynamicProperty {
     @Environment(\.transcriptDisclosures) private var disclosures
-    @State private var choice: Bool?
+    @State private var choice: (key: TranscriptDisclosures.Key, value: Bool?)?
 
     subscript(key: TranscriptDisclosures.Key) -> Bool? {
-        get { choice ?? disclosures?.choices[key] }
+        get { (choice?.key == key ? choice?.value : nil) ?? disclosures?.choices[key] }
         nonmutating set {
-            choice = newValue
+            choice = (key, newValue)
             disclosures?.choices[key] = newValue
             if newValue != true { disclosures?.readingAnchors[key] = nil }
         }
