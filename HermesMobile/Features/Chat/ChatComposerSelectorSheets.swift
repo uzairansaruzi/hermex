@@ -475,6 +475,7 @@ struct ComposerWorkspacePickerSheet: View {
     @State private var loadedPrefix: String?
     @State private var acceptedWorkspacePath: String?
     @State private var showsManagerSheet = false
+    @State private var registryRevision = 0
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -535,7 +536,7 @@ struct ComposerWorkspacePickerSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .task(id: query) {
+            .task(id: SuggestionRequest(query: query, registryRevision: registryRevision)) {
                 let requested = query
                 loadedPrefix = nil
                 if !requested.isEmpty {
@@ -550,7 +551,7 @@ struct ComposerWorkspacePickerSheet: View {
                 if let managementServer {
                     WorkspaceManagerView(server: managementServer) {
                         await onRegistryChanged()
-                        await onLoadSuggestions(query)
+                        registryRevision += 1
                     }
                     .adaptiveFormPresentation()
                 }
@@ -677,6 +678,11 @@ struct ComposerWorkspacePickerSheet: View {
         .buttonStyle(.plain)
         .disabled(acceptedWorkspacePath != nil)
     }
+}
+
+private struct SuggestionRequest: Equatable {
+    let query: String
+    let registryRevision: Int
 }
 
 struct WorkspacePickerRows {
