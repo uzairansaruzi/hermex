@@ -79,6 +79,20 @@ class RunIOSTestsUnitTests(unittest.TestCase):
                 report.render({"TEST_OUTCOME": "failure"}, logs),
             )
 
+            test_log.write_text("", encoding="utf-8")
+            eof_stall_cmd = [
+                sys.executable,
+                "-c",
+                "import os, time; os.close(1); os.close(2); time.sleep(30)",
+            ]
+            eof_stalled = runner.run_attempt(
+                eof_stall_cmd,
+                test_log,
+                time.monotonic() + 10,
+                idle_timeout=0.25,
+            )
+            self.assertEqual((eof_stalled.exit_code, eof_stalled.stall), (124, "idle"))
+
     def test_run_attempt_kills_process_group_on_descendant_and_output_error(self):
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
@@ -170,6 +184,19 @@ class RunIOSTestsUnitTests(unittest.TestCase):
                 patch.object(runner, "simulator_state", return_value="Booted"),
             ):
                 self.assertFalse(runner.shutdown_simulator("U1", tmp / "s3.log", wait_timeout=0))
+
+            with (
+                patch.object(runner, "run_bounded") as mock_bounded,
+                patch.object(runner, "simulator_state", return_value="Booted"),
+            ):
+                self.assertFalse(
+                    runner.shutdown_simulator(
+                        "U1",
+                        tmp / "s4.log",
+                        deadline=time.monotonic() - 1,
+                    )
+                )
+                mock_bounded.assert_not_called()
 
             env = {
                 "PROJECT_PATH": "P",

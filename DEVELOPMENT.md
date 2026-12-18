@@ -316,7 +316,7 @@ experiments on Xcode 26 were measured and rejected (details in the closed PRs):
   caching saved about 3 s net.
 
 The test step has a 25-minute hard cap (with a 22-minute internal runner budget
-and a 6-minute silence cutoff reset on every byte of output) inside a 50-minute
+and a 6-minute silence cutoff reset on every byte of output) inside a 60-minute
 job budget, so a stalled runner cleans up cleanly and fails fast instead of
 leaking orphaned `xcodebuild` processes into reporting and artifact uploads.
 
