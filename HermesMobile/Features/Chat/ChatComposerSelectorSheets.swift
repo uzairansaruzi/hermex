@@ -702,7 +702,7 @@ struct WorkspacePickerRows {
             return WorkspacePickerRow(path: path, name: selectedName)
         }
 
-        var seen = Set([currentKey].compactMap { $0 })
+        var seen = Set([self.current.map { key($0.path) }].compactMap { $0 })
         saved = workspaceRoots.compactMap { root in
             guard let path = root.path, !path.isEmpty,
                   query.isEmpty || path.localizedStandardContains(query) || root.name?.localizedStandardContains(query) == true,
