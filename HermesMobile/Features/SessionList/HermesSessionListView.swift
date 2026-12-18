@@ -371,7 +371,6 @@ struct HermesSessionListView: View {
         }
         .task(id: DraftRead(connection: entry.connection.id, showsDrafts: statusFilter == .draft,
                             revision: ChatDraftStore.shared.sessionDraftRevision)) {
-            guard statusFilter == .draft else { return }
             let rows = await ChatDraftStore.shared.hermesSessionDraftKeys(server: entry.server, connectionID: entry.connection.id)
             if !Task.isCancelled, draftRows != rows { draftRows = rows }
         }
@@ -940,7 +939,8 @@ struct HermesSessionListView: View {
                     }
                 }
             },
-            addServer: home?.avatar.addServer
+            addServer: home?.avatar.addServer,
+            hasDraft: { viewModel.hasDraft(for: $0, in: draftRows) }
         )
     }
 

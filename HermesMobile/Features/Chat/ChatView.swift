@@ -2879,7 +2879,16 @@ struct ChatView: View {
     }
 
     private var displayTitle: String {
-        viewModel.displayTitle
+        let title = viewModel.displayTitle
+        guard title == String(localized: "Untitled Session"), session.title != title else { return title }
+        if showsNewChatControls { return String(localized: "New Chat") }
+        if let preview = session.hermes?.preview?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !preview.isEmpty { return preview }
+        guard !viewModel.hasOlderMessages, let first = displayedTranscriptMessages.first?.message,
+              first.role == "user", !first.isSteerMessage, let content = first.content,
+              let line = MessageAttachment.contentWithoutAttachedFilesMarker(in: content)
+                .split(maxSplits: 1, whereSeparator: \.isNewline).first else { return title }
+        return String(line.prefix(90))
     }
 
     private var agentName: String {

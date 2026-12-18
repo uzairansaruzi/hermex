@@ -213,6 +213,7 @@ struct SessionListRowActions {
     let refreshProjects: () -> Void
     let export: (SessionSummary, SessionExportFormat) -> Void
     var addServer: (() -> Void)?
+    var hasDraft: (SessionSummary) -> Bool = { _ in false }
 }
 
 enum SessionRowActionPolicy {
@@ -1389,6 +1390,7 @@ struct SessionInteractiveRow: View {
                 isViewingCachedData: viewModel.isViewingCachedData,
                 isCachedCopyProvisional: viewModel.isCachedCopyProvisional,
                 isUnread: viewModel.isUnread(session),
+                hasDraft: !isSelected && actions.hasDraft(session),
                 attentionState: viewModel.attentionState(for: session),
                 isAttentionStale: viewModel.attentionStatesAreStale,
                 searchExcerpt: viewModel.searchExcerpt(for: session, searchText: searchText)?

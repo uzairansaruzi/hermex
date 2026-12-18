@@ -176,6 +176,7 @@ import SwiftUI
                     .frame(maxWidth: .infinity)
                     .id("room-content")
                     .coordinateSpace(.named(ChatTranscriptView.contentCoordinateSpace))
+                    .environment(\.transcriptDisclosures, timeline.scrollReader.disclosures)
                     .background {
                         ChatScrollObserver(
                             isStreamingText: false, scrollPositionController: scrollPosition,

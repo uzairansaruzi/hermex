@@ -18,6 +18,7 @@ extension EnvironmentValues {
         case tool(String)
         case diff(String)
         case failure(String)
+        case prompt(String)
     }
 
     fileprivate var choices: [Key: Bool] = [:]

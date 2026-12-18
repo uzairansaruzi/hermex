@@ -1132,6 +1132,7 @@ private struct TranscriptRowContent: Equatable {
     private func messageRow(actions: TranscriptRowActions, isPreface: Bool = false) -> some View {
         ChatTranscriptMessageRow(
             message: transcriptMessage.message,
+            renderID: transcriptMessage.renderID,
             visibleIndex: transcriptMessage.loadedIndex,
             actionContext: isPreface ? nil : actions.handlers.actionContext(transcriptMessage.message, transcriptMessage.loadedIndex),
             isTerminalReply: isTerminalReply && !isPreface,
@@ -1348,6 +1349,7 @@ private struct ChatTranscriptMessageRow: View {
     @AppStorage(ChatTranscriptDisplaySettings.showsAssistantTurnTimestampsKey) private var showsTimestamps = ChatTranscriptDisplaySettings.defaultShowsTimestamps
 
     let message: ChatMessage
+    let renderID: String
     let visibleIndex: Int
     let actionContext: MessageActionContext?
     let isTerminalReply: Bool
@@ -1451,7 +1453,8 @@ private struct ChatTranscriptMessageRow: View {
             liveTokensPerSecond: liveTokensPerSecond,
             onAskHermex: { [actions] in actions.handlers.onAskHermex($0) },
             contextMenuActions: isUserMessage && !message.isSteerMessage ? (actionMenu?.items ?? []) : [],
-            contextMenuTime: usesPromptMenu ? metaTimeText : nil
+            contextMenuTime: usesPromptMenu ? metaTimeText : nil,
+            renderID: renderID
         )
     }
 
