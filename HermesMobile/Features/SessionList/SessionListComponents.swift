@@ -53,6 +53,7 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
     let rootRevision: Int
     var offersHideSidebar = false
     var sidebarRequests = 0
+    var sidebarHasFocus = false
     var search: ChatFind?
     var onCompactBack: (() -> Void)?
     @ViewBuilder let sidebar: Sidebar
@@ -109,8 +110,11 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
         .onChange(of: columnVisibility) { old, new in
             isCollapsedByUser = new.isCollapsedByUser(after: old, was: isCollapsedByUser)
         }
+        .onChange(of: sidebarHasFocus) {
+            compactColumn = sidebarHasFocus ? .sidebar : .detail
+        }
         .onChange(of: compactColumn) { _, column in
-            if column == .sidebar { onCompactBack?() }
+            if column == .sidebar && !sidebarHasFocus { onCompactBack?() }
         }
         .onChange(of: rootRevision) {
             columnVisibility = .settled(isRoomy: isRoomy, isCollapsedByUser: isCollapsedByUser)

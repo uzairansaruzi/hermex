@@ -60,6 +60,7 @@ struct HermesSessionListView: View {
     @State private var actionToast = ActionToastState()
     @FocusState private var isSearchFieldFocused: Bool
     @State private var searchRequests = 0
+    @State private var carriesSidebarSearch = false
     @State private var searchRetry = 0
     @State private var draftRows: Set<ChatDraftStore.DraftRow> = []
     @State private var wasBackgrounded = false
@@ -235,6 +236,18 @@ struct HermesSessionListView: View {
         .background(Color(.appCanvas))
         .modifier(chrome)
         .modifier(HomeHeaderScroll(requests: searchRequests))
+        .preserveNavigationOnResize(while: holdsSearch)
+        .onChange(of: home?.isSidebar) { _, isSidebar in
+            let editingSearch = usesSplit && isSearchExpanded && isSearchFieldFocused
+            carriesSidebarSearch = editingSearch && isSidebar == false
+            if editingSearch {
+                isSearchFieldFocused = false
+                searchRequests += 1
+            }
+        }
+        .onChange(of: searchRequests) {
+            if isSearchExpanded { isSearchFieldFocused = true }
+        }
     }
 
     var body: some View {
@@ -489,7 +502,13 @@ struct HermesSessionListView: View {
         covers.selectedSessionID
     }
 
+    private var holdsSearch: Bool {
+        home != nil && isSearchExpanded && (isSearchFieldFocused || carriesSidebarSearch)
+    }
+
     private func prepareRootSelection() {
+        carriesSidebarSearch = false
+        isSearchFieldFocused = false
         pendingUsage = nil
         if usesSplit { covers.bringForward() }
     }
@@ -497,7 +516,8 @@ struct HermesSessionListView: View {
     @ViewBuilder private var navigationSurface: some View {
         if usesSplit {
             SessionSplitView(rootRevision: covers.detailIdentity.hashValue, offersHideSidebar: home?.isSidebar == true,
-                             sidebarRequests: searchRequests, search: covers.chat == nil ? nil : covers.chatContinuity.find,
+                             sidebarRequests: searchRequests, sidebarHasFocus: holdsSearch,
+                             search: covers.chat == nil ? nil : covers.chatContinuity.find,
                              onCompactBack: {
                 if home?.isSidebar == false { covers.bringForward() }
             }) {
@@ -681,6 +701,7 @@ struct HermesSessionListView: View {
     }
 
     private func closeSearch() {
+        carriesSidebarSearch = false
         searchText = ""
         isSearchFieldFocused = false
         withAnimation(SessionListMotion.searchChromeAnimation(reduceMotion: reduceMotion)) { isSearchExpanded = false }
@@ -909,7 +930,6 @@ struct HermesSessionListView: View {
                 }
                 guard let listed = profile ?? session.profile,
                       let opened = session.hermesChat(on: entry.server, connection: entry.connection, listedIn: listed) else { return }
-                isSearchFieldFocused = false
                 viewModel.beginViewing(session)
                 prepareRootSelection()
                 covers.chat = opened
