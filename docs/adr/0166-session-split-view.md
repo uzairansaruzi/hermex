@@ -42,4 +42,6 @@ A size-class change (a Duo fold, an iPad resize, Stage Manager) rebuilds the Her
 
 A held split prefers the detail column when it collapses and hides the sidebar controls. Back clears the selection, so the compact stack that takes over doesn't push the same destination again.
 
-Lives in: `HermesMobile/ContentView.swift`, `HermesMobile/Features/SessionList/SessionListComponents.swift`
+The Chats home search holds the layout too while its field has focus. A split that collapses under it shows the sidebar and keeps holding until the search closes or a destination is picked, and the field is focused again after the size change.
+
+Lives in: `HermesMobile/ContentView.swift`, `HermesMobile/Features/SessionList/SessionListComponents.swift`, `HermesMobile/Features/SessionList/HermesSessionListView.swift`
