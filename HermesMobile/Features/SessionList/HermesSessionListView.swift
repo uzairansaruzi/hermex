@@ -248,6 +248,10 @@ struct HermesSessionListView: View {
         .onChange(of: searchRequests) {
             if isSearchExpanded { isSearchFieldFocused = true }
         }
+        .onChange(of: covers.detailIdentity) {
+            carriesSidebarSearch = false
+            isSearchFieldFocused = false
+        }
     }
 
     var body: some View {
