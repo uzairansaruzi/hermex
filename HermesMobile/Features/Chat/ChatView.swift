@@ -330,6 +330,7 @@ struct ChatView: View {
     let isHermesSession: Bool
     let hermesParentKey: String?
     let hermesRowWorkspace: String?
+    private let hermesPreview: String?
     let isCronRun: Bool
     let onReplaceHermesSession: ((HermesSessionChat) -> Void)?
     private let waitingShortcut: WaitingShortcutText?
@@ -483,6 +484,8 @@ struct ChatView: View {
         hermesSessionChatID = hermesSession?.id.uuidString
         hermesParentKey = hermesSession?.parentKey
         hermesRowWorkspace = hermesSession?.workspace
+        let preview = hermesSession?.preview?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        hermesPreview = preview.isEmpty ? nil : preview
         isCronRun = hermesSession?.isCronRun == true
         self.onReplaceHermesSession = onReplaceHermesSession
         hermesTranscriber = hermesSession.map { HermesTranscription.transcriber(for: $0) }
@@ -2881,11 +2884,11 @@ struct ChatView: View {
     private var displayTitle: String {
         let title = viewModel.displayTitle
         guard title == String(localized: "Untitled Session"), session.title != title else { return title }
+        if let hermesPreview { return hermesPreview }
         if showsNewChatControls { return String(localized: "New Chat") }
-        if let preview = session.hermes?.preview?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !preview.isEmpty { return preview }
-        guard !viewModel.hasOlderMessages, let first = displayedTranscriptMessages.first?.message,
-              first.role == "user", !first.isSteerMessage, let content = first.content,
+        guard !viewModel.hasOlderMessages, !viewModel.isViewingCachedData,
+              let content = displayedTranscriptMessages.lazy.map(\.message)
+                .first(where: { $0.role == "user" && !$0.isSteerMessage })?.content,
               let line = MessageAttachment.contentWithoutAttachedFilesMarker(in: content)
                 .split(maxSplits: 1, whereSeparator: \.isNewline).first else { return title }
         return String(line.prefix(90))

@@ -416,8 +416,12 @@ struct MessageBubbleView: View {
     }
 
     private var userBubbleIsExpanded: Bool {
-        get { promptExpansion[.prompt(renderID ?? message.id)] == true }
-        nonmutating set { promptExpansion[.prompt(renderID ?? message.id)] = newValue }
+        get { promptExpansion[promptExpansionKey] == true }
+        nonmutating set { promptExpansion[promptExpansionKey] = newValue }
+    }
+
+    private var promptExpansionKey: TranscriptDisclosures.Key {
+        .prompt("\(renderID ?? message.id):\(message.content?.hashValue ?? 0)")
     }
 
     private var userBubbleFoldToggle: some View {

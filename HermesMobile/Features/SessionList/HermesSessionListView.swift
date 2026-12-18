@@ -1693,7 +1693,8 @@ extension SessionSummary {
         hermesTarget(listedIn: profile).map {
             HermesSessionChat(server: server, connection: connection, target: $0, parentKey: parentSessionId,
                               botChatRoot: hermes?.botChatRoot, lineageRoot: hermes?.lineageRoot,
-                              title: MessageAttachment.hermesTitle(title), workspace: workspace, model: model)
+                              title: MessageAttachment.hermesTitle(title), preview: hermes?.preview,
+                              workspace: workspace, model: model)
         }
     }
 

@@ -1379,7 +1379,7 @@ struct SessionInteractiveRow: View {
     var searchText: String = ""
 
     var body: some View {
-        let isSelected = selectedSessionID != nil && session.sessionId == selectedSessionID
+        let isSelected = selectedSessionID.map { $0 == session.sessionId || $0 == session.hermes?.lineageRoot } ?? false
         Button {
             actions.open(session)
         } label: {
