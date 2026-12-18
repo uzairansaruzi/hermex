@@ -282,13 +282,17 @@ bar on the trailing edge, and 951x669 open, regular width, in the split.
 
 ## PR CI
 
-`.github/workflows/pr-ci.yml` pins the hosted Xcode path, iOS runtime, and phone
-model. Update these together after checking the runner's installed software;
-a missing pin fails setup rather than selecting another toolchain or runtime.
-CI tests on the iOS 27 simulator only. The `xcode-27` image ships no iOS 26
-runtime, and downloading one would add minutes to every run, so iOS 26 is
-deliberately not covered on CI to keep it fast. Run the affected tests on a
-local iOS 26 simulator when a change depends on OS behavior.
+`.github/workflows/pr-ci.yml` pins the hosted Xcode path (`Xcode_27.1.app`),
+iOS runtime (`SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-2`),
+and phone model (`iPhone 17`). Update these together after checking the
+runner's installed software; a missing pin fails setup rather than selecting
+another toolchain or runtime. `iOS-27-2` is the current full-device runtime on
+the `xcode-27` image (`iOS-27-0` predates the Xcode 27.1 SDK and spends
+minutes migrating on boot, and `iOS-27-1` ships only `iPhone Duo`). The
+`xcode-27` image ships no iOS 26 runtime, and downloading one would add
+minutes to every run, so iOS 26 is deliberately not covered on CI to keep it
+fast. Run the affected tests on a local iOS 26 simulator when a change depends
+on OS behavior.
 CI resolves the device UDID, builds for testing with no simulator running
 (disabling unused code coverage and compiler index store), and then runs
 `ci/run_ios_tests.py`. The runner boots the selected simulator and waits for
