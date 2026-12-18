@@ -289,10 +289,12 @@ CI tests on the iOS 27 simulator only. The `xcode-27` image ships no iOS 26
 runtime, and downloading one would add minutes to every run, so iOS 26 is
 deliberately not covered on CI to keep it fast. Run the affected tests on a
 local iOS 26 simulator when a change depends on OS behavior.
-CI resolves the device UDID, builds for testing with no simulator running, and
-then runs `ci/run_ios_tests.py`. The runner boots the selected simulator and
-waits for `simctl bootstatus -b`, runs the complete suite serially
-(`-parallel-testing-enabled NO`) via a PTY for unbuffered logs and stall
+CI resolves the device UDID, builds for testing with no simulator running
+(disabling unused code coverage and compiler index store), and then runs
+`ci/run_ios_tests.py`. The runner boots the selected simulator and waits for
+`simctl bootstatus -b`, runs the complete suite serially
+(`-parallel-testing-enabled NO`) from the generated `.xctestrun` with
+`NSUnbufferedIO=YES` for live unbuffered logs and silence-based stall
 detection, retries at most once only on clearly identified infrastructure
 failures (never on any failing test case), and always terminates its process
 group and shuts down the simulator before downstream steps run. Earlier hosted
@@ -309,11 +311,10 @@ experiments on Xcode 26 were measured and rejected (details in the closed PRs):
   typical PR built no faster; only reruns and test-only PRs gained. Package
   caching saved about 3 s net.
 
-The test step has a 25-minute hard cap (with a 22-minute internal runner budget,
-4-minute handshake stall cutoff, and 5-minute mid-run silence cutoff) inside a
-50-minute job budget, so a stalled runner cleans up cleanly and fails fast
-instead of leaking orphaned `xcodebuild` processes into reporting and artifact
-uploads.
+The test step has a 25-minute hard cap (with a 22-minute internal runner budget
+and a 6-minute silence cutoff reset on every byte of output) inside a 50-minute
+job budget, so a stalled runner cleans up cleanly and fails fast instead of
+leaking orphaned `xcodebuild` processes into reporting and artifact uploads.
 
 `ChatViewModelSendTests/testOnDeviceSpeechRendersAudioTheListenPlayerCanPlay`
 skips itself on CI, where it took from 2 s to over 6 minutes per run.
