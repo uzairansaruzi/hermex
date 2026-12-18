@@ -1207,7 +1207,7 @@ struct MessageComposerView: View {
             onRegistryChanged: onWorkspaceRegistryChanged
         )
         .themedPageBackground()
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 

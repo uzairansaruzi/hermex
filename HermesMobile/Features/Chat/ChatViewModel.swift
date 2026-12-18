@@ -1297,6 +1297,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             workspaceSuggestions = response.suggestions ?? []
         } catch {
             guard !Task.isCancelled else { return }
+            workspaceSuggestions = []
             lastError = error
             composerConfigurationErrorMessage = error.localizedDescription
         }

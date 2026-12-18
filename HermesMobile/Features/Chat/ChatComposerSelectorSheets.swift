@@ -14,6 +14,7 @@ struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
     @ViewBuilder let profileControl: () -> ProfileControl
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showsWorkspacePicker = false
 
     var body: some View {
@@ -21,11 +22,21 @@ struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
             AppList {
                 Button { showsWorkspacePicker = true } label: {
                     LabeledContent {
-                        Text(workspaceTitle).lineLimit(1).truncationMode(.middle)
+                        HStack(spacing: 6) {
+                            Text(workspaceTitle)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                                .truncationMode(.middle)
+                            Image(systemName: "chevron.forward")
+                                .font(AppFont.caption(weight: .semibold))
+                                .accessibilityHidden(true)
+                        }
                     } label: {
                         Label("Workspace", systemImage: "folder")
                     }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .disabled(isWorkspaceDisabled)
 
                 LabeledContent {
@@ -459,80 +470,89 @@ struct ComposerWorkspacePickerSheet: View {
     var onRegistryChanged: () async -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var prefix = ""
+    @State private var loadedPrefix: String?
     @State private var acceptedWorkspacePath: String?
     @State private var showsManagerSheet = false
+    @State private var registryRevision = 0
+    @FocusState private var isFocused: Bool
 
     var body: some View {
+        let rows = WorkspacePickerRows(
+            workspaceRoots: workspaceRoots,
+            current: selectedWorkspacePath,
+            suggestions: loadedPrefix == query ? suggestions : [],
+            query: query,
+            allowsCustomPath: allowsCustomPath
+        )
         NavigationStack {
             AppList {
                 Section {
-                    TextField("Workspace path", text: $prefix)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-
-                if allowsCustomPath, !prefix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Section { workspaceButton(path: prefix.trimmingCharacters(in: .whitespacesAndNewlines), name: nil) }
-                }
-
-                if let effectiveSelectedWorkspacePath, !effectiveSelectedWorkspacePath.isEmpty {
-                    Section("Current") {
-                        workspaceButton(path: effectiveSelectedWorkspacePath, name: String(localized: "Current Workspace"))
+                    pathField
+                    if let custom = rows.custom, HermesFolderCompletion.completes(custom.path) {
+                        workspaceButton(custom, custom: true)
                     }
                 }
 
-                if !savedWorkspaceRows.isEmpty {
+                if let current = rows.current {
+                    Section("Current") { workspaceButton(current, selected: true) }
+                }
+
+                if !rows.saved.isEmpty {
                     Section("Saved Workspaces") {
-                        ForEach(savedWorkspaceRows) { row in
-                            workspaceButton(path: row.path, name: row.name)
-                        }
+                        ForEach(rows.saved) { row in workspaceButton(row) }
                     }
                 }
 
-                if !suggestionRows.isEmpty {
+                if !rows.suggestions.isEmpty {
                     Section("Suggestions") {
-                        ForEach(suggestionRows, id: \.self) { path in
-                            workspaceButton(path: path, name: nil)
-                        }
+                        ForEach(rows.suggestions) { row in workspaceButton(row) }
                     }
                 }
 
-                if savedWorkspaceRows.isEmpty && suggestionRows.isEmpty {
+                if let custom = rows.custom, !HermesFolderCompletion.completes(custom.path) {
+                    Section { workspaceButton(custom, custom: true) }
+                }
+
+                if loadedPrefix == query, rows.isEmpty {
                     ContentUnavailableView {
                         Label("No Workspaces", systemImage: "folder")
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .themedPageBackground()
             .navigationTitle("Choose Workspace")
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar {
                 if managementServer != nil {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Manage") {
-                            showsManagerSheet = true
-                        }
+                        Button("Manage") { showsManagerSheet = true }
                     }
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") {
-                        dismiss()
-                    }
+                    Button("Done") { dismiss() }
                 }
             }
-            .task(id: prefix) {
-                if !prefix.isEmpty {
+            .task(id: SuggestionRequest(query: query, registryRevision: registryRevision)) {
+                let requested = query
+                loadedPrefix = nil
+                if !requested.isEmpty {
                     try? await Task.sleep(for: .milliseconds(250))
                     guard !Task.isCancelled else { return }
                 }
-                await onLoadSuggestions(prefix)
+                await onLoadSuggestions(requested)
+                guard !Task.isCancelled, requested == query else { return }
+                loadedPrefix = requested
             }
             .sheet(isPresented: $showsManagerSheet) {
                 if let managementServer {
                     WorkspaceManagerView(server: managementServer) {
+                        loadedPrefix = nil
                         await onRegistryChanged()
+                        registryRevision += 1
                     }
                     .adaptiveFormPresentation()
                 }
@@ -541,75 +561,184 @@ struct ComposerWorkspacePickerSheet: View {
         .adaptiveFormPresentation()
     }
 
-    private func workspaceButton(path: String, name: String?) -> some View {
-        Button {
-            guard acceptedWorkspacePath == nil else { return }
-            acceptedWorkspacePath = path
-            dismiss()
-            Task {
-                await onSelect(path)
-            }
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: path == effectiveSelectedWorkspacePath ? "checkmark.circle.fill" : "folder")
-                    .foregroundStyle(path == effectiveSelectedWorkspacePath ? Color.accentColor : Color(.appTextSecondary))
-                    .padding(.top, 2)
+    private var query: String { prefix.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name?.isEmpty == false ? name ?? path.lastPathComponentFallback : path.lastPathComponentFallback)
-                        .font(AppFont.body())
-                        .foregroundStyle(.appPrimary)
-
-                    Text(path)
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
-                        .lineLimit(2)
+    private var pathField: some View {
+        HStack(spacing: 6) {
+            if allowsCustomPath, let parent = WorkspacePickerRows.parent(of: query) {
+                Button {
+                    prefix = parent
+                } label: {
+                    Image(systemName: "arrow.up.circle")
+                        .frame(minWidth: 44, minHeight: 44)
                 }
+                .accessibilityLabel("Parent folder")
+                .accessibilityValue(parent)
+            } else {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.appSecondary)
+                    .accessibilityHidden(true)
+            }
 
-                Spacer(minLength: 0)
+            TextField("Workspace path", text: $prefix)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .truncationMode(.middle)
+                .submitLabel(.done)
+                .focused($isFocused)
+                .onSubmit { isFocused = false }
+
+            if !prefix.isEmpty {
+                Button {
+                    prefix = ""
+                    isFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.appSecondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .frame(minHeight: 44)
+        .buttonStyle(.plain)
+    }
+
+    private func workspaceButton(_ row: WorkspacePickerRow, selected: Bool = false, custom: Bool = false) -> some View {
+        let showsPath = row.title != row.path || custom
+        let scrollsPath = showsPath && dynamicTypeSize.isAccessibilitySize
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Button {
+                    guard acceptedWorkspacePath == nil else { return }
+                    acceptedWorkspacePath = row.path
+                    dismiss()
+                    guard !selected else { return }
+                    Task { await onSelect(row.path) }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: selected ? "checkmark.circle.fill" : custom ? "arrow.turn.down.right" : "folder")
+                            .foregroundStyle(selected ? Color.accentColor : Color(.appTextSecondary))
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .frame(minWidth: 22)
+                            .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(custom ? String(localized: "Use this folder") : row.title)
+                                .font(AppFont.body(weight: selected ? .semibold : .regular))
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                                .foregroundStyle(.appPrimary)
+                            if showsPath && !scrollsPath {
+                                Text(verbatim: row.path)
+                                    .font(AppFont.footnote())
+                                    .foregroundStyle(.appSecondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding(.vertical, 3)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityValue(Text(verbatim: row.path), isEnabled: scrollsPath)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+
+                if allowsCustomPath, !custom, HermesFolderCompletion.completes(row.path) {
+                    Button {
+                        prefix = row.path.hasSuffix("/") ? row.path : row.path + "/"
+                        isFocused = false
+                    } label: {
+                        Image(systemName: "arrow.forward.circle")
+                            .font(AppFont.title3())
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(Text("Open \(row.title)"))
+                    .accessibilityValue(row.path)
+                }
+            }
+
+            if scrollsPath {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(verbatim: row.path)
+                        .font(AppFont.footnote())
+                        .foregroundStyle(.appSecondary)
+                        .fixedSize()
+                        .frame(minHeight: 44)
+                }
+                .defaultScrollAnchor(.trailing, for: .initialOffset)
+                .defaultScrollAnchor(.leading, for: .alignment)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .environment(\.layoutDirection, .leftToRight)
+                .accessibilityHidden(true)
             }
         }
         .buttonStyle(.plain)
-        .contentShape(Rectangle())
         .disabled(acceptedWorkspacePath != nil)
     }
+}
 
-    private var savedWorkspaceRows: [WorkspacePickerRow] {
-        workspaceRoots.compactMap { root in
-            guard let path = root.path, !path.isEmpty else { return nil }
+private struct SuggestionRequest: Equatable {
+    let query: String
+    let registryRevision: Int
+}
+
+struct WorkspacePickerRows {
+    let current: WorkspacePickerRow?
+    let custom: WorkspacePickerRow?
+    let saved: [WorkspacePickerRow]
+    let suggestions: [WorkspacePickerRow]
+
+    var isEmpty: Bool { current == nil && custom == nil && saved.isEmpty && suggestions.isEmpty }
+
+    init(workspaceRoots: [WorkspaceRoot], current: String?, suggestions: [String], query: String, allowsCustomPath: Bool) {
+        func key(_ path: String) -> String {
+            guard allowsCustomPath, path.count > 1, path.hasSuffix("/") else { return path }
+            return String(path.dropLast())
+        }
+
+        let currentPath = current.flatMap { $0.isEmpty ? nil : $0 }
+        let currentKey = currentPath.map(key)
+        let selectedName = workspaceRoots.first { $0.path.map(key) == currentKey }?.name
+        self.current = currentPath.flatMap { path in
+            let matches = !HermesFolderCompletion.completes(query)
+                && (path.localizedStandardContains(query) || selectedName?.localizedStandardContains(query) == true)
+            guard query.isEmpty || key(query) == currentKey || matches else { return nil }
+            return WorkspacePickerRow(path: path, name: selectedName)
+        }
+
+        var seen = Set([self.current.map { key($0.path) }].compactMap { $0 })
+        saved = workspaceRoots.compactMap { root in
+            guard let path = root.path, !path.isEmpty,
+                  query.isEmpty || path.localizedStandardContains(query) || root.name?.localizedStandardContains(query) == true,
+                  seen.insert(key(path)).inserted else { return nil }
             return WorkspacePickerRow(path: path, name: root.name)
         }
-        .deduplicated()
-    }
-
-    private var suggestionRows: [String] {
-        let savedPaths = Set(savedWorkspaceRows.map(\.path))
-        var seen = Set<String>()
-        return suggestions.compactMap { path in
-            guard !path.isEmpty,
-                  !savedPaths.contains(path),
-                  path != effectiveSelectedWorkspacePath,
-                  seen.insert(path).inserted else { return nil }
-            return path
+        self.suggestions = suggestions.compactMap { path in
+            guard !path.isEmpty, seen.insert(key(path)).inserted else { return nil }
+            return WorkspacePickerRow(path: path)
         }
+        custom = allowsCustomPath && !query.isEmpty && !seen.contains(key(query))
+            ? WorkspacePickerRow(path: query) : nil
     }
 
-    private var effectiveSelectedWorkspacePath: String? {
-        acceptedWorkspacePath ?? selectedWorkspacePath
+    static func parent(of path: String) -> String? {
+        guard HermesFolderCompletion.completes(path), path != "/", path != "~/" else { return nil }
+        let trimmed = path.hasSuffix("/") ? path.dropLast() : path[...]
+        guard let slash = trimmed.lastIndex(of: "/") else { return nil }
+        return String(trimmed[...slash])
     }
 }
 
-private struct WorkspacePickerRow: Identifiable, Hashable {
+struct WorkspacePickerRow: Identifiable, Equatable {
     var id: String { path }
     let path: String
-    let name: String?
-}
+    var name: String?
 
-private extension Array where Element == WorkspacePickerRow {
-    func deduplicated() -> [WorkspacePickerRow] {
-        var seen = Set<String>()
-        return filter { seen.insert($0.path).inserted }
-    }
+    var title: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? path.lastPathComponentFallback }
 }
 
 extension String {
