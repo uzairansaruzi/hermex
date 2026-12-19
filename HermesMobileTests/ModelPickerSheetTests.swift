@@ -158,4 +158,67 @@ final class ModelPickerSheetTests: XCTestCase {
     private func descendants(of view: UIView) -> [UIView] {
         [view] + view.subviews.flatMap { descendants(of: $0) }
     }
+
+    func testHidingRateLimitedModelsDropsOnlyBenchedRows() {
+        let sonnet = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
+                                        providerID: "gpud", rateLimited: true)
+        let opus = ModelCatalogOption(id: "claude-sub/opus-5.5", displayName: "claude-sub/opus-5.5", providerID: "gpud")
+        let anthropic = ModelCatalogGroup(id: "anthropic", name: "Anthropic", providerID: "anthropic",
+                                          models: [option("claude-sonnet", provider: "anthropic")])
+        let gpud = ModelCatalogGroup(id: "gpud", name: "llmbox 3090 (gpud)", providerID: "gpud", models: [sonnet, opus])
+
+        let visible = [anthropic, gpud].hidingRateLimitedModels()
+
+        XCTAssertEqual(visible.map(\.id), ["anthropic", "gpud"])
+        XCTAssertEqual(visible.last?.models.map(\.id), ["claude-sub/opus-5.5"])
+    }
+
+    func testHidingRateLimitedModelsDropsAProviderLeftWithNoModels() {
+        let sonnet = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
+                                        providerID: "gpud", rateLimited: true)
+        let gpud = ModelCatalogGroup(id: "gpud", name: "llmbox 3090 (gpud)", providerID: "gpud", models: [sonnet])
+
+        XCTAssertEqual([gpud].hidingRateLimitedModels(), [])
+    }
+
+    func testHidingRateLimitedModelsKeepsTheOverflowSplitAndDropsBenchedRowsFromBothParts() {
+        let benchedModel = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
+                                              providerID: "gpud", rateLimited: true)
+        let healthyModel = ModelCatalogOption(id: "claude-sub/opus-5.5", displayName: "claude-sub/opus-5.5",
+                                              providerID: "gpud")
+        let healthyExtra = ModelCatalogOption(id: "claude-sub/haiku-5.5", displayName: "claude-sub/haiku-5.5",
+                                              providerID: "gpud")
+        let gpud = ModelCatalogGroup(id: "gpud", name: "llmbox 3090 (gpud)", providerID: "gpud",
+                                     models: [benchedModel, healthyModel], extraModels: [healthyExtra])
+
+        let visible = [gpud].hidingRateLimitedModels()
+
+        XCTAssertEqual(visible.first?.models.map(\.id), ["claude-sub/opus-5.5"])
+        XCTAssertEqual(visible.first?.extraModels.map(\.id), ["claude-sub/haiku-5.5"],
+                       "hiding must not expand the collapsed overflow")
+    }
+
+    func testTheSelectedModelStaysVisibleEvenWhileRateLimitedModelsAreHidden() {
+        let benchedSelected = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
+                                                 providerID: "gpud", rateLimited: true)
+        let benchedOther = ModelCatalogOption(id: "claude-sub/opus-5.5", displayName: "claude-sub/opus-5.5",
+                                              providerID: "gpud", rateLimited: true)
+        let gpud = ModelCatalogGroup(id: "gpud", name: "llmbox 3090 (gpud)", providerID: "gpud",
+                                     models: [benchedSelected, benchedOther])
+
+        let visible = [gpud].hidingRateLimitedModels(keeping: { $0.id == "claude-sub/sonnet-5.5" })
+
+        XCTAssertEqual(visible.first?.models.map(\.id), ["claude-sub/sonnet-5.5"],
+                       "a bench is a label, not a lockout: the active model never vanishes from the picker")
+    }
+
+    func testABenchedRowLabelSaysRateLimitedAndAHealthyOneDoesNot() {
+        let sonnet = ModelCatalogOption(id: "claude-sub/sonnet-5.5", displayName: "claude-sub/sonnet-5.5",
+                                        providerID: "gpud", rateLimited: true)
+        let opus = ModelCatalogOption(id: "claude-sub/opus-5.5", displayName: "claude-sub/opus-5.5", providerID: "gpud")
+
+        XCTAssertTrue(ModelPickerSheet.rowLabel(for: sonnet)
+            .hasSuffix(String(localized: " — rate limited")))
+        XCTAssertEqual(ModelPickerSheet.rowLabel(for: opus), "claude-sub/opus-5.5")
+    }
 }

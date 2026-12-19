@@ -54,6 +54,7 @@ struct ModelPickerSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.defaultMinListRowHeight) private var systemMinRowHeight
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ModelPickerRateLimitVisibility.key) private var hidesRateLimited = false
     @State private var currentGroupID: String?
     @State private var sectionExpansion = ComposerModelPickerSectionExpansionState()
     @State private var overflowExpansion = ModelPickerOverflowExpansionState()
@@ -84,6 +85,16 @@ struct ModelPickerSheet: View {
             .navigationTitle(configuration.navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if anyModelRateLimited {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            hidesRateLimited.toggle()
+                        } label: {
+                            Image(systemName: hidesRateLimited ? "eye.slash" : "eye")
+                        }
+                        .accessibilityLabel(Text(hidesRateLimited ? "Show rate limited models" : "Hide rate limited models"))
+                    }
+                }
                 if let effortTitle {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
@@ -586,7 +597,7 @@ struct ModelPickerSheet: View {
     private func modelOptionRowContent(_ option: ModelCatalogOption, showsProvider: Bool) -> some View {
         let selected = isSelected(option)
         let inFlight = Self.isInFlight(option, inFlightKey: inFlightKey)
-        let displayLabel = ModelDisplayNames.displayLabel(for: option.id, displayName: option.displayName)
+        let displayLabel = Self.rowLabel(for: option)
         let showsID = displayLabel.caseInsensitiveCompare(option.id) != .orderedSame
         let provider = modelGroups.providerName(for: option)
         let subtitle = [showsProvider ? provider : nil, showsID ? option.id : nil]
@@ -703,13 +714,22 @@ struct ModelPickerSheet: View {
         case .recent:
             options = ModelRecentsStore.visibleRecentOptions(in: modelGroups, recentKeys: recentModelKeys, favoriteKeys: [])
         }
+        let kept = hidesRateLimited ? options.filter { !$0.rateLimited || isSelected($0) } : options
         let query = trimmedSearchQuery
-        guard !query.isEmpty else { return options }
-        return options.filter { Self.matches($0, query: query, provider: modelGroups.providerName(for: $0)) }
+        guard !query.isEmpty else { return kept }
+        return kept.filter { Self.matches($0, query: query, provider: modelGroups.providerName(for: $0)) }
+    }
+
+    private var visibleGroups: [ModelCatalogGroup] {
+        hidesRateLimited ? modelGroups.hidingRateLimitedModels(keeping: isSelected) : modelGroups
+    }
+
+    private var anyModelRateLimited: Bool {
+        modelGroups.lazy.flatMap(\.allModels).contains(where: \.rateLimited)
     }
 
     private var filteredModelGroups: [ModelCatalogGroup] {
-        var groups = customModelGroups + Self.filteredGroups(modelGroups, query: trimmedSearchQuery)
+        var groups = customModelGroups + Self.filteredGroups(visibleGroups, query: trimmedSearchQuery)
         if trimmedSearchQuery.isEmpty, let currentGroupID,
            let index = groups.firstIndex(where: { $0.id == currentGroupID }), index > 0 {
             let active = groups.remove(at: index)
@@ -904,6 +924,11 @@ struct ModelPickerSheet: View {
             let term = String(word)
             return provider?.localizedStandardContains(term) == true || matchesTerm(option, term: term)
         }
+    }
+
+    static func rowLabel(for option: ModelCatalogOption) -> String {
+        let label = ModelDisplayNames.displayLabel(for: option.id, displayName: option.displayName)
+        return option.rateLimited ? label + String(localized: " — rate limited") : label
     }
 
     private static func matchesTerm(_ option: ModelCatalogOption, term query: String) -> Bool {
