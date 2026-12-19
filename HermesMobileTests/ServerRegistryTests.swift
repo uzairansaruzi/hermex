@@ -296,7 +296,7 @@ final class ServerRegistryTests: XCTestCase {
 
         _ = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false, loggedIn: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false, loggedIn: false)) },
             serverRegistry: registry
         )
 
@@ -310,7 +310,7 @@ final class ServerRegistryTests: XCTestCase {
         let registry = ServerRegistry(keychain: keychain, identityDefaults: .ephemeral())
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false, loggedIn: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false, loggedIn: false)) },
             serverRegistry: registry
         )
         await manager.configure(serverURLString: "example.test", password: "")
@@ -326,7 +326,7 @@ final class ServerRegistryTests: XCTestCase {
         let registry = ServerRegistry(keychain: keychain, identityDefaults: .ephemeral())
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false, loggedIn: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false, loggedIn: false)) },
             serverRegistry: registry
         )
         await manager.configure(serverURLString: "example.test", password: "")

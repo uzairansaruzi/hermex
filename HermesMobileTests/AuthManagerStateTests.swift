@@ -169,7 +169,7 @@ final class AuthManagerStateTests: XCTestCase {
         let client = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false))
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in client },
+            clientFactory: { _, _ in client },
             headerStore: CustomHeaderStore(),
             serverRegistry: registry
         )
@@ -219,7 +219,7 @@ final class AuthManagerStateTests: XCTestCase {
         let registry = ServerRegistry.inMemory(keychain: keychain)
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
             serverRegistry: registry
         )
         await manager.configure(serverURLString: "https://a.test", password: "")
@@ -383,7 +383,7 @@ final class AuthManagerStateTests: XCTestCase {
         let registry = ServerRegistry.inMemory(keychain: keychain)
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
             serverRegistry: registry
         )
 
@@ -398,7 +398,7 @@ final class AuthManagerStateTests: XCTestCase {
     func testAddServerNeedsPasswordWhenAuthEnabledAndNoPassword() async {
         let manager = AuthManager(
             keychain: InMemoryKeychainStore(),
-            probeClientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false)) },
             serverRegistry: ServerRegistry.inMemory()
         )
 
@@ -414,7 +414,7 @@ final class AuthManagerStateTests: XCTestCase {
         let registry = ServerRegistry.inMemory(keychain: keychain)
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
             serverRegistry: registry
         )
         await manager.configure(serverURLString: "https://a.test", password: "")
@@ -432,8 +432,7 @@ final class AuthManagerStateTests: XCTestCase {
         let registry = ServerRegistry.inMemory(keychain: keychain)
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
-            probeClientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
             serverRegistry: registry
         )
         await manager.configure(serverURLString: "https://a.test", password: "")
@@ -456,8 +455,7 @@ final class AuthManagerStateTests: XCTestCase {
         )
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { $0.absoluteString.contains("a.test") ? clientA : clientB },
-            probeClientFactory: { url, _ in url.absoluteString.contains("a.test") ? clientA : clientB },
+            clientFactory: { url, _ in url.absoluteString.contains("a.test") ? clientA : clientB },
             headerStore: CustomHeaderStore(),
             serverRegistry: registry
         )
@@ -487,7 +485,7 @@ final class AuthManagerStateTests: XCTestCase {
         let registry = ServerRegistry(keychain: keychain, identityDefaults: defaults)
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
             serverRegistry: registry
         )
         await manager.configure(serverURLString: "https://a.test", password: "")
@@ -515,7 +513,7 @@ final class AuthManagerStateTests: XCTestCase {
         registry.activate(url: try XCTUnwrap(URL(string: "https://b.test")))
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
             serverRegistry: registry
         )
         await manager.configure(serverURLString: "https://a.test", password: "")
@@ -533,7 +531,7 @@ final class AuthManagerStateTests: XCTestCase {
     func testDevAutoLoginSignsInFromLaunchEnvironment() async throws {
         let manager = AuthManager(
             keychain: InMemoryKeychainStore(),
-            clientFactory: { _ in
+            clientFactory: { _, _ in
                 MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
             },
             serverRegistry: ServerRegistry.inMemory()
@@ -581,7 +579,7 @@ final class AuthManagerStateTests: XCTestCase {
     ) async throws -> AuthManager {
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
             headerStore: headerStore,
             serverRegistry: registry ?? ServerRegistry.inMemory(keychain: keychain),
             hermesConnections: connections ?? HermesConnections(),
@@ -858,7 +856,7 @@ final class AuthManagerStateTests: XCTestCase {
 
     private func makeFormManager(keychain: InMemoryKeychainStore, headerStore: CustomHeaderStore = CustomHeaderStore()) -> AuthManager {
         let webui = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false))
-        return AuthManager(keychain: keychain, clientFactory: { _ in webui }, probeClientFactory: { _, _ in webui },
+        return AuthManager(keychain: keychain, clientFactory: { _, _ in webui },
                            headerStore: headerStore, serverRegistry: ServerRegistry.inMemory(keychain: keychain),
                            hermesConnections: HermesConnections(), preferences: .ephemeral())
     }
@@ -868,6 +866,47 @@ final class AuthManagerStateTests: XCTestCase {
                           host script: @escaping (URLRequest) -> HermesHostFixture.Reply? = { _ in nil }) -> OnboardingViewModel {
         OnboardingViewModel(entry: entry, moveSource: moveSource, hermesConfiguration: { HermesHostFixture.configuration(script) },
                             hermesGateway: .init(socketFactory: { _ in socket() }))
+    }
+
+    func testWebuiSignInAgainKeepsSavedCredentialsWithTheirServer() async throws {
+        defer { HermesHostFixture.reset() }
+        let serverA = try XCTUnwrap(URL(string: "https://a.test"))
+        let clientA = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
+        let clientB = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false),
+                                        loginResponse: LoginResponse(ok: false, message: nil, error: "nope"))
+        var sent: [(server: String, headers: [String])] = []
+        let keychain = InMemoryKeychainStore()
+        let manager = AuthManager(keychain: keychain, clientFactory: { url, headers in
+            sent.append((url.absoluteString, headers.map(\.value)))
+            return url == serverA ? clientA : clientB
+        }, headerStore: CustomHeaderStore(), serverRegistry: ServerRegistry.inMemory(keychain: keychain),
+           hermesConnections: HermesConnections(), preferences: .ephemeral())
+        await manager.configure(serverURLString: serverA.absoluteString, password: "a-pw",
+                                customHeaders: [CustomHeader(name: "X-A", value: "a-token")])
+        manager.handleAPIError(APIError.unauthorized)
+        let form = OnboardingViewModel(savedServer: serverA, savedHeaders: manager.savedCustomHeaders(for: serverA),
+                                       hermesConfiguration: { HermesHostFixture.configuration { _ in .json(404, .object([:])) } })
+        form.password = "a-pw"
+
+        form.serverURLString = "https://b.test"
+        XCTAssertFalse(form.showsPasswordField)
+        form.customHeaders[0].name = "x-a"
+        await form.connect(authManager: manager)
+        form.password = "b-pw"
+        await form.connect(authManager: manager)
+
+        XCTAssertEqual(clientB.loginPasswords, ["b-pw"])
+        XCTAssertFalse(sent.contains { $0.server == "https://b.test" && $0.headers.contains("a-token") })
+        XCTAssertEqual(manager.state, .loggedOut(server: serverA))
+        XCTAssertEqual(manager.currentCustomHeaders.map(\.value), ["a-token"])
+        XCTAssertEqual(manager.savedCustomHeaders(for: serverA).map(\.value), ["a-token"])
+
+        form.serverURLString = serverA.absoluteString
+        form.password = "a-pw"
+        await form.connect(authManager: manager)
+
+        XCTAssertEqual(manager.state, .loggedIn(server: serverA))
+        XCTAssertEqual(sent.last?.headers, ["a-token"])
     }
 
     func testTheConnectFormAddsAHermesServerFromOnboardingAndFromAddServer() async throws {
@@ -1172,7 +1211,7 @@ final class AuthManagerStateTests: XCTestCase {
         let keychain = InMemoryKeychainStore()
         let preferences = UserDefaults.ephemeral()
         let webui = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
-        let manager = AuthManager(keychain: keychain, clientFactory: { _ in webui }, probeClientFactory: { _, _ in webui },
+        let manager = AuthManager(keychain: keychain, clientFactory: { _, _ in webui },
                                   headerStore: CustomHeaderStore(), serverRegistry: ServerRegistry.inMemory(keychain: keychain),
                                   hermesConnections: HermesConnections(), preferences: preferences)
         await manager.configure(serverURLString: webuiServer.absoluteString, password: "webui-pw")
@@ -1211,7 +1250,7 @@ final class AuthManagerStateTests: XCTestCase {
             ?? MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in client },
+            clientFactory: { _, _ in client },
             logoutTimeout: logoutTimeout,
             serverRegistry: ServerRegistry.inMemory()
         )

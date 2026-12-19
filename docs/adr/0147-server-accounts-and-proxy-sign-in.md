@@ -10,7 +10,7 @@ Lives in: `HermesMobile/Auth/AuthManager.swift`, `HermesMobileTests/CustomHeader
 
 ## Prefill custom headers only when onboarding signs in again
 
-Because headers survive a session-expiry sign-out, `AddServerView` hands `authManager.currentCustomHeaders` to `OnboardingViewModel` only for the `.onboarding` entry, which fills them in again (they are empty on first run or after a full sign-out). Settings' Add Server passes none, so it never sees the active server's headers.
+Because headers survive a session-expiry sign-out, `AddServerView` hands the signed-out server's scoped Keychain headers (`authManager.savedCustomHeaders(for:)`) to `OnboardingViewModel` only when it signs a saved server in again, which fills them in again for that address alone (#1977). First run and Settings' Add Server pass none, so they never see the active server's headers.
 
 Lives in: `HermesMobile/Features/Settings/AddServerView.swift`
 

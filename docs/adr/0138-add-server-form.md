@@ -16,7 +16,7 @@ Lives in: `HermesMobile/Features/Onboarding/OnboardingViewModel.swift`
 
 ## Clear the typed password when the probed address or headers change
 
-`OnboardingViewModel.invalidateProbedAuthStatusIfNeeded` hides the password field until the new inputs answer and clears the password, so one typed for the old address or headers never goes out with the new ones. A saved server's re-sign-in keeps its field until a probe answered, so this never hides it early.
+`OnboardingViewModel.invalidateProbedAuthStatusIfNeeded` hides the password field until the new inputs answer and clears the password, so one typed for the old address or headers never goes out with the new ones. A saved server's re-sign-in keeps its field until a probe answered, but only while the address is that server's under webui rules (`AuthManager.normalizedServerURL`, the rules `configure` uses). The form loads the saved headers from the account's scoped Keychain entry (`AuthManager.savedCustomHeaders(for:)`), not the live store, and `OnboardingViewModel.headers(sentTo:)` sends those rows, tracked by ID while they keep their saved value (a rename doesn't free one; typing a new value makes it the user's), only to that address, and a Hermes dashboard found at another address clears the typed password. Nothing is withheld or restored in form state, so returning to the saved address or reopening the form brings them back (#1977).
 
 Lives in: `HermesMobile/Features/Onboarding/OnboardingViewModel.swift`
 

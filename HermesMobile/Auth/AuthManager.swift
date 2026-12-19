@@ -53,8 +53,7 @@ final class AuthManager {
     @ObservationIgnored var askedAboutMoveThisLaunch = false
 
     let keychain: any KeychainStoring
-    private let clientFactory: (URL) -> any AuthAPIClient
-    private let probeClientFactory: (URL, [CustomHeader]) -> any AuthAPIClient
+    private let clientFactory: (URL, [CustomHeader]) -> any AuthAPIClient
     private let headerStore: CustomHeaderStore
     private let logoutTimeout: Duration
     let serverRegistry: ServerRegistry
@@ -66,8 +65,7 @@ final class AuthManager {
 
     init(
         keychain: any KeychainStoring = KeychainStore(),
-        clientFactory: @escaping (URL) -> any AuthAPIClient = { APIClient(baseURL: $0) },
-        probeClientFactory: @escaping (URL, [CustomHeader]) -> any AuthAPIClient = { url, headers in
+        clientFactory: @escaping (URL, [CustomHeader]) -> any AuthAPIClient = { url, headers in
             APIClient(baseURL: url, customHeaderProvider: { headers })
         },
         headerStore: CustomHeaderStore = .shared,
@@ -80,7 +78,6 @@ final class AuthManager {
     ) {
         self.keychain = keychain
         self.clientFactory = clientFactory
-        self.probeClientFactory = probeClientFactory
         self.headerStore = headerStore
         self.logoutTimeout = logoutTimeout
         self.serverRegistry = serverRegistry
@@ -128,18 +125,19 @@ final class AuthManager {
         headerStore.snapshot()
     }
 
+    func savedCustomHeaders(for server: URL) -> [CustomHeader] {
+        let scoped = try? keychain.load(.customHeaders, scope: server.absoluteString)
+        let legacy = server == state.server ? try? keychain.load(.customHeaders) : nil
+        return .decodeFromStorage(scoped ?? legacy)
+    }
+
     func testConnection(
         serverURLString: String,
         customHeaders: [CustomHeader]? = nil
     ) async throws -> AuthStatusResponse {
-        if let customHeaders {
-            headerStore.replace(with: customHeaders.sanitizedForStorage())
-        }
-
         let serverURL = try Self.normalizedServerURL(from: serverURLString)
-        let client = clientFactory(serverURL)
-
-        return try await testConnection(client: client)
+        let headers = customHeaders?.sanitizedForStorage() ?? savedCustomHeaders(for: serverURL)
+        return try await testConnection(client: clientFactory(serverURL, headers))
     }
 
     private func testConnection(client: any AuthAPIClient) async throws -> AuthStatusResponse {
@@ -158,17 +156,14 @@ final class AuthManager {
     ) async {
         lastErrorMessage = nil
 
-        if let customHeaders {
-            headerStore.replace(with: customHeaders.sanitizedForStorage())
-        }
-
         do {
             let serverURL = try Self.normalizedServerURL(from: serverURLString)
             guard kind(of: serverURL) == .webui else {
                 lastErrorMessage = String(localized: "This server is already configured.")
                 return
             }
-            let client = clientFactory(serverURL)
+            let headers = customHeaders?.sanitizedForStorage() ?? savedCustomHeaders(for: serverURL)
+            let client = clientFactory(serverURL, headers)
             let authStatus = try await testConnection(client: client)
 
             if let message = Self.unsupportedSignInMessage(for: authStatus) {
@@ -184,13 +179,14 @@ final class AuthManager {
 
                 let loginResponse = try await client.login(password: password)
                 guard loginResponse.ok == true else {
-                    state = .loggedOut(server: serverURL)
+                    if state.server == nil || state.server == serverURL { state = .loggedOut(server: serverURL) }
                     lastErrorMessage = APIError.unauthorized.localizedDescription
                     return
                 }
             }
 
             try keychain.save(serverURL.absoluteString, forKey: .serverURL)
+            headerStore.replace(with: headers)
             serverRegistry.activate(url: serverURL)
             persistCustomHeaders(for: serverURL)
             refreshServers()
@@ -228,7 +224,7 @@ final class AuthManager {
         }
 
         let newHeaders = customHeaders.sanitizedForStorage()
-        let client = probeClientFactory(serverURL, newHeaders)
+        let client = clientFactory(serverURL, newHeaders)
         var serverAnswered = false
 
         do {
@@ -517,7 +513,7 @@ final class AuthManager {
     }
 
     private func attemptBestEffortServerLogout(server: URL) async {
-        let client = clientFactory(server)
+        let client = clientFactory(server, headerStore.snapshot())
         let timeout = logoutTimeout
 
         let logoutTask = Task { @MainActor in
