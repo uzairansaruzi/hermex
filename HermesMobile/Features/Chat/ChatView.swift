@@ -4130,9 +4130,13 @@ struct ChatView: View {
             if viewModel.isHermesReconnecting {
                 await viewModel.networkPathDidChange(modelContext: modelContext)
             } else {
-                await loadMessages(appliesInitialFocus: false)
+                await viewModel.loadMessages(modelContext: modelContext)
+                guard !Task.isCancelled else { return }
+                await viewModel.reconnectStreamIfNeeded(modelContext: modelContext)
             }
-            if !Task.isCancelled { reconnectAttempt = nil }
+            guard !Task.isCancelled else { return }
+            reconnectAttempt = nil
+            if let lastError = viewModel.lastError { onAPIError(lastError) }
         }
     }
 

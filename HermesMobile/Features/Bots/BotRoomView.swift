@@ -101,10 +101,6 @@ import SwiftUI
             find.title = reader.room.name
             find.assistant = String(localized: "Bots")
         }
-        .onChange(of: find.target) {
-            guard let target = find.target, let sequence = Int(target.renderID) else { return }
-            timeline.pendingSequence = sequence
-        }
         .onChange(of: AppLock.shared.isLocked) { if AppLock.shared.isLocked { find.close() } }
         .themedPageBackground()
         .task(id: pill?.errorText) {
@@ -234,6 +230,7 @@ import SwiftUI
                 proxy.scrollTo(sequence, anchor: .center)
                 timeline.pendingSequence = nil
             }
+            .task(id: find.target) { await revealMatch(proxy: proxy) }
             .onChange(of: reader.events.last?.seq, initial: true) { seedWindow() }
             .onChange(of: reader.link) { seedWindow() }
             .onChange(of: reader.events.last?.seq) {
@@ -280,6 +277,31 @@ import SwiftUI
 
     private func seedWindow() {
         timeline.window.seed(reader.events, live: reader.link == .live, following: followsLatest)
+    }
+
+    private func revealMatch(proxy: ScrollViewProxy) async {
+        guard let target = find.target, let sequence = Int(target.renderID),
+              reader.events.contains(where: { $0.seq == sequence }) else { return }
+        handleFollowEvent(.userScrollBegin)
+        scrollPosition.stopMomentum()
+        timeline.window.reveal(sequence, in: reader.events)
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        await Task.yield()
+        guard !Task.isCancelled, find.target == target else { return }
+        let context = UnitPoint(x: 0.5, y: 0.35)
+        withTransaction(transaction) { proxy.scrollTo(sequence, anchor: context) }
+        await Task.yield()
+        guard !Task.isCancelled, find.target == target else { return }
+        let anchor = scrollPosition.searchAnchor(for: target.renderID, highlight: find.highlight, fallback: context)
+        if anchor != context {
+            withTransaction(transaction) { proxy.scrollTo(sequence, anchor: anchor) }
+        }
+        guard find.revealedTarget != target else { return }
+        find.revealedTarget = target
+        if UIAccessibility.isVoiceOverRunning {
+            AccessibilityNotification.Announcement(find.resultLabel).post()
+        }
     }
 
     private func loadEarlier(proxy: ScrollViewProxy) {
@@ -404,19 +426,18 @@ private struct BotRoomFindDriver: View {
 
     private func loadEarlier(_ token: UUID) async {
         let speaker = find.speaker
-        func matching() -> Int {
-            ChatMatch.room(reader.events, in: reader.room, term: find.term)
-                .count { speaker == .all || $0.speaker == speaker }
+        let oldest = reader.events.first?.seq ?? .max
+        func foundEarlier() -> Bool {
+            ChatMatch.room(reader.events.filter { $0.seq < oldest }, in: reader.room, term: find.term)
+                .contains { speaker == .all || $0.speaker == speaker }
         }
-        let initial = matching()
         var loaded = false
         while find.requestedEarlier == token, reader.hasEarlier, reader.link == .live {
-            let before = reader.events.count
-            await reader.loadEarlier()
+            let succeeded = await reader.loadEarlier()
             guard !Task.isCancelled, find.requestedEarlier == token else { return }
-            guard reader.events.count > before else { break }
+            guard succeeded else { break }
             loaded = true
-            if matching() > initial { break }
+            if foundEarlier() { break }
         }
         guard find.requestedEarlier == token else { return }
         find.finishedLoadingEarlier(loaded)

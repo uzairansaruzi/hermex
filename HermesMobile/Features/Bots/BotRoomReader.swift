@@ -264,8 +264,8 @@ import Observation
         } catch { fail(error, client) }
     }
 
-    func loadEarlier() async {
-        guard let client = wire, link == .live, hasEarlier, !loadingEarlier, !Task.isCancelled else { return }
+    @discardableResult func loadEarlier() async -> Bool {
+        guard let client = wire, link == .live, hasEarlier, !loadingEarlier, !Task.isCancelled else { return false }
         loadingEarlier = true
         defer { if wire === client { loadingEarlier = false } }
         let boundary = log.earlierBoundary
@@ -275,8 +275,10 @@ import Observation
             try check(client)
             for page in pages { log.apply(page) }
             log.loadedEarlier(from: start); publishLog()
+            return true
         } catch {
             if !Task.isCancelled { fail(error, client) }
+            return false
         }
     }
 
