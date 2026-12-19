@@ -792,8 +792,11 @@ final class ChatDraftStore {
                 if draft.text == merged { draft.text = unsent }
                 if origin != nil { draft.textOrigin = earlierOrigin }
             }
-            uncommittedStagedFiles.subtract(records.compactMap(\.file))
-            if (try? await flush()) != nil { await deleteCopies() }
+            if (try? await flush()) != nil {
+                await deleteCopies()
+            } else {
+                uncommittedStagedFiles.subtract(records.compactMap(\.file))
+            }
             throw error
         }
         if !records.isEmpty {
