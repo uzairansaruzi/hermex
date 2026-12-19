@@ -3881,6 +3881,7 @@ struct ChatView: View {
     }
 
     private func handlePhotoSelection(_ media: [HermexPickedMedia]) async {
+        viewModel.setUploadAttachmentError(nil)
         for item in media {
             guard !Task.isCancelled else { return }
             await viewModel.uploadAttachment(
@@ -3899,12 +3900,13 @@ struct ChatView: View {
             return
         }
 
+        viewModel.setUploadAttachmentError(nil)
         for url in fileURLs {
             do {
                 let file = try loadPastedFile(from: url, suggestedName: nil)
                 await viewModel.uploadAttachment(data: file.data, filename: file.filename)
             } catch {
-                viewModel.setUploadAttachmentError(error.localizedDescription)
+                viewModel.reportAttachmentError(error)
             }
         }
     }
@@ -3919,12 +3921,13 @@ struct ChatView: View {
             return
         }
 
+        viewModel.setUploadAttachmentError(nil)
         for provider in fileProviders {
             do {
                 let file = try await loadPastedFile(from: provider)
                 await viewModel.uploadAttachment(data: file.data, filename: file.filename)
             } catch {
-                viewModel.setUploadAttachmentError(error.localizedDescription)
+                viewModel.reportAttachmentError(error)
             }
         }
     }
@@ -3939,12 +3942,13 @@ struct ChatView: View {
             return
         }
 
+        viewModel.setUploadAttachmentError(nil)
         for provider in imageProviders {
             do {
                 let image = try await loadPastedImage(from: provider)
                 await viewModel.uploadAttachment(data: image.data, filename: image.filename, previewData: image.data)
             } catch {
-                viewModel.setUploadAttachmentError(error.localizedDescription)
+                viewModel.reportAttachmentError(error)
             }
         }
     }
@@ -3955,6 +3959,7 @@ struct ChatView: View {
             return
         }
 
+        viewModel.setUploadAttachmentError(nil)
         for image in images {
             guard let data = image.jpegData(compressionQuality: 0.92) ?? image.pngData() else {
                 viewModel.setUploadAttachmentError(String(localized: "Could not read the pasted image."))
@@ -3998,12 +4003,13 @@ struct ChatView: View {
             return
         }
 
+        viewModel.setUploadAttachmentError(nil)
         for url in fileURLs {
             do {
                 let file = try loadPastedFile(from: url, suggestedName: nil)
                 await viewModel.uploadAttachment(data: file.data, filename: file.filename)
             } catch {
-                viewModel.setUploadAttachmentError(error.localizedDescription)
+                viewModel.reportAttachmentError(error)
             }
         }
     }
@@ -4031,9 +4037,8 @@ struct ChatView: View {
         else {
             return
         }
-        if isHermesSession { throw BotAttachmentFailure.limit }
-
         let filename = url.lastPathComponent.isEmpty ? String(localized: "Selected file") : url.lastPathComponent
+        if isHermesSession { throw SkippedBotAttachment(name: filename, reason: .fileTooLarge) }
         throw PastedFileError.fileTooLarge(filename: filename)
     }
 

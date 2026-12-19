@@ -28,6 +28,7 @@ protocol ChatAttachmentCoordinatorDelegate: AnyObject {
 final class ChatAttachmentCoordinator {
     private(set) var pendingAttachments: [PendingAttachment] = []
     private(set) var uploadAttachmentErrorMessage: String?
+    private var skippedAttachments: [SkippedBotAttachment] = []
     private(set) var localAttachmentPreviews: [String: [String: Data]] = [:]
     private var activeUploadCount = 0
     private var stagingIDs: Set<UUID> = []
@@ -252,25 +253,29 @@ final class ChatAttachmentCoordinator {
         stagingIDs.insert(stagingID)
         activeUploadCount += 1
         uploadStartGeneration += 1
-        uploadAttachmentErrorMessage = nil
         refreshAttachmentSlots()
         defer {
             stagingIDs.remove(stagingID)
             activeUploadCount = max(activeUploadCount - 1, 0)
             refreshAttachmentSlots()
         }
-        let prepared: (data: Data, name: String, mime: String, image: Bool)
-        do {
-            guard pendingAttachments.count + stagingIDs.count <= HermexAttachmentPickerPolicy.maximumBotAttachments,
-                  !data.isEmpty, data.count <= BotAttachmentUpload.maximumFileBytes
-            else { throw BotAttachmentFailure.limit }
-            prepared = try await Task.detached { try BotAttachmentUpload.prepare(data: data, filename: filename) }.value
-            let staged = pendingAttachments.reduce(stagingBytes) { $0 + ($1.size ?? BotAttachmentUpload.maximumFileBytes) }
-            guard staged + prepared.data.count <= BotAttachmentUpload.maximumTotalBytes else { throw BotAttachmentFailure.limit }
-        } catch {
-            uploadAttachmentErrorMessage = error.localizedDescription
+        let skip = { (reason: SkippedBotAttachment.Reason) -> PendingAttachment? in
+            self.reportAttachmentError(SkippedBotAttachment(name: filename, reason: reason))
             return nil
         }
+        guard pendingAttachments.count + stagingIDs.count <= HermexAttachmentPickerPolicy.maximumBotAttachments else {
+            return skip(.tooMany)
+        }
+        guard !data.isEmpty else { return skip(.unreadable) }
+        guard data.count <= BotAttachmentUpload.maximumFileBytes else { return skip(.fileTooLarge) }
+        let prepared: (data: Data, name: String, mime: String, image: Bool)
+        do {
+            prepared = try await Task.detached { try BotAttachmentUpload.prepare(data: data, filename: filename) }.value
+        } catch {
+            return skip(error as? BotAttachmentFailure == .limit ? .fileTooLarge : .unreadable)
+        }
+        let staged = pendingAttachments.reduce(stagingBytes) { $0 + ($1.size ?? BotAttachmentUpload.maximumFileBytes) }
+        guard staged + prepared.data.count <= BotAttachmentUpload.maximumTotalBytes else { return skip(.messageTooLarge) }
         stagingBytes += prepared.data.count
         defer { stagingBytes -= prepared.data.count }
         guard let file = await saveDraftCopy(prepared.data, filename: prepared.name, attachmentID: stagingID,
@@ -443,7 +448,7 @@ final class ChatAttachmentCoordinator {
     func clearPendingAttachments() {
         pendingAttachments.removeAll()
         refreshAttachmentSlots()
-        uploadAttachmentErrorMessage = nil
+        setUploadAttachmentError(nil)
     }
 
     func removePendingAttachment(id: UUID) {
@@ -452,7 +457,17 @@ final class ChatAttachmentCoordinator {
     }
 
     func setUploadAttachmentError(_ message: String?) {
+        skippedAttachments = []
         uploadAttachmentErrorMessage = message
+    }
+
+    func reportAttachmentError(_ error: Error) {
+        guard let skipped = error as? SkippedBotAttachment else {
+            uploadAttachmentErrorMessage = error.localizedDescription
+            return
+        }
+        skippedAttachments.append(skipped)
+        uploadAttachmentErrorMessage = SkippedBotAttachment.summary(skippedAttachments)
     }
 
     func deleteDraftCopy(named fileName: String, attachmentID: UUID) async {
