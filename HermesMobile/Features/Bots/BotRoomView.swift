@@ -422,6 +422,7 @@ private struct BotRoomFindDriver: View {
             .task(id: EarlierRequest(token: find.requestedEarlier, resumed: resumed)) {
                 guard let token = find.requestedEarlier else { return }
                 guard reader.link == .live else {
+                    guard !reader.needsSignIn else { return find.finishedLoadingEarlier(false) }
                     awaitingLink = token
                     reconnect()
                     return
@@ -433,7 +434,7 @@ private struct BotRoomFindDriver: View {
                 switch link {
                 case .live:
                     awaitingLink = nil
-                    resumed = token
+                    resumed = UUID()
                 case .stopped:
                     awaitingLink = nil
                     find.finishedLoadingEarlier(false)
