@@ -177,15 +177,15 @@ import Observation
 
     func testFailedTurnRendersSavedErrorWhenErrorSurfaceIsValid() {
         let fallback = "This turn did not complete. Some actions may already have run; verify their effects before resending."
-        let reason = "HTTP 402: usage window and credits exhausted."
         let projected = HermesTranscriptProjection.project([
             row(1, "assistant", fallback, [
                 "display_kind": .string("failed_turn"),
                 "display_metadata": .object([
-                    "error": .string(reason),
+                    "error": .string("HTTP 402"),
                     "error_surface": .object([
-                        "layer": .string("provider"),
-                        "code": .string("usage_window_and_credits_exhausted")
+                        "layer": .string("billing"),
+                        "code": .string("usage_window"),
+                        "message": .string("You've hit your weekly limit.")
                     ])
                 ])
             ]),
@@ -195,14 +195,14 @@ import Observation
             row(3, "assistant", fallback, [
                 "display_kind": .string("failed_turn"),
                 "display_metadata": .object([
-                    "error": .string(reason),
-                    "error_surface": .string("malformed")
+                    "error": .string("Connection error."),
+                    "error_surface": .object(["layer": .string("bogus")])
                 ])
             ])
         ], root: "tip").messages
 
         XCTAssertEqual(projected.count, 3)
-        XCTAssertEqual(projected[0].assistantDisplayText, reason + "\n\n" + fallback)
+        XCTAssertEqual(projected[0].assistantDisplayText, "You've hit your weekly limit.\nHTTP 402\n\n" + fallback)
         XCTAssertEqual(projected[1].assistantDisplayText, fallback)
         XCTAssertEqual(projected[2].assistantDisplayText, fallback)
     }

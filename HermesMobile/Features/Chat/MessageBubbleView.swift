@@ -263,6 +263,30 @@ struct MessageBubbleView: View {
         loadMediaData: ((TranscriptMediaReference) async -> Data?)?,
         onPreviewMedia: ((TranscriptMediaReference) -> Void)?
     ) -> some View {
+        if let reason = message.failedTurnErrorText {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: reason)
+                    .responseSelectableText(reason, separator: "\n\n")
+                    .font(AppFont.body())
+                    .foregroundStyle(.appPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .responseTextSelectionPolicy()
+                assistantBody(segments: segments, loadMediaImage: loadMediaImage,
+                              loadMediaData: loadMediaData, onPreviewMedia: onPreviewMedia)
+            }
+        } else {
+            assistantBody(segments: segments, loadMediaImage: loadMediaImage,
+                          loadMediaData: loadMediaData, onPreviewMedia: onPreviewMedia)
+        }
+    }
+
+    @ViewBuilder
+    private func assistantBody(
+        segments: [TranscriptMediaSegment],
+        loadMediaImage: TranscriptMediaImageLoader?,
+        loadMediaData: ((TranscriptMediaReference) async -> Data?)?,
+        onPreviewMedia: ((TranscriptMediaReference) -> Void)?
+    ) -> some View {
         if segments.containsTranscriptMedia {
             TranscriptMediaContentView(
                 segments: segments,
@@ -636,8 +660,11 @@ struct MessageBubbleView: View {
     }
 
     private var messageText: String {
-        let text = message.assistantDisplayText
-        return text.isEmpty ? " " : text
+        guard let content = message.content, !content.isEmpty else {
+            return " "
+        }
+
+        return content
     }
 
     private var userBubbleText: String {

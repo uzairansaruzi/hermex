@@ -506,11 +506,16 @@ private extension JSONValue {
 }
 
 extension ChatMessage {
+    private static let errorSurfaceLayers: Set = ["provider", "endpoint", "streaming", "auth", "billing", "gateway", "runtime", "disk"]
+
     var failedTurnErrorText: String? {
         guard displayKind == "failed_turn", let metadata = displayMetadata,
               case let .object(surface) = metadata["error_surface"],
-              Self.nonBlankString(surface["layer"]) != nil else { return nil }
-        return Self.nonBlankString(metadata["error"]) ?? Self.nonBlankString(surface["message"])
+              let layer = Self.nonBlankString(surface["layer"]), Self.errorSurfaceLayers.contains(layer) else { return nil }
+        let error = Self.nonBlankString(metadata["error"])
+        guard let reason = Self.nonBlankString(surface["message"]) ?? error else { return nil }
+        guard let error, error != reason else { return reason }
+        return reason + "\n" + error
     }
 
     var assistantDisplayText: String {
