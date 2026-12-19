@@ -88,7 +88,7 @@ struct ChatFindResults: View {
                         .foregroundStyle(Color(.appTextSecondary))
                         .accessibilityHidden(true)
                 }
-                TextField(find.isPromptList ? "Filter prompts" : find.roomMembers.isEmpty ? "Find in Chat" : "Find in Room",
+                TextField(find.isPromptList ? "Filter prompts" : find.roomMembers == nil ? "Find in Chat" : "Find in Room",
                           text: $find.query)
                     .font(AppFont.body())
                     .focused($focused)
@@ -130,13 +130,13 @@ struct ChatFindResults: View {
     }
 
     @ViewBuilder private var speakers: some View {
-        if find.roomMembers.isEmpty { chatSpeakers } else { roomSpeakers }
+        if let members = find.roomMembers { roomSpeakers(members) } else { chatSpeakers }
     }
 
-    private var roomSpeakers: some View {
+    private func roomSpeakers(_ roomMembers: [BotGroupRoom.Member]) -> some View {
         let counts = !find.term.isEmpty && !find.hits.isEmpty
         var seen = Set<String>()
-        let members = find.roomMembers.filter { seen.insert($0.id).inserted }
+        let members = roomMembers.filter { seen.insert($0.id).inserted }
         let options = [ChatMatch.Speaker.all, .user] + members.map { .member($0.id) }
         return AppFilterStrip(options: options, selection: find.speaker, title: { speaker in
             let title = switch speaker {

@@ -153,7 +153,7 @@ struct ChatMatch: Identifiable, Equatable {
     var retry = 0
     var title = ""
     var assistant = "Hermes"
-    var roomMembers: [BotGroupRoom.Member] = []
+    var roomMembers: [BotGroupRoom.Member]?
     var query = "" {
         didSet {
             guard oldValue != query else { return }
