@@ -2581,32 +2581,43 @@ struct SessionRowSkeletonConfiguration: Identifiable {
 }
 
 struct OfflineBanner: View {
+    var cached = true
     let isReconnecting: Bool
-    let reconnect: () -> Void
+    let reconnect: (() -> Void)?
 
     var body: some View {
-        Button(action: reconnect) {
-            HStack(spacing: 10) {
-                Label(isReconnecting ? "Reconnecting…" : "Offline — viewing cached version", systemImage: "wifi.slash")
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+        Group {
+            if let reconnect {
+                Button(action: reconnect) { banner }
+                    .buttonStyle(.plain)
+                    .disabled(isReconnecting)
+                    .accessibilityHint("Reconnects now.")
+            } else {
+                banner.accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+    }
+
+    private var banner: some View {
+        HStack(spacing: 10) {
+            Label(cached && !isReconnecting ? "Offline — viewing cached version" : "Reconnecting…", systemImage: "wifi.slash")
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if reconnect != nil {
                 Image(systemName: "arrow.clockwise")
                     .accessibilityHidden(true)
             }
-            .font(AppFont.subheadline(weight: .medium))
-            .foregroundStyle(.appPrimary)
-            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 4)
-            .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: 16))
-            .contentShape(.rect(cornerRadius: 16))
         }
-        .buttonStyle(.plain)
-        .disabled(isReconnecting)
-        .accessibilityHint("Reconnects now.")
-        .padding(.horizontal, 16)
+        .font(AppFont.subheadline(weight: .medium))
+        .foregroundStyle(.appPrimary)
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        .padding(.horizontal, 14)
         .padding(.vertical, 4)
+        .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: 16))
+        .contentShape(.rect(cornerRadius: 16))
     }
 }
 

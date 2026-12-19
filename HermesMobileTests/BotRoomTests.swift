@@ -267,6 +267,31 @@ import XCTest
         XCTAssertEqual(log.events.map(\.seq), [3, 204])
     }
 
+    func testFindingInARoomFiltersMessagesByMember() throws {
+        let room = try XCTUnwrap(BotGroupRoom(RoomFixture.room(latest: 3)))
+        func message(_ seq: Int, kind: String, actor: String, text: String) -> BotRoomEvent? {
+            BotRoomEvent(.object(["seq": .number(Double(seq)), "kind": .string(kind),
+                                  "actor": .object(["id": .string(actor)]), "payload": .object(["text": .string(text)])]))
+        }
+        let events = [
+            message(1, kind: "message.user", actor: "user", text: "Can we deploy tonight?"),
+            message(2, kind: "message.member", actor: "chief", text: "I can deploy after the check."),
+            message(3, kind: "message.member", actor: "chief", text: "The check is clean."),
+            BotRoomEvent(RoomFixture.event(4, kind: "turn.failed")),
+        ].compactMap { $0 }
+        let find = ChatFind()
+        find.open()
+        find.query = "deploy"
+        let request = try XCTUnwrap(find.request)
+
+        find.run(request, matches: ChatMatch.room(events, in: room, term: request.text))
+        XCTAssertEqual(find.visible.map(\.renderID), ["1", "2"])
+
+        find.speaker = .member("chief")
+        XCTAssertEqual(find.visible.map(\.renderID), ["2"])
+        XCTAssertEqual(find.visible.first?.sender, "chief-of-staff")
+    }
+
     func testARoomIsNewUntilItsFirstUserOrMemberMessage() async throws {
         func events(_ kinds: String...) -> [BotRoomEvent] {
             kinds.enumerated().compactMap { BotRoomEvent(RoomFixture.event($0.offset + 1, kind: $0.element)) }

@@ -340,6 +340,7 @@ struct ChatView: View {
     private var onReturnToSessionSearch: (() -> Void)?
 
     @State private var draftMessage = ""
+    @State private var reconnectAttempt: Task<Void, Never>?
     @State private var draftQuotes: [ComposerQuote] = []
     @State private var composerHidesStop = false
     @State private var isReconcilingAttachmentDraft = false
@@ -1032,8 +1033,9 @@ struct ChatView: View {
 
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
-                    if viewModel.showsOfflineCache {
-                        ChatOfflineCacheBanner()
+                    if viewModel.composerIsOffline || viewModel.isHermesReconnecting {
+                        OfflineBanner(cached: viewModel.showsOfflineCache, isReconnecting: reconnectAttempt != nil,
+                                      reconnect: viewModel.hermesNeedsSignIn ? nil : reconnectNow)
                     }
 
                     listenPlaybackBar
@@ -1150,6 +1152,8 @@ struct ChatView: View {
             }
             .onDisappear {
                 isOnScreen = false
+                reconnectAttempt?.cancel()
+                reconnectAttempt = nil
                 followScrollGeneration += 1
                 watchedRunIDs = []
                 ScreenShortcut.shared.withdraw(viewID)
@@ -4096,6 +4100,8 @@ struct ChatView: View {
 
         switch phase {
         case .background:
+            reconnectAttempt?.cancel()
+            reconnectAttempt = nil
             if isHermesSession {
                 viewModel.suspendStreamForBackground()
             } else if viewModel.activeStreamID != nil {
@@ -4117,6 +4123,23 @@ struct ChatView: View {
             break
         @unknown default:
             break
+        }
+    }
+
+    private func reconnectNow() {
+        guard reconnectAttempt == nil else { return }
+        reconnectAttempt = Task {
+            guard !Task.isCancelled else { return }
+            if viewModel.isHermesReconnecting {
+                await viewModel.networkPathDidChange(modelContext: modelContext)
+            } else {
+                await viewModel.loadMessages(modelContext: modelContext)
+                guard !Task.isCancelled else { return }
+                await viewModel.reconnectStreamIfNeeded(modelContext: modelContext)
+            }
+            guard !Task.isCancelled else { return }
+            reconnectAttempt = nil
+            if let lastError = viewModel.lastError { onAPIError(lastError) }
         }
     }
 

@@ -2047,6 +2047,16 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 )
             )
         } catch {
+            guard !error.isCancellation else {
+                if renderedCacheFirst {
+                    revertCacheFirstPlaceholder(
+                        cacheFirstPlaceholder,
+                        to: previousMessages,
+                        previousMessagesOffset: previousMessagesOffset
+                    )
+                }
+                return
+            }
             lastError = error
             latestServerLoadHadAssistantResponseAfterLatestUser = false
             if CacheFallbackPolicy.shouldUseCache(for: error), let modelContext {
