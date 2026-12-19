@@ -890,6 +890,7 @@ final class AuthManagerStateTests: XCTestCase {
 
         form.serverURLString = "https://b.test"
         XCTAssertFalse(form.showsPasswordField)
+        form.customHeaders[0].name = "x-a"
         await form.connect(authManager: manager)
         form.password = "b-pw"
         await form.connect(authManager: manager)
