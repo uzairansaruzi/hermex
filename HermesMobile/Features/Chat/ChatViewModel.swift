@@ -8456,7 +8456,7 @@ struct MessageActionContext: Equatable, Identifiable {
         }
 
         let content = role == .assistant ? message.assistantDisplayText : (message.content ?? "")
-        guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard !content.isEmpty else { return nil }
 
         self.visibleIndex = visibleIndex
         fullHistoryIndex = max(0, messagesOffset ?? 0) + visibleIndex

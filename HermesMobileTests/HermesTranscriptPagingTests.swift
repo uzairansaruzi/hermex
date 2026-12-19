@@ -174,6 +174,7 @@ import Observation
         XCTAssertEqual(chat.model.messages[3].displayKind, "failed_turn")
         XCTAssertEqual(chat.model.messages[4].content, "Shown as it is.")
     }
+
     func testFailedTurnRendersSavedErrorWhenErrorSurfaceIsValid() {
         let fallback = "This turn did not complete. Some actions may already have run; verify their effects before resending."
         let reason = "HTTP 402: usage window and credits exhausted."
@@ -201,11 +202,10 @@ import Observation
         ], root: "tip").messages
 
         XCTAssertEqual(projected.count, 3)
-        XCTAssertEqual(projected[0].assistantDisplayText, reason)
+        XCTAssertEqual(projected[0].assistantDisplayText, reason + "\n\n" + fallback)
         XCTAssertEqual(projected[1].assistantDisplayText, fallback)
         XCTAssertEqual(projected[2].assistantDisplayText, fallback)
     }
-
 
     func testCodexColumnsAreNeverRead() async {
         let chat = await openChat(pages: [0: [

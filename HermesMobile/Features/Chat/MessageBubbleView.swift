@@ -624,9 +624,9 @@ struct MessageBubbleView: View {
     }
 
     private var messageText: String {
-        message.assistantDisplayText
+        let text = message.assistantDisplayText
+        return text.isEmpty ? " " : text
     }
-
 
     private var userBubbleText: String {
         let content = message.content ?? ""

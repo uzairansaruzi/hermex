@@ -498,36 +498,16 @@ private extension JSONValue {
 
 extension ChatMessage {
     var failedTurnErrorText: String? {
-        guard displayKind == "failed_turn",
-              let metadata = displayMetadata,
+        guard displayKind == "failed_turn", let metadata = displayMetadata,
               case let .object(surface) = metadata["error_surface"],
-              let errorText = Self.nonBlankString(metadata["error"])
-        else {
-            return nil
-        }
-
-        let hasValidDescriptor =
-            Self.nonBlankString(surface["layer"]) != nil
-            || Self.nonBlankString(surface["code"]) != nil
-            || Self.nonBlankString(surface["provider"]) != nil
-            || Self.nonBlankString(surface["message"]) != nil
-        guard hasValidDescriptor else {
-            return nil
-        }
-
-        return errorText
+              Self.nonBlankString(surface["layer"]) != nil else { return nil }
+        return Self.nonBlankString(metadata["error"]) ?? Self.nonBlankString(surface["message"])
     }
 
     var assistantDisplayText: String {
-        if let failedTurnErrorText {
-            return failedTurnErrorText
-        }
-
-        guard let content, !content.isEmpty else {
-            return " "
-        }
-
-        return content
+        guard let reason = failedTurnErrorText else { return content ?? "" }
+        guard let content, !content.isEmpty else { return reason }
+        return reason + "\n\n" + content
     }
 
     private static func nonBlankString(_ value: JSONValue?) -> String? {
