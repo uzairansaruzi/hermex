@@ -271,7 +271,7 @@ final class MoveToHermesCommitTests: XCTestCase {
                           forKey: .customHeaders, scope: source.absoluteString)
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
             headerStore: CustomHeaderStore(),
             serverRegistry: ServerRegistry(keychain: keychain, identityDefaults: .ephemeral()),
             hermesConnections: HermesConnections(),

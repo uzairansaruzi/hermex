@@ -632,8 +632,7 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
             let gatekeeper = OnboardingGateKeeper()
             gatekeeper.drainEverything()
             let client = GatedAuthAPIClient(gatekeeper: gatekeeper, outcome: outcome)
-            let manager = AuthManager(keychain: InMemoryKeychainStore(), clientFactory: { _ in client },
-                                      probeClientFactory: { _, _ in client }, headerStore: CustomHeaderStore(),
+            let manager = AuthManager(keychain: InMemoryKeychainStore(), clientFactory: { _, _ in client }, headerStore: CustomHeaderStore(),
                                       serverRegistry: ServerRegistry.inMemory())
             let form = makeHermesForm(entry: .addServer) { $0.url?.path == "/api/status" ? .json(404, .object([:])) : nil }
             form.serverURLString = "b.test"
@@ -687,8 +686,7 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         for entry in [OnboardingViewModel.Entry.onboarding, .addServer] {
             HermesHostFixture.reset()
             let client = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
-            let manager = AuthManager(keychain: InMemoryKeychainStore(), clientFactory: { _ in client },
-                                      probeClientFactory: { _, _ in client }, headerStore: CustomHeaderStore(),
+            let manager = AuthManager(keychain: InMemoryKeychainStore(), clientFactory: { _, _ in client }, headerStore: CustomHeaderStore(),
                                       serverRegistry: ServerRegistry.inMemory())
             let form = makeHermesForm(entry: entry) { $0.url?.path == "/api/status" ? .json(404, .object([:])) : nil }
             form.serverURLString = "b.test"
@@ -719,7 +717,7 @@ extension OnboardingViewModelIdentityTests {
     func makeGatedManager(_ client: GatedAuthAPIClient, keychain: InMemoryKeychainStore = InMemoryKeychainStore()) -> AuthManager {
         AuthManager(
             keychain: keychain,
-            clientFactory: { _ in client },
+            clientFactory: { _, _ in client },
             serverRegistry: ServerRegistry.inMemory()
         )
     }

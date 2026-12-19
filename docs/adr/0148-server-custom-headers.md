@@ -2,9 +2,9 @@
 
 Area: settings-onboarding-auth
 
-## Probe a new server with its own headers
+## Probe a server with its own headers
 
-`AuthManager.addServer`, the in-app add-server flow, differs from `configure` (the onboarding path): it never mutates the active server's state or its live `CustomHeaderStore` until the add fully succeeds. `probeClientFactory` builds an `AuthAPIClient` bound to the new server's explicit headers, so a typo or an unreachable server can't bounce the user out of a working session, and the active server's concurrent requests (polling, SSE reconnect) never pick up the new server's headers during the async probe (#16, #17). It rejects a URL that's already configured (no duplicate normalized URLs). It commits only once the add succeeded, doing the throwing Keychain `serverURL` write before `headerStore.replace` so a write failure leaves the live header store and the active server untouched; the new server's headers then move into the live store and persist under its own scoped key (#16), while the previous server's headers stay in their own scoped Keychain entry.
+`AuthManager.addServer`, `configure` (onboarding and webui sign-in again) and `testConnection` never mutate the active server's state or its live `CustomHeaderStore` until sign-in fully succeeds. `clientFactory` builds an `AuthAPIClient` bound to the request's explicit headers (or, when a caller passes none, that address's own saved headers), so a typo, an unreachable server or an abandoned probe can't bounce the user out of a working session or replace the current server's headers, and the active server's concurrent requests (polling, SSE reconnect) never pick up another server's headers during the async probe (#16, #17, #1977). A failed login at another address leaves `state` on the current server. `addServer` rejects a URL that's already configured (no duplicate normalized URLs). Both commit only once sign-in succeeded, doing the throwing Keychain `serverURL` write before `headerStore.replace` so a write failure leaves the live header store and the active server untouched; the new server's headers then move into the live store and persist under its own scoped key (#16), while the previous server's headers stay in their own scoped Keychain entry.
 
 Lives in: `HermesMobile/Auth/AuthManager.swift`
 

@@ -17,6 +17,8 @@ final class OnboardingViewModel {
 
     let entry: Entry
     let moveSource: MoveSource?
+    private let savedServer: URL?
+    private let savedHeaderValues: [UUID: String]
     var serverURLString = "" {
         didSet {
             invalidateProbedAuthStatusIfNeeded()
@@ -70,9 +72,10 @@ final class OnboardingViewModel {
         self.moveSource = moveSource
         self.hermesConfiguration = hermesConfiguration
         self.hermesGateway = hermesGateway
+        self.savedServer = savedServer
+        savedHeaderValues = savedServer == nil ? [:] : Dictionary(uniqueKeysWithValues: savedHeaders.map { ($0.id, $0.sanitizedValue) })
         if let savedServer {
             serverURLString = savedServer.absoluteString
-            webuiNeedsPassword = true
         }
         customHeaders = savedHeaders
         errorMessage = initialErrorMessage
@@ -89,14 +92,20 @@ final class OnboardingViewModel {
 
     var browserHeaderRejection: String? {
         guard showsHermesSignIn, signInMethod == .browser else { return nil }
-        do { _ = try HermesHeaders(sentHeaders, signsInWithBrowser: true); return nil }
+        do { _ = try HermesHeaders(headers(sentTo: hermesAddress), signsInWithBrowser: true); return nil }
         catch HermesHeaders.Rejection.authorization { return HermesHeaders.Rejection.authorization.localizedDescription }
         catch { return nil }
     }
 
     var showsPasswordField: Bool {
-        detectedKind == .hermes ? signInMethod == .password : webuiNeedsPassword
+        detectedKind == .hermes ? signInMethod == .password : asksForWebuiPassword
     }
+
+    private var asksForWebuiPassword: Bool { webuiNeedsPassword || (savedServer != nil && webuiAddress == savedServer) }
+
+    private var webuiAddress: URL? { try? AuthManager.normalizedServerURL(from: serverURLString) }
+
+    private var hermesAddress: URL? { try? BotConnection.address(serverURLString) }
 
     var canSubmit: Bool {
         guard !serverURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
@@ -109,8 +118,7 @@ final class OnboardingViewModel {
     }
 
     var addressPreview: URL? {
-        if detectedKind == .webui { return try? AuthManager.normalizedServerURL(from: serverURLString) }
-        return try? BotConnection.address(serverURLString)
+        detectedKind == .webui ? webuiAddress : hermesAddress
     }
 
     func useSavedSignIn(_ signIn: AuthManager.SavedHermesSignIn) {
@@ -177,13 +185,18 @@ final class OnboardingViewModel {
         }
     }
 
-    private var sentHeaders: [CustomHeader] {
+    private var filledHeaders: [CustomHeader] {
         customHeaders.sanitizedForStorage().filter { !$0.sanitizedValue.isEmpty }
+    }
+
+    private func headers(sentTo address: URL?) -> [CustomHeader] {
+        guard let savedServer, address != savedServer else { return filledHeaders }
+        return filledHeaders.filter { savedHeaderValues[$0.id] != $0.sanitizedValue }
     }
 
     private func effectiveHeaderMap() -> [(name: String, value: String)] {
         var map: [(name: String, value: String)] = []
-        for header in sentHeaders where header.isApplicable {
+        for header in filledHeaders where header.isApplicable {
             let lowered = header.sanitizedName.lowercased()
             if let index = map.firstIndex(where: { $0.name == lowered }) {
                 map[index].value = header.sanitizedValue
@@ -274,8 +287,8 @@ final class OnboardingViewModel {
     }
 
     private func detectHermes() async -> Detection {
-        guard let address = try? BotConnection.address(serverURLString),
-              let headers = try? HermesHeaders(sentHeaders) else { return .notHermes(nil, nil) }
+        guard let address = hermesAddress,
+              let headers = try? HermesHeaders(headers(sentTo: address)) else { return .notHermes(nil, nil) }
         let probe = BotConnection(id: UUID(), name: "", address: address, username: "", password: "",
                                   headers: headers.values.isEmpty ? nil : headers.values)
         let http = HermesConnection(connection: probe, configuration: hermesConfiguration())
@@ -293,6 +306,7 @@ final class OnboardingViewModel {
     private func foundHermes(at address: URL, signInMethods methods: [HermesSignInMethod], version: String?,
                              authManager: AuthManager) {
         authStatus = nil
+        if address != savedServer { password = "" }
         detectedKind = .hermes
         offeredSignInMethods = methods
         hermesVersion = version
@@ -354,7 +368,7 @@ final class OnboardingViewModel {
                 do {
                     let address = try BotConnection.address(serverURLString)
                     if !address.path.isEmpty {
-                        _ = try HermesHeaders(sentHeaders)
+                        _ = try HermesHeaders(headers(sentTo: address))
                         let shown = "\u{2068}\(address.absoluteString)\u{2069}"
                         errorMessage = unreachable.map { BotConnectionAdvice.message(for: $0, address: address) }
                             ?? String(localized: "\(shown) isn't a Hermes dashboard. Check the path.")
@@ -392,7 +406,7 @@ final class OnboardingViewModel {
         let headers: [CustomHeader]
         do {
             address = try BotConnection.address(serverURLString)
-            headers = try HermesHeaders(sentHeaders, signsInWithBrowser: signInMethod == .browser).values
+            headers = try HermesHeaders(self.headers(sentTo: address), signsInWithBrowser: signInMethod == .browser).values
         } catch {
             errorMessage = error.localizedDescription
             return nil
@@ -448,7 +462,7 @@ final class OnboardingViewModel {
             do {
                 let status = try await authManager.testConnection(
                     serverURLString: serverURLString,
-                    customHeaders: sentHeaders
+                    customHeaders: headers(sentTo: webuiAddress)
                 )
                 guard token == operationGeneration else { return nil }
                 guard identityAtStart == currentConnectionIdentity() else { return nil }
@@ -464,7 +478,7 @@ final class OnboardingViewModel {
             }
 
             if let validationMessage = Self.passwordValidationMessage(authStatus: authStatus, password: password) {
-                if webuiNeedsPassword { errorMessage = validationMessage }
+                if asksForWebuiPassword { errorMessage = validationMessage }
                 webuiNeedsPassword = true
                 return nil
             }
@@ -476,7 +490,7 @@ final class OnboardingViewModel {
         await authManager.configure(
             serverURLString: serverURLString,
             password: password,
-            customHeaders: sentHeaders
+            customHeaders: headers(sentTo: webuiAddress)
         )
         guard token == operationGeneration else { return nil }
         guard configureIdentity == currentConnectionIdentity() else { return nil }
@@ -490,7 +504,7 @@ final class OnboardingViewModel {
         let outcome = await authManager.addServer(
             serverURLString: serverURLString,
             password: password,
-            customHeaders: sentHeaders
+            customHeaders: headers(sentTo: webuiAddress)
         )
         guard token == operationGeneration, identityAtStart == currentConnectionIdentity() else { return nil }
         switch outcome {

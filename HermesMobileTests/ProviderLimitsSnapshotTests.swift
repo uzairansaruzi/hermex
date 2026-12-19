@@ -86,7 +86,7 @@ import XCTest
         let publisher = ProviderLimitsPublisher(file: file, reloadWidget: {})
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
             serverRegistry: ServerRegistry.inMemory(keychain: keychain), hermesConnections: HermesConnections(),
             preferences: .ephemeral(), forgetPush: { _ in }, limitsPublisher: publisher)
         await manager.configure(serverURLString: webuiServer.absoluteString, password: "")
