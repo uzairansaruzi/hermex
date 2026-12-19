@@ -424,7 +424,7 @@ private struct BotRoomFindDriver: View {
                 guard reader.link == .live else {
                     guard !reader.needsSignIn else { return find.finishedLoadingEarlier(false) }
                     awaitingLink = token
-                    reconnect()
+                    if reader.link != .connecting { reconnect() }
                     return
                 }
                 await loadEarlier(token)
