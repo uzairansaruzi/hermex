@@ -428,7 +428,7 @@ private struct BotRoomFindDriver: View {
         let speaker = find.speaker
         let boundary = reader.earlierBoundary
         func foundEarlier() -> Bool {
-            ChatMatch.room(reader.events.filter { $0.seq < boundary }, in: reader.room, term: find.term)
+            ChatMatch.room(reader.events.filter { $0.seq <= boundary }, in: reader.room, term: find.term)
                 .contains { speaker == .all || $0.speaker == speaker }
         }
         var loaded = false
