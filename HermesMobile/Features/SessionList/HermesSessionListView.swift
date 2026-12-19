@@ -1294,7 +1294,7 @@ struct HermesShareFailure {
         self.share = share
         switch error {
         case BotAttachmentFailure.limit, ChatDraftStorageError.attachmentLimit:
-            reason = String(localized: "You can attach up to 8 files per message, 25 MB each and 50 MB total. Share fewer or smaller files and try again.")
+            reason = String(localized: "You can attach up to 8 files per message, 25 MB each and 100 MB total. Share fewer or smaller files and try again.")
         case BotAttachmentFailure.unreadable:
             reason = String(localized: "One of the files couldn’t be read.")
         default:

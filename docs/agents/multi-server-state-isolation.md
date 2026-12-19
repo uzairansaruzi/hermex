@@ -148,7 +148,7 @@ path. Retained restores and standalone voice uploads do not consume new space.
 Webui staging keeps the 20 MB file limit and admits at most 10 attachments,
 including concurrent reservations and retained records awaiting restore. Bot
 attachments use the same disk budget and protection, while retaining their
-existing transport limits (8 files, 25 MB each, 50 MB total). Share-inbox originals
+existing transport limits (8 files, 25 MB each, 100 MB total). Share-inbox originals
 and server uploads are outside this store and are never eviction targets.
 
 ## Global (intentionally shared) state

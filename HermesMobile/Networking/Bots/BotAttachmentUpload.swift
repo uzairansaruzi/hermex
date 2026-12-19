@@ -6,9 +6,31 @@ enum BotAttachmentFailure: Error, LocalizedError {
     case limit, unreadable
     var errorDescription: String? {
         switch self {
-        case .limit: return String(localized: "Use up to 8 attachments, 25 MB each and 50 MB total.")
+        case .limit: return String(localized: "Use up to 8 attachments, 25 MB each and 100 MB total.")
         case .unreadable: return String(localized: "Could not read this attachment. Remove it and select it again.")
         }
+    }
+}
+
+struct SkippedBotAttachment: Error, Equatable {
+    enum Reason: Equatable {
+        case tooMany, fileTooLarge, messageTooLarge, unreadable
+    }
+
+    let name: String
+    let reason: Reason
+
+    var line: String {
+        switch reason {
+        case .tooMany: return String(localized: "\(name): more than 8 attachments")
+        case .fileTooLarge: return String(localized: "\(name): over 25 MB")
+        case .messageTooLarge: return String(localized: "\(name): message over 100 MB")
+        case .unreadable: return String(localized: "\(name): couldn’t be read")
+        }
+    }
+
+    static func summary(_ skipped: [SkippedBotAttachment]) -> String {
+        ([String(localized: "Skipped \(skipped.count) attachments")] + skipped.map(\.line)).joined(separator: "\n")
     }
 }
 
@@ -19,7 +41,7 @@ struct BotUploadedImage: Equatable {
 
 enum BotAttachmentUpload {
     static let maximumFileBytes = 25 * 1024 * 1024
-    static let maximumTotalBytes = 50 * 1024 * 1024
+    static let maximumTotalBytes = 100 * 1024 * 1024
 
     static func prepare(data: Data, filename: String) throws -> (data: Data, name: String, mime: String, image: Bool) {
         let name = URL(fileURLWithPath: filename).lastPathComponent

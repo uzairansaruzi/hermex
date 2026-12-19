@@ -1765,6 +1765,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         attachmentCoordinator.setUploadAttachmentError(message)
     }
 
+    func reportAttachmentError(_ error: Error, filename: String) {
+        attachmentCoordinator.reportAttachmentError(error, filename: filename)
+    }
+
     func attachmentImageData(path: String) async -> Data? {
         guard let hermesTurn else { return await attachmentCoordinator.attachmentImageData(path: path) }
         guard let data = try? await hermesTurn.attachmentData(path: path) else { return nil }
