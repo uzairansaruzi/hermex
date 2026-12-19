@@ -35,7 +35,7 @@ import WidgetKit
     }
 
     func publish(_ cards: [ProviderLimitCard], stale: Set<String>, retaining failed: Set<String> = [],
-                 with ticket: Ticket, now: Date = Date()) {
+                 in order: [String] = [], with ticket: Ticket, now: Date = Date()) {
         guard ticket.generation == generation, let file else { return }
         var providers = cards.prefix(ProviderLimitsSnapshot.maxProviders).compactMap { card in
             let windows = card.rows.compactMap { row in
@@ -52,11 +52,16 @@ import WidgetKit
         if let current, current.serverKey == serverKey, current.connectionID == ticket.scope.connectionID,
            current.profile == ticket.scope.profile {
             let shown = Set(cards.map(\.id))
-            for (index, kept) in current.providers.enumerated()
-            where failed.contains(kept.id) && !shown.contains(kept.id)
-                && kept.windows.contains(where: { kept.validUntil($0) > now })
-                && providers.count < ProviderLimitsSnapshot.maxProviders {
-                providers.insert(kept.markedStale, at: min(index, providers.count))
+            let kept = current.providers.filter { kept in
+                failed.contains(kept.id) && !shown.contains(kept.id)
+                    && kept.windows.contains { kept.validUntil($0) > now }
+            }
+            if !kept.isEmpty {
+                func rank(_ provider: ProviderLimitsSnapshot.Provider) -> Int {
+                    order.firstIndex(of: provider.id) ?? .max
+                }
+                providers = Array((providers + kept.map(\.markedStale)).sorted { rank($0) < rank($1) }
+                    .prefix(ProviderLimitsSnapshot.maxProviders))
             }
         }
         let snapshot = ProviderLimitsSnapshot(

@@ -287,12 +287,13 @@ final class InsightsViewModel {
         }
         limitCards = cards
         staleLimitIDs = stale
-        publishLimits(with: ticket, retaining: failed)
+        publishLimits(with: ticket, retaining: failed, in: selection)
     }
 
-    private func publishLimits(with ticket: ProviderLimitsPublisher.Ticket?, retaining failed: Set<String> = []) {
+    private func publishLimits(with ticket: ProviderLimitsPublisher.Ticket?, retaining failed: Set<String> = [],
+                               in order: [String] = []) {
         guard let ticket else { return }
-        limitsPublisher?.publish(limitCards, stale: staleLimitIDs, retaining: failed, with: ticket)
+        limitsPublisher?.publish(limitCards, stale: staleLimitIDs, retaining: failed, in: order, with: ticket)
     }
 
     var features: InsightsFeatures {
