@@ -160,14 +160,15 @@ struct BotRoomComposerView: View {
     }
 
     private func cancelReply() {
-        let length = reader.draft.utf16.count
+        let before = reader.draft
         let range = selection.range
         reader.cancelReply()
-        let removed = length - reader.draft.utf16.count
-        guard removed > 0 else { return }
-        let start = max(0, range.location - removed)
-        let end = max(start, range.upperBound - removed)
-        selection = selection.moved(to: NSRange(location: start, length: end - start))
+        guard let removed = ComposerTextEdit.between(current: before, target: reader.draft)?.range else { return }
+        func shifted(_ offset: Int) -> Int {
+            offset <= removed.location ? offset : max(removed.location, offset - removed.length)
+        }
+        let start = shifted(range.location)
+        selection = selection.moved(to: NSRange(location: start, length: shifted(range.upperBound) - start))
     }
 
     private var actionButton: some View {
