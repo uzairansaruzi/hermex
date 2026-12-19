@@ -2795,7 +2795,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         _ localMessage: ChatMessage,
         into messages: inout [ChatMessage]
     ) {
-        if !messages.contains(where: { $0.role == "user" }),
+        if !messages.contains(where: { $0.role == "user" || $0.role == ChatMessage.backgroundWakeupRole }),
            let firstAssistantIndex = messages.firstIndex(where: { $0.role == "assistant" }) {
             messages.insert(localMessage, at: firstAssistantIndex)
             return
