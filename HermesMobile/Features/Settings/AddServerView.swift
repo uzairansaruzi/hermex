@@ -30,7 +30,7 @@ struct AddServerView: View {
             entry: entry,
             moveSource: moveSource,
             savedServer: savedServer,
-            savedHeaders: entry == .onboarding ? authManager.currentCustomHeaders : [],
+            savedHeaders: savedServer.map(authManager.savedCustomHeaders(for:)) ?? [],
             initialErrorMessage: savedServer == nil ? nil : authManager.lastErrorMessage
         ))
     }

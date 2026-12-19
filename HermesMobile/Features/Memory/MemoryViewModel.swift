@@ -1,6 +1,35 @@
 import Foundation
 import Observation
 
+struct MemoryReview {
+    let server: String
+    let changes: [EditChange<Int>]
+    private let draft: String
+
+    init(title: String, loaded: String, draft: String, server: String, usesEntries: Bool) {
+        self.server = server
+        self.draft = draft
+        func same(_ first: String, _ second: String) -> Bool {
+            usesEntries ? MemoryCanonicalizer.canonical(first) == MemoryCanonicalizer.canonical(second) : first == second
+        }
+        func display(_ text: String) -> String {
+            guard usesEntries else { return text }
+            return MemoryCanonicalizer.entries(in: text).enumerated()
+                .map { ($0.offset + 1).formatted() + ". " + $0.element }.joined(separator: "\n\n")
+        }
+        guard !same(server, draft) else {
+            changes = []
+            return
+        }
+        let suggested: EditSource? = same(draft, loaded) ? .server : same(server, loaded) ? .draft : nil
+        changes = [EditChange(id: 0, label: title, server: display(server), draft: display(draft), suggested: suggested)]
+    }
+
+    func content(keepingDraft indices: Set<Int>) -> String {
+        indices.contains(0) ? draft : server
+    }
+}
+
 @MainActor
 @Observable
 final class MemoryViewModel {
@@ -27,6 +56,8 @@ final class MemoryViewModel {
     private(set) var readOnlySections: Set<MemorySection> = []
     private(set) var conflictedSection: MemorySection?
     private(set) var isReloading = false
+    private var activeLoad = UUID()
+    var isBusy: Bool { isLoading || isSaving || isReloading }
 
     let features: MemoryFeatures
     private let client: any MemoryDataClient
@@ -38,15 +69,20 @@ final class MemoryViewModel {
     }
 
     func load() async {
+        guard !isSaving, !isReloading, !Task.isCancelled else { return }
+        let request = UUID()
+        activeLoad = request
         isLoading = true
         errorMessage = nil
         lastError = nil
-        defer { isLoading = false }
+        defer { if activeLoad == request { isLoading = false } }
 
         do {
             let response = try await client.memory()
+            guard activeLoad == request, !Task.isCancelled else { return }
             apply(response)
         } catch {
+            guard activeLoad == request, !Task.isCancelled else { return }
             lastError = error
             errorMessage = error.localizedDescription
         }
@@ -66,7 +102,7 @@ final class MemoryViewModel {
     }
 
     func isReadOnly(_ section: MemorySection) -> Bool {
-        readOnlySections.contains(section)
+        hiddenSections.contains(section) || readOnlySections.contains(section)
     }
 
     var showsProjectContext: Bool {
@@ -104,7 +140,7 @@ final class MemoryViewModel {
     }
 
     func save(section: MemorySection, content: String, loaded: String? = nil) async -> Bool {
-        guard !isReadOnly(section) else { return false }
+        guard !isBusy, !isReadOnly(section), !Task.isCancelled else { return false }
         if let limit = characterLimit(for: section), MemoryCharacterCount(draft: content, limit: limit).isOver {
             actionErrorMessage = String(localized: "Over the host's limit. Shorten to save.")
             return false
@@ -119,18 +155,22 @@ final class MemoryViewModel {
             let writeResponse = try await client.saveMemory(
                 section: section, content: content, loaded: loaded ?? self.content(for: section)
             )
+            guard !Task.isCancelled else { return false }
             guard writeResponse.ok != false else {
                 actionErrorMessage = writeResponse.error ?? String(localized: "Could not save memory.")
                 return false
             }
 
             let refreshed = try await client.memory()
+            guard !Task.isCancelled else { return false }
             apply(refreshed)
             return true
-        } catch is MemoryConflict {
-            conflictedSection = section
-            return false
         } catch {
+            guard !Task.isCancelled else { return false }
+            if error is MemoryConflict {
+                conflictedSection = section
+                return false
+            }
             lastError = error
             actionErrorMessage = error.localizedDescription
             return false
@@ -138,16 +178,20 @@ final class MemoryViewModel {
     }
 
     func reload(_ section: MemorySection) async -> String? {
+        guard !isBusy, !Task.isCancelled else { return nil }
         isReloading = true
         actionErrorMessage = nil
         lastError = nil
         defer { isReloading = false }
 
         do {
-            apply(try await client.memory())
+            let response = try await client.memory()
+            guard !Task.isCancelled else { return nil }
+            apply(response)
             conflictedSection = nil
-            return content(for: section)
+            return isReadOnly(section) ? nil : content(for: section)
         } catch {
+            guard !Task.isCancelled else { return nil }
             lastError = error
             actionErrorMessage = error.localizedDescription
             return nil

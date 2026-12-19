@@ -1351,23 +1351,48 @@ private struct ChatTranscriptSkeletonLine: Identifiable {
     let maxWidth: CGFloat
 }
 
-struct ChatOfflineCacheBanner: View {
+struct NotificationOfferRow: View {
+    let offer: NotificationOffer.Offer
+    let turnOn: () -> Void
+    let dismiss: () -> Void
+
+    @AppStorage(PrimaryActionTintSettings.isEnabledKey) private var tintsPrimaryActions = false
+    @AppStorage(AppAppearanceSettings.accentHexKey) private var accentHex: String?
+    @AppStorage(HeaderLogoColor.storageKey) private var logoColor = HeaderLogoColor.defaultHex
+
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wifi.slash")
-                .imageScale(.small)
-
-            Text("Offline — viewing cached version")
-                .font(AppFont.subheadline())
-                .fontWeight(.semibold)
-
-            Spacer()
+        let tint = PrimaryActionTintSettings.colors(accentHex: accentHex, serverHex: logoColor)
+        HStack(spacing: 6) {
+            Label("Notify me when replies finish", systemImage: "bell.badge")
+                .font(AppFont.subheadline(weight: .medium))
+                .foregroundStyle(.appPrimary)
+            Spacer(minLength: 0)
+            Button(action: turnOn) {
+                Text(offer == .push ? "Set Up" : "Turn On")
+                    .font(AppFont.subheadline(weight: .semibold))
+                    .foregroundStyle(tintsPrimaryActions ? tint.label : Color(.appCanvas))
+                    .fixedSize()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(tintsPrimaryActions ? tint.fill : Color(.appText), in: Capsule())
+                    .chatMinimumHitTarget(horizontalPadding: 0, verticalPadding: 6, in: Capsule())
+            }
+            .buttonStyle(.chatTactile(.compactControl))
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+                    .font(AppFont.caption(weight: .semibold))
+                    .foregroundStyle(.appSecondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Not now")
         }
-        .foregroundStyle(.orange)
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-        .background(Color.orange.opacity(0.12))
-        .accessibilityElement(children: .combine)
+        .padding(.leading, 16)
+        .frame(minHeight: 44)
+        .background(Color(.appSurface), in: .rect(cornerRadius: 18))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
     }
 }
 

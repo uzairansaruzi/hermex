@@ -66,6 +66,7 @@ private struct HermesConnectionTargetRow: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var values: [String: String] = [:]
+    @FocusState private var focusedKey: String?
 
     private var canAct: Bool { isEnabled && !isAnswering }
 
@@ -101,6 +102,7 @@ private struct HermesConnectionTargetRow: View {
         }
         .pendingRequestBlockSurface()
         .accessibilityElement(children: .contain)
+        .preserveNavigationOnResize(while: focusedKey != nil || values.values.contains { !$0.isEmpty })
     }
 
     private var subtitle: String? {
@@ -218,7 +220,8 @@ private struct HermesConnectionTargetRow: View {
             .autocorrectionDisabled()
             .submitLabel(.go)
             .onSubmit(connect)
-            .pendingRequestFieldSurface()
+            .focused($focusedKey, equals: field.name)
+            .pendingRequestFieldSurface(focused: focusedKey == field.name)
             .disabled(!canAct)
             .accessibilityLabel(Text(verbatim: field.name))
         }
@@ -241,6 +244,7 @@ struct HermesRequestHeader: View {
     let tint: Color
     let title: String
     let identity: String
+    @Environment(\.pendingRequestExpansion) private var expansion
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -248,10 +252,17 @@ struct HermesRequestHeader: View {
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(AppFont.headline())
-                Text(identity).font(AppFont.caption()).foregroundStyle(.appSecondary)
+                Text(title)
+                    .font(AppFont.headline())
+                    .fixedSize(horizontal: false, vertical: true)
+                if !identity.isEmpty {
+                    Text(identity).font(AppFont.caption()).foregroundStyle(.appSecondary)
+                }
             }
             Spacer(minLength: 8)
+            if let expansion {
+                PendingRequestCollapseButton { expansion.wrappedValue = false }
+            }
         }
     }
 }

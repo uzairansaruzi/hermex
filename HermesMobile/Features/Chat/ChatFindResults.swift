@@ -88,7 +88,8 @@ struct ChatFindResults: View {
                         .foregroundStyle(Color(.appTextSecondary))
                         .accessibilityHidden(true)
                 }
-                TextField(find.isPromptList ? "Filter prompts" : "Find in Chat", text: $find.query)
+                TextField(find.isPromptList ? "Filter prompts" : find.roomMembers == nil ? "Find in Chat" : "Find in Room",
+                          text: $find.query)
                     .font(AppFont.body())
                     .focused($focused)
                     .textInputAutocapitalization(.never)
@@ -129,6 +130,33 @@ struct ChatFindResults: View {
     }
 
     @ViewBuilder private var speakers: some View {
+        if let members = find.roomMembers { roomSpeakers(members) } else { chatSpeakers }
+    }
+
+    private func roomSpeakers(_ roomMembers: [BotGroupRoom.Member]) -> some View {
+        let counts = !find.term.isEmpty && !find.hits.isEmpty
+        var seen = Set<String>()
+        let members = roomMembers.filter { seen.insert($0.id).inserted }
+        let options = [ChatMatch.Speaker.all, .user] + members.map { .member($0.id) }
+        return AppFilterStrip(options: options, selection: find.speaker, title: { speaker in
+            let title = switch speaker {
+            case .all: String(localized: "All")
+            case .user: String(localized: "You")
+            case .assistant: find.assistant
+            case .member(let id): members.first { $0.id == id }?.name ?? id
+            }
+            guard counts else { return title }
+            let count = speaker == .all ? find.hits.count : find.hits.count(where: { $0.speaker == speaker })
+            return "\(title)  \(count.formatted())"
+        }, pick: { find.speaker = $0 })
+        .padding(.horizontal, -16)
+        .contentMargins(.horizontal, 16, for: .scrollContent)
+        .onChange(of: options, initial: true) {
+            if !options.contains(find.speaker) { find.speaker = .all }
+        }
+    }
+
+    @ViewBuilder private var chatSpeakers: some View {
         let counts = !find.term.isEmpty && !find.hits.isEmpty
         let users = counts ? find.hits.count(where: { $0.speaker == .user }) : 0
         let picker = Picker("Speaker", selection: $find.speaker) {
@@ -166,7 +194,7 @@ struct ChatFindResults: View {
                         focused = false
                         find.select(match.id)
                     } label: {
-                        ChatFindResultRow(match: match, assistant: find.assistant, term: find.term, selected: selected)
+                        ChatFindResultRow(match: match, assistant: match.sender ?? find.assistant, term: find.term, selected: selected)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -376,19 +404,38 @@ struct ChatFindLayer: ViewModifier {
     let model: ChatViewModel
     let ready: Bool
     let loadFailure: ChatTranscriptLoadFailure?
-    @Environment(\.sidebarFind) private var sidebar
     @Environment(\.dismiss) private var dismiss
     let returnToSessionSearch: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(ChatFindPresentation(find: find, loadFailure: loadFailure) {
+                find.close()
+                if let returnToSessionSearch { returnToSessionSearch() } else { dismiss() }
+            })
+            .background {
+                if find.mode == .messages { ChatFindDriver(find: find, model: model, ready: ready) }
+                if find.isPresented, let jump = model.promptJump { ChatPromptDriver(find: find, jump: jump) }
+            }
+            .onChange(of: model.hermesBotChat?.engine.root, initial: true) {
+                guard let engine = model.hermesBotChat?.engine, let root = engine.root else { return }
+                find.identifyBotChat(root: root, tip: engine.storedKey)
+            }
+    }
+}
+
+struct ChatFindPresentation: ViewModifier {
+    let find: ChatFind
+    var loadFailure: ChatTranscriptLoadFailure?
+    let back: () -> Void
+    @Environment(\.sidebarFind) private var sidebar
 
     func body(content: Content) -> some View {
         let local = find.isPresented && sidebar !== find
         let showingResults = local && !find.isReading
         VStack(spacing: 0) {
             if local && find.isReading {
-                ChatFindBar(find: find) {
-                    find.close()
-                    if let returnToSessionSearch { returnToSessionSearch() } else { dismiss() }
-                }
+                ChatFindBar(find: find, back: back)
             }
             content
                 .opacity(showingResults ? 0 : 1)
@@ -401,14 +448,6 @@ struct ChatFindLayer: ViewModifier {
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
             }
-        }
-        .background {
-            if find.mode == .messages { ChatFindDriver(find: find, model: model, ready: ready) }
-            if find.isPresented, let jump = model.promptJump { ChatPromptDriver(find: find, jump: jump) }
-        }
-        .onChange(of: model.hermesBotChat?.engine.root, initial: true) {
-            guard let engine = model.hermesBotChat?.engine, let root = engine.root else { return }
-            find.identifyBotChat(root: root, tip: engine.storedKey)
         }
         .alert(Text(verbatim: find.failure ?? ""), isPresented: Binding(
             get: { find.failure != nil }, set: { if !$0 { find.failure = nil } }

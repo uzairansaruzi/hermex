@@ -2,8 +2,7 @@ import SwiftData
 import SwiftUI
 
 @MainActor struct BotsInboxView: View {
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.homeUsesSplit) private var homeUsesSplit
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -90,14 +89,15 @@ import SwiftUI
         attachPresentations(to: toasted)
     }
 
-    private var usesSplit: Bool {
-        HermesHomeLayout.usesSplit(isHome: home != nil, horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
-    }
+    private var usesSplit: Bool { home != nil && homeUsesSplit }
 
     @ViewBuilder private var navigationSurface: some View {
         if usesSplit {
-            SessionSplitView(rootRevision: inbox.selection.pick.hashValue, offersHideSidebar: true,
-                             search: inbox.selection.profile == nil ? nil : inbox.selection.chatContinuity.find) {
+            SessionSplitView(rootRevision: inbox.selection.pick.hashValue, offersHideSidebar: home?.isSidebar == true,
+                             search: inbox.selection.profile == nil ? nil : inbox.selection.chatContinuity.find,
+                             onCompactBack: {
+                if home?.isSidebar == false { inbox.selection = BotInboxSelection() }
+            }) {
                 list
             } detail: {
                 regularWidthDetail
@@ -116,7 +116,33 @@ import SwiftUI
         else if let key = inbox.selection.room, let reader = inbox.roomReader(for: key) {
             roomDetail(reader)
         } else {
-            ContentUnavailableView("Select a Bot", systemImage: "bubble.left.and.bubble.right")
+            HomeStartLayout { isShort in
+                if inbox.connection == nil {
+                    HermexChatMark().frame(maxHeight: isShort ? 84 : 160)
+                    HomeStartButton(title: "Connect", systemImage: "link") { showingSetup = true }
+                } else if let chat = inbox.suggestedChat {
+                    Button { open(chat) } label: {
+                        BotInboxChatLabel(chat: chat, inbox: inbox, disclosure: true)
+                            .padding(2)
+                            .background(Color(.appSurface), in: .rect(cornerRadius: 18))
+                            .contentShape(.rect(cornerRadius: 18))
+                    }
+                    .buttonStyle(.plain)
+                    if inbox.link == .live {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 10) { creationButtons }.fixedSize(horizontal: true, vertical: false)
+                            VStack(spacing: 10) { creationButtons }
+                        }
+                        .buttonStyle(ChatDecisionButtonStyle(emphasis: .secondary))
+                    }
+                } else if let message = inbox.errorMessage ?? inbox.routeAdvice {
+                    recovery(message)
+                } else if inbox.link == .live {
+                    emptyInbox
+                } else {
+                    HermexChatMark().frame(maxHeight: isShort ? 84 : 160)
+                }
+            }
         }
     }
 
@@ -232,7 +258,7 @@ import SwiftUI
 
     private var emptyInbox: some View {
         VStack(spacing: 16) {
-            if inbox.hiddenCount > 0 {
+            if inbox.hiddenCount > 0, !inbox.showsHidden {
                 Button("Show hidden (\(inbox.hiddenCount))", systemImage: "eye") { inbox.showsHidden = true }
             } else {
                 BotAvatarMarkView(name: "Hermes", appearance: BotProfileAppearance(look: [:], fallbackTitle: "Hermes"), size: 72)
@@ -272,7 +298,7 @@ import SwiftUI
         if let home {
             SessionsHeader(logoColor: HeaderLogoColor.color(for: headerLogoColorHex), avatar: home.avatar,
                            searchLabel: "Search bots and messages", isSearchDisabled: inbox.connection == nil,
-                           connection: inbox.homeConnection, reconnectNow: inbox.reconnectNow,
+                           connection: inbox.homeConnection, reconnectNow: inbox.reconnectNow, compact: true,
                            openSearch: { showingSearch = true })
                 .sessionsTopChromeListRow()
         }
@@ -684,6 +710,7 @@ extension BotsInboxView {
                     searchedProfile = BotDestination(server: server, connectionID: connection.id, profile: profile.id,
                                                      searchMatch: match)
                 }
+                .preserveNavigationOnResize()
             }
             .onChange(of: inbox.connection?.id) {
                 showingSearch = false
@@ -699,12 +726,13 @@ extension BotsInboxView {
                 screenTarget = nil; hostLacksScreen = false
             }
             .sheet(isPresented: $showingSectionOrder) {
-                BotSectionOrderView(inbox: inbox)
+                BotSectionOrderView(inbox: inbox).preserveNavigationOnResize()
             }
             .sheet(isPresented: $showingSetup, onDismiss: { updatingSignIn = false; revision = UUID() }) {
                 NavigationStack {
                     BotConnectionView(server: server, focusesPassword: updatingSignIn) { inbox.signInSaved() }
                 }
+                .preserveNavigationOnResize()
             }
             .sheet(item: Binding(get: { usesSplit ? editSelection : nil },
                                  set: { editSelection = $0 })) { selection in
@@ -859,6 +887,7 @@ struct BotInboxChatLabel: View {
     let inbox: BotInbox
     var pinned = false
     var selected = false
+    var disclosure = false
 
     private var profile: BotProfile? {
         if case .bot(let profile) = chat { return profile }
@@ -924,6 +953,12 @@ struct BotInboxChatLabel: View {
                     if unread {
                         Circle().fill(Color.accentColor).frame(width: 10, height: 10)
                             .accessibilityLabel("Unread")
+                    }
+                    if disclosure {
+                        Image(systemName: "chevron.forward")
+                            .font(AppFont.footnote(weight: .semibold))
+                            .foregroundStyle(.appSecondary)
+                            .accessibilityHidden(true)
                     }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 12)

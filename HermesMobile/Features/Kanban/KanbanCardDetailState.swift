@@ -22,6 +22,8 @@ enum KanbanCommentSubmissionState: Equatable {
     var isInFlight: Bool {
         self == .submitting || self == .checkingResult
     }
+
+    var allowsSubmission: Bool { !isInFlight && self != .outcomeUncertain }
 }
 
 enum KanbanWorkerLogState: Equatable {
@@ -71,7 +73,7 @@ final class KanbanCardDetailState {
     }
 
     var canSubmitDraft: Bool {
-        !normalized(commentDraft).isEmpty && !commentSubmission.isInFlight
+        !normalized(commentDraft).isEmpty && commentSubmission.allowsSubmission
     }
 
     func load() async {
@@ -95,7 +97,7 @@ final class KanbanCardDetailState {
     }
 
     func submitComment(allowsMutation: Bool) async {
-        guard allowsMutation, !commentSubmission.isInFlight else { return }
+        guard allowsMutation, commentSubmission.allowsSubmission else { return }
         let body = normalized(commentDraft)
         guard !body.isEmpty else {
             commentSubmission = .validationFailed
@@ -121,7 +123,7 @@ final class KanbanCardDetailState {
                 return
             }
 
-            commentDraft = ""
+            if normalized(commentDraft) == attempt.body { commentDraft = "" }
             commentSubmission = .succeeded
             pendingAttempt = nil
             activeMutationID = nil
@@ -215,7 +217,7 @@ final class KanbanCardDetailState {
             loadState = .loaded
             onDetailLoaded(response)
             if attempt.appears(in: response.comments ?? []) {
-                commentDraft = ""
+                if normalized(commentDraft) == attempt.body { commentDraft = "" }
                 commentSubmission = .succeeded
             } else {
                 commentSubmission = .failed

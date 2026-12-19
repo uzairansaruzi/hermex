@@ -4,11 +4,14 @@ enum ChatMarkerMessageKind: Equatable {
     case contextCompaction
     case preservedTaskList
     case compressionReference
+    case backgroundWakeup
 
     var title: String {
         switch self {
         case .contextCompaction, .compressionReference:
             return String(localized: "Context compaction")
+        case .backgroundWakeup:
+            return String(localized: "Activity")
         case .preservedTaskList:
             return String(localized: "Preserved task list")
         }
@@ -22,6 +25,7 @@ enum ChatMarkerMessageClassifier {
     static func classify(_ message: ChatMessage) -> ChatMarkerMessageKind? {
         guard let role = message.role, role != "tool" else { return nil }
 
+        if role == ChatMessage.backgroundWakeupRole { return .backgroundWakeup }
         let text = trimmedContent(of: message)
 
         if role == "user", hasCaseInsensitivePrefix(text, preservedTaskListPrefix) {

@@ -6,24 +6,69 @@ enum HermesHomeLayout {
                           verticalSizeClass: UserInterfaceSizeClass?) -> Bool {
         isHome && horizontalSizeClass == .regular && verticalSizeClass != .compact
     }
+
+    static func resolvedSplit(preferred: Bool, held: Bool?, settings: HermesSettingsPresentation?) -> Bool {
+        if settings == .pushed { return false }
+        return held ?? preferred
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var homePresentationIDs: Binding<Set<UUID>>?
+    @Entry var homeSplitOverride: Bool?
+
+    var homeUsesSplit: Bool {
+        homeSplitOverride ?? HermesHomeLayout.usesSplit(
+            isHome: true, horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass
+        )
+    }
+}
+
+private struct HomeNavigationPreservation: ViewModifier {
+    let isActive: Bool
+    @Environment(\.homePresentationIDs) private var presentations
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isActive, initial: true) { _, active in
+                if active {
+                    presentations?.wrappedValue.insert(id)
+                } else {
+                    presentations?.wrappedValue.remove(id)
+                }
+            }
+            .onAppear { if isActive { presentations?.wrappedValue.insert(id) } }
+            .onDisappear { presentations?.wrappedValue.remove(id) }
+    }
+}
+
+extension View {
+    func preserveNavigationOnResize(while isActive: Bool = true) -> some View {
+        modifier(HomeNavigationPreservation(isActive: isActive))
+    }
 }
 
 struct SessionSplitView<Sidebar: View, Detail: View>: View {
     let rootRevision: Int
     var offersHideSidebar = false
     var sidebarRequests = 0
+    var sidebarHasFocus = false
     var search: ChatFind?
+    var onCompactBack: (() -> Void)?
     @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let detail: () -> Detail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var compactColumn: NavigationSplitViewColumn = .detail
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var isRoomy = false
     @State private var isCollapsedByUser = false
     @State private var detailColumn = DetailColumnNavigation()
     @State private var detailHasVerticalBar = false
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
             sidebar
                 .modifier(SidebarFindLayer(find: columnVisibility.showsSidebar ? search : nil))
                 .toolbar(removing: offersSidebarToggle ? .sidebarToggle : nil)
@@ -65,12 +110,22 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
         .onChange(of: columnVisibility) { old, new in
             isCollapsedByUser = new.isCollapsedByUser(after: old, was: isCollapsedByUser)
         }
+        .onChange(of: sidebarHasFocus) {
+            compactColumn = sidebarHasFocus ? .sidebar : .detail
+        }
+        .onChange(of: compactColumn) { _, column in
+            if column == .sidebar && !sidebarHasFocus { onCompactBack?() }
+        }
         .onChange(of: rootRevision) {
             columnVisibility = .settled(isRoomy: isRoomy, isCollapsedByUser: isCollapsedByUser)
             detailColumn.popToRoot()
         }
         .onChange(of: sidebarRequests) {
-            if !columnVisibility.showsSidebar { columnVisibility = .doubleColumn }
+            if horizontalSizeClass == .compact {
+                compactColumn = .sidebar
+            } else if !columnVisibility.showsSidebar {
+                columnVisibility = .doubleColumn
+            }
         }
     }
 
@@ -162,6 +217,7 @@ struct SessionListRowActions {
     let refreshProjects: () -> Void
     let export: (SessionSummary, SessionExportFormat) -> Void
     var addServer: (() -> Void)?
+    var hasDraft: (SessionSummary) -> Bool = { _ in false }
 }
 
 enum SessionRowActionPolicy {
@@ -254,6 +310,108 @@ extension EnvironmentValues {
     @Entry var sessionProjectName: String?
 }
 
+struct HomeStartButton: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let action: () -> Void
+
+    @AppStorage(PrimaryActionTintSettings.isEnabledKey) private var tintsPrimaryActions = false
+    @AppStorage(AppAppearanceSettings.accentHexKey) private var accentHex: String?
+    @AppStorage(HeaderLogoColor.storageKey) private var logoColor = HeaderLogoColor.defaultHex
+
+    var body: some View {
+        let tint = PrimaryActionTintSettings.colors(accentHex: accentHex, serverHex: logoColor)
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(AppFont.headline())
+                .foregroundStyle(tintsPrimaryActions ? tint.label : Color(.appCanvas))
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(tintsPrimaryActions ? tint.fill : Color(.appText), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.chatTactile(.compactControl))
+    }
+}
+
+struct SessionStartAction: View {
+    let allowsNewChat: Bool
+    let markHeight: CGFloat
+    let create: () -> Void
+
+    var body: some View {
+        VStack(spacing: markHeight < 165 ? 10 : 18) {
+            HermexChatMark()
+                .frame(maxWidth: 260, maxHeight: markHeight)
+            if allowsNewChat {
+                HomeStartButton(title: "New Chat", systemImage: "square.and.pencil", action: create)
+            }
+        }
+        .frame(maxWidth: 318)
+    }
+}
+
+struct HomeStartLayout<Content: View>: View {
+    @ViewBuilder let content: (_ isShort: Bool) -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            let isShort = proxy.size.height < 380
+            ScrollView {
+                VStack(spacing: isShort ? 10 : 18) { content(isShort) }
+                    .frame(maxWidth: 318)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, isShort ? 12 : 24)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .themedPageBackground()
+    }
+}
+
+struct SessionStartView: View {
+    let suggestion: SessionSummary?
+    var needsAttention = false
+    let allowsNewChat: Bool
+    let create: () -> Void
+    let open: (SessionSummary) -> Void
+
+    var body: some View {
+        HomeStartLayout { isShort in
+            SessionStartAction(allowsNewChat: allowsNewChat, markHeight: isShort ? 64 : 165, create: create)
+
+            if let suggestion {
+                Button { open(suggestion) } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Label(needsAttention ? "Needs you" : "Continue",
+                                  systemImage: needsAttention ? "exclamationmark.circle" : "clock.arrow.circlepath")
+                                .font(AppFont.footnote(weight: .medium))
+                                .foregroundStyle(.appSecondary)
+                            Text(verbatim: SessionRowView.displayTitle(for: suggestion))
+                                .font(AppFont.callout(weight: .semibold))
+                                .foregroundStyle(.appPrimary)
+                                .lineLimit(3)
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward")
+                            .font(AppFont.footnote(weight: .semibold))
+                            .foregroundStyle(.appSecondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(18)
+                    .background(Color(.appSurface), in: .rect(cornerRadius: 20))
+                    .contentShape(.rect(cornerRadius: 20))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
 struct SessionsHeader: View {
     struct Field {
         let isExpanded: Bool
@@ -278,6 +436,7 @@ struct SessionsHeader: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.homeBarOwnsSearch) private var barOwnsSearch
+    @Environment(\.homeUsesSplit) private var usesSplit
     let logoColor: Color
     let avatar: Avatar
     var field: Field?
@@ -311,13 +470,19 @@ struct SessionsHeader: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, compact ? 20 : 24)
-        .padding(.top, compact ? (barOwnsSearch ? 8 : 14) : 28)
+        .padding(.top, topPadding)
         .animation(SessionListMotion.searchChromeAnimation(reduceMotion: reduceMotion), value: isExpanded)
         .animation(SessionListMotion.searchFocusAnimation(reduceMotion: reduceMotion), value: showsClearButton)
         .drivesHomeConnectionStatus(connectionStatus, connection: connection)
     }
 
     private var isExpanded: Bool { field?.isExpanded == true }
+
+    private var topPadding: CGFloat {
+        guard compact else { return 28 }
+        guard barOwnsSearch else { return 14 }
+        return usesSplit ? 22 : 8
+    }
 
     private var showsClearButton: Bool {
         guard let field else { return false }
@@ -1009,9 +1174,53 @@ private struct HomeConnectionStatusDriving: ViewModifier {
     }
 }
 
+struct SessionSearchScope: Equatable {
+    let query: String
+    var retry = 0
+    var profile: String?
+    var showsAll = false
+    var showingScheduled = false
+    var isViewingCachedData = false
+}
+
+private struct SessionSearchStatusRow: View {
+    let status: SessionListViewModel.SearchStatus
+    let retry: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Group {
+            switch status {
+            case .searching:
+                Label("Searching…", systemImage: "magnifyingglass")
+                    .foregroundStyle(.appSecondary)
+            case .failed:
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    Label("Search failed", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.appPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    Button("Retry", action: retry)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .frame(minHeight: 44)
+                }
+            }
+        }
+        .font(AppFont.subheadline(weight: .medium))
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    }
+}
+
 struct SessionListRowsSection: View {
     let viewModel: SessionListViewModel
     var searchText: String = ""
+    let searchStatus: SessionListViewModel.SearchStatus?
+    let retrySearch: () -> Void
     let sessions: [SessionSummary]
     let emptyTitle: String
     let emptyDescription: String?
@@ -1025,9 +1234,11 @@ struct SessionListRowsSection: View {
     var statusFilter: Binding<HermesSessionStatusFilter>?
 
     var body: some View {
-        sessionsHeaderRow
-            .padding(.top, isSearchActive ? 4 : 12)
-            .sessionsScreenListRow()
+        if (!isSearchActive && (!sessions.isEmpty || !suppressEmptyState)) || hasFilter {
+            sessionsHeaderRow
+                .padding(.top, isSearchActive ? 4 : 12)
+                .sessionsScreenListRow()
+        }
 
         if showsErrorOverRows, let errorMessage = viewModel.hermesRefusalOverRows {
             sessionsErrorRow(message: errorMessage)
@@ -1039,11 +1250,11 @@ struct SessionListRowsSection: View {
         } else if let errorMessage = viewModel.errorMessage, viewModel.sessions.isEmpty {
             sessionsErrorRow(message: errorMessage)
                 .sessionsScreenListRow()
-        } else if sessions.isEmpty && !suppressEmptyState {
+        } else if sessions.isEmpty && !suppressEmptyState && searchStatus == nil {
             SessionListStatusRow(
                 title: emptyTitle,
                 description: emptyDescription,
-                systemImage: "bubble.left"
+                systemImage: isSearchActive ? "magnifyingglass" : statusFilter?.wrappedValue.systemImage ?? "bubble.left"
             )
                 .padding(.horizontal, 24)
                 .sessionsScreenListRow()
@@ -1059,7 +1270,15 @@ struct SessionListRowsSection: View {
                     searchText: searchText
                 )
             }
+            if let searchStatus {
+                SessionSearchStatusRow(status: searchStatus, retry: retrySearch)
+                    .sessionsScreenListRow()
+            }
         }
+    }
+
+    private var hasFilter: Bool {
+        (statusFilter?.wrappedValue ?? .all) != .all
     }
 
     private var sessionsHeaderRow: some View {
@@ -1071,12 +1290,7 @@ struct SessionListRowsSection: View {
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: 0)
-            if viewModel.isSearchingRemoteSessions {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel("Searching sessions")
-            }
-            if let statusFilter, statusFilter.wrappedValue != .all {
+            if let statusFilter, hasFilter {
                 Button {
                     statusFilter.wrappedValue = .all
                 } label: {
@@ -1169,7 +1383,7 @@ struct SessionInteractiveRow: View {
     var searchText: String = ""
 
     var body: some View {
-        let isSelected = selectedSessionID != nil && session.sessionId == selectedSessionID
+        let isSelected = selectedSessionID.map { $0 == session.sessionId || $0 == session.hermes?.lineageRoot } ?? false
         Button {
             actions.open(session)
         } label: {
@@ -1180,6 +1394,7 @@ struct SessionInteractiveRow: View {
                 isViewingCachedData: viewModel.isViewingCachedData,
                 isCachedCopyProvisional: viewModel.isCachedCopyProvisional,
                 isUnread: viewModel.isUnread(session),
+                hasDraft: !isSelected && actions.hasDraft(session),
                 attentionState: viewModel.attentionState(for: session),
                 isAttentionStale: viewModel.attentionStatesAreStale,
                 searchExcerpt: viewModel.searchExcerpt(for: session, searchText: searchText)?
@@ -1424,13 +1639,21 @@ struct ScheduledSessionsView: View {
     var draftRows: Set<ChatDraftStore.DraftRow> = []
 
     @State private var searchText = ""
+    @State private var retry = 0
 
     var body: some View {
         let sessions = self.sessions
+        let status = viewModel.isHermes ? viewModel.searchStatus(for: searchText) : nil
         let canLoadMore = showsCronSessions && viewModel.isHermes && !viewModel.isViewingCachedData
             && viewModel.hasMoreScheduledSessions && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         AppList(rows: .plain) {
-            if sessions.isEmpty && !canLoadMore {
+            if sessions.isEmpty, viewModel.isHermes, let errorMessage = viewModel.errorMessage {
+                let content = SessionListRowsSection.errorContent(for: viewModel.sessionLoadError, fallbackMessage: errorMessage)
+                SessionListStatusRow(title: content.title, description: content.description,
+                                     systemImage: "exclamationmark.triangle", descriptionLineLimit: 3)
+                    .padding(.horizontal, 24)
+                    .sessionsScreenListRow()
+            } else if sessions.isEmpty && !canLoadMore && status == nil {
                 SessionListStatusRow(
                     title: searchText.isEmpty && selectedProjectID == nil && statusFilter == .all
                         ? String(localized: "No sessions yet")
@@ -1453,6 +1676,10 @@ struct ScheduledSessionsView: View {
                     )
                 }
             }
+            if let status {
+                SessionSearchStatusRow(status: status) { retry += 1 }
+                    .sessionsScreenListRow()
+            }
             if canLoadMore {
                 Button("Load more") { Task { await viewModel.loadMoreHermesScheduledSessions() } }
                     .font(AppFont.subheadline())
@@ -1469,7 +1696,7 @@ struct ScheduledSessionsView: View {
         .themedPageBackground()
         .navigationTitle("Scheduled sessions")
         .searchable(text: $searchText, prompt: "Search sessions")
-        .task(id: searchText) {
+        .task(id: SessionSearchScope(query: searchText, retry: retry)) {
             if viewModel.isHermes { await viewModel.searchSessions(query: searchText) }
         }
         .overlay(alignment: .bottom) {
@@ -2353,24 +2580,44 @@ struct SessionRowSkeletonConfiguration: Identifiable {
     ]
 }
 
-struct OfflineCacheBanner: View {
+struct OfflineBanner: View {
+    var cached = true
+    let isReconnecting: Bool
+    let reconnect: (() -> Void)?
+
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wifi.slash")
-                .imageScale(.small)
-                .accessibilityHidden(true)
-
-            Text("Offline - viewing cached version")
-                .font(AppFont.subheadline())
-                .fontWeight(.semibold)
-
-            Spacer()
+        Group {
+            if let reconnect {
+                Button(action: reconnect) { banner }
+                    .buttonStyle(.plain)
+                    .disabled(isReconnecting)
+                    .accessibilityHint("Reconnects now.")
+            } else {
+                banner.accessibilityElement(children: .combine)
+            }
         }
-        .foregroundStyle(.orange)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
-        .background(Color.orange.opacity(0.12))
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+    }
+
+    private var banner: some View {
+        HStack(spacing: 10) {
+            Label(cached && !isReconnecting ? "Offline — viewing cached version" : "Reconnecting…", systemImage: "wifi.slash")
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if reconnect != nil {
+                Image(systemName: "arrow.clockwise")
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(AppFont.subheadline(weight: .medium))
+        .foregroundStyle(.appPrimary)
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: 16))
+        .contentShape(.rect(cornerRadius: 16))
     }
 }
 

@@ -113,7 +113,7 @@ final class SessionListViewModel {
     private(set) var actionErrorMessage: String?
     private(set) var cacheErrorMessage: String?
     private(set) var searchErrorMessage: String?
-    private(set) var isSearchingRemoteSessions = false
+    private var remoteSearchID: UUID?
     private(set) var sessionLoadError: Error?
     var hermesRefusalOverRows: String? {
         guard !sessions.isEmpty, let sessionLoadError, !BotConnectionAdvice.isRetryable(sessionLoadError) else { return nil }
@@ -212,7 +212,7 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesSearchWrites = 0
     private var hermesSearchRows: [SessionSummary] = []
     private var hermesSearchSnippets: [String: SessionSearchExcerpt] = [:]
-    @ObservationIgnored private var hermesSearchAwaitsConnect = false
+    private var hermesSearchAwaitsConnect = false
     @ObservationIgnored private var hermesCache: ModelContext?
 
     init(server: URL, client: APIClient? = nil, unreadStore: SessionUnreadStore = SessionUnreadStore(),
@@ -282,18 +282,12 @@ final class SessionListViewModel {
         draftRows: Set<ChatDraftStore.DraftRow> = []
     ) -> [SessionSummary] {
         let query = Self.normalizedSearchQuery(rawSearchText)
-        let searchTerms = query.split(whereSeparator: \.isWhitespace)
         let baseSessions = candidates.filter { automatedVisibility.shows($0) }
         let projectFilteredSessions = baseSessions.filter { session in
             guard let selectedProjectID else { return true }
             return session.projectId == selectedProjectID
         }.filter { matches($0, statusFilter, draftRows) }
-        let localMatches = projectFilteredSessions.filter { session in
-            guard !searchTerms.isEmpty else { return true }
-            let searchableText = Self.searchableText(for: session)
-            return searchTerms.allSatisfy { searchableText.contains($0) }
-        }
-        let sortedLocalMatches = Self.sortedSessions(localMatches)
+        let sortedLocalMatches = Self.sortedSessions(projectFilteredSessions, matching: rawSearchText)
 
         guard !query.isEmpty, activeRemoteSearchQuery == query else {
             return sortedLocalMatches
@@ -323,13 +317,17 @@ final class SessionListViewModel {
                          _ draftRows: Set<ChatDraftStore.DraftRow>) -> Bool {
         switch status {
         case .all: return true
+        case .pinned: return session.pinned == true
         case .working: return attentionState(for: session) != nil
         case .unread: return isUnread(session)
-        case .draft:
-            guard let root = session.hermes?.lineageRoot, let profile = Self.nonEmpty(session.profile) ?? hermesProfile
-            else { return false }
-            return draftRows.contains(.init(profile: profile, key: root))
+        case .draft: return hasDraft(for: session, in: draftRows)
         }
+    }
+
+    func hasDraft(for session: SessionSummary, in rows: Set<ChatDraftStore.DraftRow>) -> Bool {
+        guard !rows.isEmpty, let root = session.hermes?.lineageRoot,
+              let profile = Self.nonEmpty(session.profile) ?? hermesProfile else { return false }
+        return rows.contains(.init(profile: profile, key: root))
     }
 
     func scheduledSessionGroups(
@@ -525,12 +523,25 @@ final class SessionListViewModel {
         }
     }
 
+    enum SearchStatus {
+        case searching, failed
+    }
+
+    func searchStatus(for text: String) -> SearchStatus? {
+        let query = Self.normalizedSearchQuery(text)
+        guard !query.isEmpty, !isViewingCachedData else { return nil }
+        if let sessionLoadError, !BotConnectionAdvice.isRetryable(sessionLoadError) { return nil }
+        if activeRemoteSearchQuery != query || remoteSearchID != nil || hermesSearchAwaitsConnect { return .searching }
+        return searchErrorMessage == nil ? nil : .failed
+    }
+
     func searchSessions(
         query rawQuery: String,
         content: Bool = true,
         depth: Int = 5,
         debounceNanoseconds: UInt64 = 350_000_000
     ) async {
+        guard !Task.isCancelled else { return }
         let query = Self.normalizedSearchQuery(rawQuery)
         let repeatsHermesSearch = hermes != nil && activeRemoteSearchQuery == query
         activeRemoteSearchQuery = query
@@ -540,36 +551,37 @@ final class SessionListViewModel {
         searchErrorMessage = nil
 
         guard !query.isEmpty, !isViewingCachedData else {
-            isSearchingRemoteSessions = false
-            if hermes != nil, !query.isEmpty { hermesSearchAwaitsConnect = true }
+            remoteSearchID = nil
+            hermesSearchAwaitsConnect = hermes != nil && !query.isEmpty
             return
         }
 
+        let request = UUID()
+        remoteSearchID = request
+        hermesSearchAwaitsConnect = false
+        defer {
+            if remoteSearchID == request { remoteSearchID = nil }
+        }
         do {
             if debounceNanoseconds > 0 {
                 try await Task.sleep(nanoseconds: debounceNanoseconds)
             }
 
-            guard !Task.isCancelled, activeRemoteSearchQuery == query else { return }
+            guard !Task.isCancelled, remoteSearchID == request else { return }
 
-            isSearchingRemoteSessions = true
             if hermes != nil {
-                guard try await searchHermes(query) else { return }
+                try await searchHermes(query, request: request)
             } else {
                 let response = try await client.searchSessions(query: query, content: content, depth: depth)
 
-                guard !Task.isCancelled, activeRemoteSearchQuery == query else { return }
+                guard !Task.isCancelled, remoteSearchID == request else { return }
 
                 let matches = contentMatches(from: response.sessions ?? [])
                 remoteContentSearchSessionIDs = matches.sessionIDs
                 remoteContentSearchExcerpts = matches.excerpts
             }
-            isSearchingRemoteSessions = false
         } catch {
-            guard activeRemoteSearchQuery == query else { return }
-
-            isSearchingRemoteSessions = false
-            guard !error.isCancellation else { return }
+            guard !Task.isCancelled, remoteSearchID == request, !error.isCancellation else { return }
             if hermes != nil, error as? BotFailure == .stale { hermesSearchAwaitsConnect = true; return }
 
             remoteContentSearchSessionIDs = []
@@ -604,7 +616,7 @@ final class SessionListViewModel {
         remoteContentSearchExcerpts = [:]
         clearHermesSearchMatches()
         searchErrorMessage = nil
-        isSearchingRemoteSessions = false
+        remoteSearchID = nil
     }
 
     private var loadFailureRefreshResult: ActiveSessionStateRefreshResult {
@@ -1543,8 +1555,17 @@ final class SessionListViewModel {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private static func sortedSessions(_ sessions: [SessionSummary]) -> [SessionSummary] {
-        sessions.sorted { left, right in
+    static func localMatches(_ sessions: [SessionSummary], matching query: String) -> [SessionSummary] {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !terms.isEmpty else { return sessions }
+        return sessions.filter { session in
+            let text = searchableText(for: session)
+            return terms.allSatisfy { text.localizedStandardContains($0) }
+        }
+    }
+
+    static func sortedSessions(_ sessions: [SessionSummary], matching query: String = "") -> [SessionSummary] {
+        localMatches(sessions, matching: query).sorted { left, right in
             if (left.pinned == true) != (right.pinned == true) {
                 return left.pinned == true
             }
@@ -1567,7 +1588,7 @@ final class SessionListViewModel {
             session.profile,
             session.sourceLabel
         ]
-        .compactMap { $0?.lowercased() }
+        .compactMap { $0 }
         .joined(separator: " ")
     }
 
@@ -2436,7 +2457,7 @@ final class SessionListViewModel {
         if reconnecting != isHermesReconnecting { isHermesReconnecting = reconnecting }
     }
 
-    private func searchHermes(_ query: String) async throws -> Bool {
+    private func searchHermes(_ query: String, request: UUID) async throws {
         let profiles = hermesListedProfiles
         guard let wire = hermesWire, !profiles.isEmpty else { throw BotFailure.stale }
         while true {
@@ -2444,12 +2465,12 @@ final class SessionListViewModel {
             var found: [(profile: String, result: HermesSessionSearchResult)] = []
             for profile in profiles {
                 found += try await wire.searchSessions(query: query, profile: profile).map { (profile, $0) }
-                guard !Task.isCancelled, activeRemoteSearchQuery == query, hermesWire === wire,
-                      hermesListedProfiles == profiles else { return false }
+                guard !Task.isCancelled, remoteSearchID == request, hermesWire === wire,
+                      hermesListedProfiles == profiles else { return }
                 found += try await wire.searchScheduledSessions(query: query, profile: profile, limit: HermesREST.sessionSearchLimit)
                     .filter { $0.row.archived != true }.map { (profile, $0) }
-                guard !Task.isCancelled, activeRemoteSearchQuery == query, hermesWire === wire,
-                      hermesListedProfiles == profiles else { return false }
+                guard !Task.isCancelled, remoteSearchID == request, hermesWire === wire,
+                      hermesListedProfiles == profiles else { return }
             }
             guard writes == hermesSearchWrites else { continue }
             hermesSearchSnippets = Dictionary(found.compactMap { match in
@@ -2458,7 +2479,7 @@ final class SessionListViewModel {
                 }
             }, uniquingKeysWith: { first, _ in first })
             showHermesSearch(found.map { ($0.profile, $0.result.row) })
-            return true
+            return
         }
     }
 

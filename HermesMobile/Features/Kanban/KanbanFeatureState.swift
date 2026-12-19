@@ -2,6 +2,17 @@ import Foundation
 import Observation
 import SwiftUI
 
+extension KanbanCard {
+    @MainActor var hasSupportedStatus: Bool {
+        guard let status = status?.rawValue else { return false }
+        return KanbanFeatureState.liveStatuses.contains(status) || status == "archived"
+    }
+
+    func matchesSearch(_ query: String) -> Bool {
+        [cardID, title, body, assignee, tenant].contains { $0?.localizedStandardContains(query) == true }
+    }
+}
+
 enum KanbanCompatibilityState: Equatable {
     case idle
     case checking
@@ -671,15 +682,23 @@ final class KanbanFeatureState {
             }
     }
 
-    func statusCount(_ status: String) -> Int {
-        searchMatchedCards.count { $0.status?.rawValue == status }
+    var statusCounts: [String: Int] {
+        searchMatchedCards.reduce(into: [:]) { result, card in
+            if let status = card.status?.rawValue { result[status, default: 0] += 1 }
+        }
     }
 
     func canMutateCard(_ card: KanbanCard) -> Bool {
-        guard canUseCardWorkflow,
-              normalized(card.cardID) != nil,
-              let status = card.status?.rawValue else { return false }
-        return Self.liveStatuses.contains(status) || status == "archived"
+        canUseCardWorkflow && acceptsChanges(to: card)
+    }
+
+    func canWriteDetail(_ detail: KanbanCardDetailEnvelope?) -> Bool {
+        guard let detail, detail.readOnly != true, let card = detail.card else { return false }
+        return canUseWrites && acceptsChanges(to: card)
+    }
+
+    private func acceptsChanges(to card: KanbanCard) -> Bool {
+        normalized(card.cardID) != nil && card.hasSupportedStatus
     }
 
     func isMutatingCard(_ cardID: String?) -> Bool {
@@ -1628,7 +1647,7 @@ final class KanbanFeatureState {
     }
 
     func makeEditCardEditorState(detail: KanbanCardDetailEnvelope) -> KanbanCardEditorState? {
-        guard canEditCards,
+        guard canEditCards, canWriteDetail(detail),
               let board = selectedBoardSlug,
               let card = detail.card,
               let cardID = normalized(card.cardID) else { return nil }
@@ -2469,13 +2488,9 @@ final class KanbanFeatureState {
     }
 
     private var searchMatchedCards: [KanbanCard] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return allCards }
-        return allCards.filter { card in
-            [card.cardID, card.title, card.body, card.assignee, card.tenant]
-                .compactMap { $0?.lowercased() }
-                .contains { $0.contains(query) }
-        }
+        return allCards.filter { $0.matchesSearch(query) }
     }
 
     @discardableResult

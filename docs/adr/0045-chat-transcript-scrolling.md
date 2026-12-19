@@ -14,6 +14,8 @@ After a fold, SwiftUI can reapply the initial bottom anchor when the message cou
 
 The live chat and each open history page own separate instances of `TranscriptReader`. A fold restores a selected match until the reader scrolls. After that it restores their reading position, including in earlier messages. A history page cannot replace the live chat's scroll position or disclosure choices.
 
+An expanded long prompt is a disclosure choice keyed by its row, so a prompt the reader opened or a search hit revealed stays open across a fold and when the row scrolls back into view. Bot rooms keep their own choices in their room's `TranscriptReader`. The choices live in memory only.
+
 ## Hold prepend compensation for a bounded window
 
 Text and attachment layout can settle over several run-loop passes after older rows are prepended. `ChatScrollPositionController.restoreAfterPrepend` keeps applying the same net-height correction for a short bounded window (`beginPreservation(mode: .prepend, window: 1)`) rather than once, then releases ownership back to normal scrolling.

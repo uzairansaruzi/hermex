@@ -475,6 +475,19 @@ final class SharedDraftStoreTests: XCTestCase {
         XCTAssertEqual(onWebui.pending?.sharedImport.draft, "Second")
     }
 
+    func testDiscardingAShareStillOpensTheNextOnAWebuiHome() throws {
+        let servers = [account(webui, .webui)]
+        let directory = try temporaryDirectory()
+        try HermesShareDraft.savePendingDraft("First", in: directory, now: Date(timeIntervalSince1970: 1_800_000_010))
+        try HermesShareDraft.savePendingDraft("Second", in: directory, now: Date(timeIntervalSince1970: 1_800_000_020))
+        var queue = SharedImportQueue()
+        queue.reserveNext(in: directory, active: webui, servers: servers)
+
+        queue.discard(try XCTUnwrap(queue.pending), in: directory, active: webui, servers: servers)
+
+        XCTAssertEqual(queue.pending?.sharedImport.draft, "Second")
+    }
+
     @MainActor
     func testTheHermesSessionsListOpensAShareAsANewSessionOnceItCan() throws {
         let connection = BotConnection(id: UUID(), name: "Host", address: hermes, username: "me", password: "secret")

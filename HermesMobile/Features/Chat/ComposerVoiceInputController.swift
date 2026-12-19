@@ -31,6 +31,7 @@ final class ComposerVoiceInputController {
         }
     }
     private(set) var errorMessage: String?
+    private(set) var deniedPermission: ComposerVoicePermission?
     private(set) var liveTranscript = ""
     private(set) var captureStartedAt: Date?
     @ObservationIgnored let levelMeter = ComposerVoiceLevelMeter()
@@ -206,6 +207,7 @@ final class ComposerVoiceInputController {
     }
 
     func dismissError() {
+        deniedPermission = nil
         errorMessage = nil
     }
 
@@ -233,7 +235,7 @@ final class ComposerVoiceInputController {
         startID = id
 
         logger.info("Voice input start requested")
-        errorMessage = nil
+        dismissError()
         liveTranscript = ""
         suppressNextRecognitionError = false
         cancelServerTranscription()
@@ -324,7 +326,7 @@ final class ComposerVoiceInputController {
             await fallbackOrFail(
                 from: .onDevice,
                 message: Self.speechAuthorizationMessage(for: speechStatus),
-                logCategory: .speechAuthorization
+                logCategory: speechStatus == .denied ? .speechDenied : .speechAuthorization
             )
             return
         }
@@ -586,7 +588,8 @@ final class ComposerVoiceInputController {
         }
         guard speechStatus == .authorized else {
             cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            fail(Self.speechAuthorizationMessage(for: speechStatus), logCategory: .speechAuthorization)
+            fail(Self.speechAuthorizationMessage(for: speechStatus),
+                 logCategory: speechStatus == .denied ? .speechDenied : .speechAuthorization)
             return
         }
 
@@ -907,6 +910,11 @@ final class ComposerVoiceInputController {
         discardServerRecording()
         stopAudio(cancelTask: true)
         state = .idle
+        switch logCategory {
+        case .microphonePermission: deniedPermission = .microphone
+        case .speechDenied: deniedPermission = .speechRecognition
+        default: deniedPermission = nil
+        }
         errorMessage = message
     }
 
@@ -1009,7 +1017,13 @@ enum ComposerVoiceInputError: LocalizedError {
     }
 }
 
+enum ComposerVoicePermission {
+    case microphone
+    case speechRecognition
+}
+
 enum VoiceInputFailureLogCategory: String {
+    case speechDenied
     case speechUnavailable
     case speechAuthorization
     case microphonePermission

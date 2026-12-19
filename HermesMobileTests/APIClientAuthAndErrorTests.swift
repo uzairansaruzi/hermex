@@ -37,7 +37,7 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         var requestedURLs: [URL] = []
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { url in
+            clientFactory: { url, _ in
                 requestedURLs.append(url)
                 return client
             },
@@ -75,7 +75,7 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         let client = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in client },
+            clientFactory: { _, _ in client },
             serverRegistry: ServerRegistry.inMemory()
         )
 
@@ -93,7 +93,7 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         let client = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
         let manager = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in client },
+            clientFactory: { _, _ in client },
             serverRegistry: ServerRegistry.inMemory()
         )
 

@@ -37,7 +37,8 @@ struct FileTreeNode: Identifiable, Hashable {
             type: entry.type,
             size: entry.size,
             modified: entry.modified,
-            isDirectory: entry.isDirectory
+            isDirectory: entry.isDirectory,
+            targetOutsideWorkspace: entry.targetOutsideWorkspace
         )
 
         var segments: [String] = []

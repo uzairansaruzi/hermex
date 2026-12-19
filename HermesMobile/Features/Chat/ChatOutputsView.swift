@@ -67,6 +67,7 @@ struct ChatOutputsView: View {
                     server: files.context.server, files: files, item: output.preview, page: page, onAPIError: onAPIError
                 )
             }
+            .preserveNavigationOnResize()
         }
         .sheet(item: $openedFile) { output in
             if output.reference.isVideoCandidate {
@@ -77,6 +78,7 @@ struct ChatOutputsView: View {
                     },
                     item: output.preview, onAPIError: onAPIError
                 )
+                .preserveNavigationOnResize()
             } else {
                 BotArtifactPreview(reference: output.reference, downloadOriginal: {
                     guard isCurrent else { throw BotFailure.stale }
@@ -87,6 +89,7 @@ struct ChatOutputsView: View {
                     guard isCurrent else { throw BotFailure.stale }
                     return try await files.mediaData(path: output.reference.rawReference)
                 }
+                .preserveNavigationOnResize()
             }
         }
     }
@@ -95,21 +98,36 @@ struct ChatOutputsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if !outputs.images.isEmpty {
-                    Text("Images").font(AppFont.headline()).accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
-                        ForEach(outputs.images) { item in
-                            outputButton(item) {
-                                ChatOutputThumbnail(reference: item.reference, chat: chat, namespace: namespace)
-                            }
+                    let folder = sharedFolder(of: outputs.images)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("Images")
+                            .font(AppFont.headline())
+                            .accessibilityAddTraits(.isHeader)
+                            .layoutPriority(1)
+                        if let folder {
+                            Text(verbatim: folder)
+                                .font(AppFont.footnote())
+                                .foregroundStyle(.appSecondary)
+                                .lineLimit(1)
+                                .truncationMode(.head)
                         }
                     }
-                    .padding(.bottom, 8)
+                    let tiled = outputs.images.count > 1 || dynamicTypeSize >= .xxLarge
+                    let columns = tiled && !dynamicTypeSize.isAccessibilitySize
+                        ? GridItem(.adaptive(minimum: 146), spacing: 10) : GridItem(.flexible())
+                    LazyVGrid(columns: [columns], alignment: .leading, spacing: 10) {
+                        ForEach(outputs.images) { item in
+                            outputRow(item, tiled: tiled, sharedFolder: folder)
+                                .background(Color(.appGroupedSurface), in: .rect(cornerRadius: 18))
+                        }
+                    }
+                    .padding(.bottom, 4)
                 }
                 if !outputs.files.isEmpty {
                     Text("Files").font(AppFont.headline()).accessibilityAddTraits(.isHeader)
                     LazyVStack(spacing: 0) {
                         ForEach(outputs.files) { item in
-                            outputButton(item) { fileLabel(item) }
+                            outputRow(item)
                                 .overlay(alignment: .bottom) {
                                     if item.id != outputs.files.last?.id { Divider().padding(.leading, 52) }
                                 }
@@ -124,45 +142,85 @@ struct ChatOutputsView: View {
         .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.workspace)
     }
 
-    private func outputButton(_ item: ChatOutputs.Item, @ContentBuilder label: () -> some View) -> some View {
-        let reveal = { revealOutput(at: item.id) }
-        return Button { open(item) } label: { label() }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: item.displayPath))
-            .accessibilityValue(Text(item.kind))
-            .accessibilityAction(named: "Show in Chat", reveal)
-            .contextMenu {
-                Button("Show in Chat", systemImage: "bubble.left", action: reveal)
-            }
+    private func sharedFolder(of images: [ChatOutputs.Item]) -> String? {
+        guard images.count > 1, let folder = images.first?.folder else { return nil }
+        return images.dropFirst().allSatisfy { $0.folder == folder } ? folder : nil
     }
 
-    private func fileLabel(_ item: ChatOutputs.Item) -> some View {
-        HStack(spacing: 12) {
-            FileIcon.resolve(item.name).image
-                .resizable()
-                .scaledToFit()
-                .frame(width: 24, height: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.name)
-                    .font(AppFont.body())
-                    .foregroundStyle(.appPrimary)
-                if let folder = item.folder {
-                    Text(verbatim: folder)
-                        .font(AppFont.footnote())
-                        .foregroundStyle(.appSecondary)
+    private func outputRow(_ item: ChatOutputs.Item, tiled: Bool = false, sharedFolder: String? = nil) -> some View {
+        let layout = tiled
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return Button { open(item) } label: {
+            layout {
+                if item.reference.isRasterImageCandidate {
+                    ChatOutputThumbnail(reference: item.reference, chat: chat, namespace: namespace)
+                        .frame(maxHeight: 210)
+                        .frame(width: tiled ? nil : 108)
+                        .padding(.trailing, tiled ? 8 : 0)
+                } else {
+                    FileIcon.resolve(item.name).image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 24, height: 24)
                 }
+                fileLabel(item, tiled: tiled, sharedFolder: sharedFolder)
+                    .padding(.trailing, 54)
+                    .padding(.vertical, tiled ? 6 : 0)
+                    .frame(minHeight: tiled ? 52 : 32)
             }
-            .lineLimit(2)
-            .truncationMode(.middle)
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.forward")
-                .font(AppFont.footnote(weight: .semibold))
-                .foregroundStyle(.appTertiary)
+            .padding(.leading, tiled ? 8 : 16)
+            .padding(.top, tiled ? 8 : 12)
+            .padding(.bottom, tiled ? 2 : 12)
+            .contentShape(.rect)
         }
-        .padding(.horizontal)
-        .padding(.vertical, 12)
-        .frame(minHeight: 48)
-        .contentShape(.rect)
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: item.displayPath))
+        .accessibilityValue(Text(item.kind))
+        .contextMenu {
+            Button("Show in Chat", systemImage: "text.bubble") { revealOutput(at: item.id) }
+        }
+        .overlay(alignment: tiled ? .bottomTrailing : .trailing) {
+            revealButton(item)
+                .padding(.trailing, tiled ? 4 : 8)
+                .padding(.bottom, tiled ? 6 : 0)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func revealButton(_ item: ChatOutputs.Item) -> some View {
+        Button { revealOutput(at: item.id) } label: {
+            Label("Show in Chat", systemImage: "text.bubble")
+                .labelStyle(.iconOnly)
+                .font(AppFont.subheadline(weight: .medium))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .foregroundStyle(.appPrimary)
+                .frame(width: 34, height: 34)
+                .background(Color(.appFillTertiary), in: .circle)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.chatTactile(.icon))
+        .accessibilityValue(Text(verbatim: item.displayPath))
+    }
+
+    private func fileLabel(_ item: ChatOutputs.Item, tiled: Bool, sharedFolder: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: item.name)
+                .font(tiled ? AppFont.subheadline(weight: .medium) : AppFont.body(weight: .medium))
+                .foregroundStyle(.appPrimary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : (tiled ? 2 : 3))
+            if sharedFolder == nil, let folder = item.folder {
+                Text(verbatim: folder)
+                    .font(AppFont.footnote())
+                    .foregroundStyle(.appSecondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, tiled ? 4 : 0)
+        .truncationMode(.middle)
+        .multilineTextAlignment(.leading)
     }
 
     @ContentBuilder private var footer: some View {
@@ -245,10 +303,10 @@ private struct ChatOutputThumbnail: View {
         let key = TranscriptMediaImageCacheKey(namespace: namespace, reference: reference)
         let generation = chat.attachmentLoadKey
         Color(.appFillTertiary)
-            .aspectRatio(1, contentMode: .fit)
+            .aspectRatio(1.6, contentMode: .fit)
             .overlay {
                 if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
+                    Image(uiImage: image).resizable().scaledToFit()
                 } else {
                     Image(systemName: "photo").foregroundStyle(.appSecondary)
                 }

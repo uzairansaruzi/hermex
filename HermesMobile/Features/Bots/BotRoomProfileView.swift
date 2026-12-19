@@ -77,6 +77,7 @@ import SwiftUI
         } message: {
             Text("The room and its history will be removed from every device. All bots in it will stop. The room cannot be restored.")
         }
+        .preserveNavigationOnResize()
         .modifier(BotRoomConnectionLifecycle(reader: reader, revision: revision))
         .onChange(of: reader.room.name, initial: true) { if !editingName { name = reader.room.name } }
     }

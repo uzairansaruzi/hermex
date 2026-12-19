@@ -101,7 +101,7 @@ enum HermesCall: Equatable, Sendable {
     case commandsCatalog(sessionID: String)
     case commandDispatch(name: String, argument: String, sessionID: String)
     case completePath(word: String, sessionID: String, profile: String, timesOutLocally: Bool = false)
-    case completeFolder(word: String, profile: String)
+    case completeFolder(word: String, profile: String, sessionID: String? = nil)
     case completeWorkspacePath(word: String, cwd: String, profile: String, sessionID: String?)
     case completeSlash(text: String, sessionID: String)
     case slashExec(sessionID: String, command: String)
@@ -607,7 +607,10 @@ enum HermesCall: Equatable, Sendable {
             return ["name": .string(name), "arg": .string(argument), "session_id": .string(sessionID)]
         case .completePath(let word, let sessionID, let profile, _):
             return ["word": .string(word), "session_id": .string(sessionID), "profile": .string(profile)]
-        case .completeFolder(let word, let profile): return ["word": .string(word), "profile": .string(profile)]
+        case .completeFolder(let word, let profile, let sessionID):
+            var params: [String: BotJSON] = ["word": .string(word), "profile": .string(profile)]
+            if let sessionID { params["session_id"] = .string(sessionID) }
+            return params
         case .completeWorkspacePath(let word, let cwd, let profile, let sessionID):
             var params: [String: BotJSON] = ["word": .string(word), "cwd": .string(cwd), "profile": .string(profile)]
             if let sessionID { params["session_id"] = .string(sessionID) }
@@ -735,7 +738,8 @@ enum HermesCall: Equatable, Sendable {
         case .projectsUpdate(let profile, let id, let name, let color):
             valid = !profile.isEmpty && !id.isEmpty && !Self.isBlank(name) && color?.isEmpty != true
         case .projectsDelete(let profile, let id): valid = !profile.isEmpty && !id.isEmpty
-        case .completeFolder(let word, let profile): valid = HermesFolderCompletion.completes(word) && !profile.isEmpty
+        case .completeFolder(let word, let profile, let sessionID):
+            valid = HermesFolderCompletion.completes(word) && !profile.isEmpty && sessionID?.isEmpty != true
         case .configSet(let sessionID, _, let setting):
             switch setting {
             case .model(let value, _): valid = !sessionID.isEmpty && value.hasSuffix(" --session")

@@ -683,10 +683,18 @@ public README through the tunnel, bound to an existing session and Profile,
 returned the original bytes with attachment disposition. Native format playback
 still needs owner testing with returned artifacts.
 
-Imports allow eight files, 25 MB each and 50 MB total
+Imports allow eight files, 25 MB each and 100 MB total
 (`BotAttachmentUpload.prepare`). Images are converted off the main actor to JPEG or PNG
 when they contain transparency, limited to 4096 pixels on the longest edge; PDFs, text,
 audio and common document formats retain their original bytes.
+
+These limits are Hermex's own: Hermes accepts 256 MB per `file.attach` file and 25 MB per
+`/api/chat/image-upload` image, with no count or total cap. The total stays at half of
+`ChatDraftStore`'s 200 MB retained budget so one message cannot evict every other draft's
+attachments, and eviction waits until the composer keeps a staged file or a share lands (#2003). The composer banner names
+each skipped file with its reason (#1972). Skips from one pick accumulate until the next
+pick, a send that includes attachments, or dismiss; a text-only send leaves the banner up
+because those files still weren't sent.
 
 A plain-text paste longer than 3,000 UTF-16 units (Hermes Desktop's limit) stages as a
 `pasted-text.txt` file instead of entering the editor (#1381); a second paste staging at

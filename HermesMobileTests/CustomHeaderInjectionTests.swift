@@ -205,7 +205,7 @@ final class CustomHeaderAuthManagerTests: XCTestCase {
         store: CustomHeaderStore,
         client: MockAuthAPIClient
     ) -> AuthManager {
-        AuthManager(keychain: keychain, clientFactory: { _ in client }, headerStore: store, serverRegistry: ServerRegistry.inMemory())
+        AuthManager(keychain: keychain, clientFactory: { _, _ in client }, headerStore: store, serverRegistry: ServerRegistry.inMemory())
     }
 
     func testConfigurePersistsHeadersOnSuccess() async throws {
@@ -285,7 +285,7 @@ final class CustomHeaderAuthManagerTests: XCTestCase {
         ))
         let manager = AuthManager(
             keychain: InMemoryKeychainStore(),
-            probeClientFactory: { _, _ in client },
+            clientFactory: { _, _ in client },
             serverRegistry: ServerRegistry.inMemory()
         )
 

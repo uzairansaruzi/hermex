@@ -16,8 +16,8 @@ extension View {
         modifier(PendingRequestBlockSurface())
     }
 
-    func pendingRequestFieldSurface() -> some View {
-        modifier(PendingRequestFieldSurface())
+    func pendingRequestFieldSurface(focused: Bool = false) -> some View {
+        modifier(PendingRequestFieldSurface(focused: focused))
     }
 
     @ViewBuilder
@@ -37,6 +37,44 @@ extension View {
                         .stroke(.primary.opacity(0.10), lineWidth: 1)
                 )
         }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var pendingRequestExpansion: Binding<Bool>?
+    @Entry var composerOffersStop = false
+}
+
+struct PendingRequestCollapseButton: View {
+    var isApproval = false
+    let action: () -> Void
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 32
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.down")
+                .font(AppFont.caption(weight: .semibold))
+                .frame(width: size, height: size)
+                .background(.primary.opacity(0.08), in: Circle())
+                .foregroundStyle(.appSecondary)
+                .chatMinimumHitTarget(in: Circle())
+        }
+        .buttonStyle(.chatTactile(.icon))
+        .accessibilityLabel(isApproval ? Text("Collapse approval") : Text("Collapse clarification"))
+    }
+}
+
+struct ApprovalCommandText: View {
+    let command: String
+
+    var body: some View {
+        Text(verbatim: command)
+            .font(AppFont.mono(style: .footnote))
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, .leftToRight)
+            .pendingRequestBlockSurface()
     }
 }
 
@@ -82,7 +120,25 @@ struct PendingRequestSubmitButton: View {
     }
 }
 
+struct ComposerHidesResponseStop: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+struct PendingRequestFocus: PreferenceKey {
+    static let defaultValue: UUID? = nil
+
+    static func reduce(value: inout UUID?, nextValue: () -> UUID?) {
+        value = nextValue() ?? value
+    }
+}
+
 private struct PendingRequestFieldSurface: ViewModifier {
+    let focused: Bool
+    @State private var anchor = UUID()
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
@@ -94,6 +150,8 @@ private struct PendingRequestFieldSurface: ViewModifier {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(.primary.opacity(colorScheme == .dark ? 0.13 : 0.10), lineWidth: 1)
             )
+            .id(anchor)
+            .preference(key: PendingRequestFocus.self, value: focused ? anchor : nil)
     }
 
     private var fill: Color {

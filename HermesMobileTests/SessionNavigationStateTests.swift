@@ -631,10 +631,12 @@ final class SessionSplitViewIdentityTests: XCTestCase {
         XCTAssertFalse(Visibility.doubleColumn.isCollapsedByUser(after: .detailOnly, was: true))
     }
 
-    func testSettingsPresentationSurvivesAWidthChange() {
-        XCTAssertEqual(HermesSettingsPresentation.sheet.afterWidthChange(usesSplit: false), .sheet)
-        XCTAssertEqual(HermesSettingsPresentation.pushed.afterWidthChange(usesSplit: true), .sheet)
-        XCTAssertEqual(HermesSettingsPresentation.pushed.afterWidthChange(usesSplit: false), .pushed)
+    func testResizingPreservesTheStackThatOwnsSettingsOrAnOpenEditor() {
+        let pushed = HermesSettingsPresentation(usesSplit: false)
+        XCTAssertFalse(HermesHomeLayout.resolvedSplit(preferred: true, held: nil, settings: pushed))
+        XCTAssertFalse(HermesHomeLayout.resolvedSplit(preferred: false, held: nil, settings: .sheet))
+        XCTAssertTrue(HermesHomeLayout.resolvedSplit(preferred: false, held: true, settings: nil))
+        XCTAssertTrue(HermesHomeLayout.resolvedSplit(preferred: true, held: nil, settings: nil))
     }
 
     func testRootSelectionPopsAScreenPushedInsideTheDetail() throws {

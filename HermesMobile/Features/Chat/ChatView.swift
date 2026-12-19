@@ -303,6 +303,7 @@ struct ChatView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.hermesUpdateSignIn) private var updateHermesSignIn
     @Environment(\.openBotScreen) private var openBotScreen
+    @Environment(\.openNotificationSettings) private var openNotificationSettings
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(AppHaptics.streamingPulseIsEnabledKey) private var isStreamingPulseEnabled = false
     @AppStorage(SessionChatPreferences.dismissKeyboardKey) private var dismissKeyboardAfterSend = false
@@ -329,6 +330,7 @@ struct ChatView: View {
     let isHermesSession: Bool
     let hermesParentKey: String?
     let hermesRowWorkspace: String?
+    private let hermesPreview: String?
     let isCronRun: Bool
     let onReplaceHermesSession: ((HermesSessionChat) -> Void)?
     private let waitingShortcut: WaitingShortcutText?
@@ -338,7 +340,9 @@ struct ChatView: View {
     private var onReturnToSessionSearch: (() -> Void)?
 
     @State private var draftMessage = ""
+    @State private var reconnectAttempt: Task<Void, Never>?
     @State private var draftQuotes: [ComposerQuote] = []
+    @State private var composerHidesStop = false
     @State private var isReconcilingAttachmentDraft = false
     @State private var draftRevision = 0
     @State private var isScrolledNearBottom = true
@@ -481,6 +485,8 @@ struct ChatView: View {
         hermesSessionChatID = hermesSession?.id.uuidString
         hermesParentKey = hermesSession?.parentKey
         hermesRowWorkspace = hermesSession?.workspace
+        let preview = hermesSession?.preview?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        hermesPreview = preview.isEmpty ? nil : preview
         isCronRun = hermesSession?.isCronRun == true
         self.onReplaceHermesSession = onReplaceHermesSession
         hermesTranscriber = hermesSession.map { HermesTranscription.transcriber(for: $0) }
@@ -555,7 +561,7 @@ struct ChatView: View {
             isCompressingSession: viewModel.isCompressingSession,
             isWaitingForStream: viewModel.activeStreamID != nil,
             isCancellingStream: viewModel.isCancellingStream,
-            access: ChatComposerAccess(session: session, isViewingCachedData: viewModel.showsOfflineCache,
+            access: ChatComposerAccess(session: session, isViewingCachedData: viewModel.composerIsOffline,
                                        offersWaitingSend: viewModel.offersWaitingSend,
                                        hasWaitingSend: viewModel.waitingSend != nil),
             errorMessage: viewModel.sendErrorMessage,
@@ -841,6 +847,7 @@ struct ChatView: View {
                 onAPIError: onAPIError
             )
         }
+        .preserveNavigationOnResize()
     }
 
     private func transcriptMediaPreviewView(for item: TranscriptMediaPreviewItem) -> some View {
@@ -886,6 +893,7 @@ struct ChatView: View {
                 initialLine: reference.line,
                 onAPIError: onAPIError,
                 onAddToPrompt: reviewCommentHook,
+                onMentionFile: fileMentionHook,
                 onReturnToChat: { openedFileReference = nil }
             )
             .id(reference)
@@ -1025,11 +1033,18 @@ struct ChatView: View {
 
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
-                    if viewModel.showsOfflineCache {
-                        ChatOfflineCacheBanner()
+                    if viewModel.composerIsOffline || viewModel.isHermesReconnecting {
+                        OfflineBanner(cached: viewModel.showsOfflineCache, isReconnecting: reconnectAttempt != nil,
+                                      reconnect: viewModel.hermesNeedsSignIn ? nil : reconnectNow)
                     }
 
                     listenPlaybackBar
+
+                    if let offer = pendingNotificationOffer {
+                        NotificationOfferRow(offer: offer, turnOn: { acceptNotificationOffer(offer) },
+                                             dismiss: { setNotificationOffer(nil) })
+                            .frame(maxWidth: composerMaximumWidth)
+                    }
 
                     messageContent
                         .environment(\.layoutDirection, chatLayoutDirection)
@@ -1040,8 +1055,10 @@ struct ChatView: View {
                 composerAccessoryStack
 
                 clarificationInset(maximumExpandedHeight: clarificationMaximumHeight)
+                    .environment(\.composerOffersStop, composerOffersStop)
 
                 messageComposer
+                    .onPreferenceChange(ComposerHidesResponseStop.self) { composerHidesStop = $0 }
                     .frame(maxWidth: composerMaximumWidth, maxHeight: viewport.size.height, alignment: .bottom)
                     .environment(\.composerViewportHeight, viewport.size.height)
 
@@ -1135,6 +1152,8 @@ struct ChatView: View {
             }
             .onDisappear {
                 isOnScreen = false
+                reconnectAttempt?.cancel()
+                reconnectAttempt = nil
                 followScrollGeneration += 1
                 watchedRunIDs = []
                 ScreenShortcut.shared.withdraw(viewID)
@@ -1251,14 +1270,16 @@ struct ChatView: View {
             }
             .navigationDestination(item: $pushedSession) { session in
                 ChatView(session: session, server: server, onAPIError: onAPIError)
+                    .preserveNavigationOnResize()
             }
             .navigationDestination(item: $pushedHermesSession) { chat in
                 ChatView(hermesSession: chat, onReplace: { pushedHermesSession = $0 }, onOpenSessions: onOpenHermesSessions)
                     .modifier(SessionScreenModifier(chat: chat))
                     .id(chat.id)
+                    .preserveNavigationOnResize()
             }
             .navigationDestination(item: $pushedHermesSessionList) { entry in
-                HermesSessionListView(entry: entry).id(entry.id)
+                HermesSessionListView(entry: entry).id(entry.id).preserveNavigationOnResize()
             }
             .navigationDestination(isPresented: $showsBotProfileEditor) { botProfileEditor }
             .onChange(of: showsBotProfileEditor) { _, isShown in
@@ -1284,6 +1305,7 @@ struct ChatView: View {
                     load: { await viewModel.stagedPasteText(item.attachment) },
                     save: { await viewModel.saveStagedPaste(item.attachment, text: $0) }
                 )
+                .preserveNavigationOnResize()
             }
             .onChange(of: stagedPasteItem == nil) { _, isDismissed in
                 if isDismissed {
@@ -1301,6 +1323,7 @@ struct ChatView: View {
                         onAPIError: onAPIError
                     )
                 }
+                .preserveNavigationOnResize()
             }
             .onChange(of: attachmentImageGallery == nil) { _, isDismissed in
                 if isDismissed {
@@ -1311,6 +1334,7 @@ struct ChatView: View {
                 BotArtifactPreview(reference: item.reference, title: item.name) {
                     try await hermesFilePreviewData(for: item)
                 }
+                .preserveNavigationOnResize()
             }
             .onChange(of: hermesFilePreviewItem == nil) { _, isDismissed in
                 if isDismissed {
@@ -1490,7 +1514,6 @@ struct ChatView: View {
                     onConfirm: confirmClearConversation
                 )
             )
-            .notificationOfferAlert($pendingNotificationOffer)
             .modifier(HermesModelConfirmationModifier(
                 controls: viewModel.hermesSettings?.controls,
                 isActive: { !viewModel.modelSelector.isPresented }
@@ -1652,6 +1675,24 @@ struct ChatView: View {
                 onAddToPrompt: reviewCommentHook,
                 onReturnToChat: closeGitPresentation
             )
+        }
+    }
+
+    private var fileMentionHook: ((WorkspaceFileMention) -> Void)? {
+        guard viewModel.offersFilePathSearch, !session.isSessionReadOnly,
+              !viewModel.isViewingCachedData, let scope = workspaceFiles?.scope else { return nil }
+        let workspace = viewModel.hermesWorkspace
+        let key = draftKey
+        return { mention in
+            guard draftKey == key, !AppLock.shared.isLocked, workspaceFiles?.scope == scope,
+                  viewModel.hermesWorkspace == workspace, viewModel.offersFilePathSearch,
+                  !viewModel.isViewingCachedData, !session.isSessionReadOnly else { return }
+            viewModel.recordFileChipReference(mention.path)
+            draftMessage = mention.appending(to: draftMessage)
+            persistDraftEdit(draftMessage)
+            shouldRestoreComposerFocusAfterPreview = true
+            showsChatFiles = false
+            openedFileReference = nil
         }
     }
 
@@ -1895,6 +1936,15 @@ struct ChatView: View {
         }
     }
 
+    private var composerOffersStop: Bool {
+        guard requestInsetID != nil, !session.isSessionReadOnly, !composerHidesStop else { return false }
+        return ChatComposerSendGate.showsStopButton(
+            isWaitingForStream: viewModel.activeStreamID != nil,
+            hasText: !draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            hasQuotes: !draftQuotes.isEmpty
+        ) && (!isHermesSession || viewModel.pendingAttachments.isEmpty)
+    }
+
     private func clarificationInset(maximumExpandedHeight: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
             if let requests = viewModel.hermesRequests {
@@ -2003,7 +2053,7 @@ struct ChatView: View {
         maximumExpandedHeight: CGFloat
     ) -> some View {
         HermesRequestInset(
-            request: request,
+            request: request, questionDraft: requests.questionDraft,
             identity: viewModel.hermesRequestIdentity ?? "",
             maximumExpandedHeight: maximumExpandedHeight,
             isEnabled: requests.mayAnswer,
@@ -2247,7 +2297,8 @@ struct ChatView: View {
                                                  onAPIError: onAPIError, loadEarlier: loadEarlierChatOutputs,
                                                  showInChat: showChatOutput),
                     onAPIError: onAPIError,
-                    onAddToPrompt: reviewCommentHook
+                    onAddToPrompt: reviewCommentHook,
+                    onMentionFile: fileMentionHook
                 )
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -2835,7 +2886,16 @@ struct ChatView: View {
     }
 
     private var displayTitle: String {
-        viewModel.displayTitle
+        let title = viewModel.displayTitle
+        guard title == String(localized: "Untitled Session"), session.title != title else { return title }
+        if let hermesPreview { return hermesPreview }
+        if showsNewChatControls { return String(localized: "New Chat") }
+        guard !viewModel.hasOlderMessages, !viewModel.isViewingCachedData,
+              let content = displayedTranscriptMessages.lazy.map(\.message)
+                .first(where: { $0.role == "user" && !$0.isSteerMessage })?.content,
+              let line = MessageAttachment.contentWithoutAttachedFilesMarker(in: content)
+                .split(maxSplits: 1, whereSeparator: \.isNewline).first else { return title }
+        return String(line.prefix(90))
     }
 
     private var agentName: String {
@@ -3327,7 +3387,19 @@ struct ChatView: View {
         guard isOnScreen else { return }
         Task {
             guard let offer = await NotificationOffer.claim(server: server, isCurrent: { isOnScreen }) else { return }
-            pendingNotificationOffer = offer
+            setNotificationOffer(offer)
+        }
+    }
+
+    private func setNotificationOffer(_ offer: NotificationOffer.Offer?) {
+        withAnimation(ChatMotion.quickState(reduceMotion: reduceMotion)) { pendingNotificationOffer = offer }
+    }
+
+    private func acceptNotificationOffer(_ offer: NotificationOffer.Offer) {
+        setNotificationOffer(nil)
+        switch offer {
+        case .localAlerts: Task { _ = await ResponseCompletionNotificationService.enable() }
+        case .push: openNotificationSettings()
         }
     }
 
@@ -3809,6 +3881,7 @@ struct ChatView: View {
     }
 
     private func handlePhotoSelection(_ media: [HermexPickedMedia]) async {
+        viewModel.setUploadAttachmentError(nil)
         for item in media {
             guard !Task.isCancelled else { return }
             await viewModel.uploadAttachment(
@@ -3827,12 +3900,13 @@ struct ChatView: View {
             return
         }
 
+        viewModel.setUploadAttachmentError(nil)
         for url in fileURLs {
             do {
                 let file = try loadPastedFile(from: url, suggestedName: nil)
                 await viewModel.uploadAttachment(data: file.data, filename: file.filename)
             } catch {
-                viewModel.setUploadAttachmentError(error.localizedDescription)
+                viewModel.reportAttachmentError(error, filename: url.lastPathComponent)
             }
         }
     }
@@ -3847,12 +3921,13 @@ struct ChatView: View {
             return
         }
 
+        viewModel.setUploadAttachmentError(nil)
         for provider in fileProviders {
             do {
                 let file = try await loadPastedFile(from: provider)
                 await viewModel.uploadAttachment(data: file.data, filename: file.filename)
             } catch {
-                viewModel.setUploadAttachmentError(error.localizedDescription)
+                viewModel.reportAttachmentError(error, filename: provider.suggestedName ?? String(localized: "Selected file"))
             }
         }
     }
@@ -3867,12 +3942,13 @@ struct ChatView: View {
             return
         }
 
+        viewModel.setUploadAttachmentError(nil)
         for provider in imageProviders {
             do {
                 let image = try await loadPastedImage(from: provider)
                 await viewModel.uploadAttachment(data: image.data, filename: image.filename, previewData: image.data)
             } catch {
-                viewModel.setUploadAttachmentError(error.localizedDescription)
+                viewModel.reportAttachmentError(error, filename: provider.suggestedName ?? String(localized: "Selected file"))
             }
         }
     }
@@ -3883,6 +3959,7 @@ struct ChatView: View {
             return
         }
 
+        viewModel.setUploadAttachmentError(nil)
         for image in images {
             guard let data = image.jpegData(compressionQuality: 0.92) ?? image.pngData() else {
                 viewModel.setUploadAttachmentError(String(localized: "Could not read the pasted image."))
@@ -3926,12 +4003,13 @@ struct ChatView: View {
             return
         }
 
+        viewModel.setUploadAttachmentError(nil)
         for url in fileURLs {
             do {
                 let file = try loadPastedFile(from: url, suggestedName: nil)
                 await viewModel.uploadAttachment(data: file.data, filename: file.filename)
             } catch {
-                viewModel.setUploadAttachmentError(error.localizedDescription)
+                viewModel.reportAttachmentError(error, filename: url.lastPathComponent)
             }
         }
     }
@@ -3959,9 +4037,8 @@ struct ChatView: View {
         else {
             return
         }
-        if isHermesSession { throw BotAttachmentFailure.limit }
-
         let filename = url.lastPathComponent.isEmpty ? String(localized: "Selected file") : url.lastPathComponent
+        if isHermesSession { throw SkippedBotAttachment(name: filename, reason: .fileTooLarge) }
         throw PastedFileError.fileTooLarge(filename: filename)
     }
 
@@ -4028,6 +4105,8 @@ struct ChatView: View {
 
         switch phase {
         case .background:
+            reconnectAttempt?.cancel()
+            reconnectAttempt = nil
             if isHermesSession {
                 viewModel.suspendStreamForBackground()
             } else if viewModel.activeStreamID != nil {
@@ -4049,6 +4128,23 @@ struct ChatView: View {
             break
         @unknown default:
             break
+        }
+    }
+
+    private func reconnectNow() {
+        guard reconnectAttempt == nil else { return }
+        reconnectAttempt = Task {
+            guard !Task.isCancelled else { return }
+            if viewModel.isHermesReconnecting {
+                await viewModel.networkPathDidChange(modelContext: modelContext)
+            } else {
+                await viewModel.loadMessages(modelContext: modelContext)
+                guard !Task.isCancelled else { return }
+                await viewModel.reconnectStreamIfNeeded(modelContext: modelContext)
+            }
+            guard !Task.isCancelled else { return }
+            reconnectAttempt = nil
+            if let lastError = viewModel.lastError { onAPIError(lastError) }
         }
     }
 

@@ -258,6 +258,28 @@ import Observation
         XCTAssertTrue(move.isBusy)
     }
 
+    func testBrowsingAWorkspaceKeepsTheCurrentFolderSeparateFromItsChildren() {
+        let rows = WorkspacePickerRows(
+            workspaceRoots: [],
+            current: "~/Maps",
+            suggestions: ["~/Maps", "~/Maps/Trails/", "~/Maps/Trails"],
+            query: "~/Maps/",
+            allowsCustomPath: true
+        )
+
+        XCTAssertEqual(rows.current?.path, "~/Maps")
+        XCTAssertNil(rows.custom)
+        XCTAssertEqual(rows.suggestions.map(\.path), ["~/Maps/Trails/"])
+        XCTAssertEqual(WorkspacePickerRows.parent(of: "~/Maps/Trails/"), "~/Maps/")
+        XCTAssertNil(WorkspacePickerRows.parent(of: "~/"))
+
+        let parent = WorkspacePickerRows(
+            workspaceRoots: [], current: "~/Maps", suggestions: ["~/Maps/", "~/Notes/"], query: "~/", allowsCustomPath: true
+        )
+        XCTAssertNil(parent.current)
+        XCTAssertEqual(parent.suggestions.map(\.path), ["~/Maps/", "~/Notes/"])
+    }
+
     func testFolderSuggestionsAreTheHostsFoldersUnderTheTypedParent() {
         let listing = BotJSON.object(["items": .array([
             .object(["text": .string("../src/"), "display": .string("src/"), "meta": .string("dir")]),

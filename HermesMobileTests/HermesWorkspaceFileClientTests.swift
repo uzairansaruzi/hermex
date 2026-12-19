@@ -3,7 +3,7 @@ import XCTest
 
 @MainActor final class HermesWorkspaceFileClientTests: XCTestCase {
     func testWorkspaceReadsUseTheChatProfileForGatewayAndSSHChats() async throws {
-        for (reported, configured) in [(nil as String?, "local"), ("ssh", "ssh")] {
+        for (reported, configured) in [(nil as String?, "local"), ("local", "local"), ("ssh", "ssh")] {
             let context = Self.context(terminalBackend: reported)
             let client = Self.client(context: context) { request in
                 guard Self.query(request)?.contains(URLQueryItem(name: "profile", value: context.profile)) == true else { return nil }
@@ -17,10 +17,30 @@ import XCTest
             }
 
             XCTAssertTrue(context.supportsFileBrowser)
+            XCTAssertFalse(client.supportsFileMentions)
             let root = try await client.directoryList(path: FileTree.rootPath)
+            XCTAssertEqual(client.supportsFileMentions, configured == "local")
             let file = try await client.file(path: XCTUnwrap(root.entries?.first?.path))
             XCTAssertEqual(file.content, "From this workspace")
         }
+    }
+
+    func testABackendSwitchToSSHWithdrawsFileMentions() async throws {
+        let context = Self.context(terminalBackend: nil)
+        var backend = "local"
+        let client = Self.client(context: context) { request in
+            switch request.url?.path {
+            case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string(backend)])]))
+            case "/api/fs/list": return Self.listing(context.cwd, [("notes.md", false)])
+            default: return nil
+            }
+        }
+        _ = try await client.directoryList(path: FileTree.rootPath)
+        XCTAssertTrue(client.supportsFileMentions)
+
+        backend = "ssh"
+        _ = try? await client.directoryList(path: FileTree.rootPath)
+        XCTAssertFalse(client.supportsFileMentions)
     }
 
     func testMissingSessionBackendCannotExposeHostFilesFromASandbox() async {

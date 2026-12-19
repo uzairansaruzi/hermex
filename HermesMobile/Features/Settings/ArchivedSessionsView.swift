@@ -10,6 +10,8 @@ struct ArchivedSessionsView: View {
     @State private var openedSession: SessionSummary?
     @State private var openedHermesChat: HermesSessionChat?
     @State private var sessionPendingDeletion: SessionSummary?
+    @State private var searchText = ""
+    @State private var isSearching = false
     @AppStorage(SessionRowDisplaySettings.showMessageCountKey) private var showsSessionMessageCount = true
     @AppStorage(SessionRowDisplaySettings.showWorkspaceKey) private var showsSessionWorkspace = true
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
@@ -31,11 +33,14 @@ struct ArchivedSessionsView: View {
             .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
             .themedPageBackground()
             .navigationTitle("Archived Sessions")
+            .searchable(text: $searchText, isPresented: $isSearching, prompt: "Search sessions")
+            .preserveNavigationOnResize(while: isSearching || !searchText.isEmpty)
             .navigationDestination(item: $openedSession) { session in
                 ChatView(session: session, server: server, onAPIError: onAPIError)
             }
             .navigationDestination(item: $openedHermesChat) { chat in
                 ChatView(hermesSession: chat).modifier(SessionScreenModifier(chat: chat)).id(chat.id)
+                    .preserveNavigationOnResize()
             }
             .task {
                 await load()
@@ -57,21 +62,7 @@ struct ArchivedSessionsView: View {
             .onChange(of: openedHermesChat == nil) { _, closed in
                 if closed, viewModel.isHermes, !viewModel.isConnected { Task { await load() } }
             }
-            .alert(
-                "Delete Session?",
-                isPresented: Binding(
-                    get: { sessionPendingDeletion != nil },
-                    set: { if !$0 { sessionPendingDeletion = nil } }
-                )
-            ) {
-                Button("Cancel", role: .cancel) { sessionPendingDeletion = nil }
-                Button("Delete", role: .destructive) {
-                    if let session = sessionPendingDeletion { delete(session) }
-                    sessionPendingDeletion = nil
-                }
-            } message: {
-                Text("This deletes the session and its messages from the Hermes host. It can't be undone.")
-            }
+            .modifier(SessionDeletionConfirmation(session: $sessionPendingDeletion, delete: delete))
             .alert(
                 "Action Failed",
                 isPresented: Binding(
@@ -93,6 +84,7 @@ struct ArchivedSessionsView: View {
 
     @ViewBuilder
     private var content: some View {
+        let sessions = SessionListViewModel.sortedSessions(viewModel.sessions, matching: searchText)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if viewModel.isLoading && viewModel.sessions.isEmpty {
@@ -118,17 +110,26 @@ struct ArchivedSessionsView: View {
                     ArchivedStatusRow(title: String(localized: "No archived sessions"), systemImage: "archivebox")
                         .padding(.horizontal, 24)
                 } else {
+                    if sessions.isEmpty && !viewModel.hasMore {
+                        ArchivedStatusRow(title: String(localized: "No matching sessions"), systemImage: "magnifyingglass")
+                            .padding(.horizontal, 24)
+                    }
                     VStack(spacing: 2) {
-                        ForEach(visibleSessions) { session in
+                        ForEach(sessions) { session in
                             archivedSessionRow(for: session)
                         }
                     }
                     .padding(.horizontal, 12)
-
-                    if viewModel.hasMore { loadMoreRow }
+                    if viewModel.hasMore {
+                        if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            loadMoreRow
+                        } else {
+                            loadMoreRow.onAppear { Task { await viewModel.loadMore() } }
+                        }
+                    }
                 }
             }
-            .padding(.top, 28)
+            .padding(.top, 12)
             .padding(.bottom, 44)
         }
     }
@@ -139,7 +140,6 @@ struct ArchivedSessionsView: View {
             .foregroundStyle(.appSecondary)
             .disabled(viewModel.isLoadingMore)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .onAppear { Task { await viewModel.loadMore() } }
     }
 
     private func archivedSessionRow(for session: SessionSummary) -> some View {
@@ -231,20 +231,6 @@ struct ArchivedSessionsView: View {
         if let lastError = viewModel.lastError {
             onAPIError(lastError)
         }
-    }
-
-    private var visibleSessions: [SessionSummary] {
-        viewModel.sessions.sorted { left, right in
-            if (left.pinned == true) != (right.pinned == true) {
-                return left.pinned == true
-            }
-
-            return timestamp(for: left) > timestamp(for: right)
-        }
-    }
-
-    private func timestamp(for session: SessionSummary) -> Double {
-        session.lastMessageAt ?? session.updatedAt ?? session.createdAt ?? 0
     }
 }
 

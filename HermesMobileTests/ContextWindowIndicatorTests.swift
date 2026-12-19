@@ -23,7 +23,6 @@ final class ContextWindowIndicatorTests: XCTestCase {
         )
         let presentation = ContextWindowIndicatorPresentation(snapshot: snapshot)
 
-        XCTAssertEqual(presentation.percentageLabel, "25")
         XCTAssertTrue(presentation.isInteractive)
         XCTAssertEqual(presentation.percentage, 0.25)
     }
@@ -83,6 +82,19 @@ final class ContextWindowIndicatorTests: XCTestCase {
         XCTAssertNil(ContextWindowFormatter.compactIndicator(from: snapshot))
     }
 
+    func testOutOfRangeTokenCountsHaveNoCompactPercentage() {
+        let snapshot = ContextWindowSnapshot(
+            contextLength: 1,
+            thresholdTokens: nil,
+            lastPromptTokens: .max,
+            inputTokens: nil,
+            outputTokens: nil,
+            estimatedCost: nil
+        )
+
+        XCTAssertNil(ContextWindowFormatter.compactIndicator(from: snapshot))
+    }
+
     func testTokensLabelFormatsK() {
         let snapshot = ContextWindowSnapshot(
             contextLength: 128_000,
@@ -107,5 +119,18 @@ final class ContextWindowIndicatorTests: XCTestCase {
         )
 
         XCTAssertEqual(ContextWindowFormatter.tokensLabel(from: snapshot), "1.5M / 2.0M")
+    }
+
+    func testTokensLabelHidesNegativeUsage() {
+        let snapshot = ContextWindowSnapshot(
+            contextLength: 128_000,
+            thresholdTokens: nil,
+            lastPromptTokens: -1,
+            inputTokens: nil,
+            outputTokens: nil,
+            estimatedCost: nil
+        )
+
+        XCTAssertEqual(ContextWindowFormatter.tokensLabel(from: snapshot), String(localized: "Unavailable"))
     }
 }

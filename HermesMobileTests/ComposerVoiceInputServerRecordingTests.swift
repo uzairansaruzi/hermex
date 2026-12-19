@@ -260,7 +260,8 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         XCTAssertEqual(controller.state, .serverListening)
         await finishRecording(controller)
         XCTAssertEqual(authorizations, 1)
-        XCTAssertEqual(controller.errorMessage, "Speech recognition is disabled. Enable it in Settings to use voice input.")
+        XCTAssertEqual(controller.deniedPermission, .speechRecognition)
+        XCTAssertNotNil(controller.errorMessage)
         XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 

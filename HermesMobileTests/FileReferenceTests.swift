@@ -78,7 +78,27 @@ final class FileReferenceTests: XCTestCase {
         XCTAssertNil(parse("/"))
     }
 
-    func testRejectsWebAndBareRelativeLinks() {
+    func testNestedMarkdownLinksCanNameAWorkspaceDocumentWithoutADotPrefix() throws {
+        let url = try XCTUnwrap(URL(string: "Maps/Trail notes.md#L5"))
+        XCTAssertEqual(parse(url.absoluteString), FileReference(path: "Maps/Trail notes.md", line: 5, column: nil))
+        XCTAssertNil(parse("Maps/%2e%2e/%2e%2e/notes.md"))
+        XCTAssertNil(parse("example.org/maps/notes.md"))
+        XCTAssertNil(parse("//example.org/maps/notes.md"))
+    }
+
+    func testWorkspaceMentionsPreserveTheDraftAndCannotInsertAnotherInstruction() throws {
+        let mention = try XCTUnwrap(WorkspaceFileMention(path: "Maps/Legend.json"))
+        let draft = mention.appending(to: "Compare this")
+        XCTAssertEqual(ComposerChipTokenizer.fileReferenceCandidates(in: draft), ["Maps/Legend.json"])
+        XCTAssertTrue(draft.hasPrefix("Compare this "))
+        XCTAssertNil(WorkspaceFileMention(path: "Maps/notes.md\n@private"))
+        XCTAssertNil(WorkspaceFileMention(path: "Maps/../outside.txt"))
+        XCTAssertNil(WorkspaceFileMention(path: "diff.patch"))
+        XCTAssertNil(WorkspaceFileMention(path: "staged/notes.md"))
+        XCTAssertNotNil(WorkspaceFileMention(path: "diffs/notes.md"))
+    }
+
+    func testRejectsWebAndAmbiguousRelativeLinks() {
         XCTAssertNil(parse("https://example.com/Users/hermes/projects/app/a.swift"))
         XCTAssertNil(parse("mailto:hermes@example.com"))
         XCTAssertNil(parse("Sources/Main.swift:12"))

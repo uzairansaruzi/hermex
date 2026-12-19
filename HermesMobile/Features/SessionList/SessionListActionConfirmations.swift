@@ -16,65 +16,43 @@ struct SessionActionConfirmations: ViewModifier {
                 showFailure(message)
                 viewModel.clearActionError()
             }
-            .alert(
-                "Delete Session?",
-                isPresented: Binding(
-                    get: { sessionPendingDeletion != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            sessionPendingDeletion = nil
-                        }
-                    }
-                )
-            ) {
-                Button("Cancel", role: .cancel) {
-                    sessionPendingDeletion = nil
-                }
-
-                Button("Delete", role: .destructive) {
-                    let session = sessionPendingDeletion
-                    sessionPendingDeletion = nil
-
-                    if let session {
-                        deleteSession(session)
-                    }
-                }
-            } message: {
-                if sessionPendingDeletion?.hermes != nil {
-                    Text("This deletes the session and its messages from the Hermes host. It can't be undone.")
-                } else {
-                    Text("This removes the session from the Hermes server. Use this only on a session you no longer need.")
-                }
-            }
+            .modifier(SessionDeletionConfirmation(session: $sessionPendingDeletion, delete: deleteSession))
             .alert(
                 "Delete Project?",
                 isPresented: Binding(
                     get: { projectPendingDeletion != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            projectPendingDeletion = nil
-                        }
-                    }
-                )
-            ) {
-                Button("Cancel", role: .cancel) {
-                    projectPendingDeletion = nil
-                }
-
-                Button("Delete", role: .destructive) {
-                    let project = projectPendingDeletion
-                    projectPendingDeletion = nil
-
-                    if let project {
-                        deleteProject(project)
-                    }
-                }
-            } message: {
-                if projectPendingDeletion?.hermes != nil {
-                    Text("Sessions stay; only the project is removed.")
-                } else {
-                    Text("Sessions in this project will be moved to No project. The sessions themselves will not be deleted.")
-                }
+                    set: { if !$0 { projectPendingDeletion = nil } }
+                ),
+                presenting: projectPendingDeletion
+            ) { project in
+                Button("Cancel", role: .cancel) {}
+                Button("Delete", role: .destructive) { deleteProject(project) }
+            } message: { project in
+                let consequence = project.hermes != nil
+                    ? String(localized: "Sessions stay; only the project is removed.")
+                    : String(localized: "Sessions in this project will be moved to No project. The sessions themselves will not be deleted.")
+                Text(verbatim: project.filterTitle + "\n\n" + consequence)
             }
+    }
+}
+
+struct SessionDeletionConfirmation: ViewModifier {
+    @Binding var session: SessionSummary?
+    let delete: (SessionSummary) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Delete Session?",
+            isPresented: Binding(get: { session != nil }, set: { if !$0 { session = nil } }),
+            presenting: session
+        ) { target in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) { delete(target) }
+        } message: { target in
+            let consequence = target.hermes != nil
+                ? String(localized: "This deletes the session and its messages from the Hermes host. It can't be undone.")
+                : String(localized: "This removes the session from the Hermes server. Use this only on a session you no longer need.")
+            Text(verbatim: SessionRowView.displayTitle(for: target) + "\n\n" + consequence)
+        }
     }
 }

@@ -474,20 +474,39 @@ import UIKit
             await chat.model.uploadAttachment(data: Data("note \(index)".utf8), filename: "note\(index).txt")
         }
         XCTAssertEqual(chat.model.pendingAttachments.count, 8)
-        XCTAssertEqual(chat.model.uploadAttachmentErrorMessage, "Use up to 8 attachments, 25 MB each and 50 MB total.")
+        XCTAssertEqual(chat.model.uploadAttachmentErrorMessage,
+                       SkippedBotAttachment.summary([.init(name: "note9.txt", reason: .tooMany)]))
+    }
+
+    func testSkippedFilesStayReportedWhenALaterFileFits() async {
+        let chat = await openChat()
+        let megabyte = 1024 * 1024
+        let picks = [("a.pdf", 25), ("b.pdf", 25), ("c.pdf", 25), ("big.pdf", 26), ("d.pdf", 20), ("e.pdf", 10), ("f.pdf", 5)]
+        for (name, size) in picks {
+            await chat.model.uploadAttachment(data: Data(repeating: 0x61, count: size * megabyte), filename: name)
+        }
+        chat.model.reportAttachmentError(CocoaError(.fileReadCorruptFile), filename: "broken.pdf")
+        XCTAssertEqual(chat.model.pendingAttachments.map(\.name), ["a.pdf", "b.pdf", "c.pdf", "d.pdf", "f.pdf"])
+        XCTAssertEqual(chat.model.uploadAttachmentErrorMessage, SkippedBotAttachment.summary([
+            .init(name: "big.pdf", reason: .fileTooLarge), .init(name: "e.pdf", reason: .messageTooLarge),
+            .init(name: "broken.pdf", reason: .unreadable)
+        ]))
     }
 
     func testOverlappingImportsShareTheTotalLimit() async {
         let chat = await openChat()
-        let file = Data(repeating: 0x61, count: 20 * 1024 * 1024)
-        let imports = ["a.txt", "b.txt", "c.txt"].map { name in
+        let file = Data(repeating: 0x61, count: 21 * 1024 * 1024)
+        let names = ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"]
+        let imports = names.map { name in
             Task { await chat.model.uploadAttachment(data: file, filename: name) }
         }
         var staged = 0
         for task in imports { if await task.value != nil { staged += 1 } }
-        XCTAssertEqual(staged, 2)
-        XCTAssertEqual(chat.model.pendingAttachments.count, 2)
-        XCTAssertEqual(chat.model.uploadAttachmentErrorMessage, "Use up to 8 attachments, 25 MB each and 50 MB total.")
+        XCTAssertEqual(staged, 4)
+        let skipped = Set(names).subtracting(chat.model.pendingAttachments.map(\.name))
+        XCTAssertEqual(skipped.count, 1)
+        XCTAssertEqual(chat.model.uploadAttachmentErrorMessage,
+                       SkippedBotAttachment.summary(skipped.map { .init(name: $0, reason: .messageTooLarge) }))
     }
 
     func testRapidPastesStageDistinctFiles() async throws {
@@ -648,11 +667,13 @@ import UIKit
         let megabyte = 1024 * 1024
         let stage = await chat.model.stagePastedText(String(repeating: "a", count: 10 * megabyte)).value
         let paste = try XCTUnwrap(stage)
-        await chat.model.uploadAttachment(data: Data(repeating: 0x61, count: 25 * megabyte), filename: "a.txt")
-        await chat.model.uploadAttachment(data: Data(repeating: 0x61, count: 14 * megabyte), filename: "b.txt")
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            await chat.model.uploadAttachment(data: Data(repeating: 0x61, count: 25 * megabyte), filename: name)
+        }
+        await chat.model.uploadAttachment(data: Data(repeating: 0x61, count: 14 * megabyte), filename: "d.txt")
 
         let tooLong = await chat.model.saveStagedPaste(paste, text: String(repeating: "a", count: 12 * megabyte))
-        XCTAssertEqual(tooLong, "Use up to 8 attachments, 25 MB each and 50 MB total.")
+        XCTAssertEqual(tooLong, BotAttachmentFailure.limit.localizedDescription)
         XCTAssertEqual(chat.model.pendingAttachments.first, paste)
 
         let fits = await chat.model.saveStagedPaste(paste, text: String(repeating: "a", count: 11 * megabyte))

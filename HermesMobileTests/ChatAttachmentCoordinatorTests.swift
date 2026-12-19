@@ -625,6 +625,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         } catch {}
         coordinator = nil
         let staged = try await drafts.stageAttachment(data: Data([1]), filename: "inactive", lease: incoming)
+        await drafts.commitStagedAttachments([staged])
         let inventory = try await files.retainedFileBytes()
         XCTAssertEqual(inventory, [staged: 1], "An inactive draft becomes eligible when its live owner is gone")
     }

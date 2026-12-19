@@ -104,7 +104,8 @@ struct ContentView: View {
                              pendingSessionDestination: $pendingLinks.hermesSession,
                              pendingNewChat: $pendingLinks.hermesNewChat, pendingUsage: $pendingLinks.hermesUsage,
                              pendingShare: shares.offered(to: server), claimShare: { shares.claim($0) },
-                             didRouteShare: consumePendingSharedImport, didDeclineShare: releasePendingSharedImport,
+                             didRouteShare: consumePendingSharedImport, didDiscardShare: discardPendingSharedImport,
+                             didDeclineShare: releasePendingSharedImport,
                              didAbandonShare: { shares.abandon($0) }, shortcutReview: shortcutReview)
                 .id(server)
         case .loggedOut(let server):
@@ -260,6 +261,11 @@ struct ContentView: View {
                        servers: authManager.servers)
     }
 
+    private func discardPendingSharedImport(_ reservation: SharedImportReservation) {
+        shares.discard(reservation, in: HermesShareDraft.containerURL(), active: authManager.state.server,
+                       servers: authManager.servers)
+    }
+
     private func openNextSharedImport() {
         shares.openNext(in: HermesShareDraft.containerURL(), active: authManager.state.server, servers: authManager.servers)
     }
@@ -306,6 +312,11 @@ struct SharedImportQueue {
     mutating func consume(_ reservation: SharedImportReservation, in directory: URL?, active: URL?,
                           servers: [ServerAccount]) {
         hasRouted = true
+        discard(reservation, in: directory, active: active, servers: servers)
+    }
+
+    mutating func discard(_ reservation: SharedImportReservation, in directory: URL?, active: URL?,
+                          servers: [ServerAccount]) {
         settle(reservation)
         guard let directory else { return }
         do {
@@ -526,15 +537,10 @@ enum HermesSettingsPresentation {
     init(usesSplit: Bool) {
         self = usesSplit ? .sheet : .pushed
     }
-
-    func afterWidthChange(usesSplit: Bool) -> Self {
-        usesSplit ? .sheet : self
-    }
 }
 
 struct HermesServerHome: View {
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.homeUsesSplit) private var preferredSplit
     @Bindable var authManager: AuthManager
     let server: URL
     @Binding var pendingBotDestination: BotDestination?
@@ -544,6 +550,7 @@ struct HermesServerHome: View {
     let pendingShare: SharedImportReservation?
     let claimShare: (SharedImportReservation) -> Bool
     let didRouteShare: (SharedImportReservation) -> Void
+    let didDiscardShare: (SharedImportReservation) -> Void
     let didDeclineShare: (SharedImportReservation) -> Void
     let didAbandonShare: (SharedImportReservation) -> Void
     let shortcutReview: ShortcutTextReview
@@ -552,13 +559,17 @@ struct HermesServerHome: View {
     @State private var sessions: HermesSessionsSide?
     @State private var settings: HermesSettingsPresentation?
     @State private var isPresentingAddServer = false
+    @State private var isShowingNotificationSettings = false
     @State private var sharedRoom: BotRoomKey?
+    @State private var activePresentations: Set<UUID> = []
+    @State private var heldSplitLayout: Bool?
 
     init(authManager: AuthManager, server: URL, pendingBotDestination: Binding<BotDestination?>,
          pendingSessionDestination: Binding<HermesSessionDestination?>, pendingNewChat: Binding<HermesNewChatDestination?>,
          pendingUsage: Binding<HermesUsageDestination?> = .constant(nil),
          pendingShare: SharedImportReservation?, claimShare: @escaping (SharedImportReservation) -> Bool,
          didRouteShare: @escaping (SharedImportReservation) -> Void,
+         didDiscardShare: @escaping (SharedImportReservation) -> Void,
          didDeclineShare: @escaping (SharedImportReservation) -> Void,
          didAbandonShare: @escaping (SharedImportReservation) -> Void,
          shortcutReview: ShortcutTextReview = ShortcutTextReview()) {
@@ -571,6 +582,7 @@ struct HermesServerHome: View {
         self.pendingShare = pendingShare
         self.claimShare = claimShare
         self.didRouteShare = didRouteShare
+        self.didDiscardShare = didDiscardShare
         self.didDeclineShare = didDeclineShare
         self.didAbandonShare = didAbandonShare
         self.shortcutReview = shortcutReview
@@ -580,7 +592,7 @@ struct HermesServerHome: View {
 
     var body: some View {
         let identity = HermesServerIdentity(account: authManager.activeServer, server: server)
-        let home = HermesHome(title: identity.title, avatar: avatar(identity), tab: $tab, isSidebar: usesSplit)
+        let home = HermesHome(title: identity.title, avatar: avatar(identity), tab: $tab, isSidebar: usesSplit && preferredSplit)
         Group {
             if usesSplit {
                 homeContent(home)
@@ -594,6 +606,11 @@ struct HermesServerHome: View {
                 .id(tab)
             }
         }
+        .environment(\.homePresentationIDs, $activePresentations)
+        .environment(\.homeSplitOverride, usesSplit)
+        .onChange(of: activePresentations.isEmpty) {
+            heldSplitLayout = activePresentations.isEmpty ? nil : usesSplit
+        }
         .sheet(isPresented: isPresenting(.sheet), onDismiss: readConnection) {
             NavigationStack {
                 SettingsView(authManager: authManager, server: server)
@@ -604,7 +621,18 @@ struct HermesServerHome: View {
                     }
             }
         }
-        .onChange(of: usesSplit, initial: true) { settings = settings?.afterWidthChange(usesSplit: usesSplit) }
+        .openNotificationSettings { isShowingNotificationSettings = true }
+        .sheet(isPresented: $isShowingNotificationSettings, onDismiss: readConnection) {
+            NavigationStack {
+                SettingsNotificationsPage(server: server, offersPluginUpdate: true)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { isShowingNotificationSettings = false }
+                        }
+                    }
+            }
+            .preserveNavigationOnResize()
+        }
         .onChange(of: usesSplit) { if tab == .bots { inbox.selectedRoomReader?.homeLayoutWillChange() } }
         .modifier(HermesUpdateSignInModifier { authManager.hermesSignInRejected(server: server) })
         .onChange(of: tab) {
@@ -616,7 +644,7 @@ struct HermesServerHome: View {
         .onChange(of: inbox.selection.room) {
             guard let sharedRoom, inbox.selection.room != sharedRoom else { return }
             self.sharedRoom = nil
-            if pendingShare != nil { tab = .sessions; settings = nil; isPresentingAddServer = false }
+            if pendingShare != nil { tab = .sessions; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false }
         }
         .onChange(of: pendingBotDestination, initial: true) {
             guard let destination = pendingBotDestination else { return }
@@ -627,26 +655,27 @@ struct HermesServerHome: View {
             }
             tab = .bots
             settings = nil
+            isShowingNotificationSettings = false
         }
         .onChange(of: pendingSessionDestination, initial: true) {
             guard pendingSessionDestination != nil else { return }
             if sessions == nil { pendingSessionDestination = nil; return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = .sessions; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false
         }
         .onChange(of: pendingNewChat, initial: true) {
             guard pendingNewChat != nil else { return }
             if sessions == nil { pendingNewChat = nil; return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = .sessions; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false
         }
         .onChange(of: pendingUsage, initial: true) {
             guard let pendingUsage else { return }
             if sessions?.entry.connection.id != pendingUsage.connectionID { self.pendingUsage = nil; return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = .sessions; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false
         }
         .onChange(of: pendingShare?.reservationID, initial: true) {
             guard let pendingShare, sharedRoom == nil else { return }
             if sessions == nil { didDeclineShare(pendingShare); return }
-            tab = .sessions; settings = nil; isPresentingAddServer = false
+            tab = .sessions; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false
         }
         .sheet(isPresented: $isPresentingAddServer) {
             AddServerView(authManager: authManager)
@@ -654,7 +683,7 @@ struct HermesServerHome: View {
     }
 
     private var usesSplit: Bool {
-        HermesHomeLayout.usesSplit(isHome: true, horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
+        HermesHomeLayout.resolvedSplit(preferred: preferredSplit, held: heldSplitLayout, settings: settings)
     }
 
     private func isPresenting(_ presentation: HermesSettingsPresentation) -> Binding<Bool> {
@@ -669,7 +698,8 @@ struct HermesServerHome: View {
                                       pendingLink: $pendingSessionDestination, pendingNewChat: $pendingNewChat,
                                       pendingUsage: $pendingUsage,
                                       pendingShare: pendingShare, claimShare: claimShare,
-                                      didRouteShare: didRouteShare, didDeclineShare: didDeclineShare,
+                                      didRouteShare: didRouteShare, didDiscardShare: didDiscardShare,
+                                      didDeclineShare: didDeclineShare,
                                       didAbandonShare: didAbandonShare,
                                       shareBots: HermesShareBots(inbox: inbox, openBotChat: { profile in
                                           pendingBotDestination = BotDestination(

@@ -12,6 +12,7 @@ struct SessionRowView: View {
     var isViewingCachedData = false
     var isCachedCopyProvisional = false
     var isUnread = false
+    var hasDraft = false
     var attentionState: SessionRowAttentionState?
     var isAttentionStale = false
     var searchExcerpt: SessionSearchExcerpt?
@@ -345,6 +346,10 @@ struct SessionRowView: View {
     private var visibleStateBadges: [SessionRowStateBadgeKind] {
         var badges: [SessionRowStateBadgeKind] = []
 
+        if hasDraft {
+            badges.append(.draft)
+        }
+
         if isViewingCachedData && !isCachedCopyProvisional {
             badges.append(.cached)
         }
@@ -406,6 +411,8 @@ struct SessionRowView: View {
 
     private var accessibilitySummary: String {
         var parts = [displayTitle]
+
+        if hasDraft { parts.append(String(localized: "Draft")) }
 
         if let searchExcerpt {
             let line = speakerPrefix(searchExcerpt) + searchExcerpt.text
@@ -502,6 +509,7 @@ enum SessionRowAttentionState: String, Equatable {
 }
 
 private enum SessionRowStateBadgeKind: String, Identifiable {
+    case draft
     case cached
     case readOnly
     case archived
@@ -510,6 +518,8 @@ private enum SessionRowStateBadgeKind: String, Identifiable {
 
     var title: String {
         switch self {
+        case .draft:
+            return String(localized: "Draft")
         case .cached:
             return String(localized: "Cached")
         case .readOnly:
@@ -521,6 +531,8 @@ private enum SessionRowStateBadgeKind: String, Identifiable {
 
     var tint: Color {
         switch self {
+        case .draft:
+            return .accentColor
         case .cached:
             return .orange
         case .readOnly, .archived:

@@ -54,6 +54,8 @@ struct MarkerMessageCardView: View {
             return "arrow.down.right.and.arrow.up.left"
         case .preservedTaskList:
             return "checklist"
+        case .backgroundWakeup:
+            return "bolt.horizontal.circle"
         case .compressionReference:
             return "star"
         }

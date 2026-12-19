@@ -1,5 +1,31 @@
 import SwiftUI
 
+struct AppFilterStrip<Option: Hashable>: View {
+    let options: [Option]
+    let selection: Option
+    let title: (Option) -> String
+    let pick: (Option) -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(options, id: \.self) { option in
+                        AppFilterChip(title: title(option), isSelected: selection == option) {
+                            pick(option)
+                        }
+                        .id(option)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .onChange(of: selection, initial: true) { _, selected in
+                proxy.scrollTo(selected)
+            }
+        }
+    }
+}
+
 struct AppFilterChip: View {
     let title: String
     let isSelected: Bool

@@ -37,3 +37,9 @@ Lives in: `HermesMobile/Features/Chat/HTMLReport.swift`, `HermesMobileTests/HTML
 WebKit hands an in-page anchor tap over as a new page, so `HTMLReportNavigation.decision` maps it to an anchor and the app scrolls to it instead of navigating.
 
 Lives in: `HermesMobile/Features/Chat/HTMLReport.swift`, `HermesMobileTests/HTMLReportTests.swift`
+
+## Resolve unambiguous relative document links in the chat workspace
+
+Hermes can send a Markdown destination such as `Maps/Trails/Ridge.md` without a leading dot. Only a nested path with a filename extension and an unambiguous first component uses that fallback. It shares the workspace containment check with explicitly relative paths. File previews offer a mention only when the current chat can accept one token for that relative path. The return action rechecks the draft identity and workspace before appending.
+
+Lives in: `HermesMobile/Features/Workspace/FileReference.swift`, `HermesMobile/Features/Chat/ChatView.swift`

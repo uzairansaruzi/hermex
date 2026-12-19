@@ -222,6 +222,16 @@ import XCTest
         XCTAssertFalse(chat.model.isSessionApprovalBypassEnabled)
     }
 
+    func testADenyOnlyRequestCannotSwitchOffApprovalPrompts() async throws {
+        let chat = await openChat()
+        defer { chat.model.suspendStreamForBackground() }
+        chat.receive(approvalRequest(id: "srq-locked", requestID: "locked", choices: ["deny"]))
+        let skipped = await chat.requests.skipApprovals(try action(chat))
+        XCTAssertFalse(skipped)
+        XCTAssertTrue(chat.writes("config.set").isEmpty)
+        XCTAssertTrue(chat.writes("approval.respond").isEmpty)
+    }
+
     func testSkipAllWhoseReleaseIsRefusedKeepsTheCard() async throws {
         let chat = await openChat()
         chat.host.next("config.set", .init(result: yoloReply("1")))
@@ -337,6 +347,36 @@ import XCTest
         XCTAssertEqual(chat.writes("clarify.lock").suffix(2).map { $0["question_id"] }, [.string("q1"), .string("q2")])
         XCTAssertEqual(chat.writes("clarify.lock").suffix(2).map { $0["answer"] }, [.string(""), .string("")])
         XCTAssertEqual(chat.writes("request.answer"), [], "a batch never gets a bare answer")
+    }
+
+    func testAReattachedQuestionKeepsItsDraftButAReplacementCannotInheritIt() async {
+        let chat = await openChat()
+        defer { chat.model.suspendStreamForBackground() }
+        let first = request("clarify", id: "srq-c1", ["questions": .array([question("q1", "Which project?")])])
+        chat.receive(first)
+        chat.requests.questionDraft.typed["q1"] = "Atlas"
+        chat.model.suspendStreamForBackground()
+        chat.host.always("session.events.since", .init(result: replay(openRequests: [first])))
+        chat.host.always("session.resume", .init(result: resume(openRequests: [first])))
+        await chat.model.reconnectStreamIfNeeded()
+        XCTAssertEqual(chat.requests.questionDraft.typed["q1"], "Atlas")
+
+        chat.receive(request("clarify", id: "srq-c1", ["questions": .array([question("q1", "Which file?")])]))
+        XCTAssertNil(chat.requests.questionDraft.typed["q1"])
+    }
+
+    func testReopeningAChatRestoresItsUnfinishedAnswer() async {
+        let question = request("clarify", id: "srq-c1", ["questions": .array([question("q1", "Which project?")])])
+        let first = await openChat()
+        first.receive(question)
+        first.requests.questionDraft.typed["q1"] = "Atlas"
+        first.requests.willLeave()
+        first.model.suspendStreamForBackground()
+        first.requests.willLeave()
+
+        let reopened = await openChat(openRequests: [question])
+        defer { reopened.model.suspendStreamForBackground() }
+        XCTAssertEqual(reopened.requests.questionDraft.typed["q1"], "Atlas")
     }
 
     func testASingleQuestionIsAnsweredAndSkippedWithRequestAnswer() async throws {
@@ -1131,7 +1171,7 @@ import XCTest
     private func openChat(runtime: String = "runtime", openRequests: [BotJSON] = [], info: [String: BotJSON] = [:],
                           pendingConnection: BotJSON? = nil, rpcDeadline: Duration = .seconds(30),
                           canonical prompts: [BotJSON]? = nil) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset() }
+        addTeardownBlock { HermesHostFixture.reset(); BotQuestionDrafts.shared.forgetAll() }
         let host = BotSocketHost()
         let runtime = prompts == nil ? runtime : "tip"
         var snapshot = resume(runtime: runtime, openRequests: openRequests, info: info, pendingConnection: pendingConnection)

@@ -1,5 +1,90 @@
 import SwiftUI
 
+struct KanbanRelatedCardLabel: View {
+    let id: String
+    let card: KanbanCard
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let title = card.title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(verbatim: title)
+                    .font(AppFont.body(weight: .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let status = card.status {
+                let presentation = KanbanStatusPresentation(status.rawValue)
+                Text(verbatim: "\(presentation.title) · \(id)")
+                    .font(AppFont.caption())
+                    .foregroundStyle(.appSecondary)
+            } else {
+                Text(verbatim: id)
+                    .font(AppFont.mono(style: .callout))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct KanbanPrerequisitePicker: View {
+    let cards: [KanbanCard]
+    let selection: String?
+    var allowsPick = true
+    let onPick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+
+    var body: some View {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = query.isEmpty ? cards : cards.filter { $0.matchesSearch(query) }
+        NavigationStack {
+            AppList {
+                if selection != nil && query.isEmpty {
+                    Button("None") { choose("") }
+                }
+                ForEach(matches, id: \.cardID) { card in
+                    if let id = card.cardID {
+                        Button { choose(id) } label: {
+                            HStack(spacing: 12) {
+                                KanbanRelatedCardLabel(id: id, card: card)
+                                if selection == nil {
+                                    Image(systemName: "plus.circle").foregroundStyle(.tint)
+                                } else if selection == id {
+                                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!allowsPick)
+                        .accessibilityAddTraits(selection == id ? .isSelected : [])
+                    }
+                }
+            }
+            .overlay {
+                if matches.isEmpty {
+                    ContentUnavailableView("No matching Cards", systemImage: "rectangle.stack")
+                }
+            }
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search Cards")
+            .themedPageBackground()
+            .navigationTitle(selection == nil ? String(localized: "Add Prerequisite") : String(localized: "Choose Prerequisite"))
+            .editorNavigationBar()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func choose(_ id: String) {
+        onPick(id)
+        dismiss()
+    }
+}
+
 struct KanbanCardEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var state: KanbanCardEditorState
@@ -9,45 +94,83 @@ struct KanbanCardEditorView: View {
     @FocusState private var focusedField: Field?
     @State private var showsReadyWarning = false
     @State private var showsReloadConfirmation = false
-    @State private var hasConfirmedReadyUnassigned = false
+    @State private var showsDiscardConfirmation = false
+    @State private var showsRunningWarning = false
+    @State private var showsReview = false
+    @State private var saveRequest: SaveRequest?
     @State private var showsModelPicker = false
+    @State private var showsPrerequisitePicker = false
 
     private enum Field: Hashable {
         case title, body, tenant, priority, workspacePath, skills, maximumRuntime, prerequisite
     }
 
+    private enum SaveRequest {
+        case save, createReady
+    }
+
+    private enum Anchor {
+        case result
+    }
+
+    private var isBusy: Bool { saveRequest != nil || state.submission.isInFlight }
+
     var body: some View {
         NavigationStack {
-            AppForm {
-                primaryFields
-                assignmentFields
-                if state.offersModelOverrides {
-                    modelFields
+            ScrollViewReader { scroll in
+                AppForm {
+                    submissionSection
+                    primaryFields
+                    assignmentFields
+                    if state.offersModelOverrides {
+                        modelFields
+                    }
+                    createOnlyFields.disabled(state.isEditing)
                 }
-                if state.isEditing {
-                    createOnlyFields.disabled(true)
-                } else {
-                    createOnlyFields
+                .scrollDismissesKeyboard(.immediately)
+                .disabled(isBusy)
+                .onChange(of: state.submission) { _, result in
+                    switch result {
+                    case .failed, .outcomeUncertain, .conflict, .checkingResult:
+                        scroll.scrollTo(Anchor.result, anchor: .top)
+                    case .validationFailed:
+                        focusInvalidField()
+                    default:
+                        break
+                    }
                 }
-                submissionSection
             }
-            .disabled(state.submission.isInFlight)
             .themedPageBackground()
             .navigationTitle(state.isEditing ? String(localized: "Edit Card") : String(localized: "New Card"))
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar { editorToolbar }
-            .interactiveDismissDisabled(state.submission.isInFlight)
-            .task { await state.loadModelOptions() }
+            .task {
+                if !state.isEditing && !state.hasChanges { focusedField = .title }
+                await state.loadModelOptions()
+            }
+            .task(id: saveRequest) { await submit() }
+            .sheet(isPresented: $showsReview) {
+                EditReview(changes: state.reviewChanges) { state.reloadServerVersion(keepingDraft: $0) }
+            }
             .sheet(isPresented: $showsModelPicker) { modelPicker }
-            .onChange(of: state.submission) { _, submission in
-                handle(submission)
+            .sheet(isPresented: $showsPrerequisitePicker) {
+                KanbanPrerequisitePicker(cards: state.prerequisiteOptions, selection: state.prerequisiteID) { id in
+                    state.prerequisiteID = id
+                }
+            }
+            .alert("Discard local changes?", isPresented: $showsDiscardConfirmation) {
+                Button("Discard Changes", role: .destructive) { dismiss() }
+                Button("Keep Editing", role: .cancel) {}
+            }
+            .alert("Leave Running?", isPresented: $showsRunningWarning) {
+                Button("Cancel", role: .cancel) {}
+                Button("Continue", role: .destructive) { saveRequest = .save }
+            } message: {
+                Text("Leaving Running may clear the Card's claim and worker state.")
             }
             .alert("Create Ready, Unassigned Card?", isPresented: $showsReadyWarning) {
                 Button("Cancel", role: .cancel) {}
-                Button("Create") {
-                    hasConfirmedReadyUnassigned = true
-                    submit()
-                }
+                Button("Create") { saveRequest = .createReady }
             } message: {
                 Text("The Dispatcher skips Ready Cards without an Assigned Profile.")
             }
@@ -58,19 +181,24 @@ struct KanbanCardEditorView: View {
                 Text("Your local draft will be discarded.")
             }
         }
+        .interactiveDismissDisabled(isBusy || state.hasChanges)
+        .preserveNavigationOnResize()
     }
 
     private var primaryFields: some View {
         Section {
-            TextField("Title", text: $state.title)
-                .focused($focusedField, equals: .title)
-                .submitLabel(.next)
-                .onSubmit { focusedField = .body }
-                .accessibilityLabel(Text("Title"))
-                .accessibilityHint(Text("Required"))
+            validated(.title) {
+                TextField("Title", text: $state.title)
+                    .font(AppFont.headline())
+                    .focused($focusedField, equals: .title)
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .body }
+                    .accessibilityLabel(Text("Title"))
+                    .accessibilityHint(Text("Required"))
+            }
 
             TextField("Description", text: $state.body, axis: .vertical)
-                .lineLimit(4...12)
+                .lineLimit(2...12)
                 .focused($focusedField, equals: .body)
 
             Picker("Status", selection: $state.status) {
@@ -85,16 +213,18 @@ struct KanbanCardEditorView: View {
                 }
             }
 
-            LabeledContent("Priority") {
-                TextField("Priority", text: $state.priorityText)
-                    .keyboardType(.numbersAndPunctuation)
-                    .multilineTextAlignment(.trailing)
-                    .focused($focusedField, equals: .priority)
-                    .accessibilityLabel(Text("Priority"))
-                    .accessibilityHint(Text("A whole number from -100 through 100."))
+            validationLabel(for: .status)
+
+            validated(.priority) {
+                LabeledContent("Priority") {
+                    TextField("Priority", text: $state.priorityText)
+                        .keyboardType(.numbersAndPunctuation)
+                        .multilineTextAlignment(.trailing)
+                        .focused($focusedField, equals: .priority)
+                        .accessibilityLabel(Text("Priority"))
+                        .accessibilityHint(Text("A whole number from -100 through 100."))
+                }
             }
-        } header: {
-            Text("Card")
         } appFooter: {
             if state.isEditing, let originalStatus = state.originalStatus,
                !state.createStatuses.contains(originalStatus) {
@@ -194,10 +324,12 @@ struct KanbanCardEditorView: View {
             }
 
             if state.offersWorkspacePath, state.workspaceKind != "scratch" || state.isEditing {
-                TextField("Workspace path", text: $state.workspacePath)
-                    .focused($focusedField, equals: .workspacePath)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                validated(.workspacePath) {
+                    TextField("Workspace path", text: $state.workspacePath)
+                        .focused($focusedField, equals: .workspacePath)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
             }
 
             TextField("Skills", text: $state.skillsText)
@@ -206,30 +338,28 @@ struct KanbanCardEditorView: View {
                 .autocorrectionDisabled()
                 .accessibilityHint(Text("Separate skill names with commas."))
 
-            LabeledContent("Maximum Runtime") {
-                TextField("Maximum Runtime", text: $state.maximumRuntimeText)
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.trailing)
-                    .focused($focusedField, equals: .maximumRuntime)
-                    .accessibilityLabel(Text("Maximum Runtime"))
-                    .accessibilityHint(Text("Optional number of seconds."))
+            validated(.maximumRuntime) {
+                LabeledContent("Maximum Runtime") {
+                    TextField("Maximum Runtime", text: $state.maximumRuntimeText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .focused($focusedField, equals: .maximumRuntime)
+                        .accessibilityLabel(Text("Maximum Runtime"))
+                        .accessibilityHint(Text("Optional number of seconds."))
+                }
             }
 
-            TextField("Prerequisite", text: $state.prerequisiteID)
-                .focused($focusedField, equals: .prerequisite)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+            validated(.prerequisite) {
+                TextField("Prerequisite", text: $state.prerequisiteID)
+                    .focused($focusedField, equals: .prerequisite)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
 
             if !state.prerequisiteOptions.isEmpty {
-                Menu("Choose Prerequisite") {
-                    Button("None") { state.prerequisiteID = "" }
-                    ForEach(state.prerequisiteOptions, id: \.cardID) { card in
-                        if let cardID = card.cardID {
-                            Button(card.title.map { "\(cardID) — \($0)" } ?? cardID) {
-                                state.prerequisiteID = cardID
-                            }
-                        }
-                    }
+                Button("Choose Prerequisite") {
+                    focusedField = nil
+                    showsPrerequisitePicker = true
                 }
             }
         } header: {
@@ -237,23 +367,41 @@ struct KanbanCardEditorView: View {
         }
     }
 
+    private func validated(_ field: KanbanCardEditorField, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            content()
+            validationLabel(for: field)
+        }
+    }
+
+    @ViewBuilder private func validationLabel(for field: KanbanCardEditorField) -> some View {
+        if let message = state.validationMessage(for: field) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .foregroundStyle(.red)
+                    .accessibilityHidden(true)
+                Text(verbatim: message)
+                    .foregroundStyle(.appPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(AppFont.footnote(weight: .medium))
+        }
+    }
+
     @ViewBuilder
     private var submissionSection: some View {
         switch state.submission {
-        case .idle, .saving, .succeeded:
+        case .idle, .saving, .succeeded, .validationFailed:
             EmptyView()
-        case .validationFailed:
-            Section {
-                Label(state.validationMessage ?? String(localized: "The server rejected the request."), systemImage: "exclamationmark.circle")
-                    .foregroundStyle(.red)
-            }
         case .checkingResult:
             Section {
                 Label("Checking Result", systemImage: "arrow.triangle.2.circlepath")
+                    .id(Anchor.result)
             }
         case .failed:
             Section {
                 Label("Failed", systemImage: "exclamationmark.circle")
+                    .id(Anchor.result)
                     .foregroundStyle(.red)
                 if let message = state.failureMessage {
                     Text(verbatim: message)
@@ -265,6 +413,7 @@ struct KanbanCardEditorView: View {
         case .outcomeUncertain:
             Section {
                 Label("Outcome Uncertain", systemImage: "questionmark.circle")
+                    .id(Anchor.result)
                     .foregroundStyle(.orange)
                 Text("Refresh the Board before trying again.")
                 Button("Try Again") { beginSubmit() }
@@ -272,6 +421,7 @@ struct KanbanCardEditorView: View {
         case .conflict:
             Section {
                 Label("Conflict", systemImage: "arrow.triangle.branch")
+                    .id(Anchor.result)
                     .foregroundStyle(.orange)
                 Text("This Card changed on the server after the editor opened. Your draft has been preserved.")
                 if let remote = state.remoteCard {
@@ -281,8 +431,11 @@ struct KanbanCardEditorView: View {
                     }
                 }
                 Button("Reload Server Version") { showsReloadConfirmation = true }
-                Button("Review and Overwrite") {
-                    Task { await state.save(allowsMutation: allowsMutation, readyUnassignedConfirmed: true, overwriteConflict: true) }
+                if !state.reviewChanges.isEmpty {
+                    Button("Review and Overwrite") {
+                        focusedField = nil
+                        showsReview = true
+                    }
                 }
             }
         }
@@ -291,58 +444,60 @@ struct KanbanCardEditorView: View {
     @ToolbarContentBuilder
     private var editorToolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { dismiss() }
-                .disabled(state.submission.isInFlight)
+            Button("Cancel") {
+                if state.hasChanges { showsDiscardConfirmation = true } else { dismiss() }
+            }
+            .disabled(isBusy)
         }
         ToolbarItem(placement: .confirmationAction) {
             Button {
                 beginSubmit()
             } label: {
-                if state.submission.isInFlight {
-                    ProgressView().accessibilityLabel(Text("Saving"))
+                if isBusy {
+                    Text("Saving")
                 } else {
                     Text(state.isEditing ? "Save" : "Create")
                 }
             }
-            .disabled(!allowsMutation || !state.canSubmit)
+            .keyboardShortcut("s", modifiers: .command)
+            .disabled(isBusy || !allowsMutation || !state.canSubmit || (state.isEditing && !state.hasChanges))
         }
     }
 
     private func beginSubmit() {
-        if state.needsReadyUnassignedConfirmation && !hasConfirmedReadyUnassigned {
+        guard allowsMutation, !isBusy else { return }
+        guard state.validate() else { focusInvalidField(); return }
+        focusedField = nil
+        if state.needsReadyUnassignedConfirmation {
             showsReadyWarning = true
+        } else if state.needsRunningExitConfirmation {
+            showsRunningWarning = true
         } else {
-            submit()
+            saveRequest = .save
         }
     }
 
-    private func submit() {
-        Task {
-            await state.save(
-                allowsMutation: allowsMutation,
-                readyUnassignedConfirmed: hasConfirmedReadyUnassigned
-            )
+    private func submit() async {
+        guard let request = saveRequest else { return }
+        await state.save(allowsMutation: allowsMutation, readyUnassignedConfirmed: request == .createReady)
+        guard !Task.isCancelled else { return }
+        if case .succeeded = state.submission {
+            await onSaved()
+            if !Task.isCancelled { dismiss() }
+        } else {
+            saveRequest = nil
         }
     }
 
-    private func handle(_ submission: KanbanCardEditorSubmission) {
-        switch submission {
-        case let .validationFailed(field):
-            switch field {
-            case .title: focusedField = .title
-            case .priority: focusedField = .priority
-            case .workspacePath: focusedField = .workspacePath
-            case .maximumRuntime: focusedField = .maximumRuntime
-            case .prerequisite: focusedField = .prerequisite
-            case .status: break
-            }
-        case .succeeded:
-            Task {
-                await onSaved()
-                dismiss()
-            }
-        default:
-            break
+    private func focusInvalidField() {
+        guard case let .validationFailed(field) = state.submission else { return }
+        switch field {
+        case .title: focusedField = .title
+        case .priority: focusedField = .priority
+        case .workspacePath: focusedField = .workspacePath
+        case .maximumRuntime: focusedField = .maximumRuntime
+        case .prerequisite: focusedField = .prerequisite
+        case .status: focusedField = nil
         }
     }
 }

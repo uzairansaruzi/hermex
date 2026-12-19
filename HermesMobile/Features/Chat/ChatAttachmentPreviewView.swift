@@ -84,7 +84,9 @@ struct ChatAttachmentPreviewView: View {
     @State private var viewModel: ChatAttachmentPreviewViewModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCodeLines = false
-    @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
+    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
+    @State private var refreshID = 0
+    @State private var selectableText: SelectableTextPresentation?
 
     init(
         session: SessionSummary,
@@ -112,9 +114,7 @@ struct ChatAttachmentPreviewView: View {
                     } description: {
                         Text(errorMessage)
                     } actions: {
-                        Button("Try Again") {
-                            Task { await loadAttachment(force: true) }
-                        }
+                        Button("Try Again") { refreshID += 1 }
                     }
                 } else if let preview = viewModel.preview {
                     previewContent(preview)
@@ -131,9 +131,18 @@ struct ChatAttachmentPreviewView: View {
                         dismiss()
                     }
                 }
+                if case let .text(file) = viewModel.preview {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        textActions(file)
+                    }
+                }
             }
-            .task {
-                await loadAttachment()
+            .fullScreenCover(item: $selectableText) { selection in
+                SelectableTextPresentationView(selection: selection)
+                    .preserveNavigationOnResize()
+            }
+            .task(id: refreshID) {
+                await loadAttachment(force: refreshID > 0)
             }
             .refreshable {
                 await loadAttachment(force: true)
@@ -173,17 +182,56 @@ struct ChatAttachmentPreviewView: View {
         .background(Color(.appCanvas))
     }
 
-    private func textContent(_ file: FileResponse) -> some View {
-        ScrollView(wrapsCodeLines ? .vertical : [.vertical, .horizontal]) {
-            VStack(alignment: .leading, spacing: 12) {
-                fileHeader
+    private func isSource(_ file: FileResponse) -> Bool {
+        SourceHighlightLanguage.resolve(path: item.displayName, serverLanguage: file.language) != nil
+    }
 
-                Text(file.content ?? "")
-                    .font(AppFont.code(style: .body, customSize: customCodeSize))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+    private func textActions(_ file: FileResponse) -> some View {
+        Menu {
+            if isSource(file) {
+                Toggle("Wrap Lines", systemImage: "text.justify.leading", isOn: $wrapsCodeLines)
             }
-            .padding()
+            Button {
+                UIPasteboard.general.string = file.content ?? ""
+                ChatHaptics.copied(isEnabled: isHapticsEnabled)
+            } label: {
+                Label("Copy Contents", systemImage: "doc.on.doc")
+            }
+            Button {
+                selectableText = SelectableTextPresentation(id: item.id.uuidString, text: file.content ?? "")
+            } label: {
+                Label("Select Text", systemImage: "text.cursor")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("File actions")
+    }
+
+    private func textContent(_ file: FileResponse) -> some View {
+        VStack(spacing: 0) {
+            fileHeader
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+            Divider()
+            if isSource(file) {
+                SourceFileSurface(
+                    content: file.content ?? "",
+                    path: item.displayName,
+                    serverLanguage: file.language,
+                    isRefreshing: viewModel.isLoading,
+                    onRefresh: { refreshID += 1 }
+                )
+            } else {
+                ScrollView {
+                    Text(file.content ?? "")
+                        .font(AppFont.body())
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+            }
         }
         .background(Color(.appCanvas))
     }
@@ -228,11 +276,15 @@ struct ChatAttachmentPreviewView: View {
 
     private var fileHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(item.displayPath)
-                .font(AppFont.caption())
-                .fontDesign(.monospaced)
-                .foregroundStyle(.appSecondary)
-                .textSelection(.enabled)
+            if item.displayPath != item.displayName {
+                Text(item.displayPath)
+                    .font(AppFont.caption())
+                    .fontDesign(.monospaced)
+                    .foregroundStyle(.appSecondary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
 
             if let metadataText {
                 Text(metadataText)
@@ -276,11 +328,12 @@ struct ChatAttachmentPreviewView: View {
             parts.append(mime)
         }
 
-        return parts.isEmpty ? nil : parts.joined(separator: " - ")
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func loadAttachment(force: Bool = false) async {
         await viewModel.load(force: force)
+        guard !Task.isCancelled else { return }
         if let lastError = viewModel.lastError {
             onAPIError(lastError)
         }
@@ -359,7 +412,7 @@ struct StagedPasteSheet: View {
             }
             .themedPageBackground()
             .navigationTitle(item.attachment.name)
-            .navigationBarTitleDisplayMode(.inline)
+            .editorNavigationBar()
             .toolbar { toolbar }
             .alert("Couldn't Save", isPresented: Binding(get: { saveFailure != nil }, set: { if !$0 { saveFailure = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -532,19 +585,23 @@ struct ChatAttachmentImageLightbox: View {
     private let item: ChatAttachmentPreviewItem
     private let page: ImageLightboxPage
     @State private var viewModel: ChatAttachmentPreviewViewModel
+    @State private var refreshID = 0
 
     init(
         session: SessionSummary,
         server: URL,
         item: ChatAttachmentPreviewItem,
         page: ImageLightboxPage,
+        draftAttachmentStore: any ChatDraftAttachmentStoring = ChatDraftAttachmentStore.shared,
         onAPIError: @escaping (Error) -> Void
     ) {
         self.item = item
         self.page = page
         self.onAPIError = onAPIError
         _viewModel = State(
-            initialValue: ChatAttachmentPreviewViewModel(session: session, server: server, item: item)
+            initialValue: ChatAttachmentPreviewViewModel(
+                session: session, server: server, item: item, draftAttachmentStore: draftAttachmentStore
+            )
         )
     }
 
@@ -555,10 +612,10 @@ struct ChatAttachmentImageLightbox: View {
             path: item.displayPath,
             imageAccessibilityLabel: item.displayName,
             page: page,
-            onRetry: { Task { await loadAttachment(force: true) } }
+            onRetry: { refreshID += 1 }
         )
-        .task {
-            await loadAttachment()
+        .task(id: refreshID) {
+            await loadAttachment(force: refreshID > 0)
         }
     }
 
@@ -592,6 +649,7 @@ struct ChatAttachmentImageLightbox: View {
 
     private func loadAttachment(force: Bool = false) async {
         await viewModel.load(force: force)
+        guard !Task.isCancelled else { return }
         if let lastError = viewModel.lastError {
             onAPIError(lastError)
         }

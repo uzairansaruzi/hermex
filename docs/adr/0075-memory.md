@@ -26,6 +26,14 @@ Lives in: `HermesMobile/Models/Memory.swift`
 
 Lives in: `HermesMobile/Networking/APIClient+Memory.swift`
 
+## Review edits before replacing a Memory draft
+
+A conflict keeps the draft in the editor. Review reads the latest copy for the same profile. The choice is always between whole documents, listed entry by entry. The files have no stable entry IDs, so after the host rewrites entries, matching them by position or text can pair unrelated entries, and combining those pairs can drop one.
+
+Cancel leaves the draft intact. Apply updates the editor and takes the exact server text as the new baseline. Only Save writes to the host, subject to the same preflight check. A section that becomes unavailable while the editor is open allows copying the draft and blocks writes.
+
+Lives in: `HermesMobile/Features/Memory/MemoryViewModel.swift`, `HermesMobile/Features/Memory/MemoryView.swift`, `HermesMobile/Features/Shared/EditReview.swift`
+
 ## Never surface host paths in Hermes Memory errors
 
 `HermesMemoryClient.accepted` returns a 2xx reply's body. A 4xx the host explains in `detail`, a 403 included (a file it cannot write, or a path outside a locked files root), reads as that reason only when the reason contains no `/` or `\`. A 403 or 502-504 with no reason is attributed to the proxy or tunnel in front of the host. Anything else becomes `APIError.http` without its body, because the body can carry a host path.

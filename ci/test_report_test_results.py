@@ -56,6 +56,17 @@ class ReportTests(unittest.TestCase):
         self.assertLess(text.index("Suite / slow"), text.index("Suite / fast"))
         self.assertNotIn("Suite / skipped", text)
 
+    def test_error_excerpt_excludes_passing_tests_with_failed_in_their_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            logs = Path(directory)
+            (logs / "tests.log").write_text(
+                "Test case 'FooTests.testAFailedReadRecovers()' passed on 'iPhone 17' (0.002 seconds)\n"
+                "STALL: no test output for 300s; terminating xcodebuild.\n"
+            )
+            text = report.render({"TEST_OUTCOME": "failure"}, logs)
+        self.assertIn("STALL: no test output for 300s", text)
+        self.assertNotIn("testAFailedReadRecovers", text)
+
 
 if __name__ == "__main__":
     unittest.main()

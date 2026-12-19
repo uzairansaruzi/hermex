@@ -24,7 +24,7 @@ final class MoveToHermesModelTests: XCTestCase {
         try keychain.save(webui.absoluteString, forKey: .serverURL)
         auth = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
             headerStore: CustomHeaderStore(),
             serverRegistry: ServerRegistry(keychain: keychain, identityDefaults: .ephemeral()),
             hermesConnections: HermesConnections(),
@@ -881,7 +881,7 @@ final class MoveToHermesModelTests: XCTestCase {
     private func relaunch() {
         auth = AuthManager(
             keychain: keychain,
-            clientFactory: { _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
+            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
             headerStore: CustomHeaderStore(),
             serverRegistry: ServerRegistry(keychain: keychain, identityDefaults: .ephemeral()),
             hermesConnections: HermesConnections(),

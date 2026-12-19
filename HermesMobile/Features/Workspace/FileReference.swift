@@ -69,7 +69,8 @@ struct FileReference: Hashable, Identifiable {
         if normalized.hasPrefix("<"), normalized.hasSuffix(">"), normalized.count >= 2 {
             normalized = String(normalized.dropFirst().dropLast())
         }
-        guard let target = fileTarget(of: normalized) else { return nil }
+        guard !normalized.hasPrefix("//"),
+              let target = fileTarget(of: normalized) ?? relativeDocument(normalized) else { return nil }
 
         let position = splitPosition(path: target.path, fragment: target.fragment)
         guard let absolute = absolutePath(for: position.path, rootComponents: rootComponents),
@@ -86,6 +87,18 @@ struct FileReference: Hashable, Identifiable {
     private struct Target {
         let path: String
         let fragment: String
+    }
+
+    private static func relativeDocument(_ destination: String) -> Target? {
+        guard !destination.hasPrefix("#"), !destination.hasPrefix("?"),
+              let target = fileTarget(of: "./" + destination) else { return nil }
+        let path = target.path.dropFirst(2)
+        let components = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard components.count > 1, let first = components.first, !first.contains("."),
+              let name = components.last, name.contains("."), !name.hasPrefix("."),
+              !path.contains(":"), !path.contains("\\"), !path.contains("\0"),
+              !components.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return nil }
+        return target
     }
 
     private static func fileTarget(of destination: String) -> Target? {
@@ -172,6 +185,27 @@ struct FileReference: Hashable, Identifiable {
             }
         }
         return result
+    }
+}
+
+struct WorkspaceFileMention: Equatable {
+    let path: String
+
+    init?(path: String) {
+        guard !path.hasPrefix("/"), !path.hasPrefix("~"), !path.hasPrefix("@"),
+              !path.contains(":"), !path.contains("\\"),
+              !path.split(separator: "/", omittingEmptySubsequences: false).contains(where: {
+                  $0.isEmpty || $0 == "." || $0 == ".."
+              }),
+              path.rangeOfCharacter(from: .controlCharacters) == nil,
+              path.range(of: #"^(diff|staged)\b"#, options: .regularExpression) == nil,
+              ComposerChipTokenizer.fileReferenceCandidates(in: "@\(path) ") == [path] else { return nil }
+        self.path = path
+    }
+
+    func appending(to draft: String) -> String {
+        let separator = draft.isEmpty || draft.last?.isWhitespace == true ? "" : " "
+        return draft + separator + "@\(path) "
     }
 }
 

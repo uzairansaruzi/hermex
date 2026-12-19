@@ -307,6 +307,7 @@ struct MessageComposerView: View {
     @State private var voiceInput = ComposerVoiceInputController()
     @State private var restoresFocusAfterDictation = false
     @State private var voiceNoteRecorder = ComposerVoiceNoteRecorder()
+    @State private var voiceNoteStart: Task<Void, Never>?
     @State private var voiceNoteCancelArmed = false
     @State private var voiceNoteIsHeld = true
     @State private var didAutoStartVoiceInput = false
@@ -598,6 +599,7 @@ struct MessageComposerView: View {
                 .opacity(toolSearch == nil ? 1 : 0)
                 .allowsHitTesting(toolSearch == nil)
                 .accessibilityHidden(toolSearch != nil)
+                .preference(key: ComposerHidesResponseStop.self, value: toolSearch != nil || isDictating)
         }
     }
 
@@ -613,7 +615,7 @@ struct MessageComposerView: View {
                 )
                 .padding(.horizontal, 16)
             } else if let voiceNoteStatus {
-                ComposerVoiceStatusView(status: voiceNoteStatus)
+                ComposerVoiceStatusView(status: voiceNoteStatus, onDismiss: voiceNoteRecorder.dismissError)
             } else if let voiceStatus {
                 ComposerVoiceStatusView(status: voiceStatus, onDismiss: voiceInput.dismissError)
             } else if let composerStatus {
@@ -722,13 +724,20 @@ struct MessageComposerView: View {
             await onCompleteHostSlashArgument(hostSlashArgumentText)
         }
         .task(id: AppLock.shared.isLocked) {
-            if AppLock.shared.isLocked { voiceInput.suspend() }
-            else if scenePhase == .active { voiceInput.resume() }
+            if AppLock.shared.isLocked {
+                voiceInput.suspend()
+                cancelVoiceNote()
+            } else if scenePhase == .active {
+                voiceInput.resume()
+            }
             autoStartVoiceInputIfNeeded()
         }
         .onChange(of: sessionID) { _, _ in
             restoresFocusAfterDictation = false
             voiceInput.stopBeforeSubmittingDraft()
+            cancelVoiceNote()
+            voiceNoteRecorder.dismissError()
+            voiceInput.dismissError()
         }
         .onChange(of: isDictating) { _, isDictating in
             if !isDictating { restoreFocusAfterDictation() }
@@ -775,7 +784,7 @@ struct MessageComposerView: View {
             if !modelSelector.showsSettings, let draft = modelSelector.catalog {
                 allModelsPicker(draft, onSelect: selectModel)
             } else {
-                modelSettingsSheet
+                modelSettingsSheet.preserveNavigationOnResize()
             }
         }
         .onChange(of: modelSelector.isPresented, initial: true) {
@@ -788,7 +797,7 @@ struct MessageComposerView: View {
             workspacePickerSheet()
         }
         .sheet(isPresented: isChatSettingsPresented, onDismiss: chatSettingsDidDismiss) {
-            chatSettingsSheet
+            chatSettingsSheet.preserveNavigationOnResize()
         }
         .onChange(of: isChatSettingsPresented.wrappedValue) { _, isPresented in
             if isPresented { prepareForComposerPresentation() }
@@ -1198,7 +1207,7 @@ struct MessageComposerView: View {
             onRegistryChanged: onWorkspaceRegistryChanged
         )
         .themedPageBackground()
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 
@@ -1219,7 +1228,7 @@ struct MessageComposerView: View {
             isRecordingVoiceNote: voiceNoteRecorder.isRecording,
             supportsVoiceNotes: showsSessionControls,
             onTap: toggleVoiceInput,
-            onRecordingStart: { startVoiceNoteRecording() },
+            onRecordingStart: startVoiceNoteRecording(isHeld:),
             onRecordingDragChanged: { height in
                 guard voiceNoteIsHeld else { return }
                 voiceNoteCancelArmed = ComposerVoiceNoteGesture.isCancelArmed(dragTranslationHeight: height)
@@ -1227,17 +1236,33 @@ struct MessageComposerView: View {
             onRecordingEnd: { height in
                 guard voiceNoteIsHeld else { return }
                 finishVoiceNote(translationHeight: height)
+            },
+            onRecordingDetached: {
+                voiceNoteIsHeld = false
+                voiceNoteCancelArmed = false
+                voiceNoteStart?.cancel()
             }
         )
     }
 
     private var actionButton: some View {
         Button(action: actionButtonPressed) {
-            actionButtonLabel
-                .frame(width: circleSize, height: circleSize)
-                .background(actionButtonBackground)
-                .foregroundStyle(actionButtonForeground)
-                .clipShape(Circle())
+            Group {
+                if sendButton.waitsForConnection && usesCardLayout {
+                    Label(sendButton.accessibilityLabel, systemImage: sendButton.systemName)
+                        .font(AppFont.subheadline(weight: .semibold))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .frame(minHeight: circleSize)
+                } else {
+                    actionButtonLabel
+                        .frame(width: circleSize, height: circleSize)
+                }
+            }
+            .background(actionButtonBackground)
+            .foregroundStyle(actionButtonForeground)
+            .clipShape(Capsule())
         }
         .buttonStyle(.chatTactile(.icon))
         .simultaneousGesture(sendHoldGesture)
@@ -1593,7 +1618,7 @@ struct MessageComposerView: View {
             return (readOnlyMessage, false, nil, nil, nil, nil, nil)
         } else if let errorMessage, let onFixError {
             return (errorMessage, true, nil, nil, nil, onFixError, nil)
-        } else if access.isOffline {
+        } else if access.isOffline, sendBlock == .offline {
             return (ChatComposerSendBlock.offline.accessibilityValue, false, nil, nil, nil, nil, nil)
         } else if isWaitingForStream && isCancellingStream {
             return (String(localized: "Stopping response..."), false, nil, nil, nil, nil, nil)
@@ -1631,7 +1656,8 @@ struct MessageComposerView: View {
         return ComposerVoiceStatus(
             text: errorMessage,
             systemImage: "exclamationmark.triangle",
-            isError: true
+            isError: true,
+            deniedPermission: voiceInput.deniedPermission
         )
     }
 
@@ -1648,7 +1674,8 @@ struct MessageComposerView: View {
             return ComposerVoiceStatus(
                 text: errorMessage,
                 systemImage: "exclamationmark.triangle",
-                isError: true
+                isError: true,
+                deniedPermission: voiceNoteRecorder.microphoneDenied ? .microphone : nil
             )
         }
 
@@ -1739,7 +1766,8 @@ struct MessageComposerView: View {
             hasText: !trimmedDraftMessage.isEmpty,
             hasQuotes: !quotes.isEmpty,
             defaultBehavior: streamingSendBehavior,
-            stagedFilesDropSteer: uploadsAttachmentsOnSend && !pendingAttachments.isEmpty
+            stagedFilesDropSteer: uploadsAttachmentsOnSend && !pendingAttachments.isEmpty,
+            waitsForConnection: access.isOffline && sendBlock == nil
         )
     }
 
@@ -1839,7 +1867,8 @@ struct MessageComposerView: View {
 
     @MainActor
     private func toggleVoiceInput() {
-        guard !voiceNoteRecorder.isRecording else { return }
+        guard !voiceNoteRecorder.isRecording, !voiceNoteRecorder.isRequestingPermission else { return }
+        voiceNoteRecorder.dismissError()
         if !voiceInput.isListening { ChatAudioPlaybackCenter.shared.active?.interruptPlayback() }
         voiceInput.transcribe = hermesTranscriber ?? apiClient?.dictationTranscriber
         voiceInput.providerPreference = ComposerSTTProviderPreference.storedValue(sttProviderPreferenceRawValue)
@@ -1869,8 +1898,10 @@ struct MessageComposerView: View {
     }
 
     @MainActor
-    private func startVoiceNoteRecording(isHeld: Bool = true) {
-        guard !isVoiceNoteRecordingDisabled, !voiceNoteRecorder.isRecording else { return }
+    private func startVoiceNoteRecording(isHeld: Bool) {
+        guard scenePhase == .active, !AppLock.shared.isLocked, !isVoiceNoteRecordingDisabled,
+              voiceNoteRecorder.state == .idle else { return }
+        voiceInput.dismissError()
         ChatAudioPlaybackCenter.shared.active?.interruptPlayback()
         voiceNoteIsHeld = isHeld
 
@@ -1878,11 +1909,14 @@ struct MessageComposerView: View {
             voiceInput.stopKeepingTranscript()
         }
         voiceNoteCancelArmed = false
-        Task { await voiceNoteRecorder.begin() }
+        voiceNoteStart?.cancel()
+        voiceNoteStart = Task { [voiceNoteRecorder] in await voiceNoteRecorder.begin() }
     }
 
     @MainActor
     private func finishVoiceNote(translationHeight: CGFloat) {
+        voiceNoteStart?.cancel()
+        voiceNoteStart = nil
         let shouldCancel = ComposerVoiceNoteGesture.isCancelArmed(dragTranslationHeight: translationHeight)
         voiceNoteCancelArmed = false
 
@@ -1897,6 +1931,8 @@ struct MessageComposerView: View {
 
     @MainActor
     private func cancelVoiceNote() {
+        voiceNoteStart?.cancel()
+        voiceNoteStart = nil
         voiceNoteCancelArmed = false
         voiceNoteRecorder.cancel()
     }

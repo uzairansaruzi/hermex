@@ -67,6 +67,7 @@ final class ListenRemoteControlController: ListenRemoteControlControlling {
     private var commandTargets: [(MPRemoteCommand, Any)] = []
 
     deinit {
+        guard !commandTargets.isEmpty else { return }
         commandTargets.forEach { command, target in
             command.removeTarget(target)
             command.isEnabled = false
@@ -128,6 +129,7 @@ final class ListenRemoteControlController: ListenRemoteControlControlling {
     }
 
     func clear() {
+        guard !commandTargets.isEmpty else { return }
         clearCommandTargets()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
@@ -1295,6 +1297,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             workspaceSuggestions = response.suggestions ?? []
         } catch {
             guard !Task.isCancelled else { return }
+            workspaceSuggestions = []
             lastError = error
             composerConfigurationErrorMessage = error.localizedDescription
         }
@@ -1762,6 +1765,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         attachmentCoordinator.setUploadAttachmentError(message)
     }
 
+    func reportAttachmentError(_ error: Error, filename: String) {
+        attachmentCoordinator.reportAttachmentError(error, filename: filename)
+    }
+
     func attachmentImageData(path: String) async -> Data? {
         guard let hermesTurn else { return await attachmentCoordinator.attachmentImageData(path: path) }
         guard let data = try? await hermesTurn.attachmentData(path: path) else { return nil }
@@ -2044,6 +2051,16 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 )
             )
         } catch {
+            guard !error.isCancellation else {
+                if renderedCacheFirst {
+                    revertCacheFirstPlaceholder(
+                        cacheFirstPlaceholder,
+                        to: previousMessages,
+                        previousMessagesOffset: previousMessagesOffset
+                    )
+                }
+                return
+            }
             lastError = error
             latestServerLoadHadAssistantResponseAfterLatestUser = false
             if CacheFallbackPolicy.shouldUseCache(for: error), let modelContext {
@@ -2782,7 +2799,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         _ localMessage: ChatMessage,
         into messages: inout [ChatMessage]
     ) {
-        if !messages.contains(where: { $0.role == "user" }),
+        if !messages.contains(where: { $0.role == "user" || $0.role == ChatMessage.backgroundWakeupRole }),
            let firstAssistantIndex = messages.firstIndex(where: { $0.role == "assistant" }) {
             messages.insert(localMessage, at: firstAssistantIndex)
             return
@@ -2970,6 +2987,14 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     var hermesHostNotices: HermesHostNotices? { hermesTurn?.hostNotices }
 
     var hermesNeedsSignIn: Bool { hermesTurn?.needsSignIn == true }
+    var isHermesReconnecting: Bool {
+        guard let engine = hermesTurn?.engine else { return false }
+        return engine.isReconnecting && engine.connectionState != .connected
+    }
+
+    var composerIsOffline: Bool {
+        showsOfflineCache || (!isViewingCachedData && isHermesReconnecting && activeStreamID == nil)
+    }
 
     var hermesSideTasks: HermesChatSideTasks? { hermesTurn?.sideTasks }
 
@@ -3217,7 +3242,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     var offersWaitingSend: Bool {
         guard let hermesTurn else { return false }
-        return showsOfflineCache && waitingSend == nil && activeStreamID == nil && !isHermesSubmissionUncertain
+        return composerIsOffline && waitingSend == nil && activeStreamID == nil && !isHermesSubmissionUncertain
             && !hermesTurn.needsSignIn && attachmentCoordinator.pendingAttachments.isEmpty
     }
 
@@ -6184,9 +6209,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         }
         guard listenPlaybackPhase != .idle else { return ChatAudioPlaybackCenter.shared.release(self) }
         listenPreparationTask?.cancel()
-        listenPreparationTask = nil
-        activeListenRequestID = nil
-
         listenAudioPlayer?.stop()
         finishListening()
     }
@@ -7308,34 +7330,27 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     private func finishListening() {
         ChatAudioPlaybackCenter.shared.release(self)
-        listenNowPlayingRefreshTask?.cancel()
-        listenNowPlayingRefreshTask = nil
-        let wasPlaying = listenAudioPlayer != nil
+        listenPreparationTask = nil
         activeListenPlayerID = nil
         activeListenRequestID = nil
-        listenAudioPlayer = nil
         listeningMessageID = nil
-        clearListenPlaybackState()
-        if wasPlaying { listenAudioSession.deactivate() }
+        listenPlaybackPhase = .idle
+        listenPlaybackElapsedTime = 0
+        listenPlaybackDuration = 0
+        listenPlaybackScrubTime = nil
+        listenNowPlayingRefreshTask?.cancel()
+        listenNowPlayingRefreshTask = nil
+        stopListenPlaybackTicker()
+        if listenAudioPlayer != nil {
+            listenAudioPlayer = nil
+            listenRemoteControlCenter.clear()
+            listenAudioSession.deactivate()
+        }
     }
 
     private func beginListenPlaybackPreparation(for context: MessageActionContext) {
         listenPlaybackTitle = String(localized: "Hermex response \(context.visibleIndex + 1)")
         listenPlaybackPhase = .loading
-        listenPlaybackElapsedTime = 0
-        listenPlaybackDuration = 0
-        listenPlaybackScrubTime = nil
-        stopListenPlaybackTicker()
-        listenRemoteControlCenter.clear()
-    }
-
-    private func clearListenPlaybackState() {
-        listenPlaybackPhase = .idle
-        listenPlaybackElapsedTime = 0
-        listenPlaybackDuration = 0
-        listenPlaybackScrubTime = nil
-        stopListenPlaybackTicker()
-        listenRemoteControlCenter.clear()
     }
 
     private func startListenAudioPlayback(_ source: ListenAudioSource) -> Bool {
@@ -9174,6 +9189,8 @@ protocol ListenAudioSessionControlling {
 
 @MainActor
 final class ListenAudioSessionController: ListenAudioSessionControlling {
+    private var ownsAudioSession = false
+
     func activate() {
         guard !ComposerAudioCaptureState.shared.isCapturing else { return }
 
@@ -9182,10 +9199,13 @@ final class ListenAudioSessionController: ListenAudioSessionControlling {
             ListenAudioSessionConfiguration.category,
             mode: ListenAudioSessionConfiguration.mode
         )
-        try? session.setActive(true)
+        guard (try? session.setActive(true)) != nil else { return }
+        ownsAudioSession = true
     }
 
     func deactivate() {
+        guard ownsAudioSession else { return }
+        ownsAudioSession = false
         guard !ComposerAudioCaptureState.shared.isCapturing else { return }
         try? AVAudioSession.sharedInstance().setActive(
             false,

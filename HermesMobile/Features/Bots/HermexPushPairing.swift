@@ -7,12 +7,7 @@ enum HermexPushPlugin {
     static let defaultRelayURL = URL(string: "https://hermex-relay.hermex-relay.workers.dev")!
     static let releaseManifestURL = URL(string: "https://raw.githubusercontent.com/uzairansaruzi/hermex-push/main/plugin/plugin.yaml")!
     static let minimumVersion = HermexPluginVersion("0.8.2")!
-    static let restartVersion = HermexPluginVersion("0.4.0")!
     @MainActor static let latestRelease = HermexLatestRelease(url: releaseManifestURL, parse: releasedVersion(manifest:))
-
-    static func canRestart(_ loaded: HermexPluginVersion?) -> Bool {
-        loaded.map { $0 >= restartVersion } ?? false
-    }
 
     static func loadedVersion(_ body: BotJSON) -> HermexPluginVersion? {
         body["plugin_version"].text.flatMap(HermexPluginVersion.init)
@@ -234,7 +229,7 @@ struct HermexPushUpdateOffer: Equatable {
                                                    dismissal: "minimum \(HermexPushPlugin.minimumVersion)")
         case .newer(let loaded, let target):
             offers[server] = HermexPushUpdateOffer(kind: .newer(loaded: loaded), dismissal: "update \(target)")
-        case .restartNeeded(let loaded):
+        case .restartNeeded(let loaded, _):
             offers[server] = HermexPushUpdateOffer(kind: .restart, dismissal: "restart \(loaded?.description ?? "")")
         case .upToDate:
             offers[server] = nil
