@@ -125,6 +125,7 @@ final class ChatAttachmentCoordinator {
 
     @discardableResult
     func stagePastedText(_ text: String) -> Task<PendingAttachment?, Never> {
+        setUploadAttachmentError(nil)
         let filename = ComposerLargePaste.filename(avoiding: stagingPasteNames.union(pendingAttachments.map(\.name)))
         stagingPasteNames.insert(filename)
         activeUploadCount += 1
