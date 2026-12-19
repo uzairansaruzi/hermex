@@ -131,10 +131,12 @@ Draft content and settings remain keyed by server and context. Their app-owned
 attachment copies share a 200 MB device-wide budget, measured from file lengths
 on disk rather than optional server upload sizes. Staging only checks that the
 oldest inactive copies could make room, then saves the new copy under its lease.
-`trimRetainedAttachments()` reclaims them after the caller commits (the composer
-adopts the file, an edited paste replaces its text, or a share import lands), so a
-refused, failed or cancelled stage never costs another draft its attachment (#2003).
-Until that trim runs, in-flight copies can briefly exceed the budget. Unreferenced
+The caller calls `commitStagedAttachments(_:)` once it keeps the copy (the composer
+adopts the file, an edited paste replaces its text, or a share import lands), and
+only then are older copies reclaimed. Copies still awaiting commit count toward
+admission but never toward that trim, so a refused, failed or cancelled stage never
+costs another draft its attachment (#2003). Text edits during a trim are kept, and
+a trim that loses a race with attachment changes retries. Unreferenced
 copies left by interrupted saves or cleanup are reclaimed first, excluding live
 reservations. There is no
 age expiry or cleanup UI.

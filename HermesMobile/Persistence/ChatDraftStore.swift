@@ -589,6 +589,7 @@ final class ChatDraftStore {
     private let retainedByteLimit: Int
     private var retentionLeases: [WeakDraftAttachmentLease] = []
     private var retiringAttachmentFiles: Set<String> = []
+    private var uncommittedStagedFiles: Set<String> = []
     private var storageBusy = false
     private var storageWaiters: [CheckedContinuation<Void, Never>] = []
 
@@ -795,7 +796,7 @@ final class ChatDraftStore {
             throw error
         }
         if !records.isEmpty {
-            await trimRetainedAttachments()
+            await commitStagedAttachments(records.compactMap(\.file))
             withExtendedLifetime(lease) {}
         }
     }
@@ -1068,42 +1069,57 @@ final class ChatDraftStore {
         try Task.checkCancellation()
         let file = try await attachmentStore.save(data: data, suggestedFilename: filename)
         lease.files.insert(file)
+        uncommittedStagedFiles.insert(file)
         didStage = true
         return file
     }
 
-    func trimRetainedAttachments() async {
+    func commitStagedAttachments(_ files: some Sequence<String>) async {
+        uncommittedStagedFiles.subtract(files)
+        await trimRetainedAttachments()
+    }
+
+    private func trimRetainedAttachments() async {
         await loadIfNeeded()
         await lockStorage()
         defer { unlockStorage() }
-        guard isLoaded, let attachmentStore,
-              let inventory = try? await attachmentStore.retainedFileBytes() else { return }
-        let required = inventory.values.reduce(0, +) - retainedByteLimit
-        guard required > 0 else { return }
-        let selected = evictionCandidates(freeing: required, from: inventory).files
-        guard !selected.isEmpty else { return }
-        let original = drafts
-        var updated = drafts
-        for key in updated.keys {
-            updated[key]?.attachments.removeAll { $0.file.map(selected.contains) == true }
-        }
-        do {
-            try await persistence.write(updated)
-        } catch {
-            try? await persistence.write(drafts)
-            Self.logger.warning("Could not trim retained draft attachments: \(error.localizedDescription, privacy: .public)")
+        guard isLoaded, let attachmentStore else { return }
+        for _ in 0..<3 {
+            guard let inventory = try? await attachmentStore.retainedFileBytes() else { return }
+            let committed = inventory.filter { !uncommittedStagedFiles.contains($0.key) }
+            let required = committed.values.reduce(0, +) - retainedByteLimit
+            guard required > 0 else { return }
+            let selected = evictionCandidates(freeing: required, from: committed).files
+            guard !selected.isEmpty else { return }
+            let references = drafts.mapValues(\.attachments)
+            var trimmed = drafts
+            for key in trimmed.keys {
+                trimmed[key]?.attachments.removeAll { $0.file.map(selected.contains) == true }
+            }
+            do {
+                try await persistence.write(trimmed)
+            } catch {
+                try? await persistence.write(drafts)
+                Self.logger.warning("Could not trim retained draft attachments: \(error.localizedDescription, privacy: .public)")
+                return
+            }
+            guard drafts.mapValues(\.attachments) == references, protectedAttachmentFiles.isDisjoint(with: selected) else {
+                try? await persistence.write(drafts)
+                continue
+            }
+            let before = drafts
+            for key in drafts.keys {
+                drafts[key]?.attachments.removeAll { $0.file.map(selected.contains) == true }
+            }
+            drafts = drafts.filter { !$0.value.isEmpty }
+            if drafts.count != before.count { sessionDraftChanges.revision &+= 1 }
+            if drafts != trimmed { try? await persistence.write(drafts) }
+            retiringAttachmentFiles = selected
+            defer { retiringAttachmentFiles = [] }
+            for file in selected.sorted() {
+                await attachmentStore.delete(named: file)
+            }
             return
-        }
-        guard drafts == original, protectedAttachmentFiles.isDisjoint(with: selected) else {
-            try? await persistence.write(drafts)
-            return
-        }
-        drafts = updated.filter { !$0.value.isEmpty }
-        if drafts.count != original.count { sessionDraftChanges.revision &+= 1 }
-        retiringAttachmentFiles = selected
-        defer { retiringAttachmentFiles = [] }
-        for file in selected.sorted() {
-            await attachmentStore.delete(named: file)
         }
     }
 
@@ -1150,6 +1166,7 @@ final class ChatDraftStore {
     }
 
     func deleteAttachmentIfUnreferenced(_ file: String, from fileStore: (any ChatDraftAttachmentStoring)? = nil) async {
+        uncommittedStagedFiles.remove(file)
         await loadIfNeeded()
         await lockStorage()
         defer { unlockStorage() }

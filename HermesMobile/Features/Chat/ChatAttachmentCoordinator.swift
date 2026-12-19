@@ -88,7 +88,7 @@ final class ChatAttachmentCoordinator {
         let attachment = uploadsOnSend
             ? await stageForSend(data: data, filename: filename, isClipboardPaste: isClipboardPaste)
             : await uploadForWebui(data: data, filename: filename, previewData: previewData, isClipboardPaste: isClipboardPaste)
-        if attachment != nil { await draftStore?.trimRetainedAttachments() }
+        if let file = attachment?.draftFileName { await draftStore?.commitStagedAttachments([file]) }
         return attachment
     }
 
@@ -121,7 +121,7 @@ final class ChatAttachmentCoordinator {
             draftAttachmentID: stagingID,
             reportsErrors: true,
             isClipboardPaste: isClipboardPaste
-        ) else {
+        ), !Task.isCancelled else {
             attachmentLease?.filesByAttachmentID[stagingID] = nil
             await deleteUnreferencedCopy(draftFileName)
             return nil
@@ -171,7 +171,9 @@ final class ChatAttachmentCoordinator {
 
     func replaceStagedPaste(_ attachment: PendingAttachment, with text: String) async -> String? {
         let refusal = await replaceStagedPasteCopy(attachment, with: text)
-        if refusal == nil { await draftStore?.trimRetainedAttachments() }
+        if refusal == nil, let file = pendingAttachments.first(where: { $0.id == attachment.id })?.draftFileName {
+            await draftStore?.commitStagedAttachments([file])
+        }
         return refusal
     }
 
@@ -295,14 +297,14 @@ final class ChatAttachmentCoordinator {
         defer { stagingBytes -= prepared.data.count }
         guard let file = await saveDraftCopy(prepared.data, filename: prepared.name, attachmentID: stagingID,
                                              maximumBytes: BotAttachmentUpload.maximumFileBytes) else { return nil }
+        let thumbnail = prepared.image ? await Self.thumbnail(of: prepared.data) : nil
         guard !Task.isCancelled else {
             await deleteDraftCopy(named: file, attachmentID: stagingID)
             return nil
         }
         let attachment = PendingAttachment(
             id: stagingID, name: prepared.name, path: "", mime: prepared.mime, size: prepared.data.count,
-            isImage: prepared.image, thumbnailData: prepared.image ? await Self.thumbnail(of: prepared.data) : nil,
-            draftFileName: file, isClipboardPaste: isClipboardPaste
+            isImage: prepared.image, thumbnailData: thumbnail, draftFileName: file, isClipboardPaste: isClipboardPaste
         )
         pendingAttachments.append(attachment)
         refreshAttachmentSlots()
