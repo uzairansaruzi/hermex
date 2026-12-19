@@ -1719,7 +1719,8 @@ session over the list, a Bot Chat through `pendingBotDestination` on the Bots ta
 takes text only, since `groups.send` carries no files: its row is disabled for a share with files,
 and a text share is consumed as the room opens, its text handed over in memory
 (`BotInboxSelection.open(room:draft:)`). The reader consumes that handoff once and appends the text
-to any existing draft. Text that arrives during an unresolved send waits in memory until the draft
+to any existing draft; if the room closes first (an unavailable room driver), the inbox keeps the text
+with the room's draft. Text that arrives during an unresolved send waits in memory until the draft
 can be edited again. Rooms list from the inbox's room list, cached rows included; the sheet opens the inbox if it is idle and closes it on dismiss unless it handed a room to Bots; a Bot Chat pick closes it before the draft move, so the Bots tab opens its own inbox and dismissal can't close that one. The sheet lists what the extension skipped, since Bot Chat and rooms show no share notice. A share queued behind a room pick waits while that room stays open (`sharedRoom`), then turns to Sessions once the user leaves it. In compact layout this clears the Bots selection and parks the draft in the inbox. Cancel or swipe-down releases the share,
 which is offered again on the next foreground. A share stays reserved while the sheet is open, and the extension skips
 content already queued or reserved, so a reservation left by an earlier launch (the app quit or was
@@ -2405,8 +2406,9 @@ is unresolved, and the reply chip cannot be cancelled. The room keeps one draft 
 Pending log suppression matches the exact server event identity, not the thread,
 so earlier user messages in a continued thread remain visible.
 Pending commands are invalidated before a room closes or backgrounds. While the
-inbox is alive, leaving a room preserves its draft, reply and unconfirmed send in
-memory. Reopening the same room can resume them under the same connection and
+inbox is alive, leaving a room preserves its draft, caret, reply and unconfirmed send in
+memory. A room list older than the room the inbox holds (lower authority epoch or sequence) never
+replaces it, and a list read overtaken by a create or removal is read again. Reopening the same room can resume them under the same connection and
 authority epoch. Only Retry can resubmit an unconfirmed send. Removing a room or
 changing the connection identity clears the corresponding drafts.
 

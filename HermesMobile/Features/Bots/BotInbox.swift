@@ -178,6 +178,11 @@ import UIKit
                     reader.acceptSharedText(oldValue.roomDraft)
                     roomDrafts[reader.key] = reader.retire()
                     selectedRoomReader = nil
+                } else if let key = oldValue.room, !oldValue.roomDraft.isEmpty {
+                    let room = rooms.first { $0.id == key.roomID }
+                    var saved = roomDrafts[key] ?? BotRoomReader.SavedDraft(authority: room?.authority, epoch: room?.epoch)
+                    saved.pendingShare += (saved.pendingShare.isEmpty ? "" : "\n\n") + oldValue.roomDraft
+                    roomDrafts[key] = saved
                 }
             } else if selection.pick != oldValue.pick {
                 selectedRoomReader?.initialSequence = nil
@@ -186,6 +191,7 @@ import UIKit
     }
     @ObservationIgnored private(set) var selectedRoomReader: BotRoomReader?
     private var roomDrafts: [BotRoomKey: BotRoomReader.SavedDraft] = [:]
+    private var roomMutations = 0
     var roomExpiryToast: String?
     private(set) var seen: [String: Double] = [:]
     private(set) var liveStatuses: [String: BotLiveStatus] = [:]
@@ -682,16 +688,18 @@ import UIKit
     func updateRoom(_ room: BotGroupRoom, connectionID: UUID) {
         guard connection?.id == connectionID else { return }
         if let index = rooms.firstIndex(where: { $0.id == room.id }) { rooms[index] = room }
-        else { rooms.insert(room, at: 0) }
+        else { rooms.insert(room, at: 0); roomMutations += 1 }
     }
     func removeRoom(_ key: BotRoomKey) {
         guard key.server == server, key.connectionID == connection?.id else { return }
         if selection.room == key { selection.room = nil }
         roomDrafts.removeValue(forKey: key)
         rooms.removeAll { $0.id == key.roomID }
+        roomMutations += 1
     }
-    func reconcileRooms(_ values: [BotGroupRoom], connectionID: UUID, isComplete: Bool = true) {
+    func reconcileRooms(_ listed: [BotGroupRoom], connectionID: UUID, isComplete: Bool = true) {
         guard connection?.id == connectionID else { return }
+        let values = listed.map { room in rooms.first { $0.id == room.id && room.isBehind($0) } ?? room }
         if let key = selection.room, !values.contains(where: { $0.id == key.roomID }) { selection.room = nil }
         if isComplete, !roomDrafts.isEmpty {
             roomDrafts = roomDrafts.reduce(into: [:]) { kept, entry in
@@ -799,19 +807,24 @@ import UIKit
                 reconcileRooms([], connectionID: connectionID, isComplete: false); hasRoomList = true; return
             }
             var found: [BotGroupRoom] = []
-            var offset = 0
             var isComplete = true
-            while true {
-                let page = try await client.call(.groupsList(offset: offset))
-                guard wire === client, !Task.isCancelled else { return }
-                guard let rows = page["rooms"].list else { throw BotFailure.unsupported }
-                let decoded = rows.compactMap(BotGroupRoom.init)
-                if decoded.count != rows.count { isComplete = false }
-                found += decoded.filter { !$0.disbanded }
-                guard page["next_offset"] != .null else { break }
-                guard let next = page["next_offset"].integer, next > offset else { throw BotFailure.unsupported }
-                offset = next
-            }
+            var mutations: Int
+            repeat {
+                mutations = roomMutations
+                found = []; isComplete = true
+                var offset = 0
+                while true {
+                    let page = try await client.call(.groupsList(offset: offset))
+                    guard wire === client, !Task.isCancelled else { return }
+                    guard let rows = page["rooms"].list else { throw BotFailure.unsupported }
+                    let decoded = rows.compactMap(BotGroupRoom.init)
+                    if decoded.count != rows.count { isComplete = false }
+                    found += decoded.filter { !$0.disbanded }
+                    guard page["next_offset"] != .null else { break }
+                    guard let next = page["next_offset"].integer, next > offset else { throw BotFailure.unsupported }
+                    offset = next
+                }
+            } while mutations != roomMutations
             var ids = Set<String>()
             reconcileRooms(found.filter { ids.insert($0.id).inserted }, connectionID: connectionID, isComplete: isComplete)
             hasRoomList = true

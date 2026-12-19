@@ -53,6 +53,9 @@ struct BotGroupRoom: Hashable {
         authority = value["authority_gateway_id"].text; epoch = value["authority_epoch"].integer
         disbanded = value["disbanded_at"] != .null
     }
+    func isBehind(_ other: BotGroupRoom) -> Bool {
+        (epoch ?? 0, latestSeq) < (other.epoch ?? 0, other.latestSeq)
+    }
     func isForeign(to authority: String?) -> Bool {
         guard let authority, let owner = self.authority else { return false }
         return owner != authority
