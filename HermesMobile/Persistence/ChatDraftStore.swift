@@ -802,6 +802,7 @@ final class ChatDraftStore {
         if !records.isEmpty {
             await commitStagedAttachments(records.compactMap(\.file))
             withExtendedLifetime(lease) {}
+            guard isHere() else { throw ChatDraftStorageError.unavailable }
         }
     }
 
