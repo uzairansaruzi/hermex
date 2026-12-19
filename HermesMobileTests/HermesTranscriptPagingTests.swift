@@ -174,6 +174,38 @@ import Observation
         XCTAssertEqual(chat.model.messages[3].displayKind, "failed_turn")
         XCTAssertEqual(chat.model.messages[4].content, "Shown as it is.")
     }
+    func testFailedTurnRendersSavedErrorWhenErrorSurfaceIsValid() {
+        let fallback = "This turn did not complete. Some actions may already have run; verify their effects before resending."
+        let reason = "HTTP 402: usage window and credits exhausted."
+        let projected = HermesTranscriptProjection.project([
+            row(1, "assistant", fallback, [
+                "display_kind": .string("failed_turn"),
+                "display_metadata": .object([
+                    "error": .string(reason),
+                    "error_surface": .object([
+                        "layer": .string("provider"),
+                        "code": .string("usage_window_and_credits_exhausted")
+                    ])
+                ])
+            ]),
+            row(2, "assistant", fallback, [
+                "display_kind": .string("failed_turn")
+            ]),
+            row(3, "assistant", fallback, [
+                "display_kind": .string("failed_turn"),
+                "display_metadata": .object([
+                    "error": .string(reason),
+                    "error_surface": .string("malformed")
+                ])
+            ])
+        ], root: "tip").messages
+
+        XCTAssertEqual(projected.count, 3)
+        XCTAssertEqual(projected[0].assistantDisplayText, reason)
+        XCTAssertEqual(projected[1].assistantDisplayText, fallback)
+        XCTAssertEqual(projected[2].assistantDisplayText, fallback)
+    }
+
 
     func testCodexColumnsAreNeverRead() async {
         let chat = await openChat(pages: [0: [
