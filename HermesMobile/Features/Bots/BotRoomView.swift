@@ -429,9 +429,17 @@ private struct BotRoomFindDriver: View {
                 await loadEarlier(token)
             }
             .onChange(of: reader.link) { _, link in
-                guard link == .live, let token = awaitingLink, token == find.requestedEarlier else { return }
-                awaitingLink = nil
-                resumed = token
+                guard let token = awaitingLink, token == find.requestedEarlier else { return }
+                switch link {
+                case .live:
+                    awaitingLink = nil
+                    resumed = token
+                case .stopped:
+                    awaitingLink = nil
+                    find.finishedLoadingEarlier(false)
+                case .idle, .connecting:
+                    break
+                }
             }
             .task(id: Input(request: find.request, first: events.first?.seq, last: events.last?.seq, count: events.count)) {
                 guard let request = find.request else { return }
