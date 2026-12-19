@@ -45,7 +45,7 @@ import UserNotifications
     enum PluginUpdate: Equatable {
         case available(loaded: HermexPluginVersion?)
         case newer(loaded: HermexPluginVersion, target: String)
-        case restartNeeded(loaded: HermexPluginVersion?)
+        case restartNeeded(loaded: HermexPluginVersion?, hostOffersRestart: Bool)
         case setupNeedsRestart
         case restartTimedOut
         case upToDate(HermexPluginVersion)
@@ -400,20 +400,20 @@ import UserNotifications
         servesWebapp = client.servesWebapp
     }
 
-    func canRestart(_ loaded: HermexPluginVersion?) -> Bool {
-        HermexPushPlugin.canRestart(loaded) && !servesWebapp
+    var canRestart: Bool {
+        guard case .restartNeeded(_, hostOffersRestart: true)? = pluginUpdate else { return false }
+        return !servesWebapp
     }
 
     func restartHermes() async {
-        guard !isWorking, let connection, case .restartNeeded(let loaded)? = pluginUpdate,
-              canRestart(loaded) else { return }
+        guard !isWorking, let connection, canRestart else { return }
         pluginCheckGeneration &+= 1
         setupRanLast = false
         completed = []
         phase = .restartingHermes
         let client = dashboard(connection)
         do { try await signIn(client) } catch { return failSignIn(error, remedy: .retryRestart) }
-        guard canRestart(loaded) else { phase = .idle; return }
+        guard canRestart else { phase = .idle; return }
         do { try await client.restartHermes() } catch BotFailure.transport, is URLError {
         } catch BotFailure.stale where client.servesWebapp {
             servesWebapp = true
@@ -473,7 +473,7 @@ import UserNotifications
         servesWebapp = client.servesWebapp
         if let loaded, loaded >= minimumPlugin {
             let listing = await hostListing(client)
-            if let installed = listing?.installed, installed > loaded { return .restartNeeded(loaded: loaded) }
+            if let installed = listing?.installed, installed > loaded { return await restartNeeded(client, loaded: loaded) }
             if let target = listing?.updateTarget { return .newer(loaded: loaded, target: target) }
             if registrar?.pairing(for: server) != nil, let released = await latestRelease(), released > loaded {
                 return .newer(loaded: loaded, target: released.description)
@@ -481,9 +481,14 @@ import UserNotifications
             return .upToDate(loaded)
         }
         if let installed = try? await client.installedPluginVersion(), installed >= minimumPlugin {
-            return .restartNeeded(loaded: loaded)
+            return await restartNeeded(client, loaded: loaded)
         }
         return .available(loaded: loaded)
+    }
+
+    private func restartNeeded(_ client: BotDashboardClient, loaded: HermexPluginVersion?) async -> PluginUpdate {
+        let routes = try? await client.companionRoutes()
+        return .restartNeeded(loaded: loaded, hostOffersRestart: routes?.supports("POST /restart") == true)
     }
 
     func recheckNotificationPermission() async {

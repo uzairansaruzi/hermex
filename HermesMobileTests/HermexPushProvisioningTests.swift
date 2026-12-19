@@ -844,7 +844,7 @@ import XCTest
 
         listing = HermexPushHostListing(installed: next, updateTarget: nil)
         await provisioner.checkPluginAgain()
-        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: minimum)), "Updated on disk, not loaded yet")
+        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: minimum, hostOffersRestart: true)), "Updated on disk, not loaded yet")
         XCTAssertEqual(offers.offer(for: serverA)?.kind, .restart)
 
         loaded = next.description
@@ -960,7 +960,7 @@ import XCTest
 
         await provisioner.updatePlugin()
 
-        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.1.0"))))
+        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.1.0"), hostOffersRestart: true)))
         XCTAssertNil(offers.offer(for: serverA), "Only a paired server gets a Sessions card or badge")
     }
 
@@ -979,10 +979,10 @@ import XCTest
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
 
         await provisioner.checkPlugin()
-        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: nil)))
+        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: nil, hostOffersRestart: true)))
 
         await provisioner.checkPluginAgain()
-        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: nil)))
+        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: nil, hostOffersRestart: true)))
         XCTAssertNil(provisioner.failure, "Not \"refused the step (HTTP 404)\"")
         XCTAssertEqual(registrar.actions, [], "Check again on a paired host only reads")
 
@@ -1083,11 +1083,11 @@ import XCTest
 
         await provisioner.updatePlugin()
 
-        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: nil)))
+        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: nil, hostOffersRestart: true)))
 
         let reopened = makeProvisioner(server: serverA, registrar: registrar)
         await reopened.checkPlugin()
-        XCTAssertEqual(reopened.pluginCard, .status(.restartNeeded(loaded: nil)))
+        XCTAssertEqual(reopened.pluginCard, .status(.restartNeeded(loaded: nil, hostOffersRestart: true)))
 
         dashboardRestarted = true
         PushHTTPFixture.clearCalls()
@@ -1247,12 +1247,12 @@ import XCTest
 
         installFails = false
         await provisioner.updatePlugin()
-        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: nil)))
+        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: nil, hostOffersRestart: true)))
         pairingFails = true
         await provisioner.checkPluginAgain()
 
         XCTAssertEqual(provisioner.failure?.title, "Couldn’t check the plugin version")
-        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: nil)), "A failed read leaves the restart step standing")
+        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: nil, hostOffersRestart: true)), "A failed read leaves the restart step standing")
         XCTAssertFalse(provisioner.showsSteps)
         XCTAssertNil(provisioner.pairing)
     }
@@ -1345,10 +1345,13 @@ import XCTest
 
     func testOnlyAPluginWithTheRestartRouteIsOfferedARestart() async throws {
         let registrar = try await pairedRegistrar(serverA)
-        let rows: [(loaded: String?, webapp: Bool, offered: Bool)] = [
-            (nil, false, false), ("0.3.0", false, false), ("0.4.0", false, true), ("0.4.2", false, true), ("0.4.2", true, false)
+        let withRestart: (Int, BotJSON) = (200, .object(["routes": .array([.string("GET /pairing"), .string("POST /restart")])]))
+        let withoutRestart: (Int, BotJSON) = (200, .object(["routes": .array([.string("GET /pairing")])]))
+        let rows: [(capabilities: (Int, BotJSON), listed: Bool, webapp: Bool, offered: Bool)] = [
+            (PushHTTPFixture.notMounted, false, false, false), (withoutRestart, false, false, false),
+            (withRestart, true, false, true), (withRestart, true, true, false)
         ]
-        for (loaded, webapp, offered) in rows {
+        for (capabilities, listed, webapp, offered) in rows {
             PushHTTPFixture.reset()
             var statuses = 0
             PushHTTPFixture.handler = { request in
@@ -1357,22 +1360,22 @@ import XCTest
                     statuses += 1
                     return (200, .object(statuses == 1 ? ["auth_required": .bool(true), "auth_providers": .array([.string("basic")])]
                                          : ["auth_required": .bool(true), "install_id": .string("fixture-install")]))
-                case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: loaded))
+                case "/api/plugins/hermex-push/capabilities": return capabilities
+                case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: "0.4.2"))
                 case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.5.0"))
                 default: return nil
                 }
             }
             let provisioner = makeProvisioner(server: serverA, registrar: registrar, newest: future)
             await provisioner.checkPlugin()
-            let version = loaded.flatMap(HermexPluginVersion.init)
-            XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: version)))
-            XCTAssertEqual(provisioner.canRestart(version), offered, loaded ?? "no version")
+            XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.4.2"), hostOffersRestart: listed)))
+            XCTAssertEqual(provisioner.canRestart, offered, "\(capabilities.0) \(capabilities.1)")
 
             PushHTTPFixture.clearCalls()
             await provisioner.restartHermes()
 
             XCTAssertEqual(PushHTTPFixture.calls.contains("POST https://a.example.com/api/plugins/hermex-push/restart"), offered,
-                           "An older plugin has no route to call: \(loaded ?? "no version")")
+                           "Only a host listing the route is asked to restart: \(capabilities.1)")
         }
     }
 
@@ -1456,7 +1459,7 @@ import XCTest
 
         back = "0.4.0"
         await provisioner.checkPluginAgain()
-        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.4.0"))),
+        XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.4.0"), hostOffersRestart: true)),
                        "Back with the old plugin: the restart is offered again")
     }
 
@@ -1561,7 +1564,7 @@ import XCTest
             }
             let provisioner = makeProvisioner(server: serverA, registrar: registrar, newest: future)
             await provisioner.checkPlugin()
-            XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.4.0"))))
+            XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.4.0"), hostOffersRestart: true)))
             let originalPairing = provisioner.pairing
             let held = expectation(description: "Passive pairing read held")
             var pending: PushHTTPFixture?
@@ -1810,6 +1813,8 @@ private final class PushHTTPFixture: URLProtocol {
             return (200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")]),
                                   "version": .string("0.21.3"), "install_id": .string("fixture-install")]))
         case "/api/auth/me": return (200, .object(["provider": .string("basic")]))
+        case "/api/plugins/hermex-push/capabilities":
+            return (200, .object(["routes": .array([.string("GET /capabilities"), .string("GET /pairing"), .string("POST /restart")])]))
         case "/api/plugins/hermex-push/pairing":
             guard isSetUp else { return pluginNotFound }
             return (200, .object(["relay_url": .string(HermexPushPlugin.defaultRelayURL.absoluteString),
