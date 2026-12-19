@@ -426,18 +426,17 @@ private struct BotRoomFindDriver: View {
 
     private func loadEarlier(_ token: UUID) async {
         let speaker = find.speaker
-        let oldest = reader.events.first?.seq ?? .max
+        let boundary = reader.earlierBoundary
         func foundEarlier() -> Bool {
-            ChatMatch.room(reader.events.filter { $0.seq < oldest }, in: reader.room, term: find.term)
+            ChatMatch.room(reader.events.filter { $0.seq < boundary }, in: reader.room, term: find.term)
                 .contains { speaker == .all || $0.speaker == speaker }
         }
         var loaded = false
         while find.requestedEarlier == token, reader.hasEarlier, reader.link == .live {
             let succeeded = await reader.loadEarlier()
             guard !Task.isCancelled, find.requestedEarlier == token else { return }
-            guard succeeded else { break }
-            loaded = true
-            if foundEarlier() { break }
+            loaded = succeeded
+            guard succeeded, !foundEarlier() else { break }
         }
         guard find.requestedEarlier == token else { return }
         find.finishedLoadingEarlier(loaded)

@@ -290,6 +290,8 @@ import Observation
 
     func networkPathDidChange() { reconnect.networkPathDidChange() }
 
+    var earlierBoundary: Int { log.earlierBoundary }
+
     func suspend() {
         reconnect.cancel()
         ApprovalSummaries.shared.leave(summaryScope)

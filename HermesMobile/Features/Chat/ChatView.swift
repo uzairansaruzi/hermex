@@ -4129,6 +4129,7 @@ struct ChatView: View {
     private func reconnectNow() {
         guard reconnectAttempt == nil else { return }
         reconnectAttempt = Task {
+            guard !Task.isCancelled else { return }
             if viewModel.isHermesReconnecting {
                 await viewModel.networkPathDidChange(modelContext: modelContext)
             } else {
