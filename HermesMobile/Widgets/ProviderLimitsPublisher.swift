@@ -34,9 +34,10 @@ import WidgetKit
         return Ticket(scope: scope, generation: generation)
     }
 
-    func publish(_ cards: [ProviderLimitCard], stale: Set<String>, with ticket: Ticket, now: Date = Date()) {
+    func publish(_ cards: [ProviderLimitCard], stale: Set<String>, retaining failed: Set<String> = [],
+                 with ticket: Ticket, now: Date = Date()) {
         guard ticket.generation == generation, let file else { return }
-        let providers = cards.prefix(ProviderLimitsSnapshot.maxProviders).compactMap { card in
+        var providers = cards.prefix(ProviderLimitsSnapshot.maxProviders).compactMap { card in
             let windows = card.rows.compactMap { row in
                 row.remainingPercent.map {
                     ProviderLimitsSnapshot.Window(label: row.label, remainingPercent: $0, resetAt: row.resetAt)
@@ -46,10 +47,22 @@ import WidgetKit
                 id: card.id, title: card.title, updatedAt: card.updatedAt, isStale: stale.contains(card.id),
                 windows: Array(windows.prefix(ProviderLimitsSnapshot.maxWindows)))
         }
+        let serverKey = BotHistoryCache.Scope.key(ticket.scope.server)
+        let current = file.read()
+        if let current, current.serverKey == serverKey, current.connectionID == ticket.scope.connectionID,
+           current.profile == ticket.scope.profile {
+            let shown = Set(cards.map(\.id))
+            for (index, kept) in current.providers.enumerated()
+            where failed.contains(kept.id) && !shown.contains(kept.id)
+                && kept.windows.contains(where: { kept.validUntil($0) > now })
+                && providers.count < ProviderLimitsSnapshot.maxProviders {
+                providers.insert(kept.markedStale, at: min(index, providers.count))
+            }
+        }
         let snapshot = ProviderLimitsSnapshot(
-            serverKey: BotHistoryCache.Scope.key(ticket.scope.server), connectionID: ticket.scope.connectionID,
+            serverKey: serverKey, connectionID: ticket.scope.connectionID,
             profile: ticket.scope.profile, publishedAt: now, providers: providers)
-        if let current = file.read(), current.published(at: now) == snapshot { return }
+        if let current, current.published(at: now) == snapshot { return }
         guard (try? file.write(snapshot)) != nil else { return }
         reloadWidget()
     }

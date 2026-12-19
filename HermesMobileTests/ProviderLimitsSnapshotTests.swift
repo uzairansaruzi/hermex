@@ -53,6 +53,27 @@ import XCTest
         XCTAssertNil(file.read(), "A corrupt file reads as no snapshot")
     }
 
+    func testReopenedUsageKeepsTheLastReadingStaleWhenItsQuotaReadFails() async throws {
+        let publisher = ProviderLimitsPublisher(file: file, reloadWidget: {})
+        let owner = scope()
+        let measured = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 20 * 60).rounded())
+        publisher.publish([card("openai-codex", updatedAt: measured, rows: [("Weekly", 54, nil)])], stale: [],
+                          with: publisher.ticket(for: owner), now: measured)
+        func reopen(_ scope: ProviderLimitsPublisher.Scope) async {
+            await InsightsViewModel(client: OfflineQuotaClient(), publishesLimits: scope, publisher: publisher)
+                .loadLimits(refresh: true)
+        }
+
+        await reopen(owner)
+        let kept = try XCTUnwrap(file.read()?.providers.first)
+        XCTAssertTrue(kept.isStale)
+        XCTAssertEqual(kept.updatedAt, measured)
+        XCTAssertNil(kept.remainingPercent(of: kept.windows[0], at: measured + 60 * 60), "Keeps its original expiry")
+
+        await reopen(scope(connectionID: owner.connectionID, profile: "home"))
+        XCTAssertEqual(file.read()?.providers, [], "Another Profile's reading")
+    }
+
     func testALoadCannotWriteOverANewerProfileOrAfterAServerSwitch() async throws {
         let publisher = ProviderLimitsPublisher(file: file, reloadWidget: {})
         let connectionID = UUID()
@@ -141,6 +162,22 @@ import XCTest
                       headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: Date(timeIntervalSince1970: 0),
                       updatedAt: Date(timeIntervalSince1970: 0), kind: kind)
     }
+}
+
+@MainActor private final class OfflineQuotaClient: InsightsDataClient {
+    nonisolated var insightsFeatures: InsightsFeatures { .hermes }
+
+    func providers() async throws -> ProvidersResponse {
+        ProvidersResponse(providers: [ProviderSummary(id: "openai-codex", displayName: "Codex", hasKey: true)],
+                          activeProvider: "openai-codex")
+    }
+
+    func providerQuota(provider: String, refresh: Bool) async throws -> ProviderQuotaResponse {
+        throw URLError(.notConnectedToInternet)
+    }
+
+    func insights(days: Int) async throws -> InsightsResponse { throw BotFailure.unsupported }
+    func sessions() async throws -> SessionsResponse { throw BotFailure.unsupported }
 }
 
 @MainActor private final class HeldQuotaClient: InsightsDataClient {
