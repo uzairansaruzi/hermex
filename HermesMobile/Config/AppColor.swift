@@ -3,6 +3,7 @@ import UIKit
 
 enum ColorTheme: String, CaseIterable, Identifiable {
     case `default`
+    case hermex
     case paper
     case midnight
     case grove
@@ -15,6 +16,7 @@ enum ColorTheme: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .default: String(localized: "Default")
+        case .hermex: String(localized: "Hermex")
         case .paper: String(localized: "Paper")
         case .midnight: String(localized: "Midnight")
         case .grove: String(localized: "Grove")
@@ -31,6 +33,8 @@ enum ColorTheme: String, CaseIterable, Identifiable {
     func palette(isDark: Bool) -> ThemePalette {
         switch (self, isDark) {
         case (.default, _): ThemePalette.system
+        case (.hermex, false): ThemePalette.hermexLight
+        case (.hermex, true): ThemePalette.hermexDark
         case (.paper, false): ThemePalette.paperLight
         case (.paper, true): ThemePalette.paperDark
         case (.midnight, false): ThemePalette.midnightLight
@@ -66,6 +70,8 @@ final class ThemePalette {
         userBubble: UIColor { $0.userInterfaceStyle == .dark ? .systemGray3 : .systemGray6 }
     )
 
+    static let hermexLight = ThemePalette(isDark: false, canvas: 0xFFFEF8, surface: 0xF4F1E5, text: 0x1B1A16, muted: 0x686457, border: 0xDEDACA, accent: 0x805C00, code: 0xF4F1E5)
+    static let hermexDark = ThemePalette(isDark: true, canvas: 0x101113, surface: 0x1D1F22, text: 0xF7F7F4, muted: 0xA5A7AE, border: 0x303237, accent: 0xFFDA33, code: 0x090A0D)
     static let paperLight = ThemePalette(isDark: false, canvas: 0xF8F4EC, surface: 0xEFE9DD, text: 0x2A2520, muted: 0x6F665B, border: 0xE2DACB, accent: 0x8F5213, code: 0xEFE9DD)
     static let paperDark = ThemePalette(isDark: true, canvas: 0x1F1E1C, surface: 0x2A2926, text: 0xF1EEE8, muted: 0xA09C93, border: 0x38362F, accent: 0xE0A25E, code: 0x171614)
     static let midnightLight = ThemePalette(isDark: false, canvas: 0xF5F7FC, surface: 0xE9EDF7, text: 0x12172A, muted: 0x5C6680, border: 0xD9DFEE, accent: 0x3558E8, code: 0xE9EDF7)
