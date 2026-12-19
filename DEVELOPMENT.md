@@ -282,33 +282,43 @@ bar on the trailing edge, and 951x669 open, regular width, in the split.
 
 ## PR CI
 
-`.github/workflows/pr-ci.yml` pins the hosted Xcode path, iOS runtime, and phone
-model. Update these together after checking the runner's installed software;
-a missing pin fails setup rather than selecting another toolchain or runtime.
-CI tests on the iOS 27 simulator only. The `xcode-27` image ships no iOS 26
-runtime, and downloading one would add minutes to every run, so iOS 26 is
-deliberately not covered on CI to keep it fast. Run the affected tests on a
-local iOS 26 simulator when a change depends on OS behavior.
-CI resolves the device UDID and runs the complete suite with one test worker.
-Xcode owns that worker's simulator clone and boot. Explicit preboot plus fully
-serial execution did not improve the hosted trial, so retain the one-worker
-configuration unless new measurements justify changing it. Two more hosted
-experiments were measured and rejected (details in the closed PRs):
+`.github/workflows/pr-ci.yml` pins the hosted Xcode path (`Xcode_27.1.app`),
+iOS runtime (`SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-2`),
+and phone model (`iPhone 17`). Update these together after checking the
+runner's installed software; a missing pin fails setup rather than selecting
+another toolchain or runtime. `iOS-27-2` is the current full-device runtime on
+the `xcode-27` image (`iOS-27-0` predates the Xcode 27.1 SDK and spends
+minutes migrating on boot, and `iOS-27-1` ships only `iPhone Duo`). The
+`xcode-27` image ships no iOS 26 runtime, and downloading one would add
+minutes to every run, so iOS 26 is deliberately not covered on CI to keep it
+fast. Run the affected tests on a local iOS 26 simulator when a change depends
+on OS behavior.
+CI resolves the device UDID, builds for testing with no simulator running
+(disabling unused code coverage and compiler index store), and then runs
+`ci/run_ios_tests.py`. The runner boots the selected simulator and waits for
+`simctl bootstatus -b`, runs the complete suite serially
+(`-parallel-testing-enabled NO`) from the generated `.xctestrun` with
+`NSUnbufferedIO=YES` for live unbuffered logs and silence-based stall
+detection, retries at most once only on clearly identified infrastructure
+failures (never on any failing test case), and always terminates its process
+group and shuts down the simulator before downstream steps run. Earlier hosted
+experiments on Xcode 26 were measured and rejected (details in the closed PRs):
 
 - Booting the base device during the build and testing on it serially (#845):
-  the fresh device's first boot competed with the compiler on the 3-core
-  runner, tripling the build while saving less in test preparation, and a
-  keyboard test behaved differently on the base device.
+  booting *during* compilation competed with the compiler on the 3-core runner,
+  tripling the build. Booting *after* `build-for-testing` avoids compiler
+  contention while eliminating Xcode 27's parallel-clone boot and 120 s
+  `deviceservice.lockdown` timeouts.
 - Caching Swift packages and Xcode compilation results (#838): each compile
   job's cache key covers its whole module's sources, so one edited app file
   missed every compile job of the app target, the build's longest step, and a
   typical PR built no faster; only reruns and test-only PRs gained. Package
   caching saved about 3 s net.
 
-The test step has a 30-minute timeout covering worker preparation and the full
-suite, so a stalled worker does not consume the 90-minute job budget and prevent
-failure diagnostics from running. This is a combined limit, not a separate
-five-minute boot deadline.
+The test step has a 25-minute hard cap (with a 22-minute internal runner budget
+and a 6-minute silence cutoff reset on every byte of output) inside a 60-minute
+job budget, so a stalled runner cleans up cleanly and fails fast instead of
+leaking orphaned `xcodebuild` processes into reporting and artifact uploads.
 
 `ChatViewModelSendTests/testOnDeviceSpeechRendersAudioTheListenPlayerCanPlay`
 skips itself on CI, where it took from 2 s to over 6 minutes per run.

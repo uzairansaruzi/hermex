@@ -435,11 +435,15 @@ import XCTest
         )
         let window = try show(SessionChatPresentationFixture(focus: focus, editorPosition: .constant(position)))
         defer { close(window) }
-        await settle(window)
+        await waitUntil(window) {
+            self.descendants(window).contains { $0 is UITextField && $0.isFirstResponder }
+        }
         XCTAssertTrue(descendants(window).contains { $0 is UITextField && $0.isFirstResponder })
 
         focus.isFocused = true
-        await settle(window)
+        await waitUntil(window) {
+            self.descendants(window).compactMap { $0 as? ComposerChipTextView }.first?.isFirstResponder == true
+        }
 
         let editor = try XCTUnwrap(descendants(window).compactMap { $0 as? ComposerChipTextView }.first)
         XCTAssertTrue(editor.isFirstResponder)
