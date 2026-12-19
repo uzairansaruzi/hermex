@@ -80,12 +80,19 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         case turnTps = "_turnTps"
         case turnDuration = "_turnDuration"
         case displayKindSnake = "display_kind"
+        case source = "_source"
         case underscoredTimestamp = "_ts"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        role = container.decodeLossyStringIfPresent(forKey: .role)
+        let wireRole = container.decodeLossyStringIfPresent(forKey: .role)
+        let source = try? container.decode(String.self, forKey: .source)
+        if wireRole == "user", source == "delegation_wakeup" || source == "process_wakeup" {
+            role = Self.backgroundWakeupRole
+        } else {
+            role = wireRole
+        }
         let decodedContent = Self.decodeContentTolerantly(from: container)
         content = decodedContent.text
         timestamp = container.decodeLossyDoubleIfPresent(forKey: .underscoredTimestamp)
@@ -109,6 +116,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         isCompacted = false
     }
 
+    static let backgroundWakeupRole = "background_wakeup"
     static let steerDisplayKind = "steer"
 
     private static let steerMarkerOpen = "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]"
@@ -270,6 +278,7 @@ enum TranscriptTurnClassifier {
     }
 
     static func isTurnBoundary(_ message: ChatMessage) -> Bool {
+        if message.role == ChatMessage.backgroundWakeupRole { return true }
         if message.role == "delegation_completion" {
             return message.content?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         }
