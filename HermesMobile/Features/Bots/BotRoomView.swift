@@ -56,6 +56,7 @@ import SwiftUI
     private let timeline: BotRoomTranscriptState
     @State private var showRequestID = UUID()
     @State private var dismissedErrors: Set<String> = []
+    @State private var find = ChatFind()
     private var followsLatest: Bool { timeline.followLatch.isFollowing }
     let roster: [BotProfile]
     let avatars: [String: UIImage]
@@ -89,6 +90,22 @@ import SwiftUI
             }
             .environment(\.composerViewportHeight, viewport.size.height)
         }
+        .modifier(ChatFindPresentation(find: find, back: find.close))
+        .background {
+            if find.mode == .messages { BotRoomFindDriver(find: find, reader: reader) }
+        }
+        .environment(\.chatFind, find)
+        .focusedSceneValue(\.findInChat, visible ? find : nil)
+        .onChange(of: find.mode, initial: true) {
+            guard find.isPresented else { return }
+            find.title = reader.room.name
+            find.assistant = String(localized: "Bots")
+        }
+        .onChange(of: find.target) {
+            guard let target = find.target, let sequence = Int(target.renderID) else { return }
+            timeline.pendingSequence = sequence
+        }
+        .onChange(of: AppLock.shared.isLocked) { if AppLock.shared.isLocked { find.close() } }
         .themedPageBackground()
         .task(id: pill?.errorText) {
             guard let text = pill?.errorText else { return }
@@ -110,6 +127,11 @@ import SwiftUI
                 }
                 .accessibilityLabel(reader.room.name)
                 .accessibilityHint("Opens this room’s profile.")
+            }
+            if !find.isPresented, !reader.events.isEmpty || reader.hasEarlier {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Find in Room", systemImage: "text.magnifyingglass") { find.open() }
+                }
             }
         }
         .navigationDestination(isPresented: $showingProfile) {
@@ -343,6 +365,64 @@ struct BotRoomTranscriptWindow: Equatable {
     }
 }
 
+extension BotRoomEvent {
+    var findSpeaker: ChatMatch.Speaker {
+        kind == "message.user" ? .user : .member(payload["member_id"].text ?? actor["id"].text ?? "")
+    }
+}
+
+private struct BotRoomFindDriver: View {
+    let find: ChatFind
+    let reader: BotRoomReader
+
+    private struct Input: Equatable {
+        let request: ChatFind.Request?
+        let first: Int?
+        let last: Int?
+        let count: Int
+    }
+
+    var body: some View {
+        let events = reader.events
+        Color.clear
+            .allowsHitTesting(false)
+            .onChange(of: reader.hasEarlier && reader.link == .live, initial: true) { _, older in find.liveHasOlder = older }
+            .onChange(of: reader.loadingEarlier, initial: true) { _, loading in find.loadingOlder = loading }
+            .onChange(of: reader.room.members, initial: true) { find.roomMembers = reader.room.members }
+            .task(id: find.requestedEarlier) {
+                guard let token = find.requestedEarlier else { return }
+                await loadEarlier(token)
+            }
+            .task(id: Input(request: find.request, first: events.first?.seq, last: events.last?.seq, count: events.count)) {
+                guard let request = find.request else { return }
+                if !request.immediate {
+                    do { try await Task.sleep(for: .milliseconds(170)) } catch { return }
+                }
+                find.run(request, matches: ChatMatch.room(reader.events, in: reader.room, term: request.text))
+            }
+    }
+
+    private func loadEarlier(_ token: UUID) async {
+        let speaker = find.speaker
+        func matching() -> Int {
+            ChatMatch.room(reader.events, in: reader.room, term: find.term)
+                .count { speaker == .all || $0.speaker == speaker }
+        }
+        let initial = matching()
+        var loaded = false
+        while find.requestedEarlier == token, reader.hasEarlier, reader.link == .live {
+            let before = reader.events.count
+            await reader.loadEarlier()
+            guard !Task.isCancelled, find.requestedEarlier == token else { return }
+            guard reader.events.count > before else { break }
+            loaded = true
+            if matching() > initial { break }
+        }
+        guard find.requestedEarlier == token else { return }
+        find.finishedLoadingEarlier(loaded)
+    }
+}
+
 private struct BotRoomEventView: View {
     let event: BotRoomEvent
     let room: BotGroupRoom
@@ -372,6 +452,7 @@ private struct BotRoomEventView: View {
                 }
             }
             .modifier(SwipeToReply(isEnabled: canReply, perform: reply))
+            .modifier(ChatFindHighlight(renderID: String(event.seq), speaker: .user))
         } else if event.kind == "message.member" {
             VStack(alignment: .leading, spacing: 6) {
                 sender
@@ -387,6 +468,7 @@ private struct BotRoomEventView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(SwipeToReply(isEnabled: canReply, perform: reply))
+            .modifier(ChatFindHighlight(renderID: String(event.seq), speaker: event.findSpeaker))
         } else {
             Text(event.systemText).font(AppFont.caption()).foregroundStyle(.appSecondary)
                 .frame(maxWidth: .infinity).multilineTextAlignment(.center)
