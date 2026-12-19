@@ -410,6 +410,7 @@ private struct BotRoomFindDriver: View {
         let first: Int?
         let last: Int?
         let count: Int
+        let members: [BotGroupRoom.Member]
     }
 
     var body: some View {
@@ -442,7 +443,7 @@ private struct BotRoomFindDriver: View {
                     break
                 }
             }
-            .task(id: Input(request: find.request, first: events.first?.seq, last: events.last?.seq, count: events.count)) {
+            .task(id: Input(request: find.request, first: events.first?.seq, last: events.last?.seq, count: events.count, members: reader.room.members)) {
                 guard let request = find.request else { return }
                 if !request.immediate {
                     do { try await Task.sleep(for: .milliseconds(170)) } catch { return }
