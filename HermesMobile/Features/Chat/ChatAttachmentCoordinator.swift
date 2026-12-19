@@ -85,7 +85,15 @@ final class ChatAttachmentCoordinator {
     @discardableResult
     func uploadAttachment(data: Data, filename: String, previewData: Data? = nil,
                           isClipboardPaste: Bool = false) async -> PendingAttachment? {
-        if uploadsOnSend { return await stageForSend(data: data, filename: filename, isClipboardPaste: isClipboardPaste) }
+        let attachment = uploadsOnSend
+            ? await stageForSend(data: data, filename: filename, isClipboardPaste: isClipboardPaste)
+            : await uploadForWebui(data: data, filename: filename, previewData: previewData, isClipboardPaste: isClipboardPaste)
+        if let file = attachment?.draftFileName { await draftStore?.commitStagedAttachments([file]) }
+        return attachment
+    }
+
+    private func uploadForWebui(data: Data, filename: String, previewData: Data?,
+                                isClipboardPaste: Bool) async -> PendingAttachment? {
         guard data.count <= PendingAttachment.maximumUploadBytes else {
             uploadAttachmentErrorMessage = PendingAttachment.uploadTooLargeMessage(filename: filename)
             return nil
@@ -113,7 +121,7 @@ final class ChatAttachmentCoordinator {
             draftAttachmentID: stagingID,
             reportsErrors: true,
             isClipboardPaste: isClipboardPaste
-        ) else {
+        ), !Task.isCancelled else {
             attachmentLease?.filesByAttachmentID[stagingID] = nil
             await deleteUnreferencedCopy(draftFileName)
             return nil
@@ -162,6 +170,14 @@ final class ChatAttachmentCoordinator {
     }
 
     func replaceStagedPaste(_ attachment: PendingAttachment, with text: String) async -> String? {
+        let refusal = await replaceStagedPasteCopy(attachment, with: text)
+        if refusal == nil, let file = pendingAttachments.first(where: { $0.id == attachment.id })?.draftFileName {
+            await draftStore?.commitStagedAttachments([file])
+        }
+        return refusal
+    }
+
+    private func replaceStagedPasteCopy(_ attachment: PendingAttachment, with text: String) async -> String? {
         let isCurrent = { (staged: PendingAttachment, file: String?) in staged.id == attachment.id && staged.draftFileName == file }
         let notSaved = String(localized: "Your original text is unchanged. Try again shortly.")
         let gone = String(localized: "This attachment is no longer in the message.")
@@ -281,14 +297,14 @@ final class ChatAttachmentCoordinator {
         defer { stagingBytes -= prepared.data.count }
         guard let file = await saveDraftCopy(prepared.data, filename: prepared.name, attachmentID: stagingID,
                                              maximumBytes: BotAttachmentUpload.maximumFileBytes) else { return nil }
+        let thumbnail = prepared.image ? await Self.thumbnail(of: prepared.data) : nil
         guard !Task.isCancelled else {
             await deleteDraftCopy(named: file, attachmentID: stagingID)
             return nil
         }
         let attachment = PendingAttachment(
             id: stagingID, name: prepared.name, path: "", mime: prepared.mime, size: prepared.data.count,
-            isImage: prepared.image, thumbnailData: prepared.image ? await Self.thumbnail(of: prepared.data) : nil,
-            draftFileName: file, isClipboardPaste: isClipboardPaste
+            isImage: prepared.image, thumbnailData: thumbnail, draftFileName: file, isClipboardPaste: isClipboardPaste
         )
         pendingAttachments.append(attachment)
         refreshAttachmentSlots()

@@ -1086,6 +1086,7 @@ final class ChatDraftStoreTests: XCTestCase {
         let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 10)
         let lease = store.makeAttachmentLease()
         let staged = try await store.stageAttachment(data: Data(repeating: 3, count: 3), filename: "incoming", lease: lease)
+        await store.commitStagedAttachments([staged])
         let remaining = try await files.retainedFileBytes()
         XCTAssertEqual(remaining, [newerFile: 4, staged: 3], "Only the oldest physical copy is needed")
         let relaunched = try await ChatDraftFilePersistence(directoryURL: directory).load()
@@ -1126,14 +1127,16 @@ final class ChatDraftStoreTests: XCTestCase {
         ])
         let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 8)
         let incoming = store.makeAttachmentLease()
-        _ = try await store.stageAttachment(data: Data(repeating: 1, count: 4), filename: "one", lease: incoming)
+        let one = try await store.stageAttachment(data: Data(repeating: 1, count: 4), filename: "one", lease: incoming)
+        await store.commitStagedAttachments([one])
         let firstDeletes = await files.deleted
         XCTAssertEqual(firstDeletes, ["middle"], "A shared file takes the newest reference's recency")
         let protected = store.makeAttachmentLease(key: a)
         await assertRetentionThrows(try await store.stageAttachment(data: Data([1]), filename: "refused", lease: incoming))
         withExtendedLifetime(protected) {}
         protected.key = nil
-        _ = try await store.stageAttachment(data: Data([1]), filename: "two", lease: incoming)
+        let two = try await store.stageAttachment(data: Data([1]), filename: "two", lease: incoming)
+        await store.commitStagedAttachments([two])
         let final = await persistence.load()
         XCTAssertEqual(final[a]?.attachments, [])
         XCTAssertEqual(final[b]?.attachments, [])
@@ -1161,7 +1164,8 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(before?.lastUsedAt, Date(timeIntervalSince1970: 2))
         XCTAssertEqual(after, before)
         let lease = reopened.makeAttachmentLease()
-        _ = try await reopened.stageAttachment(data: Data([1]), filename: "new", lease: lease)
+        let staged = try await reopened.stageAttachment(data: Data([1]), filename: "new", lease: lease)
+        await reopened.commitStagedAttachments([staged])
         let result = try await persistence.load()
         XCTAssertEqual(result[a]?.attachments.map(\.file), ["a"])
         XCTAssertEqual(result[b]?.attachments, [])
@@ -1178,7 +1182,8 @@ final class ChatDraftStoreTests: XCTestCase {
         let files = RetentionTestFiles(bytes: ["a": 4, "b": 4])
         let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 8)
         let lease = store.makeAttachmentLease()
-        _ = try await store.stageAttachment(data: Data([1]), filename: "new", lease: lease)
+        let staged = try await store.stageAttachment(data: Data([1]), filename: "new", lease: lease)
+        await store.commitStagedAttachments([staged])
         let deletes = await files.deleted
         XCTAssertEqual(deletes, ["a"])
         let result = try await persistence.load()
@@ -1189,19 +1194,18 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(object["version"] as? Int, 4)
     }
 
-    func testPersistenceFailureDoesNotDeleteOrStageAndPreservesOriginalDraft() async throws {
+    func testTrimPersistenceFailureDeletesNothingAndPreservesOriginalDraft() async throws {
         let key = ChatDraftKey(serverID: "a", context: .newChat)
         let original = ChatDraft(text: "keep", attachments: [Self.sampleAttachment(file: "old")])
         let persistence = RetentionTestPersistence(drafts: [key: original], failWrites: true)
         let files = RetentionTestFiles(bytes: ["old": 4])
         let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 4)
         let lease = store.makeAttachmentLease()
-        await assertRetentionThrows(try await store.stageAttachment(data: Data([1]), filename: "new", lease: lease))
+        let staged = try await store.stageAttachment(data: Data([1]), filename: "new", lease: lease)
+        await store.commitStagedAttachments([staged])
         let deletes = await files.deleted
-        let saves = await files.saveCount
         let draft = await store.draft(for: key)
         XCTAssertEqual(deletes, [])
-        XCTAssertEqual(saves, 0)
         XCTAssertEqual(draft, original)
     }
 
@@ -1215,6 +1219,7 @@ final class ChatDraftStoreTests: XCTestCase {
         live.files.insert("live")
         let incoming = store.makeAttachmentLease()
         let staged = try await store.stageAttachment(data: Data([1, 2]), filename: "new", lease: incoming)
+        await store.commitStagedAttachments([staged])
         let inventory = try await files.retainedFileBytes()
         let deleted = await files.deleted
         let restored = await store.draft(for: key)
@@ -1224,7 +1229,7 @@ final class ChatDraftStoreTests: XCTestCase {
         withExtendedLifetime(live) {}
     }
 
-    func testPartialDeletionCommitsRecordsBeforeFilesAndRefusesIfBytesRemain() async throws {
+    func testPartialDeletionCommitsRecordsBeforeFiles() async throws {
         let key = ChatDraftKey(serverID: "a", context: .newChat)
         let persistence = RetentionTestPersistence(drafts: [key: ChatDraft(text: "keep", attachments: [Self.sampleAttachment(file: "a"), Self.sampleAttachment(file: "b")])])
         let files = RetentionTestFiles(bytes: ["a": 2, "b": 2], undeletable: ["b"])
@@ -1234,11 +1239,10 @@ final class ChatDraftStoreTests: XCTestCase {
         }
         let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 4)
         let lease = store.makeAttachmentLease()
-        await assertRetentionThrows(try await store.stageAttachment(data: Data(repeating: 1, count: 4), filename: "new", lease: lease))
+        let staged = try await store.stageAttachment(data: Data(repeating: 1, count: 4), filename: "new", lease: lease)
+        await store.commitStagedAttachments([staged])
         let inventory = try await files.retainedFileBytes()
-        let saves = await files.saveCount
-        XCTAssertEqual(inventory, ["b": 2])
-        XCTAssertEqual(saves, 0)
+        XCTAssertEqual(inventory, ["b": 2, staged: 4])
         let relaunched = ChatDraftStore(persistence: persistence, attachmentStore: files)
         let restored = await relaunched.draft(for: key)
         XCTAssertEqual(restored?.text, "keep")
@@ -1252,35 +1256,37 @@ final class ChatDraftStoreTests: XCTestCase {
         let files = RetentionTestFiles(bytes: ["old": 4])
         let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 4)
         let lease = store.makeAttachmentLease()
-        let admission = Task { try await store.stageAttachment(data: Data([1]), filename: "new", lease: lease) }
+        let staged = try await store.stageAttachment(data: Data([1]), filename: "new", lease: lease)
+        let trim = Task { await store.commitStagedAttachments([staged]) }
         await persistence.waitForWrite()
         let composer = store.makeAttachmentLease(key: key)
         await persistence.releaseWrite()
-        await assertRetentionThrows(try await admission.value)
+        await trim.value
         withExtendedLifetime(composer) {}
         let persisted = await persistence.load()
         let inventory = try await files.retainedFileBytes()
         XCTAssertEqual(persisted[key], original)
-        XCTAssertEqual(inventory, ["old": 4])
+        XCTAssertEqual(inventory, ["old": 4, staged: 1])
     }
 
-    func testEditDuringCommitWinsWithoutDeletingItsAttachment() async throws {
+    func testTextEditDuringTrimIsKept() async throws {
         let key = ChatDraftKey(serverID: "a", context: .newChat)
         let persistence = RetentionTestPersistence(drafts: [key: ChatDraft(text: "before", attachments: [Self.sampleAttachment(file: "old")])], blockFirstWrite: true)
         let files = RetentionTestFiles(bytes: ["old": 4])
         let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 4)
         let lease = store.makeAttachmentLease()
-        let admission = Task { try await store.stageAttachment(data: Data([1]), filename: "new", lease: lease) }
+        let staged = try await store.stageAttachment(data: Data([1]), filename: "new", lease: lease)
+        let trim = Task { await store.commitStagedAttachments([staged]) }
         await persistence.waitForWrite()
         store.setDraft("edited during commit", for: key)
         await persistence.releaseWrite()
-        await assertRetentionThrows(try await admission.value)
+        await trim.value
         try await store.flush()
         let persisted = await persistence.load()
         let inventory = try await files.retainedFileBytes()
         XCTAssertEqual(persisted[key]?.text, "edited during commit")
-        XCTAssertEqual(persisted[key]?.attachments.map(\.file), ["old"])
-        XCTAssertEqual(inventory, ["old": 4])
+        XCTAssertEqual(persisted[key]?.attachments, [])
+        XCTAssertEqual(inventory, [staged: 1])
     }
 
     func testConcurrentAdmissionCannotOvershootAndRuntimeFilesRemainProtected() async throws {
@@ -1346,7 +1352,8 @@ final class ChatDraftStoreTests: XCTestCase {
         let incoming = store.makeAttachmentLease()
         await assertRetentionThrows(try await store.stageAttachment(data: Data([1]), filename: "protected", lease: incoming))
         composer = nil
-        _ = try await store.stageAttachment(data: Data([1]), filename: "inactive", lease: incoming)
+        let staged = try await store.stageAttachment(data: Data([1]), filename: "inactive", lease: incoming)
+        await store.commitStagedAttachments([staged])
         let deletes = await files.deleted
         XCTAssertEqual(deletes, ["z-first"], "Stage order wins over a random generated filename within the same draft")
         let result = await store.draft(for: session)
@@ -1354,26 +1361,47 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(result?.text, "keep")
     }
 
-    func testCancellationDuringCommitRepairsRecordsWithoutDeletingFiles() async throws {
-        let key = ChatDraftKey(serverID: "a", context: .newChat)
-        let original = ChatDraft(text: "keep", attachments: [Self.sampleAttachment(file: "old")])
-        let persistence = RetentionTestPersistence(drafts: [key: original], blockFirstWrite: true)
-        let files = RetentionTestFiles(bytes: ["old": 4])
-        let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 4)
-        let lease = store.makeAttachmentLease()
-        let admission = Task { try await store.stageAttachment(data: Data([1]), filename: "new", lease: lease) }
-        await persistence.waitForWrite()
-        admission.cancel()
-        await persistence.releaseWrite()
-        do {
-            _ = try await admission.value
-            XCTFail("Cancelled admission must fail")
-        } catch is CancellationError {} catch { XCTFail("Expected cancellation, got \(error)") }
-        let restored = await persistence.load()
+    func testCommitDoesNotEvictForAnotherStagesUncommittedCopy() async throws {
+        let inactive = ChatDraftKey(serverID: "a", context: .session("inactive"))
+        let original = ChatDraft(text: "keep", attachments: [Self.sampleAttachment(file: "inactive")])
+        let persistence = RetentionTestPersistence(drafts: [inactive: original])
+        let files = RetentionTestFiles(bytes: ["inactive": 2, "live": 4])
+        let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 8)
+        let live = store.makeAttachmentLease()
+        live.files.insert("live")
+        let first = store.makeAttachmentLease()
+        let second = store.makeAttachmentLease()
+        let kept = try await store.stageAttachment(data: Data([1, 2]), filename: "kept", lease: first)
+        let abandoned = try await store.stageAttachment(data: Data([1, 2]), filename: "abandoned", lease: second)
+        await store.commitStagedAttachments([kept])
+        second.files.remove(abandoned)
+        await store.deleteAttachmentIfUnreferenced(abandoned)
+        withExtendedLifetime((live, first)) {}
+        let persisted = await persistence.load()
         let inventory = try await files.retainedFileBytes()
-        XCTAssertEqual(restored[key], original)
-        XCTAssertEqual(inventory, ["old": 4])
-        XCTAssertEqual(lease.slotIDs, [])
+        XCTAssertEqual(persisted[inactive], original)
+        XCTAssertEqual(inventory, ["inactive": 2, "live": 4, kept: 2])
+    }
+
+    func testRefusedShareImportLeavesOtherDraftsAttachmentsUntouched() async throws {
+        let inactive = ChatDraftKey(serverID: "a", context: .session("inactive"))
+        let destination = ChatDraftKey(serverID: "a", context: .newChat)
+        let original = ChatDraft(text: "keep", attachments: [Self.sampleAttachment(file: "inactive")])
+        let persistence = RetentionTestPersistence(drafts: [inactive: original])
+        let files = RetentionTestFiles(bytes: ["inactive": 2, "live": 4])
+        let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 8)
+        let live = store.makeAttachmentLease()
+        live.files.insert("live")
+        let pdf = (data: Data([1, 2]), name: "a.pdf", mime: "application/pdf", image: false)
+        await assertRetentionThrows(
+            try await store.appendShare("share", text: "", files: [pdf, pdf, pdf], to: destination, maximumFileBytes: 8)
+        )
+        withExtendedLifetime(live) {}
+        let persisted = await persistence.load()
+        let inventory = try await files.retainedFileBytes()
+        XCTAssertEqual(persisted[inactive], original)
+        XCTAssertNil(persisted[destination])
+        XCTAssertEqual(inventory, ["inactive": 2, "live": 4])
     }
 
     private func assertDraftContentEqual(_ actual: ChatDraft?, _ expected: ChatDraft?, file: StaticString = #filePath, line: UInt = #line) {
