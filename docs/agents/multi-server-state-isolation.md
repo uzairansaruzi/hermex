@@ -129,17 +129,22 @@ to `CacheStore`. Two consequences:
 
 Draft content and settings remain keyed by server and context. Their app-owned
 attachment copies share a 200 MB device-wide budget, measured from file lengths
-on disk rather than optional server upload sizes. New staging reclaims only the
-oldest inactive copies needed to fit. Unreferenced copies left by interrupted
-saves or cleanup are reclaimed first, excluding live reservations. There is no
+on disk rather than optional server upload sizes. Staging only checks that the
+oldest inactive copies could make room, then saves the new copy under its lease.
+`trimRetainedAttachments()` reclaims them after the caller commits (the composer
+adopts the file, an edited paste replaces its text, or a share import lands), so a
+refused, failed or cancelled stage never costs another draft its attachment (#2003).
+Until that trim runs, in-flight copies can briefly exceed the budget. Unreferenced
+copies left by interrupted saves or cleanup are reclaimed first, excluding live
+reservations. There is no
 age expiry or cleanup UI.
 Optional `lastUsedAt` metadata in the version-4 draft document records genuine
 use; reading drafts for enumeration does not refresh it. Equal recency uses the
 persisted attachment order, then filename, for a stable eviction order.
 
-`ChatDraftStore` serializes admission with persistence and cleanup. It writes
-removed references before deleting copies, rechecks live ownership after a
-suspending write, and remeasures after deletion. A shared copy takes its newest
+`ChatDraftStore` serializes admission and trimming with persistence and cleanup.
+Trimming writes removed references before deleting copies and rechecks live
+ownership and edits after the suspending write. A shared copy takes its newest
 reference's recency and survives while any reference is protected. Composer and
 operation leases protect open windows, restores, uploads, queued and in-flight
 sends. A protected-only budget refuses new staging through the attachment error

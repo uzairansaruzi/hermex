@@ -691,7 +691,7 @@ audio and common document formats retain their original bytes.
 These limits are Hermex's own: Hermes accepts 256 MB per `file.attach` file and 25 MB per
 `/api/chat/image-upload` image, with no count or total cap. The total stays at half of
 `ChatDraftStore`'s 200 MB retained budget so one message cannot evict every other draft's
-attachments; a failed share import can still evict them (#2003). The composer banner names
+attachments, and eviction waits until the composer keeps a staged file or a share lands (#2003). The composer banner names
 each skipped file with its reason (#1972). Skips from one pick accumulate until the next
 pick, a send that includes attachments, or dismiss; a text-only send leaves the banner up
 because those files still weren't sent.

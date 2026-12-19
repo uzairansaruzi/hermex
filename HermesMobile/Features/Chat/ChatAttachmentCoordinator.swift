@@ -85,7 +85,15 @@ final class ChatAttachmentCoordinator {
     @discardableResult
     func uploadAttachment(data: Data, filename: String, previewData: Data? = nil,
                           isClipboardPaste: Bool = false) async -> PendingAttachment? {
-        if uploadsOnSend { return await stageForSend(data: data, filename: filename, isClipboardPaste: isClipboardPaste) }
+        let attachment = uploadsOnSend
+            ? await stageForSend(data: data, filename: filename, isClipboardPaste: isClipboardPaste)
+            : await uploadForWebui(data: data, filename: filename, previewData: previewData, isClipboardPaste: isClipboardPaste)
+        if attachment != nil { await draftStore?.trimRetainedAttachments() }
+        return attachment
+    }
+
+    private func uploadForWebui(data: Data, filename: String, previewData: Data?,
+                                isClipboardPaste: Bool) async -> PendingAttachment? {
         guard data.count <= PendingAttachment.maximumUploadBytes else {
             uploadAttachmentErrorMessage = PendingAttachment.uploadTooLargeMessage(filename: filename)
             return nil
@@ -162,6 +170,12 @@ final class ChatAttachmentCoordinator {
     }
 
     func replaceStagedPaste(_ attachment: PendingAttachment, with text: String) async -> String? {
+        let refusal = await replaceStagedPasteCopy(attachment, with: text)
+        if refusal == nil { await draftStore?.trimRetainedAttachments() }
+        return refusal
+    }
+
+    private func replaceStagedPasteCopy(_ attachment: PendingAttachment, with text: String) async -> String? {
         let isCurrent = { (staged: PendingAttachment, file: String?) in staged.id == attachment.id && staged.draftFileName == file }
         let notSaved = String(localized: "Your original text is unchanged. Try again shortly.")
         let gone = String(localized: "This attachment is no longer in the message.")
