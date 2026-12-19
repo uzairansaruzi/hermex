@@ -1109,7 +1109,8 @@ private struct TranscriptRowContent: Equatable {
                 }
             }
             .accessibilityElement(children: .contain)
-            .modifier(ChatFindHighlight(renderID: transcriptMessage.renderID, isUser: transcriptMessage.message.role == "user"))
+            .modifier(ChatFindHighlight(renderID: transcriptMessage.renderID,
+                                       speaker: transcriptMessage.message.role == "user" ? .user : .assistant))
         }
     }
 

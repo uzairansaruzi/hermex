@@ -7,7 +7,7 @@ extension EnvironmentValues {
 }
 
 struct ChatMatch: Identifiable, Equatable {
-    enum Speaker: CaseIterable { case all, user, assistant }
+    enum Speaker: Hashable { case all, user, assistant, member(String) }
     enum Passage: Equatable { case missing, unique(String), ambiguous }
 
     var id: String { earlier.map { "history:\($0.rowID)" } ?? renderID }
@@ -19,6 +19,7 @@ struct ChatMatch: Identifiable, Equatable {
     var prompt: HermesPrompt?
     var earlier: HermesPromptJump.EarlierMessage?
     var rowID: Int?
+    var sender: String?
 
     static func preview(_ text: String, matching term: String) -> String? {
         let bounds: Range<String.Index>
@@ -67,6 +68,15 @@ struct ChatMatch: Identifiable, Equatable {
                             excerpt: excerpt ?? preview(text, matching: "") ?? String(localized: "File"),
                             isWriting: streamingID != nil && message.messageId == streamingID, rowID: message.rowID)
         return (hit, matches)
+    }
+
+    static func room(_ events: [BotRoomEvent], in room: BotGroupRoom, term: String) -> [Self] {
+        events.compactMap { event in
+            guard event.isMessage, let excerpt = preview(event.payload["text"].text ?? "", matching: term) else { return nil }
+            return ChatMatch(renderID: String(event.seq), speaker: event.findSpeaker,
+                             date: event.timestamp.flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0) : nil },
+                             excerpt: excerpt, sender: event.findSpeaker == .user ? nil : event.sender(in: room))
+        }
     }
 
     @concurrent static func scan(
@@ -143,6 +153,7 @@ struct ChatMatch: Identifiable, Equatable {
     var retry = 0
     var title = ""
     var assistant = "Hermes"
+    var roomMembers: [BotGroupRoom.Member]?
     var query = "" {
         didSet {
             guard oldValue != query else { return }
@@ -246,19 +257,28 @@ struct ChatMatch: Identifiable, Equatable {
         let result = await ChatMatch.scan(rows, term: input.text, streamingID: streamingID,
                                           hidesAttachmentPaths: hidesAttachmentPaths, seeking: input.excerpt)
         guard !Task.isCancelled, request == input, scannedStreamID == streamingID else { return }
-        let previous = visible.last?.id
+        var matches = result.hits
         if hits.first?.earlier != nil {
             let currentIDs = Set(result.hits.compactMap(\.rowID))
-            hits = hits.filter { hit in
+            matches = hits.filter { hit in
                 guard let message = hit.earlier else { return false }
                 return !currentIDs.contains(message.rowID)
             } + result.hits
-        } else {
-            hits = result.hits
         }
+        apply(matches, passage: result.passage, selectsNewest: selectsNewest)
+    }
+
+    func run(_ input: Request, matches: [ChatMatch]) {
+        guard input == request else { return }
+        apply(matches, passage: .missing, selectsNewest: false)
+    }
+
+    private func apply(_ matches: [ChatMatch], passage: ChatMatch.Passage, selectsNewest: Bool) {
+        let previous = visible.last?.id
+        hits = matches
         hasSearched = true
         filter()
-        if followExcerpt(result.passage) { return }
+        if followExcerpt(passage) { return }
         if let newest = visible.last, !term.isEmpty, pendingExcerpt == nil {
             if selectedID == nil, selectsNewest, previous == nil {
                 previewNewestIfNeeded()
@@ -528,14 +548,14 @@ struct ChatFindHighlight: ViewModifier {
     @Environment(\.chatFind) private var find
     @AccessibilityFocusState private var focused: Bool
     let renderID: String
-    let isUser: Bool
+    let speaker: ChatMatch.Speaker
 
     func body(content: Content) -> some View {
         let selected = find?.target?.renderID == renderID
         content
             .environment(\.chatFindMatch, match(selected))
             .background {
-                if selected && !isUser {
+                if selected && speaker != .user {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(.tint.opacity(0.08))
                         .overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 3) }
@@ -553,7 +573,7 @@ struct ChatFindHighlight: ViewModifier {
     private func match(_ selected: Bool) -> TranscriptHighlight? {
         guard let find, find.target != nil else { return nil }
         if selected { return find.highlight }
-        if find.isPromptList || find.speaker != .all && isUser != (find.speaker == .user) { return nil }
+        if find.isPromptList || find.speaker != .all && find.speaker != speaker { return nil }
         return find.secondaryHighlight
     }
 }
