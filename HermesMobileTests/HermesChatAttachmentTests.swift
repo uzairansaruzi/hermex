@@ -485,9 +485,11 @@ import UIKit
         for (name, size) in picks {
             await chat.model.uploadAttachment(data: Data(repeating: 0x61, count: size * megabyte), filename: name)
         }
+        chat.model.reportAttachmentError(CocoaError(.fileReadCorruptFile), filename: "broken.pdf")
         XCTAssertEqual(chat.model.pendingAttachments.map(\.name), ["a.pdf", "b.pdf", "c.pdf", "d.pdf", "f.pdf"])
         XCTAssertEqual(chat.model.uploadAttachmentErrorMessage, SkippedBotAttachment.summary([
-            .init(name: "big.pdf", reason: .fileTooLarge), .init(name: "e.pdf", reason: .messageTooLarge)
+            .init(name: "big.pdf", reason: .fileTooLarge), .init(name: "e.pdf", reason: .messageTooLarge),
+            .init(name: "broken.pdf", reason: .unreadable)
         ]))
     }
 

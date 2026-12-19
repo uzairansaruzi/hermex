@@ -1765,8 +1765,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         attachmentCoordinator.setUploadAttachmentError(message)
     }
 
-    func reportAttachmentError(_ error: Error) {
-        attachmentCoordinator.reportAttachmentError(error)
+    func reportAttachmentError(_ error: Error, filename: String) {
+        attachmentCoordinator.reportAttachmentError(error, filename: filename)
     }
 
     func attachmentImageData(path: String) async -> Data? {

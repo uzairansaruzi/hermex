@@ -3906,7 +3906,7 @@ struct ChatView: View {
                 let file = try loadPastedFile(from: url, suggestedName: nil)
                 await viewModel.uploadAttachment(data: file.data, filename: file.filename)
             } catch {
-                viewModel.reportAttachmentError(error)
+                viewModel.reportAttachmentError(error, filename: url.lastPathComponent)
             }
         }
     }
@@ -3927,7 +3927,7 @@ struct ChatView: View {
                 let file = try await loadPastedFile(from: provider)
                 await viewModel.uploadAttachment(data: file.data, filename: file.filename)
             } catch {
-                viewModel.reportAttachmentError(error)
+                viewModel.reportAttachmentError(error, filename: provider.suggestedName ?? String(localized: "Selected file"))
             }
         }
     }
@@ -3948,7 +3948,7 @@ struct ChatView: View {
                 let image = try await loadPastedImage(from: provider)
                 await viewModel.uploadAttachment(data: image.data, filename: image.filename, previewData: image.data)
             } catch {
-                viewModel.reportAttachmentError(error)
+                viewModel.reportAttachmentError(error, filename: provider.suggestedName ?? String(localized: "Selected file"))
             }
         }
     }
@@ -4009,7 +4009,7 @@ struct ChatView: View {
                 let file = try loadPastedFile(from: url, suggestedName: nil)
                 await viewModel.uploadAttachment(data: file.data, filename: file.filename)
             } catch {
-                viewModel.reportAttachmentError(error)
+                viewModel.reportAttachmentError(error, filename: url.lastPathComponent)
             }
         }
     }

@@ -260,7 +260,7 @@ final class ChatAttachmentCoordinator {
             refreshAttachmentSlots()
         }
         let skip = { (reason: SkippedBotAttachment.Reason) -> PendingAttachment? in
-            self.reportAttachmentError(SkippedBotAttachment(name: filename, reason: reason))
+            self.reportAttachmentError(SkippedBotAttachment(name: filename, reason: reason), filename: filename)
             return nil
         }
         guard pendingAttachments.count + stagingIDs.count <= HermexAttachmentPickerPolicy.maximumBotAttachments else {
@@ -461,8 +461,13 @@ final class ChatAttachmentCoordinator {
         uploadAttachmentErrorMessage = message
     }
 
-    func reportAttachmentError(_ error: Error) {
-        guard let skipped = error as? SkippedBotAttachment else {
+    func reportAttachmentError(_ error: Error, filename: String) {
+        let skipped: SkippedBotAttachment
+        if let error = error as? SkippedBotAttachment {
+            skipped = error
+        } else if uploadsOnSend {
+            skipped = SkippedBotAttachment(name: filename, reason: .unreadable)
+        } else {
             uploadAttachmentErrorMessage = error.localizedDescription
             return
         }
