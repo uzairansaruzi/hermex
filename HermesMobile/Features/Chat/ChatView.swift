@@ -4100,6 +4100,8 @@ struct ChatView: View {
 
         switch phase {
         case .background:
+            reconnectAttempt?.cancel()
+            reconnectAttempt = nil
             if isHermesSession {
                 viewModel.suspendStreamForBackground()
             } else if viewModel.activeStreamID != nil {

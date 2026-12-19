@@ -408,7 +408,7 @@ private struct BotRoomFindDriver: View {
         let events = reader.events
         Color.clear
             .allowsHitTesting(false)
-            .onChange(of: reader.hasEarlier && reader.link == .live, initial: true) { _, older in find.liveHasOlder = older }
+            .onChange(of: reader.hasEarlier, initial: true) { _, older in find.liveHasOlder = older }
             .onChange(of: reader.loadingEarlier, initial: true) { _, loading in find.loadingOlder = loading }
             .onChange(of: reader.room.members, initial: true) { find.roomMembers = reader.room.members }
             .task(id: find.requestedEarlier) {
