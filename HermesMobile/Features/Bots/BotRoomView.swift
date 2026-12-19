@@ -92,7 +92,7 @@ import SwiftUI
         }
         .modifier(ChatFindPresentation(find: find, back: find.close))
         .background {
-            if find.mode == .messages { BotRoomFindDriver(find: find, reader: reader) }
+            if find.mode == .messages { BotRoomFindDriver(find: find, reader: reader) { revision = UUID() } }
         }
         .environment(\.chatFind, find)
         .focusedSceneValue(\.findInChat, visible ? find : nil)
@@ -396,6 +396,14 @@ extension BotRoomEvent {
 private struct BotRoomFindDriver: View {
     let find: ChatFind
     let reader: BotRoomReader
+    let reconnect: () -> Void
+    @State private var awaitingLink: UUID?
+    @State private var resumed: UUID?
+
+    private struct EarlierRequest: Equatable {
+        let token: UUID?
+        let resumed: UUID?
+    }
 
     private struct Input: Equatable {
         let request: ChatFind.Request?
@@ -411,9 +419,19 @@ private struct BotRoomFindDriver: View {
             .onChange(of: reader.hasEarlier, initial: true) { _, older in find.liveHasOlder = older }
             .onChange(of: reader.loadingEarlier, initial: true) { _, loading in find.loadingOlder = loading }
             .onChange(of: reader.room.members, initial: true) { find.roomMembers = reader.room.members }
-            .task(id: find.requestedEarlier) {
+            .task(id: EarlierRequest(token: find.requestedEarlier, resumed: resumed)) {
                 guard let token = find.requestedEarlier else { return }
+                guard reader.link == .live else {
+                    awaitingLink = token
+                    reconnect()
+                    return
+                }
                 await loadEarlier(token)
+            }
+            .onChange(of: reader.link) { _, link in
+                guard link == .live, let token = awaitingLink, token == find.requestedEarlier else { return }
+                awaitingLink = nil
+                resumed = token
             }
             .task(id: Input(request: find.request, first: events.first?.seq, last: events.last?.seq, count: events.count)) {
                 guard let request = find.request else { return }

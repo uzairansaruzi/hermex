@@ -1033,7 +1033,7 @@ struct ChatView: View {
 
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
-                    if viewModel.composerIsOffline {
+                    if viewModel.composerIsOffline || viewModel.isHermesReconnecting {
                         OfflineBanner(cached: viewModel.showsOfflineCache, isReconnecting: reconnectAttempt != nil,
                                       reconnect: viewModel.hermesNeedsSignIn ? nil : reconnectNow)
                     }
