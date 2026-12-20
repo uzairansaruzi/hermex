@@ -209,8 +209,7 @@ private struct HermesHomeSwitch: View {
             EmptyView()
         }
         .pickerStyle(.segmented)
-        .frame(minWidth: 200)
-        .fixedSize()
+        .frame(idealWidth: 200)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityShowsLargeContentViewer()
     }
