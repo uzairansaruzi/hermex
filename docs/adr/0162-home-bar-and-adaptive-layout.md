@@ -26,9 +26,9 @@ The rail's home has no top bar, but a swipe back lends it the pushed screen's ba
 
 Lives in: `HermesMobile/Features/Hermes/HermesHome.swift`
 
-## Give the home switch a 200 pt minimum width
+## Let the home switch shrink below 200 pt
 
-`HermesHomeSwitch`'s `[Bots | Sessions]` picker uses a 200 pt minimum width with `.fixedSize()`. A bare `.fixedSize()` hugs the longer label (#1344); the minimum gives both segments room, and a longer translation still widens the switch instead of truncating.
+`HermesHomeSwitch` prefers 200 pt so both segments have room (#1344). On a 375 pt wide iPhone layout, the iOS 27.3 toolbar leaves only 189 pt between the end controls. A 200 pt minimum with `.fixedSize()` makes the toolbar drop the picker and move the compose action into More (#1996). An ideal width lets the picker shrink to fit.
 
 Lives in: `HermesMobile/Features/Hermes/HermesHome.swift`
 
