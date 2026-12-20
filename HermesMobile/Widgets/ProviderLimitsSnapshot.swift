@@ -50,6 +50,10 @@ extension ProviderLimitsSnapshot.Provider {
     func remainingPercent(of window: ProviderLimitsSnapshot.Window, at now: Date) -> Double? {
         now < validUntil(window) ? window.remainingPercent : nil
     }
+
+    var markedStale: Self {
+        Self(id: id, title: title, updatedAt: updatedAt, isStale: true, windows: windows)
+    }
 }
 
 struct ProviderLimitsSnapshotFile {

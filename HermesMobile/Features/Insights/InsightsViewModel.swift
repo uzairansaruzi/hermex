@@ -269,6 +269,7 @@ final class InsightsViewModel {
         guard generation == limitsGeneration, !Task.isCancelled else { return }
         var cards: [ProviderLimitCard] = []
         var stale: Set<String> = []
+        var failed: Set<String> = []
         for (provider, probe) in zip(selection, probes) {
             switch probe {
             case .card(let card):
@@ -279,17 +280,20 @@ final class InsightsViewModel {
                 if let previous = limitCards.first(where: { $0.id == provider }) {
                     cards.append(previous)
                     stale.insert(provider)
+                } else {
+                    failed.insert(provider)
                 }
             }
         }
         limitCards = cards
         staleLimitIDs = stale
-        publishLimits(with: ticket)
+        publishLimits(with: ticket, retaining: failed, in: selection)
     }
 
-    private func publishLimits(with ticket: ProviderLimitsPublisher.Ticket?) {
+    private func publishLimits(with ticket: ProviderLimitsPublisher.Ticket?, retaining failed: Set<String> = [],
+                               in order: [String] = []) {
         guard let ticket else { return }
-        limitsPublisher?.publish(limitCards, stale: staleLimitIDs, with: ticket)
+        limitsPublisher?.publish(limitCards, stale: staleLimitIDs, retaining: failed, in: order, with: ticket)
     }
 
     var features: InsightsFeatures {

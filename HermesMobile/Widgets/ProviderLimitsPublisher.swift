@@ -34,9 +34,10 @@ import WidgetKit
         return Ticket(scope: scope, generation: generation)
     }
 
-    func publish(_ cards: [ProviderLimitCard], stale: Set<String>, with ticket: Ticket, now: Date = Date()) {
+    func publish(_ cards: [ProviderLimitCard], stale: Set<String>, retaining failed: Set<String> = [],
+                 in order: [String] = [], with ticket: Ticket, now: Date = Date()) {
         guard ticket.generation == generation, let file else { return }
-        let providers = cards.prefix(ProviderLimitsSnapshot.maxProviders).compactMap { card in
+        var providers = cards.prefix(ProviderLimitsSnapshot.maxProviders).compactMap { card in
             let windows = card.rows.compactMap { row in
                 row.remainingPercent.map {
                     ProviderLimitsSnapshot.Window(label: row.label, remainingPercent: $0, resetAt: row.resetAt)
@@ -46,10 +47,27 @@ import WidgetKit
                 id: card.id, title: card.title, updatedAt: card.updatedAt, isStale: stale.contains(card.id),
                 windows: Array(windows.prefix(ProviderLimitsSnapshot.maxWindows)))
         }
+        let serverKey = BotHistoryCache.Scope.key(ticket.scope.server)
+        let current = file.read()
+        if let current, current.serverKey == serverKey, current.connectionID == ticket.scope.connectionID,
+           current.profile == ticket.scope.profile {
+            let shown = Set(cards.map(\.id))
+            let kept = current.providers.filter { kept in
+                failed.contains(kept.id) && !shown.contains(kept.id)
+                    && kept.windows.contains { kept.validUntil($0) > now }
+            }
+            if !kept.isEmpty {
+                func rank(_ provider: ProviderLimitsSnapshot.Provider) -> Int {
+                    order.firstIndex(of: provider.id) ?? .max
+                }
+                providers = Array((providers + kept.map(\.markedStale)).sorted { rank($0) < rank($1) }
+                    .prefix(ProviderLimitsSnapshot.maxProviders))
+            }
+        }
         let snapshot = ProviderLimitsSnapshot(
-            serverKey: BotHistoryCache.Scope.key(ticket.scope.server), connectionID: ticket.scope.connectionID,
+            serverKey: serverKey, connectionID: ticket.scope.connectionID,
             profile: ticket.scope.profile, publishedAt: now, providers: providers)
-        if let current = file.read(), current.published(at: now) == snapshot { return }
+        if let current, current.published(at: now) == snapshot { return }
         guard (try? file.write(snapshot)) != nil else { return }
         reloadWidget()
     }
