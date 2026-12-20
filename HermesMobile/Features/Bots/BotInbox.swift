@@ -495,9 +495,7 @@ import UIKit
         if selection.profile?.id == profile { selection = BotInboxSelection() }
         guard let connection else { return }
         seen.removeValue(forKey: profile); persistSeen()
-        var order = chatOrder
-        for group in order.groups.keys { order.groups[group]?.removeAll { $0 == ChatRow.botID(profile) } }
-        saveChatOrder(order)
+        dropChatSlots { $0 == ChatRow.botID(profile) }
         avatarStore.setImage(nil, connectionID: connection.id, profile: profile, revision: nil)
         if let offlineCache {
             try? CacheStore.removeHermesBotChats(serverURL: server, connectionID: connection.id, profile: profile, in: offlineCache)
@@ -592,6 +590,8 @@ import UIKit
             returnedFrom = nil
             if changed { persistSeen() }
             let present = Set(profiles.map(\.id))
+            let kept = Set(present.map(ChatRow.botID))
+            dropChatSlots { $0.hasPrefix(ChatRow.botID("")) && !kept.contains($0) }
             if let connection, let offlineCache {
                 for name in previous.subtracting(present) {
                     try? CacheStore.removeHermesBotChats(serverURL: server, connectionID: connection.id, profile: name, in: offlineCache)
@@ -807,6 +807,12 @@ import UIKit
         let stored = chatOrder.groups[group] ?? []
         let placed = Set(stored)
         return stored + chats.map(\.id).filter { !placed.contains($0) }
+    }
+
+    private func dropChatSlots(where gone: (String) -> Bool) {
+        var order = chatOrder
+        for group in order.groups.keys { order.groups[group]?.removeAll(where: gone) }
+        saveChatOrder(order)
     }
 
     private func saveChatOrder(_ order: BotChatOrder) {

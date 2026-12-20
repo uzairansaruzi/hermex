@@ -956,8 +956,8 @@ only) drags rows within one group; a member the sheet leaves out, such as an
 unrevealed hidden bot, keeps its slot. In Manual a status or a new message
 never moves a row; a chat that first shows up in a group (a new bot, or one
 pinned or filed into another section) joins its end and leaves its old group's
-order, and chats arriving in one read join A–Z. A deleted bot leaves every
-order. `BotChatOrderStore` keeps the mode and the per-group ids in
+order, and chats arriving in one read join A–Z. A bot the roster no longer
+lists, deleted here or elsewhere, leaves every order. `BotChatOrderStore` keeps the mode and the per-group ids in
 `UserDefaults` keyed like the section order, never sent to Desktop; removing
 the connection, signing out or removing the server deletes it.
 `groups` are executable group rooms, not Desktop organization sections. Their read-only viewer is described below. A

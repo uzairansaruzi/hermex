@@ -602,11 +602,18 @@ import SwiftUI
         XCTAssertEqual(chatIDs(inbox), ["bot:a", "bot:aa", "bot:c", "bot:b", "bot:w", "bot:x", "bot:y"])
 
         inbox.setChatSort(.manual)
+        wire.roster.removeAll { $0["name"].text == "y" }
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.profiles.count == 9 }
+        wire.roster.append(row("y", lastActive: 100))
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.profiles.count == 10 }
+        XCTAssertEqual(chatIDs(inbox).suffix(3), ["bot:x", "bot:w", "bot:y"], "a bot deleted elsewhere and recreated starts at the end")
         let reopened = try makeInbox(wires: [BotInboxFixtureWire(roster: wire.roster)], store: store)
         await reopened.open()
         defer { reopened.close() }
         XCTAssertEqual(reopened.pinned.map(\.id), ["bot:p1", "bot:p2"])
-        XCTAssertEqual(chatIDs(reopened), ["bot:b", "bot:a", "bot:c", "bot:aa", "bot:y", "bot:x", "bot:w"])
+        XCTAssertEqual(chatIDs(reopened), ["bot:b", "bot:a", "bot:c", "bot:aa", "bot:x", "bot:w", "bot:y"])
 
         let otherServer = try makeInbox(wires: [BotInboxFixtureWire(roster: wire.roster)],
                                         server: URL(string: "https://two.example")!)
