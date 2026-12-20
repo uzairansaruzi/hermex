@@ -787,7 +787,7 @@ import UIKit
     }
 
     private func adoptNewChats() {
-        guard chatOrder.sort == .manual else { return }
+        guard chatOrder.sort == .manual, wire != nil else { return }
         var next = chatOrder
         next.adopt(chatGroups)
         saveChatOrder(next)

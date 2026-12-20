@@ -954,7 +954,7 @@ order, hidden members included, after any order the group already had, so
 Manual → Activity → Manual keeps the user's placement. "Reorder Chats…" (Manual
 only) drags rows within one group; a member the sheet leaves out, such as an
 unrevealed hidden bot, keeps its slot. In Manual a status or a new message
-never moves a row; a chat that first shows up in a group (a new bot, or one
+never moves a row; a chat that a live read first shows in a group (a new bot, or one
 pinned or filed into another section) joins its end and leaves its old group's
 order, and chats arriving in one read join A–Z. A bot the roster no longer
 lists, deleted here or elsewhere, leaves every order. `BotChatOrderStore` keeps the mode and the per-group ids in
