@@ -8470,7 +8470,7 @@ struct MessageActionContext: Equatable, Identifiable {
             return nil
         }
 
-        let content = message.content ?? ""
+        let content = role == .assistant ? message.assistantDisplayText : (message.content ?? "")
         guard !content.isEmpty else { return nil }
 
         self.visibleIndex = visibleIndex

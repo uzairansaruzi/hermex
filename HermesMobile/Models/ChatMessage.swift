@@ -504,3 +504,29 @@ private extension JSONValue {
         return String(data: data, encoding: .utf8)
     }
 }
+
+extension ChatMessage {
+    private static let errorSurfaceLayers: Set = ["provider", "endpoint", "streaming", "auth", "billing", "gateway", "runtime", "disk"]
+
+    var failedTurnErrorText: String? {
+        guard displayKind == "failed_turn", let metadata = displayMetadata,
+              case let .object(surface) = metadata["error_surface"],
+              let layer = Self.nonBlankString(surface["layer"]), Self.errorSurfaceLayers.contains(layer) else { return nil }
+        let error = Self.nonBlankString(metadata["error"])
+        guard let reason = Self.nonBlankString(surface["message"]) ?? error else { return nil }
+        guard let error, error != reason else { return reason }
+        return reason + "\n" + error
+    }
+
+    var assistantDisplayText: String {
+        guard let reason = failedTurnErrorText else { return content ?? "" }
+        guard let content, !content.isEmpty else { return reason }
+        return reason + "\n\n" + content
+    }
+
+    private static func nonBlankString(_ value: JSONValue?) -> String? {
+        guard case let .string(raw) = value else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}

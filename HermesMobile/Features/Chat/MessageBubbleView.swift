@@ -225,7 +225,7 @@ struct MessageBubbleView: View {
                     preview: onPreviewTranscriptMedia
                 )
                 ResponseTextSelection(
-                    identity: messageText,
+                    identity: message.assistantDisplayText,
                     inputs: SettledReplyInputs(
                         workspaceRoot: chatWorkspaceRoot,
                         resolvesBarePaths: resolvesBareMediaPaths,
@@ -258,6 +258,30 @@ struct MessageBubbleView: View {
 
     @ViewBuilder
     private func assistantContent(
+        segments: [TranscriptMediaSegment],
+        loadMediaImage: TranscriptMediaImageLoader?,
+        loadMediaData: ((TranscriptMediaReference) async -> Data?)?,
+        onPreviewMedia: ((TranscriptMediaReference) -> Void)?
+    ) -> some View {
+        if let reason = message.failedTurnErrorText {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: reason)
+                    .responseSelectableText(reason, separator: "\n\n")
+                    .font(AppFont.body())
+                    .foregroundStyle(.appPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .responseTextSelectionPolicy()
+                assistantBody(segments: segments, loadMediaImage: loadMediaImage,
+                              loadMediaData: loadMediaData, onPreviewMedia: onPreviewMedia)
+            }
+        } else {
+            assistantBody(segments: segments, loadMediaImage: loadMediaImage,
+                          loadMediaData: loadMediaData, onPreviewMedia: onPreviewMedia)
+        }
+    }
+
+    @ViewBuilder
+    private func assistantBody(
         segments: [TranscriptMediaSegment],
         loadMediaImage: TranscriptMediaImageLoader?,
         loadMediaData: ((TranscriptMediaReference) async -> Data?)?,
