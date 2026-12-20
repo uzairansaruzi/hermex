@@ -946,6 +946,18 @@ places sections for this phone only: `BotSectionOrderStore` keeps the placed ids
 Desktop. Placed sections keep their position, the rest follow A–Z after them,
 and ids the roster no longer has are ignored. "Reset to A–Z" forgets the
 placement; removing the connection deletes it.
+
+"Sort By" in the same menus picks how chats sit inside each group (the pinned
+tiles, each section, and the unfiled block): Activity (the default, the attention
+order below) or Manual (#1981). Switching to Manual freezes each group's current
+order, hidden members included, after any order the group already had, so
+Manual → Activity → Manual keeps the user's placement. "Reorder Chats…" (Manual
+only) drags rows within one group; a member the sheet leaves out, such as an
+unrevealed hidden bot, keeps its slot. In Manual a status or a new message
+never moves a row; a chat no group order names yet (a new bot, or one filed
+into another section) goes after the placed ones, A–Z. `BotChatOrderStore`
+keeps the mode and the per-group ids in `UserDefaults` keyed like the section
+order, never sent to Desktop; removing the connection deletes it.
 `groups` are executable group rooms, not Desktop organization sections. Their read-only viewer is described below. A
 description of 24 characters or fewer reads as a role chip beside the name when
 the chat has a preview; the activity label is the time today, the weekday within
@@ -1820,8 +1832,8 @@ other server request) shows "Waiting for you"; `working`, `starting` and
 reaped runtime and unknown values show nothing. The word replaces the row's date
 and sits under a pinned tile's name, tinted like the Sessions list's attention
 states, and never animates. Inside every group (each tile group and each
-section) chats sort waiting, then working, then unread, then newest; rooms rank
-with idle bots. `-32601` hides statuses until the next socket; any other failed
+section) chats sort waiting, then working, then unread, then newest (in Activity;
+Manual keeps the user's order); rooms rank with idle bots. `-32601` hides statuses until the next socket; any other failed
 read shows none rather than old ones, and never drops the socket (the read is
 cancellation-safe and a stall fails only it). The read runs beside the room
 read: the inbox goes live without waiting for it. A dropped socket, a changed

@@ -549,6 +549,66 @@ import SwiftUI
         XCTAssertEqual(BotSectionOrderStore(defaults: defaults).load(server: server, connectionID: connectionID), [])
     }
 
+    func testManualOrderHoldsThroughActivityAndPersistsPerServer() async throws {
+        let pinned: [String: BotJSON] = ["pinned": .bool(true)]
+        let wire = BotInboxFixtureWire(roster: [
+            row("p1", lastActive: 100, look: pinned), row("p2", lastActive: 200, look: pinned),
+            row("a", lastActive: 300, look: section("sec-1", "Clients")),
+            row("b", lastActive: 200, look: section("sec-1", "Clients")),
+            row("old", lastActive: 900, look: section("sec-1", "Clients", ["hidden": .bool(true)])),
+            row("x", lastActive: 300), row("y", lastActive: 100)
+        ])
+        wire.active = []
+        let store = try connectedStore()
+        let inbox = try makeInbox(wires: [wire], store: store)
+        await inbox.open()
+        defer { inbox.close() }
+
+        inbox.setChatSort(.manual)
+        XCTAssertEqual(inbox.pinned.map(\.id), ["bot:p2", "bot:p1"], "Manual starts from the order on screen")
+        XCTAssertEqual(chatIDs(inbox), ["bot:a", "bot:b", "bot:x", "bot:y"])
+
+        inbox.placeChats(["bot:p1", "bot:p2"], in: BotInbox.pinnedGroup)
+        inbox.placeChats(["bot:b", "bot:a"], in: "section:sec-1")
+        inbox.placeChats(["bot:y", "bot:x"], in: "unfiled")
+        inbox.showsHidden = true
+        XCTAssertEqual(inbox.sections.first?.chats.map(\.id), ["bot:old", "bot:b", "bot:a"],
+                       "a hidden bot keeps the slot the sheet left out")
+        inbox.showsHidden = false
+
+        wire.roster = [
+            row("p1", lastActive: 100, look: pinned), row("p2", lastActive: 999, look: pinned),
+            row("a", lastActive: 300, look: section("sec-1", "Clients")),
+            row("b", lastActive: 200, look: section("sec-1", "Clients")),
+            row("c", lastActive: 1000, look: section("sec-1", "Clients")),
+            row("old", lastActive: 900, look: section("sec-1", "Clients", ["hidden": .bool(true)])),
+            row("x", lastActive: 300), row("y", lastActive: 100), row("w", lastActive: 1000)
+        ]
+        wire.active = [live("a-root", "waiting")]
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.profiles.count == 9 && $0.liveStatuses["a"] == .waiting }
+        XCTAssertEqual(inbox.pinned.map(\.id), ["bot:p1", "bot:p2"])
+        XCTAssertEqual(chatIDs(inbox), ["bot:b", "bot:a", "bot:c", "bot:y", "bot:x", "bot:w"],
+                       "neither a status nor a new message moves a row; new bots join the end of their group")
+
+        inbox.setChatSort(.activity)
+        XCTAssertEqual(inbox.pinned.map(\.id), ["bot:p2", "bot:p1"])
+        XCTAssertEqual(chatIDs(inbox), ["bot:a", "bot:c", "bot:b", "bot:w", "bot:x", "bot:y"])
+
+        inbox.setChatSort(.manual)
+        let reopened = try makeInbox(wires: [BotInboxFixtureWire(roster: wire.roster)], store: store)
+        await reopened.open()
+        defer { reopened.close() }
+        XCTAssertEqual(reopened.pinned.map(\.id), ["bot:p1", "bot:p2"])
+        XCTAssertEqual(chatIDs(reopened), ["bot:b", "bot:a", "bot:c", "bot:y", "bot:x", "bot:w"])
+
+        let otherServer = try makeInbox(wires: [BotInboxFixtureWire(roster: wire.roster)],
+                                        server: URL(string: "https://two.example")!)
+        await otherServer.open()
+        defer { otherServer.close() }
+        XCTAssertEqual(otherServer.chatOrder.sort, .activity)
+    }
+
     func testEqualChatTimesUseStableDistinctIdentities() async throws {
         let wire = BotInboxFixtureWire(roster: [row("z"), row("a")])
         wire.rooms = [
@@ -1380,6 +1440,7 @@ import SwiftUI
         return BotInbox(server: server, store: store, unread: BotUnreadStore(defaults: defaults),
                         roomStore: BotRoomOrganizeStore(defaults: defaults),
                         sectionOrderStore: BotSectionOrderStore(defaults: defaults),
+                        chatOrderStore: BotChatOrderStore(defaults: defaults),
                         avatarStore: BotAvatarStore(), rosterCache: rosterCache ?? makeRosterCache(),
                         profileNames: HermesProfileNameCache(defaults: defaults),
                         reloadSpacing: .zero, reconnectDelays: reconnectDelays,

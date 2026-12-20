@@ -360,6 +360,7 @@ extension BotHostStatus {
             BotUnreadStore().remove(connectionID: old.id)
             BotRoomOrganizeStore().remove(connectionID: old.id)
             BotSectionOrderStore().remove(server: server, connectionID: old.id)
+            BotChatOrderStore().remove(server: server, connectionID: old.id)
         }
         errorMessage = error
     }

@@ -58,19 +58,22 @@ import UIKit
         let chats: [ChatRow]
     }
 
-    var sections: [ChatSection] {
-        let rows = rows(matching: "")
+    var sections: [ChatSection] { chatSections(includingHidden: showsHidden) }
+
+    private func chatSections(includingHidden: Bool) -> [ChatSection] {
+        let shown = profiles.filter { includingHidden || !$0.hidden }
         var filed: [String: [ChatRow]] = [:]
         var unfiled: [ChatRow] = []
-        for profile in rows.others + rows.hidden {
+        for profile in shown where profile.hidden || !profile.pinned {
             if let id = profile.sectionID, profile.sectionName != nil { filed[id, default: []].append(.bot(profile)) }
             else { unfiled.append(.bot(profile)) }
         }
-        unfiled += visibleRooms.filter { isRoomHidden($0) ? showsHidden : !isRoomPinned($0) }.map(ChatRow.room)
+        unfiled += visibleRooms.filter { isRoomHidden($0) ? includingHidden : !isRoomPinned($0) }.map(ChatRow.room)
         var blocks = sectionNames.compactMap { section in
-            filed[section.id].map { ChatSection(id: "section:" + section.id, name: section.name, chats: byAttention($0)) }
+            let id = "section:" + section.id
+            return filed[section.id].map { ChatSection(id: id, name: section.name, chats: arranged($0, in: id)) }
         }
-        if !unfiled.isEmpty { blocks.append(ChatSection(id: "unfiled", name: nil, chats: byAttention(unfiled))) }
+        if !unfiled.isEmpty { blocks.append(ChatSection(id: "unfiled", name: nil, chats: arranged(unfiled, in: "unfiled"))) }
         return blocks
     }
 
@@ -110,9 +113,34 @@ import UIKit
         return front + rest
     }
 
+    static let pinnedGroup = "pinned"
+
     var pinned: [ChatRow] {
-        byAttention(rows(matching: "").pinned.map(ChatRow.bot))
-            + byAttention(visibleRooms.filter { isRoomPinned($0) && !isRoomHidden($0) }.map(ChatRow.room))
+        let bots = profiles.filter { $0.pinned && !$0.hidden }.map(ChatRow.bot)
+        let groups = visibleRooms.filter { isRoomPinned($0) && !isRoomHidden($0) }.map(ChatRow.room)
+        guard chatOrder.sort == .manual else { return byAttention(bots) + byAttention(groups) }
+        return Self.placed(bots + groups, order: chatOrder.groups[Self.pinnedGroup] ?? [])
+    }
+
+    private func arranged(_ chats: [ChatRow], in group: String) -> [ChatRow] {
+        chatOrder.sort == .manual ? Self.placed(chats, order: chatOrder.groups[group] ?? []) : byAttention(chats)
+    }
+
+    static func placed(_ chats: [ChatRow], order: [String]) -> [ChatRow] {
+        let slots = Dictionary(order.enumerated().map { ($1, $0) }) { first, _ in first }
+        return chats.sorted {
+            switch (slots[$0.id], slots[$1.id]) {
+            case let (lhs?, rhs?): return lhs < rhs
+            case (_?, nil): return true
+            case (nil, _?): return false
+            case (nil, nil):
+                switch $0.name.localizedStandardCompare($1.name) {
+                case .orderedAscending: return true
+                case .orderedDescending: return false
+                case .orderedSame: return $0.id < $1.id
+                }
+            }
+        }
     }
 
     private var visibleRooms: [BotGroupRoom] { roomCapabilities.enabled ? rooms : [] }
@@ -161,6 +189,7 @@ import UIKit
     private(set) var roomCapabilities = BotRoomCapabilities(.null)
     private(set) var roomFlags = BotRoomOrganizeStore.Flags()
     private(set) var sectionOrder: [String] = []
+    private(set) var chatOrder = BotChatOrder()
     private(set) var avatars: [String: UIImage] = [:]
     private(set) var link = Link.idle
     private(set) var errorMessage: String?
@@ -214,6 +243,7 @@ import UIKit
     private let unread: BotUnreadStore
     private let roomStore: BotRoomOrganizeStore
     private let sectionOrderStore: BotSectionOrderStore
+    private let chatOrderStore: BotChatOrderStore
     private let avatarStore: BotAvatarStore
     private let historyCache: BotHistoryCache
     private let rosterCache: BotRosterCache
@@ -228,6 +258,7 @@ import UIKit
     init(server: URL, store: BotConnectionStore? = nil, unread: BotUnreadStore = BotUnreadStore(),
          roomStore: BotRoomOrganizeStore = BotRoomOrganizeStore(),
          sectionOrderStore: BotSectionOrderStore = BotSectionOrderStore(),
+         chatOrderStore: BotChatOrderStore = BotChatOrderStore(),
          avatarStore: BotAvatarStore? = nil, historyCache: BotHistoryCache = .shared, rosterCache: BotRosterCache = .shared,
          profileNames: HermesProfileNameCache = .shared, widgets: BotWidgetPublisher? = nil,
          reloadSpacing: Duration = .seconds(1),
@@ -237,7 +268,7 @@ import UIKit
          purgeLocalState: (@MainActor (UUID, String) async -> Void)? = nil,
          isNetworkAvailable: @escaping @MainActor () -> Bool = { NetworkPathMonitor.shared.isSatisfied }) {
         self.server = server; self.store = store ?? BotConnectionStore(); self.unread = unread; self.roomStore = roomStore
-        self.sectionOrderStore = sectionOrderStore
+        self.sectionOrderStore = sectionOrderStore; self.chatOrderStore = chatOrderStore
         self.avatarStore = avatarStore ?? .shared; self.reloadSpacing = reloadSpacing
         reconnect = BotReconnectSchedule(delays: reconnectDelays, isNetworkAvailable: isNetworkAvailable)
         self.isNetworkAvailable = isNetworkAvailable
@@ -312,7 +343,7 @@ import UIKit
                 selection = BotInboxSelection()
                 roomExpiryToast = nil
                 profiles = []; avatars = [:]; seen = [:]; rooms = []; roomCapabilities = BotRoomCapabilities(.null)
-                roomFlags = BotRoomOrganizeStore.Flags(); sectionOrder = []; setLiveStatuses([:])
+                roomFlags = BotRoomOrganizeStore.Flags(); sectionOrder = []; chatOrder = BotChatOrder(); setLiveStatuses([:])
                 setReconnecting(false)
             }
             if let connection, saved.map({ connection.sharesRoomIdentity(with: $0) }) != true {
@@ -328,6 +359,7 @@ import UIKit
             if seen.isEmpty { seen = unread.load(connectionID: saved.id) }
             if roomFlags == BotRoomOrganizeStore.Flags() { roomFlags = roomStore.load(connectionID: saved.id) }
             if sectionOrder.isEmpty { sectionOrder = sectionOrderStore.load(server: server, connectionID: saved.id) }
+            if chatOrder == BotChatOrder() { chatOrder = chatOrderStore.load(server: server, connectionID: saved.id) }
             guard !needsSignIn else { link = .disconnected; return }
             if profiles.isEmpty {
                 let serial = openSerial
@@ -737,6 +769,40 @@ import UIKit
 
     func resetSectionOrder() { setSectionOrder([]) }
 
+    func setChatSort(_ sort: BotChatOrder.Sort) {
+        guard sort != chatOrder.sort else { return }
+        var next = chatOrder
+        next.sort = sort
+        if sort == .manual {
+            for (group, chats) in [(Self.pinnedGroup, pinned)] + chatSections(includingHidden: true).map({ ($0.id, $0.chats) }) {
+                next.groups[group] = placement(of: chats, in: group)
+            }
+        }
+        saveChatOrder(next)
+    }
+
+    func placeChats(_ ids: [String], in group: String) {
+        guard chatOrder.sort == .manual else { return }
+        let members = group == Self.pinnedGroup ? pinned : chatSections(includingHidden: true).first { $0.id == group }?.chats ?? []
+        let moved = Set(ids)
+        var next = ids[...]
+        var order = chatOrder
+        order.groups[group] = placement(of: members, in: group).map { moved.contains($0) ? next.popFirst() ?? $0 : $0 }
+        saveChatOrder(order)
+    }
+
+    private func placement(of chats: [ChatRow], in group: String) -> [String] {
+        let stored = chatOrder.groups[group] ?? []
+        let placed = Set(stored)
+        return stored + chats.map(\.id).filter { !placed.contains($0) }
+    }
+
+    private func saveChatOrder(_ order: BotChatOrder) {
+        guard let connection, order != chatOrder else { return }
+        chatOrder = order
+        chatOrderStore.save(order, server: server, connectionID: connection.id)
+    }
+
     func mayRenameRoom(_ room: BotGroupRoom) -> Bool { mayCommandRoom(room, "groups.rename") }
     func mayDisbandRoom(_ room: BotGroupRoom) -> Bool { mayCommandRoom(room, "groups.disband") }
     private func mayCommandRoom(_ room: BotGroupRoom, _ method: String) -> Bool {
@@ -899,6 +965,35 @@ struct BotSectionOrderStore {
     func save(_ ids: [String], server: URL, connectionID: UUID) {
         if ids.isEmpty { remove(server: server, connectionID: connectionID) }
         else { defaults.set(ids, forKey: key(server, connectionID)) }
+    }
+
+    func remove(server: URL, connectionID: UUID) {
+        defaults.removeObject(forKey: key(server, connectionID))
+    }
+}
+
+struct BotChatOrder: Codable, Equatable {
+    enum Sort: String, Codable, CaseIterable { case activity, manual }
+
+    var sort = Sort.activity
+    var groups: [String: [String]] = [:]
+}
+
+struct BotChatOrderStore {
+    var defaults: UserDefaults = .standard
+
+    private func key(_ server: URL, _ connectionID: UUID) -> String {
+        "bot-inbox-chat-order." + connectionID.uuidString + "|" + server.absoluteString
+    }
+
+    func load(server: URL, connectionID: UUID) -> BotChatOrder {
+        defaults.data(forKey: key(server, connectionID)).flatMap { try? JSONDecoder().decode(BotChatOrder.self, from: $0) }
+            ?? BotChatOrder()
+    }
+
+    func save(_ order: BotChatOrder, server: URL, connectionID: UUID) {
+        if order == BotChatOrder() { remove(server: server, connectionID: connectionID) }
+        else { defaults.set(try? JSONEncoder().encode(order), forKey: key(server, connectionID)) }
     }
 
     func remove(server: URL, connectionID: UUID) {
