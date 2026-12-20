@@ -796,6 +796,8 @@ import UIKit
     func placeChats(_ ids: [String], in group: String) {
         guard chatOrder.sort == .manual else { return }
         let members = group == Self.pinnedGroup ? pinned : chatSections(includingHidden: true).first { $0.id == group }?.chats ?? []
+        let memberIDs = Set(members.map(\.id))
+        let ids = ids.filter(memberIDs.contains)
         let moved = Set(ids)
         var next = ids[...]
         var order = chatOrder
@@ -1011,8 +1013,10 @@ struct BotChatOrder: Codable, Equatable {
 struct BotChatOrderStore {
     var defaults: UserDefaults = .standard
 
+    private static let prefix = "bot-inbox-chat-order."
+
     private func key(_ server: URL, _ connectionID: UUID) -> String {
-        "bot-inbox-chat-order." + connectionID.uuidString + "|" + server.absoluteString
+        Self.prefix + connectionID.uuidString + "|" + server.absoluteString
     }
 
     func load(server: URL, connectionID: UUID) -> BotChatOrder {
@@ -1027,6 +1031,13 @@ struct BotChatOrderStore {
 
     func remove(server: URL, connectionID: UUID) {
         defaults.removeObject(forKey: key(server, connectionID))
+    }
+
+    func removeAll(server: URL) {
+        let suffix = "|" + server.absoluteString
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Self.prefix) && key.hasSuffix(suffix) {
+            defaults.removeObject(forKey: key)
+        }
     }
 }
 
