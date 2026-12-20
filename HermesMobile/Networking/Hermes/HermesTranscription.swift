@@ -21,8 +21,9 @@ enum HermesTranscription {
         let (saved, server, profile) = (chat.connection, chat.server, chat.target.profile)
         let connections = connections ?? .shared
         return { sampleRate in
-            HermesDictationStream(sampleRate: sampleRate) {
+            HermesDictationStream(sampleRate: sampleRate) { stream in
                 let http = connections.connection(for: saved, server: server)
+                http.trackDictation(stream)
                 let upgrade = try await http.audioStreamUpgrade(.transcribeStream, profile: profile)
                 try Task.checkCancellation()
                 guard !http.isRetired else { throw BotFailure.stale }
@@ -80,12 +81,13 @@ enum HermesTranscription {
     var onFailure: (() -> Void)?
 
     init(sampleRate: Int, resultDeadline: Duration = HermesDictationStream.resultDeadline,
-         open: @escaping @MainActor () async throws -> any BotSocket) {
+         open: @escaping @MainActor (HermesDictationStream) async throws -> any BotSocket) {
         input = AsyncStream.makeStream(bufferingPolicy: .bufferingOldest(Self.backlogChunks))
         self.resultDeadline = resultDeadline
         writer = Task { [weak self, audio = input.stream] in
             do {
-                let socket = try await open()
+                guard let owner = self else { return }
+                let socket = try await open(owner)
                 guard !Task.isCancelled, let self else { socket.cancel(); return }
                 self.listen(to: socket)
                 try await socket.send(.string(#"{"sample_rate":\#(sampleRate)}"#))
@@ -140,6 +142,10 @@ enum HermesTranscription {
     func cancel() {
         onFailure = nil
         settle(.failure(CancellationError()))
+    }
+
+    func connectionRetired() {
+        settle(.failure(BotFailure.stale))
     }
 
     private func listen(to socket: any BotSocket) {

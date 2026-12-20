@@ -38,6 +38,7 @@ import OSLog
     private(set) weak var liveGateway: HermesGateway?
     private var profileGateways: [String: WeakGateway] = [:]
     private let speechClients = NSHashTable<BotClient>.weakObjects()
+    private let dictations = NSHashTable<HermesDictationStream>.weakObjects()
     private struct WeakGateway { weak var gateway: HermesGateway? }
     private var consumerCount = 0
     private var isSignedIn = false
@@ -425,6 +426,10 @@ import OSLog
         speechClients.add(client)
     }
 
+    func trackDictation(_ stream: HermesDictationStream) {
+        dictations.add(stream)
+    }
+
     func audioStreamUpgrade(_ socket: HermesREST.Socket, profile: String) async throws -> URLRequest {
         try await signIn()
         try Task.checkCancellation()
@@ -521,6 +526,7 @@ import OSLog
         signInTask?.cancel()
         signInTask = nil
         speechClients.allObjects.forEach { $0.onSpeechInvalidated?() }
+        dictations.allObjects.forEach { $0.connectionRetired() }
         liveGateways.forEach { $0.retire() }
     }
 

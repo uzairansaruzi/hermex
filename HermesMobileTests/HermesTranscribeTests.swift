@@ -109,6 +109,29 @@ import XCTest
         XCTAssertEqual(parts.queryItems?.first { $0.name == "ticket" }?.value, "ticket")
     }
 
+    func testRetiringTheConnectionEndsItsLiveDictation() async throws {
+        let connections = HermesConnections(configuration: { HermesHostFixture.configuration { _ in nil } })
+        let socket = DictationTestSocket()
+        let opened = expectation(description: "Dictation socket opened")
+        var host: HermesConnection?
+        let factory = HermesTranscription.liveTranscriber(for: chat, connections: connections) { _, http in
+            host = http
+            opened.fulfill()
+            return socket
+        }
+        let live = factory(24_000)
+        await fulfillment(of: [opened], timeout: 2)
+
+        try XCTUnwrap(host).retire()
+        socket.enqueue(#"{"type":"final","transcript":"late words","provider":"openai"}"#)
+
+        do {
+            let late = try await live.finish()
+            XCTFail("A retired connection's text must not land: \(late)")
+        } catch {}
+        XCTAssertFalse(socket.sent.contains(.text(#"{"eos":true}"#)))
+    }
+
     private var chat: HermesSessionChat {
         HermesSessionChat(server: server, connection: record,
                           target: .session(profile: "research", key: "20261006_120000_abc123"))
@@ -130,7 +153,7 @@ import XCTest
             }
         }
         let opened = AsyncStream<Void>.makeStream()
-        let stream = HermesDictationStream(sampleRate: 24_000) {
+        let stream = HermesDictationStream(sampleRate: 24_000) { _ in
             for await _ in opened.stream {}
             return socket
         }
@@ -152,7 +175,7 @@ import XCTest
     func testAHostErrorOrDroppedSocketFailsTheStreamAndStopsCapture() async {
         for drops in [false, true] {
             let socket = DictationTestSocket()
-            let stream = HermesDictationStream(sampleRate: 16_000) { socket }
+            let stream = HermesDictationStream(sampleRate: 16_000) { _ in socket }
             let stopped = expectation(description: "Capture told to stop")
             stream.onFailure = { stopped.fulfill() }
             if drops { socket.drop() } else { socket.enqueue(#"{"type":"error","message":"no live STT for the configured provider"}"#) }
@@ -169,7 +192,7 @@ import XCTest
 
     func testAHostThatNeverAnswersTimesOut() async {
         let socket = DictationTestSocket()
-        let stream = HermesDictationStream(sampleRate: 16_000, resultDeadline: .zero) { socket }
+        let stream = HermesDictationStream(sampleRate: 16_000, resultDeadline: .zero) { _ in socket }
         do {
             _ = try await stream.finish()
             XCTFail("No final frame")
