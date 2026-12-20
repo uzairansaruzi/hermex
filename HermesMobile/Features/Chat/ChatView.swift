@@ -3858,6 +3858,7 @@ struct ChatView: View {
         }
 
         didUploadInitialAttachments = true
+        viewModel.setUploadAttachmentError(nil)
         for attachment in initialAttachments {
             await viewModel.uploadAttachment(
                 data: attachment.data,
