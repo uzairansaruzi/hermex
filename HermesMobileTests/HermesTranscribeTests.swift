@@ -141,8 +141,12 @@ import XCTest
         let transcript = try await stream.finish()
 
         XCTAssertEqual(transcript, "one two")
-        XCTAssertEqual(socket.sent, [.text(#"{"sample_rate":24000}"#), .audio(Data([1, 2])), .audio(Data([3, 4])),
-                                     .text(#"{"eos":true}"#)])
+        let sent = socket.sent
+        XCTAssertEqual(sent.count, 4)
+        guard sent.count == 4, case .text(let start) = sent[0], case .text(let end) = sent[3] else { return XCTFail("\(sent)") }
+        XCTAssertEqual(try JSONDecoder().decode(BotJSON.self, from: Data(start.utf8))["sample_rate"].integer, 24_000)
+        XCTAssertEqual(Array(sent[1...2]), [.audio(Data([1, 2])), .audio(Data([3, 4]))])
+        XCTAssertEqual(try JSONDecoder().decode(BotJSON.self, from: Data(end.utf8))["eos"].flag, true)
     }
 
     func testAHostErrorOrDroppedSocketFailsTheStreamAndStopsCapture() async {

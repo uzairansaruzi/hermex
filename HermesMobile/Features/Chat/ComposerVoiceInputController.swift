@@ -464,7 +464,7 @@ final class ComposerVoiceInputController {
     }
 
     private func startLiveTranscription() {
-        guard let transcribeLive else { return }
+        guard providerPreference == .serverFirst, let transcribeLive else { return }
         let live = transcribeLive(Self.liveTranscriptionSampleRate)
         live.onFailure = { [weak self, weak live] in
             guard let self, let live, self.liveTranscription === live else { return }
@@ -1540,6 +1540,7 @@ protocol ComposerLiveAudioCapturing: AnyObject {
 @MainActor
 private final class ComposerLiveAudioCapture: ComposerLiveAudioCapturing {
     private var engine: AVAudioEngine?
+    private var configurationObserver: NSObjectProtocol?
 
     func start(deliver: @escaping @Sendable (Data) -> Void, lost: @escaping @Sendable () -> Void) throws {
         stop()
@@ -1561,9 +1562,14 @@ private final class ComposerLiveAudioCapture: ComposerLiveAudioCapturing {
             throw error
         }
         self.engine = engine
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { _ in lost() }
     }
 
     func stop() {
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        configurationObserver = nil
         guard let engine else { return }
         self.engine = nil
         engine.stop()
