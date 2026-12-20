@@ -225,7 +225,7 @@ struct MessageBubbleView: View {
                     preview: onPreviewTranscriptMedia
                 )
                 ResponseTextSelection(
-                    identity: messageText,
+                    identity: message.assistantDisplayText,
                     inputs: SettledReplyInputs(
                         workspaceRoot: chatWorkspaceRoot,
                         resolvesBarePaths: resolvesBareMediaPaths,
