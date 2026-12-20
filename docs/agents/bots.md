@@ -954,10 +954,12 @@ order, hidden members included, after any order the group already had, so
 Manual → Activity → Manual keeps the user's placement. "Reorder Chats…" (Manual
 only) drags rows within one group; a member the sheet leaves out, such as an
 unrevealed hidden bot, keeps its slot. In Manual a status or a new message
-never moves a row; a chat no group order names yet (a new bot, or one filed
-into another section) goes after the placed ones, A–Z. `BotChatOrderStore`
-keeps the mode and the per-group ids in `UserDefaults` keyed like the section
-order, never sent to Desktop; removing the connection deletes it.
+never moves a row; a chat that first shows up in a group (a new bot, or one
+pinned or filed into another section) joins its end and leaves its old group's
+order, and chats arriving in one read join A–Z. A deleted bot leaves every
+order. `BotChatOrderStore` keeps the mode and the per-group ids in
+`UserDefaults` keyed like the section order, never sent to Desktop; removing
+the connection, signing out or removing the server deletes it.
 `groups` are executable group rooms, not Desktop organization sections. Their read-only viewer is described below. A
 description of 24 characters or fewer reads as a role chip beside the name when
 the chat has a preview; the activity label is the time today, the weekday within

@@ -17,10 +17,12 @@ import UIKit
 
         var id: String {
             switch self {
-            case .bot(let profile): return "bot:" + profile.id
+            case .bot(let profile): return Self.botID(profile.id)
             case .room(let room): return "room:" + room.id
             }
         }
+
+        static func botID(_ profile: String) -> String { "bot:" + profile }
 
         var name: String {
             switch self {
@@ -183,11 +185,11 @@ import UIKit
     let listReaders = HomeListReaders()
     let server: URL
     private(set) var connection: BotConnection?
-    private(set) var profiles: [BotProfile] = []
-    private(set) var rooms: [BotGroupRoom] = []
+    private(set) var profiles: [BotProfile] = [] { didSet { adoptNewChats() } }
+    private(set) var rooms: [BotGroupRoom] = [] { didSet { adoptNewChats() } }
     private var hasRoomList = false
     private(set) var roomCapabilities = BotRoomCapabilities(.null)
-    private(set) var roomFlags = BotRoomOrganizeStore.Flags()
+    private(set) var roomFlags = BotRoomOrganizeStore.Flags() { didSet { adoptNewChats() } }
     private(set) var sectionOrder: [String] = []
     private(set) var chatOrder = BotChatOrder()
     private(set) var avatars: [String: UIImage] = [:]
@@ -493,6 +495,9 @@ import UIKit
         if selection.profile?.id == profile { selection = BotInboxSelection() }
         guard let connection else { return }
         seen.removeValue(forKey: profile); persistSeen()
+        var order = chatOrder
+        for group in order.groups.keys { order.groups[group]?.removeAll { $0 == ChatRow.botID(profile) } }
+        saveChatOrder(order)
         avatarStore.setImage(nil, connectionID: connection.id, profile: profile, revision: nil)
         if let offlineCache {
             try? CacheStore.removeHermesBotChats(serverURL: server, connectionID: connection.id, profile: profile, in: offlineCache)
@@ -772,12 +777,19 @@ import UIKit
     func setChatSort(_ sort: BotChatOrder.Sort) {
         guard sort != chatOrder.sort else { return }
         var next = chatOrder
+        if sort == .manual { next.adopt(chatGroups) }
         next.sort = sort
-        if sort == .manual {
-            for (group, chats) in [(Self.pinnedGroup, pinned)] + chatSections(includingHidden: true).map({ ($0.id, $0.chats) }) {
-                next.groups[group] = placement(of: chats, in: group)
-            }
-        }
+        saveChatOrder(next)
+    }
+
+    private var chatGroups: [(group: String, ids: [String])] {
+        [(Self.pinnedGroup, pinned.map(\.id))] + chatSections(includingHidden: true).map { ($0.id, $0.chats.map(\.id)) }
+    }
+
+    private func adoptNewChats() {
+        guard chatOrder.sort == .manual else { return }
+        var next = chatOrder
+        next.adopt(chatGroups)
         saveChatOrder(next)
     }
 
@@ -977,6 +989,17 @@ struct BotChatOrder: Codable, Equatable {
 
     var sort = Sort.activity
     var groups: [String: [String]] = [:]
+
+    mutating func adopt(_ current: [(group: String, ids: [String])]) {
+        for (group, ids) in current {
+            let stored = groups[group] ?? []
+            let fresh = ids.filter { !stored.contains($0) }
+            guard !fresh.isEmpty else { continue }
+            let moved = Set(fresh)
+            for other in groups.keys where other != group { groups[other]?.removeAll { moved.contains($0) } }
+            groups[group] = stored + fresh
+        }
+    }
 }
 
 struct BotChatOrderStore {

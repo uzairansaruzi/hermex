@@ -591,16 +591,22 @@ import SwiftUI
         XCTAssertEqual(chatIDs(inbox), ["bot:b", "bot:a", "bot:c", "bot:y", "bot:x", "bot:w"],
                        "neither a status nor a new message moves a row; new bots join the end of their group")
 
+        wire.roster.append(row("aa", lastActive: 1100, look: section("sec-1", "Clients")))
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.profiles.count == 10 }
+        XCTAssertEqual(chatIDs(inbox), ["bot:b", "bot:a", "bot:c", "bot:aa", "bot:y", "bot:x", "bot:w"],
+                       "a later arrival goes after an earlier one whatever its name")
+
         inbox.setChatSort(.activity)
         XCTAssertEqual(inbox.pinned.map(\.id), ["bot:p2", "bot:p1"])
-        XCTAssertEqual(chatIDs(inbox), ["bot:a", "bot:c", "bot:b", "bot:w", "bot:x", "bot:y"])
+        XCTAssertEqual(chatIDs(inbox), ["bot:a", "bot:aa", "bot:c", "bot:b", "bot:w", "bot:x", "bot:y"])
 
         inbox.setChatSort(.manual)
         let reopened = try makeInbox(wires: [BotInboxFixtureWire(roster: wire.roster)], store: store)
         await reopened.open()
         defer { reopened.close() }
         XCTAssertEqual(reopened.pinned.map(\.id), ["bot:p1", "bot:p2"])
-        XCTAssertEqual(chatIDs(reopened), ["bot:b", "bot:a", "bot:c", "bot:y", "bot:x", "bot:w"])
+        XCTAssertEqual(chatIDs(reopened), ["bot:b", "bot:a", "bot:c", "bot:aa", "bot:y", "bot:x", "bot:w"])
 
         let otherServer = try makeInbox(wires: [BotInboxFixtureWire(roster: wire.roster)],
                                         server: URL(string: "https://two.example")!)
