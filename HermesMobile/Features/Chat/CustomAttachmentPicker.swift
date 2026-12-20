@@ -1,6 +1,4 @@
 import ImageIO
-import Observation
-import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -12,6 +10,10 @@ struct HermexPickedMedia: Sendable {
 private enum HermexAttachmentPickerMode: Equatable {
     case menu
     case camera
+}
+
+enum HermexAttachmentSource {
+    case files
     case photos
 }
 
@@ -21,10 +23,6 @@ enum HermexAttachmentPickerPolicy {
 
     static func availableCapacity(existingCount: Int, maximum: Int = maximumBotAttachments) -> Int {
         max(0, maximum - existingCount)
-    }
-
-    static func confirmationLabel(count: Int) -> String {
-        count == 1 ? String(localized: "Add 1 Photo") : String(localized: "Add \(count) Photos")
     }
 }
 
@@ -45,34 +43,6 @@ struct HermexAttachmentLifecycleFence {
         guard activeID == id else { return false }
         activeID = nil
         return true
-    }
-}
-
-@MainActor
-@Observable
-private final class HermexAttachmentPickerModel {
-    var selection: [PhotosPickerItem] = []
-    private(set) var isPreparing = false
-    var errorMessage: String?
-
-    var selectionCount: Int { selection.count }
-
-    func clearSelection() {
-        selection = []
-    }
-
-    func prepareSelection() async throws -> [HermexPickedMedia] {
-        guard !isPreparing, !selection.isEmpty else { return [] }
-        isPreparing = true
-        errorMessage = nil
-        defer { isPreparing = false }
-
-        let prepared = try await HermexPickedPhotoImporter.prepare(
-            selection.map { item in { try await item.loadTransferable(type: Data.self) } },
-            batchName: "photo_\(Int(Date().timeIntervalSince1970))"
-        )
-        selection = []
-        return prepared
     }
 }
 
@@ -204,7 +174,7 @@ private struct HermexAttachmentPickerLayout {
     static func resolve(containerSize: CGSize, mode: HermexAttachmentPickerMode, menuRowCount: Int, showsTools: Bool) -> Self {
         let width = max(1, containerSize.width)
         let height = max(1, containerSize.height)
-        let expanded = mode == .photos || mode == .camera
+        let expanded = mode == .camera
         let edgePadding: CGFloat = expanded && width >= 700 ? 28 : 12
         let availableWidth = max(1, width - edgePadding * 2)
         let panelWidth = min(expanded ? expandedMaximumWidth : (showsTools ? 420 : HermexAttachmentPickerLayoutMetrics.menuMaximumWidth), availableWidth)
@@ -341,15 +311,6 @@ final class HermexKeyboardGuideAnchorView: UIView {
     }
 }
 
-struct HermexAttachmentPanelClip: Shape {
-    var clipsToPanel: Bool
-
-    func path(in rect: CGRect) -> Path {
-        guard clipsToPanel else { return Path(rect.insetBy(dx: -10_000, dy: -10_000)) }
-        return RoundedRectangle(cornerRadius: 46, style: .continuous).path(in: rect)
-    }
-}
-
 struct HermexAttachmentPanelSurface: ViewModifier {
     let reduceTransparency: Bool
 
@@ -371,7 +332,7 @@ struct HermexAttachmentPickerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.scenePhase) private var scenePhase
-    @State private var model = HermexAttachmentPickerModel()
+    @State private var errorMessage: String?
     @StateObject private var cameraController = HermexAttachmentCameraController()
     @State private var mode = HermexAttachmentPickerMode.menu
     @State private var preparationTask: Task<Void, Never>?
@@ -382,7 +343,7 @@ struct HermexAttachmentPickerView: View {
     @State private var isDismissing = false
 
     let imageCapacity: Int
-    let onChooseFiles: () -> Void
+    let onChooseSource: (HermexAttachmentSource) -> Void
     var tools: [ComposerTool] = []
     var onChooseTool: (ComposerTool) -> Void = { _ in }
     var onRecordVoiceNote: (() -> Void)? = nil
@@ -427,19 +388,18 @@ struct HermexAttachmentPickerView: View {
         }
         .onDisappear(perform: cancelLifecycle)
         .alert("Couldn’t add media", isPresented: Binding(
-            get: { model.errorMessage != nil },
-            set: { if !$0 { model.errorMessage = nil } }
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
         )) {
-            Button("OK", role: .cancel) { model.errorMessage = nil }
+            Button("OK", role: .cancel) { errorMessage = nil }
         } message: {
-            Text(model.errorMessage ?? "")
+            Text(errorMessage ?? "")
         }
     }
 
     private func panel(size: CGSize) -> some View {
         ZStack {
             if mode == .menu { menuPanel.transition(.opacity) }
-            if mode == .photos { photoPanel.transition(.opacity) }
             if mode == .camera {
                 HermexAttachmentCameraPanel(
                     controller: cameraController,
@@ -453,12 +413,7 @@ struct HermexAttachmentPickerView: View {
         .frame(width: size.width, height: size.height)
         .modifier(HermexAttachmentPanelSurface(reduceTransparency: reduceTransparency))
         .compositingGroup()
-        .clipShape(HermexAttachmentPanelClip(clipsToPanel: panelClipsContent))
-    }
-
-    private var panelClipsContent: Bool {
-        if #available(iOS 27, *) { return true }
-        return mode != .photos
+        .clipShape(RoundedRectangle(cornerRadius: 46, style: .continuous))
     }
 
     private var menuPanel: some View {
@@ -483,12 +438,15 @@ struct HermexAttachmentPickerView: View {
     }
 
     @ViewBuilder private var menuRows: some View {
-        menuRow(title: tools.isEmpty ? "Files" : "Attach File", systemImage: "paperclip", enabled: !isBusy, action: chooseFiles)
+        menuRow(title: tools.isEmpty ? "Files" : "Attach File", systemImage: "paperclip", enabled: !isBusy) {
+            choose(.files)
+        }
         menuRow(title: "Camera", systemImage: "camera", enabled: imageChoicesAreEnabled) {
-            expand(to: .camera)
+            onExpand()
+            animate { mode = .camera }
         }
         menuRow(title: "Photos", systemImage: "photo.on.rectangle.angled", enabled: imageChoicesAreEnabled) {
-            expand(to: .photos)
+            choose(.photos)
         }
         if let onRecordVoiceNote {
             menuRow(title: "Voice note", systemImage: "waveform", enabled: !isBusy) {
@@ -530,126 +488,28 @@ struct HermexAttachmentPickerView: View {
         .disabled(!enabled)
     }
 
-    private var photoPanel: some View {
-        VStack(spacing: 0) {
-            PhotosPicker(
-                selection: $model.selection,
-                maxSelectionCount: max(1, imageCapacity),
-                selectionBehavior: .continuousAndOrdered,
-                matching: .images,
-                preferredItemEncoding: .current
-            ) {
-                Text("Photos")
-            }
-            .photosPickerStyle(.inline)
-            .photosPickerDisabledCapabilities([.selectionActions, .search])
-            .photosPickerAccessoryVisibility(.hidden, edges: .bottom)
-            .allowsHitTesting(!isBusy)
-
-            HStack(spacing: 12) {
-                roundControl(
-                    systemImage: "chevron.left",
-                    label: "Back to attachment choices",
-                    enabled: !isBusy,
-                    action: backToMenu
-                )
-                Spacer()
-                Button(action: addSelection) {
-                    Group {
-                        if model.isPreparing {
-                            ProgressView().tint(.white)
-                        } else {
-                            Text(confirmLabel)
-                        }
-                    }
-                    .font(AppFont.subheadline(weight: .semibold))
-                    .foregroundStyle(model.selectionCount == 0 ? .white.opacity(0.58) : .white)
-                    .padding(.horizontal, 18)
-                    .frame(minHeight: 46)
-                    .background(
-                        model.selectionCount == 0 ? Color.black.opacity(0.54) : Color.accentColor,
-                        in: Capsule()
-                    )
-                    .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: confirmLabel)
-                }
-                .buttonStyle(.plain)
-                .disabled(model.selectionCount == 0 || model.isPreparing)
-            }
-            .padding(.horizontal, 25)
-            .padding(.top, 12)
-            .padding(.bottom, 25)
-        }
-    }
-
-    private func roundControl(
-        systemImage: String,
-        label: String,
-        enabled: Bool = true,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(AppFont.body(weight: .semibold))
-                .foregroundStyle(.white.opacity(enabled ? 1 : 0.45))
-                .frame(width: 46, height: 46)
-                .background(.black.opacity(0.54), in: Circle())
-                .overlay { Circle().stroke(.white.opacity(0.16), lineWidth: 1) }
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(label)
-    }
-
-    private var confirmLabel: String {
-        model.selectionCount == 0
-            ? String(localized: "Select Photos")
-            : HermexAttachmentPickerPolicy.confirmationLabel(count: model.selectionCount)
-    }
-
     private var isBusy: Bool {
-        preparationTask != nil || model.isPreparing
+        preparationTask != nil
     }
 
     private var imageChoicesAreEnabled: Bool {
         !isBusy && !isDismissing && imageCapacity > 0
     }
 
-    private func chooseFiles() {
+    private func choose(_ source: HermexAttachmentSource) {
         guard !isBusy, !isDismissing else { return }
-        onChooseFiles()
+        onChooseSource(source)
         animateDismissal()
-    }
-
-    private func expand(to expandedMode: HermexAttachmentPickerMode) {
-        onExpand()
-        animate { mode = expandedMode }
     }
 
     private func backToMenu() {
         guard !isBusy else { return }
-        model.clearSelection()
         animate { mode = .menu }
     }
 
     private func addCameraCapture(_ data: Data) {
-        guard imageCapacity > 0, !data.isEmpty else { return }
+        guard preparationTask == nil, imageCapacity > 0, !data.isEmpty else { return }
         let filename = "camera_\(Int(Date().timeIntervalSince1970)).jpg"
-        startPreparation {
-            [try await HermexAttachmentImageProcessor.prepare(data: data, filename: filename)]
-        }
-    }
-
-    private func addSelection() {
-        guard imageCapacity > 0 else { return }
-        startPreparation {
-            try await model.prepareSelection()
-        }
-    }
-
-    private func startPreparation(
-        _ operation: @escaping @MainActor () async throws -> [HermexPickedMedia]
-    ) {
-        guard preparationTask == nil, !model.isPreparing else { return }
         let operationID = preparationFence.begin()
         activePreparationID = operationID
         preparationTask = Task { @MainActor in
@@ -661,17 +521,16 @@ struct HermexAttachmentPickerView: View {
                 }
             }
             do {
-                let media = try await operation()
+                let photo = try await HermexAttachmentImageProcessor.prepare(data: data, filename: filename)
                 try Task.checkCancellation()
                 guard preparationFence.consume(operationID) else { return }
-                guard !media.isEmpty else { return }
-                onAdd(media)
+                onAdd([photo])
                 animateDismissal()
             } catch is CancellationError {
                 return
             } catch {
                 guard preparationFence.consume(operationID) else { return }
-                model.errorMessage = error.localizedDescription
+                errorMessage = error.localizedDescription
             }
         }
     }

@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -302,7 +303,10 @@ struct MessageComposerView: View {
 
     @State private var deferredUploadFocusPhase: DeferredUploadFocusPhase = .none
     @State private var showMediaPicker = false
-    @State private var presentFilesAfterMediaPickerDismisses = false
+    @State private var pendingAttachmentSource: HermexAttachmentSource?
+    @State private var showPhotoPicker = false
+    @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var photoImportError: String?
     @State private var showFileImporter = false
     @State private var voiceInput = ComposerVoiceInputController()
     @State private var restoresFocusAfterDictation = false
@@ -661,24 +665,13 @@ struct MessageComposerView: View {
         .background {
             HermexKeyboardRetainingOverlay(isPresented: showMediaPicker) {
                 HermexAttachmentPickerView(
-                    imageCapacity: HermexAttachmentPickerPolicy.availableCapacity(
-                        existingCount: pendingAttachments.count,
-                        maximum: uploadsAttachmentsOnSend
-                            ? HermexAttachmentPickerPolicy.maximumBotAttachments
-                            : HermexAttachmentPickerPolicy.maximumSessionImages
-                    ),
-                    onChooseFiles: {
-                        presentFilesAfterMediaPickerDismisses = true
-                    },
+                    imageCapacity: imageCapacity,
+                    onChooseSource: { pendingAttachmentSource = $0 },
                     tools: availableTools,
                     onChooseTool: startSearch,
                     onRecordVoiceNote: isVoiceNoteRecordingDisabled ? nil : { startVoiceNoteRecording(isHeld: false) },
                     onExpand: prepareForComposerPresentation,
-                    onAdd: { media in
-                        guard !media.isEmpty else { return }
-                        deferFocusRestoreUntilUploadCompletes()
-                        onPhotoMediaSelected(media)
-                    },
+                    onAdd: addPhotos,
                     onDismiss: {
                         showMediaPicker = false
                     }
@@ -733,6 +726,10 @@ struct MessageComposerView: View {
             autoStartVoiceInputIfNeeded()
         }
         .onChange(of: sessionID) { _, _ in
+            pendingAttachmentSource = nil
+            showPhotoPicker = false
+            selectedPhotos = []
+            photoImportError = nil
             restoresFocusAfterDictation = false
             voiceInput.stopBeforeSubmittingDraft()
             cancelVoiceNote()
@@ -765,17 +762,52 @@ struct MessageComposerView: View {
         }
         .onChange(of: showMediaPicker) { _, isPresented in
             guard !isPresented else { return }
-            guard presentFilesAfterMediaPickerDismisses else {
-                if !showFileImporter { restoreFocusAfterPresentationDismissalSettles() }
+            guard let source = pendingAttachmentSource else {
+                restoreFocusAfterPresentationDismissalSettles()
                 return
             }
-            presentFilesAfterMediaPickerDismisses = false
+            pendingAttachmentSource = nil
             prepareForComposerPresentation()
-            Task { @MainActor in
-                await Task.yield()
+            switch source {
+            case .files:
                 showFileImporter = true
+            case .photos:
+                showPhotoPicker = true
             }
         }
+    }
+
+    private var imageCapacity: Int {
+        HermexAttachmentPickerPolicy.availableCapacity(
+            existingCount: pendingAttachments.count,
+            maximum: uploadsAttachmentsOnSend
+                ? HermexAttachmentPickerPolicy.maximumBotAttachments
+                : HermexAttachmentPickerPolicy.maximumSessionImages
+        )
+    }
+
+    private func importPhotos(_ items: [PhotosPickerItem]) async {
+        guard !items.isEmpty, !Task.isCancelled else { return }
+        photoImportError = nil
+        do {
+            let media = try await HermexPickedPhotoImporter.prepare(
+                items.map { item in { try await item.loadTransferable(type: Data.self) } },
+                batchName: "photo_\(Int(Date().timeIntervalSince1970))"
+            )
+            guard !Task.isCancelled, selectedPhotos == items else { return }
+            selectedPhotos = []
+            addPhotos(media)
+        } catch {
+            guard !Task.isCancelled, selectedPhotos == items else { return }
+            selectedPhotos = []
+            photoImportError = error.localizedDescription
+        }
+    }
+
+    private func addPhotos(_ media: [HermexPickedMedia]) {
+        guard !media.isEmpty else { return }
+        deferFocusRestoreUntilUploadCompletes()
+        onPhotoMediaSelected(media)
     }
 
     var body: some View {
@@ -813,6 +845,20 @@ struct MessageComposerView: View {
             .themedPageBackground()
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .photosPicker(
+            isPresented: $showPhotoPicker,
+            selection: $selectedPhotos,
+            maxSelectionCount: max(1, imageCapacity),
+            selectionBehavior: .ordered,
+            matching: .images,
+            preferredItemEncoding: .current
+        )
+        .onChange(of: showPhotoPicker) { _, presented in
+            if !presented { restoreFocusAfterPresentationDismissalSettles() }
+        }
+        .task(id: selectedPhotos) { [selectedPhotos] in
+            await importPhotos(selectedPhotos)
         }
         .fileImporter(
             isPresented: $showFileImporter,
@@ -953,6 +999,7 @@ struct MessageComposerView: View {
             recentModelKeys = ModelRecentsStore(server: server).recentKeys
         }
         .onDisappear {
+            selectedPhotos = []
             restoresFocusAfterDictation = false
             voiceInput.stopBeforeSubmittingDraft()
             cancelVoiceNote()
@@ -1374,7 +1421,7 @@ struct MessageComposerView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.chatTactile(.icon))
-        .disabled(!controlGate.allowsAttaching)
+        .disabled(!controlGate.allowsAttaching || !selectedPhotos.isEmpty)
         .accessibilityLabel("Composer options")
     }
 
@@ -1630,6 +1677,16 @@ struct MessageComposerView: View {
                 ? String(localized: "Preparing \(index + 1) of \(transfer.files.count) · \(file.name)")
                 : String(localized: "Uploading \(index + 1) of \(transfer.files.count) · \(file.name)")
             return (status, false, nil, nil, onCancelAttachmentUpload, nil, nil)
+        } else if let photoImportError {
+            return (photoImportError, true, nil, nil, nil, nil, {
+                self.photoImportError = nil
+                restoreFocusAfterPresentationDismissalSettles()
+            })
+        } else if !selectedPhotos.isEmpty && !isUploadingAttachment {
+            return (String(localized: "Preparing"), false, nil, nil, {
+                selectedPhotos = []
+                restoreFocusAfterPresentationDismissalSettles()
+            }, nil, nil)
         } else if let uploadAttachmentErrorMessage {
             return (uploadAttachmentErrorMessage, true, nil, nil, nil, nil, onDismissUploadAttachmentError)
         } else if isSendingVoiceNote {
@@ -1804,7 +1861,7 @@ struct MessageComposerView: View {
             ),
             isSending: isSending,
             isCompressingSession: isCompressingSession,
-            isUploadingAttachment: isUploadingAttachment,
+            isUploadingAttachment: isUploadingAttachment || !selectedPhotos.isEmpty,
             isUpdatingConfiguration: isUpdatingConfiguration
         )
     }
@@ -1957,7 +2014,8 @@ struct MessageComposerView: View {
     }
 
     private func restoreFocusAfterPresentationIfNeeded() {
-        guard shouldRestoreFocusAfterPresentation, !showMediaPicker, uploadAttachmentErrorMessage == nil else { return }
+        guard shouldRestoreFocusAfterPresentation, !showMediaPicker, !showPhotoPicker, selectedPhotos.isEmpty,
+              photoImportError == nil, uploadAttachmentErrorMessage == nil else { return }
         shouldRestoreFocusAfterPresentation = false
         requestTextViewFocusIfPossible()
     }

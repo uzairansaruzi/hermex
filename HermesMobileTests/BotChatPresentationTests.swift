@@ -658,7 +658,7 @@ private struct AttachmentOverlayHarnessView: View {
             HermexKeyboardRetainingOverlay(isPresented: model.isPresented) {
                 HermexAttachmentPickerView(
                     imageCapacity: 1,
-                    onChooseFiles: {},
+                    onChooseSource: { _ in },
                     onAdd: { _ in },
                     onDismiss: { model.isPresented = false }
                 )

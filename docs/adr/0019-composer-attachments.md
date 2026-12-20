@@ -24,11 +24,11 @@ On iOS 18, a `keyboardLayoutGuide` first read while the keyboard is already on s
 
 Lives in: `HermesMobile/Features/Chat/CustomAttachmentPicker.swift`
 
-## Leave the inline Photos picker unclipped before iOS 27
+## Present Photos from the composer
 
-On iOS 18, the inline `PhotosPicker`'s remote view is screen-sized inside its smaller frame. Clipping the panel to its rounded shape hid about 40% of that view, and the Photos service then drops every touch as occluded (#1886). Below iOS 27 the panel skips the clip in Photos mode and has square corners there. iOS 27 is verified with the clip; iOS 26 is unverified and uses the same workaround as iOS 18.
+On iOS 18 the inline Photos picker rejected taps when it detected that the attachment panel covered part of its remote view (#1886). Removing the rounded clip helped on the simulator, but taps still failed on hardware. After the menu closes, the composer presents the system Photos sheet so Photos owns its layout and confirmation. Only selected images are shared with Hermex.
 
-Lives in: `HermesMobile/Features/Chat/CustomAttachmentPicker.swift`
+Lives in: `HermesMobile/Features/Chat/ChatComposerView.swift`
 
 ## Detach the camera preview off the main thread
 
