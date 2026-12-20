@@ -741,7 +741,10 @@ struct MessageComposerView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase != .active {
-                selectedPhotos = []
+                if !selectedPhotos.isEmpty {
+                    selectedPhotos = []
+                    photoImportError = String(localized: "Couldn’t add media")
+                }
                 voiceInput.suspend()
                 cancelVoiceNote()
             } else {
@@ -796,8 +799,8 @@ struct MessageComposerView: View {
                 batchName: "photo_\(Int(Date().timeIntervalSince1970))"
             )
             guard !Task.isCancelled, selectedPhotos == items else { return }
-            selectedPhotos = []
             addPhotos(media)
+            selectedPhotos = []
         } catch {
             guard !Task.isCancelled, selectedPhotos == items else { return }
             selectedPhotos = []
@@ -2059,7 +2062,7 @@ struct MessageComposerView: View {
     private func restoreFocusAfterDeferredUploadIfNeeded() {
         guard deferredUploadFocusPhase != .none else { return }
         deferredUploadFocusPhase = .none
-        guard !showMediaPicker, uploadAttachmentErrorMessage == nil else {
+        guard !showMediaPicker, !showPhotoPicker, uploadAttachmentErrorMessage == nil else {
             shouldRestoreFocusAfterPresentation = true
             return
         }

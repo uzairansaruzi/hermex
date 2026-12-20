@@ -482,9 +482,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private(set) var composerConfigurationErrorMessage: String?
     var pendingAttachments: [PendingAttachment] { attachmentCoordinator.pendingAttachments }
     var attachmentTransfer: AttachmentTransfer? { hermesTurn?.attachmentTransfer }
-    var isUploadingAttachment: Bool { attachmentCoordinator.isUploadingAttachment || isSendingAttachments }
+    private var pendingPhotoBatches = 0
+    var isUploadingAttachment: Bool { attachmentUploadCount > 0 || isSendingAttachments }
     var isSendingAttachments: Bool { hermesTurn?.isUploadingAttachments == true }
-    var attachmentUploadCount: Int { attachmentCoordinator.uploadInFlightCount }
+    var attachmentUploadCount: Int { pendingPhotoBatches + attachmentCoordinator.uploadInFlightCount }
     var attachmentUploadGeneration: Int { attachmentCoordinator.uploadStartGeneration }
     var uploadAttachmentErrorMessage: String? { attachmentCoordinator.uploadAttachmentErrorMessage }
     var localAttachmentPreviews: [String: [String: Data]] { attachmentCoordinator.localAttachmentPreviews }
@@ -1693,6 +1694,19 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             filename: filename,
             previewData: previewData
         )
+    }
+
+    @discardableResult
+    func uploadPhotos(_ photos: [HermexPickedMedia]) -> Task<Void, Never> {
+        pendingPhotoBatches += 1
+        setUploadAttachmentError(nil)
+        return Task {
+            defer { pendingPhotoBatches -= 1 }
+            for photo in photos {
+                guard !Task.isCancelled else { return }
+                await uploadAttachment(data: photo.data, filename: photo.filename, previewData: photo.data)
+            }
+        }
     }
 
     @discardableResult

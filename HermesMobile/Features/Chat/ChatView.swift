@@ -666,9 +666,7 @@ struct ChatView: View {
                 composerHeight = height
                 rememberRestingComposerHeight(height, isResting: isResting)
             },
-            onPhotoMediaSelected: { media in
-                Task { await handlePhotoSelection(media) }
-            },
+            onPhotoMediaSelected: { viewModel.uploadPhotos($0) },
             onFileURLsSelected: { urls in
                 Task { await handleSelectedFileURLs(urls) }
             },
@@ -3165,7 +3163,7 @@ struct ChatView: View {
 
     private func sendDraftMessage(behavior: StreamingSendBehavior?) async {
         chatFind.close()
-        guard !attachmentSendInProgress else { return }
+        guard !attachmentSendInProgress, !viewModel.isUploadingAttachment else { return }
         viewModel.clearSteerFailure()
         let submittedContent = ComposerDraftContent(text: draftMessage, quotes: draftQuotes)
         let submittedDraft = submittedContent.text
@@ -3878,18 +3876,6 @@ struct ChatView: View {
         let imageExtensions = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff", "tif"]
         let fileExtension = URL(fileURLWithPath: attachment.filename).pathExtension.lowercased()
         return imageExtensions.contains(fileExtension) ? attachment.data : nil
-    }
-
-    private func handlePhotoSelection(_ media: [HermexPickedMedia]) async {
-        viewModel.setUploadAttachmentError(nil)
-        for item in media {
-            guard !Task.isCancelled else { return }
-            await viewModel.uploadAttachment(
-                data: item.data,
-                filename: item.filename,
-                previewData: item.data
-            )
-        }
     }
 
     private func handleSelectedFileURLs(_ urls: [URL]) async {
