@@ -741,6 +741,7 @@ struct MessageComposerView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase != .active {
+                selectedPhotos = []
                 voiceInput.suspend()
                 cancelVoiceNote()
             } else {
