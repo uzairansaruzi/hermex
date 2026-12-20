@@ -503,6 +503,7 @@ import UIKit
         seen.removeValue(forKey: profile); persistSeen()
         dropChatSlots { $0 == ChatRow.botID(profile) }
         avatarStore.setImage(nil, connectionID: connection.id, profile: profile, revision: nil)
+        PushAvatarPublisher.shared.forget(server: server, profile: profile)
         if let offlineCache {
             try? CacheStore.removeHermesBotChats(serverURL: server, connectionID: connection.id, profile: profile, in: offlineCache)
         }
@@ -935,7 +936,8 @@ import UIKit
             if wire === client { avatars = avatarStore.images(connectionID: connection.id) }
         }
         guard wire === client, !Task.isCancelled else { return }
-        PushAvatarPublisher.shared.publish(profiles, server: server, photos: avatars)
+        PushAvatarPublisher.shared.publish(profiles, server: server,
+                                           photos: avatarStore.images(connectionID: connection.id, current: profiles))
         await widgets.renderAvatars(profiles, server: server, connectionID: connection.id, photos: avatars)
     }
 

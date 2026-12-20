@@ -104,6 +104,7 @@ struct PushPreviewKeys: Decodable, Equatable {
 
 struct OpenedPush: Equatable {
     let preview: PushPreview
+    let source: String?
     let servers: [String]
 }
 
@@ -127,7 +128,7 @@ extension PushPreview {
         if let profile = preview.profile, !profile.isEmpty {
             content.userInfo[PushPayload.profileKey] = profile
         }
-        return OpenedPush(preview: preview, servers: matching.compactMap(\.server))
+        return OpenedPush(preview: preview, source: payload.source, servers: matching.compactMap(\.server))
     }
 
     func localizedTitle(kind: String?) -> String? {

@@ -23,10 +23,14 @@ final class NotificationService: UNNotificationServiceExtension {
             deliver(content)
             return
         }
-        let intent = sender.intent(for: content)
         lock.withLock { delivered = content }
+        guard let communication = content.mutableCopy() as? UNMutableNotificationContent else {
+            deliver(content)
+            return
+        }
+        let intent = sender.intent(for: communication)
         sender.donation(intent).donate { [weak self] error in
-            let updated = error == nil ? try? content.updating(from: intent) : nil
+            let updated = error == nil ? try? communication.updating(from: intent) : nil
             self?.deliver(updated ?? content)
         }
     }

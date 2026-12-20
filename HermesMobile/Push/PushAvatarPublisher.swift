@@ -29,8 +29,7 @@ import SwiftUI
                 let name = PushAvatarFile.name(server: scope, profile: profile.id, revision: profile.lookRevision)
                 let photo = photos[profile.id]
                 if profile.isPhoto && photo == nil || profile.lookRevision != nil && existing.contains(name) {
-                    let prefix = PushAvatarFile.prefix(server: scope, profile: profile.id)
-                    keep.formUnion(existing.filter { $0.hasPrefix(prefix) })
+                    if existing.contains(name) { keep.insert(name) }
                     continue
                 }
                 guard let data = Self.render(profile, photo: photo),

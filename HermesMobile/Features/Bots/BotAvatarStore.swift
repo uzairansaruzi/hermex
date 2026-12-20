@@ -20,6 +20,16 @@ import UIKit
         return result
     }
 
+    func images(connectionID: UUID, current profiles: [BotProfile]) -> [String: UIImage] {
+        var result: [String: UIImage] = [:]
+        for profile in profiles {
+            guard let entry = entries[Key(connectionID: connectionID, profile: profile.id)],
+                  entry.revision == profile.lookRevision else { continue }
+            result[profile.id] = entry.image
+        }
+        return result
+    }
+
     func removeAll(connectionID: UUID) {
         entries = entries.filter { $0.key.connectionID != connectionID }
     }

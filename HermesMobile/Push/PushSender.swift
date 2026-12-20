@@ -38,7 +38,7 @@ struct PushSender: Equatable {
     let server: String
 
     init?(_ opened: OpenedPush, avatars directory: URL?) {
-        guard opened.preview.botName?.isEmpty == false, let directory else { return nil }
+        guard opened.source == "bot", opened.preview.botName?.isEmpty == false, let directory else { return nil }
         let profile = opened.preview.profile.flatMap { $0.isEmpty ? nil : $0 } ?? "default"
         for server in opened.servers {
             guard let url = PushAvatarFile.find(server: server, profile: profile, in: directory),

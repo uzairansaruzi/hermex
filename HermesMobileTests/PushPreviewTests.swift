@@ -438,9 +438,10 @@ import XCTest
             PushPreviewKeys(installKey: keys.installKey, previewKey: keys.previewKey, server: server.absoluteString),
             PushPreviewKeys(installKey: keys.installKey, previewKey: keys.previewKey, server: PushPreviewKeys.server(fromAccount: account))
         ]
-        func sender(profile: String, botName: String? = "Inbox Triage") throws -> PushSender? {
+        func sender(profile: String, botName: String? = "Inbox Triage", source: String = "bot") throws -> PushSender? {
             let preview = PushPreview(title: "t", body: "b", profile: profile, botName: botName)
             let content = banner(sealed: try XCTUnwrap(PushPreview.seal(preview, keys: keys)))
+            content.userInfo["source"] = source
             return try PushSender(XCTUnwrap(PushPreview.rewrite(content, candidates: candidates)), avatars: directory)
         }
         let avatar = Data("png".utf8)
@@ -452,6 +453,7 @@ import XCTest
             PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", revision: 2)))
         XCTAssertEqual(try sender(profile: "inbox-triage")?.image, avatar)
         XCTAssertNil(try sender(profile: "inbox-triage", botName: nil))
+        XCTAssertNil(try sender(profile: "inbox-triage", source: "webui"), "A webui or other banner is not from a bot")
         XCTAssertNil(try sender(profile: ""))
 
         try avatar.write(to: directory.appendingPathComponent(
@@ -462,7 +464,8 @@ import XCTest
         approval.threadIdentifier = "thread-1"
         let opened = try XCTUnwrap(PushPreview.rewrite(approval, candidates: candidates))
         let intent = try XCTUnwrap(PushSender(opened, avatars: directory)).intent(for: approval)
-        XCTAssertEqual(intent.sender?.displayName, "Inbox Triage · Approval needed")
+        XCTAssertEqual(intent.sender?.displayName, approval.title)
+        XCTAssertNil(intent.content, "The donation outlives the banner, so it never carries the decrypted text")
         XCTAssertEqual(intent.conversationIdentifier, "thread-1")
         XCTAssertEqual(approval.body, "Sealed subtitle\nSealed body", "iOS drops a communication banner's subtitle")
         XCTAssertEqual(approval.subtitle, "")

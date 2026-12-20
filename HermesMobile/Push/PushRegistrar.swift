@@ -119,8 +119,8 @@ enum PushRegistrarError: Error, Equatable {
     }
 
     func forget(for server: URL) async {
-        PushAvatarPublisher.shared.remove(server: server)
         if !enablesInFlight.contains(where: { $0.server == server }), case .success(nil) = Result(catching: { try store.pairing(for: server) }) {
+            PushAvatarPublisher.shared.remove(server: server)
             await activities.forget(server: server)
             return
         }
@@ -130,6 +130,7 @@ enum PushRegistrarError: Error, Equatable {
                 try? await relay.deleteDevice(token: token, pairing: pairing)
             }
             try? store.remove(for: server)
+            PushAvatarPublisher.shared.remove(server: server)
             await activities.forget(server: server)
             unregisterIfUnpaired()
         }
