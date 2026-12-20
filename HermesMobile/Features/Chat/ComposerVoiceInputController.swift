@@ -485,10 +485,12 @@ final class ComposerVoiceInputController {
         liveTranscription = nil
     }
 
-    private func streamedTranscript(from live: any ComposerLiveTranscribing) async -> String? {
+    private func streamedTranscript(from live: any ComposerLiveTranscribing) async throws -> String? {
         do {
             let transcript = try await live.finish().trimmingCharacters(in: .whitespacesAndNewlines)
             return transcript.isEmpty ? nil : transcript
+        } catch BotFailure.stale {
+            throw BotFailure.stale
         } catch {
             if !(error is CancellationError) { logger.info("Live dictation fell back to the upload") }
             return nil
@@ -547,11 +549,18 @@ final class ComposerVoiceInputController {
         }
 
         if let live = liveTranscription {
-            let streamed = await streamedTranscript(from: live)
+            var streamed: String?
+            var retiredConnection: Error?
+            do { streamed = try await streamedTranscript(from: live) } catch { retiredConnection = error }
             if liveTranscription === live { liveTranscription = nil }
             await waitUntilResumed()
             guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
                 cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
+                return
+            }
+            if let retiredConnection {
+                await fallbackFromServerFailure(recordingURL: recordingURL, transcriptionID: transcriptionID,
+                                                message: retiredConnection.localizedDescription)
                 return
             }
             if let streamed {

@@ -118,7 +118,6 @@ enum HermesTranscription {
     }
 
     nonisolated func abandon() {
-        input.continuation.finish()
         Task { @MainActor [weak self] in self?.settle(.failure(Failure.lostAudio)) }
     }
 

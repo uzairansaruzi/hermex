@@ -308,6 +308,22 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         }
     }
 
+    func testARetiredConnectionsStreamDoesNotUploadThroughAFreshOne() async {
+        let recorder = DictationTestRecorder()
+        let controller = ComposerVoiceInputController(
+            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
+            serverRecorder: recorder, liveAudioCapture: DictationTestCapture(), mayRecord: { true })
+        controller.transcribe = { _, _ in
+            XCTFail("A retired connection's take must not upload")
+            return TranscribeResponse(ok: true, transcript: "uploaded", error: nil)
+        }
+        controller.transcribeLive = { _ in DictationTestLive(.failure(BotFailure.stale)) }
+        await controller.toggle(draft: DictationTestDraft("Original") { _ in XCTFail("Nothing lands") })
+        await finishRecording(controller)
+        XCTAssertNotNil(controller.errorMessage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
+    }
+
     func testCancellingWhileTheStreamFinishesKeepsTheDraftAndSkipsTheUpload() async {
         let recorder = DictationTestRecorder()
         let controller = ComposerVoiceInputController(
