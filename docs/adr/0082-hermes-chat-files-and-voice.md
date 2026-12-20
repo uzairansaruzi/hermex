@@ -16,7 +16,7 @@ Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`
 
 ## Keep speech on the chat's connection and Profile
 
-The Profile selects the voice. A gateway ticket for a Webapp cannot open the speech socket. `HermesConnection.speakStreamUpgrade` mints a separate `speak-stream` ticket there and uses a dashboard ticket or the page token elsewhere. The speech socket can finish after the gateway suspends, so retiring a connection also stops its speech independently of the gateway ([#1740](https://github.com/uzairansaruzi/hermex/issues/1740)).
+The Profile selects the voice. A gateway ticket for a Webapp cannot open the speech socket. `HermesConnection.audioStreamUpgrade` mints a separate `speak-stream` (or `transcribe-stream`) ticket there and uses a dashboard ticket or the page token elsewhere. The speech socket can finish after the gateway suspends, so retiring a connection also stops its speech independently of the gateway ([#1740](https://github.com/uzairansaruzi/hermex/issues/1740)).
 
 Lives in: `HermesMobile/Networking/Hermes/HermesConnection.swift`, `HermesMobile/Networking/Hermes/HermesREST.swift`, `HermesMobile/Networking/Bots/BotClient.swift`
 

@@ -425,12 +425,12 @@ import OSLog
         speechClients.add(client)
     }
 
-    func speakStreamUpgrade(profile: String) async throws -> URLRequest {
+    func audioStreamUpgrade(_ socket: HermesREST.Socket, profile: String) async throws -> URLRequest {
         try await signIn()
         try Task.checkCancellation()
-        let ticket: HermesREST = servesWebapp ? .profileTicket(profile: profile, socket: .speakStream) : .ticket
+        let ticket: HermesREST = servesWebapp ? .profileTicket(profile: profile, socket: socket) : .ticket
         return try await upgrade(recordsLiveStages: false, ticket: ticket) {
-            try HermesREST.speakStreamUpgrade(base: connection.address, profile: profile, pass: $0)
+            try HermesREST.audioStreamUpgrade(base: connection.address, socket: socket, profile: profile, pass: $0)
         }
     }
 

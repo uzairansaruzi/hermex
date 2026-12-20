@@ -837,7 +837,7 @@ import XCTest
         HermesHostFixture.script { token = "token-2" }
         let reconnect = try await http.gatewayUpgrade()
         XCTAssertEqual(reconnect.url?.absoluteString, "wss://hermes.example/api/ws?token=token-2")
-        let speech = try await http.speakStreamUpgrade(profile: "home")
+        let speech = try await http.audioStreamUpgrade(.speakStream, profile: "home")
         let components = try XCTUnwrap(URLComponents(url: try XCTUnwrap(speech.url), resolvingAgainstBaseURL: false))
         XCTAssertEqual(components.scheme, "wss")
         XCTAssertEqual(components.host, "hermes.example")

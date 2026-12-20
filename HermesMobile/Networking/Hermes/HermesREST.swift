@@ -19,6 +19,7 @@ enum HermesREST: Equatable, Sendable {
     enum Socket: String, Sendable {
         case gateway
         case speakStream = "speak-stream"
+        case transcribeStream = "transcribe-stream"
     }
 
     case status
@@ -575,9 +576,9 @@ enum HermesREST: Equatable, Sendable {
         }
     }
 
-    static func speakStreamUpgrade(base: URL, profile: String, pass: UpgradePass) throws -> URLRequest {
-        guard !profile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              var parts = URLComponents(url: base.appendingPathComponent("api/audio/speak-stream"), resolvingAgainstBaseURL: false)
+    static func audioStreamUpgrade(base: URL, socket: Socket, profile: String, pass: UpgradePass) throws -> URLRequest {
+        guard socket != .gateway, !profile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              var parts = URLComponents(url: base.appendingPathComponent("api/audio/\(socket.rawValue)"), resolvingAgainstBaseURL: false)
         else { throw BotFailure.invalidAddress }
         parts.scheme = base.scheme == "https" ? "wss" : "ws"
         parts.queryItems = [URLQueryItem(name: "profile", value: profile), pass.queryItem]

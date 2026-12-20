@@ -83,10 +83,145 @@ import XCTest
         }
     }
 
+    func testLiveDictationStreamsToTheChatsProfileWithoutReadingVoiceConfig() async throws {
+        let connections = HermesConnections(configuration: { HermesHostFixture.configuration { _ in nil } })
+        var upgrades: [URLRequest] = []
+        let socket = DictationTestSocket()
+        socket.onSend = { [weak socket] message in
+            if case .string(let text) = message, text.contains("eos") {
+                socket?.enqueue(#"{"type":"final","transcript":"streamed words","provider":"openai"}"#)
+            }
+        }
+        let factory = HermesTranscription.liveTranscriber(for: chat, connections: connections) { request, _ in
+            upgrades.append(request)
+            return socket
+        }
+
+        let transcript = try await factory(24_000).finish()
+
+        XCTAssertEqual(transcript, "streamed words")
+        XCTAssertEqual(HermesHostFixture.count("/api/audio/voice-config"), 0, "voice-config can carry provider keys")
+        let upgrade = try XCTUnwrap(upgrades.first)
+        let parts = try XCTUnwrap(URLComponents(url: try XCTUnwrap(upgrade.url), resolvingAgainstBaseURL: false))
+        XCTAssertEqual(parts.scheme, "wss")
+        XCTAssertEqual(parts.path, "/api/audio/transcribe-stream")
+        XCTAssertEqual(parts.queryItems?.first { $0.name == "profile" }?.value, "research")
+        XCTAssertEqual(parts.queryItems?.first { $0.name == "ticket" }?.value, "ticket")
+    }
+
+    private var chat: HermesSessionChat {
+        HermesSessionChat(server: server, connection: record,
+                          target: .session(profile: "research", key: "20261006_120000_abc123"))
+    }
+
     private func transcriber(_ script: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> (ComposerTranscriber, HermesConnections) {
         let connections = HermesConnections(configuration: { HermesHostFixture.configuration(script) })
-        let chat = HermesSessionChat(server: server, connection: record,
-                                     target: .session(profile: "research", key: "20261006_120000_abc123"))
         return (HermesTranscription.transcriber(for: chat, connections: connections), connections)
+    }
+}
+
+@MainActor final class HermesDictationStreamTests: XCTestCase {
+    func testAudioRecordedBeforeTheSocketOpensReachesTheHostInOrder() async throws {
+        let socket = DictationTestSocket()
+        socket.onSend = { [weak socket] message in
+            if case .string(let text) = message, text.contains("eos") {
+                socket?.enqueue(#"{"type":"partial","text":"one"}"#)
+                socket?.enqueue(#"{"type":"final","transcript":"one two","provider":"openai"}"#)
+            }
+        }
+        let opened = AsyncStream<Void>.makeStream()
+        let stream = HermesDictationStream(sampleRate: 24_000) {
+            for await _ in opened.stream {}
+            return socket
+        }
+        stream.push(Data([1, 2]))
+        stream.push(Data([3, 4]))
+        opened.continuation.finish()
+
+        let transcript = try await stream.finish()
+
+        XCTAssertEqual(transcript, "one two")
+        XCTAssertEqual(socket.sent, [.text(#"{"sample_rate":24000}"#), .audio(Data([1, 2])), .audio(Data([3, 4])),
+                                     .text(#"{"eos":true}"#)])
+    }
+
+    func testAHostErrorOrDroppedSocketFailsTheStreamAndStopsCapture() async {
+        for drops in [false, true] {
+            let socket = DictationTestSocket()
+            let stream = HermesDictationStream(sampleRate: 16_000) { socket }
+            let stopped = expectation(description: "Capture told to stop")
+            stream.onFailure = { stopped.fulfill() }
+            if drops { socket.drop() } else { socket.enqueue(#"{"type":"error","message":"no live STT for the configured provider"}"#) }
+            await fulfillment(of: [stopped], timeout: 2)
+            stream.push(Data([1, 2]))
+
+            do {
+                _ = try await stream.finish()
+                XCTFail("A failed stream has no transcript")
+            } catch {}
+            XCTAssertFalse(socket.sent.contains(.audio(Data([1, 2]))))
+        }
+    }
+
+    func testAHostThatNeverAnswersTimesOut() async {
+        let socket = DictationTestSocket()
+        let stream = HermesDictationStream(sampleRate: 16_000, resultDeadline: .zero) { socket }
+        do {
+            _ = try await stream.finish()
+            XCTFail("No final frame")
+        } catch HermesDictationStream.Failure.timedOut {
+        } catch {
+            XCTFail("Unexpected \(error)")
+        }
+    }
+}
+
+final class DictationTestSocket: BotSocket, @unchecked Sendable {
+    private let lock = NSLock()
+    private var inbox: [URLSessionWebSocketTask.Message] = []
+    private var waiter: CheckedContinuation<URLSessionWebSocketTask.Message, Error>?
+    private var closed = false
+    enum Frame: Equatable { case text(String), audio(Data) }
+    private var outbound: [Frame] = []
+    var onSend: ((URLSessionWebSocketTask.Message) -> Void)?
+
+    var sent: [Frame] { lock.withLock { outbound } }
+
+    func receive() async throws -> URLSessionWebSocketTask.Message {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            if !inbox.isEmpty { let next = inbox.removeFirst(); lock.unlock(); continuation.resume(returning: next) }
+            else if closed { lock.unlock(); continuation.resume(throwing: BotFailure.transport) }
+            else { waiter = continuation; lock.unlock() }
+        }
+    }
+
+    func send(_ message: URLSessionWebSocketTask.Message) async throws {
+        try lock.withLock {
+            guard !closed else { throw BotFailure.transport }
+            switch message {
+            case .string(let text): outbound.append(.text(text))
+            case .data(let data): outbound.append(.audio(data))
+            @unknown default: break
+            }
+        }
+        onSend?(message)
+    }
+
+    func enqueue(_ text: String) {
+        lock.lock()
+        if let waiter { self.waiter = nil; lock.unlock(); waiter.resume(returning: .string(text)) }
+        else { inbox.append(.string(text)); lock.unlock() }
+    }
+
+    func drop() { cancel() }
+
+    func cancel() {
+        lock.lock()
+        closed = true
+        let waiter = self.waiter
+        self.waiter = nil
+        lock.unlock()
+        waiter?.resume(throwing: BotFailure.transport)
     }
 }

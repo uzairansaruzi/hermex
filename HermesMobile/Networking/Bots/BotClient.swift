@@ -183,7 +183,7 @@ import Foundation
             throw BotFailure.stale
         }
         http.trackSpeech(of: self)
-        let upgrade = try await http.speakStreamUpgrade(profile: profile)
+        let upgrade = try await http.audioStreamUpgrade(.speakStream, profile: profile)
         try Task.checkCancellation()
         guard !http.isRetired else { throw BotFailure.stale }
         if let speechSocketFactory { return speechSocketFactory(upgrade) }
