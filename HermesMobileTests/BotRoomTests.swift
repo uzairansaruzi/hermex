@@ -628,6 +628,14 @@ import XCTest
         subject.draft = "@chiefs "
         subject.cancelReply()
         XCTAssertEqual(subject.draft, "@chiefs ")
+
+        subject.draft = ""
+        subject.reply(to: event)
+        subject.draft = "Hi @chief "
+        subject.draft = "Hi @chief x@chief user"
+        subject.draft = "Hi @chief user"
+        subject.cancelReply()
+        XCTAssertEqual(subject.draft, "Hi @chief user", "An edit that could have removed the address leaves the rest to the user")
     }
 
     func testReplyIsOfferedOnlyWhenItCanContinueAThreadOrAddressABot() async throws {

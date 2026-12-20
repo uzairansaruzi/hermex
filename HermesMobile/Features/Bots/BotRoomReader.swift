@@ -53,13 +53,34 @@ import Observation
         var offset: Int
 
         func following(_ old: String, to new: String) -> ReplyMention? {
-            let before = old.utf16, after = new.utf16
-            let end = offset + text.utf16.count
-            guard end <= before.count else { return nil }
-            if after.starts(with: before.prefix(end)) { return self }
-            let suffix = before.dropFirst(offset)
-            guard after.reversed().starts(with: suffix.reversed()) else { return nil }
-            return ReplyMention(text: text, offset: after.count - suffix.count)
+            let before = Array(old.utf16), after = Array(new.utf16)
+            guard offset + text.utf16.count <= before.count,
+                  let moved = placement(from: before, to: after, prefixFirst: true),
+                  placement(from: before, to: after, prefixFirst: false) == moved else { return nil }
+            return ReplyMention(text: text, offset: moved)
+        }
+
+        private func placement(from before: [UInt16], to after: [UInt16], prefixFirst: Bool) -> Int? {
+            let shortest = min(before.count, after.count)
+            func commonPrefix(limit: Int) -> Int {
+                var count = 0
+                while count < limit, before[count] == after[count] { count += 1 }
+                return count
+            }
+            func commonSuffix(limit: Int) -> Int {
+                var count = 0
+                while count < limit, before[before.count - 1 - count] == after[after.count - 1 - count] { count += 1 }
+                return count
+            }
+            let head: Int, tail: Int
+            if prefixFirst {
+                head = commonPrefix(limit: shortest); tail = commonSuffix(limit: shortest - head)
+            } else {
+                tail = commonSuffix(limit: shortest); head = commonPrefix(limit: shortest - tail)
+            }
+            if before.count - tail <= offset { return offset + after.count - before.count }
+            if head >= offset + text.utf16.count { return offset }
+            return nil
         }
 
         func removed(from draft: String) -> String {
