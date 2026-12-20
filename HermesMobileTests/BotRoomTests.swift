@@ -620,7 +620,7 @@ import XCTest
         subject.reply(to: event)
         subject.draft = "Hi @chief "
         subject.draft = "Hi @chief ship it"
-        subject.cancelReply()
+        XCTAssertEqual(subject.cancelReply(), NSRange(location: 3, length: 7))
         XCTAssertEqual(subject.draft, "Hi ship it")
 
         subject.draft = ""

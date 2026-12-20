@@ -394,10 +394,13 @@ import Observation
         publishLog()
     }
 
-    private func removeReplyMention() {
-        guard let replyMention else { return }
+    @discardableResult private func removeReplyMention() -> NSRange? {
+        guard let replyMention else { return nil }
         self.replyMention = nil
-        draft = replyMention.removed(from: draft)
+        let kept = replyMention.removed(from: draft)
+        guard kept != draft else { return nil }
+        draft = kept
+        return NSRange(location: replyMention.offset, length: replyMention.text.utf16.count)
     }
 
     private func replyHandle(for event: BotRoomEvent) -> String? {
@@ -417,10 +420,11 @@ import Observation
         pendingShare = ""
     }
 
-    func cancelReply() {
-        guard mayEditDraft else { return }
-        removeReplyMention()
+    @discardableResult func cancelReply() -> NSRange? {
+        guard mayEditDraft else { return nil }
+        let removed = removeReplyMention()
         reply = nil
+        return removed
     }
 
     private func allows(_ method: String) -> Bool { canParticipate && capabilities.methods.contains(method) }

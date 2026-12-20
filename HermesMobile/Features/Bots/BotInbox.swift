@@ -699,6 +699,7 @@ import UIKit
     }
     func reconcileRooms(_ listed: [BotGroupRoom], connectionID: UUID, isComplete: Bool = true) {
         guard connection?.id == connectionID else { return }
+        roomMutations += 1
         let values = listed.map { room in rooms.first { $0.id == room.id && room.isBehind($0) } ?? room }
         if let key = selection.room, !values.contains(where: { $0.id == key.roomID }) { selection.room = nil }
         if isComplete, !roomDrafts.isEmpty {
