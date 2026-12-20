@@ -26,7 +26,7 @@ import Observation
     private(set) var foreignAuthority = false
     var draft = "" {
         didSet {
-            if let replyMention, draft != oldValue { self.replyMention = replyMention.following(oldValue, to: draft) }
+            if let replyMention { self.replyMention = replyMention.following(oldValue, to: draft) }
         }
     }
     @ObservationIgnored private var replyMention: ReplyMention?
