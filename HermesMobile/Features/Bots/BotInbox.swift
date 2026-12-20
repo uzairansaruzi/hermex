@@ -185,7 +185,7 @@ import UIKit
     let listReaders = HomeListReaders()
     let server: URL
     private(set) var connection: BotConnection?
-    private(set) var profiles: [BotProfile] = [] { didSet { adoptNewChats() } }
+    private(set) var profiles: [BotProfile] = []
     private(set) var rooms: [BotGroupRoom] = [] { didSet { adoptNewChats() } }
     private var hasRoomList = false
     private(set) var roomCapabilities = BotRoomCapabilities(.null)
@@ -576,6 +576,7 @@ import UIKit
             guard let rows = roster["profiles"].list else { throw BotFailure.unsupported }
             let previous = Set(profiles.map(\.id))
             profiles = Self.roster(rows)
+            adoptNewChats()
             setReconnecting(false)
             if profileNames.save(profiles.map { .init(profile: $0.id, title: $0.name, model: $0.model) }, for: server) {
                 ProfileEntityProvider.refreshAppShortcuts(changed: true)
@@ -787,7 +788,7 @@ import UIKit
     }
 
     private func adoptNewChats() {
-        guard chatOrder.sort == .manual, wire != nil else { return }
+        guard chatOrder.sort == .manual else { return }
         var next = chatOrder
         next.adopt(chatGroups)
         saveChatOrder(next)
