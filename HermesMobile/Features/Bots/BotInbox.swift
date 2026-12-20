@@ -935,6 +935,7 @@ import UIKit
             if wire === client { avatars = avatarStore.images(connectionID: connection.id) }
         }
         guard wire === client, !Task.isCancelled else { return }
+        PushAvatarPublisher.shared.publish(profiles, server: server, photos: avatars)
         await widgets.renderAvatars(profiles, server: server, connectionID: connection.id, photos: avatars)
     }
 

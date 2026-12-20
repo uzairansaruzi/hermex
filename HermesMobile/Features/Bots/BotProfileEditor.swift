@@ -428,6 +428,7 @@ struct BotProfileDetails: Equatable, Sendable {
         guard reply["ok"].flag == true, reply["asset"].text == "avatar" else { throw BotFailure.unsupported }
         avatarStore.setImage(avatar.flatMap(BotAvatarStore.thumbnail), connectionID: connection.id, profile: profile.id, revision: lookRevision)
         BotWidgetPublisher.shared.forgetAvatar(server: server, profile: profile.id)
+        PushAvatarPublisher.shared.forget(server: server, profile: profile.id)
         avatarChange = .unchanged; outcomes[.avatar] = .saved
     }
 

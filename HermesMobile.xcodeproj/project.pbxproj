@@ -733,6 +733,9 @@
 		EE59C61D9C83468A8D674EFD /* BotRoomComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D846D46BEF04DB99E7EADFB /* BotRoomComposerView.swift */; };
 		559000000000000000000001 /* PushPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559000000000000000000010 /* PushPreview.swift */; };
 		559000000000000000000002 /* PushPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559000000000000000000010 /* PushPreview.swift */; };
+		957000000000000000000001 /* PushSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 957000000000000000000010 /* PushSender.swift */; };
+		957000000000000000000002 /* PushSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 957000000000000000000010 /* PushSender.swift */; };
+		957000000000000000000003 /* PushAvatarPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 957000000000000000000011 /* PushAvatarPublisher.swift */; };
 		559000000000000000000003 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559000000000000000000011 /* NotificationService.swift */; };
 		559000000000000000000004 /* HermesNotificationService.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 559000000000000000000014 /* HermesNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		559000000000000000000005 /* PushNotificationRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559000000000000000000015 /* PushNotificationRouter.swift */; };
@@ -1521,6 +1524,8 @@
 		9B84B78CC79B48F0938A1C70 /* BotRoomAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Bots/BotRoomAction.swift"; sourceTree = "<group>"; };
 		0D846D46BEF04DB99E7EADFB /* BotRoomComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Bots/BotRoomComposerView.swift"; sourceTree = "<group>"; };
 		559000000000000000000010 /* PushPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushPreview.swift; sourceTree = "<group>"; };
+		957000000000000000000010 /* PushSender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushSender.swift; sourceTree = "<group>"; };
+		957000000000000000000011 /* PushAvatarPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushAvatarPublisher.swift; sourceTree = "<group>"; };
 		559000000000000000000011 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		559000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		559000000000000000000013 /* HermesNotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HermesNotificationService.entitlements; sourceTree = "<group>"; };
@@ -1925,6 +1930,8 @@
 				A4790000000000000000F001 /* PushEnvironment.swift */,
 				A4790000000000000000F002 /* PushPairing.swift */,
 				559000000000000000000010 /* PushPreview.swift */,
+				957000000000000000000010 /* PushSender.swift */,
+				957000000000000000000011 /* PushAvatarPublisher.swift */,
 				559000000000000000000015 /* PushNotificationRouter.swift */,
 				A4790000000000000000F003 /* PushRelayClient.swift */,
 				A4790000000000000000F004 /* PushRegistrar.swift */,
@@ -2844,6 +2851,8 @@
 				A4790000000000000000E001 /* PushEnvironment.swift in Sources */,
 				A4790000000000000000E002 /* PushPairing.swift in Sources */,
 				559000000000000000000001 /* PushPreview.swift in Sources */,
+				957000000000000000000001 /* PushSender.swift in Sources */,
+				957000000000000000000003 /* PushAvatarPublisher.swift in Sources */,
 				559000000000000000000005 /* PushNotificationRouter.swift in Sources */,
 				A4790000000000000000E003 /* PushRelayClient.swift in Sources */,
 				A4790000000000000000E004 /* PushRegistrar.swift in Sources */,
@@ -3569,6 +3578,7 @@
 			files = (
 				559000000000000000000003 /* NotificationService.swift in Sources */,
 				559000000000000000000002 /* PushPreview.swift in Sources */,
+				957000000000000000000002 /* PushSender.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

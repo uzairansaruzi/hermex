@@ -2697,17 +2697,39 @@ extension builds the title in the phone's language from `bot_name` and the clear
 `kind`: `<name> · Approval needed`, `· Question` or `· Turn failed`, and the name alone
 for a reply. Without it, or for a kind this build has no label for, the sealed title (the
 plugin's English `<name> · <label>`) stays. On any failure — a null `sealed`, no pairing, a
-wrong key, a tampered blob, running out of time — the banner stays content-free, with only
-`New activity` localized. Format and test vector: `hermex-push`
+wrong key, a tampered blob, running out of time before it opens — the banner stays
+content-free, with only `New activity` localized. Running out of time while donating a bot's
+avatar delivers the opened banner without it. Format and test vector: `hermex-push`
 `plugin/hermex_push_tests/fixtures/sealed_preview.json`.
 
-Target membership is deliberate. The extension compiles `NotificationService.swift` and
-`HermesMobile/Push/PushPreview.swift` and bundles `Localizable.xcstrings`; that shared
-file imports only Foundation, CryptoKit, Security and UserNotifications, and reads the
-push access group with `SecItemCopyMatching` so KeychainAccess is not linked. Its
-entitlement is the push Keychain group alone: no app group, no networking, no SwiftData.
-`PushPreviewKeys` decodes the same Keychain JSON `KeychainPushPairingStore` writes, so a
-rename of `installKey` or `previewKey` in `PushPairing` breaks previews.
+Target membership is deliberate. The extension compiles `NotificationService.swift`,
+`HermesMobile/Push/PushPreview.swift` and `HermesMobile/Push/PushSender.swift` and bundles
+`Localizable.xcstrings`; the shared files import only Foundation, CryptoKit, Security,
+UserNotifications and Intents, and read the push access group with `SecItemCopyMatching`
+so KeychainAccess is not linked. Its entitlements are the push Keychain group and the app
+group, which it only reads avatars from: no networking, no SwiftData.
+`PushPreviewKeys` decodes the same Keychain JSON `KeychainPushPairingStore` writes, and
+takes the server from the item's `push_pairing::<server URL>` account, so a rename of
+`installKey` or `previewKey` in `PushPairing`, or of that key, breaks previews or avatars.
+
+A bot's banner shows the bot's avatar in place of the app icon, as a communication
+notification (#957). While a paired server's Bots inbox loads its roster and avatars,
+`PushAvatarPublisher` renders each bot's photo, or its drawn face on a dark tile, to one
+PNG under `NotificationAvatars/` in the app group, named by digests of the server URL and
+the Profile plus the look revision; an unchanged revision is not drawn again. A roster
+without a bot drops its file, an unpaired server drops all of its files, and forgetting or
+turning off a server's push removes them along with the system's donations for that
+server. After it opens the preview, the extension looks for the sealed Profile's avatar
+(`default` for the default's `""`) under every server paired with the payload's install,
+never another install's. With `bot_name` and a file, it donates an incoming
+`INSendMessageIntent` from that bot and delivers `content.updating(from:)`; anything
+else, a failed donation included, delivers the opened banner as before. iOS titles a
+communication banner with the sender's name and drops its subtitle, so the sender is
+named with the banner's title (`<name> · Approval needed`) and the subtitle becomes the
+body's first line. The intent carries no message text, the relay's `thread-id` as the
+conversation, and the server's digest as the donation group. The app target has the Communication Notifications
+entitlement, and both targets declare `INSendMessageIntent` in `NSUserActivityTypes`.
+Communication notifications break through a scheduled notification summary by default.
 
 The Profile exists only inside the ciphertext, so the extension writes it back to
 `userInfo["hermex_profile"]` (a named Profile only: the default's `""` stays out).

@@ -26,11 +26,19 @@ In `HermesNotificationService`, the system calls `serviceExtensionTimeWillExpire
 
 Lives in: `HermesNotificationService/NotificationService.swift`
 
-## Keep shared push preview code to Foundation, CryptoKit and Security
+## Keep shared push preview code to Foundation, CryptoKit, Security and Intents
 
-`PushPreview.swift` is shared by the app and `HermesNotificationService`, and the extension links no networking, no SwiftData, and no third-party package, so nothing in that file may reach for one. `PushPreviewKeys.stored` reads every pairing in the shared push access group with Security directly, so the extension does not link KeychainAccess; the items are the generic passwords `KeychainPushPairingStore` writes, and anything unreadable is skipped.
+`PushPreview.swift` and `PushSender.swift` are shared by the app and `HermesNotificationService`, and the extension links no networking, no SwiftData, and no third-party package, so nothing in those files may reach for one. Intents is there only for the bot avatar's communication notification. `PushPreviewKeys.stored` reads every pairing in the shared push access group with Security directly, so the extension does not link KeychainAccess; the items are the generic passwords `KeychainPushPairingStore` writes, and anything unreadable is skipped.
 
-Lives in: `HermesMobile/Push/PushPreview.swift`
+Lives in: `HermesMobile/Push/PushPreview.swift`, `HermesMobile/Push/PushSender.swift`
+
+## Show a bot's avatar through a communication notification without its text
+
+iOS draws a sender image in place of the app icon only for a communication notification, so the extension donates an incoming `INSendMessageIntent` and delivers `content.updating(from:)` (#957). The donation outlives the banner in the system's interaction store, so the intent carries the bot's name, avatar and the relay's opaque `thread-id`, never the decrypted message text, and its group is the server's digest so forgetting a server's push deletes them. iOS draws a communication banner's title from the sender's name and drops `subtitle` (checked on iOS 27.3), which would hide an approval's label and description, so the sender is named with the banner's whole title and the subtitle moves into the body's first line. Apple asks for the donation to finish before the update; a failed donation delivers the opened banner instead, and so does running out of time, since `didReceive` makes the opened content the fallback before it donates.
+
+The extension can neither reach the host nor draw SwiftUI, so the app renders the avatars into the app group while a Bots inbox loads, only for servers with a push pairing so a user without push pays nothing. Files are named by the server URL and the Profile, not by install, connection UUID or the Profile alone: equal Profile names on two servers never share an image, and the extension looks only under the servers paired with the payload's install.
+
+Lives in: `HermesNotificationService/NotificationService.swift`, `HermesMobile/Push/PushSender.swift`, `HermesMobile/Push/PushAvatarPublisher.swift`
 
 ## Guard relay Live Activity loc-keys in the String Catalog
 

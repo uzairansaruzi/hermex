@@ -1,3 +1,4 @@
+import Intents
 import UserNotifications
 
 final class NotificationService: UNNotificationServiceExtension {
@@ -17,8 +18,17 @@ final class NotificationService: UNNotificationServiceExtension {
             deliver(request.content)
             return
         }
-        PushPreview.rewrite(content, candidates: PushPreviewKeys.stored())
-        deliver(content)
+        guard let opened = PushPreview.rewrite(content, candidates: PushPreviewKeys.stored()),
+              let sender = PushSender(opened, avatars: PushAvatarFile.directory()) else {
+            deliver(content)
+            return
+        }
+        let intent = sender.intent(for: content)
+        lock.withLock { delivered = content }
+        sender.donation(intent).donate { [weak self] error in
+            let updated = error == nil ? try? content.updating(from: intent) : nil
+            self?.deliver(updated ?? content)
+        }
     }
 
     override func serviceExtensionTimeWillExpire() {
