@@ -26,10 +26,10 @@ import Observation
     private(set) var foreignAuthority = false
     var draft = "" {
         didSet {
-            if let replyPrefix, !draft.hasPrefix(replyPrefix) { self.replyPrefix = nil }
+            if let replyMention { self.replyMention = replyMention.following(oldValue, to: draft) }
         }
     }
-    @ObservationIgnored private var replyPrefix: String?
+    @ObservationIgnored private var replyMention: ReplyMention?
     @ObservationIgnored private var pendingShare = ""
     @ObservationIgnored private var visibleEditors: [UUID] = []
     @ObservationIgnored private var editorPosition: ComposerEditorPosition?
@@ -48,12 +48,58 @@ import Observation
         let name: String
         let quote: String
     }
-    struct SavedDraft {
+    struct ReplyMention: Equatable {
         let text: String
-        let reply: Reply?
-        let replyPrefix: String?
-        let pendingShare: String
-        let uncertainSend: Send?
+        var offset: Int
+
+        func following(_ old: String, to new: String) -> ReplyMention? {
+            let before = Array(old.utf16), after = Array(new.utf16)
+            guard offset + text.utf16.count <= before.count,
+                  let moved = placement(from: before, to: after, prefixFirst: true),
+                  placement(from: before, to: after, prefixFirst: false) == moved else { return nil }
+            return ReplyMention(text: text, offset: moved)
+        }
+
+        private func placement(from before: [UInt16], to after: [UInt16], prefixFirst: Bool) -> Int? {
+            let shortest = min(before.count, after.count)
+            func commonPrefix(limit: Int) -> Int {
+                var count = 0
+                while count < limit, before[count] == after[count] { count += 1 }
+                return count
+            }
+            func commonSuffix(limit: Int) -> Int {
+                var count = 0
+                while count < limit, before[before.count - 1 - count] == after[after.count - 1 - count] { count += 1 }
+                return count
+            }
+            let head: Int, tail: Int
+            if prefixFirst {
+                head = commonPrefix(limit: shortest); tail = commonSuffix(limit: shortest - head)
+            } else {
+                tail = commonSuffix(limit: shortest); head = commonPrefix(limit: shortest - tail)
+            }
+            if before.count - tail <= offset { return offset + after.count - before.count }
+            if head >= offset + text.utf16.count { return offset }
+            return nil
+        }
+
+        func removed(from draft: String) -> String {
+            let utf16 = draft.utf16
+            guard let start = utf16.index(utf16.startIndex, offsetBy: offset, limitedBy: utf16.endIndex),
+                  let end = utf16.index(start, offsetBy: text.utf16.count, limitedBy: utf16.endIndex),
+                  utf16[start..<end].elementsEqual(text.utf16) else { return draft }
+            var draft = draft
+            draft.removeSubrange(start..<end)
+            return draft
+        }
+    }
+    struct SavedDraft {
+        var text = ""
+        var reply: Reply?
+        var replyMention: ReplyMention?
+        var pendingShare = ""
+        var uncertainSend: Send?
+        var editorPosition: ComposerEditorPosition?
         let authority: String?
         let epoch: Int?
 
@@ -67,11 +113,10 @@ import Observation
         }
 
         func textOnly(authority: String?, epoch: Int?) -> SavedDraft? {
-            var text = text
-            if let replyPrefix, text.hasPrefix(replyPrefix) { text.removeFirst(replyPrefix.count) }
+            let text = replyMention?.removed(from: text) ?? text
             guard text.contains(where: { !$0.isWhitespace }) || !pendingShare.isEmpty else { return nil }
-            return SavedDraft(text: text, reply: nil, replyPrefix: nil, pendingShare: pendingShare,
-                              uncertainSend: nil, authority: authority, epoch: epoch)
+            return SavedDraft(text: text, pendingShare: pendingShare, editorPosition: editorPosition,
+                              authority: authority, epoch: epoch)
         }
     }
     struct Send: Equatable {
@@ -132,9 +177,10 @@ import Observation
         if let saved = saved?.kept(in: room) {
             draft = saved.text
             reply = saved.reply
-            replyPrefix = saved.replyPrefix
+            replyMention = saved.replyMention
             pendingShare = saved.pendingShare
             uncertainSend = saved.uncertainSend
+            editorPosition = saved.editorPosition
             mergePendingShare()
         }
         if let recent = cache.recent.log(for: .init(key)) {
@@ -174,8 +220,9 @@ import Observation
         close()
         guard !uncertainDisband,
               reply != nil || uncertainSend != nil || draft.contains(where: { !$0.isWhitespace }) else { return nil }
-        let saved = SavedDraft(text: draft, reply: reply, replyPrefix: replyPrefix, pendingShare: pendingShare,
-                               uncertainSend: uncertainSend, authority: room.authority, epoch: room.epoch)
+        let saved = SavedDraft(text: draft, reply: reply, replyMention: replyMention, pendingShare: pendingShare,
+                               uncertainSend: uncertainSend, editorPosition: editorPosition,
+                               authority: room.authority, epoch: room.epoch)
         return foreignAuthority ? saved.textOnly(authority: room.authority, epoch: room.epoch) : saved
     }
 
@@ -325,8 +372,8 @@ import Observation
     var mayEditDraft: Bool { !busy && uncertainSend == nil }
     var maySend: Bool {
         guard allows("groups.send"), mayEditDraft, BotRoomRPC.validText(draft) else { return false }
-        guard let replyPrefix else { return true }
-        return draft.dropFirst(replyPrefix.count).contains { !$0.isWhitespace }
+        guard let replyMention else { return true }
+        return replyMention.removed(from: draft).contains { !$0.isWhitespace }
     }
     var mayResend: Bool { allows("groups.send") && !busy && uncertainSend != nil }
     func offersReply(to event: BotRoomEvent) -> Bool {
@@ -337,11 +384,11 @@ import Observation
 
     func reply(to event: BotRoomEvent) {
         guard mayEditDraft, offersReply(to: event), let quote = event.replyQuote else { return }
-        removeReplyPrefix()
+        removeReplyMention()
         reply = Reply(threadID: event.threadID,
                       name: event.kind == "message.user" ? event.actor["display_name"].text ?? String(localized: "You") : event.sender(in: room),
                       quote: quote)
-        replyPrefix = insertMention(replyHandle(for: event))
+        replyMention = insertMention(replyHandle(for: event))
     }
 
     func focusComposer(mentioning handle: String?) {
@@ -349,29 +396,32 @@ import Observation
         _ = insertMention(handle)
     }
 
-    private func insertMention(_ handle: String?) -> String? {
+    private func insertMention(_ handle: String?) -> ReplyMention? {
         composerFocusRequest += 1
         guard let handle, !handle.isEmpty else { return nil }
         let first = draft.split(maxSplits: 1, whereSeparator: \.isWhitespace).first.map(String.init)
         guard first?.caseInsensitiveCompare("@" + handle) != .orderedSame else { return nil }
-        let prefix = "@\(handle) "
-        draft = prefix + draft
-        return prefix
+        let mention = ReplyMention(text: "@\(handle) ", offset: 0)
+        draft = mention.text + draft
+        return mention
     }
 
     private func dropThreadState() {
         guard !busy else { dropsThreadStateWhenIdle = true; return }
         dropsThreadStateWhenIdle = false
-        removeReplyPrefix()
+        removeReplyMention()
         reply = nil; uncertainSend = nil
         mergePendingShare()
         publishLog()
     }
 
-    private func removeReplyPrefix() {
-        guard let replyPrefix else { return }
-        self.replyPrefix = nil
-        if draft.hasPrefix(replyPrefix) { draft.removeFirst(replyPrefix.count) }
+    @discardableResult private func removeReplyMention() -> NSRange? {
+        guard let replyMention else { return nil }
+        self.replyMention = nil
+        let kept = replyMention.removed(from: draft)
+        guard kept != draft else { return nil }
+        draft = kept
+        return NSRange(location: replyMention.offset, length: replyMention.text.utf16.count)
     }
 
     private func replyHandle(for event: BotRoomEvent) -> String? {
@@ -391,10 +441,11 @@ import Observation
         pendingShare = ""
     }
 
-    func cancelReply() {
-        guard mayEditDraft else { return }
-        removeReplyPrefix()
+    @discardableResult func cancelReply() -> NSRange? {
+        guard mayEditDraft else { return nil }
+        let removed = removeReplyMention()
         reply = nil
+        return removed
     }
 
     private func allows(_ method: String) -> Bool { canParticipate && capabilities.methods.contains(method) }
