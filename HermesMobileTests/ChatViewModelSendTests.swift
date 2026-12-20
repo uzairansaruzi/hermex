@@ -789,6 +789,40 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
+    func testConfirmedPhotosBlockSendBeforeTheFirstUploadStarts() async throws {
+        let viewModel = try makeViewModel { request in
+            apiTestJSONResponse(#"{"path":"/uploads/photo.jpg","mime":"image/jpeg","is_image":true}"#, for: request)
+        }
+        let data = try makeJPEGData(size: CGSize(width: 24, height: 24))
+        let batch = viewModel.uploadPhotos([HermexPickedMedia(data: data, filename: "photo.jpg")])
+
+        XCTAssertTrue(viewModel.isUploadingAttachment)
+        await batch.value
+        XCTAssertFalse(viewModel.isUploadingAttachment)
+        XCTAssertEqual(viewModel.pendingAttachments.map(\.name), ["photo.jpg"])
+    }
+
+    @MainActor
+    func testPhotoBatchKeepsAnEarlierWebUIFailureWhenTheNextPhotoSucceeds() async throws {
+        var uploadCount = 0
+        let viewModel = try makeViewModel { request in
+            uploadCount += 1
+            if uploadCount == 1 {
+                return apiTestJSONResponse(#"{"error":"Upload failed."}"#, for: request)
+            }
+            return apiTestJSONResponse(#"{"path":"/uploads/second.jpg","mime":"image/jpeg","is_image":true}"#, for: request)
+        }
+        let data = try makeJPEGData(size: CGSize(width: 24, height: 24))
+        await viewModel.uploadPhotos([
+            HermexPickedMedia(data: data, filename: "first.jpg"),
+            HermexPickedMedia(data: data, filename: "second.jpg")
+        ]).value
+
+        XCTAssertEqual(viewModel.pendingAttachments.map(\.name), ["second.jpg"])
+        XCTAssertNotNil(viewModel.uploadAttachmentErrorMessage)
+    }
+
+    @MainActor
     func testUploadAttachmentDownsamplesImagePreviewButUploadsOriginalData() async throws {
         let originalData = try makeJPEGData(size: CGSize(width: 1_600, height: 1_200))
         var uploadedBody: Data?

@@ -418,7 +418,6 @@ final class ChatAttachmentCoordinator {
         activeUploadCount += 1
         uploadStartGeneration += 1
         if reportsErrors {
-            uploadAttachmentErrorMessage = nil
             delegate?.attachmentCoordinatorWillUpload()
         }
         defer {
