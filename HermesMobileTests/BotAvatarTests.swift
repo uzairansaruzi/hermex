@@ -98,6 +98,28 @@ import XCTest
         XCTAssertEqual(store.images(connectionID: connection, current: [profile])[profile.id]?.size, saved.size)
     }
 
+    func testOverlappingChatAndInboxRefreshesBothReceiveThePhoto() async throws {
+        let store = BotAvatarStore()
+        let connection = UUID()
+        let bot = try XCTUnwrap(BotProfile(row("bot", extra: [
+            "has_avatar": .bool(true), "ui_meta_revisions": .object(["hermes-bots": .number(1)])
+        ])))
+        let inbox = BotAvatarFixtureWire(), chat = BotAvatarFixtureWire()
+        inbox.assets = ["bot": found(png(side: 4))]
+        chat.assets = inbox.assets
+        var chatPhoto: UIImage?, inboxPhoto: UIImage?
+        inbox.beforeReply = {
+            await store.refresh([bot], connectionID: connection, using: chat) {
+                chatPhoto = store.images(connectionID: connection)[bot.id]
+            }
+        }
+        await store.refresh([bot], connectionID: connection, using: inbox) {
+            inboxPhoto = store.images(connectionID: connection)[bot.id]
+        }
+        XCTAssertNotNil(chatPhoto)
+        XCTAssertNotNil(inboxPhoto)
+    }
+
     func testSameProfileNameOnTwoConnectionsStaysSeparateAndReplacementDropsTheOld() async {
         let store = BotAvatarStore()
         let first = UUID(), second = UUID()
@@ -172,7 +194,7 @@ func botAvatarDataURL(side: Int) -> String {
     var onEvent: ((BotJSON) -> Void)?
     var onDisconnect: ((Error) -> Void)?
     var assets: [String: BotJSON] = [:]
-    var beforeReply: (() -> Void)?
+    var beforeReply: (() async -> Void)?
     var failure: BotFailure = .transport
     var calls: [(String, [String: BotJSON])] = []
     func connect() async throws {}
@@ -183,7 +205,7 @@ func botAvatarDataURL(side: Int) -> String {
         calls.append((method, params))
         guard method == "profiles.get_asset" else { throw BotFailure.unsupported }
         guard let reply = assets[params["name"]?.text ?? ""] else { throw failure }
-        beforeReply?()
+        await beforeReply?()
         return reply
     }
 }

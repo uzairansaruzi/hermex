@@ -242,6 +242,7 @@ import UIKit
     private var reloadTask: Task<Void, Never>?
     private var reloadWanted = false
     private var reloadSerial = 0
+    private var avatarRefreshPending = false
     private var readsLiveStatus = true
     private var statusSerial = 0
     private var retriesStatusRead = false
@@ -585,12 +586,13 @@ import UIKit
             guard let rows = roster["profiles"].list else { throw BotFailure.unsupported }
             let previous = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
             profiles = Self.roster(rows)
-            let avatarsChanged = previous.count != profiles.count || profiles.contains { profile in
+            avatarRefreshPending = avatarRefreshPending || previous.count != profiles.count || profiles.contains { profile in
                 guard let prior = previous[profile.id] else { return true }
                 return prior.hasAvatar != profile.hasAvatar || prior.lookRevision != profile.lookRevision
                     || prior.look != profile.look
             }
-            for profile in profiles where !profile.hasAvatar && previous[profile.id]?.hasAvatar == true {
+            for profile in profiles where previous[profile.id]?.hasAvatar == true &&
+                (!profile.hasAvatar || previous[profile.id]?.lookRevision != profile.lookRevision) {
                 PushAvatarPublisher.shared.forget(server: server, profile: profile.id)
             }
             adoptNewChats()
@@ -627,7 +629,7 @@ import UIKit
                 guard wire === client, serial == reloadSerial else { return false }
             }
             startLiveStatusRead(client)
-            if avatarsChanged && link == .live { await refreshAvatars(client) }
+            if avatarRefreshPending && link == .live { await refreshAvatars(client) }
             return true
         } catch {
             guard wire === client, serial == reloadSerial else { return false }
@@ -944,10 +946,13 @@ import UIKit
 
     private func refreshAvatars(_ client: any BotTransport) async {
         guard let connection else { return }
-        await avatarStore.refresh(profiles, connectionID: connection.id, using: client) {
+        let serial = reloadSerial
+        avatarRefreshPending = true
+        let complete = await avatarStore.refresh(profiles, connectionID: connection.id, using: client) {
             if wire === client { avatars = avatarStore.images(connectionID: connection.id) }
         }
-        guard wire === client, !Task.isCancelled else { return }
+        guard wire === client, serial == reloadSerial, !Task.isCancelled else { return }
+        avatarRefreshPending = !complete
         PushAvatarPublisher.shared.publish(profiles, server: server,
                                            photos: avatarStore.images(connectionID: connection.id, current: profiles))
         await widgets.renderAvatars(profiles, server: server, connectionID: connection.id, photos: avatars)

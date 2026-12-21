@@ -66,6 +66,14 @@ import SwiftUI
         XCTAssertEqual(inbox.avatars["bot"]?.size.width, 4)
 
         wire.roster = [photo(2)]
+        wire.avatar = nil
+        let attempted = expectation(description: "Requested the revised avatar")
+        wire.onCall = { if $0 == "profiles.get_asset" { attempted.fulfill() } }
+        wire.emit("sessions.changed")
+        await fulfillment(of: [attempted], timeout: 5)
+        wire.onCall = nil
+        XCTAssertNil(inbox.avatars["bot"])
+
         wire.avatar = botAvatarDataURL(side: 16)
         wire.emit("sessions.changed")
         await settle(inbox) { $0.avatars["bot"]?.size.width == 16 }
@@ -1624,7 +1632,7 @@ import SwiftUI
             if holdsList { await withCheckedContinuation { held.append($0) } }
             return .object(["profiles": .array(roster), "bot_mode_protocol": .bool(true)])
         case "profiles.get_asset":
-            guard let avatar else { throw BotFailure.unsupported }
+            guard let avatar else { throw BotFailure.transport }
             return .object(["found": .bool(true), "data": .string(avatar)])
         case "profiles.configure":
             guard let configure else { throw BotFailure.unsupported }

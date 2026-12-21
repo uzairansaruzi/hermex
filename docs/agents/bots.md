@@ -2720,10 +2720,13 @@ PNG under `NotificationAvatars/` in the app group, named by digests of the serve
 the Profile plus the look revision and whether the bot has an asset. Clearing or
 replacing a photo can leave the look revision unchanged. A freshly fetched photo
 replaces the file atomically. A failed write preserves the last image at that path.
-Roster and appearance changes fetch missing or revised photos before publishing.
-Removed bots and cleared assets lose their files immediately. Session activity alone
-skips this work. Unpairing or forgetting
-a server removes its files before asking iOS to delete that server's donations.
+The inbox drops obsolete photos when a roster removes a bot, clears an asset or
+changes its look revision. Chat and inbox refreshes share the result for a given
+revision. A superseded roster read or a failed fetch leaves the refresh pending
+for the next roster update. Session activity alone otherwise skips this work.
+A host-side replacement with no change to the revision or asset flag can remain
+cached until the next fresh fetch. Unpairing or forgetting a server requests removal
+of its files before asking iOS to delete that server's donations.
 If the original file or Keychain pairing disappears or changes during donation,
 the extension requests deletion of the late interaction and delivers the ordinary
 opened banner.
