@@ -52,8 +52,16 @@ struct PushPreviewKeys: Decodable, Equatable {
     let installKey: String
     let previewKey: String
     var server: String?
+    var notificationGeneration: UUID?
 
-    private enum CodingKeys: String, CodingKey { case installKey, previewKey }
+    private enum CodingKeys: String, CodingKey { case installKey, previewKey, notificationGeneration }
+
+    struct Pairing: Equatable {
+        let server: String
+        let generation: UUID?
+    }
+
+    var pairing: Pairing? { server.map { Pairing(server: $0, generation: notificationGeneration) } }
 
     init(installKey: String, previewKey: String, server: String? = nil) {
         self.installKey = installKey
@@ -105,7 +113,7 @@ struct PushPreviewKeys: Decodable, Equatable {
 struct OpenedPush: Equatable {
     let preview: PushPreview
     let source: String?
-    let servers: [String]
+    let pairings: [PushPreviewKeys.Pairing]
 }
 
 extension PushPreview {
@@ -128,7 +136,7 @@ extension PushPreview {
         if let profile = preview.profile, !profile.isEmpty {
             content.userInfo[PushPayload.profileKey] = profile
         }
-        return OpenedPush(preview: preview, source: payload.source, servers: matching.compactMap(\.server))
+        return OpenedPush(preview: preview, source: payload.source, pairings: matching.compactMap(\.pairing))
     }
 
     func localizedTitle(kind: String?) -> String? {

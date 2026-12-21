@@ -34,6 +34,7 @@ enum PushAvatarFile {
 }
 
 struct PushSender {
+    private let pairing: PushPreviewKeys.Pairing
     private let avatarFile: FileHandle
     let image: Data
     let person: String
@@ -42,10 +43,12 @@ struct PushSender {
     init?(_ opened: OpenedPush, avatars directory: URL?) {
         guard opened.source == "bot", opened.preview.botName?.isEmpty == false, let directory else { return nil }
         let profile = opened.preview.profile.flatMap { $0.isEmpty ? nil : $0 } ?? "default"
-        for server in opened.servers {
+        for pairing in opened.pairings {
+            let server = pairing.server
             guard let url = PushAvatarFile.find(server: server, profile: profile, in: directory),
                   let file = try? FileHandle(forReadingFrom: url),
                   let image = try? file.readToEnd(), !image.isEmpty else { continue }
+            self.pairing = pairing
             avatarFile = file
             self.image = image
             self.person = PushAvatarFile.prefix(server: server, profile: profile)
@@ -55,7 +58,8 @@ struct PushSender {
         return nil
     }
 
-    var avatarIsPublished: Bool {
+    func shouldKeepDonation(pairings: [PushPreviewKeys]) -> Bool {
+        guard pairings.contains(where: { $0.pairing == pairing }) else { return false }
         var info = stat()
         return fstat(avatarFile.fileDescriptor, &info) == 0 && info.st_nlink > 0
     }

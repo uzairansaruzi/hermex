@@ -35,7 +35,7 @@ final class NotificationService: UNNotificationServiceExtension {
                 self?.deliver(content)
                 return
             }
-            guard sender.avatarIsPublished else {
+            guard sender.shouldKeepDonation(pairings: PushPreviewKeys.stored()) else {
                 INInteraction.delete(with: [interaction.identifier]) { [weak self] _ in self?.deliver(content) }
                 return
             }

@@ -465,19 +465,27 @@ import XCTest
         approval.threadIdentifier = "thread-1"
         let opened = try XCTUnwrap(PushPreview.rewrite(approval, candidates: candidates))
         let bot = try XCTUnwrap(PushSender(opened, avatars: directory))
-        XCTAssertTrue(bot.avatarIsPublished)
         let intent = bot.intent(for: approval)
         XCTAssertEqual(intent.sender?.displayName, approval.title)
         XCTAssertNil(intent.content, "The donation outlives the banner, so it never carries the decrypted text")
         XCTAssertEqual(intent.conversationIdentifier, "thread-1")
         XCTAssertEqual(approval.body, "Sealed subtitle\nSealed body", "iOS drops a communication banner's subtitle")
         XCTAssertEqual(approval.subtitle, "")
-        PushAvatarPublisher(directory: directory, forgetDonations: { _ in }) { _ in true }.remove(server: lan)
-        XCTAssertFalse(bot.avatarIsPublished)
+        let donation = bot.donation(intent)
+        XCTAssertTrue(bot.shouldKeepDonation(pairings: candidates))
+        let unpaired = candidates.filter { $0.server != lan.absoluteString }
+        XCTAssertFalse(bot.shouldKeepDonation(pairings: unpaired), "The original file remains after a failed removal")
+        var replacement = try XCTUnwrap(candidates.first { $0.server == lan.absoluteString })
+        replacement.notificationGeneration = UUID()
+        XCTAssertFalse(bot.shouldKeepDonation(pairings: unpaired + [replacement]))
+        var removedGroup: String?
+        PushAvatarPublisher(directory: directory, forgetDonations: { removedGroup = $0 }) { _ in true }.remove(server: lan)
+        XCTAssertEqual(removedGroup, donation.groupIdentifier)
+        XCTAssertFalse(bot.shouldKeepDonation(pairings: candidates))
         try avatar.write(to: directory.appendingPathComponent(
             PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", revision: 2)))
-        XCTAssertFalse(bot.avatarIsPublished)
-        XCTAssertTrue(try XCTUnwrap(PushSender(opened, avatars: directory)).avatarIsPublished)
+        XCTAssertFalse(bot.shouldKeepDonation(pairings: candidates))
+        XCTAssertTrue(try XCTUnwrap(PushSender(opened, avatars: directory)).shouldKeepDonation(pairings: candidates))
     }
 
     func testReplacingAPhotoUpdatesTheNotificationAvatarAtTheSameLookRevision() throws {

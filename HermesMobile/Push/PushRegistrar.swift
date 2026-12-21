@@ -108,6 +108,7 @@ enum PushRegistrarError: Error, Equatable {
 
             var stored = pairing
             stored.registeredToken = token
+            stored.notificationGeneration = UUID()
             do {
                 try store.save(stored, for: server)
             } catch {
@@ -188,7 +189,9 @@ enum PushRegistrarError: Error, Equatable {
             guard try store.pairing(for: destination) == nil else { return .destinationAlreadyPaired }
             guard let stored = try store.pairing(for: source) else { return .sourceUnpaired }
             guard sameInstall(stored, install) else { return .differentInstall }
-            try store.save(stored, for: destination)
+            var copy = stored
+            copy.notificationGeneration = UUID()
+            try store.save(copy, for: destination)
             return .copied
         }
     }

@@ -6,6 +6,7 @@ struct PushPairing: Codable, Equatable, Sendable {
     let installKey: String
     let previewKey: String
     var registeredToken: String?
+    var notificationGeneration: UUID?
     var preferences: PushPreferences?
     var preferencesNeedSync: Bool?
     var effectivePreferences: PushPreferences { preferences ?? PushPreferences() }

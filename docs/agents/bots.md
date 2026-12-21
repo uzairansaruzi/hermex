@@ -2719,10 +2719,12 @@ PNG under `NotificationAvatars/` in the app group, named by digests of the serve
 the Profile plus the look revision and whether the bot has an asset. Clearing or
 replacing a photo can leave the look revision unchanged. A freshly fetched photo
 replaces the file atomically. A failed write preserves the last image at that path.
-Roster reloads drop files for removed bots and cleared assets. Unpairing or forgetting
+Roster and appearance changes republish current images from memory and drop obsolete
+files. Session activity alone skips this work. Unpairing or forgetting
 a server removes its files before asking iOS to delete that server's donations.
-If the original file disappears during donation, the extension requests deletion
-of the late interaction and delivers the ordinary opened banner.
+If the original file or Keychain pairing disappears or changes during donation,
+the extension requests deletion of the late interaction and delivers the ordinary
+opened banner.
 After it opens the preview, the extension looks for the sealed Profile's avatar
 (`default` for the default's `""`) under every server paired with the payload's install,
 never another install's. For a `bot` source with `bot_name` and a file (`webui` and

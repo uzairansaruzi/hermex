@@ -208,7 +208,10 @@ final class MoveToHermesCommitTests: XCTestCase {
         let outcome = await harness.carry(source, destination, reads: pairing(install: "a"))
 
         XCTAssertEqual(outcome, .copied)
-        XCTAssertEqual(harness.store.pairings[destination], stored)
+        let copy = try XCTUnwrap(harness.store.pairings[destination])
+        XCTAssertTrue(copy.hasSameRegistration(as: stored))
+        XCTAssertEqual(copy.preferences, stored.preferences)
+        XCTAssertNotEqual(copy.notificationGeneration, stored.notificationGeneration)
         XCTAssertEqual(harness.store.pairings[source], stored)
         XCTAssertEqual(harness.reads, 1)
         XCTAssertEqual(harness.relay.calls, 0)

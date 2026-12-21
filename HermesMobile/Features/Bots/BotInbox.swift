@@ -583,12 +583,14 @@ import UIKit
             let roster = try await client.call(.profilesList(includeSessions: true))
             guard wire === client, serial == reloadSerial else { return false }
             guard let rows = roster["profiles"].list else { throw BotFailure.unsupported }
-            let previous = Set(profiles.map(\.id))
-            let hadAsset = Set(profiles.filter(\.hasAvatar).map(\.id))
+            let previous = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
             profiles = Self.roster(rows)
-            for profile in profiles where !profile.hasAvatar && hadAsset.contains(profile.id) {
-                PushAvatarPublisher.shared.forget(server: server, profile: profile.id)
+            let avatarsChanged = previous.count != profiles.count || profiles.contains { profile in
+                guard let prior = previous[profile.id] else { return true }
+                return prior.hasAvatar != profile.hasAvatar || prior.lookRevision != profile.lookRevision
+                    || prior.look != profile.look
             }
+            if avatarsChanged, let connection { publishNotificationAvatars(connection) }
             adoptNewChats()
             setReconnecting(false)
             if profileNames.save(profiles.map { .init(profile: $0.id, title: $0.name, model: $0.model) }, for: server) {
@@ -606,9 +608,8 @@ import UIKit
             let present = Set(profiles.map(\.id))
             let kept = Set(present.map(ChatRow.botID))
             dropChatSlots { $0.hasPrefix(ChatRow.botID("")) && !kept.contains($0) }
-            for name in previous.subtracting(present) {
-                PushAvatarPublisher.shared.forget(server: server, profile: name)
-                if let connection, let offlineCache {
+            if let connection, let offlineCache {
+                for name in previous.keys where !present.contains(name) {
                     try? CacheStore.removeHermesBotChats(serverURL: server, connectionID: connection.id, profile: name, in: offlineCache)
                 }
             }
@@ -943,9 +944,13 @@ import UIKit
             if wire === client { avatars = avatarStore.images(connectionID: connection.id) }
         }
         guard wire === client, !Task.isCancelled else { return }
+        publishNotificationAvatars(connection)
+        await widgets.renderAvatars(profiles, server: server, connectionID: connection.id, photos: avatars)
+    }
+
+    private func publishNotificationAvatars(_ connection: BotConnection) {
         PushAvatarPublisher.shared.publish(profiles, server: server,
                                            photos: avatarStore.images(connectionID: connection.id, current: profiles))
-        await widgets.renderAvatars(profiles, server: server, connectionID: connection.id, photos: avatars)
     }
 
     private func drop(_ client: any BotTransport, error: Error) {
