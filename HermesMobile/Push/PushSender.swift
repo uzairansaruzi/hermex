@@ -18,8 +18,8 @@ enum PushAvatarFile {
 
     static func prefix(server: String, profile: String) -> String { "\(prefix(server: server))\(digest(profile))-" }
 
-    static func name(server: String, profile: String, generation: UUID?) -> String {
-        "\(prefix(server: server, profile: profile))\(generation?.uuidString ?? "legacy").png"
+    static func name(server: String, profile: String, generation: UUID) -> String {
+        "\(prefix(server: server, profile: profile))\(generation.uuidString).png"
     }
 
     private static func digest(_ text: String) -> String {

@@ -58,10 +58,13 @@ struct PushPreviewKeys: Decodable, Equatable {
 
     struct Pairing: Equatable {
         let server: String
-        let generation: UUID?
+        let generation: UUID
     }
 
-    var pairing: Pairing? { server.map { Pairing(server: $0, generation: notificationGeneration) } }
+    var pairing: Pairing? {
+        guard let server, let notificationGeneration else { return nil }
+        return Pairing(server: server, generation: notificationGeneration)
+    }
 
     init(installKey: String, previewKey: String, server: String? = nil) {
         self.installKey = installKey

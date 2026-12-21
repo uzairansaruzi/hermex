@@ -946,6 +946,27 @@ import UIKit
         }
     }
 
+    var hasCurrentConnection: Bool {
+        guard let connection else { return false }
+        return (try? store.load(server: server))?.id == connection.id
+    }
+
+    var notificationPhotos: [String: UIImage] {
+        guard let connection else { return [:] }
+        return avatarStore.images(connectionID: connection.id, current: profiles)
+    }
+
+    func refreshChangedPhotos(from chat: [BotProfile]) {
+        guard link == .live else { return }
+        let current = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
+        if chat.contains(where: { bot in
+            guard let existing = current[bot.id], let revision = bot.lookRevision else { return false }
+            return (bot.hasAvatar || existing.hasAvatar) && revision > (existing.lookRevision ?? -1)
+        }) {
+            noteChange()
+        }
+    }
+
     private func refreshAvatars(_ client: any BotTransport) async {
         guard let connection else { return }
         let serial = reloadSerial
@@ -957,8 +978,7 @@ import UIKit
         }
         guard wire === client, serial == reloadSerial, !Task.isCancelled else { return }
         avatarRefreshPending = !complete
-        PushAvatarPublisher.shared.publish(profiles, server: server,
-                                           photos: avatarStore.images(connectionID: connection.id, current: profiles))
+        PushAvatarPublisher.shared.publish(self)
         await widgets.renderAvatars(profiles, server: server, connectionID: connection.id, photos: avatars)
     }
 

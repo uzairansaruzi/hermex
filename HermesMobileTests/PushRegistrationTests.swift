@@ -292,6 +292,36 @@ final class PushRegistrationTests: XCTestCase {
         XCTAssertEqual(harness.store.pairings[serverA]?.registeredToken, "0a1b")
     }
 
+    func testEnablingAgainPublishesTheOpenInboxForTheNewPairing() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let harness = Harness(avatarDirectory: directory)
+        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
+        try store.save(BotConnection(id: UUID(), name: "Bot", address: serverA, username: "u", password: "p"), server: serverA)
+        let wire = BotInboxFixtureWire(roster: [.object(["name": .string("research")])])
+        let inbox = BotInbox(server: serverA, store: store, avatarStore: BotAvatarStore(),
+                             rosterCache: BotRosterCache(directory: directory.appendingPathComponent("roster")),
+                             makeWire: { _ in wire })
+        await inbox.open()
+        defer { inbox.close() }
+        harness.avatars.publish(inbox)
+        harness.deliverTokenOnRegister("0a1b")
+        let pairing = harness.pairing(install: installA)
+        func enable() async throws -> OpenedPush {
+            try await harness.registrar.enable(pairing, for: serverA)
+            let generation = try XCTUnwrap(harness.store.pairings[serverA]?.notificationGeneration)
+            return OpenedPush(preview: PushPreview(profile: "research", botName: "Research"), source: "bot",
+                              pairings: [.init(server: serverA.absoluteString, generation: generation)])
+        }
+        let first = try await enable()
+        XCTAssertNotNil(PushSender(first, avatars: directory))
+        try await harness.registrar.disable(for: serverA)
+        XCTAssertNil(PushSender(first, avatars: directory))
+        let second = try await enable()
+        XCTAssertNil(PushSender(first, avatars: directory))
+        XCTAssertNotNil(PushSender(second, avatars: directory))
+    }
+
     func testEnableWithoutPermissionNeverAsksForATokenOrStoresAnything() async {
         let harness = Harness()
         harness.authorization.granted = false
@@ -333,6 +363,20 @@ final class PushRegistrationTests: XCTestCase {
         let harness = Harness()
         harness.registrar.refreshOnLaunch()
         XCTAssertEqual(harness.remoteNotifications.registerCount, 0)
+    }
+
+    func testLaunchAssignsAnAvatarGenerationOnlyToOlderPairings() throws {
+        let harness = Harness()
+        let legacy = harness.pairing(install: installA, registeredToken: "0a1b")
+        harness.store.pairings[serverA] = legacy
+        harness.registrar.refreshOnLaunch()
+        let first = try XCTUnwrap(harness.store.pairings[serverA]?.notificationGeneration)
+        harness.registrar.refreshOnLaunch()
+        XCTAssertEqual(harness.store.pairings[serverA]?.notificationGeneration, first)
+        harness.store.pairings[serverA] = legacy
+        harness.registrar.refreshOnLaunch()
+        let afterRollback = try XCTUnwrap(harness.store.pairings[serverA]?.notificationGeneration)
+        XCTAssertNotEqual(afterRollback, first)
     }
 
     func testLaunchRefreshReregistersEveryPairedServer() async {
@@ -1286,13 +1330,20 @@ private final class Harness {
     let authorization = StubNotificationAuthorization()
     let registrar: PushRegistrar
 
-    init() {
+    let avatars: PushAvatarPublisher
+
+    init(avatarDirectory: URL? = nil) {
+        avatars = PushAvatarPublisher(directory: avatarDirectory, forgetDonations: { _ in }) { [store] server in
+            guard let generation = store.pairings[server]?.notificationGeneration else { return nil }
+            return .init(server: server.absoluteString, generation: generation)
+        }
         registrar = PushRegistrar(
             store: store,
             relay: relay,
             remoteNotifications: remoteNotifications,
             authorization: authorization,
-            identity: PushBuildIdentity(bundleID: "com.uzairansar.hermesmobile", environment: .sandbox)
+            identity: PushBuildIdentity(bundleID: "com.uzairansar.hermesmobile", environment: .sandbox),
+            avatars: avatars
         )
     }
 

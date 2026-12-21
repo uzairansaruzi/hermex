@@ -79,6 +79,24 @@ import SwiftUI
         await settle(inbox) { $0.avatars["bot"]?.size.width == 16 }
     }
 
+    func testNewerPhotoInChatRefreshesTheOpenInboxWithoutASessionEvent() async throws {
+        func photo(_ revision: Int) -> BotJSON {
+            var fields = row("bot", look: ["imageKind": .string("photo")], revision: revision).fields ?? [:]
+            fields["has_avatar"] = .bool(true)
+            return .object(fields)
+        }
+        let wire = BotInboxFixtureWire(roster: [photo(1)])
+        wire.avatar = botAvatarDataURL(side: 4)
+        let inbox = try makeInbox(wires: [wire])
+        await inbox.open()
+        defer { inbox.close() }
+        let connection = try XCTUnwrap(inbox.connection)
+        wire.roster = [photo(2)]
+        wire.avatar = botAvatarDataURL(side: 16)
+        PushAvatarPublisher.shared.chatLoaded(wire.roster.compactMap(BotProfile.init), server: server, connectionID: connection.id)
+        await settle(inbox) { $0.avatars["bot"]?.size.width == 16 }
+    }
+
     func testSessionsChangedBurstCoalescesIntoBoundedReloads() async throws {
         let wire = BotInboxFixtureWire(roster: [row("triage", lastActive: 100, preview: "old")])
         let inbox = try makeInbox(wires: [wire])

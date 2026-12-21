@@ -162,6 +162,8 @@ enum HermesProfilePreference {
             avatars = store.images(connectionID: connectionID)
             onAvatarsChange?()
         }
+        guard !Task.isCancelled, engine.generation == attempt, engine.connectionState == .connected else { return }
+        PushAvatarPublisher.shared.chatLoaded(bots, server: engine.server, connectionID: connectionID)
     }
 
     func disconnect() { reportedModel = nil; controls.disconnect() }

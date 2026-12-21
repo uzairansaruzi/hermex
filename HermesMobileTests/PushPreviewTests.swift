@@ -434,11 +434,13 @@ import XCTest
         let other = URL(string: "https://other.example")!
         let account = KeychainPushPairingStore.key(for: lan)
         XCTAssertEqual(PushPreviewKeys.server(fromAccount: account), lan.absoluteString)
-        let candidates = [
+        let generation = UUID()
+        var candidates = [
             PushPreviewKeys(installKey: String(repeating: "f", count: 64), previewKey: keys.previewKey, server: other.absoluteString),
             PushPreviewKeys(installKey: keys.installKey, previewKey: keys.previewKey, server: server.absoluteString),
             PushPreviewKeys(installKey: keys.installKey, previewKey: keys.previewKey, server: PushPreviewKeys.server(fromAccount: account))
         ]
+        for index in candidates.indices { candidates[index].notificationGeneration = generation }
         func sender(profile: String, botName: String? = "Inbox Triage", source: String = "bot") throws -> PushSender? {
             let preview = PushPreview(title: "t", body: "b", profile: profile, botName: botName)
             let content = banner(sealed: try XCTUnwrap(PushPreview.seal(preview, keys: keys)))
@@ -447,18 +449,18 @@ import XCTest
         }
         let avatar = Data("png".utf8)
         try avatar.write(to: directory.appendingPathComponent(
-            PushAvatarFile.name(server: other.absoluteString, profile: "inbox-triage", generation: nil)))
+            PushAvatarFile.name(server: other.absoluteString, profile: "inbox-triage", generation: generation)))
         XCTAssertNil(try sender(profile: "inbox-triage"))
 
         try avatar.write(to: directory.appendingPathComponent(
-            PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", generation: nil)))
+            PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", generation: generation)))
         XCTAssertEqual(try sender(profile: "inbox-triage")?.image, avatar)
         XCTAssertNil(try sender(profile: "inbox-triage", botName: nil))
         XCTAssertNil(try sender(profile: "inbox-triage", source: "webui"), "A webui or other banner is not from a bot")
         XCTAssertNil(try sender(profile: ""))
 
         try avatar.write(to: directory.appendingPathComponent(
-            PushAvatarFile.name(server: server.absoluteString, profile: "default", generation: nil)))
+            PushAvatarFile.name(server: server.absoluteString, profile: "default", generation: generation)))
         XCTAssertEqual(try sender(profile: "")?.image, avatar)
 
         let approval = try namedBanner(kind: "approval", botName: "Inbox Triage")
@@ -476,13 +478,16 @@ import XCTest
         let unpaired = candidates.filter { $0.server != lan.absoluteString }
         XCTAssertFalse(bot.shouldKeepDonation(pairings: unpaired), "The original file remains after a failed removal")
         var replacement = try XCTUnwrap(candidates.first { $0.server == lan.absoluteString })
-        replacement.notificationGeneration = UUID()
+        replacement.notificationGeneration = nil
+        XCTAssertNil(replacement.pairing, "A pairing saved by an older build cannot select a leftover avatar")
+        let newGeneration = UUID()
+        replacement.notificationGeneration = newGeneration
         XCTAssertFalse(bot.shouldKeepDonation(pairings: unpaired + [replacement]))
         let renewed = OpenedPush(preview: opened.preview, source: opened.source,
                                  pairings: [try XCTUnwrap(replacement.pairing)])
         XCTAssertNil(PushSender(renewed, avatars: directory))
         let newFile = PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage",
-                                          generation: replacement.notificationGeneration)
+                                          generation: newGeneration)
         let fresh = Data("fresh".utf8)
         try fresh.write(to: directory.appendingPathComponent(newFile))
         XCTAssertEqual(PushSender(renewed, avatars: directory)?.image, fresh)
@@ -491,7 +496,7 @@ import XCTest
         XCTAssertEqual(removedGroup, donation.groupIdentifier)
         XCTAssertFalse(bot.shouldKeepDonation(pairings: candidates))
         try avatar.write(to: directory.appendingPathComponent(
-            PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", generation: nil)))
+            PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", generation: generation)))
         XCTAssertFalse(bot.shouldKeepDonation(pairings: candidates))
         XCTAssertTrue(try XCTUnwrap(PushSender(opened, avatars: directory)).shouldKeepDonation(pairings: candidates))
     }
@@ -531,10 +536,11 @@ import XCTest
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let other = URL(string: "https://other.example")!
+        let generation = UUID()
         var paired: Set<URL> = [server, other]
         var forgotten: [String] = []
         let publisher = PushAvatarPublisher(directory: directory, forgetDonations: { forgotten.append($0) }) {
-            paired.contains($0) ? .init(server: $0.absoluteString, generation: nil) : nil
+            paired.contains($0) ? .init(server: $0.absoluteString, generation: generation) : nil
         }
         func profile(_ name: String, revision: Int) -> BotProfile {
             BotProfile(.object(["name": .string(name), "ui_meta_revisions": .object(["hermes-bots": .number(Double(revision))])]))!
@@ -544,7 +550,7 @@ import XCTest
             return Set(((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { $0.hasPrefix(prefix) })
         }
         func name(_ server: URL, _ profile: String) -> String {
-            PushAvatarFile.name(server: server.absoluteString, profile: profile, generation: nil)
+            PushAvatarFile.name(server: server.absoluteString, profile: profile, generation: generation)
         }
 
         publisher.publish([profile("default", revision: 1), profile("research", revision: 1)], server: server, photos: [:])

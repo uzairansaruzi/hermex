@@ -3,8 +3,8 @@ import SwiftUI
 
 @MainActor final class PushAvatarPublisher {
     static let shared = PushAvatarPublisher(directory: PushAvatarFile.directory()) { server in
-        guard let pairing = try? KeychainPushPairingStore()?.pairing(for: server) else { return nil }
-        return .init(server: server.absoluteString, generation: pairing.notificationGeneration)
+        guard let generation = try? KeychainPushPairingStore()?.pairing(for: server)?.notificationGeneration else { return nil }
+        return .init(server: server.absoluteString, generation: generation)
     }
 
     private struct Rendered {
@@ -12,6 +12,7 @@ import SwiftUI
         let drawnRevision: Int?
     }
 
+    private let inboxes = NSMapTable<NSURL, BotInbox>.strongToWeakObjects()
     private var rendered: [String: Rendered] = [:]
     private let directory: URL?
     private let pairing: @MainActor (URL) -> PushPreviewKeys.Pairing?
@@ -22,6 +23,21 @@ import SwiftUI
         self.directory = directory
         self.pairing = pairing
         self.forgetDonations = forgetDonations
+    }
+
+    func publish(_ inbox: BotInbox) {
+        inboxes.setObject(inbox, forKey: inbox.server as NSURL)
+        publish(inbox.profiles, server: inbox.server, photos: inbox.notificationPhotos)
+    }
+
+    func republish(server: URL) {
+        guard let inbox = inboxes.object(forKey: server as NSURL), inbox.hasCurrentConnection else { return }
+        publish(inbox)
+    }
+
+    func chatLoaded(_ profiles: [BotProfile], server: URL, connectionID: UUID) {
+        guard let inbox = inboxes.object(forKey: server as NSURL), inbox.connection?.id == connectionID else { return }
+        inbox.refreshChangedPhotos(from: profiles)
     }
 
     func publish(_ profiles: [BotProfile], server: URL, photos: [String: UIImage]) {
