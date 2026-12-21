@@ -51,8 +51,10 @@ see [Push provisioning](bots.md#push-provisioning) and
   Settings can also send one test `reply` through the paired relay, sealed on
   the phone, to check relay → APNs → extension (not host → relay).
 - **Notification Service Extension.** `HermesNotificationService` opens the
-  sealed preview on device with the preview key and rewrites the banner. On
-  any failure the banner stays content-free.
+  sealed preview on device with the preview key. If opening fails, the banner
+  stays content-free. After opening, a missing avatar, a failed donation or
+  update, or a timeout during donation delivers the ordinary opened banner.
+  Eligible bot notifications use the avatar the app published to the app group ([Push previews and taps](bots.md#push-previews-and-taps), #957).
 
 ## Where the keys live
 
@@ -63,8 +65,10 @@ see [Push provisioning](bots.md#push-provisioning) and
   keyed `push_pairing::<server URL>`. The install key is a bearer capability:
   it never appears in a log, a printed URL, or `UserDefaults`.
 - The extension reads the same group with `SecItemCopyMatching` and finds the
-  right key by matching the payload's `install_hash` against each stored
-  `sha256(install_key)`.
+  candidate records by matching the payload's `install_hash` against each
+  stored `sha256(install_key)`. It tries the candidates until one opens the
+  preview. Avatar lookup requires both keys to match that record and all
+  such records to agree on a relay URL.
 
 ## Isolation rule
 
@@ -90,8 +94,11 @@ standalone TUI) opens with its transcript and no card.
 
 One caveat: two configured servers that reach the same host (LAN and a tunnel,
 webui or Hermes) pair with the same install, because the host hands out one key
-pair. A tap on one of that host's banners then prefers the active server and
-otherwise takes the first matching server by URL, and the chosen server's kind
+pair. For a non-webui push with a sealed preview, the tap router first checks
+which current pairings can open it and match any Profile the extension wrote
+back. If none can, the tap just opens the app. With previews off the install
+hash still selects the candidates. Among eligible servers a tap prefers the
+active server and otherwise takes the first by URL. The chosen server's kind
 picks the route: a webui server's Bot connection or a Hermes server's session.
 A webui push only ever takes a webui server, even while a Hermes alias is active.
 The relay keys a device by install and token, so both entries share one

@@ -52,6 +52,51 @@ import SwiftUI
         XCTAssertEqual(selection.profile, bot)
     }
 
+    func testRosterChangeRefreshesARevisedBotPhotoWithoutReopeningTheInbox() async throws {
+        func photo(_ revision: Int) -> BotJSON {
+            var fields = row("bot", look: ["imageKind": .string("photo")], revision: revision).fields ?? [:]
+            fields["has_avatar"] = .bool(true)
+            return .object(fields)
+        }
+        let wire = BotInboxFixtureWire(roster: [photo(1)])
+        wire.avatar = botAvatarDataURL(side: 4)
+        let inbox = try makeInbox(wires: [wire])
+        await inbox.open()
+        defer { inbox.close() }
+        XCTAssertEqual(inbox.avatars["bot"]?.size.width, 4)
+
+        wire.roster = [photo(2)]
+        wire.avatar = nil
+        let attempted = expectation(description: "Requested the revised avatar")
+        wire.onCall = { if $0 == "profiles.get_asset" { attempted.fulfill() } }
+        wire.emit("sessions.changed")
+        await fulfillment(of: [attempted], timeout: 5)
+        wire.onCall = nil
+        XCTAssertNil(inbox.avatars["bot"])
+
+        wire.avatar = botAvatarDataURL(side: 16)
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.avatars["bot"]?.size.width == 16 }
+    }
+
+    func testNewerPhotoInChatRefreshesTheOpenInboxWithoutASessionEvent() async throws {
+        func photo(_ revision: Int) -> BotJSON {
+            var fields = row("bot", look: ["imageKind": .string("photo")], revision: revision).fields ?? [:]
+            fields["has_avatar"] = .bool(true)
+            return .object(fields)
+        }
+        let wire = BotInboxFixtureWire(roster: [photo(1)])
+        wire.avatar = botAvatarDataURL(side: 4)
+        let inbox = try makeInbox(wires: [wire])
+        await inbox.open()
+        defer { inbox.close() }
+        let connection = try XCTUnwrap(inbox.connection)
+        wire.roster = [photo(2)]
+        wire.avatar = botAvatarDataURL(side: 16)
+        PushAvatarPublisher.shared.chatLoaded(wire.roster.compactMap(BotProfile.init), server: server, connectionID: connection.id)
+        await settle(inbox) { $0.avatars["bot"]?.size.width == 16 }
+    }
+
     func testSessionsChangedBurstCoalescesIntoBoundedReloads() async throws {
         let wire = BotInboxFixtureWire(roster: [row("triage", lastActive: 100, preview: "old")])
         let inbox = try makeInbox(wires: [wire])
@@ -1540,6 +1585,7 @@ import SwiftUI
     var onEvent: ((BotJSON) -> Void)?
     var onDisconnect: ((Error) -> Void)?
     var roster: [BotJSON]
+    var avatar: String?
     var rooms: [BotJSON]?
     var roomMethods = ["groups.list", "groups.state", "groups.log"]
     var roomAuthority: String?
@@ -1603,6 +1649,9 @@ import SwiftUI
         case "profiles.list":
             if holdsList { await withCheckedContinuation { held.append($0) } }
             return .object(["profiles": .array(roster), "bot_mode_protocol": .bool(true)])
+        case "profiles.get_asset":
+            guard let avatar else { throw BotFailure.transport }
+            return .object(["found": .bool(true), "data": .string(avatar)])
         case "profiles.configure":
             guard let configure else { throw BotFailure.unsupported }
             return configure(params)

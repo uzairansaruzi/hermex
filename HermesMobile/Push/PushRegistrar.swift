@@ -50,6 +50,7 @@ enum PushRegistrarError: Error, Equatable {
     private let authorization: any ResponseCompletionNotificationScheduling
     private let identity: PushBuildIdentity?
     private let tokenTimeout: Duration
+    private let avatars: PushAvatarPublisher
 
     lazy var activities = PushActivityRegistrar(relay: PushRelayClient(), pairing: { [weak self] server in
         self?.pairing(for: server)
@@ -77,7 +78,8 @@ enum PushRegistrarError: Error, Equatable {
         remoteNotifications: any RemoteNotificationRegistering,
         authorization: any ResponseCompletionNotificationScheduling,
         identity: PushBuildIdentity?,
-        tokenTimeout: Duration = .seconds(20)
+        tokenTimeout: Duration = .seconds(20),
+        avatars: PushAvatarPublisher? = nil
     ) {
         self.store = store
         self.relay = relay
@@ -85,6 +87,7 @@ enum PushRegistrarError: Error, Equatable {
         self.authorization = authorization
         self.identity = identity
         self.tokenTimeout = tokenTimeout
+        self.avatars = avatars ?? .shared
     }
 
     func enable(_ pairing: PushPairing, for server: URL) async throws {
@@ -108,8 +111,10 @@ enum PushRegistrarError: Error, Equatable {
 
             var stored = pairing
             stored.registeredToken = token
+            stored.notificationGeneration = UUID()
             do {
                 try store.save(stored, for: server)
+                avatars.republish(server: server)
             } catch {
                 await retire(token: token, of: pairing, removedFrom: server)
                 throw error
@@ -120,6 +125,7 @@ enum PushRegistrarError: Error, Equatable {
 
     func forget(for server: URL) async {
         if !enablesInFlight.contains(where: { $0.server == server }), case .success(nil) = Result(catching: { try store.pairing(for: server) }) {
+            avatars.remove(server: server)
             await activities.forget(server: server)
             return
         }
@@ -129,6 +135,7 @@ enum PushRegistrarError: Error, Equatable {
                 try? await relay.deleteDevice(token: token, pairing: pairing)
             }
             try? store.remove(for: server)
+            avatars.remove(server: server)
             await activities.forget(server: server)
             unregisterIfUnpaired()
         }
@@ -141,6 +148,7 @@ enum PushRegistrarError: Error, Equatable {
                 try await relay.deleteDevice(token: token, pairing: pairing)
             }
             try store.remove(for: server)
+            avatars.remove(server: server)
             await activities.forget(server: server)
             unregisterIfUnpaired()
         }
@@ -185,7 +193,10 @@ enum PushRegistrarError: Error, Equatable {
             guard try store.pairing(for: destination) == nil else { return .destinationAlreadyPaired }
             guard let stored = try store.pairing(for: source) else { return .sourceUnpaired }
             guard sameInstall(stored, install) else { return .differentInstall }
-            try store.save(stored, for: destination)
+            var copy = stored
+            copy.notificationGeneration = UUID()
+            try store.save(copy, for: destination)
+            avatars.republish(server: destination)
             return .copied
         }
     }
@@ -249,6 +260,11 @@ enum PushRegistrarError: Error, Equatable {
 
     func refreshOnLaunch() {
         guard let pairings = try? store.allPairings(), !pairings.isEmpty else { return }
+        for (server, pairing) in pairings where pairing.notificationGeneration == nil {
+            var migrated = pairing
+            migrated.notificationGeneration = UUID()
+            try? store.save(migrated, for: server)
+        }
         pendingLaunchRefresh = true
         remoteNotifications.registerForRemoteNotifications()
     }

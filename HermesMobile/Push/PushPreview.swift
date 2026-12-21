@@ -51,6 +51,33 @@ struct PushPreview: Codable, Equatable {
 struct PushPreviewKeys: Decodable, Equatable {
     let installKey: String
     let previewKey: String
+    var server: String?
+    var relayURL: URL?
+    var notificationGeneration: UUID?
+
+    private enum CodingKeys: String, CodingKey { case installKey, previewKey, relayURL, notificationGeneration }
+
+    struct Pairing: Equatable {
+        let server: String
+        let generation: UUID
+    }
+
+    var pairing: Pairing? {
+        guard let server, let notificationGeneration else { return nil }
+        return Pairing(server: server, generation: notificationGeneration)
+    }
+
+    init(installKey: String, previewKey: String, server: String? = nil) {
+        self.installKey = installKey
+        self.previewKey = previewKey
+        self.server = server
+    }
+
+    static func server(fromAccount account: String?) -> String? {
+        let prefix = "push_pairing::"
+        guard let account, account.hasPrefix(prefix), account.count > prefix.count else { return nil }
+        return String(account.dropFirst(prefix.count))
+    }
 
     var installHash: String {
         SHA256.hash(data: Data(installKey.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -58,9 +85,9 @@ struct PushPreviewKeys: Decodable, Equatable {
 
     var previewAAD: Data { Data("hermex-preview-v1:\(installHash)".utf8) }
 
-    static func matching(installHash: String?, in candidates: [PushPreviewKeys]) -> PushPreviewKeys? {
-        guard let installHash, !installHash.isEmpty else { return nil }
-        return candidates.first { $0.installHash == installHash }
+    static func matching(installHash: String?, in candidates: [PushPreviewKeys]) -> [PushPreviewKeys] {
+        guard let installHash, !installHash.isEmpty else { return [] }
+        return candidates.filter { $0.installHash == installHash }
     }
 
     static func stored(bundle: Bundle = .main) -> [PushPreviewKeys] {
@@ -79,21 +106,32 @@ struct PushPreviewKeys: Decodable, Equatable {
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
               let items = result as? [[String: Any]] else { return [] }
         return items.compactMap { item in
-            guard let data = item[kSecValueData as String] as? Data else { return nil }
-            return try? JSONDecoder().decode(PushPreviewKeys.self, from: data)
+            guard let data = item[kSecValueData as String] as? Data,
+                  var keys = try? JSONDecoder().decode(PushPreviewKeys.self, from: data) else { return nil }
+            keys.server = server(fromAccount: item[kSecAttrAccount as String] as? String)
+            return keys
         }
     }
 }
 
+struct OpenedPush: Equatable {
+    let preview: PushPreview
+    let source: String?
+    let pairings: [PushPreviewKeys.Pairing]
+}
+
 extension PushPreview {
-    static func rewrite(_ content: UNMutableNotificationContent, candidates: [PushPreviewKeys]) {
+    @discardableResult
+    static func rewrite(_ content: UNMutableNotificationContent, candidates: [PushPreviewKeys]) -> OpenedPush? {
         let payload = PushPayload(userInfo: content.userInfo)
+        let matching = PushPreviewKeys.matching(installHash: payload.installHash, in: candidates)
         guard let sealed = payload.sealed,
-              let keys = PushPreviewKeys.matching(installHash: payload.installHash, in: candidates),
-              let preview = open(sealed: sealed, keys: keys)
+              let (keys, preview) = matching.lazy.compactMap({ candidate in
+                  open(sealed: sealed, keys: candidate).map { (candidate, $0) }
+              }).first
         else {
             content.body = String(localized: "New activity")
-            return
+            return nil
         }
         if let title = preview.localizedTitle(kind: payload.kind) ?? preview.title, !title.isEmpty {
             content.title = title
@@ -103,6 +141,10 @@ extension PushPreview {
         if let profile = preview.profile, !profile.isEmpty {
             content.userInfo[PushPayload.profileKey] = profile
         }
+        let authenticated = matching.filter { $0.installKey == keys.installKey && $0.previewKey == keys.previewKey }
+        let sameRelay = keys.relayURL != nil && authenticated.allSatisfy { $0.relayURL == keys.relayURL }
+        return OpenedPush(preview: preview, source: payload.source,
+                          pairings: sameRelay ? authenticated.compactMap(\.pairing) : [])
     }
 
     func localizedTitle(kind: String?) -> String? {

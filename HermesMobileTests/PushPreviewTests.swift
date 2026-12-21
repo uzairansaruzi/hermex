@@ -1,3 +1,4 @@
+import UIKit
 import UserNotifications
 import XCTest
 @testable import HermesMobile
@@ -423,6 +424,206 @@ import XCTest
         XCTAssertEqual(presence.viewer, chat)
         presence.leave(owner: replacement)
         XCTAssertNil(presence.viewer)
+    }
+
+    func testOnlyThePairingThatOpensThePreviewCanSupplyAnAvatarAcrossKeyRotation() throws {
+        func record(_ host: String, previewKey: String, relay: String = "https://relay.example") throws -> PushPreviewKeys {
+            var pairing = PushPairing(relayURL: try XCTUnwrap(URL(string: relay)), installKey: keys.installKey, previewKey: previewKey)
+            pairing.notificationGeneration = UUID()
+            var stored = try JSONDecoder().decode(PushPreviewKeys.self, from: JSONEncoder().encode(pairing))
+            stored.server = host
+            return stored
+        }
+        let current = try record(server.absoluteString, previewKey: keys.previewKey)
+        let stale = try record("https://old.example", previewKey: Data(repeating: 9, count: 32).base64EncodedString())
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func save(_ image: Data, for record: PushPreviewKeys) throws {
+            let pairing = try XCTUnwrap(record.pairing)
+            let file = PushAvatarFile.name(server: pairing.server, profile: "inbox-triage", generation: pairing.generation)
+            try image.write(to: directory.appendingPathComponent(file))
+        }
+        func sender(_ candidates: [PushPreviewKeys]) throws -> PushSender? {
+            let content = try namedBanner(kind: "approval", botName: "Inbox Triage")
+            let opened = try XCTUnwrap(PushPreview.rewrite(content, candidates: candidates))
+            return PushSender(opened, avatars: directory)
+        }
+        try save(Data("old".utf8), for: stale)
+        XCTAssertNil(try sender([current, stale]))
+        let fresh = Data("new".utf8)
+        try save(fresh, for: current)
+        XCTAssertEqual(try sender([stale, current])?.image, fresh)
+        let otherRelay = try record("https://other.example", previewKey: keys.previewKey, relay: "https://other-relay.example")
+        XCTAssertNil(try sender([current, otherRelay]))
+    }
+
+    func testTapIgnoresAnActiveAliasThatCannotOpenTheNamedPreview() throws {
+        let old = URL(string: "https://old.example")!
+        let stale = PushPairing(relayURL: server, installKey: keys.installKey,
+                                previewKey: Data(repeating: 9, count: 32).base64EncodedString())
+        let current = PushPairing(relayURL: server, installKey: keys.installKey, previewKey: keys.previewKey)
+        let content = try namedBanner(kind: "reply", botName: "Inbox Triage")
+        let wrong = PushPreviewKeys(installKey: stale.installKey, previewKey: stale.previewKey)
+        PushPreview.rewrite(content, candidates: [wrong, keys])
+        let servers = [account(old, .hermes), account(server, .hermes)]
+        let pairings = [old: stale, server: current]
+        let link = try XCTUnwrap(PushNotificationRouter.link(userInfo: content.userInfo,
+            pairings: pairings, servers: servers, activeServer: old))
+        XCTAssertEqual(HermesSessionDestination(url: link),
+                       HermesSessionDestination(server: server, profile: "inbox-triage", key: "s1"))
+        let bot = PushNotificationRouter.botDestination(userInfo: content.userInfo, pairings: pairings,
+                                                         activeServer: old) { _ in UUID() }
+        XCTAssertEqual(bot?.server, server)
+        XCTAssertNil(PushNotificationRouter.link(userInfo: content.userInfo, pairings: [old: stale],
+                                                 servers: servers, activeServer: old))
+    }
+
+    func testTheSenderAvatarComesFromAServerSharingTheInstallAndNeverAnother() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let lan = URL(string: "http://192.168.1.2:9119")!
+        let other = URL(string: "https://other.example")!
+        let account = KeychainPushPairingStore.key(for: lan)
+        XCTAssertEqual(PushPreviewKeys.server(fromAccount: account), lan.absoluteString)
+        let generation = UUID()
+        var candidates = [
+            PushPreviewKeys(installKey: String(repeating: "f", count: 64), previewKey: keys.previewKey, server: other.absoluteString),
+            PushPreviewKeys(installKey: keys.installKey, previewKey: keys.previewKey, server: server.absoluteString),
+            PushPreviewKeys(installKey: keys.installKey, previewKey: keys.previewKey, server: PushPreviewKeys.server(fromAccount: account))
+        ]
+        for index in candidates.indices {
+            candidates[index].notificationGeneration = generation
+            candidates[index].relayURL = URL(string: "https://relay.example")
+        }
+        func sender(profile: String, botName: String? = "Inbox Triage", source: String = "bot") throws -> PushSender? {
+            let preview = PushPreview(title: "t", body: "b", profile: profile, botName: botName)
+            let content = banner(sealed: try XCTUnwrap(PushPreview.seal(preview, keys: keys)))
+            content.userInfo["source"] = source
+            return try PushSender(XCTUnwrap(PushPreview.rewrite(content, candidates: candidates)), avatars: directory)
+        }
+        let avatar = Data("png".utf8)
+        try avatar.write(to: directory.appendingPathComponent(
+            PushAvatarFile.name(server: other.absoluteString, profile: "inbox-triage", generation: generation)))
+        XCTAssertNil(try sender(profile: "inbox-triage"))
+
+        try avatar.write(to: directory.appendingPathComponent(
+            PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", generation: generation)))
+        XCTAssertEqual(try sender(profile: "inbox-triage")?.image, avatar)
+        XCTAssertNil(try sender(profile: "inbox-triage", botName: nil))
+        XCTAssertNil(try sender(profile: "inbox-triage", source: "webui"), "A webui or other banner is not from a bot")
+        XCTAssertNil(try sender(profile: ""))
+
+        try avatar.write(to: directory.appendingPathComponent(
+            PushAvatarFile.name(server: server.absoluteString, profile: "default", generation: generation)))
+        XCTAssertEqual(try sender(profile: "")?.image, avatar)
+
+        let approval = try namedBanner(kind: "approval", botName: "Inbox Triage")
+        approval.threadIdentifier = "thread-1"
+        let opened = try XCTUnwrap(PushPreview.rewrite(approval, candidates: candidates))
+        let bot = try XCTUnwrap(PushSender(opened, avatars: directory))
+        let intent = bot.intent(for: approval)
+        XCTAssertEqual(intent.sender?.displayName, approval.title)
+        XCTAssertNil(intent.content, "The donation outlives the banner, so it never carries the decrypted text")
+        XCTAssertEqual(intent.conversationIdentifier, "thread-1")
+        XCTAssertEqual(approval.body, "Sealed subtitle\nSealed body", "iOS drops a communication banner's subtitle")
+        XCTAssertEqual(approval.subtitle, "")
+        let donation = bot.donation(intent)
+        XCTAssertTrue(bot.shouldKeepDonation(pairings: candidates))
+        let unpaired = candidates.filter { $0.server != lan.absoluteString }
+        XCTAssertFalse(bot.shouldKeepDonation(pairings: unpaired), "The original file remains after a failed removal")
+        var replacement = try XCTUnwrap(candidates.first { $0.server == lan.absoluteString })
+        replacement.notificationGeneration = nil
+        XCTAssertNil(replacement.pairing, "A pairing saved by an older build cannot select a leftover avatar")
+        let newGeneration = UUID()
+        replacement.notificationGeneration = newGeneration
+        XCTAssertFalse(bot.shouldKeepDonation(pairings: unpaired + [replacement]))
+        let renewed = OpenedPush(preview: opened.preview, source: opened.source,
+                                 pairings: [try XCTUnwrap(replacement.pairing)])
+        XCTAssertNil(PushSender(renewed, avatars: directory))
+        let newFile = PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage",
+                                          generation: newGeneration)
+        let fresh = Data("fresh".utf8)
+        try fresh.write(to: directory.appendingPathComponent(newFile))
+        XCTAssertEqual(PushSender(renewed, avatars: directory)?.image, fresh)
+        var removedGroup: String?
+        PushAvatarPublisher(directory: directory, forgetDonations: { removedGroup = $0 }) { _ in nil }.remove(server: lan)
+        XCTAssertEqual(removedGroup, donation.groupIdentifier)
+        XCTAssertFalse(bot.shouldKeepDonation(pairings: candidates))
+        try avatar.write(to: directory.appendingPathComponent(
+            PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", generation: generation)))
+        XCTAssertFalse(bot.shouldKeepDonation(pairings: candidates))
+        XCTAssertTrue(try XCTUnwrap(PushSender(opened, avatars: directory)).shouldKeepDonation(pairings: candidates))
+    }
+
+    func testReplacingAPhotoUpdatesTheNotificationAvatarAtTheSameLookRevision() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let pairing = PushPreviewKeys.Pairing(server: server.absoluteString, generation: UUID())
+        let publisher = PushAvatarPublisher(directory: directory) { _ in pairing }
+        let profile = try XCTUnwrap(BotProfile(.object([
+            "name": .string("research"), "has_avatar": .bool(true),
+            "ui_meta": .object(["hermes-bots": .object(["imageKind": .string("photo")])]),
+            "ui_meta_revisions": .object(["hermes-bots": .number(1)])
+        ])))
+        let opened = OpenedPush(preview: PushPreview(profile: profile.id, botName: profile.name), source: "bot", pairings: [pairing])
+        func publish(_ color: UIColor) throws -> Data {
+            let bounds = CGRect(x: 0, y: 0, width: 8, height: 8)
+            let photo = UIGraphicsImageRenderer(bounds: bounds).image { context in
+                color.setFill()
+                context.fill(bounds)
+            }
+            publisher.publish([profile], server: server, photos: [profile.id: photo])
+            return try XCTUnwrap(PushSender(opened, avatars: directory)).image
+        }
+        let original = try publish(.red)
+        let replacement = try publish(.blue)
+        XCTAssertNotEqual(replacement, original)
+        let cleared = try XCTUnwrap(BotProfile(.object([
+            "name": .string(profile.id), "has_avatar": .bool(false),
+            "ui_meta_revisions": .object(["hermes-bots": .number(1)])
+        ])))
+        publisher.publish([cleared], server: server, photos: [:])
+        XCTAssertNotEqual(try XCTUnwrap(PushSender(opened, avatars: directory)).image, replacement)
+    }
+
+    func testAvatarsArePublishedOnlyForPairedServersAndLeaveWithTheirServer() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let other = URL(string: "https://other.example")!
+        let generation = UUID()
+        var paired: Set<URL> = [server, other]
+        var forgotten: [String] = []
+        let publisher = PushAvatarPublisher(directory: directory, forgetDonations: { forgotten.append($0) }) {
+            paired.contains($0) ? .init(server: $0.absoluteString, generation: generation) : nil
+        }
+        func profile(_ name: String, revision: Int) -> BotProfile {
+            BotProfile(.object(["name": .string(name), "ui_meta_revisions": .object(["hermes-bots": .number(Double(revision))])]))!
+        }
+        func files(_ server: URL) -> Set<String> {
+            let prefix = PushAvatarFile.prefix(server: server.absoluteString)
+            return Set(((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { $0.hasPrefix(prefix) })
+        }
+        func name(_ server: URL, _ profile: String) -> String {
+            PushAvatarFile.name(server: server.absoluteString, profile: profile, generation: generation)
+        }
+
+        publisher.publish([profile("default", revision: 1), profile("research", revision: 1)], server: server, photos: [:])
+        publisher.publish([profile("research", revision: 1)], server: other, photos: [:])
+        XCTAssertEqual(files(server), [name(server, "default"), name(server, "research")])
+
+        publisher.publish([profile("research", revision: 2)], server: server, photos: [:])
+        XCTAssertEqual(files(server), [name(server, "research")])
+
+        paired.remove(server)
+        publisher.publish([profile("research", revision: 2)], server: server, photos: [:])
+        XCTAssertEqual(files(server), [])
+        XCTAssertEqual(files(other), [name(other, "research")])
+
+        publisher.remove(server: other)
+        XCTAssertEqual(files(other), [])
+        XCTAssertEqual(forgotten, [PushAvatarFile.serverKey(other.absoluteString)])
     }
 
     private func namedBanner(kind: String?, botName: String?) throws -> UNMutableNotificationContent {

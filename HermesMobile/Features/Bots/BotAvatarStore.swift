@@ -9,14 +9,31 @@ import UIKit
     nonisolated static let maxPayloadBytes = 3_000_000
 
     private struct Key: Hashable { let connectionID: UUID; let profile: String }
-    private struct Entry { let revision: Int?; let image: UIImage? }
+    private final class Entry {
+        let revision: Int?
+        var asset: Asset?
+        init(revision: Int?, asset: Asset? = nil) {
+            self.revision = revision
+            self.asset = asset
+        }
+    }
     private var entries: [Key: Entry] = [:]
 
     init() {}
 
     func images(connectionID: UUID) -> [String: UIImage] {
         var result: [String: UIImage] = [:]
-        for (key, entry) in entries where key.connectionID == connectionID { result[key.profile] = entry.image }
+        for (key, entry) in entries where key.connectionID == connectionID { result[key.profile] = entry.asset?.image }
+        return result
+    }
+
+    func images(connectionID: UUID, current profiles: [BotProfile]) -> [String: UIImage] {
+        var result: [String: UIImage] = [:]
+        for profile in profiles {
+            guard let entry = entries[Key(connectionID: connectionID, profile: profile.id)],
+                  entry.revision == profile.lookRevision else { continue }
+            result[profile.id] = entry.asset?.image
+        }
         return result
     }
 
@@ -26,26 +43,48 @@ import UIKit
 
     func setImage(_ image: UIImage?, connectionID: UUID, profile: String, revision: Int?) {
         let key = Key(connectionID: connectionID, profile: profile)
-        if let image { entries[key] = Entry(revision: revision, image: image) }
-        else { entries.removeValue(forKey: key) }
+        entries[key] = image.map { Entry(revision: revision, asset: .image($0)) }
     }
 
+    @discardableResult
     func refresh(_ profiles: [BotProfile], connectionID: UUID, using transport: any BotTransport,
-                 validateDispatch: (() throws -> Void)? = nil, onUpdate: () -> Void) async {
-        let wanted = Set(profiles.filter(\.hasAvatar).map(\.id))
-        entries = entries.filter { $0.key.connectionID == connectionID && wanted.contains($0.key.profile) }
-        onUpdate()
-        for profile in profiles where wanted.contains(profile.id) {
+                 validateDispatch: (() throws -> Void)? = nil, onUpdate: () -> Void) async -> Bool {
+        var roster: [Key: Entry] = [:]
+        for profile in profiles where profile.hasAvatar {
             let key = Key(connectionID: connectionID, profile: profile.id)
-            if let revision = entries[key]?.revision, revision == profile.lookRevision { continue }
-            guard let reply = try? await transport.call(.profilesGetAsset(name: profile.id), validateDispatch: validateDispatch),
-                  !Task.isCancelled else { return }
+            if let entry = entries[key], entry.revision == profile.lookRevision,
+               entry.revision != nil || entry.asset == nil {
+                roster[key] = entry
+            } else {
+                roster[key] = Entry(revision: profile.lookRevision)
+            }
+        }
+        entries = roster
+        onUpdate()
+        var complete = true
+        for profile in profiles where profile.hasAvatar {
+            let key = Key(connectionID: connectionID, profile: profile.id)
+            guard let entry = roster[key], entries[key] === entry, entry.asset == nil else { continue }
+            let reply: BotJSON
+            do {
+                reply = try await transport.call(.profilesGetAsset(name: profile.id), validateDispatch: validateDispatch)
+            } catch BotFailure.rejected(-32601) {
+                break
+            } catch {
+                guard !Task.isCancelled else { return false }
+                complete = false
+                continue
+            }
+            guard !Task.isCancelled else { return false }
             let photo = profile.isPhoto
             let asset = await Task.detached(priority: .utility) { Self.asset(reply, photo: photo) }.value
-            guard !Task.isCancelled else { return }
-            if let asset { entries[key] = Entry(revision: profile.lookRevision, image: asset.image) }
-            else { entries.removeValue(forKey: key) }
+            guard !Task.isCancelled else { return false }
+            if entries[key] === entry, entry.asset == nil { entry.asset = asset }
             onUpdate()
+        }
+        return complete && roster.allSatisfy { key, requested in
+            guard let current = entries[key] else { return false }
+            return current === requested || (current.revision == requested.revision && current.asset != nil)
         }
     }
 

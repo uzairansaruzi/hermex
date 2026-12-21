@@ -242,6 +242,7 @@ import UIKit
     private var reloadTask: Task<Void, Never>?
     private var reloadWanted = false
     private var reloadSerial = 0
+    private var avatarRefreshPending = false
     private var readsLiveStatus = true
     private var statusSerial = 0
     private var retriesStatusRead = false
@@ -483,6 +484,8 @@ import UIKit
         do {
             try await client.deleteProfile(profile.id)
             guard wire === client else { return }
+            reloadSerial += 1
+            profiles.removeAll { $0.id == profile.id }
             await forget(profile.id)
             guard wire === client else { return }
             _ = await reload(client)
@@ -503,6 +506,7 @@ import UIKit
         seen.removeValue(forKey: profile); persistSeen()
         dropChatSlots { $0 == ChatRow.botID(profile) }
         avatarStore.setImage(nil, connectionID: connection.id, profile: profile, revision: nil)
+        PushAvatarPublisher.shared.forget(server: server, profile: profile)
         if let offlineCache {
             try? CacheStore.removeHermesBotChats(serverURL: server, connectionID: connection.id, profile: profile, in: offlineCache)
         }
@@ -548,7 +552,7 @@ import UIKit
                     ? String(localized: "This bot changed in Hermes Desktop. The list was refreshed; try again.")
                     : String(localized: "Hermes did not save this change.")
             }
-            if await reload(client) { await refreshAvatars(client) }
+            _ = await reload(client)
         } catch {
             guard wire === client else { return }
             notice = error as? BotFailure == .rejected(-32601)
@@ -580,8 +584,19 @@ import UIKit
             let roster = try await client.call(.profilesList(includeSessions: true))
             guard wire === client, serial == reloadSerial else { return false }
             guard let rows = roster["profiles"].list else { throw BotFailure.unsupported }
-            let previous = Set(profiles.map(\.id))
+            let previous = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
             profiles = Self.roster(rows)
+            avatarRefreshPending = avatarRefreshPending || previous.count != profiles.count || profiles.contains { profile in
+                guard let prior = previous[profile.id] else { return true }
+                return prior.hasAvatar != profile.hasAvatar || prior.lookRevision != profile.lookRevision
+                    || prior.look != profile.look
+            }
+            for profile in profiles {
+                guard let prior = previous[profile.id] else { continue }
+                if prior.hasAvatar != profile.hasAvatar || prior.lookRevision != profile.lookRevision {
+                    PushAvatarPublisher.shared.forget(server: server, profile: profile.id)
+                }
+            }
             adoptNewChats()
             setReconnecting(false)
             if profileNames.save(profiles.map { .init(profile: $0.id, title: $0.name, model: $0.model) }, for: server) {
@@ -599,8 +614,9 @@ import UIKit
             let present = Set(profiles.map(\.id))
             let kept = Set(present.map(ChatRow.botID))
             dropChatSlots { $0.hasPrefix(ChatRow.botID("")) && !kept.contains($0) }
-            if let connection, let offlineCache {
-                for name in previous.subtracting(present) {
+            for name in previous.keys where !present.contains(name) {
+                PushAvatarPublisher.shared.forget(server: server, profile: name)
+                if let connection, let offlineCache {
                     try? CacheStore.removeHermesBotChats(serverURL: server, connectionID: connection.id, profile: name, in: offlineCache)
                 }
             }
@@ -615,6 +631,7 @@ import UIKit
                 guard wire === client, serial == reloadSerial else { return false }
             }
             startLiveStatusRead(client)
+            if avatarRefreshPending && link == .live { await refreshAvatars(client) }
             return true
         } catch {
             guard wire === client, serial == reloadSerial else { return false }
@@ -929,12 +946,39 @@ import UIKit
         }
     }
 
+    var hasCurrentConnection: Bool {
+        guard let connection else { return false }
+        return (try? store.load(server: server))?.id == connection.id
+    }
+
+    var notificationPhotos: [String: UIImage] {
+        guard let connection else { return [:] }
+        return avatarStore.images(connectionID: connection.id, current: profiles)
+    }
+
+    func refreshChangedPhotos(from chat: [BotProfile]) {
+        guard link == .live else { return }
+        let current = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
+        if chat.contains(where: { bot in
+            guard let existing = current[bot.id], let revision = bot.lookRevision else { return false }
+            return (bot.hasAvatar || existing.hasAvatar) && revision > (existing.lookRevision ?? -1)
+        }) {
+            noteChange()
+        }
+    }
+
     private func refreshAvatars(_ client: any BotTransport) async {
         guard let connection else { return }
-        await avatarStore.refresh(profiles, connectionID: connection.id, using: client) {
-            if wire === client { avatars = avatarStore.images(connectionID: connection.id) }
+        let serial = reloadSerial
+        avatarRefreshPending = true
+        let complete = await avatarStore.refresh(profiles, connectionID: connection.id, using: client) {
+            if wire === client, serial == reloadSerial {
+                avatars = avatarStore.images(connectionID: connection.id, current: profiles)
+            }
         }
-        guard wire === client, !Task.isCancelled else { return }
+        guard wire === client, serial == reloadSerial, !Task.isCancelled else { return }
+        avatarRefreshPending = !complete
+        PushAvatarPublisher.shared.publish(self)
         await widgets.renderAvatars(profiles, server: server, connectionID: connection.id, photos: avatars)
     }
 

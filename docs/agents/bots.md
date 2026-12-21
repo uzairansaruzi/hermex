@@ -1011,7 +1011,8 @@ phone's edit dirty until the user explicitly reloads Desktop's latest appearance
 Avatar bytes are a separate `profiles.set_asset` write after that metadata write
 has succeeded. Uploads are normalized to JPEG, capped to the host's 2 MB decoded
 limit, and replacing only the asset updates the in-memory avatar even though the
-look revision does not advance.
+look revision does not advance. Saving or clearing a photo invalidates any older
+inbox fetch for that profile, including an image still being decoded.
 
 Capability pickers edit only rows returned by `profiles.describe`: disabled skill
 names, the enabled toolset pin and configured MCP servers. They do not expose a
@@ -2697,17 +2698,61 @@ extension builds the title in the phone's language from `bot_name` and the clear
 `kind`: `<name> · Approval needed`, `· Question` or `· Turn failed`, and the name alone
 for a reply. Without it, or for a kind this build has no label for, the sealed title (the
 plugin's English `<name> · <label>`) stays. On any failure — a null `sealed`, no pairing, a
-wrong key, a tampered blob, running out of time — the banner stays content-free, with only
-`New activity` localized. Format and test vector: `hermex-push`
+wrong key, a tampered blob, running out of time before it opens — the banner stays
+content-free, with only `New activity` localized. Running out of time while donating a bot's
+avatar delivers the opened banner without it. Format and test vector: `hermex-push`
 `plugin/hermex_push_tests/fixtures/sealed_preview.json`.
 
-Target membership is deliberate. The extension compiles `NotificationService.swift` and
-`HermesMobile/Push/PushPreview.swift` and bundles `Localizable.xcstrings`; that shared
-file imports only Foundation, CryptoKit, Security and UserNotifications, and reads the
-push access group with `SecItemCopyMatching` so KeychainAccess is not linked. Its
-entitlement is the push Keychain group alone: no app group, no networking, no SwiftData.
-`PushPreviewKeys` decodes the same Keychain JSON `KeychainPushPairingStore` writes, so a
-rename of `installKey` or `previewKey` in `PushPairing` breaks previews.
+Target membership is deliberate. The extension compiles `NotificationService.swift`,
+`HermesMobile/Push/PushPreview.swift` and `HermesMobile/Push/PushSender.swift` and bundles
+`Localizable.xcstrings`; the shared files import only Foundation, CryptoKit, Security,
+UserNotifications and Intents, and read the push access group with `SecItemCopyMatching`
+so KeychainAccess is not linked. Its entitlements are the push Keychain group and the app
+group, which it only reads avatars from: no networking, no SwiftData.
+`PushPreviewKeys` decodes the same Keychain JSON `KeychainPushPairingStore` writes, and
+takes the server from the item's `push_pairing::<server URL>` account, so a rename of
+`installKey` or `previewKey` in `PushPairing`, or of that key, breaks previews or avatars.
+
+A bot's banner shows the bot's avatar in place of the app icon, as a communication
+notification (#957). While a paired server's Bots inbox loads its roster and avatars,
+`PushAvatarPublisher` renders each bot's photo, or its drawn face on a dark tile, to one
+PNG under `NotificationAvatars/` in the app group, named by digests of the server URL and
+the Profile plus the pairing generation. At launch the app assigns a fresh UUID to
+each older pairing without a generation. Until that write succeeds the extension
+can still open the preview, but skips that pairing for avatar lookup.
+The extension opens only the exact path for the current pairing.
+A new pairing cannot pick up a file left by an older one. A freshly fetched photo
+replaces the file atomically, even at an unchanged look revision. A failed write
+preserves the last image at that path. Enabling or copying a pairing republishes
+the loaded inbox for that URL if its connection still matches the saved one.
+The publisher holds the inbox weakly. Without a loaded inbox, banners stay plain
+until the inbox publishes. A chat that sees a newer photo revision asks the live
+inbox on that connection to refresh its roster before publishing.
+The inbox drops obsolete photos when a roster removes a bot, clears an asset or
+changes its look revision. Chat and inbox refreshes share the result for a given
+revision. A superseded roster read or a failed fetch leaves the refresh pending
+for the next roster update. Session activity alone otherwise skips this work.
+If another client replaces a photo without changing its nonempty look revision
+or asset flag, reopening the inbox reuses the in-memory image. The inbox fetches
+the new image after a revision change or after the cache is cleared, for example
+on app restart. Unpairing or forgetting a server requests removal of its files
+before asking iOS to delete that server's donations.
+If the original file or Keychain pairing disappears or changes during donation,
+the extension requests deletion of the late interaction and delivers the ordinary
+opened banner.
+After it opens the preview, the extension looks for the sealed Profile's avatar
+(`default` for the default's `""`) only under URLs sharing the install key and preview
+key that opened the payload. If those records lack a relay URL or disagree about
+the relay, the opened banner stays plain. For a `bot` source with `bot_name` and a file (`webui` and
+`other` banners carry `bot_name` too and stay plain), it donates an incoming
+`INSendMessageIntent` from that bot and delivers `content.updating(from:)`; anything
+else, a failed donation included, delivers the opened banner as before. iOS titles a
+communication banner with the sender's name and drops its subtitle, so the sender is
+named with the banner's title (`<name> · Approval needed`) and the subtitle becomes the
+body's first line. The intent carries no message text, the relay's `thread-id` as the
+conversation, and the server's digest as the donation group. The app target has the Communication Notifications
+entitlement, and both targets declare `INSendMessageIntent` in `NSUserActivityTypes`.
+Communication notifications break through a scheduled notification summary by default.
 
 The Profile exists only inside the ciphertext, so the extension writes it back to
 `userInfo["hermex_profile"]` (a named Profile only: the default's `""` stays out).
