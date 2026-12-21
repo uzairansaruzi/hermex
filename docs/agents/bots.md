@@ -2716,11 +2716,13 @@ A bot's banner shows the bot's avatar in place of the app icon, as a communicati
 notification (#957). While a paired server's Bots inbox loads its roster and avatars,
 `PushAvatarPublisher` renders each bot's photo, or its drawn face on a dark tile, to one
 PNG under `NotificationAvatars/` in the app group, named by digests of the server URL and
-the Profile plus the look revision. Drawn faces reuse the file for an unchanged revision.
-A freshly fetched photo replaces the file even when the look revision stays the same.
-Every roster reload drops files for removed bots. Unpairing or forgetting a server
-removes its files before deleting its donations. If a donation completes after its
-file disappears, the extension deletes that interaction and delivers the plain banner.
+the Profile plus the look revision and whether the bot has an asset. Clearing or
+replacing a photo can leave the look revision unchanged. A freshly fetched photo
+replaces the file atomically. A failed write preserves the last image at that path.
+Roster reloads drop files for removed bots and cleared assets. Unpairing or forgetting
+a server removes its files before asking iOS to delete that server's donations.
+If the original file disappears during donation, the extension requests deletion
+of the late interaction and delivers the ordinary opened banner.
 After it opens the preview, the extension looks for the sealed Profile's avatar
 (`default` for the default's `""`) under every server paired with the payload's install,
 never another install's. For a `bot` source with `bot_name` and a file (`webui` and

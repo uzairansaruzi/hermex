@@ -474,6 +474,10 @@ import XCTest
         XCTAssertEqual(approval.subtitle, "")
         PushAvatarPublisher(directory: directory, forgetDonations: { _ in }) { _ in true }.remove(server: lan)
         XCTAssertFalse(bot.avatarIsPublished)
+        try avatar.write(to: directory.appendingPathComponent(
+            PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", revision: 2)))
+        XCTAssertFalse(bot.avatarIsPublished)
+        XCTAssertTrue(try XCTUnwrap(PushSender(opened, avatars: directory)).avatarIsPublished)
     }
 
     func testReplacingAPhotoUpdatesTheNotificationAvatarAtTheSameLookRevision() throws {
@@ -496,7 +500,15 @@ import XCTest
             return try Data(contentsOf: file)
         }
         let original = try publish(.red)
-        XCTAssertNotEqual(try publish(.blue), original)
+        let replacement = try publish(.blue)
+        XCTAssertNotEqual(replacement, original)
+        let cleared = try XCTUnwrap(BotProfile(.object([
+            "name": .string(profile.id), "has_avatar": .bool(false),
+            "ui_meta_revisions": .object(["hermes-bots": .number(1)])
+        ])))
+        publisher.publish([cleared], server: server, photos: [:])
+        let file = try XCTUnwrap(PushAvatarFile.find(server: server.absoluteString, profile: profile.id, in: directory))
+        XCTAssertNotEqual(try Data(contentsOf: file), replacement)
     }
 
     func testAvatarsArePublishedOnlyForPairedServersAndLeaveWithTheirServer() throws {

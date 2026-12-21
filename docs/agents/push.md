@@ -51,10 +51,10 @@ see [Push provisioning](bots.md#push-provisioning) and
   Settings can also send one test `reply` through the paired relay, sealed on
   the phone, to check relay → APNs → extension (not host → relay).
 - **Notification Service Extension.** `HermesNotificationService` opens the
-  sealed preview on device with the preview key and rewrites the banner. On
-  any failure the banner stays content-free. A bot's banner shows the bot's
-  avatar as a communication notification when the app has drawn one into the
-  app group ([Push previews and taps](bots.md#push-previews-and-taps), #957).
+  sealed preview on device with the preview key. If opening fails, the banner
+  stays content-free. After opening, a missing avatar, a failed donation or
+  update, or a timeout during donation delivers the ordinary opened banner.
+  Eligible bot notifications use the avatar the app published to the app group ([Push previews and taps](bots.md#push-previews-and-taps), #957).
 
 ## Where the keys live
 

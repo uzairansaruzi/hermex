@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import Intents
 import UserNotifications
@@ -17,8 +18,8 @@ enum PushAvatarFile {
 
     static func prefix(server: String, profile: String) -> String { "\(prefix(server: server))\(digest(profile))-" }
 
-    static func name(server: String, profile: String, revision: Int?) -> String {
-        "\(prefix(server: server, profile: profile))\(revision.map(String.init) ?? "u").png"
+    static func name(server: String, profile: String, revision: Int?, hasAsset: Bool = false) -> String {
+        "\(prefix(server: server, profile: profile))\(revision.map(String.init) ?? "u")\(hasAsset ? "-asset" : "").png"
     }
 
     static func find(server: String, profile: String, in directory: URL) -> URL? {
@@ -32,8 +33,8 @@ enum PushAvatarFile {
     }
 }
 
-struct PushSender: Equatable {
-    private let avatarFile: URL
+struct PushSender {
+    private let avatarFile: FileHandle
     let image: Data
     let person: String
     let server: String
@@ -43,8 +44,9 @@ struct PushSender: Equatable {
         let profile = opened.preview.profile.flatMap { $0.isEmpty ? nil : $0 } ?? "default"
         for server in opened.servers {
             guard let url = PushAvatarFile.find(server: server, profile: profile, in: directory),
-                  let image = try? Data(contentsOf: url), !image.isEmpty else { continue }
-            avatarFile = url
+                  let file = try? FileHandle(forReadingFrom: url),
+                  let image = try? file.readToEnd(), !image.isEmpty else { continue }
+            avatarFile = file
             self.image = image
             self.person = PushAvatarFile.prefix(server: server, profile: profile)
             self.server = PushAvatarFile.serverKey(server)
@@ -53,7 +55,10 @@ struct PushSender: Equatable {
         return nil
     }
 
-    var avatarIsPublished: Bool { FileManager.default.fileExists(atPath: avatarFile.path) }
+    var avatarIsPublished: Bool {
+        var info = stat()
+        return fstat(avatarFile.fileDescriptor, &info) == 0 && info.st_nlink > 0
+    }
 
     func intent(for content: UNMutableNotificationContent) -> INSendMessageIntent {
         if !content.subtitle.isEmpty {

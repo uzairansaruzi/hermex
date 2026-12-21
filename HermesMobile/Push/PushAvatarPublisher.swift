@@ -27,22 +27,16 @@ import SwiftUI
         if isPaired(server) {
             try? files.createDirectory(at: directory, withIntermediateDirectories: true)
             for profile in profiles {
-                let name = PushAvatarFile.name(server: scope, profile: profile.id, revision: profile.lookRevision)
-                let photo = photos[profile.id]
-                let hasFile = existing.contains(name)
-                if profile.isPhoto && photo == nil {
-                    if hasFile { keep.insert(name) }
-                    continue
-                }
+                let name = PushAvatarFile.name(server: scope, profile: profile.id, revision: profile.lookRevision,
+                                               hasAsset: profile.hasAvatar)
+                keep.insert(name)
+                let photo = profile.hasAvatar ? photos[profile.id] : nil
+                if profile.isPhoto && photo == nil { continue }
                 let unchanged = photo.map { publishedPhotos.object(forKey: name as NSString) === $0 } ?? (profile.lookRevision != nil)
-                if hasFile && unchanged {
-                    keep.insert(name)
-                    continue
-                }
+                if unchanged && existing.contains(name) { continue }
                 guard let data = Self.render(profile, photo: photo),
                       (try? data.write(to: directory.appendingPathComponent(name), options: .atomic)) != nil else { continue }
                 if let photo { publishedPhotos.setObject(photo, forKey: name as NSString) }
-                keep.insert(name)
             }
         }
         let prefix = PushAvatarFile.prefix(server: scope)

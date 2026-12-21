@@ -483,6 +483,8 @@ import UIKit
         do {
             try await client.deleteProfile(profile.id)
             guard wire === client else { return }
+            reloadSerial += 1
+            profiles.removeAll { $0.id == profile.id }
             await forget(profile.id)
             guard wire === client else { return }
             _ = await reload(client)
@@ -582,7 +584,11 @@ import UIKit
             guard wire === client, serial == reloadSerial else { return false }
             guard let rows = roster["profiles"].list else { throw BotFailure.unsupported }
             let previous = Set(profiles.map(\.id))
+            let hadAsset = Set(profiles.filter(\.hasAvatar).map(\.id))
             profiles = Self.roster(rows)
+            for profile in profiles where !profile.hasAvatar && hadAsset.contains(profile.id) {
+                PushAvatarPublisher.shared.forget(server: server, profile: profile.id)
+            }
             adoptNewChats()
             setReconnecting(false)
             if profileNames.save(profiles.map { .init(profile: $0.id, title: $0.name, model: $0.model) }, for: server) {
