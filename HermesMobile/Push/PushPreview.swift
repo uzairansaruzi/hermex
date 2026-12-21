@@ -52,9 +52,10 @@ struct PushPreviewKeys: Decodable, Equatable {
     let installKey: String
     let previewKey: String
     var server: String?
+    var relayURL: URL?
     var notificationGeneration: UUID?
 
-    private enum CodingKeys: String, CodingKey { case installKey, previewKey, notificationGeneration }
+    private enum CodingKeys: String, CodingKey { case installKey, previewKey, relayURL, notificationGeneration }
 
     struct Pairing: Equatable {
         let server: String
@@ -125,8 +126,9 @@ extension PushPreview {
         let payload = PushPayload(userInfo: content.userInfo)
         let matching = PushPreviewKeys.matching(installHash: payload.installHash, in: candidates)
         guard let sealed = payload.sealed,
-              let keys = matching.first,
-              let preview = open(sealed: sealed, keys: keys)
+              let (keys, preview) = matching.lazy.compactMap({ candidate in
+                  open(sealed: sealed, keys: candidate).map { (candidate, $0) }
+              }).first
         else {
             content.body = String(localized: "New activity")
             return nil
@@ -139,7 +141,10 @@ extension PushPreview {
         if let profile = preview.profile, !profile.isEmpty {
             content.userInfo[PushPayload.profileKey] = profile
         }
-        return OpenedPush(preview: preview, source: payload.source, pairings: matching.compactMap(\.pairing))
+        let authenticated = matching.filter { $0.installKey == keys.installKey && $0.previewKey == keys.previewKey }
+        let sameRelay = keys.relayURL != nil && authenticated.allSatisfy { $0.relayURL == keys.relayURL }
+        return OpenedPush(preview: preview, source: payload.source,
+                          pairings: sameRelay ? authenticated.compactMap(\.pairing) : [])
     }
 
     func localizedTitle(kind: String?) -> String? {

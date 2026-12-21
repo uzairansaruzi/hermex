@@ -426,6 +426,38 @@ import XCTest
         XCTAssertNil(presence.viewer)
     }
 
+    func testOnlyThePairingThatOpensThePreviewCanSupplyAnAvatarAcrossKeyRotation() throws {
+        func record(_ host: String, previewKey: String, relay: String = "https://relay.example") throws -> PushPreviewKeys {
+            var pairing = PushPairing(relayURL: try XCTUnwrap(URL(string: relay)), installKey: keys.installKey, previewKey: previewKey)
+            pairing.notificationGeneration = UUID()
+            var stored = try JSONDecoder().decode(PushPreviewKeys.self, from: JSONEncoder().encode(pairing))
+            stored.server = host
+            return stored
+        }
+        let current = try record(server.absoluteString, previewKey: keys.previewKey)
+        let stale = try record("https://old.example", previewKey: Data(repeating: 9, count: 32).base64EncodedString())
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func save(_ image: Data, for record: PushPreviewKeys) throws {
+            let pairing = try XCTUnwrap(record.pairing)
+            let file = PushAvatarFile.name(server: pairing.server, profile: "inbox-triage", generation: pairing.generation)
+            try image.write(to: directory.appendingPathComponent(file))
+        }
+        func sender(_ candidates: [PushPreviewKeys]) throws -> PushSender? {
+            let content = try namedBanner(kind: "approval", botName: "Inbox Triage")
+            let opened = try XCTUnwrap(PushPreview.rewrite(content, candidates: candidates))
+            return PushSender(opened, avatars: directory)
+        }
+        try save(Data("old".utf8), for: stale)
+        XCTAssertNil(try sender([current, stale]))
+        let fresh = Data("new".utf8)
+        try save(fresh, for: current)
+        XCTAssertEqual(try sender([stale, current])?.image, fresh)
+        let otherRelay = try record("https://other.example", previewKey: keys.previewKey, relay: "https://other-relay.example")
+        XCTAssertNil(try sender([current, otherRelay]))
+    }
+
     func testTheSenderAvatarComesFromAServerSharingTheInstallAndNeverAnother() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -440,7 +472,10 @@ import XCTest
             PushPreviewKeys(installKey: keys.installKey, previewKey: keys.previewKey, server: server.absoluteString),
             PushPreviewKeys(installKey: keys.installKey, previewKey: keys.previewKey, server: PushPreviewKeys.server(fromAccount: account))
         ]
-        for index in candidates.indices { candidates[index].notificationGeneration = generation }
+        for index in candidates.indices {
+            candidates[index].notificationGeneration = generation
+            candidates[index].relayURL = URL(string: "https://relay.example")
+        }
         func sender(profile: String, botName: String? = "Inbox Triage", source: String = "bot") throws -> PushSender? {
             let preview = PushPreview(title: "t", body: "b", profile: profile, botName: botName)
             let content = banner(sealed: try XCTUnwrap(PushPreview.seal(preview, keys: keys)))

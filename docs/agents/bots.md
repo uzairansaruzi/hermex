@@ -2732,15 +2732,18 @@ The inbox drops obsolete photos when a roster removes a bot, clears an asset or
 changes its look revision. Chat and inbox refreshes share the result for a given
 revision. A superseded roster read or a failed fetch leaves the refresh pending
 for the next roster update. Session activity alone otherwise skips this work.
-A host-side replacement with no change to the revision or asset flag can remain
-cached until the next fresh fetch. Unpairing or forgetting a server requests removal
-of its files before asking iOS to delete that server's donations.
+If another client replaces a photo without changing its nonempty look revision
+or asset flag, reopening the inbox reuses the in-memory image. The inbox fetches
+the new image after a revision change or after the cache is cleared, for example
+on app restart. Unpairing or forgetting a server requests removal of its files
+before asking iOS to delete that server's donations.
 If the original file or Keychain pairing disappears or changes during donation,
 the extension requests deletion of the late interaction and delivers the ordinary
 opened banner.
 After it opens the preview, the extension looks for the sealed Profile's avatar
-(`default` for the default's `""`) under every server paired with the payload's install,
-never another install's. For a `bot` source with `bot_name` and a file (`webui` and
+(`default` for the default's `""`) only under URLs sharing the install key and preview
+key that opened the payload. If those records lack a relay URL or disagree about
+the relay, the opened banner stays plain. For a `bot` source with `bot_name` and a file (`webui` and
 `other` banners carry `bot_name` too and stay plain), it donates an incoming
 `INSendMessageIntent` from that bot and delivers `content.updating(from:)`; anything
 else, a failed donation included, delivers the opened banner as before. iOS titles a

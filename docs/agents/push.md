@@ -65,8 +65,10 @@ see [Push provisioning](bots.md#push-provisioning) and
   keyed `push_pairing::<server URL>`. The install key is a bearer capability:
   it never appears in a log, a printed URL, or `UserDefaults`.
 - The extension reads the same group with `SecItemCopyMatching` and finds the
-  right key by matching the payload's `install_hash` against each stored
-  `sha256(install_key)`.
+  candidate records by matching the payload's `install_hash` against each
+  stored `sha256(install_key)`. It tries the candidates until one opens the
+  preview. Avatar lookup requires both keys to match that record and all
+  such records to agree on a relay URL.
 
 ## Isolation rule
 
