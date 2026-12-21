@@ -2717,9 +2717,11 @@ A bot's banner shows the bot's avatar in place of the app icon, as a communicati
 notification (#957). While a paired server's Bots inbox loads its roster and avatars,
 `PushAvatarPublisher` renders each bot's photo, or its drawn face on a dark tile, to one
 PNG under `NotificationAvatars/` in the app group, named by digests of the server URL and
-the Profile plus the look revision and whether the bot has an asset. Clearing or
-replacing a photo can leave the look revision unchanged. A freshly fetched photo
-replaces the file atomically. A failed write preserves the last image at that path.
+the Profile plus the pairing generation. Older pairings without a generation use
+a legacy filename. The extension opens only the exact path for the current pairing.
+A new pairing cannot pick up a file left by an older one. A freshly fetched photo
+replaces the file atomically, even at an unchanged look revision. A failed write
+preserves the last image at that path.
 The inbox drops obsolete photos when a roster removes a bot, clears an asset or
 changes its look revision. Chat and inbox refreshes share the result for a given
 revision. A superseded roster read or a failed fetch leaves the refresh pending

@@ -447,18 +447,18 @@ import XCTest
         }
         let avatar = Data("png".utf8)
         try avatar.write(to: directory.appendingPathComponent(
-            PushAvatarFile.name(server: other.absoluteString, profile: "inbox-triage", revision: 1)))
+            PushAvatarFile.name(server: other.absoluteString, profile: "inbox-triage", generation: nil)))
         XCTAssertNil(try sender(profile: "inbox-triage"))
 
         try avatar.write(to: directory.appendingPathComponent(
-            PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", revision: 2)))
+            PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", generation: nil)))
         XCTAssertEqual(try sender(profile: "inbox-triage")?.image, avatar)
         XCTAssertNil(try sender(profile: "inbox-triage", botName: nil))
         XCTAssertNil(try sender(profile: "inbox-triage", source: "webui"), "A webui or other banner is not from a bot")
         XCTAssertNil(try sender(profile: ""))
 
         try avatar.write(to: directory.appendingPathComponent(
-            PushAvatarFile.name(server: server.absoluteString, profile: "default", revision: nil)))
+            PushAvatarFile.name(server: server.absoluteString, profile: "default", generation: nil)))
         XCTAssertEqual(try sender(profile: "")?.image, avatar)
 
         let approval = try namedBanner(kind: "approval", botName: "Inbox Triage")
@@ -478,12 +478,20 @@ import XCTest
         var replacement = try XCTUnwrap(candidates.first { $0.server == lan.absoluteString })
         replacement.notificationGeneration = UUID()
         XCTAssertFalse(bot.shouldKeepDonation(pairings: unpaired + [replacement]))
+        let renewed = OpenedPush(preview: opened.preview, source: opened.source,
+                                 pairings: [try XCTUnwrap(replacement.pairing)])
+        XCTAssertNil(PushSender(renewed, avatars: directory))
+        let newFile = PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage",
+                                          generation: replacement.notificationGeneration)
+        let fresh = Data("fresh".utf8)
+        try fresh.write(to: directory.appendingPathComponent(newFile))
+        XCTAssertEqual(PushSender(renewed, avatars: directory)?.image, fresh)
         var removedGroup: String?
-        PushAvatarPublisher(directory: directory, forgetDonations: { removedGroup = $0 }) { _ in true }.remove(server: lan)
+        PushAvatarPublisher(directory: directory, forgetDonations: { removedGroup = $0 }) { _ in nil }.remove(server: lan)
         XCTAssertEqual(removedGroup, donation.groupIdentifier)
         XCTAssertFalse(bot.shouldKeepDonation(pairings: candidates))
         try avatar.write(to: directory.appendingPathComponent(
-            PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", revision: 2)))
+            PushAvatarFile.name(server: lan.absoluteString, profile: "inbox-triage", generation: nil)))
         XCTAssertFalse(bot.shouldKeepDonation(pairings: candidates))
         XCTAssertTrue(try XCTUnwrap(PushSender(opened, avatars: directory)).shouldKeepDonation(pairings: candidates))
     }
@@ -491,12 +499,14 @@ import XCTest
     func testReplacingAPhotoUpdatesTheNotificationAvatarAtTheSameLookRevision() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let publisher = PushAvatarPublisher(directory: directory) { _ in true }
+        let pairing = PushPreviewKeys.Pairing(server: server.absoluteString, generation: UUID())
+        let publisher = PushAvatarPublisher(directory: directory) { _ in pairing }
         let profile = try XCTUnwrap(BotProfile(.object([
             "name": .string("research"), "has_avatar": .bool(true),
             "ui_meta": .object(["hermes-bots": .object(["imageKind": .string("photo")])]),
             "ui_meta_revisions": .object(["hermes-bots": .number(1)])
         ])))
+        let opened = OpenedPush(preview: PushPreview(profile: profile.id, botName: profile.name), source: "bot", pairings: [pairing])
         func publish(_ color: UIColor) throws -> Data {
             let bounds = CGRect(x: 0, y: 0, width: 8, height: 8)
             let photo = UIGraphicsImageRenderer(bounds: bounds).image { context in
@@ -504,8 +514,7 @@ import XCTest
                 context.fill(bounds)
             }
             publisher.publish([profile], server: server, photos: [profile.id: photo])
-            let file = try XCTUnwrap(PushAvatarFile.find(server: server.absoluteString, profile: profile.id, in: directory))
-            return try Data(contentsOf: file)
+            return try XCTUnwrap(PushSender(opened, avatars: directory)).image
         }
         let original = try publish(.red)
         let replacement = try publish(.blue)
@@ -515,8 +524,7 @@ import XCTest
             "ui_meta_revisions": .object(["hermes-bots": .number(1)])
         ])))
         publisher.publish([cleared], server: server, photos: [:])
-        let file = try XCTUnwrap(PushAvatarFile.find(server: server.absoluteString, profile: profile.id, in: directory))
-        XCTAssertNotEqual(try Data(contentsOf: file), replacement)
+        XCTAssertNotEqual(try XCTUnwrap(PushSender(opened, avatars: directory)).image, replacement)
     }
 
     func testAvatarsArePublishedOnlyForPairedServersAndLeaveWithTheirServer() throws {
@@ -525,7 +533,9 @@ import XCTest
         let other = URL(string: "https://other.example")!
         var paired: Set<URL> = [server, other]
         var forgotten: [String] = []
-        let publisher = PushAvatarPublisher(directory: directory, forgetDonations: { forgotten.append($0) }) { paired.contains($0) }
+        let publisher = PushAvatarPublisher(directory: directory, forgetDonations: { forgotten.append($0) }) {
+            paired.contains($0) ? .init(server: $0.absoluteString, generation: nil) : nil
+        }
         func profile(_ name: String, revision: Int) -> BotProfile {
             BotProfile(.object(["name": .string(name), "ui_meta_revisions": .object(["hermes-bots": .number(Double(revision))])]))!
         }
@@ -533,21 +543,21 @@ import XCTest
             let prefix = PushAvatarFile.prefix(server: server.absoluteString)
             return Set(((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { $0.hasPrefix(prefix) })
         }
-        func name(_ server: URL, _ profile: String, _ revision: Int) -> String {
-            PushAvatarFile.name(server: server.absoluteString, profile: profile, revision: revision)
+        func name(_ server: URL, _ profile: String) -> String {
+            PushAvatarFile.name(server: server.absoluteString, profile: profile, generation: nil)
         }
 
         publisher.publish([profile("default", revision: 1), profile("research", revision: 1)], server: server, photos: [:])
         publisher.publish([profile("research", revision: 1)], server: other, photos: [:])
-        XCTAssertEqual(files(server), [name(server, "default", 1), name(server, "research", 1)])
+        XCTAssertEqual(files(server), [name(server, "default"), name(server, "research")])
 
         publisher.publish([profile("research", revision: 2)], server: server, photos: [:])
-        XCTAssertEqual(files(server), [name(server, "research", 2)])
+        XCTAssertEqual(files(server), [name(server, "research")])
 
         paired.remove(server)
         publisher.publish([profile("research", revision: 2)], server: server, photos: [:])
         XCTAssertEqual(files(server), [])
-        XCTAssertEqual(files(other), [name(other, "research", 1)])
+        XCTAssertEqual(files(other), [name(other, "research")])
 
         publisher.remove(server: other)
         XCTAssertEqual(files(other), [])

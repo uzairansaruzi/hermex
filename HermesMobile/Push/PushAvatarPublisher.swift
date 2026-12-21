@@ -3,18 +3,24 @@ import SwiftUI
 
 @MainActor final class PushAvatarPublisher {
     static let shared = PushAvatarPublisher(directory: PushAvatarFile.directory()) { server in
-        (try? KeychainPushPairingStore()?.pairing(for: server)) != nil
+        guard let pairing = try? KeychainPushPairingStore()?.pairing(for: server) else { return nil }
+        return .init(server: server.absoluteString, generation: pairing.notificationGeneration)
     }
 
-    private let publishedPhotos = NSMapTable<NSString, UIImage>.strongToWeakObjects()
+    private struct Rendered {
+        weak var photo: UIImage?
+        let drawnRevision: Int?
+    }
+
+    private var rendered: [String: Rendered] = [:]
     private let directory: URL?
-    private let isPaired: @MainActor (URL) -> Bool
+    private let pairing: @MainActor (URL) -> PushPreviewKeys.Pairing?
     private let forgetDonations: (String) -> Void
 
     init(directory: URL?, forgetDonations: @escaping (String) -> Void = { INInteraction.delete(with: $0) },
-         isPaired: @escaping @MainActor (URL) -> Bool) {
+         pairing: @escaping @MainActor (URL) -> PushPreviewKeys.Pairing?) {
         self.directory = directory
-        self.isPaired = isPaired
+        self.pairing = pairing
         self.forgetDonations = forgetDonations
     }
 
@@ -24,22 +30,23 @@ import SwiftUI
         let files = FileManager.default
         let existing = (try? files.contentsOfDirectory(atPath: directory.path)) ?? []
         var keep: Set<String> = []
-        if isPaired(server) {
+        if let pairing = pairing(server) {
             try? files.createDirectory(at: directory, withIntermediateDirectories: true)
             for profile in profiles {
-                let name = PushAvatarFile.name(server: scope, profile: profile.id, revision: profile.lookRevision,
-                                               hasAsset: profile.hasAvatar)
-                keep.insert(name)
+                let name = PushAvatarFile.name(server: scope, profile: profile.id, generation: pairing.generation)
                 let photo = profile.hasAvatar ? photos[profile.id] : nil
                 if profile.isPhoto && photo == nil { continue }
-                let unchanged = photo.map { publishedPhotos.object(forKey: name as NSString) === $0 } ?? (profile.lookRevision != nil)
+                keep.insert(name)
+                let unchanged = photo.map { rendered[name]?.photo === $0 }
+                    ?? (profile.lookRevision != nil && rendered[name]?.drawnRevision == profile.lookRevision)
                 if unchanged && existing.contains(name) { continue }
                 guard let data = Self.render(profile, photo: photo),
                       (try? data.write(to: directory.appendingPathComponent(name), options: .atomic)) != nil else { continue }
-                if let photo { publishedPhotos.setObject(photo, forKey: name as NSString) }
+                rendered[name] = Rendered(photo: photo, drawnRevision: photo == nil ? profile.lookRevision : nil)
             }
         }
         let prefix = PushAvatarFile.prefix(server: scope)
+        rendered = rendered.filter { !$0.key.hasPrefix(prefix) || keep.contains($0.key) }
         for name in existing where name.hasPrefix(prefix) && !keep.contains(name) {
             try? files.removeItem(at: directory.appendingPathComponent(name))
         }
@@ -55,6 +62,7 @@ import SwiftUI
     }
 
     private func remove(prefix: String) {
+        rendered = rendered.filter { !$0.key.hasPrefix(prefix) }
         guard let directory else { return }
         for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] where name.hasPrefix(prefix) {
             try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))

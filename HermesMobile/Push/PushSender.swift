@@ -18,14 +18,8 @@ enum PushAvatarFile {
 
     static func prefix(server: String, profile: String) -> String { "\(prefix(server: server))\(digest(profile))-" }
 
-    static func name(server: String, profile: String, revision: Int?, hasAsset: Bool = false) -> String {
-        "\(prefix(server: server, profile: profile))\(revision.map(String.init) ?? "u")\(hasAsset ? "-asset" : "").png"
-    }
-
-    static func find(server: String, profile: String, in directory: URL) -> URL? {
-        let prefix = prefix(server: server, profile: profile)
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        return names.first { $0.hasPrefix(prefix) }.map { directory.appendingPathComponent($0) }
+    static func name(server: String, profile: String, generation: UUID?) -> String {
+        "\(prefix(server: server, profile: profile))\(generation?.uuidString ?? "legacy").png"
     }
 
     private static func digest(_ text: String) -> String {
@@ -45,8 +39,8 @@ struct PushSender {
         let profile = opened.preview.profile.flatMap { $0.isEmpty ? nil : $0 } ?? "default"
         for pairing in opened.pairings {
             let server = pairing.server
-            guard let url = PushAvatarFile.find(server: server, profile: profile, in: directory),
-                  let file = try? FileHandle(forReadingFrom: url),
+            let name = PushAvatarFile.name(server: server, profile: profile, generation: pairing.generation)
+            guard let file = try? FileHandle(forReadingFrom: directory.appendingPathComponent(name)),
                   let image = try? file.readToEnd(), !image.isEmpty else { continue }
             self.pairing = pairing
             avatarFile = file

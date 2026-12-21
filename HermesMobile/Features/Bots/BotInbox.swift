@@ -591,9 +591,11 @@ import UIKit
                 return prior.hasAvatar != profile.hasAvatar || prior.lookRevision != profile.lookRevision
                     || prior.look != profile.look
             }
-            for profile in profiles where previous[profile.id]?.hasAvatar == true &&
-                (!profile.hasAvatar || previous[profile.id]?.lookRevision != profile.lookRevision) {
-                PushAvatarPublisher.shared.forget(server: server, profile: profile.id)
+            for profile in profiles {
+                guard let prior = previous[profile.id] else { continue }
+                if prior.hasAvatar != profile.hasAvatar || prior.lookRevision != profile.lookRevision {
+                    PushAvatarPublisher.shared.forget(server: server, profile: profile.id)
+                }
             }
             adoptNewChats()
             setReconnecting(false)
