@@ -17,7 +17,7 @@ final class HermesRequestTests: XCTestCase {
             default: return nil
             }
         })
-        let upgrade = try await http.speakStreamUpgrade(profile: "work")
+        let upgrade = try await http.audioStreamUpgrade(.speakStream, profile: "work")
         let mint = try XCTUnwrap(HermesHostFixture.requests.last)
         XCTAssertEqual(mint.httpMethod, "POST")
         let mintQuery = URLComponents(url: try XCTUnwrap(mint.url), resolvingAgainstBaseURL: false)?.queryItems
@@ -468,7 +468,7 @@ final class HermesRequestTests: XCTestCase {
         XCTAssertThrowsError(try HermesREST.downloadArtifact(path: "a.pdf", profile: "triage", sessionID: "").request(base: base))
         XCTAssertThrowsError(try HermesREST.sessionMessages(key: "../profiles", profile: "triage").request(base: base))
         XCTAssertThrowsError(try HermesREST.sessionMessages(key: "bg_1", profile: "").request(base: base))
-        XCTAssertThrowsError(try HermesREST.speakStreamUpgrade(base: base, profile: "", pass: .ticket("test")))
+        XCTAssertThrowsError(try HermesREST.audioStreamUpgrade(base: base, socket: .speakStream, profile: "", pass: .ticket("test")))
         XCTAssertThrowsError(try HermesREST.sessionRow(key: "../profiles", profile: "triage").request(base: base))
         XCTAssertThrowsError(try HermesREST.cronPause(id: "../profiles", profile: "research").request(base: base))
         XCTAssertThrowsError(try HermesREST.cronDelete(id: "", profile: "research").request(base: base))

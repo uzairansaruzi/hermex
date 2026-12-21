@@ -14,6 +14,14 @@ A Hermes host answers a quiet recording with `{ok: true, transcript: ""}` (#1071
 
 Lives in: `HermesMobile/Features/Chat/ComposerVoiceInputController.swift`, `HermesMobile/Networking/Hermes/HermesTranscription.swift`, `HermesMobileTests/ComposerVoiceInputServerRecordingTests.swift`
 
+## Stream Server first dictation beside the recording, never instead of it
+
+Hermes Desktop recognizes dictation while the user talks over `WS /api/audio/transcribe-stream` (`hermes_cli/web_routers/audio.py` at the `2e0157dd` pin): `{"sample_rate": N}`, binary s16le mono PCM, `{"eos": true}`, then one `final` or `error` frame; a disconnect cancels the session (#1938). Desktop decides whether to open it from `/api/audio/voice-config`, which can return provider keys, so Hermex opens the socket on every Hermes Server first take and lets the host's immediate `error` frame (no live STT) or a refused upgrade (older hosts) send it back to the upload. Mid-take failures stop the PCM capture at once.
+
+`AVAudioRecorder` keeps writing the same AAC file as before, and a separate `AVAudioEngine` tap converts the microphone to 24 kHz mono PCM for the socket, so the upload stays byte-for-byte the fallback it was. `HermesDictationStream` buffers audio until the socket opens; a backlog past `backlogChunks`, a conversion gap or an engine configuration change (a new microphone route stops the engine while the recorder keeps going) abandons the stream rather than sending a transcript with missing words. Only the Server first preference streams: On-device first reaches the server only as a fallback, and its audio leaves the phone only when the take ends, as before. After the user stops, the host's final text wins if it arrives within `resultDeadline` and is not empty; otherwise the recording uploads once, as Desktop does. Cancelling, leaving the composer or an interruption while recording cancels the stream, so its text can never land after an upload or an edit the user made. Retiring the chat's `HermesConnection` (removing its sign-in from Settings, which on iPad leaves the chat open) ends the stream too, so no more audio reaches that host and its late text is dropped.
+
+Lives in: `HermesMobile/Features/Chat/ComposerVoiceInputController.swift`, `HermesMobile/Networking/Hermes/HermesTranscription.swift`, `HermesMobileTests/ComposerVoiceInputServerRecordingTests.swift`, `HermesMobileTests/HermesTranscribeTests.swift`
+
 ## Schedule the voice note ticker in .common run loop mode
 
 `ComposerVoiceNoteRecorder` schedules its ticker timer in the `.common` run loop mode so it keeps firing while the transcript scrolls. In the default mode the timer pauses during scroll tracking.

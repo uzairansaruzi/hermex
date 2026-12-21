@@ -265,6 +265,106 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 
+    func testStreamedTranscriptLandsOnceWithoutAnUpload() async {
+        let recorder = DictationTestRecorder()
+        let capture = DictationTestCapture()
+        let controller = ComposerVoiceInputController(
+            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
+            serverRecorder: recorder, liveAudioCapture: capture, mayRecord: { true })
+        controller.transcribe = { _, _ in
+            XCTFail("A streamed transcript needs no upload")
+            return TranscribeResponse(ok: true, transcript: "uploaded", error: nil)
+        }
+        controller.transcribeLive = { _ in DictationTestLive(.success(" streamed words ")) }
+        var drafts: [String] = []
+        await controller.toggle(draft: DictationTestDraft("Please") { drafts.append($0) })
+        XCTAssertTrue(capture.isCapturing)
+        await finishRecording(controller)
+        XCTAssertFalse(capture.isCapturing)
+        XCTAssertEqual(drafts, ["Please streamed words"])
+        XCTAssertNil(controller.errorMessage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
+    }
+
+    func testAFailedOrEmptyStreamUploadsTheRecordingOnce() async {
+        let outcomes: [Result<String, Error>] = [.failure(BotFailure.transport), .success("")]
+        for outcome in outcomes {
+            let recorder = DictationTestRecorder()
+            let controller = ComposerVoiceInputController(
+                speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
+                serverRecorder: recorder, liveAudioCapture: DictationTestCapture(), mayRecord: { true })
+            var uploads: [Data] = []
+            controller.transcribe = { audio, _ in
+                uploads.append(audio)
+                return TranscribeResponse(ok: true, transcript: "uploaded words", error: nil)
+            }
+            controller.transcribeLive = { _ in DictationTestLive(outcome) }
+            var drafts: [String] = []
+            await controller.toggle(draft: DictationTestDraft("") { drafts.append($0) })
+            await finishRecording(controller)
+            XCTAssertEqual(uploads, [Data("interrupted-clip".utf8)])
+            XCTAssertEqual(drafts, ["uploaded words"])
+            XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
+        }
+    }
+
+    func testARetiredConnectionsStreamDoesNotUploadThroughAFreshOne() async {
+        let recorder = DictationTestRecorder()
+        let controller = ComposerVoiceInputController(
+            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
+            serverRecorder: recorder, liveAudioCapture: DictationTestCapture(), mayRecord: { true })
+        controller.transcribe = { _, _ in
+            XCTFail("A retired connection's take must not upload")
+            return TranscribeResponse(ok: true, transcript: "uploaded", error: nil)
+        }
+        controller.transcribeLive = { _ in DictationTestLive(.failure(BotFailure.stale)) }
+        await controller.toggle(draft: DictationTestDraft("Original") { _ in XCTFail("Nothing lands") })
+        await finishRecording(controller)
+        XCTAssertNotNil(controller.errorMessage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
+    }
+
+    func testCancellingWhileTheStreamFinishesKeepsTheDraftAndSkipsTheUpload() async {
+        let recorder = DictationTestRecorder()
+        let controller = ComposerVoiceInputController(
+            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
+            serverRecorder: recorder, liveAudioCapture: DictationTestCapture(), mayRecord: { true })
+        controller.transcribe = { _, _ in
+            XCTFail("A cancelled dictation must not upload")
+            return TranscribeResponse(ok: true, transcript: "late", error: nil)
+        }
+        let live = DictationTestLive(nil)
+        let finishing = expectation(description: "Waiting on the host's final text")
+        live.onFinish = { finishing.fulfill() }
+        controller.transcribeLive = { _ in live }
+        await controller.toggle(draft: DictationTestDraft("Original") { _ in XCTFail("Cancelled text must not land") })
+        controller.stopKeepingTranscript()
+        await fulfillment(of: [finishing], timeout: 2)
+        controller.cancel()
+        XCTAssertTrue(live.isCancelled)
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
+    }
+
+    func testLiveAudioBecomesMono16BitPCMAtTheStreamRate() throws {
+        let input = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
+        let converter = try ComposerLiveAudioConverter(
+            from: input, sampleRate: Double(ComposerVoiceInputController.liveTranscriptionSampleRate))
+        var pcm = Data()
+        for _ in 0..<10 {
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: input, frameCapacity: 4_800))
+            buffer.frameLength = 4_800
+            for channel in 0..<2 {
+                let samples = try XCTUnwrap(buffer.floatChannelData?[channel])
+                for frame in 0..<4_800 { samples[frame] = 0.25 }
+            }
+            pcm.append(try XCTUnwrap(converter.convert(buffer)))
+        }
+        let samples = pcm.withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+        XCTAssertEqual(Double(samples.count), 24_000, accuracy: 240)
+        XCTAssertEqual(Double(samples[samples.count / 2]), 0.25 * 32_767, accuracy: 1_000)
+    }
+
     private func finishRecording(_ controller: ComposerVoiceInputController) async {
         controller.stopKeepingTranscript()
         XCTAssertEqual(controller.state, .transcribing)
@@ -368,6 +468,39 @@ private final class DictationTestRecorder: ComposerServerRecording {
     }
     func stop() { isRecording = false }
     var decibels: Float? { nil }
+}
+
+@MainActor
+private final class DictationTestCapture: ComposerLiveAudioCapturing {
+    private(set) var isCapturing = false
+    func start(deliver: @escaping @Sendable (Data) -> Void, lost: @escaping @Sendable () -> Void) throws { isCapturing = true }
+    func stop() { isCapturing = false }
+}
+
+@MainActor
+private final class DictationTestLive: ComposerLiveTranscribing {
+    var onFailure: (() -> Void)?
+    var onFinish: (() -> Void)?
+    private(set) var isCancelled = false
+    private let outcome: Result<String, Error>?
+    private var held: CheckedContinuation<String, Error>?
+
+    init(_ outcome: Result<String, Error>?) { self.outcome = outcome }
+
+    nonisolated func push(_ pcm: Data) {}
+    nonisolated func abandon() {}
+
+    func finish() async throws -> String {
+        onFinish?()
+        if let outcome { return try outcome.get() }
+        return try await withCheckedThrowingContinuation { held = $0 }
+    }
+
+    func cancel() {
+        isCancelled = true
+        held?.resume(throwing: CancellationError())
+        held = nil
+    }
 }
 
 @MainActor

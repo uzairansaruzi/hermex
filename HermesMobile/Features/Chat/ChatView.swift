@@ -335,6 +335,7 @@ struct ChatView: View {
     let onReplaceHermesSession: ((HermesSessionChat) -> Void)?
     private let waitingShortcut: WaitingShortcutText?
     private let hermesTranscriber: ComposerTranscriber?
+    private let hermesLiveTranscriber: ComposerLiveTranscriber?
     private let hermesSessionChatID: String?
     let onOpenHermesSessions: ((HermesSessionListEntry) -> Void)?
     private var onReturnToSessionSearch: (() -> Void)?
@@ -490,6 +491,7 @@ struct ChatView: View {
         isCronRun = hermesSession?.isCronRun == true
         self.onReplaceHermesSession = onReplaceHermesSession
         hermesTranscriber = hermesSession.map { HermesTranscription.transcriber(for: $0) }
+        hermesLiveTranscriber = hermesSession.map { HermesTranscription.liveTranscriber(for: $0) }
         self.onOpenHermesSessions = onOpenHermesSessions
         self.waitingShortcut = waitingShortcut
         _draftMessage = State(initialValue: initialDraft)
@@ -770,6 +772,7 @@ struct ChatView: View {
             uploadsAttachmentsOnSend: isHermesSession,
             onCancelAttachmentUpload: viewModel.isSendingAttachments ? { viewModel.cancelAttachmentUpload() } : nil,
             hermesTranscriber: hermesTranscriber,
+            hermesLiveTranscriber: hermesLiveTranscriber,
             editorPosition: didHydrateDraft ? continuity.editorPosition(for: viewID) : nil
         )
         .environment(\.layoutDirection, chatLayoutDirection)

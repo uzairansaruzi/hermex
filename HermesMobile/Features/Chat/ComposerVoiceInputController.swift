@@ -7,6 +7,16 @@ import Speech
 import UIKit
 
 typealias ComposerTranscriber = @MainActor (Data, String) async throws -> TranscribeResponse
+typealias ComposerLiveTranscriber = @MainActor (_ sampleRate: Int) -> any ComposerLiveTranscribing
+
+@MainActor
+protocol ComposerLiveTranscribing: AnyObject, Sendable {
+    var onFailure: (() -> Void)? { get set }
+    nonisolated func push(_ pcm: Data)
+    nonisolated func abandon()
+    func finish() async throws -> String
+    func cancel()
+}
 
 @MainActor
 @Observable
@@ -44,6 +54,8 @@ final class ComposerVoiceInputController {
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private let serverRecorder: any ComposerServerRecording
+    private let liveAudioCapture: any ComposerLiveAudioCapturing
+    private var liveTranscription: (any ComposerLiveTranscribing)?
     private var recordingURL: URL?
     private var draftUpdateSession = ComposerVoiceDraftUpdateSession()
     private var draftState: (() -> ComposerVoiceDraftState)?
@@ -70,6 +82,7 @@ final class ComposerVoiceInputController {
     private let logger = Logger.hermesVoiceInput
 
     @ObservationIgnored var transcribe: ComposerTranscriber?
+    @ObservationIgnored var transcribeLive: ComposerLiveTranscriber?
     @ObservationIgnored var providerPreference = ComposerSTTProviderPreference.defaultValue
 
     init(
@@ -83,6 +96,7 @@ final class ComposerVoiceInputController {
             }
         },
         serverRecorder: (any ComposerServerRecording)? = nil,
+        liveAudioCapture: (any ComposerLiveAudioCapturing)? = nil,
         mayRecord: @escaping @MainActor () -> Bool = {
             ComposerVoiceInputStartPolicy.canStart(
                 appIsActive: UIApplication.shared.applicationState == .active,
@@ -96,6 +110,7 @@ final class ComposerVoiceInputController {
         self.speechAuthorization = speechAuthorization
         self.mayRecord = mayRecord
         self.serverRecorder = serverRecorder ?? ComposerServerAudioRecorder()
+        self.liveAudioCapture = liveAudioCapture ?? ComposerLiveAudioCapture()
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { [weak self] notification in
@@ -155,6 +170,7 @@ final class ComposerVoiceInputController {
         startID = nil
         switch state {
         case .serverListening:
+            cancelLiveTranscription()
             stopAudio(cancelTask: true)
             state = .transcribing
         case .listening, .requestingPermission:
@@ -412,6 +428,7 @@ final class ComposerVoiceInputController {
     static let serverRecordingBitrate = 48_000
     static let serverRecordingFileExtension = "m4a"
     static let maximumServerRecordingUploadBytes = 19 * 1_024 * 1_024
+    static let liveTranscriptionSampleRate = 24_000
 
     static func serverRecordingFileSize(at url: URL) throws -> Int {
         let values = try url.resourceValues(forKeys: [.fileSizeKey])
@@ -443,6 +460,52 @@ final class ComposerVoiceInputController {
         ownsAudioCapture = true
         ComposerAudioCaptureState.shared.setCapturing(true)
         logger.info("Server voice input recording started")
+        startLiveTranscription()
+    }
+
+    private func startLiveTranscription() {
+        guard providerPreference == .serverFirst, let transcribeLive else { return }
+        let live = transcribeLive(Self.liveTranscriptionSampleRate)
+        live.onFailure = { [weak self, weak live] in
+            guard let self, let live, self.liveTranscription === live else { return }
+            self.liveAudioCapture.stop()
+        }
+        do {
+            try liveAudioCapture.start(deliver: { live.push($0) }, lost: { live.abandon() })
+            liveTranscription = live
+        } catch {
+            logger.error("Live dictation capture could not start")
+            live.cancel()
+        }
+    }
+
+    private func cancelLiveTranscription() {
+        liveAudioCapture.stop()
+        liveTranscription?.cancel()
+        liveTranscription = nil
+    }
+
+    private func streamedTranscript(from live: any ComposerLiveTranscribing) async throws -> String? {
+        do {
+            let transcript = try await live.finish().trimmingCharacters(in: .whitespacesAndNewlines)
+            return transcript.isEmpty ? nil : transcript
+        } catch BotFailure.stale {
+            throw BotFailure.stale
+        } catch {
+            if !(error is CancellationError) { logger.info("Live dictation fell back to the upload") }
+            return nil
+        }
+    }
+
+    private func completeServerTranscription(_ transcript: String, recordingURL: URL, transcriptionID: UUID) {
+        if !transcript.isEmpty {
+            liveTranscript = transcript
+            writeTranscript(transcript)
+        }
+        stopAcceptingDraftUpdates()
+        cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
+        state = .idle
+        suppressNextRecognitionError = false
     }
 
     private func stopServerRecordingAndTranscribe() {
@@ -483,6 +546,27 @@ final class ComposerVoiceInputController {
                 logCategory: .speechUnavailable
             )
             return
+        }
+
+        if let live = liveTranscription {
+            var streamed: String?
+            var retiredConnection: Error?
+            do { streamed = try await streamedTranscript(from: live) } catch { retiredConnection = error }
+            if liveTranscription === live { liveTranscription = nil }
+            await waitUntilResumed()
+            guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
+                cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
+                return
+            }
+            if let retiredConnection {
+                await fallbackFromServerFailure(recordingURL: recordingURL, transcriptionID: transcriptionID,
+                                                message: retiredConnection.localizedDescription)
+                return
+            }
+            if let streamed {
+                completeServerTranscription(streamed, recordingURL: recordingURL, transcriptionID: transcriptionID)
+                return
+            }
         }
 
         let fileSize: Int
@@ -538,14 +622,7 @@ final class ComposerVoiceInputController {
                 )
                 return
             }
-            if !transcript.isEmpty {
-                liveTranscript = transcript
-                writeTranscript(transcript)
-            }
-            stopAcceptingDraftUpdates()
-            cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            state = .idle
-            suppressNextRecognitionError = false
+            completeServerTranscription(transcript, recordingURL: recordingURL, transcriptionID: transcriptionID)
         } catch {
             await waitUntilResumed()
             guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
@@ -824,6 +901,7 @@ final class ComposerVoiceInputController {
             ComposerAudioCaptureState.shared.setCapturing(false)
         }
 
+        liveAudioCapture.stop()
         serverRecorder.onFinish = nil
         serverRecorder.stop()
 
@@ -860,6 +938,7 @@ final class ComposerVoiceInputController {
     }
 
     private func discardServerRecording() {
+        cancelLiveTranscription()
         serverRecorder.onFinish = nil
         serverRecorder.stop()
 
@@ -870,6 +949,7 @@ final class ComposerVoiceInputController {
     }
 
     private func cancelServerTranscription() {
+        cancelLiveTranscription()
         transcriptionTask?.cancel()
         transcriptionTask = nil
         activeTranscriptionID = nil
@@ -1457,5 +1537,85 @@ private final class ComposerServerAudioRecorder: NSObject, ComposerServerRecordi
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             ownsAudioSession = false
         }
+    }
+}
+
+@MainActor
+protocol ComposerLiveAudioCapturing: AnyObject {
+    func start(deliver: @escaping @Sendable (Data) -> Void, lost: @escaping @Sendable () -> Void) throws
+    func stop()
+}
+
+@MainActor
+private final class ComposerLiveAudioCapture: ComposerLiveAudioCapturing {
+    private var engine: AVAudioEngine?
+    private var configurationObserver: NSObjectProtocol?
+
+    func start(deliver: @escaping @Sendable (Data) -> Void, lost: @escaping @Sendable () -> Void) throws {
+        stop()
+        let engine = AVAudioEngine()
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        try ComposerVoiceInputPreflight.validate(recordingFormat: format)
+        let converter = try ComposerLiveAudioConverter(
+            from: format, sampleRate: Double(ComposerVoiceInputController.liveTranscriptionSampleRate))
+        input.installTap(onBus: 0, bufferSize: 4_096, format: format) { @Sendable buffer, _ in
+            guard let pcm = converter.convert(buffer) else { return lost() }
+            if !pcm.isEmpty { deliver(pcm) }
+        }
+        engine.prepare()
+        do {
+            try engine.start()
+        } catch {
+            input.removeTap(onBus: 0)
+            throw error
+        }
+        self.engine = engine
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { _ in lost() }
+    }
+
+    func stop() {
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        configurationObserver = nil
+        guard let engine else { return }
+        self.engine = nil
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        engine.reset()
+    }
+}
+
+final class ComposerLiveAudioConverter: @unchecked Sendable {
+    private let converter: AVAudioConverter
+    private let output: AVAudioFormat
+
+    init(from input: AVAudioFormat, sampleRate: Double) throws {
+        guard let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: sampleRate, channels: 1, interleaved: true),
+              let converter = AVAudioConverter(from: input, to: output)
+        else { throw ComposerVoiceInputError.invalidInputFormat }
+        converter.downmix = true
+        self.converter = converter
+        self.output = output
+    }
+
+    func convert(_ buffer: AVAudioPCMBuffer) -> Data? {
+        let ratio = output.sampleRate / buffer.format.sampleRate
+        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 64
+        guard let converted = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return nil }
+        var supplied = false
+        var error: NSError?
+        let status = converter.convert(to: converted, error: &error) { _, inputStatus in
+            guard !supplied else {
+                inputStatus.pointee = .noDataNow
+                return nil
+            }
+            supplied = true
+            inputStatus.pointee = .haveData
+            return buffer
+        }
+        guard status != .error, let samples = converted.int16ChannelData?[0] else { return nil }
+        return Data(bytes: samples, count: Int(converted.frameLength) * MemoryLayout<Int16>.size)
     }
 }

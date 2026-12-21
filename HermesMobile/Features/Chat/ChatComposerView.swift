@@ -276,6 +276,7 @@ struct MessageComposerView: View {
     var uploadsAttachmentsOnSend = false
     var onCancelAttachmentUpload: (() -> Void)?
     var hermesTranscriber: ComposerTranscriber?
+    var hermesLiveTranscriber: ComposerLiveTranscriber?
     var editorPosition: Binding<ComposerEditorPosition?>?
 
     @State private var textInputHeight: CGFloat = 22
@@ -1932,6 +1933,7 @@ struct MessageComposerView: View {
         voiceNoteRecorder.dismissError()
         if !voiceInput.isListening { ChatAudioPlaybackCenter.shared.active?.interruptPlayback() }
         voiceInput.transcribe = hermesTranscriber ?? apiClient?.dictationTranscriber
+        voiceInput.transcribeLive = hermesLiveTranscriber
         voiceInput.providerPreference = ComposerSTTProviderPreference.storedValue(sttProviderPreferenceRawValue)
         restoresFocusAfterDictation = isFocused
         if isFocused {
