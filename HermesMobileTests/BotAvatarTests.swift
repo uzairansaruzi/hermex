@@ -120,6 +120,28 @@ import XCTest
         XCTAssertNotNil(inboxPhoto)
     }
 
+    func testOlderChatRosterLeavesTheDisplacedInboxPhotoPending() async throws {
+        let store = BotAvatarStore()
+        let connection = UUID()
+        func profile(_ revision: Double) throws -> BotProfile {
+            try XCTUnwrap(BotProfile(row("bot", extra: [
+                "has_avatar": .bool(true), "ui_meta_revisions": .object(["hermes-bots": .number(revision)])
+            ])))
+        }
+        let old = try profile(1), current = try profile(2)
+        let inbox = BotAvatarFixtureWire(), chat = BotAvatarFixtureWire()
+        inbox.assets = ["bot": found(png(side: 16))]
+        chat.assets = ["bot": found(png(side: 4))]
+        inbox.beforeReply = {
+            await store.refresh([old], connectionID: connection, using: chat) {}
+        }
+        let complete = await store.refresh([current], connectionID: connection, using: inbox) {}
+        XCTAssertFalse(complete)
+        inbox.beforeReply = nil
+        await store.refresh([current], connectionID: connection, using: inbox) {}
+        XCTAssertEqual(store.images(connectionID: connection, current: [current])["bot"]?.size.width, 16)
+    }
+
     func testSameProfileNameOnTwoConnectionsStaysSeparateAndReplacementDropsTheOld() async {
         let store = BotAvatarStore()
         let first = UUID(), second = UUID()

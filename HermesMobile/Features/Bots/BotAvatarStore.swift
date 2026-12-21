@@ -69,7 +69,7 @@ import UIKit
             do {
                 reply = try await transport.call(.profilesGetAsset(name: profile.id), validateDispatch: validateDispatch)
             } catch BotFailure.rejected(-32601) {
-                return true
+                break
             } catch {
                 guard !Task.isCancelled else { return false }
                 complete = false
@@ -82,7 +82,10 @@ import UIKit
             if entries[key] === entry, entry.asset == nil { entry.asset = asset }
             onUpdate()
         }
-        return complete
+        return complete && roster.allSatisfy { key, requested in
+            guard let current = entries[key] else { return false }
+            return current === requested || (current.revision == requested.revision && current.asset != nil)
+        }
     }
 
     nonisolated static func thumbnail(_ image: UIImage) -> UIImage? {

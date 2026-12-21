@@ -949,7 +949,9 @@ import UIKit
         let serial = reloadSerial
         avatarRefreshPending = true
         let complete = await avatarStore.refresh(profiles, connectionID: connection.id, using: client) {
-            if wire === client { avatars = avatarStore.images(connectionID: connection.id) }
+            if wire === client, serial == reloadSerial {
+                avatars = avatarStore.images(connectionID: connection.id, current: profiles)
+            }
         }
         guard wire === client, serial == reloadSerial, !Task.isCancelled else { return }
         avatarRefreshPending = !complete

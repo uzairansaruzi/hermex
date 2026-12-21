@@ -35,11 +35,10 @@ final class NotificationService: UNNotificationServiceExtension {
                 self?.deliver(content)
                 return
             }
-            guard sender.shouldKeepDonation(pairings: PushPreviewKeys.stored()) else {
-                INInteraction.delete(with: [interaction.identifier]) { [weak self] _ in self?.deliver(content) }
-                return
-            }
-            self?.deliver((try? communication.updating(from: intent)) ?? content)
+            if sender.shouldKeepDonation(pairings: PushPreviewKeys.stored()),
+               let updated = try? communication.updating(from: intent),
+               self?.deliver(updated) == true { return }
+            INInteraction.delete(with: [interaction.identifier]) { [weak self] _ in self?.deliver(content) }
         }
     }
 
@@ -47,11 +46,14 @@ final class NotificationService: UNNotificationServiceExtension {
         if let delivered = lock.withLock({ delivered }) { deliver(delivered) }
     }
 
-    private func deliver(_ content: UNNotificationContent) {
+    @discardableResult
+    private func deliver(_ content: UNNotificationContent) -> Bool {
         let handler = lock.withLock {
             defer { contentHandler = nil }
             return contentHandler
         }
-        handler?(content)
+        guard let handler else { return false }
+        handler(content)
+        return true
     }
 }
