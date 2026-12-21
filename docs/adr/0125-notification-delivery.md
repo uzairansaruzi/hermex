@@ -12,6 +12,8 @@ Lives in: `HermesMobile/Push/PushAppDelegate.swift`
 
 `PushNotificationRouter.botDestination` picks the server from the push's pairing, so a tap can never land on a bot with the same Profile name under another server. It returns nil, and the app simply opens, for a webui or other source, a preview that never opened (the Profile lives inside it), a pairing since wiped, or a server with no Bot connection. One host reached through two configured servers (LAN and a tunnel) hands both the same install key, so the tap stays on `activeServer` when it is one of them and otherwise takes the first by URL that has a Bot connection. The destination carries no conversation: the payload's `session_id` is the run's live session, not the bot's durable root, and a bot has one chat; a Hermes server's push opens its session instead.
 
+A host can rotate the preview key while keeping the install key. For a sealed non-webui push, the router checks each current pairing against the original sealed preview and verifies any named Profile before applying the active-server preference. This prevents a tap from handing a Profile to an old alias that cannot open the preview, including when the correct pairing has been removed since delivery. Unsealed pushes and webui session links keep their existing install-based routing.
+
 Lives in: `HermesMobile/Push/PushNotificationRouter.swift`
 
 ## Let only the entering screen clear push presence

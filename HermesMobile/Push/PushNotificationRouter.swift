@@ -15,7 +15,7 @@ import UserNotifications
         }
         let payload = PushPayload(userInfo: userInfo)
         let kinds = Dictionary(servers.map { ($0.id, $0.kind) }, uniquingKeysWith: { first, _ in first })
-        for server in self.servers(pairedWith: payload.installHash, in: pairings, activeServer: activeServer) {
+        for server in self.servers(pairedWith: payload, in: pairings, activeServer: activeServer) {
             switch kinds[server.absoluteString] {
             case .hermes:
                 if let destination = hermesDestination(userInfo: userInfo, server: server) {
@@ -40,7 +40,7 @@ import UserNotifications
         let webuiServers = Set(servers.filter { $0.kind == .webui }.map(\.id))
         guard payload.source == "webui",
               let id = HermesDeepLink.normalizedSessionID(payload.sessionID),
-              let server = self.servers(pairedWith: payload.installHash, in: pairings, activeServer: activeServer)
+              let server = self.servers(pairedWith: payload, in: pairings, activeServer: activeServer)
                 .first(where: { webuiServers.contains($0.absoluteString) })
         else { return nil }
         return WebuiPushDestination(server: server, sessionID: id, opensOnSource: true)
@@ -51,7 +51,7 @@ import UserNotifications
         let payload = PushPayload(userInfo: userInfo)
         let holders = Set(servers.filter { $0.kind == .hermes && !$0.movedWebuiServers.isEmpty }.map(\.id))
         guard payload.source == "webui", let key = HermesDeepLink.normalizedSessionID(payload.sessionID) else { return nil }
-        let paired = self.servers(pairedWith: payload.installHash, in: pairings, activeServer: nil)
+        let paired = self.servers(pairedWith: payload, in: pairings, activeServer: nil)
             .filter { holders.contains($0.absoluteString) }
         guard paired.count == 1, let server = paired.first else { return nil }
         return HermesDeepLink.sessionURL(for: HermesSessionDestination(server: server, profile: nil, key: key))
@@ -74,11 +74,17 @@ import UserNotifications
                                         opensParent: userInfo["is_subagent"] as? Bool == true)
     }
 
-    private static func servers(pairedWith installHash: String?, in pairings: [URL: PushPairing],
+    private static func servers(pairedWith payload: PushPayload, in pairings: [URL: PushPairing],
                                 activeServer: URL?) -> [URL] {
-        guard let installHash else { return [] }
+        guard let installHash = payload.installHash else { return [] }
         return pairings
-            .filter { PushPreviewKeys(installKey: $0.value.installKey, previewKey: $0.value.previewKey).installHash == installHash }
+            .filter { _, pairing in
+                let keys = PushPreviewKeys(installKey: pairing.installKey, previewKey: pairing.previewKey)
+                guard keys.installHash == installHash else { return false }
+                guard payload.source != "webui", let sealed = payload.sealed else { return true }
+                guard let preview = PushPreview.open(sealed: sealed, keys: keys) else { return false }
+                return payload.profile == nil || payload.profile == preview.profile
+            }
             .keys
             .sorted { ($0 == activeServer ? 0 : 1, $0.absoluteString) < ($1 == activeServer ? 0 : 1, $1.absoluteString) }
     }
@@ -93,7 +99,7 @@ import UserNotifications
         guard payload.source == "bot",
               let profile = payload.profile, !profile.isEmpty
         else { return nil }
-        for server in servers(pairedWith: payload.installHash, in: pairings, activeServer: activeServer) {
+        for server in servers(pairedWith: payload, in: pairings, activeServer: activeServer) {
             if let connectionID = botConnectionID(server) {
                 return BotDestination(server: server, connectionID: connectionID, profile: profile)
             }

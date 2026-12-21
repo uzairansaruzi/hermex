@@ -458,6 +458,27 @@ import XCTest
         XCTAssertNil(try sender([current, otherRelay]))
     }
 
+    func testTapIgnoresAnActiveAliasThatCannotOpenTheNamedPreview() throws {
+        let old = URL(string: "https://old.example")!
+        let stale = PushPairing(relayURL: server, installKey: keys.installKey,
+                                previewKey: Data(repeating: 9, count: 32).base64EncodedString())
+        let current = PushPairing(relayURL: server, installKey: keys.installKey, previewKey: keys.previewKey)
+        let content = try namedBanner(kind: "reply", botName: "Inbox Triage")
+        let wrong = PushPreviewKeys(installKey: stale.installKey, previewKey: stale.previewKey)
+        PushPreview.rewrite(content, candidates: [wrong, keys])
+        let servers = [account(old, .hermes), account(server, .hermes)]
+        let pairings = [old: stale, server: current]
+        let link = try XCTUnwrap(PushNotificationRouter.link(userInfo: content.userInfo,
+            pairings: pairings, servers: servers, activeServer: old))
+        XCTAssertEqual(HermesSessionDestination(url: link),
+                       HermesSessionDestination(server: server, profile: "inbox-triage", key: "s1"))
+        let bot = PushNotificationRouter.botDestination(userInfo: content.userInfo, pairings: pairings,
+                                                         activeServer: old) { _ in UUID() }
+        XCTAssertEqual(bot?.server, server)
+        XCTAssertNil(PushNotificationRouter.link(userInfo: content.userInfo, pairings: [old: stale],
+                                                 servers: servers, activeServer: old))
+    }
+
     func testTheSenderAvatarComesFromAServerSharingTheInstallAndNeverAnother() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

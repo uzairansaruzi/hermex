@@ -94,8 +94,11 @@ standalone TUI) opens with its transcript and no card.
 
 One caveat: two configured servers that reach the same host (LAN and a tunnel,
 webui or Hermes) pair with the same install, because the host hands out one key
-pair. A tap on one of that host's banners then prefers the active server and
-otherwise takes the first matching server by URL, and the chosen server's kind
+pair. For a non-webui push with a sealed preview, the tap router first checks
+which current pairings can open it and match any Profile the extension wrote
+back. If none can, the tap just opens the app. With previews off the install
+hash still selects the candidates. Among eligible servers a tap prefers the
+active server and otherwise takes the first by URL. The chosen server's kind
 picks the route: a webui server's Bot connection or a Hermes server's session.
 A webui push only ever takes a webui server, even while a Hermes alias is active.
 The relay keys a device by install and token, so both entries share one
