@@ -551,7 +551,7 @@ import UIKit
                     ? String(localized: "This bot changed in Hermes Desktop. The list was refreshed; try again.")
                     : String(localized: "Hermes did not save this change.")
             }
-            if await reload(client) { await refreshAvatars(client) }
+            _ = await reload(client)
         } catch {
             guard wire === client else { return }
             notice = error as? BotFailure == .rejected(-32601)
@@ -590,7 +590,9 @@ import UIKit
                 return prior.hasAvatar != profile.hasAvatar || prior.lookRevision != profile.lookRevision
                     || prior.look != profile.look
             }
-            if avatarsChanged, let connection { publishNotificationAvatars(connection) }
+            for profile in profiles where !profile.hasAvatar && previous[profile.id]?.hasAvatar == true {
+                PushAvatarPublisher.shared.forget(server: server, profile: profile.id)
+            }
             adoptNewChats()
             setReconnecting(false)
             if profileNames.save(profiles.map { .init(profile: $0.id, title: $0.name, model: $0.model) }, for: server) {
@@ -608,8 +610,9 @@ import UIKit
             let present = Set(profiles.map(\.id))
             let kept = Set(present.map(ChatRow.botID))
             dropChatSlots { $0.hasPrefix(ChatRow.botID("")) && !kept.contains($0) }
-            if let connection, let offlineCache {
-                for name in previous.keys where !present.contains(name) {
+            for name in previous.keys where !present.contains(name) {
+                PushAvatarPublisher.shared.forget(server: server, profile: name)
+                if let connection, let offlineCache {
                     try? CacheStore.removeHermesBotChats(serverURL: server, connectionID: connection.id, profile: name, in: offlineCache)
                 }
             }
@@ -624,6 +627,7 @@ import UIKit
                 guard wire === client, serial == reloadSerial else { return false }
             }
             startLiveStatusRead(client)
+            if avatarsChanged && link == .live { await refreshAvatars(client) }
             return true
         } catch {
             guard wire === client, serial == reloadSerial else { return false }
@@ -944,13 +948,9 @@ import UIKit
             if wire === client { avatars = avatarStore.images(connectionID: connection.id) }
         }
         guard wire === client, !Task.isCancelled else { return }
-        publishNotificationAvatars(connection)
-        await widgets.renderAvatars(profiles, server: server, connectionID: connection.id, photos: avatars)
-    }
-
-    private func publishNotificationAvatars(_ connection: BotConnection) {
         PushAvatarPublisher.shared.publish(profiles, server: server,
                                            photos: avatarStore.images(connectionID: connection.id, current: profiles))
+        await widgets.renderAvatars(profiles, server: server, connectionID: connection.id, photos: avatars)
     }
 
     private func drop(_ client: any BotTransport, error: Error) {

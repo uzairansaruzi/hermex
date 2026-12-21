@@ -11,6 +11,7 @@ import UIKit
     private struct Key: Hashable { let connectionID: UUID; let profile: String }
     private struct Entry { let revision: Int?; let image: UIImage? }
     private var entries: [Key: Entry] = [:]
+    private var refreshOwners: [Key: UUID] = [:]
 
     init() {}
 
@@ -31,28 +32,36 @@ import UIKit
     }
 
     func removeAll(connectionID: UUID) {
+        refreshOwners = refreshOwners.filter { $0.key.connectionID != connectionID }
         entries = entries.filter { $0.key.connectionID != connectionID }
     }
 
     func setImage(_ image: UIImage?, connectionID: UUID, profile: String, revision: Int?) {
         let key = Key(connectionID: connectionID, profile: profile)
+        refreshOwners.removeValue(forKey: key)
         if let image { entries[key] = Entry(revision: revision, image: image) }
         else { entries.removeValue(forKey: key) }
     }
 
     func refresh(_ profiles: [BotProfile], connectionID: UUID, using transport: any BotTransport,
                  validateDispatch: (() throws -> Void)? = nil, onUpdate: () -> Void) async {
-        let wanted = Set(profiles.filter(\.hasAvatar).map(\.id))
-        entries = entries.filter { $0.key.connectionID == connectionID && wanted.contains($0.key.profile) }
+        let owner = UUID()
+        refreshOwners.removeAll(keepingCapacity: true)
+        for profile in profiles where profile.hasAvatar {
+            refreshOwners[Key(connectionID: connectionID, profile: profile.id)] = owner
+        }
+        entries = entries.filter { refreshOwners[$0.key] == owner }
         onUpdate()
-        for profile in profiles where wanted.contains(profile.id) {
+        for profile in profiles where profile.hasAvatar {
             let key = Key(connectionID: connectionID, profile: profile.id)
+            guard refreshOwners[key] == owner else { continue }
             if let revision = entries[key]?.revision, revision == profile.lookRevision { continue }
             guard let reply = try? await transport.call(.profilesGetAsset(name: profile.id), validateDispatch: validateDispatch),
                   !Task.isCancelled else { return }
             let photo = profile.isPhoto
             let asset = await Task.detached(priority: .utility) { Self.asset(reply, photo: photo) }.value
             guard !Task.isCancelled else { return }
+            guard refreshOwners[key] == owner else { continue }
             if let asset { entries[key] = Entry(revision: profile.lookRevision, image: asset.image) }
             else { entries.removeValue(forKey: key) }
             onUpdate()

@@ -80,6 +80,24 @@ import XCTest
         XCTAssertEqual(Array(store.images(connectionID: connection).keys), ["pinned"])
     }
 
+    func testPhotoSavedDuringARefreshWinsAtTheSameLookRevision() async throws {
+        let store = BotAvatarStore()
+        let wire = BotAvatarFixtureWire()
+        let connection = UUID()
+        let profile = try XCTUnwrap(BotProfile(row("bot", extra: [
+            "has_avatar": .bool(true), "ui_meta_revisions": .object(["hermes-bots": .number(1)])
+        ])))
+        wire.assets = [profile.id: found(png(side: 4))]
+        let saved = try XCTUnwrap(BotAvatarStore.decode(found(png(side: 16)), photo: true))
+        wire.beforeReply = {
+            store.setImage(saved, connectionID: connection, profile: profile.id, revision: profile.lookRevision)
+        }
+
+        await store.refresh([profile], connectionID: connection, using: wire) {}
+
+        XCTAssertEqual(store.images(connectionID: connection, current: [profile])[profile.id]?.size, saved.size)
+    }
+
     func testSameProfileNameOnTwoConnectionsStaysSeparateAndReplacementDropsTheOld() async {
         let store = BotAvatarStore()
         let first = UUID(), second = UUID()
@@ -154,6 +172,7 @@ func botAvatarDataURL(side: Int) -> String {
     var onEvent: ((BotJSON) -> Void)?
     var onDisconnect: ((Error) -> Void)?
     var assets: [String: BotJSON] = [:]
+    var beforeReply: (() -> Void)?
     var failure: BotFailure = .transport
     var calls: [(String, [String: BotJSON])] = []
     func connect() async throws {}
@@ -164,6 +183,7 @@ func botAvatarDataURL(side: Int) -> String {
         calls.append((method, params))
         guard method == "profiles.get_asset" else { throw BotFailure.unsupported }
         guard let reply = assets[params["name"]?.text ?? ""] else { throw failure }
+        beforeReply?()
         return reply
     }
 }

@@ -1011,7 +1011,8 @@ phone's edit dirty until the user explicitly reloads Desktop's latest appearance
 Avatar bytes are a separate `profiles.set_asset` write after that metadata write
 has succeeded. Uploads are normalized to JPEG, capped to the host's 2 MB decoded
 limit, and replacing only the asset updates the in-memory avatar even though the
-look revision does not advance.
+look revision does not advance. Saving or clearing a photo invalidates any older
+inbox fetch for that profile, including an image still being decoded.
 
 Capability pickers edit only rows returned by `profiles.describe`: disabled skill
 names, the enabled toolset pin and configured MCP servers. They do not expose a
@@ -2719,8 +2720,9 @@ PNG under `NotificationAvatars/` in the app group, named by digests of the serve
 the Profile plus the look revision and whether the bot has an asset. Clearing or
 replacing a photo can leave the look revision unchanged. A freshly fetched photo
 replaces the file atomically. A failed write preserves the last image at that path.
-Roster and appearance changes republish current images from memory and drop obsolete
-files. Session activity alone skips this work. Unpairing or forgetting
+Roster and appearance changes fetch missing or revised photos before publishing.
+Removed bots and cleared assets lose their files immediately. Session activity alone
+skips this work. Unpairing or forgetting
 a server removes its files before asking iOS to delete that server's donations.
 If the original file or Keychain pairing disappears or changes during donation,
 the extension requests deletion of the late interaction and delivers the ordinary
