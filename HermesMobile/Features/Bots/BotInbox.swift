@@ -600,8 +600,9 @@ import UIKit
             let present = Set(profiles.map(\.id))
             let kept = Set(present.map(ChatRow.botID))
             dropChatSlots { $0.hasPrefix(ChatRow.botID("")) && !kept.contains($0) }
-            if let connection, let offlineCache {
-                for name in previous.subtracting(present) {
+            for name in previous.subtracting(present) {
+                PushAvatarPublisher.shared.forget(server: server, profile: name)
+                if let connection, let offlineCache {
                     try? CacheStore.removeHermesBotChats(serverURL: server, connectionID: connection.id, profile: name, in: offlineCache)
                 }
             }

@@ -6,6 +6,7 @@ import SwiftUI
         (try? KeychainPushPairingStore()?.pairing(for: server)) != nil
     }
 
+    private let publishedPhotos = NSMapTable<NSString, UIImage>.strongToWeakObjects()
     private let directory: URL?
     private let isPaired: @MainActor (URL) -> Bool
     private let forgetDonations: (String) -> Void
@@ -28,12 +29,19 @@ import SwiftUI
             for profile in profiles {
                 let name = PushAvatarFile.name(server: scope, profile: profile.id, revision: profile.lookRevision)
                 let photo = photos[profile.id]
-                if profile.isPhoto && photo == nil || profile.lookRevision != nil && existing.contains(name) {
-                    if existing.contains(name) { keep.insert(name) }
+                let hasFile = existing.contains(name)
+                if profile.isPhoto && photo == nil {
+                    if hasFile { keep.insert(name) }
+                    continue
+                }
+                let unchanged = photo.map { publishedPhotos.object(forKey: name as NSString) === $0 } ?? (profile.lookRevision != nil)
+                if hasFile && unchanged {
+                    keep.insert(name)
                     continue
                 }
                 guard let data = Self.render(profile, photo: photo),
                       (try? data.write(to: directory.appendingPathComponent(name), options: .atomic)) != nil else { continue }
+                if let photo { publishedPhotos.setObject(photo, forKey: name as NSString) }
                 keep.insert(name)
             }
         }

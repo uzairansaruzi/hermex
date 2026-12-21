@@ -1,3 +1,4 @@
+import UIKit
 import UserNotifications
 import XCTest
 @testable import HermesMobile
@@ -463,12 +464,39 @@ import XCTest
         let approval = try namedBanner(kind: "approval", botName: "Inbox Triage")
         approval.threadIdentifier = "thread-1"
         let opened = try XCTUnwrap(PushPreview.rewrite(approval, candidates: candidates))
-        let intent = try XCTUnwrap(PushSender(opened, avatars: directory)).intent(for: approval)
+        let bot = try XCTUnwrap(PushSender(opened, avatars: directory))
+        XCTAssertTrue(bot.avatarIsPublished)
+        let intent = bot.intent(for: approval)
         XCTAssertEqual(intent.sender?.displayName, approval.title)
         XCTAssertNil(intent.content, "The donation outlives the banner, so it never carries the decrypted text")
         XCTAssertEqual(intent.conversationIdentifier, "thread-1")
         XCTAssertEqual(approval.body, "Sealed subtitle\nSealed body", "iOS drops a communication banner's subtitle")
         XCTAssertEqual(approval.subtitle, "")
+        PushAvatarPublisher(directory: directory, forgetDonations: { _ in }) { _ in true }.remove(server: lan)
+        XCTAssertFalse(bot.avatarIsPublished)
+    }
+
+    func testReplacingAPhotoUpdatesTheNotificationAvatarAtTheSameLookRevision() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let publisher = PushAvatarPublisher(directory: directory) { _ in true }
+        let profile = try XCTUnwrap(BotProfile(.object([
+            "name": .string("research"), "has_avatar": .bool(true),
+            "ui_meta": .object(["hermes-bots": .object(["imageKind": .string("photo")])]),
+            "ui_meta_revisions": .object(["hermes-bots": .number(1)])
+        ])))
+        func publish(_ color: UIColor) throws -> Data {
+            let bounds = CGRect(x: 0, y: 0, width: 8, height: 8)
+            let photo = UIGraphicsImageRenderer(bounds: bounds).image { context in
+                color.setFill()
+                context.fill(bounds)
+            }
+            publisher.publish([profile], server: server, photos: [profile.id: photo])
+            let file = try XCTUnwrap(PushAvatarFile.find(server: server.absoluteString, profile: profile.id, in: directory))
+            return try Data(contentsOf: file)
+        }
+        let original = try publish(.red)
+        XCTAssertNotEqual(try publish(.blue), original)
     }
 
     func testAvatarsArePublishedOnlyForPairedServersAndLeaveWithTheirServer() throws {

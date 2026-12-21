@@ -29,9 +29,17 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         let intent = sender.intent(for: communication)
-        sender.donation(intent).donate { [weak self] error in
-            let updated = error == nil ? try? communication.updating(from: intent) : nil
-            self?.deliver(updated ?? content)
+        let interaction = sender.donation(intent)
+        interaction.donate { [weak self] error in
+            guard error == nil else {
+                self?.deliver(content)
+                return
+            }
+            guard sender.avatarIsPublished else {
+                INInteraction.delete(with: [interaction.identifier]) { [weak self] _ in self?.deliver(content) }
+                return
+            }
+            self?.deliver((try? communication.updating(from: intent)) ?? content)
         }
     }
 

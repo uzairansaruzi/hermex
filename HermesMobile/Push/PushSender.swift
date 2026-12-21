@@ -33,6 +33,7 @@ enum PushAvatarFile {
 }
 
 struct PushSender: Equatable {
+    private let avatarFile: URL
     let image: Data
     let person: String
     let server: String
@@ -43,6 +44,7 @@ struct PushSender: Equatable {
         for server in opened.servers {
             guard let url = PushAvatarFile.find(server: server, profile: profile, in: directory),
                   let image = try? Data(contentsOf: url), !image.isEmpty else { continue }
+            avatarFile = url
             self.image = image
             self.person = PushAvatarFile.prefix(server: server, profile: profile)
             self.server = PushAvatarFile.serverKey(server)
@@ -50,6 +52,8 @@ struct PushSender: Equatable {
         }
         return nil
     }
+
+    var avatarIsPublished: Bool { FileManager.default.fileExists(atPath: avatarFile.path) }
 
     func intent(for content: UNMutableNotificationContent) -> INSendMessageIntent {
         if !content.subtitle.isEmpty {
