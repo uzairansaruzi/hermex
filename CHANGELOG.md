@@ -7,6 +7,139 @@ Security sections per release.
 
 ## [Unreleased]
 
+## [2.7.0] - Unreleased
+
+Hermex has a refreshed look, from first launch through chat, Bots, Tasks,
+Kanban and Settings. Find a message in the chat you're in, jump back to an
+earlier prompt, and see the files and images a chat produced in one place.
+Folding an iPhone Duo or resizing an iPad window now keeps your place.
+([#1338], [#1968], [#1955], [#1988])
+
+### Added
+- Find in Chat highlights matches and lists them by day and speaker. Search
+  results from Sessions and Bots open at the matching message. ([#1953],
+  [#1968])
+- Jump to an earlier prompt in a long Hermes chat, then go back to the latest
+  reply. ([#1952])
+- Find messages in a group room, filtered by who sent them. ([#1995])
+- See a Hermes chat's images and files under This Chat in Files, then save,
+  share or show one in the chat. ([#1955])
+- Mention a workspace file in your draft from its preview or the file browser,
+  in Hermes chats with a local workspace. ([#1984])
+- Check a background command's output and stop it from Processes, on Hermes
+  hosts that support it. ([#1951])
+- Goal Details shows why a goal is waiting and what counts as done. ([#1949])
+- Turn on Read replies aloud in Settings → Composer to hear Hermes replies as
+  they stream. ([#1956])
+- Switch between favorite and recent models from the composer. ([#1963])
+- Search commands, skills and workspace files without changing your draft.
+  ([#1965])
+- Search Settings, and find Archived Sessions by name. ([#1976], [#1986])
+- Filter sessions to pinned chats, and spot unsent text by its Draft badge.
+  ([#1987], [#1991])
+- Set the Bots inbox to Manual and arrange chats in your own order. ([#2007])
+- Bot notifications show the bot's avatar. ([#2012])
+- Pick the Hermex theme in Settings → Appearance. ([#1994])
+
+### Changed
+- Sessions shows its utilities as compact icons, so more chats fit on screen.
+  Settings → Appearance → Utility Layout brings back rows. ([#1961])
+- Finished tool activity folds above the reply. Open a failed command without
+  expanding the whole turn. ([#1967])
+- Schedule a Hermes Task by day and time instead of writing a cron expression,
+  and see Tasks grouped by when they run next. ([#1978])
+- When a Card or Memory changes on the host while you edit, compare both
+  versions instead of losing one. ([#1979])
+- Unfinished answers to a question survive a reconnect or leaving the chat,
+  and Skip all this session asks before turning approvals off. ([#1983])
+- Swipe a room message to reply. Pinned bots are larger. ([#1974])
+- Browse folders when you choose a workspace for a new Hermes chat. ([#1992])
+- See which attachment is uploading and which one failed. A Hermes message can
+  now carry 100 MB, and skipped files are listed with the reason. ([#1954],
+  [#2000])
+- Server first dictation is transcribed while you talk when your Hermes host
+  supports live transcription. ([#2010])
+- Tap the offline banner to reconnect. ([#1986], [#1995])
+- When microphone or speech access is off, dictation offers a shortcut to iOS
+  Settings. ([#1985])
+- The reply notification offer appears inside the chat instead of as an alert.
+  ([#1989])
+
+### Fixed
+- Photos accepts taps in the composer on iOS 18. ([#2009])
+- The Bots and Sessions switch stays visible on narrow iPhones. ([#2008])
+- Opening a chat on an unfolded iPhone Duo no longer crashes. ([#1957])
+- Picking another icon after saving a bot no longer crashes. Thanks
+  [@ricoloic](https://github.com/ricoloic). ([#1959])
+- Your reading position holds steady while replies arrive, and you can scroll
+  long Thinking text while it streams. ([#1946], [#1945])
+- A failed Hermes turn shows its reason. Thanks
+  [@AvocadoSV](https://github.com/AvocadoSV). ([#1970])
+- Web UI wakeups no longer look like messages you typed. Thanks
+  [@kurinzo](https://github.com/kurinzo). ([#1998])
+- Sending and finishing a reply no longer stall while a Live Activity updates.
+  ([#1947])
+- The Git menu shows the current branch and changes when you open it.
+  ([#1950])
+- After a push plugin update, Restart Hermes appears only on hosts that can
+  restart themselves. ([#2002])
+- The Limits widget keeps its last reading when a refresh fails. ([#2005])
+- A canceled or failed attachment no longer removes files from other drafts.
+  ([#2004])
+- Canceling Share To discards the share instead of bringing it back at the
+  next launch. ([#1986])
+
+### Security
+- Signing in to a Web UI server again no longer sends its saved headers or
+  password to a different address. ([#1999])
+
+[#1338]: https://github.com/uzairansaruzi/hermex/issues/1338
+[#1945]: https://github.com/uzairansaruzi/hermex/pull/1945
+[#1946]: https://github.com/uzairansaruzi/hermex/pull/1946
+[#1947]: https://github.com/uzairansaruzi/hermex/pull/1947
+[#1949]: https://github.com/uzairansaruzi/hermex/pull/1949
+[#1950]: https://github.com/uzairansaruzi/hermex/pull/1950
+[#1951]: https://github.com/uzairansaruzi/hermex/pull/1951
+[#1952]: https://github.com/uzairansaruzi/hermex/pull/1952
+[#1953]: https://github.com/uzairansaruzi/hermex/pull/1953
+[#1954]: https://github.com/uzairansaruzi/hermex/pull/1954
+[#1955]: https://github.com/uzairansaruzi/hermex/pull/1955
+[#1956]: https://github.com/uzairansaruzi/hermex/pull/1956
+[#1957]: https://github.com/uzairansaruzi/hermex/pull/1957
+[#1959]: https://github.com/uzairansaruzi/hermex/pull/1959
+[#1961]: https://github.com/uzairansaruzi/hermex/pull/1961
+[#1963]: https://github.com/uzairansaruzi/hermex/pull/1963
+[#1965]: https://github.com/uzairansaruzi/hermex/pull/1965
+[#1967]: https://github.com/uzairansaruzi/hermex/pull/1967
+[#1968]: https://github.com/uzairansaruzi/hermex/pull/1968
+[#1970]: https://github.com/uzairansaruzi/hermex/pull/1970
+[#1974]: https://github.com/uzairansaruzi/hermex/pull/1974
+[#1976]: https://github.com/uzairansaruzi/hermex/pull/1976
+[#1978]: https://github.com/uzairansaruzi/hermex/pull/1978
+[#1979]: https://github.com/uzairansaruzi/hermex/pull/1979
+[#1983]: https://github.com/uzairansaruzi/hermex/pull/1983
+[#1984]: https://github.com/uzairansaruzi/hermex/pull/1984
+[#1985]: https://github.com/uzairansaruzi/hermex/pull/1985
+[#1986]: https://github.com/uzairansaruzi/hermex/pull/1986
+[#1987]: https://github.com/uzairansaruzi/hermex/pull/1987
+[#1988]: https://github.com/uzairansaruzi/hermex/pull/1988
+[#1989]: https://github.com/uzairansaruzi/hermex/pull/1989
+[#1991]: https://github.com/uzairansaruzi/hermex/pull/1991
+[#1992]: https://github.com/uzairansaruzi/hermex/pull/1992
+[#1994]: https://github.com/uzairansaruzi/hermex/pull/1994
+[#1995]: https://github.com/uzairansaruzi/hermex/pull/1995
+[#1998]: https://github.com/uzairansaruzi/hermex/pull/1998
+[#1999]: https://github.com/uzairansaruzi/hermex/pull/1999
+[#2000]: https://github.com/uzairansaruzi/hermex/pull/2000
+[#2002]: https://github.com/uzairansaruzi/hermex/pull/2002
+[#2004]: https://github.com/uzairansaruzi/hermex/pull/2004
+[#2005]: https://github.com/uzairansaruzi/hermex/pull/2005
+[#2007]: https://github.com/uzairansaruzi/hermex/pull/2007
+[#2008]: https://github.com/uzairansaruzi/hermex/pull/2008
+[#2009]: https://github.com/uzairansaruzi/hermex/pull/2009
+[#2010]: https://github.com/uzairansaruzi/hermex/pull/2010
+[#2012]: https://github.com/uzairansaruzi/hermex/pull/2012
+
 ## [2.6.0] - 2026-12-22
 
 You can change a queued prompt without stopping the current reply. On a
