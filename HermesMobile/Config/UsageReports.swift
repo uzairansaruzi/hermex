@@ -262,7 +262,7 @@ final class UsageReports {
         static let declinedVersion = "usageReports.declinedVersion"
         static let week = "usageReports.week"
         static let endedWeek = "usageReports.endedWeek"
-        static let lastAttemptedWeek = "usageReports.lastAttemptedWeek"
+        static let lastDeliveredWeek = "usageReports.lastAttemptedWeek"
         static let debugForcesCard = "usageReports.debugForcesCard"
     }
 
@@ -273,6 +273,7 @@ final class UsageReports {
     private let session: URLSession
     private let buildSends: Bool
     private let currentVersion: Int
+    private var isSending = false
 
     init(defaults: UserDefaults,
          servers: @escaping () -> [ServerAccount] = { ServerRegistry.shared.servers },
@@ -367,23 +368,31 @@ final class UsageReports {
     }
 
     private func sendEndedWeek(now: Date) async {
-        guard isRecording else { return }
+        guard isRecording, !isSending else { return }
+        isSending = true
+        defer { isSending = false }
         _ = rollOver(now)
         guard defaults.data(forKey: Keys.endedWeek) != nil else { return }
         let device = await device()
         guard let ended: UsageTallies = load(Keys.endedWeek) else { return }
-        defaults.removeObject(forKey: Keys.endedWeek)
-        guard lastAttemptedWeek.map({ $0 < ended.week }) ?? true else { return }
-        let firstOfMonth = isFirstReport(ofMonthOf: ended.week)
-        defaults.set(ended.week.monday, forKey: Keys.lastAttemptedWeek)
+        guard lastDeliveredWeek.map({ $0 < ended.week }) ?? true else {
+            defaults.removeObject(forKey: Keys.endedWeek)
+            return
+        }
         guard buildSends, isRecording, let version = consent.acceptedVersion,
-              let body = try? build(version: version, tallies: ended, firstOfMonth: firstOfMonth, device: device).encoded()
+              let body = try? build(version: version, tallies: ended, firstOfMonth: isFirstReport(ofMonthOf: ended.week),
+                                    device: device).encoded()
         else { return }
         var request = URLRequest(url: Self.collectorURL)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
-        _ = try? await session.data(for: request)
+        guard let (_, response) = try? await session.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) || status == 400
+        else { return }
+        defaults.set(ended.week.monday, forKey: Keys.lastDeliveredWeek)
+        let stored: UsageTallies? = load(Keys.endedWeek)
+        if stored?.week == ended.week { defaults.removeObject(forKey: Keys.endedWeek) }
     }
 
     func preview(now: Date = Date(), asking: Bool = false) async -> UsageReport {
@@ -402,12 +411,12 @@ final class UsageReports {
                            device: device, servers: servers, settings: readSettings(servers))
     }
 
-    private var lastAttemptedWeek: UsageWeekID? {
-        (defaults.object(forKey: Keys.lastAttemptedWeek) as? Date).map(UsageWeekID.init(containing:))
+    private var lastDeliveredWeek: UsageWeekID? {
+        (defaults.object(forKey: Keys.lastDeliveredWeek) as? Date).map(UsageWeekID.init(containing:))
     }
 
     private func isFirstReport(ofMonthOf week: UsageWeekID) -> Bool {
-        guard let last = lastAttemptedWeek, last != week else { return true }
+        guard let last = lastDeliveredWeek, last != week else { return true }
         return !last.isInSameMonth(as: week)
     }
 
