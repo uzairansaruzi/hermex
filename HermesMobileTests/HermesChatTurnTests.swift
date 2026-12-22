@@ -139,6 +139,55 @@ import SwiftUI
         XCTAssertEqual(chat.model.messages.map(\.content), ["Earlier", "Hi", "From the desktop", "Sure."])
     }
 
+    func testTheHostsResponseSpeedShowsLiveAndStaysOnTheSavedReplies() async {
+        let earlier = [userRow("Earlier", id: 1), assistantRow("Hi", id: 2)]
+        let chat = await openChat(history: earlier)
+        chat.receive(event(1, "message.start", ["turn_id": .string("t1")]))
+        chat.receive(event(2, "message.delta", ["text": .string("Sure."), "turn_id": .string("t1")]))
+        chat.receive(event(3, "session.usage", ["usage": .object(["avg_tps": .number(41.5)])]))
+        XCTAssertEqual(chat.model.liveTokensPerSecond, 41.5, "a rate without context sizes still shows")
+        chat.receive(event(4, "message.complete", ["text": .string("Sure."), "status": .string("complete"),
+                                                    "usage": .object(["avg_tps": .number(50)]),
+                                                    "persisted_turn": Self.savedTurn(prompt: 3, reply: 4)]))
+        chat.receive(event(5, "session.info", ["running": .bool(false)]))
+        XCTAssertEqual(chat.model.messages.last?.turnTps, 50, "the settled reply keeps the final rate")
+
+        chat.receive(event(6, "message.start", ["turn_id": .string("t2")]))
+        XCTAssertNil(chat.model.liveTokensPerSecond, "the next reply doesn't start with the last one's rate")
+        serveHistory(earlier + [userRow("Go", id: 3, at: 1_790_000_100), assistantRow("Sure.", id: 4, at: 1_790_000_101),
+                                userRow("Next", id: 5, at: 1_790_000_102), assistantRow("Done.", id: 6, at: 1_790_000_103)])
+        chat.receive(event(7, "message.complete", ["text": .string("Done."), "status": .string("complete"),
+                                                    "usage": .object(["avg_tps": .number(30)]),
+                                                    "persisted_turn": Self.savedTurn(prompt: 5, reply: 6)]))
+        chat.receive(event(8, "session.info", ["running": .bool(false)]))
+        await waitUntil("the saved turns replace the live rows") { chat.model.messages.last?.rowID == 6 }
+        XCTAssertEqual(chat.model.messages.map(\.turnTps), [nil, nil, nil, 50, nil, 30],
+                       "a follow-up that starts before the first turn's rows are read doesn't cost its rate")
+    }
+
+    func testAFollowUpThatFinishedWhileAwayTakesItsSpeedFromTheSnapshot() async {
+        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(), canonical: true)
+        chat.receive(canonicalEvent(1, "session.info", ["running": .bool(true)], admission: "a1", generation: 1))
+        chat.receive(canonicalEvent(2, "message.start", admission: "a1", generation: 1))
+        chat.receive(canonicalEvent(3, "message.complete", ["text": .string("Sure."), "status": .string("complete"),
+                                                             "usage": .object(["avg_tps": .number(50)]),
+                                                             "persisted_turn": Self.savedTurn(prompt: 1, reply: 2)],
+                                    admission: "a1", generation: 1))
+        XCTAssertNotNil(chat.model.activeStreamID, "the host hasn't reported idle")
+        chat.model.suspendStreamForBackground()
+
+        serveHistory([userRow("Go", id: 1, at: 1_790_000_001), assistantRow("Sure.", id: 2, at: 1_790_000_002),
+                      userRow("Next", id: 3, at: 1_790_000_003), assistantRow("Done.", id: 4, at: 1_790_000_004)])
+        var snapshot = canonicalSnapshot(generation: 2, epoch: "epoch-2").fields ?? [:]
+        snapshot["info"] = .object(["profile_name": .string("default"), "usage": .object(["avg_tps": .number(37)])])
+        chat.host.always("session.resume", .init(result: .object(snapshot)))
+        await chat.model.reconnectStreamIfNeeded()
+
+        XCTAssertNil(chat.model.activeStreamID)
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Go", "Sure.", "Next", "Done."])
+        XCTAssertEqual(chat.model.messages.map(\.turnTps), [nil, 50, nil, 37], "each reply keeps its own rate")
+    }
+
     func testARelayedTurnTheHostNeverReportsRunningEndsAtItsCompletion() async {
         let earlier = [userRow("Earlier", id: 1), assistantRow("Hi", id: 2)]
         let chat = await openChat(history: earlier)

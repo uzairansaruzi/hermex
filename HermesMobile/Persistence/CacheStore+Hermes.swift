@@ -136,6 +136,17 @@ extension CacheStore {
     }
 
     @MainActor
+    static func cachedHermesResponseSpeeds(serverURL: URL, scope: String, in context: ModelContext) throws -> [Int: Double] {
+        let serverURLString = serverURL.absoluteString
+        let rows = try context.fetch(FetchDescriptor<CachedMessage>(predicate: #Predicate {
+            $0.serverURLString == serverURLString && $0.sessionID == scope && $0.turnTps != nil
+        }))
+        return rows.reduce(into: [:]) { speeds, row in
+            if let rowID = row.rowID { speeds[rowID] = row.turnTps }
+        }
+    }
+
+    @MainActor
     static func cachedHermesTranscript(
         serverURL: URL,
         scope: String,

@@ -23,6 +23,7 @@ struct HermesUnservedProfile: Equatable {
     func hermesBotChatWasReplaced()
     func hermesDidIdentify(root: String)
     func hermesApplyUsage(_ usage: ContextWindowSnapshot)
+    func hermesApplyResponseSpeed(_ tokensPerSecond: Double, savedRowID: Int?)
     func hermesApplyPromptCache(warmUntil: Date?)
     func hermesApplyModel(_ model: String)
     func hermesConnectionDidChange(failure: String?, unserved: HermesUnservedProfile?, mayRetry: Bool)
@@ -136,6 +137,7 @@ struct HermesLostTurn: Equatable {
 
     private(set) var activeStreamID: String?
     private(set) var activeRunStartedAt: Date?
+    private(set) var liveTokensPerSecond: Double?
     private(set) var latestRunEnding: ChatRunEnding?
     private(set) var successfulResponseCompletion: ChatStreamCoordinator.SuccessfulResponseCompletion?
     @ObservationIgnored private(set) var completionArrivedLive = false
@@ -1043,7 +1045,7 @@ struct HermesLostTurn: Equatable {
         pendingBase = nil
         latestRunEnding = nil; successfulResponseCompletion = nil
         pendingEnding = nil; endSeenAt = nil; awaitingStart = false; stopRequested = false
-        savedTurn = nil; completedFailed = false; turnToolIDs = []
+        savedTurn = nil; completedFailed = false; turnToolIDs = []; liveTokensPerSecond = nil
         turnStartedAt = startedAt
         activeRunStartedAt = Self.date(startedAt) ?? Date()
         activeStreamID = "hermes:\(engine.storedKey ?? ""):\(startedAt.map { String($0) } ?? UUID().uuidString)"
@@ -1088,6 +1090,10 @@ struct HermesLostTurn: Equatable {
             successfulResponseCompletion = .init(streamID: streamID, needsTranscriptRefresh: false)
             delegate?.streamCoordinatorApplyDone(DoneStreamEvent())
         }
+        if ending == .completed, let liveTokensPerSecond {
+            delegate?.hermesApplyResponseSpeed(liveTokensPerSecond, savedRowID: savedTurn?.replyRowID)
+        }
+        liveTokensPerSecond = nil
         activeStreamID = nil; activeRunStartedAt = nil
         turnStartedAt = nil; pendingEnding = nil; endSeenAt = nil; awaitingStart = false; stopRequested = false
         activity.turnDidEnd()
@@ -1185,7 +1191,7 @@ struct HermesLostTurn: Equatable {
             guard let title = payload["title"].text, !title.isEmpty else { return }
             applyTitle(title)
         case "session.usage":
-            if let usage = Self.contextWindow(payload["usage"]) { delegate?.hermesApplyUsage(usage) }
+            applyUsage(payload["usage"])
             applyPromptCache(payload)
         case "session.info":
             applyInfo(payload, live: live)
@@ -1370,7 +1376,7 @@ struct HermesLostTurn: Equatable {
         }
         activity.turnDidComplete(payload)
         completedFailed = ending == .failed
-        if let usage = Self.contextWindow(payload["usage"]) { delegate?.hermesApplyUsage(usage) }
+        applyUsage(payload["usage"])
         if savedTurn?.complete != true { savedTurn = SavedTurn(payload["persisted_turn"]) }
         if ending == .cancelled {
             if !isCanonical { queuedPrompts = [] }
@@ -1421,8 +1427,12 @@ struct HermesLostTurn: Equatable {
             }
             let failed = HermesTurnOutcome(inflight: snapshot["inflight"]) != nil
             completedFailed = false
-            finish(pendingEnding ?? (failed ? .failed : stopRequested ? .cancelled : .completed),
-                   seenAt: endTime(live: false))
+            let ending = pendingEnding ?? (failed ? .failed : stopRequested ? .cancelled : .completed)
+            finish(ending, seenAt: endTime(live: false))
+            if ending == .completed, !failed, !running, historyFailure == nil, let newest = restored?.messages.last,
+               newest.role == "assistant", let speed = Self.responseSpeed(snapshot["info"]["usage"]) {
+                delegate?.hermesApplyResponseSpeed(speed, savedRowID: newest.rowID)
+            }
         }
         let continuing = running && activeStreamID != nil
         if restored != nil, !continuing || followedStart == nil || startedAt == nil { turnBase = nil }
@@ -1864,6 +1874,15 @@ struct HermesLostTurn: Equatable {
         )
     }
 
+    private func applyUsage(_ usage: BotJSON) {
+        if let context = Self.contextWindow(usage) { delegate?.hermesApplyUsage(context) }
+        if activeStreamID != nil, let speed = Self.responseSpeed(usage), speed != liveTokensPerSecond { liveTokensPerSecond = speed }
+    }
+
+    private static func responseSpeed(_ usage: BotJSON) -> Double? {
+        usage["avg_tps"].number.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+    }
+
     private func applyPromptCache(_ frame: BotJSON) {
         switch Self.promptCache(frame) {
         case .warmUntil(let end): delegate?.hermesApplyPromptCache(warmUntil: end)
@@ -1903,7 +1922,6 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
         case .disconnected: return isNetworkAvailable() ? .reconnecting : .waitingForNetwork
         }
     }
-    var liveTokensPerSecond: Double? { nil }
     var hasCompletedCurrentResponse: Bool { false }
     var isConnectionSuspended: Bool { !engine.isActive }
     var isReplayConnection: Bool { false }

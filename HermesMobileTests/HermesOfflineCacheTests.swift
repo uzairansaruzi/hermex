@@ -366,6 +366,23 @@ import XCTest
         XCTAssertFalse(wire.methods.contains("prompt.submit"))
     }
 
+    func testCachedSpeedsReturnWhenAReopenedChatLoadsEarlierReplies() async throws {
+        let context = try makeContext()
+        let wire = HermesOfflineWire(rows: (3...102).map { row($0, $0.isMultiple(of: 2) ? "assistant" : "user", "Row \($0)") })
+        wire.earlierRows = [row(1, "user", "Row 1"), row(2, "assistant", "Row 2")]
+        let visit = makeChat(wire)
+        await visit.model.loadMessages(modelContext: context)
+        visit.model.hermesApplyResponseSpeed(42, savedRowID: 2)
+        visit.model.hermesApplyResponseSpeed(50, savedRowID: 102)
+        _ = await visit.model.loadOlderMessages()
+
+        let reopened = makeChat(wire)
+        await reopened.model.loadMessages(modelContext: context)
+        XCTAssertEqual(reopened.model.messages.last?.turnTps, 50)
+        _ = await reopened.model.loadOlderMessages()
+        XCTAssertEqual(reopened.model.messages.first { $0.rowID == 2 }?.turnTps, 42)
+    }
+
     func testASessionShowsItsCachedTranscriptBeforeItsAppearanceCompletes() async throws {
         let context = try makeContext()
         let visit = makeChat(HermesOfflineWire(rows: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]))
@@ -1228,6 +1245,7 @@ private actor HookedDrafts: ChatDraftPersisting {
     var onRead: (() -> Void)?
     var running = false
     var rows: [BotJSON]
+    var earlierRows: [BotJSON] = []
     private(set) var methods: [String] = []
     private(set) var prompts: [String] = []
     var submitGate: Gate?
@@ -1267,6 +1285,6 @@ private actor HookedDrafts: ChatDraftPersisting {
         onRead?()
         await messagesGate?.wait()
         if let messagesFailure { throw messagesFailure }
-        return offset == 0 ? rows : []
+        return offset == 0 ? rows : earlierRows
     }
 }
