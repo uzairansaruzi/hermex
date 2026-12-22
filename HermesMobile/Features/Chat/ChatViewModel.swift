@@ -387,6 +387,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     @ObservationIgnored private var hermesCache: ModelContext?
     @ObservationIgnored private var hermesCacheRoot: String?
     @ObservationIgnored private var hermesResponseSpeeds: [Int: Double] = [:]
+    @ObservationIgnored private var hasReadCachedResponseSpeeds = false
     var followLatch = ChatScrollPolicy.FollowLatch()
     var expandedTurnKeys: Set<String> = []
     @ObservationIgnored var hermesBotChatRoot: String?
@@ -7568,9 +7569,11 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private func hermesKeepingResponseSpeeds(in transcript: HermesChatTranscript) -> HermesChatTranscript {
-        for message in messages {
-            if let rowID = message.rowID, let speed = message.turnTps, hermesResponseSpeeds[rowID] == nil {
-                hermesResponseSpeeds[rowID] = speed
+        if !hasReadCachedResponseSpeeds, let cache = hermesCacheScope() {
+            hasReadCachedResponseSpeeds = true
+            for scope in [cache.scope, cache.fallback].compactMap({ $0 }) {
+                let cached = try? CacheStore.cachedHermesResponseSpeeds(serverURL: cache.server, scope: scope, in: cache.context)
+                hermesResponseSpeeds.merge(cached ?? [:]) { known, _ in known }
             }
         }
         guard !hermesResponseSpeeds.isEmpty else { return transcript }

@@ -165,21 +165,27 @@ import SwiftUI
                        "a follow-up that starts before the first turn's rows are read doesn't cost its rate")
     }
 
-    func testAReplyThatFinishedWhileAwayTakesItsSpeedFromTheSnapshot() async {
+    func testAFollowUpThatFinishedWhileAwayTakesItsSpeedFromTheSnapshot() async {
         let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(), canonical: true)
-        chat.receive(canonicalEvent(1, "message.start", admission: "a1", generation: 1))
-        XCTAssertNotNil(chat.model.activeStreamID)
+        chat.receive(canonicalEvent(1, "session.info", ["running": .bool(true)], admission: "a1", generation: 1))
+        chat.receive(canonicalEvent(2, "message.start", admission: "a1", generation: 1))
+        chat.receive(canonicalEvent(3, "message.complete", ["text": .string("Sure."), "status": .string("complete"),
+                                                             "usage": .object(["avg_tps": .number(50)]),
+                                                             "persisted_turn": Self.savedTurn(prompt: 1, reply: 2)],
+                                    admission: "a1", generation: 1))
+        XCTAssertNotNil(chat.model.activeStreamID, "the host hasn't reported idle")
         chat.model.suspendStreamForBackground()
 
-        serveHistory([userRow("Go", id: 1, at: 1_790_000_001), assistantRow("Sure.", id: 2, at: 1_790_000_002)])
-        var snapshot = canonicalSnapshot(epoch: "epoch-2").fields ?? [:]
+        serveHistory([userRow("Go", id: 1, at: 1_790_000_001), assistantRow("Sure.", id: 2, at: 1_790_000_002),
+                      userRow("Next", id: 3, at: 1_790_000_003), assistantRow("Done.", id: 4, at: 1_790_000_004)])
+        var snapshot = canonicalSnapshot(generation: 2, epoch: "epoch-2").fields ?? [:]
         snapshot["info"] = .object(["profile_name": .string("default"), "usage": .object(["avg_tps": .number(37)])])
         chat.host.always("session.resume", .init(result: .object(snapshot)))
         await chat.model.reconnectStreamIfNeeded()
 
         XCTAssertNil(chat.model.activeStreamID)
-        XCTAssertEqual(chat.model.messages.map(\.content), ["Go", "Sure."])
-        XCTAssertEqual(chat.model.messages.last?.turnTps, 37)
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Go", "Sure.", "Next", "Done."])
+        XCTAssertEqual(chat.model.messages.map(\.turnTps), [nil, 50, nil, 37], "each reply keeps its own rate")
     }
 
     func testARelayedTurnTheHostNeverReportsRunningEndsAtItsCompletion() async {

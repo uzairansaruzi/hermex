@@ -10,7 +10,7 @@ Checked at the `HERMES_AGENT_TESTED_SHA` pin (2e0157dd) in `tui_gateway/server.p
 
 ## Keep the rate through history refreshes
 
-Saved session rows carry no rate, and a finished turn is replaced by its saved rows moments later. Hermex keeps each rate under the saved reply's row ID, which `persisted_turn.final_assistant_row_id` names in `message.complete`, and puts it back on every history read, older page and cache write. A queued follow-up can start before the finished turn's rows are read, so the rate can't depend on pairing the live row with the saved one.
+Saved session rows carry no rate, and a finished turn is replaced by its saved rows moments later. Hermex keeps each rate under the saved reply's row ID, which `persisted_turn.final_assistant_row_id` names in `message.complete`, and puts it back on every history read, older page and cache write. The first history read of an open chat also takes every rate the cache holds, because an older page would otherwise overwrite its cached rows without them. A queued follow-up can start before the finished turn's rows are read, so the rate can't depend on pairing the live row with the saved one.
 
 The host replays at most 512 events, so a long reply that finishes in the background often arrives without its `message.complete`. The rate then comes from the attach snapshot's `info.usage` and goes to the newest saved reply. It is a session-wide rolling rate, so it belongs to the newest reply whichever turn Hermex was following. Replies Hermex never followed have no rate.
 

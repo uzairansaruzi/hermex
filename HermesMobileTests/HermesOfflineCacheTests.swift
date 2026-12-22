@@ -366,18 +366,21 @@ import XCTest
         XCTAssertFalse(wire.methods.contains("prompt.submit"))
     }
 
-    func testLoadingEarlierHistoryKeepsAReplysCachedSpeed() async throws {
+    func testCachedSpeedsReturnWhenAReopenedChatLoadsEarlierReplies() async throws {
         let context = try makeContext()
-        let rows = [row(2, "user", "Hi"), row(3, "assistant", "Hello.")]
-        let visit = makeChat(HermesOfflineWire(rows: rows))
+        let wire = HermesOfflineWire(rows: (3...102).map { row($0, $0.isMultiple(of: 2) ? "assistant" : "user", "Row \($0)") })
+        wire.earlierRows = [row(1, "user", "Row 1"), row(2, "assistant", "Row 2")]
+        let visit = makeChat(wire)
         await visit.model.loadMessages(modelContext: context)
-        visit.model.hermesApplyResponseSpeed(42, savedRowID: 3)
-        let projected = HermesTranscriptProjection.project([row(1, "user", "Earlier")] + rows, root: "tip")
-        visit.model.hermesPrependHistory(HermesChatTranscript(messages: projected.messages, toolCallGroups: [], reasoningGroups: []))
+        visit.model.hermesApplyResponseSpeed(42, savedRowID: 2)
+        visit.model.hermesApplyResponseSpeed(50, savedRowID: 102)
+        _ = await visit.model.loadOlderMessages()
 
-        let reopened = makeChat(HermesOfflineWire(rows: rows))
+        let reopened = makeChat(wire)
         await reopened.model.loadMessages(modelContext: context)
-        XCTAssertEqual(reopened.model.messages.last?.turnTps, 42)
+        XCTAssertEqual(reopened.model.messages.last?.turnTps, 50)
+        _ = await reopened.model.loadOlderMessages()
+        XCTAssertEqual(reopened.model.messages.first { $0.rowID == 2 }?.turnTps, 42)
     }
 
     func testASessionShowsItsCachedTranscriptBeforeItsAppearanceCompletes() async throws {
@@ -1242,6 +1245,7 @@ private actor HookedDrafts: ChatDraftPersisting {
     var onRead: (() -> Void)?
     var running = false
     var rows: [BotJSON]
+    var earlierRows: [BotJSON] = []
     private(set) var methods: [String] = []
     private(set) var prompts: [String] = []
     var submitGate: Gate?
@@ -1281,6 +1285,6 @@ private actor HookedDrafts: ChatDraftPersisting {
         onRead?()
         await messagesGate?.wait()
         if let messagesFailure { throw messagesFailure }
-        return offset == 0 ? rows : []
+        return offset == 0 ? rows : earlierRows
     }
 }
