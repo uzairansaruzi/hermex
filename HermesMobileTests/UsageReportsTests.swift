@@ -135,9 +135,8 @@ final class UsageReportsTests: XCTestCase {
         let reports = makeReports(defaults: defaults)
         reports.allow(now: now)
         let foreground = now.addingTimeInterval(week)
-        async let launch: Void = reports.appBecameActive(now: foreground)
-        async let activation: Void = reports.appBecameActive(now: foreground)
-        _ = await (launch, activation)
+        UsageReportFixture.whileFirstRequestIsOpen = { await reports.appBecameActive(now: foreground) }
+        await reports.appBecameActive(now: foreground)
         XCTAssertEqual(UsageReportFixture.requests.count, 1)
     }
 
@@ -233,10 +232,11 @@ private final class UsageReportFixture: URLProtocol {
 
     nonisolated(unsafe) private static var recorded: [Request] = []
     nonisolated(unsafe) static var outcome = Outcome.status(204)
+    nonisolated(unsafe) static var whileFirstRequestIsOpen: (() async -> Void)?
     private static let lock = NSLock()
 
     static var requests: [Request] { lock.withLock { recorded } }
-    static func reset() { lock.withLock { recorded = []; outcome = .status(204) } }
+    static func reset() { lock.withLock { recorded = []; outcome = .status(204); whileFirstRequestIsOpen = nil } }
 
     static func configuration() -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.usageReports
@@ -249,10 +249,18 @@ private final class UsageReportFixture: URLProtocol {
 
     override func startLoading() {
         let body = request.httpBody ?? request.httpBodyStream.map(Self.read)
-        let outcome = Self.lock.withLock {
+        let (outcome, meanwhile) = Self.lock.withLock {
+            defer { Self.whileFirstRequestIsOpen = nil }
             Self.recorded.append(Request(headers: request.allHTTPHeaderFields ?? [:], body: body))
-            return Self.outcome
+            return (Self.outcome, Self.whileFirstRequestIsOpen)
         }
+        Task {
+            await meanwhile?()
+            answer(outcome)
+        }
+    }
+
+    private func answer(_ outcome: Outcome) {
         guard case .status(let status) = outcome else {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
