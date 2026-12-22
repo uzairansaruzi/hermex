@@ -89,11 +89,13 @@ version and doesn't ask again for that one. Version 2 added `servers.versions[].
 
 On each foreground, `UsageReports.appBecameActive` counts the day, which first
 sets the stored tallies aside when they are for an earlier week, however old,
-then sends them under their own `week` if no send was attempted for that week or
-a later one. They are read only after
+then sends them under their own `week` if no report was delivered for that week
+or a later one. They are read only after
 the send's last await before the request, so turning reports off meanwhile sends
-nothing. The attempt is recorded before the post, consent is checked again
-just before it, and a failure is never retried. Debug builds never send. The
+nothing. Consent is checked again just before the post. The tallies stay stored
+until the collector answers with a success or a `400`; after anything else, or no
+answer, the next foreground sends them again, until a newer week ends and takes
+their place. One send runs at a time. Debug builds never send. The
 request goes to the fixed collector URL through an ephemeral session with no
 cookies, credentials or custom headers.
 

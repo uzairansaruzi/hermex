@@ -103,16 +103,40 @@ final class UsageReportsTests: XCTestCase {
         XCTAssertEqual(preview.week, "2026-W46")
     }
 
-    func testAFailedSendIsNeverRetriedByALaterLaunch() async throws {
+    func testAFailedSendIsSentAgainByALaterLaunchUntilItArrives() async throws {
         let defaults = try makeDefaults()
-        UsageReportFixture.fails = true
         let reports = makeReports(defaults: defaults)
         reports.allow(now: now)
+        UsageReportFixture.outcome = .offline
         await reports.appBecameActive(now: now.addingTimeInterval(week))
-        XCTAssertEqual(UsageReportFixture.requests.count, 1)
-
-        UsageReportFixture.fails = false
+        UsageReportFixture.outcome = .status(503)
         await makeReports(defaults: defaults).appBecameActive(now: now.addingTimeInterval(week + 60))
+        UsageReportFixture.outcome = .status(204)
+        await makeReports(defaults: defaults).appBecameActive(now: now.addingTimeInterval(week + 120))
+        await makeReports(defaults: defaults).appBecameActive(now: now.addingTimeInterval(week + 180))
+
+        let bodies = UsageReportFixture.requests.map(\.body)
+        XCTAssertEqual(bodies.count, 3)
+        XCTAssertEqual(Set(bodies).count, 1)
+    }
+
+    func testAReportTheCollectorRefusesIsNotSentAgain() async throws {
+        let defaults = try makeDefaults()
+        let reports = makeReports(defaults: defaults)
+        reports.allow(now: now)
+        UsageReportFixture.outcome = .status(400)
+        await reports.appBecameActive(now: now.addingTimeInterval(week))
+        await reports.appBecameActive(now: now.addingTimeInterval(week + 60))
+        XCTAssertEqual(UsageReportFixture.requests.count, 1)
+    }
+
+    func testOverlappingForegroundsSendOneReport() async throws {
+        let defaults = try makeDefaults()
+        let reports = makeReports(defaults: defaults)
+        reports.allow(now: now)
+        let foreground = now.addingTimeInterval(week)
+        UsageReportFixture.whileFirstRequestIsOpen = { await reports.appBecameActive(now: foreground) }
+        await reports.appBecameActive(now: foreground)
         XCTAssertEqual(UsageReportFixture.requests.count, 1)
     }
 
@@ -204,13 +228,15 @@ final class UsageReportsTests: XCTestCase {
 
 private final class UsageReportFixture: URLProtocol {
     struct Request { let headers: [String: String]; let body: Data? }
+    enum Outcome { case offline, status(Int) }
 
     nonisolated(unsafe) private static var recorded: [Request] = []
-    nonisolated(unsafe) static var fails = false
+    nonisolated(unsafe) static var outcome = Outcome.status(204)
+    nonisolated(unsafe) static var whileFirstRequestIsOpen: (() async -> Void)?
     private static let lock = NSLock()
 
     static var requests: [Request] { lock.withLock { recorded } }
-    static func reset() { lock.withLock { recorded = []; fails = false } }
+    static func reset() { lock.withLock { recorded = []; outcome = .status(204); whileFirstRequestIsOpen = nil } }
 
     static func configuration() -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.usageReports
@@ -223,15 +249,23 @@ private final class UsageReportFixture: URLProtocol {
 
     override func startLoading() {
         let body = request.httpBody ?? request.httpBodyStream.map(Self.read)
-        let fails = Self.lock.withLock {
+        let (outcome, meanwhile) = Self.lock.withLock {
+            defer { Self.whileFirstRequestIsOpen = nil }
             Self.recorded.append(Request(headers: request.allHTTPHeaderFields ?? [:], body: body))
-            return Self.fails
+            return (Self.outcome, Self.whileFirstRequestIsOpen)
         }
-        if fails {
+        Task {
+            await meanwhile?()
+            answer(outcome)
+        }
+    }
+
+    private func answer(_ outcome: Outcome) {
+        guard case .status(let status) = outcome else {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
         }
-        let response = HTTPURLResponse(url: request.url!, statusCode: 204, httpVersion: nil, headerFields: nil)!
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocolDidFinishLoading(self)
     }
