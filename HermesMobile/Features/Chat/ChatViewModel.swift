@@ -386,6 +386,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     @ObservationIgnored private var hermesCompaction: HermesCompaction?
     @ObservationIgnored private var hermesCache: ModelContext?
     @ObservationIgnored private var hermesCacheRoot: String?
+    @ObservationIgnored private var hermesResponseSpeeds: [Int: Double] = [:]
     var followLatch = ChatScrollPolicy.FollowLatch()
     var expandedTurnKeys: Set<String> = []
     @ObservationIgnored var hermesBotChatRoot: String?
@@ -7566,6 +7567,20 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return max(0, offset - index)
     }
 
+    private func hermesKeepingResponseSpeeds(in transcript: HermesChatTranscript) -> HermesChatTranscript {
+        for message in messages {
+            if let rowID = message.rowID, let speed = message.turnTps, hermesResponseSpeeds[rowID] == nil {
+                hermesResponseSpeeds[rowID] = speed
+            }
+        }
+        guard !hermesResponseSpeeds.isEmpty else { return transcript }
+        var kept = transcript
+        for index in kept.messages.indices {
+            if let speed = kept.messages[index].rowID.flatMap({ hermesResponseSpeeds[$0] }) { kept.messages[index].turnTps = speed }
+        }
+        return kept
+    }
+
     private static func hermesKeepingOwnRows(of shown: [ChatMessage], in rows: [ChatMessage]) -> [ChatMessage] {
         var own: [(after: String?, row: ChatMessage)] = []
         var previous: String?
@@ -7858,39 +7873,22 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
            finalTokensPerSecond.isFinite,
            finalTokensPerSecond > 0,
            let currentStreamingAssistantID {
-            let currentAssistantIndex = messages.firstIndex(where: { $0.messageId == currentStreamingAssistantID })
-                ?? TranscriptTurnClassifier
-                    .currentTurnAssistantAnchorIDs(in: messages, messageOffset: messagesOffset)
-                    .last
-                    .flatMap { currentAssistantAnchorID in
-                        messages.indices.first { index in
-                            TranscriptTurnClassifier.anchorID(
-                                for: messages[index],
-                                at: index,
-                                messageOffset: messagesOffset
-                            ) == currentAssistantAnchorID
-                        }
-                    }
-            guard let index = currentAssistantIndex else {
-                return hasCompletedTranscript
-            }
-            let message = messages[index]
-            messages[index] = ChatMessage(
-                role: message.role,
-                content: message.content,
-                timestamp: message.timestamp,
-                messageId: message.messageId,
-                name: message.name,
-                toolCallId: message.toolCallId,
-                toolUseId: message.toolUseId,
-                toolCalls: message.toolCalls,
-                contentParts: message.contentParts,
-                reasoning: message.reasoning,
-                attachments: message.attachments,
-                turnTps: finalTokensPerSecond
-            )
+            applyResponseSpeed(finalTokensPerSecond, toReply: currentStreamingAssistantID)
         }
         return hasCompletedTranscript
+    }
+
+    private func applyResponseSpeed(_ tokensPerSecond: Double, toReply id: String) {
+        let index = messages.firstIndex(where: { $0.messageId == id })
+            ?? TranscriptTurnClassifier
+                .currentTurnAssistantAnchorIDs(in: messages, messageOffset: messagesOffset)
+                .last
+                .flatMap { anchorID in
+                    messages.indices.first {
+                        TranscriptTurnClassifier.anchorID(for: messages[$0], at: $0, messageOffset: messagesOffset) == anchorID
+                    }
+                }
+        if let index { messages[index].turnTps = tokensPerSecond }
     }
 
     func streamCoordinatorApplyApprovalUpdate(_ update: ApprovalPendingResponse) {
@@ -7982,6 +7980,7 @@ extension ChatViewModel: HermesChatTurnDelegate {
         }
         hermesCachedWorkAnchorIDs = []
         resetPendingStreamingContentBuffers()
+        let transcript = hermesKeepingResponseSpeeds(in: transcript)
         let next = Self.hermesKeepingOwnRows(of: messages, in: transcript.messages + transcript.live)
             + (transcript.streamingReply.map { [$0] } ?? [])
         if let streamingAssistantMessageID, let resumed = transcript.streamingReply?.messageId {
@@ -8018,6 +8017,7 @@ extension ChatViewModel: HermesChatTurnDelegate {
     }
 
     func hermesPrependHistory(_ transcript: HermesChatTranscript) {
+        let transcript = hermesKeepingResponseSpeeds(in: transcript)
         let shown = Set(messages.compactMap(\.messageId))
         let added = Array(transcript.messages.prefix { $0.messageId.map(shown.contains) != true })
         let next = added + messages
@@ -8205,6 +8205,12 @@ extension ChatViewModel: HermesChatTurnDelegate {
     func hermesApplyUsage(_ usage: ContextWindowSnapshot) {
         guard contextWindowSnapshot != usage else { return }
         contextWindowSnapshot = usage
+    }
+
+    func hermesApplyResponseSpeed(_ tokensPerSecond: Double, savedRowID: Int?) {
+        if let savedRowID { hermesResponseSpeeds[savedRowID] = tokensPerSecond }
+        guard let streamingAssistantMessageID else { return }
+        applyResponseSpeed(tokensPerSecond, toReply: streamingAssistantMessageID)
     }
 
     func hermesApplyPromptCache(warmUntil: Date?) {

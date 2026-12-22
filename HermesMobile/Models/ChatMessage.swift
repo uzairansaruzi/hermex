@@ -19,7 +19,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
     let attachmentSource: String?
     let displayKind: String?
     let displayMetadata: [String: JSONValue]?
-    let turnTps: Double?
+    var turnTps: Double?
     let turnDuration: Double?
     let rowID: Int?
     let isCompacted: Bool

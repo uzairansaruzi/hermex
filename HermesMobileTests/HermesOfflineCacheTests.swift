@@ -366,6 +366,20 @@ import XCTest
         XCTAssertFalse(wire.methods.contains("prompt.submit"))
     }
 
+    func testLoadingEarlierHistoryKeepsAReplysCachedSpeed() async throws {
+        let context = try makeContext()
+        let rows = [row(2, "user", "Hi"), row(3, "assistant", "Hello.")]
+        let visit = makeChat(HermesOfflineWire(rows: rows))
+        await visit.model.loadMessages(modelContext: context)
+        visit.model.hermesApplyResponseSpeed(42, savedRowID: 3)
+        let projected = HermesTranscriptProjection.project([row(1, "user", "Earlier")] + rows, root: "tip")
+        visit.model.hermesPrependHistory(HermesChatTranscript(messages: projected.messages, toolCallGroups: [], reasoningGroups: []))
+
+        let reopened = makeChat(HermesOfflineWire(rows: rows))
+        await reopened.model.loadMessages(modelContext: context)
+        XCTAssertEqual(reopened.model.messages.last?.turnTps, 42)
+    }
+
     func testASessionShowsItsCachedTranscriptBeforeItsAppearanceCompletes() async throws {
         let context = try makeContext()
         let visit = makeChat(HermesOfflineWire(rows: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]))
