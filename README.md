@@ -20,10 +20,10 @@
 
 <table>
   <tr>
-    <td align="center"><img src="docs/assets/readme/screenshot-chat.png" alt="A chat streaming the agent's thinking, tool calls, and reply" width="200" /><br /><sub><b>Stream and steer work</b></sub></td>
-    <td align="center"><img src="docs/assets/readme/screenshot-bots.png" alt="The Bots inbox with one-to-one and group chats" width="200" /><br /><sub><b>Chat with your bots</b></sub></td>
-    <td align="center"><img src="docs/assets/readme/screenshot-git.png" alt="A diff of four changed files, ready to stage" width="200" /><br /><sub><b>Review and commit changes</b></sub></td>
-    <td align="center"><img src="docs/assets/readme/screenshot-tasks.png" alt="A scheduled Task running, with its prompt and run history" width="200" /><br /><sub><b>Run scheduled Tasks</b></sub></td>
+    <td align="center"><img src="docs/assets/readme/screenshot-chat.png" alt="The agent explains a route cache fix, with tool activity collapsed above the reply and the changed file below" width="200" /><br /><sub><b>Stream and steer work</b></sub></td>
+    <td align="center"><img src="docs/assets/readme/screenshot-bots.png" alt="The Bots inbox with Hermes, Scout, and Pixel pinned above recent conversations" width="200" /><br /><sub><b>Chat with your bots</b></sub></td>
+    <td align="center"><img src="docs/assets/readme/screenshot-git.png" alt="A Git diff in RouteCache.swift showing when to refresh a saved route" width="200" /><br /><sub><b>Review and commit changes</b></sub></td>
+    <td align="center"><img src="docs/assets/readme/screenshot-tasks.png" alt="The Tasks list showing successful runs and upcoming jobs grouped by date" width="200" /><br /><sub><b>Run scheduled Tasks</b></sub></td>
   </tr>
 </table>
 
