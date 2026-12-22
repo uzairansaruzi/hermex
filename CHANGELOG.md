@@ -7,7 +7,7 @@ Security sections per release.
 
 ## [Unreleased]
 
-## [2.6.0] - Unreleased
+## [2.6.0] - 2026-12-22
 
 You can change a queued prompt without stopping the current reply. On a
 supported Hermes Webapp, edit the prompt, delete it, or use Steer Now to
