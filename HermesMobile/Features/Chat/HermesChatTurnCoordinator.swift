@@ -156,6 +156,7 @@ struct HermesLostTurn: Equatable {
     let settings: HermesChatSettings
     let slashCommands: HermesSlashCommands
     let activity: HermesChatActivity
+    private let deviceAccess: DeviceAccessResponder?
     let policy: HermesChatPolicy
 
     @ObservationIgnored private var turnStartedAt: Double?
@@ -237,6 +238,9 @@ struct HermesLostTurn: Equatable {
         settings = HermesChatSettings(engine: engine, loadsAvatars: policy == .botChat, openedBot: openedBot)
         slashCommands = HermesSlashCommands(engine: engine, policy: policy)
         activity = HermesChatActivity(wire: engine.wire)
+        deviceAccess = (engine.wire as? BotClient).map {
+            DeviceAccessResponder(server: engine.server, profile: engine.target.profile, client: HermesDeviceAccessClient(http: $0.http))
+        }
         self.lineageRoot = lineageRoot
         draftKey = engine.target.draftKey(server: engine.server, connectionID: engine.connection.id, lineageRoot: lineageRoot)
         let segmentDraftKey = engine.target.draftKey(server: engine.server, connectionID: engine.connection.id)
@@ -1064,6 +1068,7 @@ struct HermesLostTurn: Equatable {
             }
         }
         startLiveActivity()
+        deviceAccess?.turnDidStart()
     }
 
     private func ensureTurn() {
@@ -1077,6 +1082,7 @@ struct HermesLostTurn: Equatable {
     private func finish(_ ending: TranscriptTurnRunOutcome.Ending, seenAt endedAt: Date? = Date()) {
         endCompaction()
         guard let streamID = activeStreamID else { return }
+        deviceAccess?.turnDidEnd()
         delegate?.hermesFinishSpeech()
         endScreenUse()
         let startedAt = turnStartedAt
@@ -1179,6 +1185,7 @@ struct HermesLostTurn: Equatable {
             delegate?.hermesFinishSpeech()
             let tool = Self.toolEvent(payload, completed: false)
             if live, tool.name == BotScreenUse.toolName, screenUse != .active { screenUse = .active }
+            if live { deviceAccess?.toolDidStart(tool.name) }
             if let id = tool.stableID, !id.isEmpty, turnToolIDs.insert(id).inserted { syncBotWorkSummary() }
             drivenLiveActivity?.update(.toolStarted(name: tool.name))
             delegate?.streamCoordinatorAppendToolCall(tool)
@@ -1441,7 +1448,10 @@ struct HermesLostTurn: Equatable {
         if running, let turnStartedAt {
             turnToolIDs.formUnion(HermesTranscriptProjection.callIDs(history.rows, since: turnStartedAt))
         }
-        if continuing { startLiveActivity() }
+        if continuing {
+            startLiveActivity()
+            deviceAccess?.turnDidStart()
+        }
         readOutcome(snapshot, in: history, followsTurn: continuing, endedTurnStartedAt: running ? nil : followedStart)
         if let restored { rebuild(restored, from: snapshot, running: running) }
     }
@@ -1943,6 +1953,7 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
         attachWasRefused = false
         drivenLiveActivity?.markStale()
         requests.willLeave()
+        deviceAccess?.turnDidEnd()
         promptLookup?.cancel()
         historyRefresh?.cancel()
         cancelAttach()
@@ -2100,6 +2111,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         default: break
         }
         guard !retrying else { return }
+        deviceAccess?.turnDidEnd()
         var unserved: HermesUnservedProfile?
         if case .profileNotServed(let profile, let reason) = failure {
             unserved = HermesUnservedProfile(profile: profile, hostReason: reason?.hostText)

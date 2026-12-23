@@ -193,6 +193,12 @@ struct SettingsServerPage: View {
                 } label: {
                     SettingsLabel(title: String(localized: "Connected Apps"), systemImage: "app.connected.to.app.below.fill")
                 }
+
+                NavigationLink {
+                    DeviceAccessView(connection: hermesConnection, server: server)
+                } label: {
+                    SettingsLabel(title: String(localized: "Device Access"), systemImage: "iphone")
+                }
             }
             .id(SettingsTarget.hermes)
 

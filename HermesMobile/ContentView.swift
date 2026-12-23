@@ -58,6 +58,9 @@ struct ContentView: View {
                 if scenePhase == .background { HermesConnections.shared.closeForBackground() }
                 guard scenePhase == .active else { return }
                 Task { await UsageReports.shared.appBecameActive() }
+                if case .loggedIn(let server) = authManager.state {
+                    Task { await DeviceAccess.shared.answerPending(server: server) }
+                }
                 importPendingSharedDraftIfAvailable()
                 Task {
                     await reconcileOrphanedLiveActivities(notifiesOnCompletion: false)

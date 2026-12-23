@@ -52,6 +52,10 @@ enum HermesREST: Equatable, Sendable {
     case pluginCatalog
     case pushPairing
     case pluginCapabilities
+    case deviceAccessSetup(profile: String)
+    case registerDevice(id: String, profile: String, registration: BotJSON)
+    case claimDeviceRequests(deviceID: String, profile: String, token: String)
+    case answerDeviceRequest(id: String, deviceID: String, profile: String, token: String, lease: String, result: BotJSON)
     case companionProviderQuota(provider: String, profile: String, refresh: Bool)
     case restartDashboard
     case pluginsHub
@@ -251,6 +255,21 @@ enum HermesREST: Equatable, Sendable {
         case .pluginCatalog: return Self.get(base.appendingPathComponent("api/dashboard/plugins/catalog"))
         case .pushPairing: return Self.get(base.appendingPathComponent("api/plugins/hermex-push/pairing"))
         case .pluginCapabilities: return Self.get(base.appendingPathComponent("api/plugins/hermex-push/capabilities"))
+        case .deviceAccessSetup(let profile): return Self.get(try Self.deviceAccess(base, "setup", profile: profile))
+        case .registerDevice(let id, let profile, let registration):
+            guard Self.isSegment(id), let fields = registration.fields else { throw BotFailure.invalidAddress }
+            return try Self.send("PUT", try Self.deviceAccess(base, "devices/\(id)", profile: profile), fields)
+        case .claimDeviceRequests(let deviceID, let profile, let token):
+            guard Self.isSegment(deviceID) else { throw BotFailure.invalidAddress }
+            var request = try Self.send("POST", try Self.deviceAccess(base, "devices/\(deviceID)/pending", profile: profile), [:])
+            request.setValue(token, forHTTPHeaderField: Self.deviceTokenHeader)
+            return request
+        case .answerDeviceRequest(let id, let deviceID, let profile, let token, let lease, let result):
+            guard Self.isSegment(id), Self.isSegment(deviceID) else { throw BotFailure.invalidAddress }
+            var request = try Self.send("POST", try Self.deviceAccess(base, "devices/\(deviceID)/results/\(id)", profile: profile),
+                                        ["lease": .string(lease), "result": result])
+            request.setValue(token, forHTTPHeaderField: Self.deviceTokenHeader)
+            return request
         case .companionProviderQuota(let provider, let profile, let refresh):
             guard var parts = URLComponents(url: base.appendingPathComponent("api/plugins/hermex-push/provider-quota"),
                                             resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }
@@ -682,6 +701,12 @@ enum HermesREST: Equatable, Sendable {
         if let profile, !profile.isEmpty { parts.queryItems = [URLQueryItem(name: "profile", value: profile)] }
         guard let url = parts.url else { throw BotFailure.invalidAddress }
         return url
+    }
+
+    private static let deviceTokenHeader = "X-Hermes-Mobile-Device-Token"
+
+    private static func deviceAccess(_ base: URL, _ path: String, profile: String) throws -> URL {
+        try url(base, "api/plugins/\(HermesDeviceAccessPlugin.name)/\(path)", profile: profile)
     }
 
     private static func cronJob(_ base: URL, _ id: String, _ action: String? = nil, profile: String?) throws -> URL {
