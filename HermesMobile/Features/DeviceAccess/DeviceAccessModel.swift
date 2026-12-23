@@ -25,7 +25,7 @@ import Observation
     private let access: DeviceAccess
     @ObservationIgnored private var loads = 0
     @ObservationIgnored private var edits = 0
-    @ObservationIgnored private var stops = 0
+    @ObservationIgnored private var withdrawals: [DeviceAccessArea: Int] = [:]
     @ObservationIgnored private var unsaved: DeviceAccessShare?
 
     init(server: URL, client: HermesDeviceAccessClient, access: DeviceAccess = .shared) {
@@ -121,13 +121,14 @@ import Observation
             Task { await agree(to: toggle) }
             return
         }
+        if !isOn { withdrawals[toggle.area, default: 0] += 1 }
         var next = share
         toggle.set(isOn, in: &next)
         save(next)
     }
 
     func agree(to toggle: DeviceAccessToggle) async {
-        let profile = profile, stop = stops
+        let profile = profile, withdrawal = withdrawals[toggle.area]
         var toggle = toggle
         switch toggle {
         case .readHealth(let metrics):
@@ -137,7 +138,7 @@ import Observation
             toggle = .logHealth(metrics.subtracting(refusedLogging))
         default: await requestPermission(for: toggle.area)
         }
-        guard permissions[toggle.area] == .granted, profile == self.profile, stop == stops else { return }
+        guard permissions[toggle.area] == .granted, profile == self.profile, withdrawal == withdrawals[toggle.area] else { return }
         var next = share
         toggle.set(true, in: &next)
         if toggle.area == .calendar {
@@ -167,6 +168,7 @@ import Observation
     }
 
     func toggleCalendar(_ id: String) {
+        withdrawals[.calendar, default: 0] += 1
         var next = share
         if next.calendarIDs.remove(id) == nil { next.calendarIDs.insert(id) }
         if next.calendarIDs.isEmpty {
@@ -184,7 +186,8 @@ import Observation
     }
 
     func stopSharingEverything() {
-        stops += 1
+        for area in DeviceAccessArea.allCases { withdrawals[area, default: 0] += 1 }
+        unsaved = nil
         for name in access.activeProfiles(server: server) {
             if name == profile { save(DeviceAccessShare()) } else { send(DeviceAccessShare(), to: name) }
         }
