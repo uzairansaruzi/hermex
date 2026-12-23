@@ -51,7 +51,9 @@ import Foundation
             try await access.syncIfNeeded(server: server, profile: profile, client: client)
             let share = access.share(server: server, profile: profile)
             guard share.sharesAnything else { return }
-            for request in try await claim() { await respond(to: request, sharing: share) }
+            for request in try await claim() where access.share(server: server, profile: profile) == share {
+                await respond(to: request, sharing: share)
+            }
         } catch {}
     }
 
@@ -107,7 +109,7 @@ import Foundation
         guard share.grants.contains(grant) else { return Self.notShared }
         guard access.sources[area].permission == .granted else { return Self.turnedOff }
         let calendar = DeviceCalendarAnswers(calendar: access.sources.calendar, share: share)
-        let reminders = DeviceReminderAnswers(reminders: access.sources.reminders, share: share)
+        let reminders = DeviceReminderAnswers(reminders: access.sources.reminders)
         switch request.operation {
         case "calendar.events": return await calendar.events(request.arguments)
         case "calendar.create": return await writeOnce(request, sharing: share, await calendar.create(request.arguments))

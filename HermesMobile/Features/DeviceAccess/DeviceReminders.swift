@@ -1,5 +1,6 @@
 import EventKit
 import Foundation
+import os
 
 struct DeviceReminderList: Equatable, Sendable {
     let id: String
@@ -68,23 +69,26 @@ enum DeviceReminderFilter: Equatable, Sendable {
 protocol DeviceReminders: DeviceSource {
     func lists() async -> [DeviceReminderList]
     func reminders(_ filter: DeviceReminderFilter, in listIDs: Set<String>) async -> [DeviceReminder]
-    func add(_ new: DeviceReminderChange) async throws -> DeviceReminder
-    func change(_ id: String, _ change: DeviceReminderChange) async throws -> DeviceReminder?
+    func add(_ new: DeviceReminderChange) async throws -> String
+    func change(_ id: String, _ change: DeviceReminderChange) async throws -> Bool
 }
 
 actor EventKitReminders: DeviceReminders {
     private lazy var store = EKEventStore()
+    private nonisolated let wasJustGranted = OSAllocatedUnfairLock(initialState: false)
 
     nonisolated var permission: DevicePermission {
         switch EKEventStore.authorizationStatus(for: .reminder) {
         case .fullAccess: .granted
-        case .notDetermined: .notAsked
+        case .notDetermined: wasJustGranted.withLock { $0 } ? .granted : .notAsked
         default: .refused
         }
     }
 
     func requestPermission() async -> Bool {
-        (try? await store.requestFullAccessToReminders()) ?? false
+        let isGranted = (try? await store.requestFullAccessToReminders()) ?? false
+        wasJustGranted.withLock { $0 = isGranted }
+        return isGranted
     }
 
     func lists() -> [DeviceReminderList] {
@@ -108,19 +112,19 @@ actor EventKitReminders: DeviceReminders {
         }
     }
 
-    func add(_ new: DeviceReminderChange) throws -> DeviceReminder {
+    func add(_ new: DeviceReminderChange) throws -> String {
         let reminder = EKReminder(eventStore: store)
         try save(new, to: reminder)
-        return DeviceReminder(reminder)
+        return reminder.calendarItemIdentifier
     }
 
-    func change(_ id: String, _ change: DeviceReminderChange) throws -> DeviceReminder? {
-        guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder, reminder.refresh() else { return nil }
+    func change(_ id: String, _ change: DeviceReminderChange) throws -> Bool {
+        guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder, reminder.refresh() else { return false }
         do { try save(change, to: reminder) } catch {
             reminder.reset()
             throw error
         }
-        return DeviceReminder(reminder)
+        return true
     }
 
     private func save(_ change: DeviceReminderChange, to reminder: EKReminder) throws {
@@ -137,16 +141,22 @@ actor EventKitReminders: DeviceReminders {
     }
 
     private func set(_ due: DeviceReminderChange.Due, on reminder: EKReminder) {
-        reminder.alarms?.filter { $0.absoluteDate != nil }.forEach(reminder.removeAlarm)
+        let gregorian = Calendar(identifier: .gregorian)
+        if case .at(let old) = DeviceReminder(reminder).due {
+            reminder.alarms?.filter { $0.absoluteDate == old }.forEach(reminder.removeAlarm)
+        }
+        var parts: DateComponents?
         switch due {
-        case .clear: reminder.dueDateComponents = nil
-        case .set(.on(let day)): reminder.dueDateComponents = day
+        case .clear: break
+        case .set(.on(let day)):
+            parts = day
+            parts?.calendar = gregorian
         case .set(.at(let date)):
-            let parts: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second, .timeZone]
-            reminder.dueDateComponents = Calendar(identifier: .gregorian).dateComponents(parts, from: date)
+            parts = gregorian.dateComponents([.calendar, .timeZone, .year, .month, .day, .hour, .minute, .second], from: date)
             reminder.addAlarm(EKAlarm(absoluteDate: date))
         }
-        if reminder.startDateComponents != nil { reminder.startDateComponents = reminder.dueDateComponents }
+        reminder.startDateComponents = parts
+        reminder.dueDateComponents = parts
     }
 }
 
@@ -170,7 +180,6 @@ struct DeviceReminderAnswers: Sendable {
     private static let longestNotes = 500
 
     let reminders: any DeviceReminders
-    let share: DeviceAccessShare
     var timeZone = TimeZone.current
     var now = Date()
 
@@ -220,7 +229,7 @@ struct DeviceReminderAnswers: Sendable {
             }
             new.listID = list.id
             return .ready { [new] in
-                await answer(in: lists, showsDetails: true) { try await reminders.add(new) }
+                await answer { try await reminders.add(new) }
             }
         }
     }
@@ -233,7 +242,7 @@ struct DeviceReminderAnswers: Sendable {
         case .success(let change):
             guard change != DeviceReminderChange() else { return .refused(.failed("Name at least one field to change.")) }
             return .ready {
-                await answer(in: lists, showsDetails: share.readsReminders) { try await reminders.change(id, change) }
+                await answer { try await reminders.change(id, change) ? id : nil }
             }
         }
     }
@@ -279,13 +288,10 @@ struct DeviceReminderAnswers: Sendable {
         return .success(change)
     }
 
-    private func answer(in lists: [DeviceReminderList], showsDetails: Bool,
-                        _ save: () async throws -> DeviceReminder?) async -> DeviceAccessAnswer {
+    private func answer(_ save: () async throws -> String?) async -> DeviceAccessAnswer {
         do {
-            guard let saved = try await save() else { return .failed("That reminder is no longer on this iPhone.") }
-            let list = lists.first { $0.id == saved.listID }?.title
-            return .succeeded(["time_zone": .string(timeZone.identifier),
-                               "reminder": showsDetails ? json(saved, in: list) : .object(["id": .string(saved.id)])])
+            guard let id = try await save() else { return .failed("That reminder is no longer on this iPhone.") }
+            return .succeeded(["reminder": .object(["id": .string(id)])])
         } catch {
             return .failed("iOS could not save the reminder: \(error.localizedDescription)")
         }

@@ -158,11 +158,12 @@ import XCTest
         XCTAssertEqual(host.answers.map { $0["result"]["status"].text }, ["succeeded"])
     }
 
-    func testSharingSavedBeforeOtherAreasExistedIsKept() throws {
-        let saved = Data(#"{"readsCalendars":true,"addsEvents":false,"calendarIDs":["home"]}"#.utf8)
+    func testARecordSavedBeforeOtherAreasExistedIsKept() throws {
+        let saved = #"{"deviceID":"d","token":"t","additions":{"r1":{"startedAt":0}},"profiles":{"default":{"needsSync":false,"share":{"readsCalendars":true,"addsEvents":false,"calendarIDs":["home"]}}}}"#
+        try keychain.save(saved, forKey: .deviceAccess, scope: server.absoluteString)
 
-        XCTAssertEqual(try JSONDecoder().decode(DeviceAccessShare.self, from: saved),
-                       DeviceAccessShare(readsCalendars: true, calendarIDs: ["home"]))
+        XCTAssertEqual(access.share(server: server, profile: "default"), DeviceAccessShare(readsCalendars: true, calendarIDs: ["home"]))
+        XCTAssertEqual(access.write("r1", server: server), .unfinished)
     }
 
     func testRemindersAreFilteredByDueDateAndPaged() async throws {
@@ -174,8 +175,7 @@ import XCTest
             DeviceReminder(id: "hour ago", title: "", listID: "home", due: .at(now.addingTimeInterval(-3_600))),
             DeviceReminder(id: "yesterday", title: "", listID: "home", due: .on(yesterday))
         ]
-        let answers = DeviceReminderAnswers(reminders: reminders, share: DeviceAccessShare(readsReminders: true),
-                                            timeZone: .gmt, now: now)
+        let answers = DeviceReminderAnswers(reminders: reminders, timeZone: .gmt, now: now)
         func ids(_ arguments: [String: BotJSON]) async -> [String?]? {
             await answers.list(.object(arguments)).data?["reminders"].list?.map { $0["id"].text }
         }
@@ -192,7 +192,7 @@ import XCTest
         XCTAssertEqual(rest, ["today", "undated"])
     }
 
-    func testEditingAReminderWithoutReadSharingRevealsNothingAboutIt() async throws {
+    func testEditingAReminderChangesOnlyWhatWasAskedAndAnswersWithItsID() async throws {
         let host = ConnectorHost()
         let client = client(on: host)
         try await share(DeviceAccessShare(editsReminders: true), client)
@@ -308,15 +308,15 @@ private final class FakeReminders: DeviceReminders, @unchecked Sendable {
     func requestPermission() async -> Bool { true }
     func lists() async -> [DeviceReminderList] { ["home", "work"].map { DeviceReminderList(id: $0, title: $0, isDefault: $0 == "home") } }
     func reminders(_ filter: DeviceReminderFilter, in listIDs: Set<String>) async -> [DeviceReminder] { saved }
-    func add(_ new: DeviceReminderChange) async throws -> DeviceReminder { throw CancellationError() }
+    func add(_ new: DeviceReminderChange) async throws -> String { throw CancellationError() }
 
-    func change(_ id: String, _ change: DeviceReminderChange) async throws -> DeviceReminder? {
-        guard let index = saved.firstIndex(where: { $0.id == id }) else { return nil }
+    func change(_ id: String, _ change: DeviceReminderChange) async throws -> Bool {
+        guard let index = saved.firstIndex(where: { $0.id == id }) else { return false }
         saved[index].listID = change.listID ?? saved[index].listID
         saved[index].priority = change.priority ?? saved[index].priority
         saved[index].title = change.title ?? saved[index].title
         saved[index].notes = change.notes ?? saved[index].notes
-        return saved[index]
+        return true
     }
 }
 

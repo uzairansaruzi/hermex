@@ -38,9 +38,11 @@ Event answers carry the title, times, location and calendar. They leave out note
 
 The connector has no way to share only some lists, so sharing covers all of them. Hermex registers the features `reminders.query` and `reminders.update`; without them the connector refuses filters, list and priority choices, and edits.
 
-An all-day reminder counts as due at 23:59 of its day. It then shows up in a query for today and isn't overdue until tomorrow, as in the Reminders app. A reminder due at a time also gets an alarm, because EventKit doesn't add one and the reminder would stay silent. Changing the due date replaces that alarm and leaves location alarms alone.
+An all-day reminder counts as due at 23:59 of its day. It then shows up in a query for today and isn't overdue until tomorrow, as in the Reminders app. A reminder due at a time also gets an alarm, because EventKit doesn't add one and the reminder would stay silent. Changing the due date replaces only that alarm. iOS wants a start date with every due date (`EKReminder.h`), so both are set together.
 
-A Profile that may edit but not read gets back only the id, so an edit can't be used to read a reminder.
+Creating, editing and completing answer with the id alone. A full answer would show a reminder to a Profile that may edit but not read, and a repeated one would after Read is turned off.
+
+On iOS 27.3 `EKEventStore.authorizationStatus(for: .reminder)` keeps returning `.notDetermined` in the process that was just granted access, until the app is started again. `EventKitReminders` remembers the grant. Calendar access doesn't have this problem.
 
 ## Contacts
 
@@ -48,6 +50,6 @@ Only the detail categories the user turned on are fetched. The name always comes
 
 ## Location
 
-Hermex asks iOS only for location while in use. An answer carries the coordinates, accuracy and time. A fix from the last minute is reused, otherwise Hermex waits up to 15 s, which stays inside the 20 s the tool waits. No place name is included, because looking one up would send the location to Apple.
+Hermex asks iOS only for location while in use, and for the approximate one (`NSLocationDefaultAccuracyReduced`) unless the user turns on Precise Location in iOS Settings. An answer carries the coordinates, accuracy and time. A fix from the last minute is reused, otherwise Hermex waits up to 15 s, which stays inside the 20 s the tool waits. No place name is included, because looking one up would send the location to Apple.
 
 Lives in: `HermesMobile/Features/DeviceAccess/`, `HermesMobile/Networking/Hermes/HermesDeviceAccessClient.swift`

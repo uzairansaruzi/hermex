@@ -121,6 +121,8 @@
 	<string>Hermex looks up people in your contacts for the Hermes agents you choose.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Hermex sends your current location to the Hermes agents you choose when they ask for it.</string>
+	<key>NSLocationDefaultAccuracyReduced</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Hermex needs camera access to capture and attach photos directly in chat.</string>
 	<key>NSFaceIDUsageDescription</key>

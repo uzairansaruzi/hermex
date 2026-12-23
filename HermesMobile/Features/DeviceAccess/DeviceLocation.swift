@@ -54,7 +54,9 @@ protocol DeviceLocation: DeviceSource {
             manager.requestLocation()
             expiry = Task {
                 try? await Task.sleep(for: Self.limit)
-                if !Task.isCancelled { finish(nil) }
+                guard !Task.isCancelled else { return }
+                manager.stopUpdatingLocation()
+                finish(nil)
             }
         }
     }
