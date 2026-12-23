@@ -28,6 +28,8 @@ The connector hands a request out again when its 35 s lease passes without an an
 
 The tool waits at most 20 s, so during a turn Hermex claims at once when `tool.start` names a `mobile_*` tool, and three times more over the next seconds because that event can arrive before the request is stored. A 5 s poll covers hosts whose tool progress is off, where `tool.start` never comes. Only Profiles that share something are polled. Opening the app also claims once, since a request lives for 5 minutes and can come from a scheduled task or another client.
 
+That one claim is best effort. If the user changes sharing while it is being answered, the rest of it is dropped. The connector offers those requests again after 35 s, and Hermex takes them at the next turn or the next time it opens. Otherwise they expire, and the agent is told so. A second timer for that rare case isn't worth its upkeep. A batch claimed just before Hermex goes to the background may still finish: the user shared those things and iOS suspends the app soon after.
+
 Nothing is answered while Hermex is closed. The connector wakes its phone through `/devices/{id}/wake` on the push relay, which Hermex's relay does not have. Bot rooms don't follow turns through `HermesChatTurnCoordinator`, so a request from a room waits until the app is next opened or a chat with that Profile runs.
 
 ## Notes and attendees stay on the phone
