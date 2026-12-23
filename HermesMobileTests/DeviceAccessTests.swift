@@ -8,9 +8,10 @@ import XCTest
     private let calendar = FakeCalendar()
     private let reminders = FakeReminders()
     private let contacts = FakeContacts()
+    private let alarms = FakeAlarms()
     private let keychain = InMemoryKeychainStore()
     private lazy var access = DeviceAccess(keychain: keychain, sources: DeviceSources(
-        calendar: calendar, reminders: reminders, contacts: contacts, location: FakeLocation()))
+        calendar: calendar, reminders: reminders, contacts: contacts, location: FakeLocation(), alarms: alarms))
 
     override func tearDown() {
         HermesHostFixture.reset()
@@ -233,6 +234,28 @@ import XCTest
         XCTAssertEqual(host.answers.first?["result"]["data"]["reminder"], .object(["id": .string("1")]))
     }
 
+    func testAnAgentSeesAndCancelsOnlyTheAlarmsItSet() async throws {
+        let host = ConnectorHost()
+        let client = client(on: host)
+        try await share(DeviceAccessShare(managesAlarms: true), client)
+        let other = DeviceAlarm(id: UUID(), owner: .init(deviceID: "other", profile: "default"), label: "Private",
+                                schedule: .clock(hour: 6, minute: 0, weekdays: []))
+        alarms.saved = [other]
+        host.pending = [
+            request("alarms.create", .object(["time": .string("07:30"), "weekdays": .array([.string("friday"), .string("monday")])]), id: "r1", lease: "a"),
+            request("alarms.list", .object([:]), id: "r2", lease: "b"),
+            request("alarms.cancel", .object(["id": .string(other.id.uuidString)]), id: "r3", lease: "c")
+        ]
+
+        await responder(client).answerPending()
+
+        let listed = host.answers[1]["result"]["data"]["alarms"].list
+        XCTAssertEqual(listed?.map { $0["time"].text }, ["07:30"])
+        XCTAssertEqual(listed?.first?["weekdays"].list, [.string("monday"), .string("friday")])
+        XCTAssertEqual(host.answers.last?["result"]["status"].text, "failed")
+        XCTAssertEqual(alarms.saved.count, 2)
+    }
+
     func testOnlySharedContactDetailsAreSearchedAndAnswered() async throws {
         let host = ConnectorHost()
         let client = client(on: host)
@@ -355,6 +378,16 @@ private struct FakeContacts: DeviceContacts {
     func contacts(matching query: DeviceContactQuery, with fields: Set<DeviceContactField>) async throws -> [DeviceContact] {
         [DeviceContact(name: "Ada Lovelace", details: Dictionary(uniqueKeysWithValues: fields.map { ($0, [.init(value: "x")]) }))]
     }
+}
+
+private final class FakeAlarms: DeviceAlarms, @unchecked Sendable {
+    var saved: [DeviceAlarm] = []
+
+    var permission: DevicePermission { .granted }
+    func requestPermission() async -> Bool { true }
+    func alarms() async -> [DeviceAlarm] { saved }
+    func set(_ alarm: DeviceAlarm) async throws { saved.append(alarm) }
+    func cancel(_ id: UUID) async throws { saved.removeAll { $0.id == id } }
 }
 
 private struct FakeLocation: DeviceLocation {

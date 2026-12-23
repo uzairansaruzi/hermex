@@ -107,7 +107,8 @@ import Foundation
         "calendar.events": "calendar.read", "calendar.create": "calendar.write",
         "reminders.list": "reminders.read", "reminders.create": "reminders.write",
         "reminders.update": "reminders.write", "reminders.complete": "reminders.write",
-        "contacts.search": "contacts.read", "location.current": "location.read"
+        "contacts.search": "contacts.read", "location.current": "location.read",
+        "alarms.list": "alarms.manage", "alarms.create": "alarms.manage", "alarms.cancel": "alarms.manage", "timers.start": "alarms.manage"
     ]
 
     private func answer(_ request: DeviceAccessRequest, in batch: Batch) async -> DeviceAccessAnswer? {
@@ -116,9 +117,10 @@ import Foundation
         else { return .unavailable("Hermex cannot do this yet.") }
         guard share.grants.contains(grant) else { return Self.notShared }
         if let earlier = earlierAnswer(to: request) { return earlier }
-        guard access.sources[area].permission == .granted else { return Self.turnedOff }
+        guard access.sources[area].permission == .granted, let credential = access.credential(server: server) else { return Self.turnedOff }
         let calendar = DeviceCalendarAnswers(calendar: access.sources.calendar, share: share)
         let reminders = DeviceReminderAnswers(reminders: access.sources.reminders)
+        let alarms = DeviceAlarmAnswers(alarms: access.sources.alarms, owner: .init(deviceID: credential.deviceID, profile: profile))
         switch request.operation {
         case "calendar.events": return await calendar.events(request.arguments)
         case "calendar.create": return await writeOnce(request, in: batch, await calendar.create(request.arguments))
@@ -126,6 +128,10 @@ import Foundation
         case "reminders.create": return await writeOnce(request, in: batch, await reminders.create(request.arguments))
         case "reminders.update": return await writeOnce(request, in: batch, await reminders.update(request.arguments))
         case "reminders.complete": return await writeOnce(request, in: batch, await reminders.complete(request.arguments))
+        case "alarms.list": return await alarms.list()
+        case "alarms.create": return await writeOnce(request, in: batch, alarms.create(request.arguments))
+        case "timers.start": return await writeOnce(request, in: batch, alarms.start(request.arguments))
+        case "alarms.cancel": return await writeOnce(request, in: batch, await alarms.cancel(request.arguments))
         case "contacts.search": return await DeviceContactAnswers(contacts: access.sources.contacts, share: share).search(request.arguments)
         default: return await DeviceLocationAnswers(location: access.sources.location).current()
         }

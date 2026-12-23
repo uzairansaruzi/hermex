@@ -796,7 +796,7 @@ account's policy. Nothing is cached. Verified on a live 0.23.1 host.
 ## Device Access
 
 Settings → server → **Device Access** shares this iPhone's calendars, reminders,
-contacts and location with a Profile's agent through
+contacts and location with a Profile's agent, and lets it set alarms and timers (iOS 26), through
 Nous's `hermes-mobile-app-connector` plugin (Hermes 0.23.6 and later). `HermesDeviceAccessClient`
 reads the plugin's state from `/setup`: turned off, not mounted yet, or failed to load. The decisions
 are in ADR 0185.

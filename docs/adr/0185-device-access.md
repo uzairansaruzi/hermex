@@ -22,7 +22,7 @@ A 403 on `/pending` means the host lost this device, for example after a restore
 
 ## A write never happens twice
 
-The connector hands a request out again when its 35 s lease passes without an answer. Hermex records the request before it saves an event or reminder and records the answer after. A repeat with an answer sends that answer again, byte for byte. A repeat without one means Hermex stopped in between, so it reports that the write may have happened instead of repeating it. Edits and completions are recorded too, because repeating one could undo what the user changed since. The check and the record happen in one step after the last wait, since a second delivery can arrive while the first is still looking up calendars or lists. If the record can't be saved, nothing is written. Nothing new is started 30 s after a claim either: iOS may have suspended Hermex in between, and the request may be gone. A saved answer is repeated even when iOS access was turned off since, because the write did happen. Records are kept for a day, as long as the connector keeps its requests.
+The connector hands a request out again when its 35 s lease passes without an answer. Hermex records the request before it saves an event, reminder or alarm and records the answer after. A repeat with an answer sends that answer again, byte for byte. A repeat without one means Hermex stopped in between, so it reports that the write may have happened instead of repeating it. Edits and completions are recorded too, because repeating one could undo what the user changed since. The check and the record happen in one step after the last wait, since a second delivery can arrive while the first is still looking up calendars or lists. If the record can't be saved, nothing is written. Nothing new is started 30 s after a claim either: iOS may have suspended Hermex in between, and the request may be gone. A saved answer is repeated even when iOS access was turned off since, because the write did happen. Records are kept for a day, as long as the connector keeps its requests.
 
 ## When requests are answered
 
@@ -56,4 +56,16 @@ Consent is asked once, when the first category is turned on. It says where conta
 
 Hermex asks iOS only for location while in use, and for the approximate one (`NSLocationDefaultAccuracyReduced`) unless the user turns on Precise Location in iOS Settings. Allow Once ends some time after Hermex leaves the screen and puts iOS back to undecided, so an area that is shared but undecided offers the prompt again. An answer carries the coordinates, accuracy and time. A fix from the last minute is reused, otherwise Hermex waits up to 15 s, which stays inside the 20 s the tool waits. No place name is included, because looking one up would send the location to Apple.
 
-Lives in: `HermesMobile/Features/DeviceAccess/`, `HermesMobile/Networking/Hermes/HermesDeviceAccessClient.swift`
+## Alarms and timers
+
+They need AlarmKit, so the area is hidden below iOS 26. Clock doesn't list another app's alarms, which is why the page shows every one Hermex set on this iPhone and can delete it. There is no consent alert, because an agent only gets to see what it set itself.
+
+AlarmKit returns an alarm without its title, and a timer without its end. `AlarmKitAlarms` keeps those in `UserDefaults` together with the owner: the device id registered with that server, and the Profile. An agent lists and cancels only alarms with its own owner.
+
+Turning sharing off, signing out or removing the server leaves alarms set. Someone counting on a 6:30 alarm would sleep through it, and nothing would say why. A new sign-in gets a new device id, so older alarms are then only on the page.
+
+The countdown is a Live Activity in the widget extension. AlarmKit may drop an alarm that counts down, which a snoozed one does too, when the app has no such view. Its button cancels a timer, but only stops an alarm: `cancel` would also delete a repeating one that was merely snoozed.
+
+On the iOS 27.3 simulator AlarmKit refuses the permission without asking, because `mobiletimerd` lacks an entitlement for the prompt. Turn it on in the simulator's Settings → Apps → Hermex → Alarms.
+
+Lives in: `HermesMobile/Features/DeviceAccess/`, `HermesMobile/Networking/Hermes/HermesDeviceAccessClient.swift`, `HermesMobile/LiveActivities/DeviceAlarmActivity.swift`, `HermesLiveActivityWidget/DeviceAlarmLiveActivity.swift`

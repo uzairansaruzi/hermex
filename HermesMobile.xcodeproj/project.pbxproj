@@ -47,6 +47,10 @@
 		E2016000000000000000A019 /* DeviceReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A020 /* DeviceReminders.swift */; };
 		E2016000000000000000A021 /* DeviceContacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A022 /* DeviceContacts.swift */; };
 		E2016000000000000000A023 /* DeviceLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A024 /* DeviceLocation.swift */; };
+		E2016000000000000000A025 /* DeviceAlarms.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A026 /* DeviceAlarms.swift */; };
+		E2016000000000000000A027 /* DeviceAlarmActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A029 /* DeviceAlarmActivity.swift */; };
+		E2016000000000000000A028 /* DeviceAlarmActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A029 /* DeviceAlarmActivity.swift */; };
+		E2016000000000000000A02A /* DeviceAlarmLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A02B /* DeviceAlarmLiveActivity.swift */; };
 		E2016000000000000000A003 /* DeviceAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A004 /* DeviceAccess.swift */; };
 		E1318000000000000000A003 /* HermesEnvironmentClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1318000000000000000A004 /* HermesEnvironmentClientTests.swift */; };
 		E1611000000000000000A007 /* ServeEveryProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1611000000000000000A008 /* ServeEveryProfileTests.swift */; };
@@ -854,6 +858,9 @@
 		E2016000000000000000A020 /* DeviceReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceReminders.swift"; sourceTree = "<group>"; };
 		E2016000000000000000A022 /* DeviceContacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceContacts.swift"; sourceTree = "<group>"; };
 		E2016000000000000000A024 /* DeviceLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceLocation.swift"; sourceTree = "<group>"; };
+		E2016000000000000000A026 /* DeviceAlarms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceAlarms.swift"; sourceTree = "<group>"; };
+		E2016000000000000000A029 /* DeviceAlarmActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceAlarmActivity.swift; sourceTree = "<group>"; };
+		E2016000000000000000A02B /* DeviceAlarmLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceAlarmLiveActivity.swift; sourceTree = "<group>"; };
 		E2016000000000000000A004 /* DeviceAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceAccess.swift"; sourceTree = "<group>"; };
 		E1318000000000000000A004 /* HermesEnvironmentClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesEnvironmentClientTests.swift; sourceTree = "<group>"; };
 		E1611000000000000000A008 /* ServeEveryProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServeEveryProfileTests.swift; sourceTree = "<group>"; };
@@ -2473,6 +2480,7 @@
 				E2016000000000000000A020 /* DeviceReminders.swift */,
 				E2016000000000000000A022 /* DeviceContacts.swift */,
 				E2016000000000000000A024 /* DeviceLocation.swift */,
+				E2016000000000000000A026 /* DeviceAlarms.swift */,
 				E2016000000000000000A004 /* DeviceAccess.swift */,
 				E1582000000000000000A004 /* PluginsModel.swift */,
 				E1582000000000000000A006 /* PluginsView.swift */,
@@ -2540,6 +2548,7 @@
 			children = (
 				A04500000000000000000010 /* AgentRunActivityAttributes.swift */,
 				A04500000000000000000011 /* HermesDeepLink.swift */,
+				E2016000000000000000A029 /* DeviceAlarmActivity.swift */,
 				A04500000000000000000012 /* AgentLiveActivityManager.swift */,
 			);
 			path = LiveActivities;
@@ -2579,6 +2588,7 @@
 				D14090000000000000000003 /* ProviderLimitsWidget.swift */,
 				D16430000000000000000004 /* BotWidget.swift */,
 				D17540000000000000000001 /* NewChatControls.swift */,
+				E2016000000000000000A02B /* DeviceAlarmLiveActivity.swift */,
 				A04500000000000000000022 /* Resources */,
 			);
 			path = HermesLiveActivityWidget;
@@ -3130,6 +3140,8 @@
 				E2016000000000000000A019 /* DeviceReminders.swift in Sources */,
 				E2016000000000000000A021 /* DeviceContacts.swift in Sources */,
 				E2016000000000000000A023 /* DeviceLocation.swift in Sources */,
+				E2016000000000000000A025 /* DeviceAlarms.swift in Sources */,
+				E2016000000000000000A027 /* DeviceAlarmActivity.swift in Sources */,
 				E2016000000000000000A003 /* DeviceAccess.swift in Sources */,
 				E1582000000000000000A003 /* PluginsModel.swift in Sources */,
 				E1582000000000000000A005 /* PluginsView.swift in Sources */,
@@ -3636,6 +3648,8 @@
 			files = (
 				A04500000000000000000004 /* AgentRunActivityAttributes.swift in Sources */,
 				A04500000000000000000005 /* HermesDeepLink.swift in Sources */,
+				E2016000000000000000A028 /* DeviceAlarmActivity.swift in Sources */,
+				E2016000000000000000A02A /* DeviceAlarmLiveActivity.swift in Sources */,
 				D14090000000000000000012 /* ProviderLimitsSnapshot.swift in Sources */,
 				A04500000000000000000006 /* AgentRunLiveActivityWidget.swift in Sources */,
 				D14090000000000000000014 /* ProviderLimitsWidget.swift in Sources */,

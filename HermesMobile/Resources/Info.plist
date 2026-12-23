@@ -121,6 +121,8 @@
 	<string>Hermex looks up people in your contacts for the Hermes agents you choose.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Hermex sends your current location to the Hermes agents you choose when they ask for it.</string>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Hermex sets alarms and timers for the Hermes agents you choose.</string>
 	<key>NSLocationDefaultAccuracyReduced</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>

@@ -13,6 +13,7 @@ import Observation
     private(set) var profiles: [String] = []
     private(set) var profile: String?
     private(set) var calendars: [DeviceCalendarInfo] = []
+    private(set) var alarms: [DeviceAlarm] = []
     private(set) var permissions: [DeviceAccessArea: DevicePermission] = [:]
     private(set) var saving = 0
     private(set) var failure: String?
@@ -96,11 +97,25 @@ import Observation
                 ? $0.title.localizedStandardCompare($1.title) == .orderedAscending
                 : $0.account.localizedStandardCompare($1.account) == .orderedAscending
         }
+        await refreshAlarms()
+    }
+
+    func refreshAlarms() async {
+        alarms = await access.sources.alarms.alarms().sorted { ($0.firesAt() ?? .distantFuture) < ($1.firesAt() ?? .distantFuture) }
+    }
+
+    func delete(_ alarm: DeviceAlarm) async {
+        try? await access.sources.alarms.cancel(alarm.id)
+        await refreshAlarms()
     }
 
     func set(_ toggle: DeviceAccessToggle, to isOn: Bool) {
         if isOn, toggle.needsConsent(from: share) {
             consentAsked = toggle
+            return
+        }
+        if isOn, permissions[toggle.area] != .granted {
+            Task { await agree(to: toggle) }
             return
         }
         var next = share

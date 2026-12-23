@@ -1,9 +1,13 @@
 import Foundation
 
 enum DeviceAccessArea: String, CaseIterable, Identifiable, Sendable {
-    case calendar, reminders, contacts, location
+    case calendar, reminders, contacts, location, alarms
 
     var id: Self { self }
+
+    static var offered: [Self] {
+        if #available(iOS 26.0, *) { allCases } else { allCases.filter { $0 != .alarms } }
+    }
 }
 
 enum DeviceContactField: String, Codable, CaseIterable, Sendable {
@@ -18,6 +22,7 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
     var editsReminders = false
     var contactFields: Set<DeviceContactField> = []
     var readsLocation = false
+    var managesAlarms = false
 
     var sharesCalendar: Bool { (readsCalendars || addsEvents) && !calendarIDs.isEmpty }
     var sharesAnything: Bool { !grants.isEmpty }
@@ -29,14 +34,15 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
                           calendarIDs: calendarIDs.intersection(other.calendarIDs),
                           readsReminders: readsReminders && other.readsReminders, editsReminders: editsReminders && other.editsReminders,
                           contactFields: contactFields.intersection(other.contactFields),
-                          readsLocation: readsLocation && other.readsLocation)
+                          readsLocation: readsLocation && other.readsLocation, managesAlarms: managesAlarms && other.managesAlarms)
     }
 
     var grants: [String] {
         let shared: [(Bool, String)] = [
             (sharesCalendar && readsCalendars, "calendar.read"), (sharesCalendar && addsEvents, "calendar.write"),
             (readsReminders, "reminders.read"), (editsReminders, "reminders.write"),
-            (!contactFields.isEmpty, "contacts.read"), (readsLocation, "location.read")
+            (!contactFields.isEmpty, "contacts.read"), (readsLocation, "location.read"),
+            (managesAlarms, "alarms.manage")
         ]
         return shared.filter(\.0).map(\.1)
     }
@@ -52,11 +58,12 @@ extension DeviceAccessShare {
         editsReminders = try saved.decodeIfPresent(Bool.self, forKey: .editsReminders) ?? false
         contactFields = try saved.decodeIfPresent(Set<DeviceContactField>.self, forKey: .contactFields) ?? []
         readsLocation = try saved.decodeIfPresent(Bool.self, forKey: .readsLocation) ?? false
+        managesAlarms = try saved.decodeIfPresent(Bool.self, forKey: .managesAlarms) ?? false
     }
 }
 
 enum DeviceAccessToggle: Hashable, Sendable {
-    case readCalendars, addEvents, readReminders, editReminders, contact(DeviceContactField), location
+    case readCalendars, addEvents, readReminders, editReminders, contact(DeviceContactField), location, alarms
 
     var area: DeviceAccessArea {
         switch self {
@@ -64,11 +71,12 @@ enum DeviceAccessToggle: Hashable, Sendable {
         case .readReminders, .editReminders: .reminders
         case .contact: .contacts
         case .location: .location
+        case .alarms: .alarms
         }
     }
 
     func needsConsent(from share: DeviceAccessShare) -> Bool {
-        self == .readCalendars || self == .readReminders || !share.shares(area)
+        self != .alarms && (self == .readCalendars || self == .readReminders || !share.shares(area))
     }
 
     func isOn(in share: DeviceAccessShare) -> Bool {
@@ -79,6 +87,7 @@ enum DeviceAccessToggle: Hashable, Sendable {
         case .editReminders: share.editsReminders
         case .contact(let field): share.contactFields.contains(field)
         case .location: share.readsLocation
+        case .alarms: share.managesAlarms
         }
     }
 
@@ -90,6 +99,7 @@ enum DeviceAccessToggle: Hashable, Sendable {
         case .editReminders: share.editsReminders = isOn
         case .contact(let field): if isOn { share.contactFields.insert(field) } else { share.contactFields.remove(field) }
         case .location: share.readsLocation = isOn
+        case .alarms: share.managesAlarms = isOn
         }
     }
 }
@@ -101,6 +111,7 @@ extension DeviceAccessArea {
         case .reminders: [.readReminders, .editReminders]
         case .contacts: DeviceContactField.allCases.map(DeviceAccessToggle.contact)
         case .location: [.location]
+        case .alarms: [.alarms]
         }
     }
 }
