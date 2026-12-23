@@ -49,8 +49,9 @@ import Foundation
     func answerPending() async {
         do {
             try await access.syncIfNeeded(server: server, profile: profile, client: client)
-            guard access.share(server: server, profile: profile).sharesCalendar else { return }
-            for request in try await claim() { await respond(to: request) }
+            let share = access.share(server: server, profile: profile)
+            guard share.sharesCalendar else { return }
+            for request in try await claim() { await respond(to: request, sharing: share) }
         } catch {}
     }
 
@@ -75,8 +76,7 @@ import Foundation
         }
     }
 
-    private func respond(to request: DeviceAccessRequest) async {
-        let share = access.share(server: server, profile: profile)
+    private func respond(to request: DeviceAccessRequest, sharing share: DeviceAccessShare) async {
         let answer = await answer(request, sharing: share)
         guard let credential = access.credential(server: server) else { return }
         for attempt in 0..<3 {

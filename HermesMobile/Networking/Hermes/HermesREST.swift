@@ -703,7 +703,7 @@ enum HermesREST: Equatable, Sendable {
         return url
     }
 
-    private static let deviceTokenHeader = "X-Hermes-Mobile-Device-Token"
+    static let deviceTokenHeader = "X-Hermes-Mobile-Device-Token"
 
     private static func deviceAccess(_ base: URL, _ path: String, profile: String) throws -> URL {
         try url(base, "api/plugins/\(HermesDeviceAccessPlugin.name)/\(path)", profile: profile)

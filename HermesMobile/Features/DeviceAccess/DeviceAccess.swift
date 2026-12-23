@@ -83,7 +83,7 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
         let key = "\(server.absoluteString)|\(profile)"
         let change = changes[key, default: 0] + 1
         changes[key] = change
-        var record = record(server) ?? Record()
+        var record = try stored(server) ?? Record()
         let old = record.profiles[profile]?.share ?? DeviceAccessShare()
         record.profiles[profile] = .init(share: old.narrowed(to: wanted), needsSync: true)
         try save(record, server: server)
@@ -144,7 +144,7 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
     }
 
     func startAddition(_ requestID: String, server: URL) throws {
-        guard var record = record(server) else { throw BotFailure.stale }
+        guard var record = try stored(server), record.additions[requestID] == nil else { throw BotFailure.stale }
         let dayAgo = Date().addingTimeInterval(-86_400)
         record.additions = record.additions.filter { $0.value.startedAt > dayAgo }
         record.additions[requestID] = .init()
@@ -190,8 +190,10 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
         try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
-    private func record(_ server: URL) -> Record? {
-        guard let value = try? keychain.load(.deviceAccess, scope: server.absoluteString) else { return nil }
+    private func record(_ server: URL) -> Record? { (try? stored(server)) ?? nil }
+
+    private func stored(_ server: URL) throws -> Record? {
+        guard let value = try keychain.load(.deviceAccess, scope: server.absoluteString) else { return nil }
         return try? JSONDecoder().decode(Record.self, from: Data(value.utf8))
     }
 

@@ -764,7 +764,7 @@ struct HermesHeaders: Sendable {
     }
 
     func redirectGuard(for origin: URL) -> CrossOriginHeaderStripper {
-        let admitted = values + [CustomHeader(name: Self.sessionTokenName)]
+        let admitted = values + [Self.sessionTokenName, HermesREST.deviceTokenHeader].map { CustomHeader(name: $0) }
         return CrossOriginHeaderStripper(baseURL: origin, sentHeaders: admitted)
     }
 
