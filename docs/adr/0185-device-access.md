@@ -50,7 +50,7 @@ On iOS 27.3 `EKEventStore.authorizationStatus(for: .reminder)` keeps returning `
 
 ## Contacts
 
-Only the detail categories the user turned on are fetched. The name always comes with them. Looking someone up by phone number or email address needs that category to be shared, since a match alone says whose number or address it is. When iOS limits Hermex to some contacts, the answer says so, because the agent would otherwise report that a person isn't there.
+Consent is asked once, when the first category is turned on. It says where contacts go, and each later switch names exactly what it adds. Only the detail categories the user turned on are fetched. The name always comes with them. Looking someone up by phone number or email address needs that category to be shared, since a match alone says whose number or address it is. When iOS limits Hermex to some contacts, the answer says so, because the agent would otherwise report that a person isn't there.
 
 ## Location
 

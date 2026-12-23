@@ -109,9 +109,9 @@ import Observation
     }
 
     func agree(to toggle: DeviceAccessToggle) async {
-        let profile = profile
+        let profile = profile, edit = edits
         await requestPermission(for: toggle.area)
-        guard permissions[toggle.area] == .granted, profile == self.profile else { return }
+        guard permissions[toggle.area] == .granted, profile == self.profile, edit == edits else { return }
         var next = share
         toggle.set(true, in: &next)
         if toggle.area == .calendar {
