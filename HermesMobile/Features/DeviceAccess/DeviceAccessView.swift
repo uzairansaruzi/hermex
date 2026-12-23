@@ -125,6 +125,8 @@ private struct DeviceAreaAccessView: View {
         }
         .settingsPage(area.title)
         .task { if area == .alarms { await model.followAlarms() } }
+        .alert("Couldn't Delete", isPresented: Binding(get: { model.deletionFailure != nil }, set: { if !$0 { model.deletionFailure = nil } }),
+               presenting: model.deletionFailure) { _ in } message: { Text(verbatim: $0) }
         .alert(area.consentTitle(profile: model.profile ?? ""),
                isPresented: Binding(get: { model.consentAsked != nil }, set: { if !$0 { model.consentAsked = nil } }),
                presenting: model.consentAsked) { toggle in

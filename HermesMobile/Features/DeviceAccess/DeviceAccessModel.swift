@@ -17,6 +17,7 @@ import Observation
     private(set) var permissions: [DeviceAccessArea: DevicePermission] = [:]
     private(set) var saving = 0
     private(set) var failure: String?
+    var deletionFailure: String?
     private(set) var wanted: DeviceAccessShare?
     var consentAsked: DeviceAccessToggle?
 
@@ -111,8 +112,13 @@ import Observation
     }
 
     func delete(_ alarm: DeviceAlarm) async {
-        try? await access.sources.alarms.cancel(alarm.id)
-        await refreshAlarms()
+        do {
+            try await access.sources.alarms.cancel(alarm.id)
+            await refreshAlarms()
+        } catch {
+            await refreshAlarms()
+            if alarms.contains(where: { $0.id == alarm.id }) { deletionFailure = error.localizedDescription }
+        }
     }
 
     func set(_ toggle: DeviceAccessToggle, to isOn: Bool) {
