@@ -20,9 +20,9 @@ Sharing belongs to one connection. When another host is connected at the same ad
 
 A 403 on `/pending` means the host lost this device, for example after a restored home. Hermex registers again once per turn with the grants already saved.
 
-## An event is never added twice
+## A write never happens twice
 
-The connector hands a request out again when its 35 s lease passes without an answer. Hermex records the request before it saves the event and records the answer after. A repeat with an answer sends that answer again, byte for byte. A repeat without one means Hermex stopped in between, so it reports that the event may exist instead of adding another. The check and the record happen in one step after the last wait, since a second delivery can arrive while the first is still looking up calendars. If the record can't be saved, the event is not added. Records are kept for a day, as long as the connector keeps its requests.
+The connector hands a request out again when its 35 s lease passes without an answer. Hermex records the request before it saves an event or reminder and records the answer after. A repeat with an answer sends that answer again, byte for byte. A repeat without one means Hermex stopped in between, so it reports that the write may have happened instead of repeating it. Edits and completions are recorded too, because repeating one could undo what the user changed since. The check and the record happen in one step after the last wait, since a second delivery can arrive while the first is still looking up calendars or lists. If the record can't be saved, nothing is written. Records are kept for a day, as long as the connector keeps its requests.
 
 ## When requests are answered
 
@@ -33,5 +33,21 @@ Nothing is answered while Hermex is closed. The connector wakes its phone throug
 ## Notes and attendees stay on the phone
 
 Event answers carry the title, times, location and calendar. They leave out notes and attendees, which often hold meeting links, passcodes and other people's addresses.
+
+## Reminders
+
+The connector has no way to share only some lists, so sharing covers all of them. Hermex registers the features `reminders.query` and `reminders.update`; without them the connector refuses filters, list and priority choices, and edits.
+
+An all-day reminder counts as due at 23:59 of its day. It then shows up in a query for today and isn't overdue until tomorrow, as in the Reminders app. A reminder due at a time also gets an alarm, because EventKit doesn't add one and the reminder would stay silent. Changing the due date replaces that alarm and leaves location alarms alone.
+
+A Profile that may edit but not read gets back only the id, so an edit can't be used to read a reminder.
+
+## Contacts
+
+Only the detail categories the user turned on are fetched. The name always comes with them. Looking someone up by phone number or email address needs that category to be shared, since a match alone says whose number or address it is. When iOS limits Hermex to some contacts, the answer says so, because the agent would otherwise report that a person isn't there.
+
+## Location
+
+Hermex asks iOS only for location while in use. An answer carries the coordinates, accuracy and time. A fix from the last minute is reused, otherwise Hermex waits up to 15 s, which stays inside the 20 s the tool waits. No place name is included, because looking one up would send the location to Apple.
 
 Lives in: `HermesMobile/Features/DeviceAccess/`, `HermesMobile/Networking/Hermes/HermesDeviceAccessClient.swift`

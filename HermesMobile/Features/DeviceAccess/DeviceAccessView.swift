@@ -36,7 +36,7 @@ struct DeviceAccessView: View {
         .task { await model.load() }
         .refreshable { await model.load() }
         .onChange(of: scenePhase) {
-            if scenePhase == .active { Task { await model.refreshCalendars() } }
+            if scenePhase == .active { Task { await model.refresh() } }
         }
     }
 
@@ -69,13 +69,15 @@ struct DeviceAccessView: View {
             .listRowBackground(Color.clear)
         case .ready:
             Section {
-                NavigationLink {
-                    DeviceCalendarAccessView(model: model)
-                } label: {
-                    LabeledContent {
-                        Text(calendarSummary)
+                ForEach(DeviceAccessArea.allCases) { area in
+                    NavigationLink {
+                        DeviceAreaAccessView(model: model, area: area)
                     } label: {
-                        SettingsLabel(title: String(localized: "Calendar"), systemImage: "calendar")
+                        LabeledContent {
+                            Text(verbatim: area.summary(of: model.share))
+                        } label: {
+                            SettingsLabel(title: area.title, systemImage: area.systemImage)
+                        }
                     }
                 }
             } appFooter: {
@@ -84,52 +86,44 @@ struct DeviceAccessView: View {
             DeviceAccessRetrySection(model: model)
         }
     }
-
-    private var calendarSummary: String {
-        let share = model.share
-        guard share.sharesCalendar else { return String(localized: "Off") }
-        return String(localized: "\(share.calendarIDs.count) calendars")
-    }
 }
 
-private struct DeviceCalendarAccessView: View {
+private struct DeviceAreaAccessView: View {
     @Bindable var model: DeviceAccessModel
+    let area: DeviceAccessArea
 
     var body: some View {
         AppList {
-            if model.permission == .refused {
+            if model.permissions[area] == .refused {
                 Section {
-                    Text("Calendar is off for Hermex")
+                    Text(area.offTitle)
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         Link("Open Settings", destination: url)
                     }
                 }
             }
             Section {
-                toggle("Read Calendars", .read, isOn: model.share.sharesCalendar && model.share.readsCalendars)
-                toggle("Add Events", .add, isOn: model.share.sharesCalendar && model.share.addsEvents)
+                ForEach(area.toggles, id: \.self) { toggle in
+                    Toggle(toggle.title, isOn: Binding(get: { toggle.isOn(in: model.share) }, set: { model.set(toggle, to: $0) }))
+                }
             }
-            .disabled(model.permission == .refused && !model.share.sharesCalendar)
-            if model.share.sharesCalendar, model.permission == .granted {
+            .disabled(model.permissions[area] == .refused && !model.share.shares(area))
+            if area == .calendar, model.share.sharesCalendar, model.permissions[area] == .granted {
                 Section("Calendars") {
                     ForEach(model.calendars) { calendar in row(calendar) }
                 }
             }
             DeviceAccessRetrySection(model: model)
         }
-        .settingsPage(String(localized: "Calendar"))
-        .alert("Share your calendar with \(model.profile ?? "")?",
+        .settingsPage(area.title)
+        .alert(area.consentTitle(profile: model.profile ?? ""),
                isPresented: Binding(get: { model.consentAsked != nil }, set: { if !$0 { model.consentAsked = nil } }),
                presenting: model.consentAsked) { toggle in
             Button("Cancel", role: .cancel) {}
             Button("Share") { Task { await model.agree(to: toggle) } }
         } message: { _ in
-            Text("Events it reads go to this Hermes host and the chat’s AI provider, and stay in the chat.")
+            Text("What it reads goes to this Hermes host and the chat’s AI provider, and stays in the chat.")
         }
-    }
-
-    private func toggle(_ title: LocalizedStringKey, _ kind: DeviceAccessModel.CalendarToggle, isOn: Bool) -> some View {
-        Toggle(title, isOn: Binding(get: { isOn }, set: { model.set(kind, to: $0) }))
     }
 
     private func row(_ calendar: DeviceCalendarInfo) -> some View {
@@ -179,6 +173,84 @@ private extension HermesDeviceAccessPlugin.Obstacle {
         case .pluginOff: "Turn on the Hermes Mobile plugin to use Device Access"
         case .notMounted: "Restart Hermes to use Device Access"
         case .failedToLoad: "The Hermes Mobile plugin failed to load"
+        }
+    }
+}
+
+private extension DeviceAccessArea {
+    var title: String {
+        switch self {
+        case .calendar: String(localized: "Calendar")
+        case .reminders: String(localized: "Reminders")
+        case .contacts: String(localized: "Contacts")
+        case .location: String(localized: "Location")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .calendar: "calendar"
+        case .reminders: "checklist"
+        case .contacts: "person.crop.circle"
+        case .location: "location"
+        }
+    }
+
+    var offTitle: LocalizedStringKey {
+        switch self {
+        case .calendar: "Calendar is off for Hermex"
+        case .reminders: "Reminders are off for Hermex"
+        case .contacts: "Contacts are off for Hermex"
+        case .location: "Location is off for Hermex"
+        }
+    }
+
+    func consentTitle(profile: String) -> LocalizedStringKey {
+        switch self {
+        case .calendar: "Share your calendar with \(profile)?"
+        case .reminders: "Share your reminders with \(profile)?"
+        case .contacts: "Share your contacts with \(profile)?"
+        case .location: "Share your location with \(profile)?"
+        }
+    }
+
+    func summary(of share: DeviceAccessShare) -> String {
+        guard share.shares(self) else { return String(localized: "Off") }
+        switch self {
+        case .calendar: return String(localized: "\(share.calendarIDs.count) calendars")
+        case .reminders:
+            guard share.editsReminders else { return String(localized: "Read only") }
+            return share.readsReminders ? String(localized: "Read and edit") : String(localized: "Edit only")
+        case .contacts:
+            return DeviceContactField.allCases.filter(share.contactFields.contains).map(\.shortTitle).formatted(.list(type: .and, width: .narrow))
+        case .location: return String(localized: "On")
+        }
+    }
+}
+
+private extension DeviceContactField {
+    var shortTitle: String {
+        switch self {
+        case .phone: String(localized: "Phone")
+        case .email: String(localized: "Email")
+        case .birthday: String(localized: "Birthday")
+        case .address: String(localized: "Address")
+        }
+    }
+}
+
+private extension DeviceAccessToggle {
+    var title: LocalizedStringKey {
+        switch self {
+        case .readCalendars: "Read Calendars"
+        case .addEvents: "Add Events"
+        case .readReminders: "Read Reminders"
+        case .editReminders: "Create, Edit and Complete"
+        case .contact(.phone): "Phone Numbers"
+        case .contact(.email): "Email Addresses"
+        case .contact(.birthday): "Birthdays"
+        case .contact(.address): "Postal Addresses"
+        case .location: "Current Location"
         }
     }
 }

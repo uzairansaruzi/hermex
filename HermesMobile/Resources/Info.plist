@@ -115,6 +115,12 @@
 	<string>Hermex needs microphone access to dictate text into the message composer.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Hermex shares the calendars you choose with the Hermes agents you choose, and adds events they create for you.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Hermex shares your reminders with the Hermes agents you choose, and lets them create and change reminders for you.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Hermex looks up people in your contacts for the Hermes agents you choose.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Hermex sends your current location to the Hermes agents you choose when they ask for it.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Hermex needs camera access to capture and attach photos directly in chat.</string>
 	<key>NSFaceIDUsageDescription</key>

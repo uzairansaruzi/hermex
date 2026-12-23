@@ -9,17 +9,15 @@ import Observation
         case failed(String)
     }
 
-    enum CalendarToggle { case read, add }
-
     private(set) var state = State.loading
     private(set) var profiles: [String] = []
     private(set) var profile: String?
     private(set) var calendars: [DeviceCalendarInfo] = []
-    private(set) var permission: DeviceCalendarPermission
+    private(set) var permissions: [DeviceAccessArea: DevicePermission] = [:]
     private(set) var saving = 0
     private(set) var failure: String?
     private(set) var wanted: DeviceAccessShare?
-    var consentAsked: CalendarToggle?
+    var consentAsked: DeviceAccessToggle?
 
     private let server: URL
     private let client: HermesDeviceAccessClient
@@ -32,7 +30,7 @@ import Observation
         self.server = server
         self.client = client
         self.access = access
-        permission = access.calendar.permission
+        refreshPermissions()
     }
 
     var share: DeviceAccessShare {
@@ -67,7 +65,7 @@ import Observation
             if load == loads, !Task.isCancelled { state = .failed(error.localizedDescription) }
             return
         }
-        await refreshCalendars()
+        await refresh()
         await checkSetup(load)
     }
 
@@ -87,41 +85,41 @@ import Observation
         state = .loading
     }
 
-    func refreshCalendars() async {
-        permission = access.calendar.permission
-        calendars = await access.calendar.calendars().sorted {
+    private func refreshPermissions() {
+        for area in DeviceAccessArea.allCases { permissions[area] = access.sources[area].permission }
+    }
+
+    func refresh() async {
+        refreshPermissions()
+        calendars = await access.sources.calendar.calendars().sorted {
             $0.account == $1.account
                 ? $0.title.localizedStandardCompare($1.title) == .orderedAscending
                 : $0.account.localizedStandardCompare($1.account) == .orderedAscending
         }
     }
 
-    func set(_ toggle: CalendarToggle, to isOn: Bool) {
-        if isOn, toggle == .read || !share.sharesCalendar {
+    func set(_ toggle: DeviceAccessToggle, to isOn: Bool) {
+        if isOn, toggle.needsConsent(from: share) {
             consentAsked = toggle
             return
         }
         var next = share
-        switch toggle {
-        case .read: next.readsCalendars = isOn
-        case .add: next.addsEvents = isOn
-        }
+        toggle.set(isOn, in: &next)
         save(next)
     }
 
-    func agree(to toggle: CalendarToggle) async {
-        let profile = profile
-        if access.calendar.permission != .granted { _ = await access.calendar.requestPermission() }
-        await refreshCalendars()
-        guard permission == .granted, profile == self.profile else { return }
+    func agree(to toggle: DeviceAccessToggle) async {
+        let profile = profile, source = access.sources[toggle.area]
+        if source.permission != .granted { _ = await source.requestPermission() }
+        await refresh()
+        guard permissions[toggle.area] == .granted, profile == self.profile else { return }
         var next = share
-        switch toggle {
-        case .read: next.readsCalendars = true
-        case .add: next.addsEvents = true
-        }
-        next.calendarIDs.formIntersection(calendars.map(\.id))
-        if next.calendarIDs.isEmpty, let first = calendars.first(where: \.isDefault) ?? calendars.first {
-            next.calendarIDs = [first.id]
+        toggle.set(true, in: &next)
+        if toggle.area == .calendar {
+            next.calendarIDs.formIntersection(calendars.map(\.id))
+            if next.calendarIDs.isEmpty, let first = calendars.first(where: \.isDefault) ?? calendars.first {
+                next.calendarIDs = [first.id]
+            }
         }
         save(next)
     }

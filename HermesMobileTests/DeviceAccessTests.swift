@@ -6,8 +6,11 @@ import XCTest
     private let record = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://hermes.example")!,
                                        username: "user", password: "secret")
     private let calendar = FakeCalendar()
+    private let reminders = FakeReminders()
+    private let contacts = FakeContacts()
     private let keychain = InMemoryKeychainStore()
-    private lazy var access = DeviceAccess(keychain: keychain, calendar: calendar)
+    private lazy var access = DeviceAccess(keychain: keychain, sources: DeviceSources(
+        calendar: calendar, reminders: reminders, contacts: contacts, location: FakeLocation()))
 
     override func tearDown() {
         HermesHostFixture.reset()
@@ -37,7 +40,7 @@ import XCTest
         let host = ConnectorHost()
         let client = client(on: host)
         try await share(reads: false, adds: true, ["home"], client)
-        try access.startAddition("r1", server: server)
+        try access.startWrite("r1", server: server)
         host.pending = [create(id: "r1", lease: "a")]
 
         await responder(client).answerPending()
@@ -155,9 +158,74 @@ import XCTest
         XCTAssertEqual(host.answers.map { $0["result"]["status"].text }, ["succeeded"])
     }
 
+    func testSharingSavedBeforeOtherAreasExistedIsKept() throws {
+        let saved = Data(#"{"readsCalendars":true,"addsEvents":false,"calendarIDs":["home"]}"#.utf8)
+
+        XCTAssertEqual(try JSONDecoder().decode(DeviceAccessShare.self, from: saved),
+                       DeviceAccessShare(readsCalendars: true, calendarIDs: ["home"]))
+    }
+
+    func testRemindersAreFilteredByDueDateAndPaged() async throws {
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-24T12:00:00Z"))
+        let today = DateComponents(year: 2026, month: 12, day: 24), yesterday = DateComponents(year: 2026, month: 12, day: 23)
+        reminders.saved = [
+            DeviceReminder(id: "undated", title: "", listID: "home"),
+            DeviceReminder(id: "today", title: "", listID: "home", due: .on(today)),
+            DeviceReminder(id: "hour ago", title: "", listID: "home", due: .at(now.addingTimeInterval(-3_600))),
+            DeviceReminder(id: "yesterday", title: "", listID: "home", due: .on(yesterday))
+        ]
+        let answers = DeviceReminderAnswers(reminders: reminders, share: DeviceAccessShare(readsReminders: true),
+                                            timeZone: .gmt, now: now)
+        func ids(_ arguments: [String: BotJSON]) async -> [String?]? {
+            await answers.list(.object(arguments)).data?["reminders"].list?.map { $0["id"].text }
+        }
+
+        let everything = await ids([:])
+        let overdue = await ids(["due_end": .string("2026-12-24T12:00:00Z")])
+        let all = await answers.list(.object(["limit": .number(2)])).data
+        let rest = await ids(["limit": .number(2), "offset": .number(2)])
+
+        XCTAssertEqual(everything, ["yesterday", "hour ago", "today", "undated"])
+        XCTAssertEqual(overdue, ["yesterday", "hour ago"])
+        XCTAssertEqual(all?["total"].integer, 4)
+        XCTAssertEqual(all?["next_offset"].integer, 2)
+        XCTAssertEqual(rest, ["today", "undated"])
+    }
+
+    func testEditingAReminderWithoutReadSharingRevealsNothingAboutIt() async throws {
+        let host = ConnectorHost()
+        let client = client(on: host)
+        try await share(DeviceAccessShare(editsReminders: true), client)
+        reminders.saved = [DeviceReminder(id: "1", title: "Private", listID: "home", notes: "Secret")]
+        host.pending = [request("reminders.update", .object(["id": .string("1"), "list": .string("WORK"), "priority": .string("high")]),
+                                id: "r1", lease: "a")]
+
+        await responder(client).answerPending()
+
+        XCTAssertEqual(reminders.saved, [DeviceReminder(id: "1", title: "Private", listID: "work", notes: "Secret", priority: .high)])
+        XCTAssertEqual(host.answers.first?["result"]["data"]["reminder"], .object(["id": .string("1")]))
+    }
+
+    func testOnlySharedContactDetailsAreSearchedAndAnswered() async throws {
+        let host = ConnectorHost()
+        let client = client(on: host)
+        try await share(DeviceAccessShare(contactFields: [.email]), client)
+        host.pending = [request("contacts.search", .object(["query": .string("Ada"), "fields": .array([.string("email"), .string("phone")])]),
+                                id: "r1", lease: "a"),
+                        request("contacts.search", .object(["query": .string("+44 20 7946 0000")]), id: "r2", lease: "b")]
+
+        await responder(client).answerPending()
+
+        XCTAssertEqual(host.answers.map { $0["result"]["status"].text }, ["succeeded", "unavailable"])
+        XCTAssertEqual(host.answers.first?["result"]["data"]["contacts"].list?.first?.fields?.keys.sorted(), ["email", "name"])
+    }
+
     private func share(reads: Bool, adds: Bool, _ ids: Set<String>, _ client: HermesDeviceAccessClient) async throws {
-        try await access.change(to: DeviceAccessShare(readsCalendars: reads, addsEvents: adds, calendarIDs: ids),
-                                server: server, profile: "default", client: client)
+        try await share(DeviceAccessShare(readsCalendars: reads, addsEvents: adds, calendarIDs: ids), client)
+    }
+
+    private func share(_ share: DeviceAccessShare, _ client: HermesDeviceAccessClient) async throws {
+        try await access.change(to: share, server: server, profile: "default", client: client)
     }
 
     private func client(on host: ConnectorHost) -> HermesDeviceAccessClient {
@@ -213,7 +281,7 @@ private final class FakeCalendar: DeviceCalendar, @unchecked Sendable {
     private(set) var added: [DeviceCalendarEvent] = []
     var duringLookup: (@MainActor () async -> Void)?
 
-    var permission: DeviceCalendarPermission { .granted }
+    var permission: DevicePermission { .granted }
     func requestPermission() async -> Bool { true }
 
     func calendars() async -> [DeviceCalendarInfo] {
@@ -231,4 +299,39 @@ private final class FakeCalendar: DeviceCalendar, @unchecked Sendable {
         added.append(event)
         return "event-\(added.count)"
     }
+}
+
+private final class FakeReminders: DeviceReminders, @unchecked Sendable {
+    var saved: [DeviceReminder] = []
+
+    var permission: DevicePermission { .granted }
+    func requestPermission() async -> Bool { true }
+    func lists() async -> [DeviceReminderList] { ["home", "work"].map { DeviceReminderList(id: $0, title: $0, isDefault: $0 == "home") } }
+    func reminders(_ filter: DeviceReminderFilter, in listIDs: Set<String>) async -> [DeviceReminder] { saved }
+    func add(_ new: DeviceReminderChange) async throws -> DeviceReminder { throw CancellationError() }
+
+    func change(_ id: String, _ change: DeviceReminderChange) async throws -> DeviceReminder? {
+        guard let index = saved.firstIndex(where: { $0.id == id }) else { return nil }
+        saved[index].listID = change.listID ?? saved[index].listID
+        saved[index].priority = change.priority ?? saved[index].priority
+        saved[index].title = change.title ?? saved[index].title
+        saved[index].notes = change.notes ?? saved[index].notes
+        return saved[index]
+    }
+}
+
+private struct FakeContacts: DeviceContacts {
+    var permission: DevicePermission { .granted }
+    var isLimited: Bool { false }
+    func requestPermission() async -> Bool { true }
+
+    func contacts(matching query: DeviceContactQuery, with fields: Set<DeviceContactField>) async throws -> [DeviceContact] {
+        [DeviceContact(name: "Ada Lovelace", details: Dictionary(uniqueKeysWithValues: fields.map { ($0, [.init(value: "x")]) }))]
+    }
+}
+
+private struct FakeLocation: DeviceLocation {
+    var permission: DevicePermission { .granted }
+    func requestPermission() async -> Bool { true }
+    func current() async -> DeviceFix? { nil }
 }

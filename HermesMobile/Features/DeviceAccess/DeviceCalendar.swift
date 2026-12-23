@@ -22,13 +22,7 @@ struct DeviceCalendarEvent: Equatable, Sendable {
     let calendarID: String
 }
 
-enum DeviceCalendarPermission: Equatable, Sendable {
-    case notAsked, granted, refused
-}
-
-protocol DeviceCalendar: Sendable {
-    var permission: DeviceCalendarPermission { get }
-    func requestPermission() async -> Bool
+protocol DeviceCalendar: DeviceSource {
     func calendars() async -> [DeviceCalendarInfo]
     func events(from start: Date, to end: Date, in calendarIDs: Set<String>) async -> [DeviceCalendarEvent]
     func add(_ event: DeviceCalendarEvent) async throws -> String?
@@ -37,7 +31,7 @@ protocol DeviceCalendar: Sendable {
 actor EventKitCalendar: DeviceCalendar {
     private lazy var store = EKEventStore()
 
-    nonisolated var permission: DeviceCalendarPermission {
+    nonisolated var permission: DevicePermission {
         switch EKEventStore.authorizationStatus(for: .event) {
         case .fullAccess: .granted
         case .notDetermined, .writeOnly: .notAsked
@@ -81,7 +75,7 @@ actor EventKitCalendar: DeviceCalendar {
     }
 }
 
-struct DeviceCalendarAnswers {
+struct DeviceCalendarAnswers: Sendable {
     static let mostEvents = 50
     static let longestRange: TimeInterval = 31 * 86_400 + 3_600
 
@@ -105,12 +99,7 @@ struct DeviceCalendarAnswers {
         ])
     }
 
-    enum Draft {
-        case event(DeviceCalendarEvent, DeviceCalendarInfo)
-        case refused(DeviceAccessAnswer)
-    }
-
-    func draft(_ arguments: BotJSON) async -> Draft {
+    func create(_ arguments: BotJSON) async -> PreparedWrite {
         guard let title = arguments["title"].text?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else {
             return .refused(.failed("An event needs a title."))
         }
@@ -127,11 +116,11 @@ struct DeviceCalendarAnswers {
             return .refused(writable.isEmpty ? .unavailable("No shared calendar accepts new events.")
                             : .failed("Choose the calendar_id of a shared writable calendar."))
         }
-        return .event(DeviceCalendarEvent(title: title, start: start, end: end, notes: arguments["notes"].text,
-                                          calendarID: target.id), target)
+        let event = DeviceCalendarEvent(title: title, start: start, end: end, notes: arguments["notes"].text, calendarID: target.id)
+        return .ready { await add(event, to: target) }
     }
 
-    func add(_ event: DeviceCalendarEvent, to target: DeviceCalendarInfo) async -> DeviceAccessAnswer {
+    private func add(_ event: DeviceCalendarEvent, to target: DeviceCalendarInfo) async -> DeviceAccessAnswer {
         do {
             var saved = event
             saved.id = try await calendar.add(event)
@@ -154,14 +143,11 @@ struct DeviceCalendarAnswers {
         fields["id"] = event.id.map(BotJSON.string)
         if let location = event.location, !location.isEmpty { fields["location"] = .string(String(location.prefix(300))) }
         if event.isAllDay {
-            let day = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
-            fields["first_day"] = .string(event.start.formatted(day))
-            fields["last_day"] = .string(max(event.start, event.end.addingTimeInterval(-1)).formatted(day))
+            fields["first_day"] = .string(DeviceTime.day(event.start, in: timeZone))
+            fields["last_day"] = .string(DeviceTime.day(max(event.start, event.end.addingTimeInterval(-1)), in: timeZone))
         } else {
-            let formatter = ISO8601DateFormatter()
-            formatter.timeZone = timeZone
-            fields["start"] = .string(formatter.string(from: event.start))
-            fields["end"] = .string(formatter.string(from: event.end))
+            fields["start"] = .string(DeviceTime.string(event.start, in: timeZone))
+            fields["end"] = .string(DeviceTime.string(event.end, in: timeZone))
         }
         return .object(fields)
     }
@@ -169,19 +155,8 @@ struct DeviceCalendarAnswers {
     private static let badRange = DeviceAccessAnswer.failed("start and end must be ISO 8601 dates and times with a timezone, and end must be after start.")
 
     private static func range(_ arguments: BotJSON) -> (Date, Date)? {
-        guard let start = arguments["start"].text.flatMap(instant), let end = arguments["end"].text.flatMap(instant),
+        guard let start = arguments["start"].text.flatMap(DeviceTime.instant), let end = arguments["end"].text.flatMap(DeviceTime.instant),
               end > start else { return nil }
         return (start, end)
-    }
-
-    private static func instant(_ text: String) -> Date? {
-        let formatter = ISO8601DateFormatter()
-        if let date = formatter.date(from: text) { return date }
-        formatter.formatOptions.insert(.withFractionalSeconds)
-        if let date = formatter.date(from: text) { return date }
-        let minutes = DateFormatter()
-        minutes.locale = Locale(identifier: "en_US_POSIX")
-        minutes.dateFormat = "yyyy-MM-dd'T'HH:mmXXXXX"
-        return minutes.date(from: text)
     }
 }

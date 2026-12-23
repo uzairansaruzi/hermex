@@ -2,26 +2,8 @@ import CryptoKit
 import Foundation
 import Observation
 
-struct DeviceAccessShare: Codable, Equatable, Sendable {
-    var readsCalendars = false
-    var addsEvents = false
-    var calendarIDs: Set<String> = []
-
-    var sharesCalendar: Bool { (readsCalendars || addsEvents) && !calendarIDs.isEmpty }
-
-    func narrowed(to other: DeviceAccessShare) -> DeviceAccessShare {
-        DeviceAccessShare(readsCalendars: readsCalendars && other.readsCalendars, addsEvents: addsEvents && other.addsEvents,
-                          calendarIDs: calendarIDs.intersection(other.calendarIDs))
-    }
-
-    var grants: [String] {
-        guard sharesCalendar else { return [] }
-        return (readsCalendars ? ["calendar.read"] : []) + (addsEvents ? ["calendar.write"] : [])
-    }
-}
-
 @MainActor @Observable final class DeviceAccess {
-    static let shared = DeviceAccess(keychain: KeychainStore(), calendar: EventKitCalendar())
+    static let shared = DeviceAccess(keychain: KeychainStore(), sources: DeviceSources())
 
     private static let revocationLimit: Duration = .seconds(4)
 
@@ -31,7 +13,7 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
             var needsSync = false
         }
 
-        struct Addition: Codable {
+        struct Write: Codable {
             var startedAt = Date()
             var answer: DeviceAccessAnswer?
         }
@@ -39,18 +21,23 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
         var deviceID = UUID().uuidString.lowercased()
         var token = SymmetricKey(size: .bits256).withUnsafeBytes { $0.map { String(format: "%02x", $0) }.joined() }
         var profiles: [String: Entry] = [:]
-        var additions: [String: Addition] = [:]
+        var writes: [String: Write] = [:]
+
+        enum CodingKeys: String, CodingKey {
+            case deviceID, token, profiles
+            case writes = "additions"
+        }
     }
 
     private(set) var revision = 0
-    @ObservationIgnored let calendar: any DeviceCalendar
+    @ObservationIgnored let sources: DeviceSources
     @ObservationIgnored private let keychain: any KeychainStoring
     @ObservationIgnored private var changes: [String: Int] = [:]
     @ObservationIgnored private var registrations: [URL: Task<Void, Error>] = [:]
 
-    init(keychain: any KeychainStoring, calendar: any DeviceCalendar) {
+    init(keychain: any KeychainStoring, sources: DeviceSources) {
         self.keychain = keychain
-        self.calendar = calendar
+        self.sources = sources
     }
 
     func share(server: URL, profile: String) -> DeviceAccessShare {
@@ -65,12 +52,12 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
 
     func sharingProfiles(server: URL) -> [String] {
         _ = revision
-        return (record(server)?.profiles ?? [:]).filter(\.value.share.sharesCalendar).keys.sorted()
+        return (record(server)?.profiles ?? [:]).filter(\.value.share.sharesAnything).keys.sorted()
     }
 
     func activeProfiles(server: URL) -> [String] {
         _ = revision
-        return (record(server)?.profiles ?? [:]).filter { $0.value.share.sharesCalendar || $0.value.needsSync }.keys.sorted()
+        return (record(server)?.profiles ?? [:]).filter { $0.value.share.sharesAnything || $0.value.needsSync }.keys.sorted()
     }
 
     func credential(server: URL) -> HermesDeviceAccessClient.Credential? {
@@ -132,28 +119,28 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
         try keychain.delete(.deviceAccess, scope: server.absoluteString)
     }
 
-    enum Addition: Equatable {
+    enum Write: Equatable {
         case new
         case unfinished
         case answered(DeviceAccessAnswer)
     }
 
-    func addition(_ requestID: String, server: URL) -> Addition {
-        guard let addition = record(server)?.additions[requestID] else { return .new }
-        return addition.answer.map(Addition.answered) ?? .unfinished
+    func write(_ requestID: String, server: URL) -> Write {
+        guard let write = record(server)?.writes[requestID] else { return .new }
+        return write.answer.map(Write.answered) ?? .unfinished
     }
 
-    func startAddition(_ requestID: String, server: URL) throws {
-        guard var record = try stored(server), record.additions[requestID] == nil else { throw BotFailure.stale }
+    func startWrite(_ requestID: String, server: URL) throws {
+        guard var record = try stored(server), record.writes[requestID] == nil else { throw BotFailure.stale }
         let dayAgo = Date().addingTimeInterval(-86_400)
-        record.additions = record.additions.filter { $0.value.startedAt > dayAgo }
-        record.additions[requestID] = .init()
+        record.writes = record.writes.filter { $0.value.startedAt > dayAgo }
+        record.writes[requestID] = .init()
         try save(record, server: server)
     }
 
-    func finishAddition(_ requestID: String, with answer: DeviceAccessAnswer, server: URL) {
+    func finishWrite(_ requestID: String, with answer: DeviceAccessAnswer, server: URL) {
         guard var record = record(server) else { return }
-        record.additions[requestID]?.answer = answer
+        record.writes[requestID]?.answer = answer
         try? save(record, server: server)
     }
 
@@ -161,18 +148,18 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
                           isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard let credential = credential(server: server) else { throw BotFailure.stale }
         let ids = share.sharesCalendar ? share.calendarIDs : []
-        let calendars = await calendar.calendars().filter { ids.contains($0.id) }
+        let calendars = await sources.calendar.calendars().filter { ids.contains($0.id) }
         try await client.register(.object([
             "name": .string("Hermex"),
             "token": .string(credential.token),
             "grants": .array(share.grants.map(BotJSON.string)),
-            "features": .array([]),
+            "features": .array([.string("reminders.query"), .string("reminders.update")]),
             "scope": .object([
                 "calendar_ids": .array(ids.sorted().map(BotJSON.string)),
                 "calendars": .array(calendars.map {
                     .object(["id": .string($0.id), "title": .string($0.title), "writable": .bool($0.isWritable)])
                 }),
-                "health_metrics": .array([]), "health_write_metrics": .array([]), "contact_fields": .array([])
+                "health_metrics": .array([]), "health_write_metrics": .array([]), "contact_fields": .array(share.contactFields.map(\.rawValue).sorted().map(BotJSON.string))
             ])
         ]), as: credential, profile: profile) { guard isCurrent() else { throw BotFailure.stale } }
         guard isCurrent(), var record = record(server), record.deviceID == credential.deviceID else { return }
