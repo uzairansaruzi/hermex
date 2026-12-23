@@ -212,10 +212,10 @@ struct DeviceReminderAnswers: Sendable {
         let listed = BotJSON.array(lists.map {
             .object(["id": .string($0.id), "title": .string($0.title), "writable": .bool($0.isWritable), "default": .bool($0.isDefault)])
         })
-        var page: [BotJSON] = [], length = Self.escapedLength(listed)
+        var page: [BotJSON] = [], length = listed.escapedLength
         for reminder in found.dropFirst(offset).prefix(min(max(arguments["limit"].integer ?? 50, 1), 100)) {
             let next = json(reminder, in: names[reminder.listID])
-            length += Self.escapedLength(next)
+            length += next.escapedLength
             guard page.isEmpty || length <= Self.longestPage else { break }
             page.append(next)
         }
@@ -324,11 +324,6 @@ struct DeviceReminderAnswers: Sendable {
         case nil: break
         }
         return .object(fields)
-    }
-
-    private static func escapedLength(_ json: BotJSON) -> Int {
-        let text = (try? JSONEncoder().encode(json)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-        return text.utf16.reduce(0) { $0 + ($1 < 128 ? 1 : 6) }
     }
 
     private func moment(_ due: DeviceReminderDue?) -> Date? {

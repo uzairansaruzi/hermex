@@ -108,7 +108,8 @@ import Foundation
         "reminders.list": "reminders.read", "reminders.create": "reminders.write",
         "reminders.update": "reminders.write", "reminders.complete": "reminders.write",
         "contacts.search": "contacts.read", "location.current": "location.read",
-        "alarms.list": "alarms.manage", "alarms.create": "alarms.manage", "alarms.cancel": "alarms.manage", "timers.start": "alarms.manage"
+        "alarms.list": "alarms.manage", "alarms.create": "alarms.manage", "alarms.cancel": "alarms.manage", "timers.start": "alarms.manage",
+        "health.summary": "health.read", "health.log": "health.write"
     ]
 
     private func answer(_ request: DeviceAccessRequest, in batch: Batch) async -> DeviceAccessAnswer? {
@@ -121,6 +122,7 @@ import Foundation
         let calendar = DeviceCalendarAnswers(calendar: access.sources.calendar, share: share)
         let reminders = DeviceReminderAnswers(reminders: access.sources.reminders)
         let alarms = DeviceAlarmAnswers(alarms: access.sources.alarms, owner: .init(deviceID: credential.deviceID, profile: profile))
+        let health = DeviceHealthAnswers(health: access.sources.health, share: share)
         switch request.operation {
         case "calendar.events": return await calendar.events(request.arguments)
         case "calendar.create": return await writeOnce(request, in: batch, await calendar.create(request.arguments))
@@ -132,6 +134,8 @@ import Foundation
         case "alarms.create": return await writeOnce(request, in: batch, alarms.create(request.arguments))
         case "timers.start": return await writeOnce(request, in: batch, alarms.start(request.arguments))
         case "alarms.cancel": return await writeOnce(request, in: batch, await alarms.cancel(request.arguments))
+        case "health.summary": return await health.summary(request.arguments)
+        case "health.log": return await writeOnce(request, in: batch, await health.log(request.arguments))
         case "contacts.search": return await DeviceContactAnswers(contacts: access.sources.contacts, share: share).search(request.arguments)
         default: return await DeviceLocationAnswers(location: access.sources.location).current()
         }

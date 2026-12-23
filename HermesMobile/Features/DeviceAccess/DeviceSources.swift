@@ -15,6 +15,7 @@ struct DeviceSources: Sendable {
     var contacts: any DeviceContacts = ContactsStore()
     var location: any DeviceLocation = CoreLocationSource()
     var alarms = Self.systemAlarms
+    var health: any DeviceHealth = HealthKitStore()
 
     subscript(area: DeviceAccessArea) -> any DeviceSource {
         switch area {
@@ -23,6 +24,7 @@ struct DeviceSources: Sendable {
         case .contacts: contacts
         case .location: location
         case .alarms: alarms
+        case .health: health
         }
     }
 
@@ -56,5 +58,12 @@ enum DeviceTime {
         minutes.locale = Locale(identifier: "en_US_POSIX")
         minutes.dateFormat = "yyyy-MM-dd'T'HH:mmXXXXX"
         return minutes.date(from: text)
+    }
+}
+
+extension BotJSON {
+    var escapedLength: Int {
+        let text = (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        return text.utf16.reduce(0) { $0 + ($1 < 128 ? 1 : 6) }
     }
 }

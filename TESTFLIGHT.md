@@ -407,6 +407,10 @@ Review notes and App Privacy answers must match the submitted build:
   controls that host's desktop, over the user's own connection, with no Hermex service
   in between. It's off until the user turns it on per server. Keep a demo server ready
   in case Apple asks.
+- Device Access sends calendars, reminders, contacts, location and Health data only to the
+  user's own host, and from there to the AI provider set up on it (guidelines 5.1.2 and 5.1.3).
+  Everything is off until the user turns it on per Profile, and reading asks for consent first.
+  Health data isn't used for ads or analytics. The App Store description must mention Health.
 - The Plugins screen manages plugins on the user's own server: they install and run there,
   and no plugin code is downloaded to or runs on the device. The catalog comes from that
   server, its images load directly from GitHub, and Hermex doesn't sell or host plugins.

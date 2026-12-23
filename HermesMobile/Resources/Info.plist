@@ -129,6 +129,10 @@
 	<string>Hermex needs camera access to capture and attach photos directly in chat.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Hermex uses Face ID to unlock the app when the lock is on.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Hermex shares the Health categories you choose with the Hermes agents you choose.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Hermex lets the Hermes agents you choose log entries such as water, meals and weight in Health for you.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Hermex needs permission to save exported workspace images to Photos.</string>
 	<key>NSSupportsLiveActivities</key>

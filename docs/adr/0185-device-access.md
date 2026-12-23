@@ -68,4 +68,21 @@ The countdown is a Live Activity in the widget extension. AlarmKit may drop an a
 
 On the iOS 27.3 simulator AlarmKit refuses the permission without asking, because `mobiletimerd` lacks an entitlement for the prompt. Turn it on in the simulator's Settings → Apps → Hermex → Alarms.
 
+## Health
+
+Reading and logging are chosen per category and separately, because the connector keeps a list for each. iOS is asked only for the category being turned on, or for its group with Turn On All. Reading asks for consent first. Logging doesn't, since the agent gets nothing back but what it logged. The connector checks almost nothing of a request, so Hermex checks the range, the amounts and the date.
+
+HealthKit has no permission for all of Health, so the page works from these rules, seen on iOS 27.3:
+
+- iOS never says that reading was refused. A category without data is `null`, and the answer says that this can mean either.
+- After a request to read, `authorizationStatus(for:)` returns `.sharingDenied` for logging too, although nobody was asked. A category counts as refused only if iOS also wouldn't ask about it again.
+- A request to log a category makes iOS forget the answer about reading it, and the other way round. Another Profile's sharing would then silently stop working. `HealthKitStore` asks for both whenever the other one was already answered.
+- Since iOS 27 the user can limit reading to recent data. Older totals would look low, so the answer names the first readable day in `readable_since`.
+
+A night belongs to the day it ends, and naps more than two hours away count as their own night. iPhone, Watch and sleep apps record the same night, so its stages come from the source that saw the most sleep and only time in bed combines them all. Everything else is summed by HealthKit, which already leaves out what two devices both counted.
+
+A workout carries its heart rate only when Heart Rate is shared too. Energy, distance, pace and power are part of the workout itself. A long answer lists the newest workouts and the last 92 nights, which keeps it below the connector's 128 000 characters. Totals and series still cover the whole range.
+
+Health can't be read while the device is locked, and the answer says so.
+
 Lives in: `HermesMobile/Features/DeviceAccess/`, `HermesMobile/Networking/Hermes/HermesDeviceAccessClient.swift`, `HermesMobile/LiveActivities/DeviceAlarmActivity.swift`, `HermesLiveActivityWidget/DeviceAlarmLiveActivity.swift`

@@ -14,6 +14,7 @@ import Observation
     private(set) var profile: String?
     private(set) var calendars: [DeviceCalendarInfo] = []
     private(set) var permissions: [DeviceAccessArea: DevicePermission] = [:]
+    private(set) var refusedLogging: Set<DeviceHealthMetric> = []
     private(set) var saving = 0
     private(set) var failure: String?
     private(set) var wanted: DeviceAccessShare?
@@ -72,8 +73,10 @@ import Observation
     func select(_ name: String) async {
         guard name != profile, saving == 0 else { return }
         loads += 1
+        let load = loads
         show(name)
-        await checkSetup(loads)
+        await refresh()
+        await checkSetup(load)
     }
 
     private func show(_ name: String) {
@@ -86,11 +89,21 @@ import Observation
     }
 
     private func refreshPermissions() {
-        for area in DeviceAccessArea.allCases { permissions[area] = access.sources[area].permission }
+        for area in DeviceAccessArea.allCases where area != .health || permissions[area] == nil { permissions[area] = access.sources[area].permission }
+    }
+
+    private func refreshHealth() async {
+        let health = access.sources.health, share = share
+        let isUndecided = await health.needsPermission(toRead: share.healthMetrics, toLog: share.loggedHealthMetrics)
+        var refused: Set<DeviceHealthMetric> = []
+        for metric in DeviceHealthMetric.loggable where await health.refusesLogging(metric) { refused.insert(metric) }
+        refusedLogging = refused
+        if share == self.share { permissions[.health] = isUndecided ? .notAsked : health.permission }
     }
 
     func refresh() async {
         refreshPermissions()
+        await refreshHealth()
         calendars = await access.sources.calendar.calendars().sorted {
             $0.account == $1.account
                 ? $0.title.localizedStandardCompare($1.title) == .orderedAscending
@@ -103,7 +116,7 @@ import Observation
             consentAsked = toggle
             return
         }
-        if isOn, permissions[toggle.area] != .granted {
+        if isOn, toggle.area == .health || permissions[toggle.area] != .granted {
             Task { await agree(to: toggle) }
             return
         }
@@ -114,7 +127,15 @@ import Observation
 
     func agree(to toggle: DeviceAccessToggle) async {
         let profile = profile, edit = edits
-        await requestPermission(for: toggle.area)
+        var toggle = toggle
+        switch toggle {
+        case .readHealth(let metrics):
+            guard await requestHealth(toRead: metrics) else { return }
+        case .logHealth(let metrics):
+            guard await requestHealth(toLog: metrics) else { return }
+            toggle = .logHealth(metrics.subtracting(refusedLogging))
+        default: await requestPermission(for: toggle.area)
+        }
         guard permissions[toggle.area] == .granted, profile == self.profile, edit == edits else { return }
         var next = share
         toggle.set(true, in: &next)
@@ -128,9 +149,20 @@ import Observation
     }
 
     func requestPermission(for area: DeviceAccessArea) async {
+        if area == .health {
+            _ = await requestHealth()
+            return
+        }
         let source = access.sources[area]
         if source.permission != .granted { _ = await source.requestPermission() }
         await refresh()
+    }
+
+    private func requestHealth(toRead: Set<DeviceHealthMetric> = [], toLog: Set<DeviceHealthMetric> = []) async -> Bool {
+        let isAnswered = await access.sources.health.requestPermission(toRead: share.healthMetrics.union(toRead),
+                                                                       toLog: share.loggedHealthMetrics.union(toLog))
+        await refresh()
+        return isAnswered
     }
 
     func toggleCalendar(_ id: String) {
