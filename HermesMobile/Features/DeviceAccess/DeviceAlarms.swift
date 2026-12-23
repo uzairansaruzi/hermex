@@ -75,6 +75,8 @@ actor AlarmKitAlarms: DeviceAlarms {
     private static let detailsKey = "deviceAlarmDetails"
     private static let snooze: TimeInterval = 540
 
+    private var beingSet: Set<String> = []
+
     nonisolated var permission: DevicePermission {
         switch AlarmManager.shared.authorizationState {
         case .authorized: .granted
@@ -120,12 +122,15 @@ actor AlarmKitAlarms: DeviceAlarms {
     }
 
     func set(_ alarm: DeviceAlarm) async throws {
+        let id = alarm.id.uuidString
+        beingSet.insert(id)
+        defer { beingSet.remove(id) }
         var details = details
         if let running = try? AlarmManager.shared.alarms {
-            let ids = Set(running.map(\.id.uuidString))
-            details = details.filter { ids.contains($0.key) }
+            let kept = beingSet.union(running.map(\.id.uuidString))
+            details = details.filter { kept.contains($0.key) }
         }
-        details[alarm.id.uuidString] = Details(owner: alarm.owner, label: alarm.label, endsAt: alarm.isTimer ? alarm.firesAt() : nil)
+        details[id] = Details(owner: alarm.owner, label: alarm.label, endsAt: alarm.isTimer ? alarm.firesAt() : nil)
         UserDefaults.standard.set(try JSONEncoder().encode(details), forKey: Self.detailsKey)
         _ = try await AlarmManager.shared.schedule(id: alarm.id, configuration: configuration(alarm))
     }
