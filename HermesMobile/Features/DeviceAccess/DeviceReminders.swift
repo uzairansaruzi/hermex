@@ -209,7 +209,10 @@ struct DeviceReminderAnswers: Sendable {
         found.sort(by: comesFirst)
         let offset = min(max(arguments["offset"].integer ?? 0, 0), found.count)
         let names = Dictionary(lists.map { ($0.id, $0.title) }) { first, _ in first }
-        var page: [BotJSON] = [], length = 0
+        let listed = BotJSON.array(lists.map {
+            .object(["id": .string($0.id), "title": .string($0.title), "writable": .bool($0.isWritable), "default": .bool($0.isDefault)])
+        })
+        var page: [BotJSON] = [], length = Self.escapedLength(listed)
         for reminder in found.dropFirst(offset).prefix(min(max(arguments["limit"].integer ?? 50, 1), 100)) {
             let next = json(reminder, in: names[reminder.listID])
             length += Self.escapedLength(next)
@@ -219,9 +222,7 @@ struct DeviceReminderAnswers: Sendable {
         var data: [String: BotJSON] = [
             "time_zone": .string(timeZone.identifier),
             "reminders": .array(page),
-            "lists": .array(lists.map {
-                .object(["id": .string($0.id), "title": .string($0.title), "writable": .bool($0.isWritable), "default": .bool($0.isDefault)])
-            }),
+            "lists": listed,
             "total": .number(Double(found.count))
         ]
         if offset + page.count < found.count { data["next_offset"] = .number(Double(offset + page.count)) }
