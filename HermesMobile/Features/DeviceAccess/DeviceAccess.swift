@@ -45,6 +45,15 @@ import Observation
         return record(server)?.profiles[profile]?.share ?? DeviceAccessShare()
     }
 
+    struct Standing: Equatable {
+        let share: DeviceAccessShare
+        let change: Int
+    }
+
+    func standing(server: URL, profile: String) -> Standing {
+        Standing(share: share(server: server, profile: profile), change: changes[Self.key(server, profile), default: 0])
+    }
+
     func needsSync(server: URL, profile: String) -> Bool {
         _ = revision
         return record(server)?.profiles[profile]?.needsSync ?? false
@@ -67,7 +76,7 @@ import Observation
     func settle(server: URL) async { _ = await registrations[server]?.result }
 
     func change(to wanted: DeviceAccessShare, server: URL, profile: String, client: HermesDeviceAccessClient) async throws {
-        let key = "\(server.absoluteString)|\(profile)"
+        let key = Self.key(server, profile)
         let change = changes[key, default: 0] + 1
         changes[key] = change
         var record = try stored(server) ?? Record()
@@ -176,6 +185,8 @@ import Observation
         registrations[server] = task
         try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
+
+    private static func key(_ server: URL, _ profile: String) -> String { "\(server.absoluteString)|\(profile)" }
 
     private func record(_ server: URL) -> Record? { (try? stored(server)) ?? nil }
 

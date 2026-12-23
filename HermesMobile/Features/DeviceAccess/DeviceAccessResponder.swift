@@ -5,6 +5,12 @@ import Foundation
 
     private static let idleInterval: Duration = .seconds(5)
     private static let toolIntervals: [Duration] = [.milliseconds(300), .seconds(1), .seconds(2)]
+    private static let lease: Duration = .seconds(30)
+
+    private struct Batch {
+        let standing: DeviceAccess.Standing
+        let claimedAt = ContinuousClock.now
+    }
 
     private let server: URL
     private let profile: String
@@ -49,11 +55,9 @@ import Foundation
     func answerPending() async {
         do {
             try await access.syncIfNeeded(server: server, profile: profile, client: client)
-            let share = access.share(server: server, profile: profile)
-            guard share.sharesAnything else { return }
-            for request in try await claim() where access.share(server: server, profile: profile) == share {
-                await respond(to: request, sharing: share)
-            }
+            let batch = Batch(standing: access.standing(server: server, profile: profile))
+            guard batch.standing.share.sharesAnything else { return }
+            for request in try await claim() where mayStart(batch) { await respond(to: request, in: batch) }
         } catch {}
     }
 
@@ -78,13 +82,16 @@ import Foundation
         }
     }
 
-    private func respond(to request: DeviceAccessRequest, sharing share: DeviceAccessShare) async {
-        let answer = await answer(request, sharing: share)
-        guard let credential = access.credential(server: server) else { return }
+    private func isUnchanged(_ batch: Batch) -> Bool { access.standing(server: server, profile: profile) == batch.standing }
+
+    private func mayStart(_ batch: Batch) -> Bool { isUnchanged(batch) && batch.claimedAt.duration(to: .now) < Self.lease }
+
+    private func respond(to request: DeviceAccessRequest, in batch: Batch) async {
+        guard let answer = await answer(request, in: batch), let credential = access.credential(server: server) else { return }
         for attempt in 0..<3 {
             do {
-                return try await client.answer(request, with: answer, as: credential, profile: profile) { [access, server, profile] in
-                    guard access.share(server: server, profile: profile) == share else { throw BotFailure.stale }
+                return try await client.answer(request, with: answer, as: credential, profile: profile) { [self] in
+                    guard isUnchanged(batch) else { throw BotFailure.stale }
                 }
             } catch BotFailure.stale {
                 return
@@ -103,32 +110,38 @@ import Foundation
         "contacts.search": "contacts.read", "location.current": "location.read"
     ]
 
-    private func answer(_ request: DeviceAccessRequest, sharing share: DeviceAccessShare) async -> DeviceAccessAnswer {
+    private func answer(_ request: DeviceAccessRequest, in batch: Batch) async -> DeviceAccessAnswer? {
+        let share = batch.standing.share
         guard let grant = Self.grants[request.operation], let area = grant.split(separator: ".").first.map(String.init).flatMap(DeviceAccessArea.init)
         else { return .unavailable("Hermex cannot do this yet.") }
         guard share.grants.contains(grant) else { return Self.notShared }
+        if let earlier = earlierAnswer(to: request) { return earlier }
         guard access.sources[area].permission == .granted else { return Self.turnedOff }
         let calendar = DeviceCalendarAnswers(calendar: access.sources.calendar, share: share)
         let reminders = DeviceReminderAnswers(reminders: access.sources.reminders)
         switch request.operation {
         case "calendar.events": return await calendar.events(request.arguments)
-        case "calendar.create": return await writeOnce(request, sharing: share, await calendar.create(request.arguments))
+        case "calendar.create": return await writeOnce(request, in: batch, await calendar.create(request.arguments))
         case "reminders.list": return await reminders.list(request.arguments)
-        case "reminders.create": return await writeOnce(request, sharing: share, await reminders.create(request.arguments))
-        case "reminders.update": return await writeOnce(request, sharing: share, await reminders.update(request.arguments))
-        case "reminders.complete": return await writeOnce(request, sharing: share, await reminders.complete(request.arguments))
+        case "reminders.create": return await writeOnce(request, in: batch, await reminders.create(request.arguments))
+        case "reminders.update": return await writeOnce(request, in: batch, await reminders.update(request.arguments))
+        case "reminders.complete": return await writeOnce(request, in: batch, await reminders.complete(request.arguments))
         case "contacts.search": return await DeviceContactAnswers(contacts: access.sources.contacts, share: share).search(request.arguments)
         default: return await DeviceLocationAnswers(location: access.sources.location).current()
         }
     }
 
-    private func writeOnce(_ request: DeviceAccessRequest, sharing share: DeviceAccessShare, _ write: PreparedWrite) async -> DeviceAccessAnswer {
+    private func earlierAnswer(to request: DeviceAccessRequest) -> DeviceAccessAnswer? {
         switch access.write(request.id, server: server) {
-        case .answered(let answer): return answer
-        case .unfinished: return .failed("Hermex may have already done this. Check before trying again.")
-        case .new: break
+        case .answered(let answer): answer
+        case .unfinished: .failed("Hermex may have already done this. Check before trying again.")
+        case .new: nil
         }
-        guard access.share(server: server, profile: profile) == share else { return Self.notShared }
+    }
+
+    private func writeOnce(_ request: DeviceAccessRequest, in batch: Batch, _ write: PreparedWrite) async -> DeviceAccessAnswer? {
+        if let earlier = earlierAnswer(to: request) { return earlier }
+        guard mayStart(batch) else { return nil }
         switch write {
         case .refused(let answer): return answer
         case .ready(let save):

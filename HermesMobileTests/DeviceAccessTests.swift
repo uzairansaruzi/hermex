@@ -95,6 +95,22 @@ import XCTest
         XCTAssertEqual(host.answers, [])
     }
 
+    func testAWriteCancelledByTurningSharingOffIsNotMadeAfterItIsOnAgain() async throws {
+        let host = ConnectorHost()
+        let client = client(on: host)
+        try await share(reads: false, adds: true, ["home"], client)
+        host.pending = [create(id: "r1", lease: "a")]
+        calendar.duringLookup = {
+            try? await self.share(reads: false, adds: false, [], client)
+            try? await self.share(reads: false, adds: true, ["home"], client)
+        }
+
+        await responder(client).answerPending()
+
+        XCTAssertEqual(calendar.added, [])
+        XCTAssertEqual(host.answers, [])
+    }
+
     func testAnotherHostAtTheSameAddressStartsWithNothingShared() async throws {
         let connections = BotConnectionStore(keychain: keychain)
         try connections.save(record, server: server)
@@ -190,6 +206,17 @@ import XCTest
         XCTAssertEqual(all?["total"].integer, 4)
         XCTAssertEqual(all?["next_offset"].integer, 2)
         XCTAssertEqual(rest, ["today", "undated"])
+    }
+
+    func testAPageOfLongRemindersStaysWithinWhatTheConnectorAccepts() async throws {
+        reminders.saved = (0..<50).map { DeviceReminder(id: "\($0)", title: "", listID: "home", notes: String(repeating: "記", count: 500)) }
+
+        let found = await DeviceReminderAnswers(reminders: reminders).list(.object([:])).data
+        let data = try XCTUnwrap(found)
+
+        let sent = String(decoding: try JSONEncoder().encode(data), as: UTF8.self)
+        XCTAssertLessThan(sent.utf16.reduce(0) { $0 + ($1 < 128 ? 1 : 6) }, 128_000)
+        XCTAssertEqual(data["next_offset"].integer, data["reminders"].list?.count)
     }
 
     func testEditingAReminderChangesOnlyWhatWasAskedAndAnswersWithItsID() async throws {

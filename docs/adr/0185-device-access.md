@@ -14,7 +14,7 @@ Every request is checked against the grants saved on the phone, whatever the hos
 
 Registrations run one at a time per server. Two overlapping ones could otherwise land in the wrong order and leave the host with wider access than the user last chose. One that a newer choice has replaced is dropped right before it would be sent. Signing out queues its revocation behind the rest instead of cancelling them, because a cancelled request may still reach the host, and it stops waiting after 4 s.
 
-The share is read again right before an answer is sent. An answer worked out under a share that has changed since is dropped, because the user may have turned that data off in between. The connector cancels its request at the same moment.
+The share is read again right before an answer is sent. An answer worked out under a share that has changed since is dropped, because the user may have turned that data off in between. The connector cancels its request at the same moment. Turning sharing off and on again counts as a change too, because the connector doesn't bring back what it cancelled.
 
 Sharing belongs to one connection. When another host is connected at the same address, its first 403 would otherwise register it with everything the previous host was given, so `BotConnectionStore` deletes the record whenever the saved connection's id changes.
 
@@ -22,7 +22,7 @@ A 403 on `/pending` means the host lost this device, for example after a restore
 
 ## A write never happens twice
 
-The connector hands a request out again when its 35 s lease passes without an answer. Hermex records the request before it saves an event or reminder and records the answer after. A repeat with an answer sends that answer again, byte for byte. A repeat without one means Hermex stopped in between, so it reports that the write may have happened instead of repeating it. Edits and completions are recorded too, because repeating one could undo what the user changed since. The check and the record happen in one step after the last wait, since a second delivery can arrive while the first is still looking up calendars or lists. If the record can't be saved, nothing is written. Records are kept for a day, as long as the connector keeps its requests.
+The connector hands a request out again when its 35 s lease passes without an answer. Hermex records the request before it saves an event or reminder and records the answer after. A repeat with an answer sends that answer again, byte for byte. A repeat without one means Hermex stopped in between, so it reports that the write may have happened instead of repeating it. Edits and completions are recorded too, because repeating one could undo what the user changed since. The check and the record happen in one step after the last wait, since a second delivery can arrive while the first is still looking up calendars or lists. If the record can't be saved, nothing is written. Nothing new is started 30 s after a claim either: iOS may have suspended Hermex in between, and the request may be gone. A saved answer is repeated even when iOS access was turned off since, because the write did happen. Records are kept for a day, as long as the connector keeps its requests.
 
 ## When requests are answered
 
@@ -39,6 +39,8 @@ Event answers carry the title, times, location and calendar. They leave out note
 The connector has no way to share only some lists, so sharing covers all of them. Hermex registers the features `reminders.query` and `reminders.update`; without them the connector refuses filters, list and priority choices, and edits.
 
 An all-day reminder counts as due at 23:59 of its day. It then shows up in a query for today and isn't overdue until tomorrow, as in the Reminders app. A reminder due at a time also gets an alarm, because EventKit doesn't add one and the reminder would stay silent. Changing the due date replaces only that alarm. iOS wants a start date with every due date (`EKReminder.h`), so both are set together.
+
+The connector refuses an answer longer than 128 000 characters with every non-ASCII character escaped, which 50 reminders with long Chinese notes reach. A page stops before that and `next_offset` points at the rest.
 
 Creating, editing and completing answer with the id alone. A full answer would show a reminder to a Profile that may edit but not read, and a repeated one would after Read is turned off.
 

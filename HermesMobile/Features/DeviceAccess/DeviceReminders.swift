@@ -178,12 +178,16 @@ private extension DeviceReminder {
 
 struct DeviceReminderAnswers: Sendable {
     private static let longestNotes = 500
+    private static let longestPage = 100_000
 
     let reminders: any DeviceReminders
     var timeZone = TimeZone.current
     var now = Date()
 
     func list(_ arguments: BotJSON) async -> DeviceAccessAnswer {
+        for name in ["due_start", "due_end", "completed_start", "completed_end"] where arguments[name].text != nil && instant(name, arguments) == nil {
+            return .failed("\(name) must be an ISO 8601 date and time with a timezone, such as 2026-12-24T09:00:00Z.")
+        }
         let status = arguments["status"].text ?? "incomplete"
         let filter: DeviceReminderFilter = switch status {
         case "completed": .completed(from: instant("completed_start", arguments) ?? now.addingTimeInterval(-365 * 86_400),
@@ -204,17 +208,23 @@ struct DeviceReminderAnswers: Sendable {
         }
         found.sort(by: comesFirst)
         let offset = min(max(arguments["offset"].integer ?? 0, 0), found.count)
-        let page = found.dropFirst(offset).prefix(min(max(arguments["limit"].integer ?? 50, 1), 100))
         let names = Dictionary(lists.map { ($0.id, $0.title) }) { first, _ in first }
+        var page: [BotJSON] = [], length = 0
+        for reminder in found.dropFirst(offset).prefix(min(max(arguments["limit"].integer ?? 50, 1), 100)) {
+            let next = json(reminder, in: names[reminder.listID])
+            length += Self.escapedLength(next)
+            guard page.isEmpty || length <= Self.longestPage else { break }
+            page.append(next)
+        }
         var data: [String: BotJSON] = [
             "time_zone": .string(timeZone.identifier),
-            "reminders": .array(page.map { json($0, in: names[$0.listID]) }),
+            "reminders": .array(page),
             "lists": .array(lists.map {
                 .object(["id": .string($0.id), "title": .string($0.title), "writable": .bool($0.isWritable), "default": .bool($0.isDefault)])
             }),
             "total": .number(Double(found.count))
         ]
-        if page.endIndex < found.count { data["next_offset"] = .number(Double(page.endIndex)) }
+        if offset + page.count < found.count { data["next_offset"] = .number(Double(offset + page.count)) }
         return .succeeded(data)
     }
 
@@ -313,6 +323,11 @@ struct DeviceReminderAnswers: Sendable {
         case nil: break
         }
         return .object(fields)
+    }
+
+    private static func escapedLength(_ json: BotJSON) -> Int {
+        let text = (try? JSONEncoder().encode(json)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        return text.utf16.reduce(0) { $0 + ($1 < 128 ? 1 : 6) }
     }
 
     private func moment(_ due: DeviceReminderDue?) -> Date? {
