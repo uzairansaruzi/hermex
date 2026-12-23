@@ -382,6 +382,7 @@ private struct FakeContacts: DeviceContacts {
 
 private final class FakeAlarms: DeviceAlarms, @unchecked Sendable {
     var saved: [DeviceAlarm] = []
+    var changes: AsyncStream<Void> { AsyncStream { $0.finish() } }
 
     var permission: DevicePermission { .granted }
     func requestPermission() async -> Bool { true }

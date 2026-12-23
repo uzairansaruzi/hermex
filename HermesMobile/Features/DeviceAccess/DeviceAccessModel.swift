@@ -104,6 +104,11 @@ import Observation
         alarms = await access.sources.alarms.alarms().sorted { ($0.firesAt() ?? .distantFuture) < ($1.firesAt() ?? .distantFuture) }
     }
 
+    func followAlarms() async {
+        await refreshAlarms()
+        for await _ in access.sources.alarms.changes { await refreshAlarms() }
+    }
+
     func delete(_ alarm: DeviceAlarm) async {
         try? await access.sources.alarms.cancel(alarm.id)
         await refreshAlarms()

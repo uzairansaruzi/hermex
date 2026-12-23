@@ -124,7 +124,7 @@ private struct DeviceAreaAccessView: View {
             DeviceAccessRetrySection(model: model)
         }
         .settingsPage(area.title)
-        .task { if area == .alarms { await model.refreshAlarms() } }
+        .task { if area == .alarms { await model.followAlarms() } }
         .alert(area.consentTitle(profile: model.profile ?? ""),
                isPresented: Binding(get: { model.consentAsked != nil }, set: { if !$0 { model.consentAsked = nil } }),
                presenting: model.consentAsked) { toggle in

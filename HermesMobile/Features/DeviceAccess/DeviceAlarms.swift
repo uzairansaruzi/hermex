@@ -49,6 +49,7 @@ extension Locale.Weekday {
 }
 
 protocol DeviceAlarms: DeviceSource {
+    var changes: AsyncStream<Void> { get }
     func alarms() async -> [DeviceAlarm]
     func set(_ alarm: DeviceAlarm) async throws
     func cancel(_ id: UUID) async throws
@@ -56,6 +57,7 @@ protocol DeviceAlarms: DeviceSource {
 
 struct UnsupportedAlarms: DeviceAlarms {
     var permission: DevicePermission { .refused }
+    var changes: AsyncStream<Void> { AsyncStream { $0.finish() } }
     func requestPermission() async -> Bool { false }
     func alarms() async -> [DeviceAlarm] { [] }
     func set(_ alarm: DeviceAlarm) async throws { throw CocoaError(.featureUnsupported) }
@@ -78,6 +80,16 @@ actor AlarmKitAlarms: DeviceAlarms {
         case .authorized: .granted
         case .notDetermined: .notAsked
         default: .refused
+        }
+    }
+
+    nonisolated var changes: AsyncStream<Void> {
+        AsyncStream { continuation in
+            let updates = Task {
+                for await _ in AlarmManager.shared.alarmUpdates { continuation.yield() }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in updates.cancel() }
         }
     }
 
@@ -108,11 +120,14 @@ actor AlarmKitAlarms: DeviceAlarms {
     }
 
     func set(_ alarm: DeviceAlarm) async throws {
-        _ = try await AlarmManager.shared.schedule(id: alarm.id, configuration: configuration(alarm))
-        let running = Set(((try? AlarmManager.shared.alarms) ?? []).map(\.id.uuidString))
-        var details = details.filter { running.contains($0.key) }
+        var details = details
+        if let running = try? AlarmManager.shared.alarms {
+            let ids = Set(running.map(\.id.uuidString))
+            details = details.filter { ids.contains($0.key) }
+        }
         details[alarm.id.uuidString] = Details(owner: alarm.owner, label: alarm.label, endsAt: alarm.isTimer ? alarm.firesAt() : nil)
         UserDefaults.standard.set(try JSONEncoder().encode(details), forKey: Self.detailsKey)
+        _ = try await AlarmManager.shared.schedule(id: alarm.id, configuration: configuration(alarm))
     }
 
     func cancel(_ id: UUID) throws { try AlarmManager.shared.cancel(id: id) }
@@ -215,7 +230,8 @@ struct DeviceAlarmAnswers: Sendable {
             "id": .string(alarm.id.uuidString), "kind": .string(alarm.isTimer ? "timer" : "alarm"), "state": .string(alarm.state.rawValue)
         ]
         fields["label"] = alarm.label.map(BotJSON.string)
-        fields["fires_at"] = alarm.firesAt(after: now, calendar: calendar).map { .string(DeviceTime.string($0, in: calendar.timeZone)) }
+        let isSnoozed = !alarm.isTimer && alarm.state == .countdown
+        fields["fires_at"] = isSnoozed ? nil : alarm.firesAt(after: now, calendar: calendar).map { .string(DeviceTime.string($0, in: calendar.timeZone)) }
         switch alarm.schedule {
         case .once: break
         case .timer(let duration, _): fields["duration_seconds"] = .number(duration)
