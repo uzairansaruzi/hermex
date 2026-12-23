@@ -109,9 +109,8 @@ import Observation
     }
 
     func agree(to toggle: DeviceAccessToggle) async {
-        let profile = profile, source = access.sources[toggle.area]
-        if source.permission != .granted { _ = await source.requestPermission() }
-        await refresh()
+        let profile = profile
+        await requestPermission(for: toggle.area)
         guard permissions[toggle.area] == .granted, profile == self.profile else { return }
         var next = share
         toggle.set(true, in: &next)
@@ -122,6 +121,12 @@ import Observation
             }
         }
         save(next)
+    }
+
+    func requestPermission(for area: DeviceAccessArea) async {
+        let source = access.sources[area]
+        if source.permission != .granted { _ = await source.requestPermission() }
+        await refresh()
     }
 
     func toggleCalendar(_ id: String) {

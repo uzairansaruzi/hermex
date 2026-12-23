@@ -101,6 +101,11 @@ private struct DeviceAreaAccessView: View {
                         Link("Open Settings", destination: url)
                     }
                 }
+            } else if model.permissions[area] == .notAsked, model.share.shares(area) {
+                Section {
+                    Text(area.offTitle)
+                    Button("Allow") { Task { await model.requestPermission(for: area) } }
+                }
             }
             Section {
                 ForEach(area.toggles, id: \.self) { toggle in

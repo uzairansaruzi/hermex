@@ -54,6 +54,6 @@ Only the detail categories the user turned on are fetched. The name always comes
 
 ## Location
 
-Hermex asks iOS only for location while in use, and for the approximate one (`NSLocationDefaultAccuracyReduced`) unless the user turns on Precise Location in iOS Settings. An answer carries the coordinates, accuracy and time. A fix from the last minute is reused, otherwise Hermex waits up to 15 s, which stays inside the 20 s the tool waits. No place name is included, because looking one up would send the location to Apple.
+Hermex asks iOS only for location while in use, and for the approximate one (`NSLocationDefaultAccuracyReduced`) unless the user turns on Precise Location in iOS Settings. Allow Once ends some time after Hermex leaves the screen and puts iOS back to undecided, so an area that is shared but undecided offers the prompt again. An answer carries the coordinates, accuracy and time. A fix from the last minute is reused, otherwise Hermex waits up to 15 s, which stays inside the 20 s the tool waits. No place name is included, because looking one up would send the location to Apple.
 
 Lives in: `HermesMobile/Features/DeviceAccess/`, `HermesMobile/Networking/Hermes/HermesDeviceAccessClient.swift`
