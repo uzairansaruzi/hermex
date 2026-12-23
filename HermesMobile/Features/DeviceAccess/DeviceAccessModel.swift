@@ -47,9 +47,10 @@ import Observation
         return (calendar.title, isAmbiguous ? calendar.account : nil)
     }
 
-    var needsRetry: Bool {
-        guard saving == 0, let profile else { return false }
-        return failure != nil || access.needsSync(server: server, profile: profile)
+    var needsRetry: Bool { saving == 0 && (failure != nil || !unsynced.isEmpty) }
+
+    private var unsynced: [String] {
+        access.activeProfiles(server: server).filter { access.needsSync(server: server, profile: $0) }
     }
 
     func load() async {
@@ -135,7 +136,12 @@ import Observation
         save(next)
     }
 
-    func retry() { save(unsaved ?? share) }
+    func retry() {
+        failure = nil
+        let unsynced = unsynced
+        for name in unsynced where name != profile { send(access.share(server: server, profile: name), to: name) }
+        if let profile, unsaved != nil || unsynced.contains(profile) { save(unsaved ?? share) }
+    }
 
     func stopSharingEverything() {
         for name in access.activeProfiles(server: server) {
@@ -161,7 +167,7 @@ import Observation
             } catch {
                 if edit == edits {
                     failure = error.localizedDescription
-                    unsaved = wanted
+                    if name == profile { unsaved = wanted }
                 }
             }
             saving -= 1

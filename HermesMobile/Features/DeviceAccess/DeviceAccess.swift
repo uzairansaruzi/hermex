@@ -69,7 +69,8 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
     }
 
     func activeProfiles(server: URL) -> [String] {
-        (record(server)?.profiles ?? [:]).filter { $0.value.share.sharesCalendar || $0.value.needsSync }.keys.sorted()
+        _ = revision
+        return (record(server)?.profiles ?? [:]).filter { $0.value.share.sharesCalendar || $0.value.needsSync }.keys.sorted()
     }
 
     func credential(server: URL) -> HermesDeviceAccessClient.Credential? {

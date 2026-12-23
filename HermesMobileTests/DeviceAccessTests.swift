@@ -126,6 +126,23 @@ import XCTest
         XCTAssertFalse(access.needsSync(server: server, profile: "default"))
     }
 
+    func testTryAgainStopsSharingWithAProfileThatIsNotSelected() async throws {
+        let host = ConnectorHost()
+        let client = client(on: host)
+        try await share(reads: true, adds: false, ["home"], client)
+        host.registerStatus = 500
+        try? await share(reads: false, adds: false, [], client)
+        host.registerStatus = 200
+        let registered = expectation(description: "registered")
+        host.onRegister = registered.fulfill
+        let model = DeviceAccessModel(server: server, client: client, access: access)
+
+        model.retry()
+
+        await fulfillment(of: [registered], timeout: 5)
+        XCTAssertEqual(host.registrations.last?["grants"].list, [])
+    }
+
     func testAHostThatForgotThisPhoneIsRegisteredAgain() async throws {
         let host = ConnectorHost()
         let client = client(on: host)
@@ -166,6 +183,7 @@ private final class ConnectorHost: @unchecked Sendable {
     var resultStatus = 200
     var registerStatus = 200
     var isPaired = true
+    var onRegister: (() -> Void)?
     private(set) var answers: [BotJSON] = []
     private(set) var registrations: [BotJSON] = []
 
@@ -176,6 +194,7 @@ private final class ConnectorHost: @unchecked Sendable {
             guard registerStatus == 200 else { return .json(registerStatus, .null) }
             registrations.append(body)
             isPaired = true
+            onRegister?()
             return .json(200, .object(["status": .string("registered")]))
         }
         guard isPaired, request.value(forHTTPHeaderField: "X-Hermes-Mobile-Device-Token") == registrations.last?["token"].text
