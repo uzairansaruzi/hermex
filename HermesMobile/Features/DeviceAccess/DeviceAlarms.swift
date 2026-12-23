@@ -242,8 +242,9 @@ struct DeviceAlarmAnswers: Sendable {
             "id": .string(alarm.id.uuidString), "kind": .string(alarm.isTimer ? "timer" : "alarm"), "state": .string(alarm.state.rawValue)
         ]
         fields["label"] = alarm.label.map(BotJSON.string)
-        let isSnoozed = !alarm.isTimer && alarm.state == .countdown
-        fields["fires_at"] = isSnoozed ? nil : alarm.firesAt(after: now, calendar: calendar).map { .string(DeviceTime.string($0, in: calendar.timeZone)) }
+        if alarm.isTimer || alarm.state == .scheduled, let date = alarm.firesAt(after: now, calendar: calendar) {
+            fields["fires_at"] = .string(DeviceTime.string(date, in: calendar.timeZone))
+        }
         switch alarm.schedule {
         case .once(let date): fields["at"] = .string(DeviceTime.string(date, in: calendar.timeZone))
         case .timer(let duration, _): fields["duration_seconds"] = .number(duration)
