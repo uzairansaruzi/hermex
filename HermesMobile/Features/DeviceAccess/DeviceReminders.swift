@@ -281,7 +281,7 @@ struct DeviceReminderAnswers: Sendable {
             guard let date = DeviceTime.instant(text) else { return refused("due must be an ISO 8601 date and time with a timezone.") }
             change.due = .set(.at(date))
         } else if let text = arguments["due_date"].text {
-            guard let day = Self.day(text) else { return refused("due_date must be a date as YYYY-MM-DD.") }
+            guard let day = DeviceTime.day(text) else { return refused("due_date must be a date as YYYY-MM-DD.") }
             change.due = .set(.on(day))
         } else if arguments["clear_due"].flag == true {
             change.due = .clear
@@ -345,11 +345,4 @@ struct DeviceReminderAnswers: Sendable {
     }
 
     private func instant(_ name: String, _ arguments: BotJSON) -> Date? { arguments[name].text.flatMap(DeviceTime.instant) }
-
-    private static func day(_ text: String) -> DateComponents? {
-        let parts = text.split(separator: "-").compactMap { Int($0) }
-        guard text.count == 10, parts.count == 3 else { return nil }
-        let day = DateComponents(calendar: Calendar(identifier: .gregorian), year: parts[0], month: parts[1], day: parts[2])
-        return day.isValidDate ? DateComponents(year: parts[0], month: parts[1], day: parts[2]) : nil
-    }
 }

@@ -81,7 +81,7 @@ HealthKit has no permission for all of Health, so the page works from these rule
 
 A night belongs to the day it ends, and naps more than two hours away count as their own night. iPhone, Watch and sleep apps record the same night, so its stages come from the source that saw the most sleep and only time in bed combines them all. Everything else is summed by HealthKit, which already leaves out what two devices both counted.
 
-A workout carries its heart rate only when Heart Rate is shared too. Energy, distance, pace and power are part of the workout itself. A long answer lists the newest workouts and the last 92 nights, which keeps it below the connector's 128 000 characters. Totals and series still cover the whole range.
+A workout carries its heart rate and steps only when those categories are shared too. Energy, distance, pace and power are part of the workout itself. A long answer lists the newest workouts and the last 92 nights, which keeps it below the connector's 128 000 characters. Totals and series still cover the whole range.
 
 Health can't be read while the device is locked, and the answer says so.
 

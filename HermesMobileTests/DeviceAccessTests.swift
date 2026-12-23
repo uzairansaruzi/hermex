@@ -293,7 +293,7 @@ import XCTest
         let read = host.answers[0]["result"]["data"]
         XCTAssertEqual(read["metrics"].fields?.keys.sorted(), ["steps"])
         XCTAssertEqual(read["sleep"], .null)
-        XCTAssertEqual(read["workouts"].list?.first?["statistics"].fields?.keys.sorted(), ["distance"])
+        XCTAssertEqual(read["workouts"].list?.first?["statistics"].fields?.keys.sorted(), ["running_power"])
         XCTAssertEqual(health.logged, [DeviceHealthEntry(metric: .water, value: 250)])
         XCTAssertEqual(host.registrations.last?["scope"]["health_write_metrics"].list, [.string("water")])
     }
@@ -489,8 +489,8 @@ private final class FakeHealth: DeviceHealth, @unchecked Sendable {
 private extension DeviceWorkout {
     static func run(source: String) -> Self {
         let interval = DateInterval(start: Date(timeIntervalSinceReferenceDate: 0), duration: 1_800)
-        let statistics = [Statistic(name: "distance", metric: nil, values: ["total": .number(5)]),
-                          Statistic(name: "heart_rate", metric: .heartRate, values: ["average": .number(150)])]
+        let statistics = [Statistic(name: "running_power", values: ["total": .number(5)]),
+                          Statistic(name: "heart_rate", alsoNeeds: .heartRate, values: ["average": .number(150)])]
         return DeviceWorkout(activity: Activity(type: "running", interval: interval, duration: 1_800, statistics: statistics),
                              source: source, details: [:], laps: Array(repeating: interval, count: 50), parts: [])
     }

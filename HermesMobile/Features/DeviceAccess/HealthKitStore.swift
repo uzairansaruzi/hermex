@@ -69,7 +69,8 @@ struct HealthKitStore: DeviceHealth {
     }
 
     func mindfulSessions(in range: DeviceHealthRange) async throws -> [DateInterval] {
-        let predicate = HKSamplePredicate.categorySample(type: HKCategoryType(.mindfulSession), predicate: Self.starting(in: range))
+        let predicate = HKSamplePredicate.categorySample(type: HKCategoryType(.mindfulSession),
+                                                         predicate: HKQuery.predicateForSamples(withStart: range.start, end: range.end))
         return try await readable {
             try await HKSampleQueryDescriptor(predicates: [predicate], sortDescriptors: [SortDescriptor(\.startDate)]).result(for: store)
                 .map { DateInterval(start: $0.startDate, end: $0.endDate) }
@@ -166,15 +167,18 @@ private extension DeviceWorkout {
 }
 
 private extension DeviceWorkout.Statistic {
-    static let distances: [HKQuantityTypeIdentifier] = [
-        .distanceWalkingRunning, .distanceCycling, .distanceSwimming, .distanceWheelchair, .distanceDownhillSnowSports,
-        .distanceCrossCountrySkiing, .distancePaddleSports, .distanceRowing, .distanceSkatingSports
+    static let distances: [(String, HKQuantityTypeIdentifier)] = [
+        ("walking_running_distance", .distanceWalkingRunning), ("cycling_distance", .distanceCycling),
+        ("swimming_distance", .distanceSwimming), ("wheelchair_distance", .distanceWheelchair),
+        ("downhill_snow_sports_distance", .distanceDownhillSnowSports), ("cross_country_skiing_distance", .distanceCrossCountrySkiing),
+        ("paddle_sports_distance", .distancePaddleSports), ("rowing_distance", .distanceRowing),
+        ("skating_sports_distance", .distanceSkatingSports)
     ]
 
-    static let known: [(name: String, metric: DeviceHealthMetric?, quantity: DeviceHealthQuantity)] =
-        distances.map { ("distance", nil, .summed($0, .meterUnit(with: .kilo), "km")) } + [
-            ("active_energy", .activeEnergy, .summed(.activeEnergyBurned, .kilocalorie(), "kcal")),
-            ("resting_energy", .restingEnergy, .summed(.basalEnergyBurned, .kilocalorie(), "kcal")),
+    static let known: [(name: String, alsoNeeds: DeviceHealthMetric?, quantity: DeviceHealthQuantity)] =
+        distances.map { ($0, nil, .summed($1, .meterUnit(with: .kilo), "km")) } + [
+            ("active_energy", nil, .summed(.activeEnergyBurned, .kilocalorie(), "kcal")),
+            ("resting_energy", nil, .summed(.basalEnergyBurned, .kilocalorie(), "kcal")),
             ("steps", .steps, .summed(.stepCount, .count(), "count")),
             ("swimming_strokes", nil, .summed(.swimmingStrokeCount, .count(), "count")),
             ("heart_rate", .heartRate, .measured(.heartRate, .perMinute, "bpm")),
@@ -189,7 +193,7 @@ private extension DeviceWorkout.Statistic {
         ]
 
     static func all(in statistics: [HKQuantityType: HKStatistics]) -> [Self] {
-        known.compactMap { name, metric, quantity in
+        known.compactMap { name, alsoNeeds, quantity in
             guard let found = statistics[quantity.type] else { return nil }
             var values: [String: BotJSON] = [:]
             if quantity.isSummed {
@@ -201,7 +205,7 @@ private extension DeviceWorkout.Statistic {
             }
             guard !values.isEmpty else { return nil }
             values["unit"] = .string(quantity.unitName)
-            return Self(name: name, metric: metric, values: values)
+            return Self(name: name, alsoNeeds: alsoNeeds, values: values)
         }
     }
 }

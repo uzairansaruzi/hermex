@@ -42,7 +42,7 @@ struct DeviceHealthSections: View {
                 Text(verbatim: title)
                 Spacer()
                 if metrics.count > 1, !available.isEmpty {
-                    Button(isOn ? "Turn Off All" : "Turn On All") { model.set(all, to: !isOn) }
+                    Button(isOn ? "Turn Off All" : "Turn On All") { model.set(isOn ? toggle(Set(metrics)) : all, to: !isOn) }
                         .font(AppFont.footnote())
                         .textCase(nil)
                         .accessibilityHint(Text(verbatim: title))

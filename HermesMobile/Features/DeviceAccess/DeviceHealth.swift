@@ -88,7 +88,7 @@ struct DeviceHealthEntry: Equatable, Sendable {
 struct DeviceWorkout: Sendable {
     struct Statistic: Sendable {
         let name: String
-        let metric: DeviceHealthMetric?
+        var alsoNeeds: DeviceHealthMetric?
         let values: [String: BotJSON]
     }
 
@@ -154,8 +154,10 @@ struct DeviceNight: Equatable, Sendable {
             return total
         }
         let asleepStages: Set<DeviceSleepSample.Stage> = [.core, .deep, .rem, .unspecified]
-        let bySource = Dictionary(grouping: samples, by: \.source).values.map { (samples: $0, asleep: duration(asleepStages, $0)) }
-        let best = bySource.max { $0.asleep < $1.asleep }?.samples ?? samples
+        let bySource = Dictionary(grouping: samples, by: \.source).map { source, samples in
+            (samples: samples, rank: (duration(asleepStages, samples), duration([.core, .deep, .rem], samples), source))
+        }
+        let best = bySource.max { $0.rank < $1.rank }?.samples ?? samples
         interval = DateInterval(start: start, end: end)
         inBed = duration(asleepStages.union([.inBed, .awake]), samples)
         asleep = duration(asleepStages, best)
@@ -168,6 +170,7 @@ struct DeviceNight: Equatable, Sendable {
 
 struct DeviceHealthAnswers: Sendable {
     private static let mostWorkouts = 60
+    private static let mostParts = 20
     private static let mostNights = 92
     private static let longestWorkouts = 50_000
 
@@ -215,8 +218,8 @@ struct DeviceHealthAnswers: Sendable {
 
     func log(_ arguments: BotJSON) async -> PreparedWrite {
         var date = now
-        if let text = arguments["date"].text {
-            guard let named = DeviceTime.instant(text) else { return .refused(.failed("date must be an ISO 8601 date and time with a timezone.")) }
+        if arguments["date"] != .null {
+            guard let named = arguments["date"].text.flatMap(DeviceTime.instant) else { return .refused(.failed("date must be an ISO 8601 date and time with a timezone.")) }
             date = named
         }
         guard date <= now.addingTimeInterval(60), date >= now.addingTimeInterval(-366 * 86_400) else {
@@ -327,10 +330,10 @@ struct DeviceHealthAnswers: Sendable {
     private func mindfulness(in range: DeviceHealthRange) async throws -> BotJSON {
         let sessions = try await health.mindfulSessions(in: range)
         guard !sessions.isEmpty else { return .null }
-        let byBucket = Dictionary(grouping: sessions) { range.bucket(of: $0.start) ?? 0 }
-        func minutes(_ sessions: [DateInterval]) -> BotJSON { number(sessions.reduce(0) { $0 + $1.duration } / 60) }
-        return .object(["sessions": .number(Double(sessions.count)), "total_minutes": minutes(sessions),
-                        "series": .array(range.buckets.indices.map { byBucket[$0].map(minutes) ?? .null })])
+        func minutes(in part: DateInterval) -> Double { sessions.reduce(0) { $0 + ($1.intersection(with: part)?.duration ?? 0) } / 60 }
+        return .object(["sessions": .number(Double(sessions.count)),
+                        "total_minutes": number(minutes(in: DateInterval(start: range.start, end: range.end))),
+                        "series": .array(range.buckets.map(minutes).map { $0 > 0 ? number($0) : .null })])
     }
 
     private func workouts(in range: DeviceHealthRange) async throws -> BotJSON {
@@ -354,12 +357,12 @@ struct DeviceHealthAnswers: Sendable {
             fields["laps"] = .array(workout.laps.prefix(50).map { .object(["start": time($0.start), "duration_minutes": number($0.duration / 60)]) })
         }
         if workout.paused > 0 { fields["paused_minutes"] = number(workout.paused / 60) }
-        if workout.parts.count > 1 { fields["activities"] = .array(workout.parts.map { .object(json($0)) }) }
+        if workout.parts.count > 1 { fields["activities"] = .array(workout.parts.prefix(Self.mostParts).map { .object(json($0)) }) }
         return .object(fields)
     }
 
     private func json(_ activity: DeviceWorkout.Activity) -> [String: BotJSON] {
-        let statistics = activity.statistics.filter { $0.metric != .heartRate || share.healthMetrics.contains(.heartRate) }
+        let statistics = activity.statistics.filter { $0.alsoNeeds.map(share.healthMetrics.contains) ?? true }
         return ["activity_type": .string(activity.type), "start": time(activity.interval.start), "end": time(activity.interval.end),
                 "duration_minutes": number(activity.duration / 60),
                 "statistics": .object(Dictionary(statistics.map { ($0.name, .object($0.values.mapValues(\.rounded))) }) { first, _ in first })]

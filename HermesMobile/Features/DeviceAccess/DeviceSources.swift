@@ -49,7 +49,15 @@ enum DeviceTime {
         date.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())
     }
 
+    static func day(_ text: String) -> DateComponents? {
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard text.count == 10, parts.count == 3 else { return nil }
+        let day = DateComponents(calendar: Calendar(identifier: .gregorian), year: parts[0], month: parts[1], day: parts[2])
+        return day.isValidDate ? DateComponents(year: parts[0], month: parts[1], day: parts[2]) : nil
+    }
+
     static func instant(_ text: String) -> Date? {
+        guard day(String(text.prefix(10))) != nil else { return nil }
         let formatter = ISO8601DateFormatter()
         if let date = formatter.date(from: text) { return date }
         formatter.formatOptions.insert(.withFractionalSeconds)
