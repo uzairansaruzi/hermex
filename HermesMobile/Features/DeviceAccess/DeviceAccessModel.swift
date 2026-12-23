@@ -58,7 +58,7 @@ import Observation
         if profile == nil { state = .loading }
         do {
             let listed = try await client.profiles()
-            await access.settle()
+            await access.settle(server: server)
             guard load == loads else { return }
             profiles = listed.names
             if profile.map(listed.names.contains) != true { show(listed.initial) }

@@ -83,8 +83,10 @@ struct DeviceAccessAnswer: Codable, Equatable, Sendable {
         _ = try await send(.deviceAccessSetup(profile: profile))
     }
 
-    func register(_ registration: BotJSON, as credential: Credential, profile: String) async throws {
-        _ = try await send(.registerDevice(id: credential.deviceID, profile: profile, registration: registration))
+    func register(_ registration: BotJSON, as credential: Credential, profile: String,
+                  validateDispatch: @escaping @MainActor () throws -> Void) async throws {
+        _ = try await send(.registerDevice(id: credential.deviceID, profile: profile, registration: registration),
+                           validateDispatch: validateDispatch)
     }
 
     func claim(as credential: Credential, profile: String) async throws -> [DeviceAccessRequest] {

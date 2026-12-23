@@ -120,7 +120,7 @@ enum BotAddressError: LocalizedError, Equatable {
         return try JSONDecoder().decode(BotConnection.self, from: Data(value.utf8))
     }
     func save(_ connection: BotConnection, server: URL) throws {
-        if (try? load(server: server))?.id != connection.id { DeviceAccess.removeAll(server: server, in: keychain) }
+        if (try? load(server: server))?.id != connection.id { try DeviceAccess.removeAll(server: server, in: keychain) }
         let value = String(decoding: try JSONEncoder().encode(connection), as: UTF8.self)
         try keychain.save(value, forKey: .botConnection, scope: server.absoluteString)
         HermesConnections.shared.retire(server: server, unlessStill: connection)
@@ -133,7 +133,7 @@ enum BotAddressError: LocalizedError, Equatable {
         try keychain.save(value, forKey: .botConnection, scope: server.absoluteString)
     }
     func remove(server: URL) throws {
-        DeviceAccess.removeAll(server: server, in: keychain)
+        try? DeviceAccess.removeAll(server: server, in: keychain)
         try keychain.delete(.botConnection, scope: server.absoluteString)
         HermesConnections.shared.retire(server: server)
         limitsPublisher.invalidate(server: server)

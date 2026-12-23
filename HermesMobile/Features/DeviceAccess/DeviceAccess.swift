@@ -46,7 +46,7 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
     @ObservationIgnored let calendar: any DeviceCalendar
     @ObservationIgnored private let keychain: any KeychainStoring
     @ObservationIgnored private var changes: [String: Int] = [:]
-    @ObservationIgnored private var registration: Task<Void, Error>?
+    @ObservationIgnored private var registrations: [URL: Task<Void, Error>] = [:]
 
     init(keychain: any KeychainStoring, calendar: any DeviceCalendar) {
         self.keychain = keychain
@@ -76,7 +76,7 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
         record(server).map { .init(deviceID: $0.deviceID, token: $0.token) }
     }
 
-    func settle() async { _ = await registration?.result }
+    func settle(server: URL) async { _ = await registrations[server]?.result }
 
     func change(to wanted: DeviceAccessShare, server: URL, profile: String, client: HermesDeviceAccessClient) async throws {
         let key = "\(server.absoluteString)|\(profile)"
@@ -86,7 +86,7 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
         let old = record.profiles[profile]?.share ?? DeviceAccessShare()
         record.profiles[profile] = .init(share: old.narrowed(to: wanted), needsSync: true)
         try save(record, server: server)
-        try await inOrder { [self] in
+        try await inOrder(on: server) { [self] in
             guard changes[key] == change, var record = self.record(server) else { return }
             record.profiles[profile, default: .init()].needsSync = true
             try save(record, server: server)
@@ -95,7 +95,7 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
     }
 
     func syncIfNeeded(server: URL, profile: String, client: HermesDeviceAccessClient, force: Bool = false) async throws {
-        try await inOrder { [self] in
+        try await inOrder(on: server) { [self] in
             guard force || needsSync(server: server, profile: profile), record(server) != nil else { return }
             let share = share(server: server, profile: profile)
             try await register(share, server: server, profile: profile, client: client) {
@@ -107,25 +107,28 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
     func revokeAll(server: URL) async {
         let profiles = activeProfiles(server: server)
         guard !profiles.isEmpty, let connection = try? BotConnectionStore(keychain: keychain).load(server: server) else { return }
-        registration?.cancel()
-        registration = nil
         let http = HermesConnections.shared.ownConnection(for: connection, server: server)
         let client = HermesDeviceAccessClient(http: http)
         let revocations = profiles.map { profile in
             Task { try await change(to: DeviceAccessShare(), server: server, profile: profile, client: client) }
         }
+        let (finished, finish) = AsyncStream.makeStream(of: Never.self)
+        Task {
+            for revocation in revocations { _ = await revocation.result }
+            finish.finish()
+        }
         let expiry = Task {
             try await Task.sleep(for: Self.revocationLimit)
-            HermesConnections.shared.retire(own: http, server: server)
-            revocations.forEach { $0.cancel() }
+            finish.finish()
         }
-        for revocation in revocations { _ = await revocation.result }
+        for await _ in finished {}
         expiry.cancel()
+        revocations.forEach { $0.cancel() }
         HermesConnections.shared.retire(own: http, server: server)
     }
 
-    static func removeAll(server: URL, in keychain: any KeychainStoring) {
-        try? keychain.delete(.deviceAccess, scope: server.absoluteString)
+    static func removeAll(server: URL, in keychain: any KeychainStoring) throws {
+        try keychain.delete(.deviceAccess, scope: server.absoluteString)
     }
 
     enum Addition: Equatable {
@@ -154,7 +157,7 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
     }
 
     private func register(_ share: DeviceAccessShare, server: URL, profile: String, client: HermesDeviceAccessClient,
-                          isCurrent: () -> Bool) async throws {
+                          isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard let credential = credential(server: server) else { throw BotFailure.stale }
         let ids = share.sharesCalendar ? share.calendarIDs : []
         let calendars = await calendar.calendars().filter { ids.contains($0.id) }
@@ -170,19 +173,19 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
                 }),
                 "health_metrics": .array([]), "health_write_metrics": .array([]), "contact_fields": .array([])
             ])
-        ]), as: credential, profile: profile)
+        ]), as: credential, profile: profile) { guard isCurrent() else { throw BotFailure.stale } }
         guard isCurrent(), var record = record(server), record.deviceID == credential.deviceID else { return }
         record.profiles[profile] = share == DeviceAccessShare() ? nil : .init(share: share, needsSync: false)
         try save(record, server: server)
     }
 
-    private func inOrder(_ work: @escaping @MainActor () async throws -> Void) async throws {
-        let task = Task { [registration] in
-            _ = await registration?.result
+    private func inOrder(on server: URL, _ work: @escaping @MainActor () async throws -> Void) async throws {
+        let task = Task { [previous = registrations[server]] in
+            _ = await previous?.result
             try Task.checkCancellation()
             try await work()
         }
-        registration = task
+        registrations[server] = task
         try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
