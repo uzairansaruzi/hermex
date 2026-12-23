@@ -25,6 +25,8 @@ struct SettingsView: View {
         authManager.servers.sorted { $0.id == authManager.activeServerID && $1.id != authManager.activeServerID }
     }
 
+    private var preferences: [SettingsPage] { SettingsPage.preferences + (alarms.alarms.isEmpty ? [] : [.alarms]) }
+
     var body: some View {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let visibleServers = servers.filter { account in
@@ -33,7 +35,7 @@ struct SettingsView: View {
                 || String(localized: "Servers").localizedStandardContains(query)
         }
         let addServer = query.isEmpty || String(localized: "Add Server").localizedStandardContains(query)
-        let matches = SettingsSearchResult.matches(query, includesHermes: authManager.activeServer?.kind == .hermes)
+        let matches = SettingsSearchResult.matches(query, pages: preferences, includesHermes: authManager.activeServer?.kind == .hermes)
         AppList {
             if addServer || !visibleServers.isEmpty {
                 Section(String(localized: "Servers")) {
@@ -51,7 +53,7 @@ struct SettingsView: View {
 
             if query.isEmpty {
                 Section {
-                    ForEach(SettingsPage.preferences, id: \.self) { page in
+                    ForEach(preferences, id: \.self) { page in
                         NavigationLink {
                             destination(page)
                         } label: {
@@ -60,13 +62,6 @@ struct SettingsView: View {
                             } label: {
                                 SettingsDestinationLabel(title: page.title, systemImage: page.systemImage)
                             }
-                        }
-                    }
-                    if !alarms.alarms.isEmpty {
-                        NavigationLink {
-                            DeviceAlarmsView(model: alarms)
-                        } label: {
-                            SettingsDestinationLabel(title: String(localized: "Alarms and Timers"), systemImage: "alarm")
                         }
                     }
                 } header: {
@@ -193,6 +188,7 @@ struct SettingsView: View {
                 case .composer: SettingsComposerPage()
                 case .notifications: SettingsNotificationsPage(server: server)
                 case .general: SettingsGeneralPage()
+                case .alarms: DeviceAlarmsView(model: alarms)
                 case .about: SettingsAboutPage(server: authManager.activeServer)
                 case .server: EmptyView()
                 }
@@ -203,7 +199,7 @@ struct SettingsView: View {
 }
 
 private enum SettingsPage: Hashable {
-    case appearance, chat, composer, notifications, general, about, server
+    case appearance, chat, composer, notifications, general, alarms, about, server
 
     static let preferences: [Self] = [.appearance, .chat, .composer, .notifications, .general]
 
@@ -214,6 +210,7 @@ private enum SettingsPage: Hashable {
         case .composer: String(localized: "Composer")
         case .notifications: String(localized: "Notifications")
         case .general: String(localized: "General")
+        case .alarms: String(localized: "Alarms and Timers")
         case .about: String(localized: "About Hermex")
         case .server: String(localized: "Server")
         }
@@ -226,6 +223,7 @@ private enum SettingsPage: Hashable {
         case .composer: "keyboard"
         case .notifications: "bell.badge"
         case .general: "gearshape"
+        case .alarms: "alarm"
         case .about: "info.circle"
         case .server: "server.rack"
         }
@@ -264,12 +262,12 @@ private struct SettingsSearchResult: Identifiable, Hashable {
 
     var id: Self { self }
 
-    @MainActor static func matches(_ query: String, includesHermes: Bool) -> [Self] {
+    @MainActor static func matches(_ query: String, pages: [SettingsPage], includesHermes: Bool) -> [Self] {
         guard !query.isEmpty else { return [] }
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
         var results: [Self] = []
-        for page in SettingsPage.preferences + [.about] where words.allSatisfy(page.title.localizedStandardContains) {
+        for page in pages + [.about] where words.allSatisfy(page.title.localizedStandardContains) {
             results.append(Self(page: page, target: nil, title: page.title))
         }
 
