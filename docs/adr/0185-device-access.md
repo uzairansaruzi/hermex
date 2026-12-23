@@ -12,7 +12,7 @@ Checked against connector 2.0.4 (`dashboard/device_api.py`, `device/bridge.py`) 
 
 Every request is checked against the grants saved on the phone, whatever the host allowed. Turning something off takes effect on the phone before the host hears about it, and turning something on only after the host accepted it. A change the host did not accept stays marked and is sent again when the next turn starts or the app opens. The connector has no route to delete a device, so stopping is a registration with no grants.
 
-Registrations of all Profiles run one at a time. Two overlapping ones could otherwise land in the wrong order and leave the host with wider access than the user last chose.
+Registrations run one at a time per server. Two overlapping ones could otherwise land in the wrong order and leave the host with wider access than the user last chose. One that a newer choice has replaced is dropped right before it would be sent. Signing out queues its revocation behind the rest instead of cancelling them, because a cancelled request may still reach the host, and it stops waiting after 4 s.
 
 The share is read again right before an answer is sent. An answer worked out under a share that has changed since is dropped, because the user may have turned that data off in between. The connector cancels its request at the same moment.
 
