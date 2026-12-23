@@ -146,12 +146,7 @@ struct DeviceNight: Equatable, Sendable {
     private init?(_ samples: [DeviceSleepSample]) {
         guard let start = samples.map(\.interval.start).min(), let end = samples.map(\.interval.end).max() else { return nil }
         func duration(_ stages: Set<DeviceSleepSample.Stage>, _ samples: [DeviceSleepSample]) -> TimeInterval {
-            var total: TimeInterval = 0, covered = Date.distantPast
-            for interval in samples.filter({ stages.contains($0.stage) }).map(\.interval).sorted(by: { $0.start < $1.start }) {
-                total += max(0, interval.end.timeIntervalSince(max(interval.start, covered)))
-                covered = max(covered, interval.end)
-            }
-            return total
+            samples.filter { stages.contains($0.stage) }.map(\.interval).coveredDuration
         }
         let asleepStages: Set<DeviceSleepSample.Stage> = [.core, .deep, .rem, .unspecified]
         let bySource = Dictionary(grouping: samples, by: \.source).map { source, samples in
@@ -330,7 +325,7 @@ struct DeviceHealthAnswers: Sendable {
     private func mindfulness(in range: DeviceHealthRange) async throws -> BotJSON {
         let sessions = try await health.mindfulSessions(in: range)
         guard !sessions.isEmpty else { return .null }
-        func minutes(in part: DateInterval) -> Double { sessions.reduce(0) { $0 + ($1.intersection(with: part)?.duration ?? 0) } / 60 }
+        func minutes(in part: DateInterval) -> Double { sessions.compactMap { $0.intersection(with: part) }.coveredDuration / 60 }
         return .object(["sessions": .number(Double(sessions.count)),
                         "total_minutes": number(minutes(in: DateInterval(start: range.start, end: range.end))),
                         "series": .array(range.buckets.map(minutes).map { $0 > 0 ? number($0) : .null })])
@@ -382,6 +377,17 @@ private extension DeviceHealthMetric {
     }
 
     var logUnit: String { quantities.first?.unitName ?? "min" }
+}
+
+private extension [DateInterval] {
+    var coveredDuration: TimeInterval {
+        var total: TimeInterval = 0, covered = Date.distantPast
+        for interval in sorted(by: { $0.start < $1.start }) {
+            total += Swift.max(0, interval.end.timeIntervalSince(Swift.max(interval.start, covered)))
+            covered = Swift.max(covered, interval.end)
+        }
+        return total
+    }
 }
 
 private extension BotJSON {

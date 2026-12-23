@@ -25,6 +25,7 @@ import Observation
     private let access: DeviceAccess
     @ObservationIgnored private var loads = 0
     @ObservationIgnored private var edits = 0
+    @ObservationIgnored private var stops = 0
     @ObservationIgnored private var unsaved: DeviceAccessShare?
 
     init(server: URL, client: HermesDeviceAccessClient, access: DeviceAccess = .shared) {
@@ -126,7 +127,7 @@ import Observation
     }
 
     func agree(to toggle: DeviceAccessToggle) async {
-        let profile = profile, edit = edits
+        let profile = profile, stop = stops
         var toggle = toggle
         switch toggle {
         case .readHealth(let metrics):
@@ -136,7 +137,7 @@ import Observation
             toggle = .logHealth(metrics.subtracting(refusedLogging))
         default: await requestPermission(for: toggle.area)
         }
-        guard permissions[toggle.area] == .granted, profile == self.profile, edit == edits else { return }
+        guard permissions[toggle.area] == .granted, profile == self.profile, stop == stops else { return }
         var next = share
         toggle.set(true, in: &next)
         if toggle.area == .calendar {
@@ -183,6 +184,7 @@ import Observation
     }
 
     func stopSharingEverything() {
+        stops += 1
         for name in access.activeProfiles(server: server) {
             if name == profile { save(DeviceAccessShare()) } else { send(DeviceAccessShare(), to: name) }
         }
