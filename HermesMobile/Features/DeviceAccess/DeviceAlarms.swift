@@ -50,7 +50,7 @@ extension Locale.Weekday {
 
 protocol DeviceAlarms: DeviceSource {
     var changes: AsyncStream<Void> { get }
-    func alarms() async -> [DeviceAlarm]
+    func alarms() async throws -> [DeviceAlarm]
     func set(_ alarm: DeviceAlarm) async throws
     func cancel(_ id: UUID) async throws
 }
@@ -97,9 +97,9 @@ actor AlarmKitAlarms: DeviceAlarms {
 
     func requestPermission() async -> Bool { (try? await AlarmManager.shared.requestAuthorization()) == .authorized }
 
-    func alarms() -> [DeviceAlarm] {
+    func alarms() throws -> [DeviceAlarm] {
         let details = details
-        return ((try? AlarmManager.shared.alarms) ?? []).map { alarm in
+        return try AlarmManager.shared.alarms.map { alarm in
             let known = details[alarm.id.uuidString]
             let schedule: DeviceAlarm.Schedule = switch alarm.schedule {
             case .fixed(let date): .once(date)
@@ -173,8 +173,12 @@ struct DeviceAlarmAnswers: Sendable {
     var now = Date()
 
     func list() async -> DeviceAccessAnswer {
-        let set = await alarms.alarms().filter { $0.owner == owner }
-        return .succeeded(["time_zone": .string(calendar.timeZone.identifier), "alarms": .array(set.map(json))])
+        do {
+            let set = try await alarms.alarms().filter { $0.owner == owner }
+            return .succeeded(["time_zone": .string(calendar.timeZone.identifier), "alarms": .array(set.map(json))])
+        } catch {
+            return .failed("iOS could not list the alarms: \(error.localizedDescription)")
+        }
     }
 
     func create(_ arguments: BotJSON) -> PreparedWrite {
@@ -199,8 +203,11 @@ struct DeviceAlarmAnswers: Sendable {
     }
 
     func cancel(_ arguments: BotJSON) async -> PreparedWrite {
-        let id = arguments["id"].text.flatMap(UUID.init)
-        guard let id, await alarms.alarms().contains(where: { $0.id == id && $0.owner == owner }) else {
+        let known: [DeviceAlarm]
+        do { known = try await alarms.alarms() } catch {
+            return .refused(.failed("iOS could not list the alarms: \(error.localizedDescription)"))
+        }
+        guard let id = arguments["id"].text.flatMap(UUID.init), known.contains(where: { $0.id == id && $0.owner == owner }) else {
             return .refused(.failed("There is no such alarm or timer. It may have already rung."))
         }
         return .ready {
@@ -238,7 +245,7 @@ struct DeviceAlarmAnswers: Sendable {
         let isSnoozed = !alarm.isTimer && alarm.state == .countdown
         fields["fires_at"] = isSnoozed ? nil : alarm.firesAt(after: now, calendar: calendar).map { .string(DeviceTime.string($0, in: calendar.timeZone)) }
         switch alarm.schedule {
-        case .once: break
+        case .once(let date): fields["at"] = .string(DeviceTime.string(date, in: calendar.timeZone))
         case .timer(let duration, _): fields["duration_seconds"] = .number(duration)
         case .clock(let hour, let minute, let weekdays):
             fields["time"] = .string(String(format: "%02d:%02d", hour, minute))

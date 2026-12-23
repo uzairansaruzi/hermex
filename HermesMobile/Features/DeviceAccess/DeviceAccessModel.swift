@@ -101,7 +101,8 @@ import Observation
     }
 
     func refreshAlarms() async {
-        alarms = await access.sources.alarms.alarms().sorted { ($0.firesAt() ?? .distantFuture) < ($1.firesAt() ?? .distantFuture) }
+        guard let current = try? await access.sources.alarms.alarms(), !Task.isCancelled else { return }
+        alarms = current.sorted { ($0.firesAt() ?? .distantFuture) < ($1.firesAt() ?? .distantFuture) }
     }
 
     func followAlarms() async {
