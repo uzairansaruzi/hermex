@@ -13,11 +13,9 @@ import Observation
     private(set) var profiles: [String] = []
     private(set) var profile: String?
     private(set) var calendars: [DeviceCalendarInfo] = []
-    private(set) var alarms: [DeviceAlarm] = []
     private(set) var permissions: [DeviceAccessArea: DevicePermission] = [:]
     private(set) var saving = 0
     private(set) var failure: String?
-    var deletionFailure: String?
     private(set) var wanted: DeviceAccessShare?
     var consentAsked: DeviceAccessToggle?
 
@@ -97,27 +95,6 @@ import Observation
             $0.account == $1.account
                 ? $0.title.localizedStandardCompare($1.title) == .orderedAscending
                 : $0.account.localizedStandardCompare($1.account) == .orderedAscending
-        }
-        await refreshAlarms()
-    }
-
-    func refreshAlarms() async {
-        guard let current = try? await access.sources.alarms.alarms(), !Task.isCancelled else { return }
-        alarms = current.sorted { ($0.firesAt() ?? .distantFuture) < ($1.firesAt() ?? .distantFuture) }
-    }
-
-    func followAlarms() async {
-        await refreshAlarms()
-        for await _ in access.sources.alarms.changes { await refreshAlarms() }
-    }
-
-    func delete(_ alarm: DeviceAlarm) async {
-        do {
-            try await access.sources.alarms.cancel(alarm.id)
-            await refreshAlarms()
-        } catch {
-            await refreshAlarms()
-            if alarms.contains(where: { $0.id == alarm.id }) { deletionFailure = error.localizedDescription }
         }
     }
 

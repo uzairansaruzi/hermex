@@ -91,6 +91,7 @@ struct DeviceAccessView: View {
 private struct DeviceAreaAccessView: View {
     @Bindable var model: DeviceAccessModel
     let area: DeviceAccessArea
+    @State private var alarms = DeviceAlarmsModel()
 
     var body: some View {
         AppList {
@@ -118,15 +119,12 @@ private struct DeviceAreaAccessView: View {
                     ForEach(model.calendars) { calendar in row(calendar) }
                 }
             }
-            if area == .alarms, !model.alarms.isEmpty {
-                Section { ForEach(model.alarms) { alarm in row(alarm) } }
-            }
+            if area == .alarms { DeviceAlarmsSection(model: alarms) }
             DeviceAccessRetrySection(model: model)
         }
         .settingsPage(area.title)
-        .task { if area == .alarms { await model.followAlarms() } }
-        .alert("Couldn't Delete", isPresented: Binding(get: { model.deletionFailure != nil }, set: { if !$0 { model.deletionFailure = nil } }),
-               presenting: model.deletionFailure) { _ in } message: { Text(verbatim: $0) }
+        .task { if area == .alarms { await alarms.follow() } }
+        .alarmDeletionAlert(alarms)
         .alert(area.consentTitle(profile: model.profile ?? ""),
                isPresented: Binding(get: { model.consentAsked != nil }, set: { if !$0 { model.consentAsked = nil } }),
                presenting: model.consentAsked) { toggle in
@@ -134,26 +132,6 @@ private struct DeviceAreaAccessView: View {
             Button("Share") { Task { await model.agree(to: toggle) } }
         } message: { _ in
             Text("What it reads goes to this Hermes host and the chat’s AI provider, and stays in the chat.")
-        }
-    }
-
-    private func row(_ alarm: DeviceAlarm) -> some View {
-        LabeledContent {
-            switch alarm.schedule {
-            case .once(let date): Text(date, format: .dateTime.weekday().day().month().hour().minute())
-            case .clock(_, _, let weekdays):
-                VStack(alignment: .trailing, spacing: 2) {
-                    if let next = alarm.firesAt() { Text(next, format: .dateTime.hour().minute()) }
-                    if !weekdays.isEmpty { Text(verbatim: weekdays.summary).font(AppFont.footnote()) }
-                }
-            case .timer(_, let end):
-                if let end { Text(timerInterval: Date()...max(Date(), end), countsDown: true).monospacedDigit() }
-            }
-        } label: {
-            if let label = alarm.label { Text(verbatim: label) } else { Text(alarm.isTimer ? "Timer" : "Alarm") }
-        }
-        .swipeActions {
-            Button(role: .destructive) { Task { await model.delete(alarm) } } label: { Label("Delete", systemImage: "trash") }
         }
     }
 
@@ -176,14 +154,6 @@ private struct DeviceAreaAccessView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isShared ? .isSelected : [])
-    }
-}
-
-private extension [Locale.Weekday] {
-    var summary: String {
-        if count == 7 { return String(localized: "Daily") }
-        let symbols = Calendar.current.shortWeekdaySymbols
-        return compactMap(\.dayOfWeek).sorted().map { symbols[$0 - 1] }.formatted(.list(type: .and, width: .narrow))
     }
 }
 

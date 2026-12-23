@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var isPresentingAddServer = false
     @State private var isPushOn = false
     @State private var searchText = ""
+    @State private var alarms = DeviceAlarmsModel()
 
     private var servers: [ServerAccount] {
         authManager.servers.sorted { $0.id == authManager.activeServerID && $1.id != authManager.activeServerID }
@@ -59,6 +60,13 @@ struct SettingsView: View {
                             } label: {
                                 SettingsDestinationLabel(title: page.title, systemImage: page.systemImage)
                             }
+                        }
+                    }
+                    if !alarms.alarms.isEmpty {
+                        NavigationLink {
+                            DeviceAlarmsView(model: alarms)
+                        } label: {
+                            SettingsDestinationLabel(title: String(localized: "Alarms and Timers"), systemImage: "alarm")
                         }
                     }
                 } header: {
@@ -113,6 +121,7 @@ struct SettingsView: View {
         .onAppear {
             isPushOn = PushRegistrar.shared?.pairing(for: server) != nil
         }
+        .task { await alarms.follow() }
         .sheet(isPresented: $isPresentingAddServer) {
             AddServerView(authManager: authManager)
         }

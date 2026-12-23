@@ -48,6 +48,7 @@
 		E2016000000000000000A021 /* DeviceContacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A022 /* DeviceContacts.swift */; };
 		E2016000000000000000A023 /* DeviceLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A024 /* DeviceLocation.swift */; };
 		E2016000000000000000A025 /* DeviceAlarms.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A026 /* DeviceAlarms.swift */; };
+		E2016000000000000000A02C /* DeviceAlarmsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A02D /* DeviceAlarmsView.swift */; };
 		E2016000000000000000A027 /* DeviceAlarmActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A029 /* DeviceAlarmActivity.swift */; };
 		E2016000000000000000A028 /* DeviceAlarmActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A029 /* DeviceAlarmActivity.swift */; };
 		E2016000000000000000A02A /* DeviceAlarmLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A02B /* DeviceAlarmLiveActivity.swift */; };
@@ -859,6 +860,7 @@
 		E2016000000000000000A022 /* DeviceContacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceContacts.swift"; sourceTree = "<group>"; };
 		E2016000000000000000A024 /* DeviceLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceLocation.swift"; sourceTree = "<group>"; };
 		E2016000000000000000A026 /* DeviceAlarms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceAlarms.swift"; sourceTree = "<group>"; };
+		E2016000000000000000A02D /* DeviceAlarmsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceAlarmsView.swift"; sourceTree = "<group>"; };
 		E2016000000000000000A029 /* DeviceAlarmActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceAlarmActivity.swift; sourceTree = "<group>"; };
 		E2016000000000000000A02B /* DeviceAlarmLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceAlarmLiveActivity.swift; sourceTree = "<group>"; };
 		E2016000000000000000A004 /* DeviceAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceAccess.swift"; sourceTree = "<group>"; };
@@ -2481,6 +2483,7 @@
 				E2016000000000000000A022 /* DeviceContacts.swift */,
 				E2016000000000000000A024 /* DeviceLocation.swift */,
 				E2016000000000000000A026 /* DeviceAlarms.swift */,
+				E2016000000000000000A02D /* DeviceAlarmsView.swift */,
 				E2016000000000000000A004 /* DeviceAccess.swift */,
 				E1582000000000000000A004 /* PluginsModel.swift */,
 				E1582000000000000000A006 /* PluginsView.swift */,
@@ -3141,6 +3144,7 @@
 				E2016000000000000000A021 /* DeviceContacts.swift in Sources */,
 				E2016000000000000000A023 /* DeviceLocation.swift in Sources */,
 				E2016000000000000000A025 /* DeviceAlarms.swift in Sources */,
+				E2016000000000000000A02C /* DeviceAlarmsView.swift in Sources */,
 				E2016000000000000000A027 /* DeviceAlarmActivity.swift in Sources */,
 				E2016000000000000000A003 /* DeviceAccess.swift in Sources */,
 				E1582000000000000000A003 /* PluginsModel.swift in Sources */,

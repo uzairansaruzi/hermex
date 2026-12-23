@@ -58,11 +58,11 @@ Hermex asks iOS only for location while in use, and for the approximate one (`NS
 
 ## Alarms and timers
 
-They need AlarmKit, so the area is hidden below iOS 26. Clock doesn't list another app's alarms, which is why the page shows every one Hermex set on this iPhone and can delete it. There is no consent alert, because an agent only gets to see what it set itself.
+They need AlarmKit, so the area is hidden below iOS 26. Clock doesn't list another app's alarms, which is why the page shows every one Hermex set on this iPhone and can delete it. Settings shows the same list while there are any. It needs no host, so an alarm can be deleted when the server is offline, its plugin is off, or it was removed. There is no consent alert, because an agent only gets to see what it set itself.
 
 AlarmKit returns an alarm without its title, and a timer without its end. `AlarmKitAlarms` keeps those in `UserDefaults` together with the owner: the device id registered with that server, and the Profile. They are saved before the alarm is set, so none is ever without its owner. An agent lists and cancels only alarms with its own owner. An alarm that rings or is snoozed is listed without `fires_at`, because AlarmKit doesn't say when a snooze ends.
 
-Turning sharing off, signing out or removing the server leaves alarms set. Someone counting on a 6:30 alarm would sleep through it, and nothing would say why. A new sign-in gets a new device id, so older alarms are then only on the page.
+Turning sharing off, signing out or removing the server leaves alarms set. Someone counting on a 6:30 alarm would sleep through it, and nothing would say why. A new sign-in gets a new device id, so older alarms are then only in Hermex's own lists. With no server left, Settings can't be reached until one is added again.
 
 The countdown is a Live Activity in the widget extension. AlarmKit may drop an alarm that counts down, which a snoozed one does too, when the app has no such view. Its button cancels a timer, but only stops an alarm: `cancel` would also delete a repeating one that was merely snoozed.
 
