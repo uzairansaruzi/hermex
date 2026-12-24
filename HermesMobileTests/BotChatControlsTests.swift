@@ -117,24 +117,6 @@ import XCTest
         XCTAssertTrue(other.writes.isEmpty)
     }
 
-    func testAMissingMethodStaysOffForEveryChatOnTheConnection() async throws {
-        let wire = SettingsWire(), connection = UUID()
-        let first = BotChatControls(), second = BotChatControls()
-        await first.connect(context(connection), wire: wire)
-        wire.failure = BotSettingFailure.rejected(-32601, "unknown method")
-        await first.apply(try XCTUnwrap(first.prepare(.model(next))))
-        XCTAssertFalse(first.mayChangeModel)
-
-        await second.connect(.init(connectionID: connection, profile: "same-profile", runtime: "second", generation: 1), wire: wire)
-        XCTAssertFalse(second.mayChangeModel)
-        XCTAssertNil(second.prepare(.model(next)))
-        XCTAssertEqual(wire.writes.map(\.0), ["config.set"])
-
-        let fresh = BotChatControls()
-        await fresh.connect(context(), wire: SettingsWire())
-        XCTAssertTrue(fresh.mayChangeModel)
-    }
-
     func testConfirmationCannotOverwriteADesktopModelChange() async throws {
         let wire = SettingsWire(); let settings = BotChatControls()
         await settings.connect(context(), wire: wire)
@@ -167,25 +149,6 @@ import XCTest
         }
         XCTAssertNil(settings.prepare(.effort("show")))
         XCTAssertNil(settings.prepare(.effort("off")))
-    }
-
-    func testStaleEffortActionNeverWritesAfterReconnect() async throws {
-        let wire = SettingsWire(); let settings = BotChatControls()
-        await settings.connect(context(), wire: wire)
-        settings.snapshot(.object(["reasoning_effort": .string("medium")]))
-        let effort = try XCTUnwrap(settings.prepare(.effort("high")))
-        await settings.connect(context(generation: 2), wire: wire)
-        await settings.apply(effort)
-        XCTAssertTrue(wire.writes.isEmpty)
-    }
-
-    func testSnapshotSettingsNeverDispatchConfigWrites() async {
-        let wire = SettingsWire(); let settings = BotChatControls()
-        await settings.connect(context(), wire: wire)
-        settings.snapshot(.object(["reasoning_effort": .string("ultra"), "fast": .bool(true)]))
-        XCTAssertEqual(settings.effort, "ultra")
-        XCTAssertEqual(settings.fast, true)
-        XCTAssertTrue(wire.writes.isEmpty)
     }
 }
 

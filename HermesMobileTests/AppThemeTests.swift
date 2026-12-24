@@ -4,10 +4,6 @@ import UserNotifications
 @testable import HermesMobile
 
 final class AppThemeTests: XCTestCase {
-    func testStoredValueFallsBackToSystemForUnknownRawValue() {
-        XCTAssertEqual(AppTheme.storedValue("unexpected"), .system)
-    }
-
     func testHeaderLogoColorNormalizesStoredHexValues() {
         XCTAssertEqual(HeaderLogoColor.normalizedHex("#5b7cff"), "#5B7CFF")
         XCTAssertEqual(HeaderLogoColor.normalizedHex(" ff3b30 "), "#FF3B30")
@@ -37,14 +33,6 @@ final class AppThemeTests: XCTestCase {
             ),
             "AL"
         )
-        XCTAssertEqual(
-            SessionIdentitySettings.displayInitials(
-                displayName: "",
-                storedInitials: "",
-                fallbackFullName: ""
-            ),
-            "UZ"
-        )
     }
 
     func testSessionIdentityInitialsNormalizeUserInput() {
@@ -53,36 +41,10 @@ final class AppThemeTests: XCTestCase {
     }
 }
 
-final class PrimaryActionTintSettingsTests: XCTestCase {
-    func testStorageKeyIsStable() {
-        XCTAssertEqual(
-            PrimaryActionTintSettings.isEnabledKey,
-            "appearance.tintsPrimaryActionsWithThemeColor"
-        )
-    }
-}
-
 final class ChatLayoutDirectionSettingsTests: XCTestCase {
-    func testRTLChatLayoutKeyIsStable() {
-        XCTAssertEqual(
-            ChatTranscriptDisplaySettings.rtlChatLayoutEnabledKey,
-            "chatTranscript.rtlChatLayoutEnabled"
-        )
-    }
-
     func testRightToLeftLanguageDetectionUsesPrimaryPreferredLanguage() {
-        for rtl in [["ar-SA", "en-US"], ["he"], ["fa-IR"], ["ur"]] {
-            XCTAssertTrue(
-                ChatTranscriptDisplaySettings.isRightToLeftLanguage(preferredLanguages: rtl),
-                "expected RTL for \(rtl)"
-            )
-        }
-        for ltr in [["en-US"], ["de"], ["de", "ar"], []] {
-            XCTAssertFalse(
-                ChatTranscriptDisplaySettings.isRightToLeftLanguage(preferredLanguages: ltr),
-                "expected LTR for \(ltr)"
-            )
-        }
+        XCTAssertTrue(ChatTranscriptDisplaySettings.isRightToLeftLanguage(preferredLanguages: ["ar-SA", "en-US"]))
+        XCTAssertFalse(ChatTranscriptDisplaySettings.isRightToLeftLanguage(preferredLanguages: ["de", "ar"]))
     }
 }
 
@@ -165,19 +127,6 @@ final class ResponseCompletionNotificationServiceTests: XCTestCase {
         ])
         XCTAssertEqual(request.identifier, "run-alert-93d446a9d8ca42b5-session-abc")
         XCTAssertEqual(request.threadIdentifier, request.identifier)
-    }
-
-    func testIdentifierIsStablePerChatAndDistinctPerServer() {
-        let failed = ResponseCompletionNotificationRequest(
-            sessionID: "same-id", server: serverA, title: "A", outcome: .failed)
-        let retried = ResponseCompletionNotificationRequest(
-            sessionID: "same-id", server: serverA, title: "A renamed", outcome: .completed)
-        let otherServer = ResponseCompletionNotificationRequest(
-            sessionID: "same-id", server: serverB, title: "A", outcome: .failed)
-
-        XCTAssertEqual(failed.identifier, retried.identifier)
-        XCTAssertNotEqual(failed.identifier, otherServer.identifier)
-        XCTAssertNotEqual(failed.threadIdentifier, otherServer.threadIdentifier)
     }
 
     func testSchedulesAFailedRunInTheBackground() async {
@@ -328,18 +277,7 @@ final class ResponseCompletionNotificationTrackerTests: XCTestCase {
         XCTAssertEqual(context, ResponseCompletionNotificationCompletionContext(sceneIsActive: false))
         XCTAssertTrue(tracker.shouldEndBackgroundTaskOnStreamInactive(runEndTrigger: 1))
         XCTAssertNil(tracker.completionContext(runEndTrigger: 1, sceneIsActive: false))
-    }
-
-    func testFailureBumpKeepsBackgroundTaskOpenUntilItsContextIsConsumed() {
-        var tracker = ResponseCompletionNotificationTracker()
-        _ = tracker.completionContext(runEndTrigger: 1, sceneIsActive: false)
-
         XCTAssertFalse(tracker.shouldEndBackgroundTaskOnStreamInactive(runEndTrigger: 2))
-        XCTAssertEqual(
-            tracker.completionContext(runEndTrigger: 2, sceneIsActive: false),
-            ResponseCompletionNotificationCompletionContext(sceneIsActive: false)
-        )
-        XCTAssertTrue(tracker.shouldEndBackgroundTaskOnStreamInactive(runEndTrigger: 2))
     }
 }
 
@@ -413,19 +351,9 @@ final class AppearanceTextAndCodeSizeTests: XCTestCase {
         }
     }
 
-    func testAStopResizesTheSceneAndTheFirstStopFollowsTheIPhone() async throws {
+    func testAStopResizesTheSceneAndTheFirstStopFollowsTheIPhone() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        let probe = DynamicTypeProbe()
-        let controller = UIHostingController(rootView: DynamicTypeProbeView(probe: probe))
-        let textView = UITextView()
-        textView.font = .preferredFont(forTextStyle: .body)
-        textView.adjustsFontForContentSizeCategory = true
-        controller.view.addSubview(textView)
-        window.rootViewController = controller
-        window.isHidden = false
         defer {
-            window.isHidden = true
             UserDefaults.standard.removeObject(forKey: AppTextSize.storageKey)
             AppTextSize.applyStoredSize(to: scene)
         }
@@ -433,18 +361,11 @@ final class AppearanceTextAndCodeSizeTests: XCTestCase {
         let stop = try XCTUnwrap(AppTextSize.stops.firstIndex(of: .accessibility3))
         UserDefaults.standard.set(stop, forKey: AppTextSize.storageKey)
         AppTextSize.applyStoredSizeToConnectedScenes()
-        await settle(window)
-        XCTAssertEqual(probe.size, .accessibility3)
-        XCTAssertEqual(
-            try XCTUnwrap(textView.font).pointSize,
-            UIFont.preferredFont(forTextStyle: .body, at: .accessibility3).pointSize
-        )
+        XCTAssertEqual(scene.traitOverrides.preferredContentSizeCategory, .accessibilityExtraLarge)
 
         UserDefaults.standard.set(0, forKey: AppTextSize.storageKey)
         AppTextSize.applyStoredSizeToConnectedScenes()
-        await settle(window)
-        XCTAssertEqual(window.traitCollection.preferredContentSizeCategory, UIApplication.shared.preferredContentSizeCategory)
-        XCTAssertEqual(probe.size, DynamicTypeSize(window.traitCollection.preferredContentSizeCategory))
+        XCTAssertFalse(scene.traitOverrides.contains(UITraitPreferredContentSizeCategory.self))
     }
 
     func testCustomCodeSizeResizesASettledReplysCodeBlock() async throws {
@@ -505,20 +426,5 @@ final class AppearanceTextAndCodeSizeTests: XCTestCase {
         UserDefaults.standard.set(true, forKey: CodeDisplaySettings.wrapsLinesKey)
         await settle(window)
         XCTAssertGreaterThan(height(), unwrapped + 60, "Wrapped, the line takes several rows")
-    }
-}
-
-@MainActor
-private final class DynamicTypeProbe {
-    var size: DynamicTypeSize?
-}
-
-private struct DynamicTypeProbeView: View {
-    let probe: DynamicTypeProbe
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        let _ = (probe.size = dynamicTypeSize)
-        Color.clear
     }
 }

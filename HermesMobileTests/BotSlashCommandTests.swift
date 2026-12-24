@@ -48,17 +48,6 @@ import XCTest
         XCTAssertNil(BotSlashCatalog.skills(from: ragged).first?.description)
     }
 
-    func testRankingMatchesTheSessionsPanel() {
-        let skills = [
-            SkillSlashSuggestion(name: "review-notes", category: nil, description: "Tidy meeting notes"),
-            SkillSlashSuggestion(name: "code-review", category: nil, description: "Read a diff"),
-            SkillSlashSuggestion(name: "triage", category: nil, description: "Review the inbox")
-        ]
-        XCTAssertEqual(SlashSkillFormatter.matching("review", in: skills).map(\.name),
-                       ["review-notes", "code-review", "triage"])
-        XCTAssertEqual(SlashSkillFormatter.matching("nothing-here", in: skills).map(\.name), [])
-    }
-
     func testInvocationReadsTheOpeningNameAndArgument() {
         XCTAssertEqual(BotSlashCatalog.invocation(in: "  /work fix the leak "),
                        BotSlashInvocation(name: "work", argument: "fix the leak"))

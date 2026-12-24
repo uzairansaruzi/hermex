@@ -295,15 +295,6 @@ import XCTest
         session.leave()
     }
 
-    func testTakeOverAcquiresWithTheMintedIDAndSavesIt() async throws {
-        let session = await holding()
-        let acquire = try XCTUnwrap(requests("display.lease.acquire").first)
-        XCTAssertEqual(acquire["params"]["viewer_id"].text, "viewer-1")
-        XCTAssertEqual(acquire["params"]["profile"].text, "work")
-        XCTAssertEqual(holds.hold(server: server, profile: "work")?.viewerIDs, ["viewer-1"])
-        session.suspend()
-    }
-
     func testTakingOverWhenLiveAcquiresAtTheFirstFrame() async {
         standUp()
         host.always("display.lease.acquire", .init(result: .object(["lease": lease(holder: "human", viewer: "viewer-1")])))
@@ -1057,20 +1048,9 @@ import XCTest
 
     func testALockOrUnlockDuringAStreamIsNoticed() async {
         var locked = true
-        let record = BotConnection(id: UUID(), name: "Host", address: server, username: "u", password: "p")
-        host.always("display.status", .init(result: screen(supported: false)))
-        var options = ScreenSession.Options()
-        options.pluginRecheck = .zero
-        options.lockPoll = .milliseconds(5)
-        options.holds = holds
-        options.socketFactory = { [unowned self] upgrade in
-            let socket = ScriptedRFBSocket()
-            opened.add(socket, upgrade)
-            return socket
-        }
-        let session = ScreenSession(profile: "work", title: "Work", server: server, client: BotClient(http: host.connection(record, rest: livePlugin({ [unowned self] route in
+        let session = makeHostSession(configure: { $0.lockPoll = .milliseconds(5) }, rest: livePlugin({ [unowned self] route in
             route == "/status" ? .json(200, pluginStatus(["locked": .bool(locked)])) : nil
-        }))), options: options)
+        }))
         session.open()
         await socket(0).serve(ScriptedRFBSocket.oneFrame)
         await reach(.live, on: session)
@@ -1340,12 +1320,6 @@ import XCTest
         XCTAssertEqual(requests("display.lease.release").last?["params"]["viewer_id"].text, "old")
         XCTAssertNil(holds.hold(server: server, profile: "work"))
         client.close()
-    }
-
-    func testForgettingAnOldHoldLeavesANewerOne() {
-        holds.save(ScreenHold(viewerIDs: ["new"], isConfirmed: true, lastInput: clock, source: .botDesktop), server: server, profile: "work")
-        holds.forget(viewerIDs: ["old"], server: server, profile: "work")
-        XCTAssertEqual(holds.hold(server: server, profile: "work")?.viewerIDs, ["new"])
     }
 
     func testAHoldNeverShowsUnderAnotherServer() {

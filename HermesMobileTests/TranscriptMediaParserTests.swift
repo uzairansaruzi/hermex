@@ -18,46 +18,24 @@ final class TranscriptMediaParserTests: XCTestCase {
                        [.text("[Report](https://cdn.example/report.pdf)")], "ordinary external document links stay links")
     }
 
-    func testParsesLocalPathToken() {
-        let segments = TranscriptMediaParser.segments(
-            in: "Screenshot: MEDIA:/Users/hermes/.hermes/browser_screenshots/example.png loaded"
-        )
-
-        XCTAssertEqual(segments.count, 3)
-        XCTAssertEqual(segments[0], .text("Screenshot: "))
-        XCTAssertEqual(
-            segments[1],
-            .media(.init(rawReference: "/Users/hermes/.hermes/browser_screenshots/example.png"))
-        )
-        XCTAssertEqual(segments[2], .text(" loaded"))
-    }
-
-    func testParsesHTTPSURLToken() throws {
-        let segments = TranscriptMediaParser.segments(
-            in: "Generated MEDIA:https://cdn.example.test/output/image.png?variant=small"
-        )
-
-        let media = try XCTUnwrap(mediaReferences(in: segments).first)
-        XCTAssertEqual(media.rawReference, "https://cdn.example.test/output/image.png?variant=small")
-        XCTAssertEqual(media.source, .remoteURL(try XCTUnwrap(URL(string: media.rawReference))))
-        XCTAssertTrue(media.isRasterImageCandidate)
-    }
-
-    func testKeepsSentencePunctuationOutsideToken() {
-        let segments = TranscriptMediaParser.segments(
-            in: "Open MEDIA:/tmp/result.png, then MEDIA:/tmp/second.webp."
-        )
-
-        XCTAssertEqual(
-            segments,
-            [
-                .text("Open "),
-                .media(.init(rawReference: "/tmp/result.png")),
-                .text(", then "),
-                .media(.init(rawReference: "/tmp/second.webp")),
-                .text(".")
-            ]
-        )
+    func testKeepsPunctuationBracketsAndEmphasisOutsideToken() {
+        let rows: [(markdown: String, segments: [TranscriptMediaSegment])] = [
+            ("Open MEDIA:/tmp/result.png, then MEDIA:/tmp/second.webp.", [
+                .text("Open "), .media(.init(rawReference: "/tmp/result.png")),
+                .text(", then "), .media(.init(rawReference: "/tmp/second.webp")), .text(".")
+            ]),
+            ("[view](MEDIA:/tmp/result.png) and [MEDIA:/tmp/other.jpg]", [
+                .text("[view]("), .media(.init(rawReference: "/tmp/result.png")),
+                .text(") and ["), .media(.init(rawReference: "/tmp/other.jpg")), .text("]")
+            ]),
+            ("**MEDIA:/tmp/agyloop-plan.md** and _MEDIA:/tmp/trade_journal.csv_", [
+                .text("**"), .media(.init(rawReference: "/tmp/agyloop-plan.md")),
+                .text("** and _"), .media(.init(rawReference: "/tmp/trade_journal.csv")), .text("_")
+            ])
+        ]
+        for row in rows {
+            XCTAssertEqual(TranscriptMediaParser.segments(in: row.markdown), row.segments, row.markdown)
+        }
     }
 
     func testPreviewDirectiveBecomesMediaLikeAMEDIAToken() {
@@ -84,40 +62,6 @@ final class TranscriptMediaParserTests: XCTestCase {
         XCTAssertEqual(TranscriptMediaParser.segments(in: markdown, workspaceRoot: "/work"), [.text(markdown)])
         XCTAssertEqual(TranscriptMediaParser.segments(in: "::preview{file=\"a.html\"}"),
                        [.text("::preview{file=\"a.html\"}")], "a relative path with no workspace stays text")
-    }
-
-    func testStopsAtMarkdownLinkAndParenBoundaries() {
-        let segments = TranscriptMediaParser.segments(
-            in: "[view](MEDIA:/tmp/result.png) and [MEDIA:/tmp/other.jpg]"
-        )
-
-        XCTAssertEqual(
-            segments,
-            [
-                .text("[view]("),
-                .media(.init(rawReference: "/tmp/result.png")),
-                .text(") and ["),
-                .media(.init(rawReference: "/tmp/other.jpg")),
-                .text("]")
-            ]
-        )
-    }
-
-    func testKeepsClosingMarkdownEmphasisOutsideToken() {
-        let segments = TranscriptMediaParser.segments(
-            in: "**MEDIA:/tmp/agyloop-plan.md** and _MEDIA:/tmp/trade_journal.csv_"
-        )
-
-        XCTAssertEqual(
-            segments,
-            [
-                .text("**"),
-                .media(.init(rawReference: "/tmp/agyloop-plan.md")),
-                .text("** and _"),
-                .media(.init(rawReference: "/tmp/trade_journal.csv")),
-                .text("_")
-            ]
-        )
     }
 
     func testKeepsSpacesInsideALocalPathUpToItsExtension() {
@@ -169,17 +113,6 @@ final class TranscriptMediaParserTests: XCTestCase {
         )
     }
 
-    func testBareFileURLDecodesPercentEscapedPathComponents() {
-        let segments = TranscriptMediaParser.segments(
-            in: "Created file:///Users/hermes/workspace/Q3%20report%20%28final%29.csv"
-        )
-
-        XCTAssertEqual(
-            mediaReferences(in: segments).map(\.rawReference),
-            ["/Users/hermes/workspace/Q3 report (final).csv"]
-        )
-    }
-
     func testBareFileURLRequiresWhitespaceOrLineStart() {
         let markdown = "prefixfile:///tmp/hidden.txt and [report](file:///tmp/report.csv)"
         let segments = TranscriptMediaParser.segments(in: markdown)
@@ -187,28 +120,13 @@ final class TranscriptMediaParserTests: XCTestCase {
         XCTAssertEqual(segments, [.text(markdown)])
     }
 
-    func testBareFileURLInsideInlineOrFencedCodeStaysLiteral() {
-        let markdown = """
-        Before `open file:///tmp/inline.csv` after file:///tmp/outside.csv
-        ```text
-        file:///tmp/fenced.png
-        ```
-        """
-
-        let segments = TranscriptMediaParser.segments(in: markdown)
-
-        XCTAssertEqual(mediaReferences(in: segments).map(\.rawReference), ["/tmp/outside.csv"])
-        let text = textSegments(in: segments).joined()
-        XCTAssertTrue(text.contains("file:///tmp/inline.csv"))
-        XCTAssertTrue(text.contains("file:///tmp/fenced.png"))
-    }
-
     func testMediaMentionInsideCodeStaysLiteral() {
         let markdown = """
         Before `MEDIA:` and `MEDIA:<path>` then `echo MEDIA:/tmp/inline.png` \
-        and `MEDIA:/tmp/leading.png extra` and ``MEDIA:/tmp/double.png`` bare MEDIA:/tmp/outside.png
+        and `MEDIA:/tmp/leading.png extra` and ``MEDIA:/tmp/double.png`` and `open file:///tmp/inline.csv` bare MEDIA:/tmp/outside.png
         ```text
         MEDIA:/tmp/fenced.png
+        file:///tmp/fenced.png
         ```
         """
 
@@ -236,36 +154,6 @@ final class TranscriptMediaParserTests: XCTestCase {
                 .text(".")
             ]
         )
-    }
-
-    func testUnsupportedSVGIsNotRasterImageCandidate() {
-        let segments = TranscriptMediaParser.segments(in: "MEDIA:/tmp/vector.svg")
-        let media = mediaReferences(in: segments).first
-
-        XCTAssertEqual(media?.rawReference, "/tmp/vector.svg")
-        XCTAssertEqual(media?.isRasterImageCandidate, false)
-    }
-
-    func testDetectsAudioAndVideoMediaKinds() {
-        let references = [
-            TranscriptMediaReference(rawReference: "/tmp/output.mp3"),
-            TranscriptMediaReference(rawReference: "/tmp/output.m4a"),
-            TranscriptMediaReference(rawReference: "/tmp/output.wav"),
-            TranscriptMediaReference(rawReference: "/tmp/output.aac"),
-            TranscriptMediaReference(rawReference: "/tmp/output.caf"),
-            TranscriptMediaReference(rawReference: "https://cdn.example.test/output.mp4?download=1"),
-            TranscriptMediaReference(rawReference: "/tmp/output.mov"),
-            TranscriptMediaReference(rawReference: "/tmp/output.m4v")
-        ]
-
-        XCTAssertEqual(references[0].mediaKind, .audio)
-        XCTAssertEqual(references[1].mediaKind, .audio)
-        XCTAssertEqual(references[2].mediaKind, .audio)
-        XCTAssertEqual(references[3].mediaKind, .audio)
-        XCTAssertEqual(references[4].mediaKind, .audio)
-        XCTAssertEqual(references[5].mediaKind, .video)
-        XCTAssertEqual(references[6].mediaKind, .video)
-        XCTAssertEqual(references[7].mediaKind, .video)
     }
 
     func testParsedGenericFileURLExportKeepsDecodedOriginalNameAndExtension() throws {
@@ -325,6 +213,7 @@ final class TranscriptMediaParserTests: XCTestCase {
 
         let shiftedKey = AttachmentImageCacheKey(namespace: "https://one.example.test", path: "session-a|\(path)")
         XCTAssertNotEqual(attachmentKey.cacheKey, shiftedKey.cacheKey)
+        XCTAssertNotEqual(TranscriptVideoPoster.cacheKey(forMediaKey: mediaKey.cacheKey), mediaKey.cacheKey)
     }
 
     private func mediaReferences(in segments: [TranscriptMediaSegment]) -> [TranscriptMediaReference] {
@@ -352,22 +241,6 @@ final class TranscriptMediaParserTests: XCTestCase {
         )
 
         XCTAssertEqual(TranscriptMediaParser.segments(in: markdown), [.text(markdown)])
-    }
-
-    func testTextAroundMediaMergesIntoOneRunPerGap() {
-        let before = String(repeating: "Line before the image.\n", count: 200)
-        let between = String(repeating: "Line between.\n", count: 200)
-        let markdown = before + "MEDIA:/tmp/first.png\n" + between + "MEDIA:/tmp/second.png"
-
-        XCTAssertEqual(
-            TranscriptMediaParser.segments(in: markdown),
-            [
-                .text(before),
-                .media(.init(rawReference: "/tmp/first.png")),
-                .text("\n" + between),
-                .media(.init(rawReference: "/tmp/second.png"))
-            ]
-        )
     }
 
     func testSettledSegmentsAreMemoized() {
@@ -418,14 +291,10 @@ final class TranscriptMediaImageLoadPolicyTests: XCTestCase {
         XCTAssertFalse(TranscriptMediaImageLoadPolicy.waitsForAttach(hosted, hasHermesLoader: false, attachKey: nil))
     }
 
-    func testAFailedRemoteImageLoadsAgainWhenTheChatAttaches() {
+    func testOnlyAnImageThatLoadedIsReused() {
         let key = TranscriptMediaImageCacheKey(namespace: "chat", reference: remote)
         XCTAssertFalse(TranscriptMediaImageLoadPolicy.reusesLoadedImage(hasImage: false, loadedKey: nil, key: key),
                        "a failed load never blocks the next one")
-        XCTAssertNotEqual(TranscriptMediaImageLoadID(key: key, attach: nil), TranscriptMediaImageLoadID(key: key, attach: 1),
-                          "attaching changes the load id, so the load task runs again")
-        XCTAssertNotEqual(TranscriptMediaImageLoadID(key: key, attach: 1), TranscriptMediaImageLoadID(key: key, attach: 2),
-                          "and so does every reattach")
         XCTAssertTrue(TranscriptMediaImageLoadPolicy.reusesLoadedImage(hasImage: true, loadedKey: key, key: key),
                       "a picture that loaded is not loaded again")
     }

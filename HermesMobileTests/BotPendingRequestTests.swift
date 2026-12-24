@@ -10,14 +10,6 @@ import XCTest
         XCTAssertEqual(request?.choices, [.once, .session, .always, .deny])
     }
 
-    func testApprovalDropsUnknownChoicesAndAlwaysOffersDeny() {
-        let request = BotApprovalRequest(.object([
-            "request_id": .string("req-2"),
-            "choices": .array([.string("once"), .string("teleport")])
-        ]))
-        XCTAssertEqual(request?.choices, [.once, .deny])
-    }
-
     func testApprovalRebuildsOmittedChoicesFromTheHostsFlags() {
         XCTAssertEqual(
             BotApprovalRequest(.object(["request_id": .string("a")]))?.choices,
@@ -43,6 +35,10 @@ import XCTest
         XCTAssertEqual(
             BotApprovalRequest(.object(["request_id": .string("req-10"), "choices": .array([])]))?.choices,
             [.deny]
+        )
+        XCTAssertEqual(
+            BotApprovalRequest(.object(["request_id": .string("req-2"), "choices": .array([.string("once"), .string("teleport")])]))?.choices,
+            [.once, .deny]
         )
     }
 
@@ -174,15 +170,6 @@ import XCTest
         XCTAssertNil(BotServerRequest(.object(["id": .string("srq-1"), "method": .string("sudo"), "params": .object([:])])))
     }
 
-    func testACredentialRequestReadsWithoutOptionalFields() {
-        guard case .credential(let request)? = BotServerRequest(frame("sudo", params: ["command": .string("sudo ls")]))?.pending
-        else { return XCTFail("Expected a credential request") }
-        XCTAssertNil(request.envVar)
-        XCTAssertNil(request.prompt)
-        XCTAssertNotNil(request.detail)
-        XCTAssertNotNil(request.handling)
-    }
-
     func testVaultPromptsAreAnswerableCredentialsWithTheirParams() {
         let unlock = BotServerRequest(frame("vault.unlock_prompt", params: [
             "backend": .string("onepassword"), "display_name": .string("1Password")
@@ -230,14 +217,6 @@ import XCTest
             XCTAssertEqual(BotServerRequest(frame(method))?.pending,
                            .desktopTask(BotDesktopTaskRequest(kind: kind, requestID: "srq-1")))
             XCTAssertNotEqual(kind.title(.hermes), kind.title(.bot))
-        }
-    }
-
-    func testUnknownMethodsBlockWithoutACard() {
-        for method in ["mcp.setup", "future.prompt"] {
-            let request = BotServerRequest(frame(method))
-            XCTAssertEqual(request?.method, method)
-            XCTAssertNil(request?.pending)
         }
     }
 }

@@ -436,7 +436,7 @@ extension CronManagementViewModelTests {
             }
         }
         let job = try XCTUnwrap(HermesCronFixture.decode([HermesCronFixture.job("a1", profile: "research")]).first)
-        let viewModel = TaskDetailViewModel(job: job, runningElapsed: nil, server: URL(string: "https://hermes.example")!,
+        let viewModel = TaskDetailViewModel(job: job, runningElapsed: 12, server: URL(string: "https://hermes.example")!,
                                             client: client)
         let listRead = expectation(description: "the list read is out")
         HermesHostFixture.onPark = { listRead.fulfill() }
@@ -452,6 +452,7 @@ extension CronManagementViewModelTests {
         XCTAssertTrue(didPause)
         XCTAssertEqual(viewModel.job.state, "paused")
         XCTAssertNil(viewModel.runningElapsed)
+        XCTAssertEqual(viewModel.lastMutation, .upsert(viewModel.job))
     }
 }
 

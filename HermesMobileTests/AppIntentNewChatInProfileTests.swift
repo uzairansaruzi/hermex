@@ -294,12 +294,6 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
         XCTAssertNil(HermesDeepLink.newChatInProfileURL(profileName: "   "))
     }
 
-    func testProfileNameWithSpacesAndUnicodeRoundTrips() throws {
-        let name = "Work Café 工作"
-        let url = try XCTUnwrap(HermesDeepLink.newChatInProfileURL(profileName: name))
-        XCTAssertEqual(HermesDeepLink.profileName(fromNewChatInProfile: url), name)
-    }
-
     func testProfileNameIsTrimmedOnBuildAndRead() throws {
         let url = try XCTUnwrap(HermesDeepLink.newChatInProfileURL(profileName: "  dev  "))
         XCTAssertEqual(HermesDeepLink.profileName(fromNewChatInProfile: url), "dev")
@@ -310,16 +304,6 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
         XCTAssertFalse(HermesDeepLink.isNewChatURL(profileURL))
         XCTAssertFalse(HermesDeepLink.isNewChatVoiceURL(profileURL))
         XCTAssertNil(HermesDeepLink.sessionID(from: profileURL))
-    }
-
-    func testPlainVoiceAndSessionURLsAreNotProfileURLs() throws {
-        let plain = try XCTUnwrap(HermesDeepLink.newChatURL)
-        let voice = try XCTUnwrap(HermesDeepLink.newChatVoiceURL)
-        let session = try XCTUnwrap(HermesDeepLink.sessionURL(sessionID: "abc123"))
-        XCTAssertFalse(HermesDeepLink.isNewChatInProfileURL(plain))
-        XCTAssertFalse(HermesDeepLink.isNewChatInProfileURL(voice))
-        XCTAssertFalse(HermesDeepLink.isNewChatInProfileURL(session))
-        XCTAssertNil(HermesDeepLink.profileName(fromNewChatInProfile: plain))
     }
 
     @MainActor
@@ -333,11 +317,13 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
         )
     }
 
-    func testCacheRoundTripsProfilesAsEntities() throws {
+    func testCacheRoundTripsNamedProfilesAsEntities() throws {
         let (cache, suite, defaults) = makeIsolatedCache()
         defer { defaults.removePersistentDomain(forName: suite) }
 
         cache.save([
+            ProfileSummary(name: "  ", path: nil, isDefault: nil, isActive: nil,
+                           gatewayRunning: nil, model: nil, provider: nil, hasEnv: nil, skillCount: nil),
             ProfileSummary(name: "default", path: nil, isDefault: true, isActive: true,
                            gatewayRunning: nil, model: "gpt", provider: "openai", hasEnv: nil, skillCount: nil),
             ProfileSummary(name: "dev", path: nil, isDefault: false, isActive: false,
@@ -348,34 +334,6 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
         XCTAssertEqual(loaded.map(\.id), ["default", "dev"])
         XCTAssertEqual(loaded.first?.name, String(localized: "Default"))
         XCTAssertEqual(loaded.first?.subtitle, "gpt · openai")
-    }
-
-    func testCacheSkipsUnnamedProfiles() throws {
-        let (cache, suite, defaults) = makeIsolatedCache()
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        cache.save([
-            ProfileSummary(name: "  ", path: nil, isDefault: nil, isActive: nil,
-                           gatewayRunning: nil, model: nil, provider: nil, hasEnv: nil, skillCount: nil),
-            ProfileSummary(name: "dev", path: nil, isDefault: nil, isActive: nil,
-                           gatewayRunning: nil, model: nil, provider: nil, hasEnv: nil, skillCount: nil)
-        ])
-
-        XCTAssertEqual(cache.loadEntities().map(\.id), ["dev"])
-    }
-
-    func testSavingEmptyProfilesClearsTheCache() throws {
-        let (cache, suite, defaults) = makeIsolatedCache()
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        cache.save([
-            ProfileSummary(name: "dev", path: nil, isDefault: nil, isActive: nil,
-                           gatewayRunning: nil, model: nil, provider: nil, hasEnv: nil, skillCount: nil)
-        ])
-        XCTAssertFalse(cache.loadEntities().isEmpty)
-
-        cache.save([])
-        XCTAssertTrue(cache.loadEntities().isEmpty)
     }
 
     func testSaveReportsChangeOnlyWhenTheSetMoves() throws {

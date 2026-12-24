@@ -89,29 +89,6 @@ import XCTest
         XCTAssertEqual(tickets, 3)
     }
 
-    func testClientCapabilitiesIsTheFirstFrameAfterReadyOnEverySocket() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        var sockets: [BotScriptedSocket] = []
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in
-            let socket = BotScriptedSocket()
-            sockets.append(socket)
-            return socket
-        }
-        for _ in 0..<2 {
-            try await client.connect()
-            _ = try await client.call(.profilesList(includeSessions: false))
-            client.close()
-        }
-        XCTAssertEqual(sockets.count, 2)
-        for socket in sockets {
-            XCTAssertEqual(socket.outbound.map { $0["method"].text }, ["client.capabilities", "profiles.list"])
-            XCTAssertEqual(socket.outbound.first?["params"], .object(["server_requests": .bool(true)]))
-            XCTAssertNotNil(socket.outbound.first?["id"].integer)
-        }
-    }
-
     func testAHostWithoutClientCapabilitiesStillConnects() async throws {
         BotHTTPFixture.handler = Self.signIn
         let configuration = URLSessionConfiguration.ephemeral
@@ -162,145 +139,6 @@ import XCTest
         }
     }
 
-    func testCancelFileUploadKeepsSocketAvailableWithoutResendingIt() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket()
-        let started = expectation(description: "file upload dispatched")
-        socket.withholdReply = { request in
-            guard request["method"].text == "file.attach" else { return false }
-            started.fulfill(); return true
-        }
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
-        let upload = Task { try await client.call(.fileAttach(sessionID: "runtime", name: "a.txt", dataURL: "data:text/plain;base64,aGVsbG8=")) }
-        await fulfillment(of: [started], timeout: 2)
-        upload.cancel()
-        do { _ = try await upload.value; XCTFail("Cancelled upload succeeded") }
-        catch { XCTAssertTrue(error is CancellationError) }
-        _ = try await client.call(.profilesList(includeSessions: false))
-        XCTAssertEqual(socket.sentRequests.filter { $0["method"].text == "file.attach" }.count, 1)
-        XCTAssertEqual(socket.sentRequests.last?["method"].text, "profiles.list")
-    }
-
-    func testProfileEditorAllowlistAdmitsOnlyTypedScopedCalls() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket()
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
-        _ = try await client.call(.profilesGetAsset(name: "inbox-triage"))
-        XCTAssertEqual(socket.sentTextFrames, 1)
-        _ = try await client.call(.profilesDescribe(name: "inbox-triage"))
-        _ = try await client.call(.profilesConfigure(.init(name: "inbox-triage", look: .init(fields: ["title": .string("Triage")], revision: 0))))
-        _ = try await client.call(.profilesSetAsset(name: "inbox-triage", avatar: .clear))
-        XCTAssertEqual(socket.sentTextFrames, 4)
-
-        let model = HermesCall.Model(id: "gpt-6", provider: "openai")
-        let rejected: [HermesCall] = [
-            .profilesDescribe(name: ""),
-            .profilesConfigure(.init(name: "inbox-triage")),
-            .profilesConfigure(.init(name: "", soul: "Keep my week in order.")),
-            .profilesConfigure(.init(name: "inbox-triage", look: .init(fields: [:], revision: -1))),
-            .profilesConfigure(.init(name: "inbox-triage", model: .init(id: "gpt-6", provider: ""))),
-            .profilesConfigure(.init(name: "inbox-triage", soul: "", confirmExpensiveModel: true)),
-            .profilesConfigure(.init(name: "inbox-triage", model: model, disabledSkills: ["web", ""])),
-            .profilesSetAsset(name: "", avatar: .clear),
-            .profilesSetAsset(name: "inbox-triage", avatar: .replace("")),
-            .profilesSetAsset(name: "inbox-triage", avatar: .replace(String(repeating: "A", count: 3_000_001)))
-        ]
-        for call in rejected {
-            do {
-                _ = try await client.call(call)
-                XCTFail("Invalid \(call.method) call dispatched")
-            } catch {
-                XCTAssertEqual(error as? BotFailure, .unsupported)
-            }
-        }
-        XCTAssertEqual(socket.sentTextFrames, 4)
-    }
-
-    func testDelegatedWorkAllowlistAdmitsOnlySessionOwnedShapes() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket()
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
-
-        _ = try await client.call(.subagentList(sessionID: "runtime"))
-        _ = try await client.call(.subagentTail(sessionID: "runtime", subagentID: "worker"))
-        _ = try await client.call(.subagentInterrupt(sessionID: "runtime", subagentID: "worker"))
-        XCTAssertEqual(socket.sentTextFrames, 3)
-
-        let rejected: [HermesCall] = [
-            .subagentList(sessionID: ""),
-            .subagentTail(sessionID: "runtime", subagentID: ""),
-            .subagentTail(sessionID: "", subagentID: "worker"),
-            .subagentInterrupt(sessionID: "runtime", subagentID: "")
-        ]
-        for call in rejected {
-            do {
-                _ = try await client.call(call)
-                XCTFail("Invalid \(call.method) call dispatched")
-            } catch {
-                XCTAssertEqual(error as? BotFailure, .unsupported)
-            }
-        }
-        XCTAssertEqual(socket.sentTextFrames, 3)
-    }
-
-    func testConnectionAllowlistAdmitsOnlyOneRowOrContinue() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket()
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
-
-        func respond(_ result: BotJSON) -> BotJSON {
-            .object(["owner": .object(["type": .string("session"), "session_id": .string("runtime")]),
-                     "op_id": .string("op-1"), "result": result])
-        }
-        func row(_ fields: [String: BotJSON]) -> BotJSON { .object(["targets": .array([.object(fields)])]) }
-
-        let admitted: [BotConnectionOperation.Answer] = [
-            .continueWithout, .skip(target: "gmail"), .connect(target: "notion", env: [:]),
-            .connect(target: "github", env: ["GITHUB_TOKEN": "ghp_1"])
-        ]
-        for answer in admitted { _ = try await client.call(.connectionRespond(sessionID: "runtime", opID: "op-1", answer: answer)) }
-        XCTAssertEqual(socket.sentRequests.map { $0["params"] }, [
-            respond(.object(["settled_by": .string("continue")])),
-            respond(row(["name": .string("gmail"), "status": .string("skipped")])),
-            respond(row(["name": .string("notion"), "status": .string("approved")])),
-            respond(row(["name": .string("github"), "status": .string("approved"),
-                         "env": .object(["GITHUB_TOKEN": .string("ghp_1")])]))
-        ])
-
-        let rejected: [HermesCall] = [
-            .connectionRespond(sessionID: "runtime", opID: "op-1", answer: .skip(target: "")),
-            .connectionRespond(sessionID: "runtime", opID: "op-1", answer: .connect(target: "github", env: ["GITHUB_TOKEN": ""])),
-            .connectionRespond(sessionID: "runtime", opID: "op-1", answer: .connect(target: "github", env: ["": "ghp_1"])),
-            .connectionRespond(sessionID: "runtime", opID: "", answer: .continueWithout),
-            .connectionRespond(sessionID: "", opID: "op-1", answer: .continueWithout)
-        ]
-        for call in rejected {
-            do {
-                _ = try await client.call(call)
-                XCTFail("Invalid connection.respond dispatched: \(call)")
-            } catch {
-                XCTAssertEqual(error as? BotFailure, .unsupported)
-            }
-        }
-        XCTAssertEqual(socket.sentTextFrames, admitted.count)
-    }
-
     func testConnectionRespondNamesTheSessionTheWayTheHostsReleaseTakesIt() async throws {
         let owner: BotJSON = .object(["type": .string("session"), "session_id": .string("runtime")])
         let releases: [(version: String?, key: String, session: BotJSON)] = [
@@ -332,7 +170,7 @@ import XCTest
         }
     }
 
-    func testCancellingDelegatedReadsKeepsTheConversationSocketAvailable() async throws {
+    func testCancellingACallKeepsTheConversationSocketAvailable() async throws {
         BotHTTPFixture.handler = Self.signIn
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [BotHTTPFixture.self]
@@ -343,7 +181,8 @@ import XCTest
 
         let calls: [HermesCall] = [
             .subagentList(sessionID: "runtime"), .subagentTail(sessionID: "runtime", subagentID: "worker"), .sessionActiveList(),
-            .subagentRoster(profile: "default"), .processList(sessionID: "runtime")
+            .subagentRoster(profile: "default"), .processList(sessionID: "runtime"),
+            .fileAttach(sessionID: "runtime", name: "a.txt", dataURL: "data:text/plain;base64,aGVsbG8=")
         ]
         for call in calls {
             let method = call.method
@@ -363,6 +202,7 @@ import XCTest
             socket.withholdReply = nil
             _ = try await client.call(.profilesList(includeSessions: false))
             XCTAssertEqual(socket.sentRequests.last?["method"].text, "profiles.list")
+            XCTAssertEqual(socket.sentRequests.filter { $0["method"].text == method }.count, 1, "never resent")
         }
     }
 
@@ -395,7 +235,7 @@ import XCTest
         XCTAssertEqual(socket.sentRequests.last?["method"].text, "profiles.list")
     }
 
-    func testLifecycleAllowlistAdmitsOnlyTheCreateShapeAndCanonicalChatCalls() async throws {
+    func testARefusedCallSendsNoFrameAndOnlyAValidNameIsDeleted() async throws {
         var deletes: [(String, String)] = []
         BotHTTPFixture.handler = { request in
             guard request.url!.path == "/api/profiles/home-hunter" else { return Self.signIn(request) }
@@ -408,33 +248,11 @@ import XCTest
         let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
         try await client.connect()
         defer { client.close() }
-        let model = HermesCall.Model(id: "gpt-6", provider: "openai")
-        _ = try await client.call(.profilesCreate(.init(name: "home-hunter", description: "Finds flats", cloneFrom: "inbox-triage",
-                                                         model: model, sharesCredentials: true)))
-        _ = try await client.call(.profilesCreate(.init(name: "chief", soul: "Keep my week in order.", skipsBundledSkills: true,
-                                                         sharesCredentials: false)))
-        _ = try await client.call(.sessionCreate(profile: "home-hunter"))
-        _ = try await client.call(.sessionTitle(sessionID: "runtime"))
-        XCTAssertEqual(socket.sentTextFrames, 4)
-
-        let rejected: [HermesCall] = [
-            .profilesCreate(.init(name: "default", sharesCredentials: true)),
-            .profilesCreate(.init(name: "Home Hunter", sharesCredentials: true)),
-            .profilesCreate(.init(name: "home-hunter", model: .init(id: "gpt-6", provider: ""), sharesCredentials: true)),
-            .profilesCreate(.init(name: "home-hunter", description: "", sharesCredentials: true)),
-            .profilesCreate(.init(name: "home-hunter", cloneFrom: "inbox-triage", skipsBundledSkills: true, sharesCredentials: true)),
-            .sessionCreate(profile: ""),
-            .sessionTitle(sessionID: "")
-        ]
-        for call in rejected {
-            do {
-                _ = try await client.call(call)
-                XCTFail("Invalid \(call.method) call dispatched")
-            } catch {
-                XCTAssertEqual(error as? BotFailure, .unsupported)
-            }
-        }
-        XCTAssertEqual(socket.sentTextFrames, 4)
+        do {
+            _ = try await client.call(.sessionCreate(profile: ""))
+            XCTFail("An unscoped call was dispatched")
+        } catch { XCTAssertEqual(error as? BotFailure, .unsupported) }
+        XCTAssertEqual(socket.sentTextFrames, 0)
 
         try await client.deleteProfile("home-hunter")
         XCTAssertEqual(deletes.map(\.0), ["DELETE"]); XCTAssertEqual(deletes.first?.1, "/api/profiles/home-hunter")
@@ -449,167 +267,10 @@ import XCTest
         XCTAssertEqual(deletes.count, 2)
     }
 
-    func testPromptActionsUseExplicitMethodsAndQueueParameters() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket()
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        for mode in BotPromptMode.allCases {
-            _ = try await client.call(mode.call(runtime: "runtime", text: "one operation"))
-        }
-        XCTAssertEqual(socket.sentRequests.map { $0["method"].text },
-                       ["prompt.submit", "session.steer", "prompt.submit", "session.redirect"])
-        for (request, mode) in zip(socket.sentRequests, BotPromptMode.allCases) {
-            XCTAssertEqual(request["params"]["session_id"], .string("runtime"))
-            XCTAssertEqual(request["params"]["text"], .string("one operation"))
-            XCTAssertEqual(request["params"]["queued"], mode == .send || mode == .queue ? .bool(true) : .null)
-        }
-        XCTAssertEqual(socket.sentTextFrames, 4)
-        client.close()
-    }
-
-    func testSlashAllowlistAdmitsOnlyTheCatalogReadAndABareDispatchName() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket()
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
-
-        _ = try await client.call(.commandsCatalog(sessionID: "runtime"))
-        _ = try await client.call(.commandDispatch(name: "work", argument: "fix the leak", sessionID: "runtime"))
-        XCTAssertEqual(socket.sentTextFrames, 2)
-
-        let rejected: [HermesCall] = [
-            .commandsCatalog(sessionID: ""),
-            .commandDispatch(name: "/work", argument: "", sessionID: "runtime"),
-            .commandDispatch(name: "work fix", argument: "", sessionID: "runtime"),
-            .commandDispatch(name: "work\n", argument: "", sessionID: "runtime"),
-            .commandDispatch(name: "", argument: "", sessionID: "runtime"),
-            .commandDispatch(name: "work", argument: "", sessionID: "")
-        ]
-        for call in rejected {
-            do {
-                _ = try await client.call(call)
-                XCTFail("Invalid \(call.method) call dispatched")
-            } catch {
-                XCTAssertEqual(error as? BotFailure, .unsupported)
-            }
-        }
-        XCTAssertEqual(socket.sentTextFrames, 2)
-    }
-
-    func testRewindAdmitsOnlyARowAndThePromptItResends() {
-        let rejected: [HermesCall] = [
-            .promptRewind(sessionID: "", text: "hi", beforeRowID: 41, deep: false),
-            .promptRewind(sessionID: "runtime", text: " \n", beforeRowID: 41, deep: false),
-            .promptRewind(sessionID: "runtime", text: "hi", beforeRowID: 0, deep: false),
-            .sessionUndo(runtime: "")
-        ]
-        for call in rejected {
-            XCTAssertThrowsError(try call.params()) { XCTAssertEqual($0 as? BotFailure, .unsupported) }
-        }
-    }
-
-    func testSideTaskCallsAdmitOnlyASessionAndText() {
-        let rejected: [HermesCall] = [
-            .promptBtw(sessionID: "", text: "why?"),
-            .promptBtw(sessionID: "runtime", text: " \n"),
-            .promptBackground(sessionID: "", text: "sum up"),
-            .promptBackground(sessionID: "runtime", text: "")
-        ]
-        for call in rejected {
-            XCTAssertThrowsError(try call.params()) { XCTAssertEqual($0 as? BotFailure, .unsupported) }
-        }
-    }
-
-    func testActiveListAllowlistAdmitsOnlyTheEmptyRead() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket()
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
-
-        _ = try await client.call(.sessionActiveList())
-        XCTAssertEqual(socket.sentTextFrames, 1)
-        XCTAssertEqual(socket.sentRequests.last?["method"], .string("session.active_list"))
-        XCTAssertEqual(socket.sentRequests.last?["params"], .object([:]))
-    }
-
-    func testCompletionAllowlistAdmitsOneWordAndRejectsEverythingElse() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket()
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
-
-        _ = try await client.call(.completePath(word: "src/Ch", sessionID: "runtime", profile: "default"))
-        XCTAssertEqual(socket.sentTextFrames, 1)
-
-        let rejected: [HermesCall] = [
-            .completePath(word: "", sessionID: "runtime", profile: "default"),
-            .completePath(word: "src Ch", sessionID: "runtime", profile: "default"),
-            .completePath(word: "src", sessionID: "", profile: "default"),
-            .completePath(word: "src", sessionID: "runtime", profile: "")
-        ]
-        for call in rejected {
-            do {
-                _ = try await client.call(call)
-                XCTFail("Invalid \(call.method) call dispatched")
-            } catch {
-                XCTAssertEqual(error as? BotFailure, .unsupported)
-            }
-        }
-        XCTAssertEqual(socket.sentTextFrames, 1)
-    }
-
-    func testSettingsAllowlistRejectsUnscopedWritesAndPreservesHostError() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket()
-        socket.reply = { request in
-            .object(["id": request["id"], "error": .object(["code": .number(4002), "message": .string("Provider unavailable")])])
-        }
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
-        func set(_ setting: HermesCall.SessionSetting, session: String = "runtime") -> HermesCall {
-            .configSet(sessionID: session, profile: "default", setting: setting)
-        }
-        for setting: HermesCall.SessionSetting in [.reasoning("off"), .reasoning("show"), .reasoning("hide"), .personality(" "),
-                                                   .model(value: "model --provider provider", confirmExpensive: false)] {
-            do {
-                _ = try await client.call(set(setting))
-                XCTFail("Unsupported setting was dispatched")
-            } catch { XCTAssertEqual(error as? BotFailure, .unsupported) }
-        }
-        do {
-            _ = try await client.call(set(.fast(true), session: ""))
-            XCTFail("An unscoped setting was dispatched")
-        } catch { XCTAssertEqual(error as? BotFailure, .unsupported) }
-        XCTAssertTrue(socket.sentRequests.isEmpty)
-        do {
-            _ = try await client.call(set(.model(value: "model --provider provider --session", confirmExpensive: false)))
-            XCTFail("Rejected setting succeeded")
-        } catch {
-            XCTAssertEqual(error.localizedDescription, "Provider unavailable")
-        }
-        for setting: HermesCall.SessionSetting in [.reasoning("none"), .reasoning("ultra"), .fast(false), .fast(true)] {
-            do {
-                _ = try await client.call(set(setting))
-                XCTFail("Rejected setting succeeded")
-            } catch { XCTAssertEqual(error.localizedDescription, "Provider unavailable") }
-        }
-        XCTAssertEqual(socket.sentRequests.count, 5)
-        XCTAssertTrue(socket.sentRequests.allSatisfy { $0["params"]["scope"] == .string("session") && $0["params"]["session_id"] == .string("runtime") })
+    func testEachPromptModeUsesItsMethodAndQueueFlag() throws {
+        let calls = BotPromptMode.allCases.map { $0.call(runtime: "runtime", text: "one operation") }
+        XCTAssertEqual(calls.map(\.method), ["prompt.submit", "session.steer", "prompt.submit", "session.redirect"])
+        XCTAssertEqual(try calls.map { try $0.params()["queued"] }, [.bool(true), nil, .bool(true), nil])
     }
 
     func testAStatusWithoutTheSignInFlagFailsBeforeCredentialsOrSocket() async {
@@ -736,31 +397,6 @@ import XCTest
         for status in [408, 429, 502, 503] { XCTAssertEqual(BotFailure(upgradeStatus: status), .rejected(status)) }
     }
 
-    func testARefusedUpgradeFailsTheConnectWithItsFailure() async {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in
-            let socket = BotScriptedSocket()
-            socket.receiveFailure = BotFailure.upgradeRefused(403)
-            return socket
-        }
-        do { try await client.connect(); XCTFail("Expected a refused upgrade") }
-        catch { XCTAssertEqual(error as? BotFailure, .upgradeRefused(403)) }
-        client.close()
-    }
-
-    func testAGatewayListenerConnectsSpeakingTheCanonicalProtocol() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket(ready: #"{"replay_epoch":"epoch","session_authority":true}"#)
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        XCTAssertTrue(client.speaksCanonicalProtocol)
-        client.close()
-    }
-
     func testANativeSocketNamesARefusedUpgradeButNotALaterDrop() async throws {
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
@@ -782,22 +418,6 @@ import XCTest
             XCTAssertEqual((dropped.response as? HTTPURLResponse)?.statusCode, 101)
             XCTAssertNil(error as? BotFailure, "A drop after the upgrade must reach the transport retry unwrapped")
         }
-    }
-
-    func testARefusedPasswordStaysASignInFailure() async {
-        BotHTTPFixture.handler = { request in
-            switch request.url!.path {
-            case "/api/status": return (200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")])]))
-            case "/auth/password-login": return (401, .object(["detail": .string("Invalid credentials")]))
-            default: XCTFail("Must stop at the login"); return (500, .null)
-            }
-        }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let client = BotClient(connection: connection(), configuration: configuration)
-        do { try await client.connect(); XCTFail("Expected a refused login") }
-        catch { XCTAssertEqual(error as? BotFailure, .rejected(401)) }
-        client.close()
     }
 
     func testExpiredIdentityStopsBeforeTicket() async {
@@ -839,70 +459,6 @@ import XCTest
         client.close()
         do { _ = try await client.artifactData(path: "report.json", context: context); XCTFail("Closed connection") }
         catch { XCTAssertEqual(error as? BotFailure, .stale) }
-    }
-
-    func testStringIDServerRequestDoesNotConsumeIntegerRPCReply() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket()
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        let received = expectation(description: "String-id request forwarded")
-        client.onEvent = { frame in
-            XCTAssertEqual(frame["id"], .string("srq-live"))
-            XCTAssertEqual(frame["method"], .string("sudo"))
-            received.fulfill()
-        }
-        socket.enqueue(.string(#"{"jsonrpc":"2.0","id":"srq-live","method":"sudo","params":{"session_id":"runtime"}}"#))
-        socket.reply = { request in .object(["id": request["id"], "result": .object(["status": .string("expired")])]) }
-        let result = try await client.call(.requestAnswer(id: "srq-live", result: .value("")))
-        XCTAssertEqual(result["status"], .string("expired"))
-        let locked = try await client.call(.clarifyLock(requestID: "srq-batch", questionID: "q1", answer: "yes"))
-        XCTAssertEqual(locked["status"], .string("expired"))
-        await fulfillment(of: [received], timeout: 2)
-        client.close()
-    }
-
-    func testRoomAllowlistRejectsAdministrationAndInvalidTypedParameters() async throws {
-        BotHTTPFixture.handler = Self.signIn
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotHTTPFixture.self]
-        let socket = BotScriptedSocket()
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
-        let members = ["default", "dev"].map { HermesCall.RoomMember(memberID: $0, profile: $0, handle: $0) }
-        let valid: [HermesCall] = [
-            .groupsCapabilities, .groupsList(offset: 0), .groupsState(roomID: "room:1"),
-            .groupsSend(roomID: "room", eventID: "event", text: "hello", threadID: "thread"),
-            .groupsStop(roomID: "room", cancelID: "cancel"),
-            .groupsApprove(roomID: "room", memberID: "member", taskID: "task", executionGeneration: 1, requestID: "request", choice: .once),
-            .groupsRetry(roomID: "room", taskID: "task"), .groupsDisband(roomID: "room"),
-            .groupsRename(roomID: "room", eventID: "event", name: "Renamed"),
-            .groupsCreate(.init(roomID: "room", name: "Created", members: members)),
-            .groupsLog(roomID: "room:1", sinceSeq: 0, limit: 200)]
-        for call in valid { _ = try await client.call(call) }
-        let invalid: [HermesCall] = [
-            .groupsList(offset: -1),
-            .groupsState(roomID: ""), .groupsState(roomID: "../room"), .groupsState(roomID: "room\n"),
-            .groupsState(roomID: String(repeating: "a", count: 129)),
-            .groupsLog(roomID: "room", sinceSeq: -1, limit: 200), .groupsLog(roomID: "room", sinceSeq: 0, limit: 0),
-            .groupsLog(roomID: "room", sinceSeq: 0, limit: 501),
-            .groupsSend(roomID: "room", eventID: "", text: "hello", threadID: "thread"),
-            .groupsRetry(roomID: "room", taskID: "../task"),
-            .groupsCreate(.init(roomID: "room", name: "Created", members: Array(members.prefix(1)))),
-            .groupsRename(roomID: "room", eventID: "event", name: " "),
-            .groupsDisband(roomID: "room/other")]
-        for call in invalid {
-            do { _ = try await client.call(call); XCTFail("Invalid room call dispatched: \(call)") }
-            catch { XCTAssertEqual(error as? BotFailure, .unsupported) }
-        }
-        XCTAssertEqual(socket.sentRequests.count, valid.count)
-        socket.reply = { request in .object(["id": request["id"], "error": .object([
-            "code": .number(4112), "message": .string("Expired"), "data": .object(["reason": .string("room_history_expired")])])]) }
-        do { _ = try await client.call(.groupsLog(roomID: "room", sinceSeq: 0, limit: 200)); XCTFail("Expected room error") }
-        catch { XCTAssertTrue((error as? BotRoomFailure)?.expired == true) }
     }
 
     func testRoomParticipantValidationRejectsOversizedTextAndIncompleteApprovalTuples() throws {

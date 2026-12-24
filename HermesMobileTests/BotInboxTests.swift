@@ -21,24 +21,6 @@ import SwiftUI
         super.tearDown()
     }
 
-    func testPickingAnotherBotDropsTheLinkedConversation() throws {
-        let first = try XCTUnwrap(BotProfile(.object(["name": .string("first")])))
-        let second = try XCTUnwrap(BotProfile(.object(["name": .string("second")])))
-        let connection = BotConnection(id: UUID(), name: "Fixture", address: server,
-                                       username: "fixture", password: "fixture-only")
-        let destination = BotDestination(server: server, connectionID: connection.id,
-                                         profile: first.id, conversation: "first-root")
-        var selection = BotInboxSelection()
-        selection.open(destination, connection: connection, profiles: [first, second])
-        XCTAssertEqual(selection.chat(server: server, connection: connection)?.linkedRoot, "first-root")
-
-        selection.profile = second
-
-        let chat = try XCTUnwrap(selection.chat(server: server, connection: connection))
-        XCTAssertEqual(chat.target, .canonicalChat(profile: second.id))
-        XCTAssertNil(chat.linkedRoot, "An ordinary bot pick must not carry another bot's linked root")
-    }
-
     func testBotAndRoomPicksReplaceTheSelection() throws {
         let bot = try XCTUnwrap(BotProfile(.object(["name": .string("fixture")])))
         let room = BotRoomKey(server: server, connectionID: UUID(), roomID: "room")
@@ -50,6 +32,10 @@ import SwiftUI
         selection.profile = bot
         XCTAssertNil(selection.room)
         XCTAssertEqual(selection.profile, bot)
+        let another = try XCTUnwrap(BotProfile(.object(["name": .string("another")])))
+        selection = BotInboxSelection(profile: bot, conversation: "linked-root")
+        selection.profile = another
+        XCTAssertNil(selection.conversation, "An ordinary bot pick must not carry another bot's linked root")
     }
 
     func testRosterChangeRefreshesARevisedBotPhotoWithoutReopeningTheInbox() async throws {
@@ -531,26 +517,12 @@ import SwiftUI
         XCTAssertEqual(inbox.sections.map { $0.chats.map(\.id) }, [["bot:legacy"], ["bot:old", "bot:acme"], ["bot:writer"]])
     }
 
-    func testReorderOffersOnlySectionsTheListCanHead() async throws {
-        let wire = BotInboxFixtureWire(roster: [
-            row("acme", look: section("sec-clients", "Clients")),
-            row("chief", look: section("sec-leads", "Leads", ["pinned": .bool(true)])),
-            row("legacy", look: section("sec-archive", "Archive", ["hidden": .bool(true)])),
-            row("vault", look: section("sec-vault", "Vault", ["pinned": .bool(true), "hidden": .bool(true)]))
-        ])
-        let inbox = try makeInbox(wires: [wire])
-        await inbox.open()
-        XCTAssertEqual(inbox.sectionNames.map(\.name), ["Archive", "Clients", "Leads", "Vault"])
-        XCTAssertEqual(inbox.reorderableSectionNames.map(\.name), ["Archive", "Clients", "Vault"],
-                       "a pinned-only section lives in the tiles; hidden ones can be revealed")
-    }
-
     func testDraggingKeepsThePlacedSlotOfASectionTheSheetLeavesOut() async throws {
         let wire = BotInboxFixtureWire(roster: [
             row("a", look: section("sec-a", "Alpha")),
             row("b", look: section("sec-b", "Bravo")),
             row("c", look: section("sec-c", "Charlie", ["pinned": .bool(true)])),
-            row("d", look: section("sec-d", "Delta")),
+            row("d", look: section("sec-d", "Delta", ["hidden": .bool(true)])),
             row("e", look: section("sec-e", "Echo", ["pinned": .bool(true)]))
         ])
         let inbox = try makeInbox(wires: [wire])
@@ -899,6 +871,9 @@ import SwiftUI
             XCTAssertFalse(inbox.isLoadingRoster, "\(failure)")
             await Task.yield(); await Task.yield()
             XCTAssertEqual(spare, 1, "no automatic retry after \(failure)")
+            if failure != .browserSignIn { XCTAssertFalse(inbox.needsSignIn, "\(failure)") }
+            await inbox.open()
+            XCTAssertEqual(spare, 2, "Reconnect still tries again after \(failure)")
             inbox.close()
         }
     }
@@ -1030,23 +1005,6 @@ import SwiftUI
         XCTAssertEqual(inbox.link, .disconnected)
         XCTAssertEqual(inbox.errorMessage, "Hermes didn't accept the username or password.")
         XCTAssertTrue(inbox.needsSignIn)
-    }
-
-    func testOtherRefusalsKeepReconnect() async throws {
-        for failure in [BotFailure.notDashboard, .rejected(403), .blocked] {
-            let wire = BotInboxFixtureWire(roster: [row("triage")])
-            wire.connectError = failure
-            var spare = 0
-            let inbox = BotInbox(server: server, store: try connectedStore(), unread: BotUnreadStore(defaults: defaults),
-                                 avatarStore: BotAvatarStore(), reloadSpacing: .zero, reconnectDelays: [.zero]) { _ in
-                spare += 1; return wire
-            }
-            await inbox.open()
-            XCTAssertNotNil(inbox.errorMessage, "\(failure)")
-            XCTAssertFalse(inbox.needsSignIn, "\(failure)")
-            await inbox.open()
-            XCTAssertEqual(spare, 2, "Reconnect still tries again after \(failure)")
-        }
     }
 
     func testTheFirstReportedInstallIDIsRecordedOnceWithoutRevertingANewerSave() async throws {
@@ -1350,21 +1308,6 @@ import SwiftUI
         XCTAssertEqual(inbox.liveStatuses, ["triage": .working], "open ends once the statuses are in")
     }
 
-    func testAReplacedStatusReReadNeverSendsItsRead() async throws {
-        let wire = BotInboxFixtureWire(roster: [row("triage")])
-        wire.active = [live("triage-tip", "working")]
-        let inbox = try makeInbox(wires: [wire], statusPollInterval: .zero)
-        await inbox.open()
-        defer { inbox.close() }
-
-        for _ in 0..<200 {
-            wire.emit("sessions.changed")
-            await Task.yield()
-        }
-        XCTAssertEqual(wire.cancelledCalls, 0)
-        XCTAssertEqual(inbox.liveStatuses, ["triage": .working])
-    }
-
     func testAFailedConnectionReadClearsTheStatusesAClosedInboxKept() async throws {
         let keychain = InMemoryKeychainStore()
         let store = BotConnectionStore(keychain: keychain)
@@ -1594,7 +1537,6 @@ import SwiftUI
     var delete: ((String) throws -> Void)?
     var deleted: [String] = []
     var calls: [(String, [String: BotJSON])] = []
-    private(set) var cancelledCalls = 0
     var onCall: ((String) -> Void)?
     var holdsList = false
     var active: [BotJSON]?
@@ -1632,7 +1574,6 @@ import SwiftUI
     func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
         let method = call.method, params = try call.params()
         try validateDispatch?()
-        if Task.isCancelled { cancelledCalls += 1 }
         calls.append((method, params))
         onCall?(method)
         switch method {

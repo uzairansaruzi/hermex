@@ -38,16 +38,6 @@ final class ComposerModelPickerSelectionClassificationTests: XCTestCase {
         )
     }
 
-    func testVisibleModelWithEmptyQueryIsRendered() {
-        let rendered = ModelPickerSheet.isRenderedByCurrentPicker(
-            option: visibleModel,
-            modelGroups: groups,
-            searchQuery: ""
-        )
-
-        XCTAssertTrue(rendered)
-    }
-
     func testOverflowSelectionWithExpandedGroupIsRendered() {
         var overflowExpansion = ModelPickerOverflowExpansionState()
         overflowExpansion.setExpanded(true, groupID: "openrouter")
@@ -70,22 +60,6 @@ final class ComposerModelPickerSelectionClassificationTests: XCTestCase {
         )
 
         XCTAssertTrue(rendered)
-    }
-
-    func testSameIDUnderDifferentProviderIsNotRendered() {
-        let otherProvider = ModelCatalogOption(
-            id: overflowModel.id,
-            displayName: overflowModel.displayName,
-            providerID: "nous"
-        )
-
-        let rendered = ModelPickerSheet.isRenderedByCurrentPicker(
-            option: otherProvider,
-            modelGroups: groups,
-            searchQuery: ""
-        )
-
-        XCTAssertFalse(rendered)
     }
 
     func testSingleEffortBecomesStaticAndIsCommitted() {

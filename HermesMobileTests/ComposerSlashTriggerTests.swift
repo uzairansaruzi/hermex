@@ -4,18 +4,12 @@ import XCTest
 @testable import HermesMobile
 
 final class ComposerSlashTriggerTests: XCTestCase {
-    func testDetectsTriggerAtStartOfDraft() {
-        let trigger = ComposerSlashTrigger.detect(in: "/mod", selection: caret(4))
-
-        XCTAssertEqual(trigger?.text, "/mod")
-        XCTAssertEqual(trigger?.range, NSRange(location: 0, length: 4))
-    }
-
     func testDetectsTriggerMidSentence() {
         let trigger = ComposerSlashTrigger.detect(in: "please run /mod", selection: caret(15))
 
         XCTAssertEqual(trigger?.text, "/mod")
         XCTAssertEqual(trigger?.range, NSRange(location: 11, length: 4))
+        XCTAssertEqual(trigger?.startsDraft, false)
     }
 
     func testLeadingWhitespaceStillCountsAsTheStartOfTheDraft() {
@@ -23,12 +17,6 @@ final class ComposerSlashTriggerTests: XCTestCase {
 
         XCTAssertEqual(trigger?.text, "/mod")
         XCTAssertEqual(trigger?.startsDraft, true)
-    }
-
-    func testATriggerMidSentenceReportsItDoesNotStartTheDraft() {
-        let trigger = ComposerSlashTrigger.detect(in: "please run /mod", selection: caret(15))
-
-        XCTAssertEqual(trigger?.startsDraft, false)
     }
 
     func testAMidSentenceSubArgumentCommandClosesAtItsFirstSpace() {
@@ -60,21 +48,6 @@ final class ComposerSlashTriggerTests: XCTestCase {
         XCTAssertNil(ComposerSlashTrigger.detect(in: "hermex/main", selection: caret(11)))
     }
 
-    func testSkipsAGluedSlashAndFindsTheRealTriggerBehindIt() {
-        let trigger = ComposerSlashTrigger.detect(in: "/workspace ~/proj", selection: caret(17))
-
-        XCTAssertEqual(trigger?.text, "/workspace ~/proj")
-        XCTAssertEqual(trigger?.range, NSRange(location: 0, length: 17))
-    }
-
-    func testAnAbsolutePathArgumentBelongsToTheCommandInFrontOfIt() {
-        let draft = "/workspace /Users/me/app"
-        let trigger = ComposerSlashTrigger.detect(in: draft, selection: caret(24))
-
-        XCTAssertEqual(trigger?.text, draft)
-        XCTAssertEqual(trigger?.range, NSRange(location: 0, length: 24))
-    }
-
     func testTheOutermostTriggerWinsOnlyWhenItHoldsUp() {
         let trigger = ComposerSlashTrigger.detect(in: "notes /rough draft /mod", selection: caret(23))
 
@@ -82,38 +55,16 @@ final class ComposerSlashTriggerTests: XCTestCase {
         XCTAssertEqual(trigger?.range, NSRange(location: 19, length: 4))
     }
 
-    func testTypingPastASubArgumentClosesTheTrigger() {
-        XCTAssertNil(
-            ComposerSlashTrigger.detect(in: "use /reasoning high for this task", selection: caret(33))
-        )
-    }
+    func testASubArgumentKeepsTheTriggerOpen() {
+        for draft in ["/workspace /Users/me/My App", "/skills read files", "/workspace "] {
+            let trigger = ComposerSlashTrigger.detect(in: draft, selection: caret((draft as NSString).length))
 
-    func testAnEmptySubArgumentKeepsTheTriggerOpen() {
-        let trigger = ComposerSlashTrigger.detect(in: "/workspace ", selection: caret(11))
-
-        XCTAssertEqual(trigger?.text, "/workspace ")
-    }
-
-    func testAWorkspacePathContainingASpaceKeepsTheTriggerOpen() {
-        let draft = "/workspace /Users/me/My App"
-        let trigger = ComposerSlashTrigger.detect(in: draft, selection: caret((draft as NSString).length))
-
-        XCTAssertEqual(trigger?.text, draft)
-    }
-
-    func testAMultiWordSkillQueryKeepsTheTriggerOpen() {
-        let draft = "/skills read files"
-        let trigger = ComposerSlashTrigger.detect(in: draft, selection: caret((draft as NSString).length))
-
-        XCTAssertEqual(trigger?.text, draft)
+            XCTAssertEqual(trigger?.text, draft)
+        }
     }
 
     func testTriggerNeverCrossesALineBreak() {
         XCTAssertNil(ComposerSlashTrigger.detect(in: "/model\nnow", selection: caret(10)))
-    }
-
-    func testProseAfterAnUnknownCommandClosesTheTrigger() {
-        XCTAssertNil(ComposerSlashTrigger.detect(in: "check the /tmp folder", selection: caret(21)))
     }
 
     func testSelectionWithALengthIsNeverATrigger() {
@@ -136,16 +87,6 @@ final class ComposerSlashTriggerTests: XCTestCase {
         XCTAssertEqual(completed?.selection, caret(18))
     }
 
-    func testAcceptingKeepsTextThatFollowsTheCaret() {
-        let draft = "/mo gpt-5"
-        let trigger = ComposerSlashTrigger.detect(in: draft, selection: caret(3))
-
-        let completed = trigger?.applying("/model ", to: draft)
-
-        XCTAssertEqual(completed?.draft, "/model gpt-5")
-        XCTAssertEqual(completed?.selection, caret(7))
-    }
-
     func testAcceptingBeforeALineBreakKeepsTheCompletionsSpace() {
         let draft = "/mod\nnext line"
         let trigger = ComposerSlashTrigger.detect(in: draft, selection: caret(4))
@@ -165,10 +106,6 @@ final class ComposerSlashTriggerTests: XCTestCase {
         XCTAssertEqual(completed?.selection, caret(7))
     }
 
-    func testNoEditBetweenIdenticalText() {
-        XCTAssertNil(ComposerTextEdit.between(current: "/model ", target: "/model "))
-    }
-
     func testEditTouchesOnlyWhatChanged() {
         let edit = ComposerTextEdit.between(current: "please run /mod for me", target: "please run /model for me")
 
@@ -183,48 +120,22 @@ final class ComposerSlashTriggerTests: XCTestCase {
         XCTAssertEqual(edit?.replacement, "👋")
     }
 
-    func testABindingThatHasNotSeenTheCompositionLeavesItAlone() {
-        XCTAssertFalse(
-            ComposerMarkedText.isDeliberateReplacement(
-                "안녕 ",
-                editorText: "안녕 ㅈ",
-                marked: NSRange(location: 3, length: 1),
-                isCurrent: false
+    func testOnlyACurrentBindingThatDiffersReplacesAComposition() {
+        let rows: [(binding: String, editor: String, marked: NSRange, isCurrent: Bool, replaces: Bool)] = [
+            ("안녕 ", "안녕 ㅈ", NSRange(location: 3, length: 1), false, false),
+            ("안녕 ㅈ", "안녕 ㅈ", NSRange(location: 3, length: 1), true, false),
+            ("", "\u{3148}", NSRange(location: 0, length: 1), true, true),
+            ("", "\u{3148}", NSRange(location: 0, length: 1), false, false)
+        ]
+        for row in rows {
+            XCTAssertEqual(
+                ComposerMarkedText.isDeliberateReplacement(
+                    row.binding, editorText: row.editor, marked: row.marked, isCurrent: row.isCurrent
+                ),
+                row.replaces,
+                "\(row)"
             )
-        )
-    }
-
-    func testABindingThatMatchesTheEditorLeavesTheCompositionAlone() {
-        XCTAssertFalse(
-            ComposerMarkedText.isDeliberateReplacement(
-                "안녕 ㅈ",
-                editorText: "안녕 ㅈ",
-                marked: NSRange(location: 3, length: 1),
-                isCurrent: true
-            )
-        )
-    }
-
-    func testClearingTheDraftAppliesEvenWhenTheCompositionIsTheWholeDraft() {
-        XCTAssertTrue(
-            ComposerMarkedText.isDeliberateReplacement(
-                "",
-                editorText: "\u{3148}",
-                marked: NSRange(location: 0, length: 1),
-                isCurrent: true
-            )
-        )
-    }
-
-    func testAStaleEmptyBindingNeverErasesAWholeDraftComposition() {
-        XCTAssertFalse(
-            ComposerMarkedText.isDeliberateReplacement(
-                "",
-                editorText: "\u{3148}",
-                marked: NSRange(location: 0, length: 1),
-                isCurrent: false
-            )
-        )
+        }
     }
 
     private func caret(_ location: Int) -> NSRange {

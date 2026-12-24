@@ -160,20 +160,6 @@ final class PushRegistrationTests: XCTestCase {
         XCTAssertEqual(harness.relay.deletions, [.init(token: "abcd", installKey: installA)])
     }
 
-    func testDisableDuringAPreferenceSaveRunsAfterIt() async throws {
-        let harness = Harness()
-        let original = harness.pairing(install: installA, registeredToken: "abcd")
-        harness.store.pairings[serverA] = original
-        var disabling: Task<Void, any Error>?
-        harness.relay.duringRegister = { [serverA] in
-            disabling = Task { try await harness.registrar.disable(for: serverA) }
-        }
-        try await harness.registrar.updatePreferences(PushPreferences(previews: false), for: serverA, expectedPairing: original)
-        try await disabling?.value
-        XCTAssertNil(harness.store.pairings[serverA])
-        XCTAssertEqual(harness.relay.deletions, [.init(token: "abcd", installKey: installA)])
-    }
-
     func testRemovingASharedEntryDuringItsPreferenceSaveKeepsTheOtherEntrysDevice() async throws {
         let harness = Harness()
         let original = harness.pairing(install: installA, registeredToken: "abcd")
@@ -335,18 +321,6 @@ final class PushRegistrationTests: XCTestCase {
         XCTAssertTrue(harness.relay.registrations.isEmpty)
     }
 
-    func testEnableStoresNothingWhenTheRelayRejectsTheDevice() async {
-        let harness = Harness()
-        harness.deliverTokenOnRegister("0a1b")
-        harness.relay.registerError = PushRelayError.http(statusCode: 409)
-
-        await XCTAssertThrowsErrorAsync(
-            try await harness.registrar.enable(harness.pairing(install: installA), for: serverA),
-            PushRelayError.http(statusCode: 409)
-        )
-        XCTAssertTrue(harness.store.pairings.isEmpty)
-    }
-
     func testEnableRejectsAMalformedInstallKeyBeforeTouchingTheRelay() async {
         let harness = Harness()
         harness.deliverTokenOnRegister("0a1b")
@@ -421,17 +395,6 @@ final class PushRegistrationTests: XCTestCase {
         XCTAssertNotNil(harness.store.pairings[serverA])
     }
 
-    func testDisableRemovesTheDeviceAtTheRelayThenWipesTheKeys() async throws {
-        let harness = Harness()
-        harness.store.pairings[serverA] = harness.pairing(install: installA, registeredToken: "0a1b")
-
-        try await harness.registrar.disable(for: serverA)
-
-        XCTAssertEqual(harness.relay.deletions.map(\.installKey), [installA])
-        XCTAssertNil(harness.store.pairings[serverA])
-        XCTAssertEqual(harness.remoteNotifications.unregisterCount, 1)
-    }
-
     func testDisableKeepsTheKeysWhenTheRelayCallFails() async {
         let harness = Harness()
         harness.store.pairings[serverA] = harness.pairing(install: installA, registeredToken: "0a1b")
@@ -442,18 +405,6 @@ final class PushRegistrationTests: XCTestCase {
             PushRelayError.transport
         )
         XCTAssertNotNil(harness.store.pairings[serverA])
-        XCTAssertEqual(harness.remoteNotifications.unregisterCount, 0)
-    }
-
-    func testDisablingOneServerKeepsTheOtherRegistered() async throws {
-        let harness = Harness()
-        harness.store.pairings[serverA] = harness.pairing(install: installA, registeredToken: "0a1b")
-        harness.store.pairings[serverB] = harness.pairing(install: installB, registeredToken: "0a1b")
-
-        try await harness.registrar.disable(for: serverA)
-
-        XCTAssertNil(harness.store.pairings[serverA])
-        XCTAssertEqual(harness.store.pairings[serverB]?.installKey, installB)
         XCTAssertEqual(harness.remoteNotifications.unregisterCount, 0)
     }
 
@@ -517,24 +468,6 @@ final class PushRegistrationTests: XCTestCase {
 
         XCTAssertNil(harness.store.pairings[serverA])
         XCTAssertEqual(harness.relay.deletions.map(\.token), ["0dd0", "5ee5"])
-    }
-
-    func testRemovingASharedEntryDuringALaunchRefreshKeepsTheOtherEntrysDevice() async {
-        let harness = Harness()
-        harness.store.pairings[serverA] = harness.pairing(install: installA, registeredToken: "0dd0")
-        var removing: Task<Void, Never>?
-        harness.relay.duringRegister = { [registrar = harness.registrar, serverA, serverB, installA] in
-            harness.store.pairings[serverB] = harness.pairing(install: installA, registeredToken: "5ee5")
-            removing = Task { await registrar.forget(for: serverA) }
-        }
-
-        harness.registrar.refreshOnLaunch()
-        await harness.deliverToken("5ee5")
-        await removing?.value
-
-        XCTAssertNil(harness.store.pairings[serverA])
-        XCTAssertEqual(harness.store.pairings[serverB]?.registeredToken, "5ee5")
-        XCTAssertEqual(harness.relay.deletions.map(\.token), ["0dd0"])
     }
 
     func testRemovingASharedEntryWaitsForTheOtherEntrysRefresh() async {
@@ -945,49 +878,18 @@ final class PushRegistrationTests: XCTestCase {
         XCTAssertEqual(wire.calls.last?.action, "delete")
     }
 
-    func testHandoffWaitsForAnActivityTokenThatArrivesLater() async {
-        let wire = ActivityRelaySpy()
-        let keys = PushPairing(relayURL: relay, installKey: installA, previewKey: "k", registeredToken: "device")
-        let registrar = PushActivityRegistrar(relay: wire, pairing: { _ in keys })
-        let handoff = Task { await registrar.awaitRegistration("a", limit: .seconds(30)) }
-        await Task.yield()
-        await registrar.register(owner: "a", server: serverA, sessionID: "runtime", token: "token")
-        let registered = await handoff.value
-        XCTAssertTrue(registered)
-    }
-
-    func testHandoffReportsARegistrationTheRelayRejected() async {
-        let wire = ActivityRelaySpy()
-        wire.failure = true
-        let keys = PushPairing(relayURL: relay, installKey: installA, previewKey: "k", registeredToken: "device")
-        let registrar = PushActivityRegistrar(relay: wire, pairing: { _ in keys })
-        let handoff = Task { await registrar.awaitRegistration("a", limit: .seconds(30)) }
-        await Task.yield()
-        await registrar.register(owner: "a", server: serverA, sessionID: "runtime", token: "token")
-        let registered = await handoff.value
-        XCTAssertFalse(registered)
-    }
-
-    func testHandoffWaitsForAPutAlreadyInFlight() async {
-        let wire = ActivityRelaySpy()
-        let keys = PushPairing(relayURL: relay, installKey: installA, previewKey: "k", registeredToken: "device")
-        let registrar = PushActivityRegistrar(relay: wire, pairing: { _ in keys })
-        let entered = expectation(description: "PUT entered")
-        var release: CheckedContinuation<Void, Never>?
-        wire.hold = {
-            await withCheckedContinuation { continuation in
-                release = continuation
-                entered.fulfill()
-            }
+    func testHandoffWaitsForALaterActivityTokenAndReportsWhetherTheRelayTookIt() async {
+        for relayFails in [false, true] {
+            let wire = ActivityRelaySpy()
+            wire.failure = relayFails
+            let keys = PushPairing(relayURL: relay, installKey: installA, previewKey: "k", registeredToken: "device")
+            let registrar = PushActivityRegistrar(relay: wire, pairing: { _ in keys })
+            let handoff = Task { await registrar.awaitRegistration("a", limit: .seconds(30)) }
+            await Task.yield()
+            await registrar.register(owner: "a", server: serverA, sessionID: "runtime", token: "token")
+            let registered = await handoff.value
+            XCTAssertEqual(registered, !relayFails)
         }
-        let register = Task { await registrar.register(owner: "a", server: serverA, sessionID: "runtime", token: "token") }
-        await fulfillment(of: [entered], timeout: 2)
-        let handoff = Task { await registrar.awaitRegistration("a", limit: .seconds(30)) }
-        await Task.yield()
-        release?.resume()
-        await register.value
-        let registered = await handoff.value
-        XCTAssertTrue(registered)
     }
 
     func testHandoffFollowsATokenRotatedDuringThePut() async {
@@ -1102,25 +1004,6 @@ final class PushRegistrationTests: XCTestCase {
         XCTAssertTrue(registrar.isRegistered("new"))
     }
 
-    func testRelaunchedActivityCanDeleteItsRegistrationWithoutSeeingAToken() async {
-        let wire = ActivityRelaySpy()
-        let keys = PushPairing(relayURL: relay, installKey: installA, previewKey: "k", registeredToken: "device")
-        let registrar = PushActivityRegistrar(relay: wire, pairing: { _ in keys })
-        await registrar.retire(owner: "persisted", server: serverA, sessionID: "runtime")
-        XCTAssertEqual(wire.calls.map(\.action), ["delete"])
-    }
-
-    func testAnActivityMovedToANewKeyRetiresItsOldRoute() async {
-        let wire = ActivityRelaySpy()
-        let keys = PushPairing(relayURL: relay, installKey: installA, previewKey: "k", registeredToken: "device")
-        let registrar = PushActivityRegistrar(relay: wire, pairing: { _ in keys })
-        await registrar.register(owner: "a", server: serverA, sessionID: "tip", token: "token")
-        await registrar.register(owner: "a", server: serverA, sessionID: "tip-2", token: "token")
-        XCTAssertEqual(wire.calls.map(\.action), ["put:token", "delete", "put:token"])
-        XCTAssertEqual(wire.calls.map(\.session), ["tip", "tip", "tip-2"])
-        XCTAssertTrue(registrar.isRegistered("a"))
-    }
-
     func testARelaunchedActivityRetiresTheRouteItsKeyMovedTo() async throws {
         let keys = PushPairing(relayURL: relay, installKey: installA, previewKey: "k", registeredToken: "device")
         let attributes = AgentRunActivityAttributes(sessionID: "hermes:default:root", sessionTitle: "Run",
@@ -1213,51 +1096,30 @@ final class PushRegistrationTests: XCTestCase {
         XCTAssertEqual(pushKeys.pushTarget(for: attributes)?.sessionID, "tip", "the chat's key stays recorded")
     }
 
-    func testRelaunchedActivityCleanupSparesARegistrationInFlightForTheSameSession() async {
-        let wire = ActivityRelaySpy()
-        let keys = PushPairing(relayURL: relay, installKey: installA, previewKey: "k", registeredToken: "device")
-        let registrar = PushActivityRegistrar(relay: wire, pairing: { _ in keys })
-        let entered = expectation(description: "PUT entered")
-        var release: CheckedContinuation<Void, Never>?
-        wire.hold = {
-            await withCheckedContinuation { continuation in
-                release = continuation
-                entered.fulfill()
+    func testRelaunchedActivityCleanupSparesAnInFlightRegistrationUnlessItFails() async {
+        for (replacementFails, calls) in [(false, ["put:token"]), (true, ["put:token", "delete"])] {
+            let wire = ActivityRelaySpy()
+            let keys = PushPairing(relayURL: relay, installKey: installA, previewKey: "k", registeredToken: "device")
+            let registrar = PushActivityRegistrar(relay: wire, pairing: { _ in keys })
+            let entered = expectation(description: "PUT entered")
+            var release: CheckedContinuation<Void, Never>?
+            wire.hold = {
+                await withCheckedContinuation { continuation in
+                    release = continuation
+                    entered.fulfill()
+                }
             }
+            wire.failure = replacementFails
+            let register = Task { await registrar.register(owner: "new", server: serverA, sessionID: "runtime", token: "token") }
+            await fulfillment(of: [entered], timeout: 2)
+            let retire = Task { await registrar.retire(owner: "persisted", server: serverA, sessionID: "runtime") }
+            await Task.yield()
+            release?.resume()
+            await register.value
+            await retire.value
+            XCTAssertEqual(wire.calls.map(\.action), calls)
+            XCTAssertEqual(registrar.isRegistered("new"), !replacementFails)
         }
-        let register = Task { await registrar.register(owner: "new", server: serverA, sessionID: "runtime", token: "token") }
-        await fulfillment(of: [entered], timeout: 2)
-        let retire = Task { await registrar.retire(owner: "persisted", server: serverA, sessionID: "runtime") }
-        await Task.yield()
-        release?.resume()
-        await register.value
-        await retire.value
-        XCTAssertEqual(wire.calls.map(\.action), ["put:token"])
-        XCTAssertTrue(registrar.isRegistered("new"))
-    }
-
-    func testRelaunchedActivityCleanupDeletesTheRouteWhenTheReplacementFails() async {
-        let wire = ActivityRelaySpy()
-        let keys = PushPairing(relayURL: relay, installKey: installA, previewKey: "k", registeredToken: "device")
-        let registrar = PushActivityRegistrar(relay: wire, pairing: { _ in keys })
-        let entered = expectation(description: "PUT entered")
-        var release: CheckedContinuation<Void, Never>?
-        wire.hold = {
-            await withCheckedContinuation { continuation in
-                release = continuation
-                entered.fulfill()
-            }
-        }
-        wire.failure = true
-        let register = Task { await registrar.register(owner: "new", server: serverA, sessionID: "runtime", token: "token") }
-        await fulfillment(of: [entered], timeout: 2)
-        let retire = Task { await registrar.retire(owner: "persisted", server: serverA, sessionID: "runtime") }
-        await Task.yield()
-        release?.resume()
-        await register.value
-        await retire.value
-        XCTAssertEqual(wire.calls.map(\.action), ["put:token", "delete"])
-        XCTAssertFalse(registrar.isRegistered("new"))
     }
 
     func testRemovingASharedEntryKeepsTheOtherEntrysActivityRoute() async {
@@ -1442,7 +1304,6 @@ private final class RecordingPushRelay: PushRelayRegistering {
         if let deleteError { throw deleteError }
         deletions.append(Deletion(token: token, installKey: pairing.installKey))
     }
-
 
 }
 

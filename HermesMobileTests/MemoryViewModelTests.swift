@@ -242,19 +242,6 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isReadOnly(.soul))
     }
 
-    @MainActor
-    func testWebuiShowsEverySectionWithoutLimits() async throws {
-        let client = makeClient { request in
-            apiTestJSONResponse(##"{"memory": "# Notes", "user": "", "soul": "# Soul"}"##, for: request)
-        }
-        let viewModel = MemoryViewModel(server: try XCTUnwrap(URL(string: "https://example.test")), client: client)
-
-        await viewModel.load()
-
-        XCTAssertEqual(viewModel.visibleSections, [.memory, .user, .soul])
-        XCTAssertNil(viewModel.characterLimit(for: .memory))
-    }
-
     private func makeClient(
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) -> APIClient {

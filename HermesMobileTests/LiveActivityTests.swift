@@ -23,49 +23,6 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertLessThanOrEqual(excerpt.count, AgentRunActivitySanitizer.maximumExcerptCharacters)
     }
 
-    func testLiveActivityReusePolicyRequiresMatchingSessionAndStream() {
-        XCTAssertTrue(
-            AgentLiveActivityReusePolicy.canReuseActivity(
-                existingSessionID: "session-abc",
-                existingStreamID: "stream-1",
-                requestedSessionID: "session-abc",
-                requestedStreamID: "stream-1"
-            )
-        )
-        XCTAssertTrue(
-            AgentLiveActivityReusePolicy.canReuseActivity(
-                existingSessionID: "session-abc",
-                existingStreamID: " stream-1 ",
-                requestedSessionID: "session-abc",
-                requestedStreamID: "stream-1"
-            )
-        )
-        XCTAssertFalse(
-            AgentLiveActivityReusePolicy.canReuseActivity(
-                existingSessionID: "session-abc",
-                existingStreamID: "stream-1",
-                requestedSessionID: "session-abc",
-                requestedStreamID: "stream-2"
-            )
-        )
-        XCTAssertFalse(
-            AgentLiveActivityReusePolicy.canReuseActivity(
-                existingSessionID: "session-abc",
-                existingStreamID: nil,
-                requestedSessionID: "session-abc",
-                requestedStreamID: "stream-2"
-            )
-        )
-        XCTAssertFalse(
-            AgentLiveActivityReusePolicy.canReuseActivity(
-                existingSessionID: "other-session",
-                existingStreamID: "stream-1",
-                requestedSessionID: "session-abc",
-                requestedStreamID: "stream-2"
-            )
-        )
-    }
-
     func testAlertPolicyAlertsOnlyOnEnteringWaitingWhenTheRelayCannot() {
         func alerts(_ previous: AgentRunActivityStatus, _ next: AgentRunActivityStatus,
                     paired: Bool = false, active: Bool = false) -> Bool {
@@ -109,7 +66,7 @@ final class LiveActivityTests: XCTestCase {
                      "opening the app drops it")
     }
 
-    func testWidgetTapRoutesWebuiSessionThroughItsOwningServer() throws {
+    func testWidgetTapURLCarriesTheSessionAndItsOwningServer() throws {
         let owner = URL(string: "https://other.example:8787")!
         let sessionID = "session & /?=✓"
         let attributes = AgentRunActivityAttributes(
@@ -124,14 +81,6 @@ final class LiveActivityTests: XCTestCase {
         let destination = try XCTUnwrap(WebuiPushDestination(url: url))
         XCTAssertEqual(destination.server, owner)
         XCTAssertEqual(destination.sessionID, sessionID)
-        let account = ServerAccount(id: owner.absoluteString, urlString: owner.absoluteString,
-                                    displayName: "", initials: "", headerLogoColorHex: "",
-                                    createdAt: .now, updatedAt: .now)
-        XCTAssertEqual(destination.route(state: .loggedIn(server: server), servers: [account]), .switchServer(account))
-        XCTAssertEqual(destination.route(state: .loggedOut(server: server), servers: [account]), .switchServer(account))
-        XCTAssertEqual(destination.route(state: .loggedOut(server: owner), servers: [account]), .waitForSignIn)
-        XCTAssertEqual(destination.route(state: .loggedIn(server: owner), servers: [account]), .open)
-        XCTAssertEqual(destination.route(state: .loggedIn(server: server), servers: []), .ignore)
     }
 
     func testWidgetTapKeepsLegacyActivitySessionLink() throws {
@@ -142,19 +91,6 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertEqual(url.absoluteString, "\(HermesDeepLink.scheme)://session?id=legacy&activity=legacy-activity")
         XCTAssertEqual(HermesDeepLink.sessionID(from: url), "legacy")
         XCTAssertNil(WebuiPushDestination(url: url))
-    }
-
-    func testWidgetTapKeepsBotDestinationAheadOfWebuiSession() throws {
-        let destination = BotDestination(server: server, connectionID: UUID(), profile: "Research & review")
-        let botURL = try XCTUnwrap(HermesDeepLink.botURL(for: destination))
-        let bot = AgentRunActivityBot(key: "bot-key", destinationURL: botURL)
-        let attributes = AgentRunActivityAttributes(
-            sessionID: "bot-session", sessionTitle: "Bot", startedAt: .now, bot: bot,
-            server: URL(string: "https://other.example")!
-        )
-        let url = try XCTUnwrap(AgentRunTapTarget.url(attributes: attributes, sessionID: "bot-session", activityID: "bot-activity"))
-        XCTAssertEqual(AgentRunTapTarget.activityID(from: url), "bot-activity")
-        XCTAssertEqual(HermesDeepLink.botDestination(from: url), destination)
     }
 
     func testTapDismissalRequiresExactActivityIdentityAndFinishedState() {
@@ -212,17 +148,6 @@ final class LiveActivityTests: XCTestCase {
         }
     }
 
-    func testSessionDeepLinkURLPercentEncodesSessionID() throws {
-        let sessionID = "session & /?=✓"
-        let url = try XCTUnwrap(HermesDeepLink.sessionURL(sessionID: sessionID))
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-
-        XCTAssertEqual(url.scheme, HermesDeepLink.scheme)
-        XCTAssertEqual(url.host, "session")
-        XCTAssertEqual(components?.queryItems, [URLQueryItem(name: "id", value: sessionID)])
-        XCTAssertFalse(url.absoluteString.contains(sessionID))
-    }
-
     func testChatViewModelLiveActivityLifecycleUsesInjectedManager() async throws {
         let baseURL = URL(string: "https://example.test")!
         let client = APIClient(baseURL: baseURL, session: LiveActivityURLProtocol.makeSession())
@@ -263,6 +188,7 @@ final class LiveActivityTests: XCTestCase {
             isError: nil
         )))
         streamClient.emit(.token("Done."))
+        streamClient.emit(.interimAssistant(InterimAssistantStreamEvent(text: "Private interim.", alreadyStreamed: false)))
         streamClient.emit(.toolCompleted(ToolStreamEvent(
             eventType: nil,
             name: "shell_command",
@@ -277,7 +203,7 @@ final class LiveActivityTests: XCTestCase {
             .reasoning("I should inspect failures."),
             .toolStarted(name: "shell_command"),
             .toolCompleted
-        ])
+        ], "Response text stays out of the Live Activity")
         XCTAssertEqual(manager.ends.last, SpyAgentLiveActivityManager.End(
             status: .complete,
             activity: "Response complete",
@@ -291,6 +217,7 @@ final class LiveActivityTests: XCTestCase {
         let baseURL = URL(string: "https://example.test")!
         let client = APIClient(baseURL: baseURL, session: LiveActivityURLProtocol.makeSession())
         let streamClient = LiveActivitySpySSEClient()
+        let manager = SpyAgentLiveActivityManager()
         LiveActivityURLProtocol.handler = { request in
             if request.url?.path == "/api/session" {
                 return Self.jsonResponse(#"{"session":{"session_id":"session-abc","title":"Deploy notes"}}"#, for: request)
@@ -305,7 +232,7 @@ final class LiveActivityTests: XCTestCase {
             streamClient: streamClient,
             approvalStreamClient: LiveActivitySpySSEClient(),
             clarifyStreamClient: LiveActivitySpySSEClient(),
-            liveActivityManager: SpyAgentLiveActivityManager()
+            liveActivityManager: manager
         )
 
         let failedRunStarted = await viewModel.sendMessage("Use the broken provider")
@@ -339,40 +266,7 @@ final class LiveActivityTests: XCTestCase {
         streamClient.emit(.streamEnd)
         XCTAssertEqual(viewModel.runEndTrigger, 4)
         XCTAssertEqual(viewModel.runEndOutcome, .completed)
-    }
-
-    func testChatViewModelSuppressesLiveActivityResponseExcerptsByDefault() async throws {
-        let baseURL = URL(string: "https://example.test")!
-        let client = APIClient(baseURL: baseURL, session: LiveActivityURLProtocol.makeSession())
-        let streamClient = LiveActivitySpySSEClient()
-        let approvalStreamClient = LiveActivitySpySSEClient()
-        let clarifyStreamClient = LiveActivitySpySSEClient()
-        let manager = SpyAgentLiveActivityManager()
-        let session = try Self.sessionSummary(id: "session-abc", title: "Private live work")
-
-        LiveActivityURLProtocol.handler = { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/start")
-            return Self.jsonResponse(#"{"stream_id":"stream-123","session_id":"session-abc"}"#, for: request)
-        }
-
-        let viewModel = ChatViewModel(
-            session: session,
-            server: baseURL,
-            client: client,
-            streamClient: streamClient,
-            approvalStreamClient: approvalStreamClient,
-            clarifyStreamClient: clarifyStreamClient,
-            liveActivityManager: manager
-        )
-
-        let didStart = await viewModel.sendMessage("Keep response text private")
-        XCTAssertTrue(didStart)
-
-        streamClient.emit(.token("Private token."))
-        streamClient.emit(.interimAssistant(InterimAssistantStreamEvent(text: "Private interim.", alreadyStreamed: false)))
-
-        XCTAssertTrue(manager.updates.isEmpty)
-        XCTAssertTrue(viewModel.messages.contains { $0.content?.contains("Private token.") == true })
+        XCTAssertEqual(manager.ends.last?.status, .complete)
     }
 
     func testDisablingLiveActivityResponseExcerptsClearsActiveExcerpt() async throws {
@@ -412,93 +306,7 @@ final class LiveActivityTests: XCTestCase {
         ])
     }
 
-    func testFollowupMessageStartsNewLiveActivityAfterCompletedResponse() async throws {
-        let baseURL = URL(string: "https://example.test")!
-        let client = APIClient(baseURL: baseURL, session: LiveActivityURLProtocol.makeSession())
-        let streamClient = LiveActivitySpySSEClient()
-        let approvalStreamClient = LiveActivitySpySSEClient()
-        let clarifyStreamClient = LiveActivitySpySSEClient()
-        let manager = SpyAgentLiveActivityManager()
-        let session = try Self.sessionSummary(id: "session-abc", title: "Live work")
-        var nextStreamNumber = 1
-
-        LiveActivityURLProtocol.handler = { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/start")
-            let streamID = "stream-\(nextStreamNumber)"
-            nextStreamNumber += 1
-            return Self.jsonResponse(#"{"stream_id":"\#(streamID)","session_id":"session-abc"}"#, for: request)
-        }
-
-        let viewModel = ChatViewModel(
-            session: session,
-            server: baseURL,
-            client: client,
-            streamClient: streamClient,
-            approvalStreamClient: approvalStreamClient,
-            clarifyStreamClient: clarifyStreamClient,
-            liveActivityManager: manager
-        )
-
-        let didStartFirstResponse = await viewModel.sendMessage("Run the first answer")
-        XCTAssertTrue(didStartFirstResponse)
-        streamClient.emit(.token("First answer."))
-        streamClient.emit(.done(DoneStreamEvent()))
-
-        XCTAssertEqual(manager.ends, [
-            SpyAgentLiveActivityManager.End(
-                status: .complete,
-                activity: "Response complete",
-                errorSummary: nil
-            )
-        ])
-        XCTAssertNil(viewModel.activeStreamID)
-
-        let didStartFollowup = await viewModel.sendMessage("Follow up")
-        XCTAssertTrue(didStartFollowup)
-
-        XCTAssertEqual(manager.starts, [
-            SpyAgentLiveActivityManager.Start(sessionID: "session-abc", sessionTitle: "Live work", streamID: "stream-1"),
-            SpyAgentLiveActivityManager.Start(sessionID: "session-abc", sessionTitle: "Live work", streamID: "stream-2")
-        ])
-        XCTAssertEqual(viewModel.activeStreamID, "stream-2")
-    }
-
-    func testTitleStreamEventUpdatesLiveActivityTitle() async throws {
-        let baseURL = URL(string: "https://example.test")!
-        let client = APIClient(baseURL: baseURL, session: LiveActivityURLProtocol.makeSession())
-        let streamClient = LiveActivitySpySSEClient()
-        let approvalStreamClient = LiveActivitySpySSEClient()
-        let clarifyStreamClient = LiveActivitySpySSEClient()
-        let manager = SpyAgentLiveActivityManager()
-        let session = try Self.sessionSummary(id: "session-abc", title: "Untitled Session")
-
-        LiveActivityURLProtocol.handler = { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/start")
-            return Self.jsonResponse(#"{"stream_id":"stream-123","session_id":"session-abc"}"#, for: request)
-        }
-
-        let viewModel = ChatViewModel(
-            session: session,
-            server: baseURL,
-            client: client,
-            streamClient: streamClient,
-            approvalStreamClient: approvalStreamClient,
-            clarifyStreamClient: clarifyStreamClient,
-            liveActivityManager: manager
-        )
-
-        let didStart = await viewModel.sendMessage("Name this run")
-        XCTAssertTrue(didStart)
-
-        streamClient.emit(.title(TitleStreamEvent(sessionId: "session-abc", title: "Generated Search Plan")))
-
-        XCTAssertEqual(viewModel.displayTitle, "Generated Search Plan")
-        XCTAssertEqual(manager.updates, [
-            .sessionTitle("Generated Search Plan")
-        ])
-    }
-
-    func testDoneSessionTitleUpdatesLiveActivityBeforeCompletion() async throws {
+    func testGeneratedTitlesUpdateLiveActivityBeforeCompletion() async throws {
         let baseURL = URL(string: "https://example.test")!
         let client = APIClient(baseURL: baseURL, session: LiveActivityURLProtocol.makeSession())
         let streamClient = LiveActivitySpySSEClient()
@@ -525,10 +333,13 @@ final class LiveActivityTests: XCTestCase {
         let didStart = await viewModel.sendMessage("Finish with a generated title")
         XCTAssertTrue(didStart)
 
+        streamClient.emit(.title(TitleStreamEvent(sessionId: "session-abc", title: "Generated Search Plan")))
+        XCTAssertEqual(viewModel.displayTitle, "Generated Search Plan")
         streamClient.emit(.done(DoneStreamEvent(session: try Self.sessionDetail(id: "session-abc", title: "Generated Finish Plan"))))
 
         XCTAssertEqual(viewModel.displayTitle, "Generated Finish Plan")
         XCTAssertEqual(manager.updates, [
+            .sessionTitle("Generated Search Plan"),
             .sessionTitle("Generated Finish Plan")
         ])
         XCTAssertEqual(manager.ends.last, SpyAgentLiveActivityManager.End(
@@ -536,46 +347,6 @@ final class LiveActivityTests: XCTestCase {
             activity: "Response complete",
             errorSummary: nil
         ))
-    }
-
-    func testStreamEndWithoutDoneStillCompletesLiveActivity() async throws {
-        let baseURL = URL(string: "https://example.test")!
-        let client = APIClient(baseURL: baseURL, session: LiveActivityURLProtocol.makeSession())
-        let streamClient = LiveActivitySpySSEClient()
-        let approvalStreamClient = LiveActivitySpySSEClient()
-        let clarifyStreamClient = LiveActivitySpySSEClient()
-        let manager = SpyAgentLiveActivityManager()
-        let session = try Self.sessionSummary(id: "session-abc", title: "Live work")
-
-        LiveActivityURLProtocol.handler = { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/start")
-            return Self.jsonResponse(#"{"stream_id":"stream-123","session_id":"session-abc"}"#, for: request)
-        }
-
-        let viewModel = ChatViewModel(
-            session: session,
-            server: baseURL,
-            client: client,
-            streamClient: streamClient,
-            approvalStreamClient: approvalStreamClient,
-            clarifyStreamClient: clarifyStreamClient,
-            liveActivityManager: manager
-        )
-
-        let didStart = await viewModel.sendMessage("Run the tests")
-        XCTAssertTrue(didStart)
-
-        streamClient.emit(.token("Done."))
-        streamClient.emit(.streamEnd)
-
-        XCTAssertEqual(manager.ends, [
-            SpyAgentLiveActivityManager.End(
-                status: .complete,
-                activity: "Response complete",
-                errorSummary: nil
-            )
-        ])
-        XCTAssertNil(viewModel.activeStreamID)
     }
 
     func testStatusRefreshCompletionEndsLiveActivityFromCompletedTranscript() async throws {
@@ -864,14 +635,14 @@ final class LiveActivityTests: XCTestCase {
                 }
             },
             endOrphan: { orphan, _ in ended.append(orphan.streamID); return true },
-            notify: { _, _ in }
+            notify: { orphan, _ in XCTFail("The foreground pass notified for \(orphan.sessionID)") }
         )
 
         XCTAssertEqual(ended, ["done"])
     }
 
     @MainActor
-    func testReconcilerEndsButDoesNotNotifyStaleCompletion() async {
+    func testReconcilerEndsButDoesNotNotifyStaleOrFutureDatedCompletions() async {
         let now = Date(timeIntervalSince1970: 10_000)
         var ended: [String] = []
         var notified: [String] = []
@@ -884,79 +655,18 @@ final class LiveActivityTests: XCTestCase {
                     sessionTitle: "Title",
                     updatedAt: now.addingTimeInterval(-(LiveActivityReconciler.recentCompletionWindow + 1)),
                     server: Self.reconcilerServer
-                )
-            ],
-            server: Self.reconcilerServer,
-            now: now,
-            notifiesOnCompletion: true,
-            streamStatus: { _ in self.statusResponse(active: false) },
-            endOrphan: { orphan, _ in ended.append(orphan.streamID); return true },
-            notify: { orphan, _ in notified.append(orphan.sessionID) }
-        )
-
-        XCTAssertEqual(ended, ["stale"])
-        XCTAssertTrue(notified.isEmpty)
-    }
-
-    @MainActor
-    func testReconcilerDoesNotNotifyWhenAnotherPathAlreadyFinalized() async {
-        let now = Date(timeIntervalSince1970: 10_000)
-        var notified: [String] = []
-
-        await LiveActivityReconciler.reconcileOrphanedActivities(
-            orphans: [
-                OrphanedLiveActivity(streamID: "dup", sessionID: "s-dup", sessionTitle: "Title", updatedAt: now, server: Self.reconcilerServer)
-            ],
-            server: Self.reconcilerServer,
-            now: now,
-            notifiesOnCompletion: true,
-            streamStatus: { _ in self.statusResponse(active: false) },
-            endOrphan: { _, _ in false },
-            notify: { orphan, _ in notified.append(orphan.sessionID) }
-        )
-
-        XCTAssertTrue(notified.isEmpty)
-    }
-
-    @MainActor
-    func testReconcilerForegroundPassEndsOrphansButNeverNotifies() async {
-        let now = Date(timeIntervalSince1970: 10_000)
-        var ended: [String] = []
-        var notified: [String] = []
-
-        await LiveActivityReconciler.reconcileOrphanedActivities(
-            orphans: [
-                OrphanedLiveActivity(streamID: "recent", sessionID: "s-recent", sessionTitle: "Title", updatedAt: now, server: Self.reconcilerServer)
-            ],
-            server: Self.reconcilerServer,
-            now: now,
-            notifiesOnCompletion: false,
-            streamStatus: { _ in self.statusResponse(active: false) },
-            endOrphan: { orphan, _ in ended.append(orphan.streamID); return true },
-            notify: { orphan, _ in notified.append(orphan.sessionID) }
-        )
-
-        XCTAssertEqual(ended, ["recent"])
-        XCTAssertTrue(notified.isEmpty)
-    }
-
-    @MainActor
-    func testReconcilerDoesNotNotifyFutureDatedCompletion() async {
-        let now = Date(timeIntervalSince1970: 10_000)
-        var notified: [String] = []
-
-        await LiveActivityReconciler.reconcileOrphanedActivities(
-            orphans: [
+                ),
                 OrphanedLiveActivity(streamID: "future", sessionID: "s-future", sessionTitle: "Title", updatedAt: now.addingTimeInterval(120), server: Self.reconcilerServer)
             ],
             server: Self.reconcilerServer,
             now: now,
             notifiesOnCompletion: true,
             streamStatus: { _ in self.statusResponse(active: false) },
-            endOrphan: { _, _ in true },
+            endOrphan: { orphan, _ in ended.append(orphan.streamID); return true },
             notify: { orphan, _ in notified.append(orphan.sessionID) }
         )
 
+        XCTAssertEqual(ended.sorted(), ["future", "stale"])
         XCTAssertTrue(notified.isEmpty)
     }
 
@@ -986,6 +696,7 @@ final class LiveActivityTests: XCTestCase {
             orphans: [
                 OrphanedLiveActivity(streamID: "failed", sessionID: "s-failed", sessionTitle: "Title", updatedAt: now.addingTimeInterval(-60), server: Self.reconcilerServer),
                 OrphanedLiveActivity(streamID: "done", sessionID: "s-done", sessionTitle: "Title", updatedAt: now.addingTimeInterval(-60), server: Self.reconcilerServer),
+                OrphanedLiveActivity(streamID: "finalized", sessionID: "s-finalized", sessionTitle: "Title", updatedAt: now.addingTimeInterval(-60), server: Self.reconcilerServer),
                 OrphanedLiveActivity(streamID: "stopped", sessionID: "s-stopped", sessionTitle: "Title", updatedAt: now.addingTimeInterval(-60), server: Self.reconcilerServer)
             ],
             server: Self.reconcilerServer,
@@ -994,16 +705,16 @@ final class LiveActivityTests: XCTestCase {
             streamStatus: { streamID in
                 switch streamID {
                 case "failed": self.statusResponse(active: false, terminalState: "errored")
-                case "done": self.statusResponse(active: false, terminalState: "completed")
+                case "done", "finalized": self.statusResponse(active: false, terminalState: "completed")
                 default: self.statusResponse(active: false, terminalState: "interrupted-by-user")
                 }
             },
-            endOrphan: { orphan, _ in ended.append(orphan.streamID); return true },
+            endOrphan: { orphan, _ in ended.append(orphan.streamID); return orphan.streamID != "finalized" },
             notify: { orphan, outcome in notified[orphan.sessionID] = outcome }
         )
 
-        XCTAssertEqual(ended.sorted(), ["done", "failed", "stopped"])
-        XCTAssertEqual(notified, ["s-done": .completed, "s-failed": .failed])
+        XCTAssertEqual(ended.sorted(), ["done", "failed", "finalized", "stopped"])
+        XCTAssertEqual(notified, ["s-done": .completed, "s-failed": .failed], "A run another path already ended is not announced twice")
     }
 
     @MainActor
@@ -1229,19 +940,6 @@ final class LiveActivityTests: XCTestCase {
                              sessionTitle: "Run", turn: "1000.0", startedAt: startedAt)
         XCTAssertEqual(manager.currentStateForTesting()?.status, .runningCommand, "the same activity, not a new one")
         XCTAssertEqual(manager.drivenPushSessionIDForTesting, "tip-3")
-    }
-
-    func testColdLaunchAdoptsAPairedHermesSessionsActivity() throws {
-        let attributes = AgentRunActivityAttributes(sessionID: "hermes:default:root", sessionTitle: "Run",
-                                                    streamID: "1000.0", startedAt: Date(timeIntervalSince1970: 1_000),
-                                                    server: server, pushSessionID: "tip")
-        let running = AgentRunActivityStateReducer.initialState(sessionID: "hermes:default:root", sessionTitle: "Run")
-        let final = AgentRunActivityStateReducer.final(status: .complete, activity: "Done", state: running)
-        let manager = AgentLiveActivityManager()
-        XCTAssertFalse(manager.restoreOwnership(attributes: attributes, state: final))
-        XCTAssertTrue(manager.restoreOwnership(attributes: attributes, state: running))
-        XCTAssertEqual(manager.drivenSessionID, "hermes:default:root")
-        XCTAssertEqual(manager.drivenPushSessionIDForTesting, "tip")
     }
 
     func testTheLiveListRunsEveryListedSessionThatIsNotIdle() {

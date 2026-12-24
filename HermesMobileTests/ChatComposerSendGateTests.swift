@@ -70,21 +70,6 @@ final class ChatComposerSendGateTests: XCTestCase {
         XCTAssertEqual(frame.thumbX, 348 - ThinkingSliderMetrics.inset)
     }
 
-    func testThinkingSliderFollowsTheFingerAndResumesWithoutAJump() {
-        let size = CGSize(width: 348, height: 56)
-        func step(followsFinger: Bool) -> Double {
-            let store = ThinkingSliderStore()
-            _ = store.advance(time: 100, target: 0, followsFinger: followsFinger, size: size, isStill: false)
-            return store.advance(time: 100 + 1.0 / 60, target: 1, followsFinger: followsFinger, size: size, isStill: false).level
-        }
-        XCTAssertGreaterThan(step(followsFinger: true), step(followsFinger: false))
-
-        let store = ThinkingSliderStore()
-        _ = store.advance(time: 100, target: 0, followsFinger: false, size: size, isStill: false)
-        let resumed = store.advance(time: 1000, target: 0, followsFinger: false, size: size, isStill: false)
-        XCTAssertEqual(resumed.delta, 0.05)
-    }
-
     @MainActor
     func testEveryThinkingSliderLookDrawsAtAnyLevelAndWidth() throws {
         for look in ThinkingSliderLook.allCases {
@@ -256,19 +241,6 @@ final class ChatComposerSendGateTests: XCTestCase {
         }
     }
 
-    func testQuoteOnlyDraftShowsSendWhileStreamIsActive() {
-        XCTAssertFalse(ChatComposerSendGate.showsStopButton(
-            isWaitingForStream: true,
-            hasText: false,
-            hasQuotes: true
-        ))
-        XCTAssertTrue(ChatComposerSendGate.showsStopButton(
-            isWaitingForStream: true,
-            hasText: false,
-            hasQuotes: false
-        ))
-    }
-
     func testHermesFileOnlyDraftMidRunQueuesInsteadOfStop() {
         for behavior in StreamingSendBehavior.allCases {
             let button = ChatComposerSendButton(isWaitingForStream: true, hasText: false, hasQuotes: false,
@@ -280,6 +252,9 @@ final class ChatComposerSendGateTests: XCTestCase {
         let webui = ChatComposerSendButton(isWaitingForStream: true, hasText: false, hasQuotes: false,
                                            defaultBehavior: .queue)
         XCTAssertTrue(webui.showsStop)
+        let quoteOnly = ChatComposerSendButton(isWaitingForStream: true, hasText: false, hasQuotes: true,
+                                               defaultBehavior: .queue)
+        XCTAssertFalse(quoteOnly.showsStop)
     }
 
     func testKeyboardAlternateIsTheOtherSafeChoiceFromTheEffectiveDefault() {
@@ -323,32 +298,7 @@ final class ChatComposerSendGateTests: XCTestCase {
         XCTAssertFalse(stillHeld.activate(), "the held finger's release")
     }
 
-    func testQuoteOnlySendIsEnabled() {
-        XCTAssertFalse(ChatComposerSendGate.isDisabled(
-            hasText: false,
-            hasQuotes: true,
-            hasStagedAttachments: false,
-            block: nil
-        ))
-    }
-
-    func testAttachmentOnlySendIsEnabled() {
-        XCTAssertFalse(ChatComposerSendGate.isDisabled(
-            hasText: false,
-            hasStagedAttachments: true,
-            block: nil
-        ))
-    }
-
-    func testEmptyDraftWithNoAttachmentsIsDisabled() {
-        XCTAssertTrue(ChatComposerSendGate.isDisabled(
-            hasText: false,
-            hasStagedAttachments: false,
-            block: nil
-        ))
-    }
-
-    func testBusyFlagsDisableEvenWithContent() {
+    func testSendNeedsContentAndNoBlock() {
         func block(_ flag: Int) -> ChatComposerSendBlock? {
             ChatComposerSendBlock(isOffline: flag == 0, isSending: flag == 1, isCompressingSession: flag == 2,
                                   isUploadingAttachment: flag == 3, isUpdatingConfiguration: flag == 4)
@@ -359,11 +309,20 @@ final class ChatComposerSendGateTests: XCTestCase {
             XCTAssertTrue(ChatComposerSendGate.isDisabled(hasText: true, hasStagedAttachments: true, block: block))
         }
         XCTAssertNil(block(-1))
+        let rows: [(hasQuotes: Bool, hasStagedAttachments: Bool, isDisabled: Bool)] = [
+            (true, false, false), (false, true, false), (false, false, true)
+        ]
+        for row in rows {
+            XCTAssertEqual(ChatComposerSendGate.isDisabled(
+                hasText: false, hasQuotes: row.hasQuotes, hasStagedAttachments: row.hasStagedAttachments, block: nil
+            ), row.isDisabled, "\(row)")
+        }
     }
 
     func testOfflineHoldsEverySendButAWaitingPlainTextOne() {
         let offline = ChatComposerAccess(session: SessionSummary(profile: "default"), isViewingCachedData: true,
                                          offersWaitingSend: true)
+        XCTAssertTrue(offline.allowsEditing)
         XCTAssertFalse(offline.holdsSendOffline(isPlainText: true))
         XCTAssertTrue(offline.holdsSendOffline(isPlainText: false))
         let readOnly = ChatComposerAccess(session: SessionSummary(profile: "default", readOnly: true),

@@ -8,12 +8,6 @@ final class FileReferenceTests: XCTestCase {
         FileReference.parse(destination, workspaceRoot: root ?? self.root)
     }
 
-    func testFileURLWithLineAndColumnSuffix() {
-        let reference = parse("file:///Users/hermes/projects/app/Sources/ChatView.swift:12:3")
-        XCTAssertEqual(reference, FileReference(path: "Sources/ChatView.swift", line: 12, column: 3))
-        XCTAssertEqual(reference?.label, "ChatView.swift:12:3")
-    }
-
     func testFileURLWithGitHubStyleFragment() {
         XCTAssertEqual(
             parse("file:///Users/hermes/projects/app/README.md#L8C2"),
@@ -57,11 +51,13 @@ final class FileReferenceTests: XCTestCase {
             ("~/projects/app/docs/guide.md#L4C2", FileReference(path: "docs/guide.md", line: 4, column: 2)),
             ("/Users/hermes/projects/app/Sources/Main.swift:40:7", FileReference(path: "Sources/Main.swift", line: 40, column: 7)),
             ("file:///Users/hermes/projects/app/a%20b.txt#L9", FileReference(path: "a b.txt", line: 9, column: nil)),
+            ("file:///Users/hermes/projects/app/Sources/ChatView.swift:12:3", FileReference(path: "Sources/ChatView.swift", line: 12, column: 3)),
         ]
         for (destination, expected) in cases {
             let url = try XCTUnwrap(URL(string: destination), destination)
             XCTAssertEqual(parse(url.absoluteString), expected, destination)
         }
+        XCTAssertEqual(FileReference(path: "Sources/ChatView.swift", line: 12, column: 3).label, "ChatView.swift:12:3")
     }
 
     func testRejectsTraversalOutOfTheWorkspace() {
