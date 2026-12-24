@@ -796,8 +796,9 @@ account's policy. Nothing is cached. Verified on a live 0.23.1 host.
 ## Providers
 
 The Providers screen (Settings → Server → Providers) manages one Profile's model providers: the
-accounts of `/api/providers/oauth` and the `/api/env` keys whose category is `provider`. API Keys
-lists the other keys. Every call names the Profile. Checked against the pinned 1.0.0 source and a
+accounts of `/api/providers/oauth`, the `/api/env` keys whose category is `provider`, and
+`/api/providers/custom-endpoints`. API Keys lists the other keys. Every call names the Profile
+except the two `validate` checks, which take only what is typed. Checked against the pinned 1.0.0 source and a
 local host of it; no real account has been signed in through Hermex yet.
 
 - **Sign-in.** Only a `device_code` flow signs in from the phone: `POST …/{id}/start` returns
@@ -816,6 +817,16 @@ local host of it; no real account has been signed in through Hermex yet.
   saved unchecked.
 - **Disconnect.** Removes every saved account of the provider. Other Profiles inherit the default
   Profile's sign-in and lose it too.
+- **Custom endpoints.** `POST /api/providers/custom-endpoints` adds or edits. It merges into any entry
+  with the same `id` and takes the name as the ID when none is sent, so Hermex always sends one, and
+  for a new endpoint one that no endpoint or built-in provider uses. A new name must be free too:
+  the host marks an endpoint named like the active provider as the default, and removing it would
+  clear that default. Hermex adds a number. A missing `api_key` keeps the
+  stored key and a blank one clears it. The host refuses to move a stored key to another address.
+  `make_default` goes with every edit of the endpoint that is the default when it is saved, or the Profile would keep its old
+  model. `POST …/validate` lists the models and returns `resolved_base_url`, which is saved because
+  chats use the address as written. It can't use a stored key, so Test Connection needs the key typed
+  again. A `direct-config` row can't be removed.
 - **Refusals.** A failed call's `detail` is shown as the host wrote it.
 
 ## Device Access

@@ -36,6 +36,7 @@
 		E1318000000000000000A007 /* APIKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1318000000000000000A008 /* APIKeysView.swift */; };
 		E1629000000000000000A005 /* ConnectedAppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1629000000000000000A006 /* ConnectedAppsView.swift */; };
 		E1739000000000000000A007 /* HermesProvidersModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1739000000000000000A008 /* HermesProvidersModel.swift */; };
+		E1739000000000000000A011 /* CustomEndpointForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1739000000000000000A012 /* CustomEndpointForm.swift */; };
 		E1739000000000000000A005 /* HermesProvidersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1739000000000000000A006 /* HermesProvidersView.swift */; };
 		E1739000000000000000A003 /* ProviderSignInSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1739000000000000000A004 /* ProviderSignInSheet.swift */; };
 		E1318000000000000000A005 /* APIKeysModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1318000000000000000A006 /* APIKeysModel.swift */; };
@@ -66,6 +67,7 @@
 		E1318000000000000000A001 /* HermesEnvironmentClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1318000000000000000A002 /* HermesEnvironmentClient.swift */; };
 		E1629000000000000000A001 /* HermesConnectedAppsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1629000000000000000A002 /* HermesConnectedAppsClient.swift */; };
 		E1739000000000000000A001 /* HermesProvidersClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1739000000000000000A002 /* HermesProvidersClient.swift */; };
+		E1739000000000000000A013 /* HermesCustomEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1739000000000000000A014 /* HermesCustomEndpoint.swift */; };
 		E2016000000000000000A001 /* HermesDeviceAccessClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A002 /* HermesDeviceAccessClient.swift */; };
 		A1022B000000000000000001 /* ApprovalSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1022B000000000000000002 /* ApprovalSummary.swift */; };
 		A1022B000000000000000003 /* ApprovalSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1022B000000000000000004 /* ApprovalSummaryTests.swift */; };
@@ -857,6 +859,7 @@
 		E1318000000000000000A008 /* APIKeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIKeysView.swift; sourceTree = "<group>"; };
 		E1629000000000000000A006 /* ConnectedAppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectedAppsView.swift; sourceTree = "<group>"; };
 		E1739000000000000000A008 /* HermesProvidersModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesProvidersModel.swift; sourceTree = "<group>"; };
+		E1739000000000000000A012 /* CustomEndpointForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomEndpointForm.swift; sourceTree = "<group>"; };
 		E1739000000000000000A006 /* HermesProvidersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesProvidersView.swift; sourceTree = "<group>"; };
 		E1739000000000000000A004 /* ProviderSignInSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderSignInSheet.swift; sourceTree = "<group>"; };
 		E1318000000000000000A006 /* APIKeysModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIKeysModel.swift; sourceTree = "<group>"; };
@@ -886,6 +889,7 @@
 		E1318000000000000000A002 /* HermesEnvironmentClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesEnvironmentClient.swift"; sourceTree = "<group>"; };
 		E1629000000000000000A002 /* HermesConnectedAppsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesConnectedAppsClient.swift"; sourceTree = "<group>"; };
 		E1739000000000000000A002 /* HermesProvidersClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesProvidersClient.swift"; sourceTree = "<group>"; };
+		E1739000000000000000A014 /* HermesCustomEndpoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesCustomEndpoint.swift"; sourceTree = "<group>"; };
 		E2016000000000000000A002 /* HermesDeviceAccessClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesDeviceAccessClient.swift"; sourceTree = "<group>"; };
 		A1022B000000000000000002 /* ApprovalSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalSummary.swift; sourceTree = "<group>"; };
 		A1022B000000000000000004 /* ApprovalSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalSummaryTests.swift; sourceTree = "<group>"; };
@@ -2027,6 +2031,7 @@
 				E1318000000000000000A002 /* HermesEnvironmentClient.swift */,
 				E1629000000000000000A002 /* HermesConnectedAppsClient.swift */,
 				E1739000000000000000A002 /* HermesProvidersClient.swift */,
+				E1739000000000000000A014 /* HermesCustomEndpoint.swift */,
 				E2016000000000000000A002 /* HermesDeviceAccessClient.swift */,
 				E1582000000000000000A002 /* HermesPluginsClient.swift */,
 				E1582000000000000000A010 /* HermesPluginCatalog.swift */,
@@ -2491,6 +2496,7 @@
 				E1318000000000000000A008 /* APIKeysView.swift */,
 				E1629000000000000000A006 /* ConnectedAppsView.swift */,
 				E1739000000000000000A008 /* HermesProvidersModel.swift */,
+				E1739000000000000000A012 /* CustomEndpointForm.swift */,
 				E1739000000000000000A006 /* HermesProvidersView.swift */,
 				E1739000000000000000A004 /* ProviderSignInSheet.swift */,
 				E1318000000000000000A006 /* APIKeysModel.swift */,
@@ -2959,6 +2965,7 @@
 				E1318000000000000000A001 /* HermesEnvironmentClient.swift in Sources */,
 				E1629000000000000000A001 /* HermesConnectedAppsClient.swift in Sources */,
 				E1739000000000000000A001 /* HermesProvidersClient.swift in Sources */,
+				E1739000000000000000A013 /* HermesCustomEndpoint.swift in Sources */,
 				E2016000000000000000A001 /* HermesDeviceAccessClient.swift in Sources */,
 				E1582000000000000000A001 /* HermesPluginsClient.swift in Sources */,
 				E1582000000000000000A009 /* HermesPluginCatalog.swift in Sources */,
@@ -3160,6 +3167,7 @@
 				E1318000000000000000A007 /* APIKeysView.swift in Sources */,
 				E1629000000000000000A005 /* ConnectedAppsView.swift in Sources */,
 				E1739000000000000000A007 /* HermesProvidersModel.swift in Sources */,
+				E1739000000000000000A011 /* CustomEndpointForm.swift in Sources */,
 				E1739000000000000000A005 /* HermesProvidersView.swift in Sources */,
 				E1739000000000000000A003 /* ProviderSignInSheet.swift in Sources */,
 				E1318000000000000000A005 /* APIKeysModel.swift in Sources */,

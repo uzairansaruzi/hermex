@@ -145,12 +145,86 @@ import XCTest
         XCTAssertEqual(writes(), 3)
     }
 
+    func testAnAddedEndpointTakesAFreeNameAndWhatTheLastTestFound() async throws {
+        var saved: BotJSON?
+        let client = client { request in
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/api/env"): return .json(200, .object(["DEEPSEEK_API_KEY": Self.key(set: false, provider: "deepseek")]))
+            case ("GET", "/api/providers/oauth"): return .json(200, .object(["providers": .array([])]))
+            case ("GET", "/api/providers/custom-endpoints"):
+                return .json(200, .object(["endpoints": .array([.object(["id": .string("deepseek-2")])])]))
+            case ("POST", "/api/providers/custom-endpoints/validate"):
+                let host = apiTestBodyData(from: request).flatMap { try? JSONDecoder().decode(BotJSON.self, from: $0) }?["base_url"].text
+                return .json(200, .object(["ok": .bool(true), "models": .array([.string(host == "http://old" ? "gone" : "coder")]),
+                                           "resolved_base_url": .string((host ?? "") + "/v1")]))
+            case ("POST", "/api/providers/custom-endpoints"):
+                saved = apiTestBodyData(from: request).flatMap { try? JSONDecoder().decode(BotJSON.self, from: $0) }
+                return .json(200, .object(["ok": .bool(true)]))
+            default: return nil
+            }
+        }
+        let providers = HermesProvidersModel(client: client)
+        await providers.load()
+        let form = CustomEndpointModel(endpoint: nil, makesDefault: false, client: client)
+        form.name = "DeepSeek"
+        form.address = "http://old"
+        await form.test()
+        form.address = "http://studio:1234"
+        await form.test()
+
+        try await providers.save(try XCTUnwrap(form.draft), profile: "dev")
+
+        XCTAssertEqual(saved?["id"].text, "deepseek-3", "the host would overwrite an entry that has the same ID")
+        XCTAssertEqual(saved?["name"].text, "DeepSeek 2", "the host takes an endpoint named like the active provider for the default")
+        XCTAssertEqual(saved?["base_url"].text, "http://studio:1234/v1")
+        XCTAssertEqual(saved?["model"].text, "coder")
+    }
+
+    func testEditingAnEndpointKeepsItsKeyAndMovesTheDefaultOnlyWhileItIsTheDefault() async throws {
+        var isDefault = true
+        var saved: BotJSON?
+        func row() -> BotJSON {
+            .object(["id": .string("Studio.Mac"), "base_url": .string("http://studio:1234/v1"), "model": .string("old"),
+                     "models": .array([.string("old"), .string("other")]), "has_api_key": .bool(true), "is_current": .bool(isDefault)])
+        }
+        let client = client { request in
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/api/providers/custom-endpoints"): return .json(200, .object(["endpoints": .array([row()])]))
+            case ("POST", "/api/providers/custom-endpoints"):
+                saved = apiTestBodyData(from: request).flatMap { try? JSONDecoder().decode(BotJSON.self, from: $0) }
+                return .json(200, .object(["ok": .bool(true)]))
+            default: return nil
+            }
+        }
+        let providers = HermesProvidersModel(client: client)
+        let form = CustomEndpointModel(endpoint: try XCTUnwrap(HermesCustomEndpoint(row())), makesDefault: false, client: client)
+        form.model = "new"
+
+        try await providers.save(try XCTUnwrap(form.draft), profile: "dev")
+        let body = try XCTUnwrap(saved)
+
+        XCTAssertEqual(body["id"], .string("Studio.Mac"))
+        XCTAssertEqual(body["models"], .array([.string("old"), .string("other")]), "the host drops a hand-written list that is not sent")
+        XCTAssertNil(body["api_key"].text, "the host clears the key when it is sent blank")
+        XCTAssertEqual(body["make_default"], .bool(true), "the Profile would stay on the old model")
+
+        isDefault = false
+        try await providers.save(try XCTUnwrap(form.draft), profile: "dev")
+        XCTAssertEqual(saved?["make_default"], .bool(false), "the default was moved elsewhere while the form was open")
+
+        form.address = "http://other:1234/v1"
+        XCTAssertNil(form.draft?.body["models"], "the old server's models are not the new one's")
+    }
+
     private func client(_ rest: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> HermesProvidersClient {
         let host = BotSocketHost()
         host.always("profiles.list", .init(result: .object(["profiles": .array([
             .object(["name": .string("dev"), "is_default": .bool(true)])
         ])])))
-        return HermesProvidersClient(http: host.connection(record, rest: rest))
+        return HermesProvidersClient(http: host.connection(record, rest: { request in
+            if let reply = rest(request) { return reply }
+            return request.url?.path == "/api/providers/custom-endpoints" ? .json(200, .object(["endpoints": .array([])])) : nil
+        }))
     }
 
     private func signIn(_ client: HermesProvidersClient) -> ProviderSignInModel {

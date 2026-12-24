@@ -113,6 +113,28 @@ struct HermesProviderRefusal: LocalizedError, Equatable {
         _ = try await send(.disconnectProvider(provider: provider, profile: profile), deadline: .provisioning)
     }
 
+    func customEndpoints(profile: String) async throws -> [HermesCustomEndpoint] {
+        (try await send(.customEndpoints(profile: profile))["endpoints"].list ?? []).compactMap(HermesCustomEndpoint.init)
+    }
+
+    func save(_ draft: HermesCustomEndpointDraft, profile: String) async throws {
+        _ = try await send(.saveCustomEndpoint(draft.body, profile: profile), deadline: .provisioning)
+    }
+
+    func removeCustomEndpoint(_ id: String, profile: String) async throws {
+        _ = try await send(.removeCustomEndpoint(id: id, profile: profile))
+    }
+
+    func check(address: String, model: String, key: String?, apiMode: String?) async throws -> HermesCustomEndpointCheck {
+        var body: [String: BotJSON] = ["name": .string(""), "base_url": .string(address), "model": .string(model)]
+        if let key { body["api_key"] = .string(key) }
+        if let apiMode { body["api_mode"] = .string(apiMode) }
+        let reply = try await send(.checkCustomEndpoint(body), deadline: .provisioning)
+        return HermesCustomEndpointCheck(models: (reply["models"].list ?? []).compactMap(\.text), details: reply["model_details"],
+                                         resolvedAddress: reply["resolved_base_url"].text,
+                                         problem: reply["ok"].flag == true ? nil : reply["message"].text ?? "")
+    }
+
     private func send(_ rest: HermesREST, deadline: HermesConnection.Deadline = .standard) async throws -> BotJSON {
         let reply: (body: Data, status: Int)
         do { reply = try await http.reply(rest, deadline: deadline) } catch let error as URLError { throw APIError.network(underlying: error) }
