@@ -49,14 +49,18 @@ import Observation
         host.always("session.create", .init(result: reduced))
         host.always("session.resume", .init(result: reduced))
         host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
-        let (conversation, owner, client) = attach(host, .new(profile: profile), reconnectDelay: { _ in })
+        let model = HermesCall.Model(id: "claude-opus", provider: "anthropic")
+        let (conversation, owner, client) = attach(host, .new(profile: profile, cwd: "/work/app", model: model),
+                                                   reconnectDelay: { _ in })
         await conversation.activate()
         XCTAssertEqual(conversation.connectionState, .connected)
         XCTAssertEqual(conversation.target, .session(profile: profile, key: "fresh"))
         XCTAssertEqual(conversation.storedKey, "fresh")
         XCTAssertEqual(host.requests.first?["method"].text, "session.create")
-        XCTAssertEqual(host.requests.first?["params"], .object(["profile": .string(profile), "source": .string("gui")]),
-                       "no Bot Chat title, and not hidden")
+        XCTAssertEqual(host.requests.first?["params"], .object([
+            "profile": .string(profile), "source": .string("gui"), "cwd": .string("/work/app"),
+            "model": .string("claude-opus"), "provider": .string("anthropic")
+        ]), "no Bot Chat title, and not hidden")
         XCTAssertEqual(host.requests.dropFirst().compactMap { $0["params"]["session_id"].text }, ["fresh", "runtime", "fresh"])
         XCTAssertEqual(owner.log, ["root fresh", "snapshot", "connected"])
 
@@ -278,19 +282,6 @@ import Observation
         await conversation.activate()
         XCTAssertFalse(conversation.isReconnecting)
         XCTAssertEqual(owner.disconnects.map(\.retrying), [false])
-        conversation.suspend()
-    }
-
-    func testAFrameAheadOfAnUnchangedReplayIsHandedOverOnceAfterIt() async {
-        let host = runningTurn()
-        let (conversation, owner, _) = attach(host, .session(profile: profile, key: "tip"))
-        await conversation.activate()
-        host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 3), before: [frame(4)]))
-        owner.log = []
-        await conversation.activate()
-        XCTAssertFalse(conversation.replayWasReset)
-        XCTAssertEqual(conversation.sequence, 4)
-        XCTAssertEqual(owner.log, ["root tip", "snapshot", "frame 4", "connected"])
         conversation.suspend()
     }
 

@@ -225,18 +225,6 @@ final class ChatStreamCoordinator {
         invalidateReconnectTask()
     }
 
-    func isTerminalFenceActiveForTesting() -> Bool {
-        isTerminalContentFenceActive
-    }
-
-    func isTransportFinishedForTesting() -> Bool {
-        isTransportFinished
-    }
-
-    func seedActiveRunStartForTesting(_ startedAt: Date?, now: Date) {
-        seedActiveRunStart(startedAt, now: now)
-    }
-
     func start(
         streamID: String,
         replayAfterSeq: Int? = nil,
@@ -1010,9 +998,9 @@ final class ChatStreamCoordinator {
         }
     }
 
-    private func seedActiveRunStart(_ startedAt: Date?, now: Date = Date()) {
+    private func seedActiveRunStart(_ startedAt: Date?) {
         guard activeStreamID != nil, let startedAt else { return }
-        let clamped = min(startedAt, now)
+        let clamped = min(startedAt, Date())
         activeRunStartedAt = min(activeRunStartedAt ?? clamped, clamped)
     }
 

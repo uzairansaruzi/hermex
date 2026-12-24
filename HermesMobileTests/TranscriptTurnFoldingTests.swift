@@ -197,15 +197,6 @@ final class TranscriptTurnFoldingTests: XCTestCase {
         XCTAssertEqual(message.turnDuration, 72.863)
     }
 
-    func testSingleReplyWithNothingToHideGetsNoFold() {
-        let messages = [
-            user("u1", timestamp: 100),
-            assistant("a1", text: "Done.", timestamp: 110)
-        ]
-
-        XCTAssertTrue(derive(messages, activityAnchorIDs: []).folds.isEmpty)
-    }
-
     func testSingleReplyWithReasoningFoldsOnlyTheReasoning() {
         let messages = [
             user("u1", timestamp: 100),

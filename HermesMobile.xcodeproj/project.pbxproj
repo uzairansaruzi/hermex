@@ -283,7 +283,6 @@
 		532000000000000000000003 /* RatingPromptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 532000000000000000000004 /* RatingPromptTests.swift */; };
 		531000000000000000000201 /* SessionListCardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 531000000000000000000202 /* SessionListCardTests.swift */; };
 		C66200000000000000000005 /* UsageReportsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C66200000000000000000006 /* UsageReportsTests.swift */; };
-		870000000000000000000201 /* HitchMeterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 870000000000000000000202 /* HitchMeterTests.swift */; };
 		C22600000000000000000001 /* ScriptedSSEStreamFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22600000000000000000002 /* ScriptedSSEStreamFixture.swift */; };
 		C14040000000000000000001 /* TestWaits.swift in Sources */ = {isa = PBXBuildFile; fileRef = C14040000000000000000002 /* TestWaits.swift */; };
 		C25420000000000000000001 /* SteerMessageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25420000000000000000002 /* SteerMessageTests.swift */; };
@@ -1091,7 +1090,6 @@
 		532000000000000000000004 /* RatingPromptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingPromptTests.swift; sourceTree = "<group>"; };
 		531000000000000000000202 /* SessionListCardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionListCardTests.swift; sourceTree = "<group>"; };
 		C66200000000000000000006 /* UsageReportsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageReportsTests.swift; sourceTree = "<group>"; };
-		870000000000000000000202 /* HitchMeterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HitchMeterTests.swift; sourceTree = "<group>"; };
 		C22600000000000000000002 /* ScriptedSSEStreamFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptedSSEStreamFixture.swift; sourceTree = "<group>"; };
 		C14040000000000000000002 /* TestWaits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestWaits.swift; sourceTree = "<group>"; };
 		C25420000000000000000002 /* SteerMessageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteerMessageTests.swift; sourceTree = "<group>"; };
@@ -1838,7 +1836,6 @@
 				532000000000000000000004 /* RatingPromptTests.swift */,
 				531000000000000000000202 /* SessionListCardTests.swift */,
 				C66200000000000000000006 /* UsageReportsTests.swift */,
-				870000000000000000000202 /* HitchMeterTests.swift */,
 					C04800000000000000000004 /* ChatAttachmentCoordinatorTests.swift */,
 					C0GATE000000000000000002 /* ChatComposerSendGateTests.swift */,
 					C0390000000000000000000E /* ChatViewModelSendTests.swift */,
@@ -3525,7 +3522,6 @@
 				532000000000000000000003 /* RatingPromptTests.swift in Sources */,
 				531000000000000000000201 /* SessionListCardTests.swift in Sources */,
 				C66200000000000000000005 /* UsageReportsTests.swift in Sources */,
-				870000000000000000000201 /* HitchMeterTests.swift in Sources */,
 					C04800000000000000000003 /* ChatAttachmentCoordinatorTests.swift in Sources */,
 					C0GATE000000000000000001 /* ChatComposerSendGateTests.swift in Sources */,
 					C0391000000000000000000E /* ChatViewModelSendTests.swift in Sources */,

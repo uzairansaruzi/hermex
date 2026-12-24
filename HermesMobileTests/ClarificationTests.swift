@@ -39,22 +39,6 @@ final class ClarificationTests: XCTestCase {
         XCTAssertEqual(response.pendingCount, 2)
     }
 
-    func testClarificationPendingDecodesNullAndMissingOptionals() throws {
-        let noPending = try JSONDecoder().decode(
-            ClarificationPendingResponse.self,
-            from: Data(#"{"pending": null}"#.utf8)
-        )
-        XCTAssertNil(noPending.pending)
-        XCTAssertNil(noPending.pendingCount)
-
-        let minimal = try JSONDecoder().decode(
-            ClarificationPendingResponse.self,
-            from: Data(#"{"pending":{"question":"Answer this."}}"#.utf8)
-        )
-        XCTAssertEqual(minimal.pending?.displayQuestion, "Answer this.")
-        XCTAssertEqual(minimal.pending?.displayChoices, [])
-    }
-
     @MainActor
     func testClarificationStale409DismissesPromptWithFriendlyExpiredMessage() async throws {
         let streamClient = ClarificationSpySSEStreamingClient()

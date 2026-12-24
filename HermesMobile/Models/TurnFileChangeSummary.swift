@@ -37,7 +37,6 @@ struct TurnFileChangeSummary: Equatable {
 
     static let empty = TurnFileChangeSummary(changes: [])
 
-    var fileCount: Int { changes.count }
     var hasChanges: Bool { !changes.isEmpty }
     var totalAdditions: Int { changes.reduce(0) { $0 + $1.additions } }
     var totalDeletions: Int { changes.reduce(0) { $0 + $1.deletions } }

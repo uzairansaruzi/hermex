@@ -2850,23 +2850,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         )
     }
 
-    nonisolated static func deduplicatedReasoningTexts(_ texts: [String]) -> [String] {
-        var seen: Set<String> = []
-
-        return texts.compactMap { text in
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-
-            let key = trimmed
-                .components(separatedBy: .whitespacesAndNewlines)
-                .filter { !$0.isEmpty }
-                .joined(separator: " ")
-
-            guard seen.insert(key).inserted else { return nil }
-            return trimmed
-        }
-    }
-
     nonisolated private static func normalizedUserMessageContent(_ content: String?) -> String {
         guard let content else { return "" }
 
@@ -8616,22 +8599,6 @@ extension ChatViewModel {
         preservingEmptyAssistantID: String? = nil,
         renderedActivityAnchorIDs: Set<String>? = nil
     ) -> [TranscriptMessage] {
-        transcriptMessages(
-            from: messages,
-            messageOffset: messageOffset,
-            hidingStreamingAssistantID: nil,
-            preservingEmptyAssistantID: preservingEmptyAssistantID,
-            renderedActivityAnchorIDs: renderedActivityAnchorIDs
-        )
-    }
-
-    nonisolated static func transcriptMessages(
-        from messages: [ChatMessage],
-        messageOffset: Int? = nil,
-        hidingStreamingAssistantID streamingAssistantID: String?,
-        preservingEmptyAssistantID: String? = nil,
-        renderedActivityAnchorIDs: Set<String>? = nil
-    ) -> [TranscriptMessage] {
         let offset = max(0, messageOffset ?? 0)
         let activityAnchorIDs = renderedActivityAnchorIDs ?? transcriptActivityAnchorIDs(
             reasoningGroups: reasoningDisplayGroups(
@@ -8651,9 +8618,6 @@ extension ChatViewModel {
         for (loadedIndex, message) in messages.enumerated() {
             guard message.role != "tool" else { continue }
             guard !TranscriptTurnClassifier.isToolResultOnlyMessage(message) else { continue }
-            if let streamingAssistantID, message.messageId == streamingAssistantID {
-                continue
-            }
 
             let anchorID = TranscriptTurnClassifier.anchorID(
                 for: message,

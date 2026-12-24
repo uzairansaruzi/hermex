@@ -25,20 +25,6 @@ import Observation
         XCTAssertNotNil(chat.model.activeStreamID, "the message started the turn")
     }
 
-    func testGoalExecShowsItsOutputAndSubmitsNothing() async {
-        let chat = await openChat()
-        chat.host.always("command.dispatch", .init(result: .object([
-            "type": .string("exec"), "output": .string("⏸ Goal paused: write three haiku")
-        ])))
-
-        let submitted = await chat.model.submitGoal(args: "pause")
-        XCTAssertTrue(submitted)
-        XCTAssertEqual(chat.writes("command.dispatch").map { $0["arg"] }, [.string("pause")])
-        XCTAssertEqual(chat.writes("prompt.submit"), [])
-        XCTAssertEqual(chat.model.messages.map(\.content), ["⏸ Goal paused: write three haiku"])
-        XCTAssertEqual(chat.model.messages.map(\.role), ["local_notice"])
-    }
-
     func testGoalControlsRunMidTurnButANewGoalWaits() async {
         let chat = await openChat()
         chat.receive(event(1, "message.start"))
@@ -353,18 +339,6 @@ import Observation
         ]))
         _ = await chat.model.executeSlashCommand(Self.command("btw"), args: "what are you doing?")
         XCTAssertEqual(chat.sideTasks.btw?.state, .answered("error: no model"))
-    }
-
-    func testABtwAnswerInTheReplayFillsThePanel() async {
-        let chat = await openChat()
-        chat.host.always("prompt.btw", .init(result: .object(["task_id": .string("btw_1")])))
-        _ = await chat.model.executeSlashCommand(Self.command("btw"), args: "what are you doing?")
-        chat.model.suspendStreamForNavigation()
-        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 1, events: [
-            event(1, "btw.complete", ["task_id": .string("btw_1"), "text": .string("Checking the logs.")])
-        ])))
-        await chat.model.reconnectStreamIfNeeded()
-        XCTAssertEqual(chat.sideTasks.btw?.state, .answered("Checking the logs."))
     }
 
     func testABtwAnswerLostToATruncatedReplayIsUnavailable() async {

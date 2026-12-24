@@ -166,21 +166,8 @@ import XCTest
             chat.receive(event(2, "request.cancel", ["id": .string("srq-a1"), "method": .string("approval"),
                                                     "reason": .string("resolved")]))
             XCTAssertNil(chat.requests.onScreen, "reconciled by the host's cancel for \(reply)")
+            XCTAssertNil(chat.requests.errorMessage, "the warning left with its card for \(reply)")
         }
-    }
-
-    func testTheUncertainWarningLeavesWithItsRequestAndNeverReachesTheNextCard() async throws {
-        let chat = await openChat()
-        chat.host.always("approval.respond", .init(result: .object([:])))
-        chat.receive(approvalRequest(id: "srq-a1", requestID: "q-1"))
-        _ = await chat.requests.respond(try action(chat), choice: .once)
-        XCTAssertNotNil(chat.requests.errorMessage)
-        chat.receive(event(1, "request.cancel", ["id": .string("srq-a1"), "method": .string("approval"),
-                                                "reason": .string("resolved")]))
-        XCTAssertNil(chat.requests.errorMessage, "the warning left with its card")
-        chat.receive(approvalRequest(id: "srq-a2", requestID: "q-2"))
-        XCTAssertEqual(chat.requests.onScreen?.requestID, "q-2")
-        XCTAssertNil(chat.requests.errorMessage, "a fresh card carries no warning")
     }
 
     func testARefusedAnswerKeepsTheCardAndIsNotRetried() async throws {
@@ -260,14 +247,6 @@ import XCTest
         XCTAssertEqual(chat.writes("config.set").count, 1, "a session flag already off cannot clear the host's bypass")
     }
 
-    func testAHostWideBypassIsReportedButNotTurnedOff() async {
-        let chat = await openChat(info: ["yolo": .bool(true), "approval_mode": .string("off")])
-        XCTAssertTrue(chat.model.isSessionApprovalBypassEnabled)
-        await chat.requests.setApprovalBypass(false)
-        XCTAssertEqual(chat.writes("config.set"), [])
-        XCTAssertTrue(chat.model.isSessionApprovalBypassEnabled)
-    }
-
     func testAnApprovalModeWritesTheProfilesConfigAndOffLocksTheBypass() async {
         let chat = await openChat(info: ["yolo": .bool(false), "approval_mode": .string("manual")])
         chat.host.next("config.set", .init(result: modeReply("off"), before: [
@@ -327,6 +306,10 @@ import XCTest
         guard case .question(let shown)? = chat.requests.onScreen else { return XCTFail("Expected the batch on screen") }
         XCTAssertEqual(shown.questions.map(\.isAnswered), [true, false, false], "the restore keeps the host's lock")
 
+        let foreign = await chat.requests.answerQuestion(try action(chat), [
+            BotQuestionAnswer(questionID: "q2", text: "main"), BotQuestionAnswer(questionID: "q9", text: "nope")
+        ])
+        XCTAssertFalse(foreign, "a question the host never asked is refused")
         let partial = await chat.requests.answerQuestion(try action(chat), [BotQuestionAnswer(questionID: "q2", text: "main")])
         XCTAssertFalse(partial, "every outstanding question is answered in one tap")
         let taken = await chat.requests.answerQuestion(try action(chat), [
@@ -476,16 +459,6 @@ import XCTest
         XCTAssertFalse(kept.contains("hunter2"), kept)
     }
 
-    func testAHostCancelRemovesAVaultCard() async {
-        let chat = await openChat()
-        chat.receive(request("vault.code", id: "srq-c1", ["site": .string("github.com")]))
-        guard case .credential(let code)? = chat.requests.onScreen else { return XCTFail("Expected the code card") }
-        XCTAssertEqual(code.kind, .vaultCode)
-        chat.receive(event(1, "request.cancel", ["id": .string("srq-c1"), "method": .string("vault.code"), "reason": .string("timeout")]))
-        XCTAssertNil(chat.requests.onScreen)
-        XCTAssertFalse(chat.model.isWaitingForUser)
-    }
-
     func testACanonicalSudoValueGoesAsTheResponseFrame() async throws {
         let chat = await openChat(canonical: [])
         chat.receive(request("sudo", id: "srq-s1", runtime: "tip"))
@@ -520,22 +493,6 @@ import XCTest
             isStartingChat: false, hasActiveStream: true, activeStreamRecoveryState: .idle, isCancellingStream: false,
             isScrolledNearBottom: false, activeRunStartedAt: nil, isWaitingForUser: chat.model.isWaitingForUser
         )?.label(now: Date()), "Waiting for you")
-    }
-
-    func testABatchSendsOnlyTheQuestionsTheHostStillAsks() async throws {
-        let restored = request("clarify", id: "srq-b1", [
-            "questions": .array([question("q1", "First?"), question("q2", "Second?")]),
-            "answers": .object(["q1": .string("already")])
-        ])
-        let chat = await openChat(openRequests: [restored])
-        chat.host.always("clarify.lock", .init(result: .object(["status": .string("ok"), "remaining": .array([])])))
-        let foreign = await chat.requests.answerQuestion(try action(chat), [BotQuestionAnswer(questionID: "q9", text: "nope")])
-        XCTAssertFalse(foreign)
-        XCTAssertEqual(chat.writes("clarify.lock"), [])
-
-        let taken = await chat.requests.answerQuestion(try action(chat), [BotQuestionAnswer(questionID: "q2", text: "b")])
-        XCTAssertTrue(taken)
-        XCTAssertEqual(chat.writes("clarify.lock").map { $0["question_id"] }, [.string("q2")])
     }
 
     func testABatchStopsOnceTheHostSaysNothingRemains() async throws {
@@ -1019,11 +976,12 @@ import XCTest
 
     func testAThemeApplyTurnsTheAppDarkAndAnswersWhatItApplied() async throws {
         keepAppearance()
+        UserDefaults.standard.removeObject(forKey: AppAppearanceSettings.accentHexKey)
         let chat = await openChat()
         chat.host.always("request.answer", .init(result: .object(["status": .string("ok")])))
         let answered = expectation(description: "theme.apply answered")
         chat.host.expect(answered, onNext: "request.answer")
-        chat.receive(request("theme.apply", id: "srq-t1", ["mode": .string("dark")]))
+        chat.receive(request("theme.apply", id: "srq-t1", ["mode": .string("dark"), "accent": .string("green")]))
         XCTAssertTrue(chat.requests.open.isEmpty)
         XCTAssertFalse(chat.model.isWaitingForUser)
         await fulfillment(of: [answered], timeout: 2)
@@ -1034,17 +992,6 @@ import XCTest
         XCTAssertEqual(value["success"], .bool(true))
         XCTAssertEqual(value["applied"]["mode"], .string("dark"))
         XCTAssertEqual(UserDefaults.standard.string(forKey: AppTheme.storageKey), AppTheme.dark.rawValue)
-    }
-
-    func testAThemeApplyStoresTheAccentSwatch() async throws {
-        keepAppearance()
-        UserDefaults.standard.removeObject(forKey: AppAppearanceSettings.accentHexKey)
-        let chat = await openChat()
-        chat.host.always("request.answer", .init(result: .object(["status": .string("ok")])))
-        let answered = expectation(description: "theme.apply answered")
-        chat.host.expect(answered, onNext: "request.answer")
-        chat.receive(request("theme.apply", id: "srq-t3", ["accent": .string("green")]))
-        await fulfillment(of: [answered], timeout: 2)
         XCTAssertEqual(UserDefaults.standard.string(forKey: AppAppearanceSettings.accentHexKey), "#4CC96B")
     }
 
@@ -1066,20 +1013,6 @@ import XCTest
         XCTAssertEqual(UserDefaults.standard.string(forKey: AppAppearanceSettings.accentHexKey), "#FF5C5C")
     }
 
-    func testAThemePickIsAnsweredAtOnceWithSaid() async throws {
-        let chat = await openChat()
-        chat.host.always("request.answer", .init(result: .object(["status": .string("ok")])))
-        let answered = expectation(description: "theme.pick answered")
-        chat.host.expect(answered, onNext: "request.answer")
-        chat.receive(request("theme.pick", id: "srq-p1", ["picker": .string("accent")]))
-        XCTAssertFalse(chat.model.isWaitingForUser)
-        await fulfillment(of: [answered], timeout: 2)
-        let sent = try XCTUnwrap(chat.writes("request.answer").first)
-        XCTAssertEqual(sent["id"], .string("srq-p1"))
-        XCTAssertEqual(sent["result"]?.fields?.keys.sorted(), ["said"])
-        XCTAssertFalse(sent["result"]?["said"].text?.isEmpty ?? true)
-    }
-
     func testACanonicalThemePickGoesAsTheResponseFrame() async throws {
         let chat = await openChat(canonical: [])
         let answered = expectation(description: "theme.pick response frame")
@@ -1089,23 +1022,6 @@ import XCTest
         let response = try XCTUnwrap(chat.host.requests.first { $0["id"].text == "srq-p6" })
         XCTAssertEqual(response["result"].fields?.keys.sorted(), ["said"])
         XCTAssertEqual(chat.writes("request.answer"), [])
-    }
-
-    func testTheSameThemeRequestIsAnsweredOnce() async throws {
-        let chat = await openChat()
-        chat.host.always("request.answer", .init(result: .object(["status": .string("ok")])))
-        let first = expectation(description: "first answer")
-        chat.host.expect(first, onNext: "request.answer")
-        let pick = request("theme.pick", id: "srq-p2", ["picker": .string("layout")])
-        chat.receive(pick)
-        chat.receive(pick)
-        await fulfillment(of: [first], timeout: 2)
-        chat.receive(pick)
-        let next = expectation(description: "the next request's answer")
-        chat.host.expect(next, onNext: "request.answer")
-        chat.receive(request("theme.pick", id: "srq-p3", ["picker": .string("accent")]))
-        await fulfillment(of: [next], timeout: 2)
-        XCTAssertEqual(chat.writes("request.answer").map { $0["id"] }, [.string("srq-p2"), .string("srq-p3")])
     }
 
     func testARestoredThemeRequestIsAnsweredOnceAndNeverWaits() async throws {

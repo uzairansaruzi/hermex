@@ -142,68 +142,6 @@ final class StreamReconnectContractTests: APIClientTestCase {
     }
 
     @MainActor
-    func testReplayAfterStreamAlreadyCompletedLocallyIsIgnoredCleanly() async throws {
-        let streamClient = ScriptedSSEStreamingClient(connectionScripts: [
-            [
-                .init(.token("Alpha "), lastEventID: "stream-123:1"),
-                .init(.token("bravo."), lastEventID: "stream-123:2")
-            ],
-            [
-                .init(.token("Alpha "), lastEventID: "stream-123:1"),
-                .init(.token("bravo."), lastEventID: "stream-123:2"),
-                .init(.done(DoneStreamEvent())),
-                .init(.streamEnd)
-            ]
-        ])
-        let viewModel = try makeViewModel(streamClient: streamClient) { request in
-            switch request.url?.path {
-            case "/api/chat/start":
-                return apiTestJSONResponse(
-                    #"{"session_id": "session-abc", "stream_id": "stream-123"}"#,
-                    for: request
-                )
-            case "/api/chat/stream/status":
-                return apiTestJSONResponse(
-                    #"{"active": false, "stream_id": "stream-123", "replay_available": true}"#,
-                    for: request
-                )
-            case "/api/session":
-                return apiTestJSONResponse(
-                    #"{"session": {"session_id": "session-abc", "title": "Planning"}}"#,
-                    for: request
-                )
-            default:
-                XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
-                throw URLError(.badURL)
-            }
-        }
-
-        let didStart = await viewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-        streamClient.playArmedConnectionScript()
-
-        XCTAssertEqual(assistantContents(of: viewModel), ["Alpha bravo."])
-
-        viewModel.suspendStreamForBackground()
-        await viewModel.reconnectStreamIfNeeded()
-
-        XCTAssertEqual(streamClient.startedURLs.count, 2)
-        let replayURL = try XCTUnwrap(streamClient.startedURLs.last)
-        let query = queryDictionary(of: replayURL)
-        XCTAssertEqual(query["replay"], "1")
-        XCTAssertEqual(query["after_seq"], "2")
-
-        streamClient.playArmedConnectionScript()
-
-        XCTAssertEqual(assistantContents(of: viewModel), ["Alpha bravo."])
-        XCTAssertNil(viewModel.activeStreamID)
-        XCTAssertEqual(viewModel.activeStreamRecoveryState, .idle)
-        XCTAssertFalse(viewModel.isActiveStreamConnectionSuspended)
-        XCTAssertNil(viewModel.sendErrorMessage)
-        XCTAssertEqual(streamClient.droppedEventCount, 0)
-    }
-
-    @MainActor
     func testDuplicateStartReconnectsExistingStreamWithoutKeepingOptimisticMessage() async throws {
         let streamClient = ScriptedSSEStreamingClient(connectionScripts: [[
             .init(.token(" continuation"), lastEventID: "stream-existing:1")

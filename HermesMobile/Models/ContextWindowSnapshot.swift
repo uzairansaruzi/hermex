@@ -73,14 +73,6 @@ struct ContextWindowSnapshot: Decodable, Equatable {
 }
 
 enum ContextWindowFormatter {
-    static func compactIndicator(from snapshot: ContextWindowSnapshot) -> String? {
-        guard let used = snapshot.tokensUsed, let total = snapshot.contextLength, total > 0 else {
-            return nil
-        }
-        guard used >= 0, let pct = Int(exactly: (Double(used) / Double(total) * 100).rounded(.towardZero)) else { return nil }
-        return String(localized: "\(pct)% context")
-    }
-
     static func tokensLabel(from snapshot: ContextWindowSnapshot) -> String {
         guard let used = snapshot.tokensUsed, used >= 0, let total = snapshot.contextLength, total > 0 else {
             return String(localized: "Unavailable")

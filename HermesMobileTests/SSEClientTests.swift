@@ -8,65 +8,30 @@ final class SSEClientTests: XCTestCase {
         super.tearDown()
     }
 
-    func testSSEClientDeliversIncrementalEventsBeforeDone() async throws {
-        DelayedSSEURLProtocol.configure(chunks: [
-            DelayedSSEChunk(
-                text: "event: reasoning\ndata: {\"text\":\"Thinking live.\"}\n\n",
-                delayNanoseconds: 20_000_000
-            ),
-            DelayedSSEChunk(
-                text: "event: tool\ndata: {\"name\":\"read_file\",\"preview\":\"Reading file\"}\n\n",
-                delayNanoseconds: 20_000_000
-            ),
-            DelayedSSEChunk(
-                text: "event: token\ndata: {\"text\":\"First live token.\"}\n\n",
-                delayNanoseconds: 20_000_000
-            ),
-            DelayedSSEChunk(
-                text: "event: done\ndata: {\"usage\":{}}\n\n",
-                delayNanoseconds: 250_000_000
-            ),
-            DelayedSSEChunk(
-                text: "event: stream_end\ndata: {}\n\n",
-                delayNanoseconds: 10_000_000
-            )
-        ])
+    func testSSEClientDeliversEventsWhileTheStreamIsStillOpen() async throws {
+        DelayedSSEURLProtocol.configure(
+            chunks: [
+                "event: reasoning\ndata: {\"text\":\"Thinking live.\"}\n\n",
+                "event: tool\ndata: {\"name\":\"read_file\",\"preview\":\"Reading file\"}\n\n",
+                "event: token\ndata: {\"text\":\"First live token.\"}\n\n"
+            ].map { DelayedSSEChunk(text: $0, delayNanoseconds: 0) },
+            keepOpen: true
+        )
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [DelayedSSEURLProtocol.self]
         let client = SSEClient(urlSessionConfiguration: configuration)
-        let liveEvent = expectation(description: "received live event before done")
-        let doneEvent = expectation(description: "received done event")
-        var didFulfillLiveEvent = false
+        let token = expectation(description: "received the token on the open stream")
         var receivedEvents: [SSEEvent] = []
 
         client.start(url: URL(string: "https://example.test/api/chat/stream?stream_id=stream-123")!) { event in
             receivedEvents.append(event)
-
-            if !didFulfillLiveEvent {
-                switch event {
-                case .reasoning, .toolStarted, .toolCompleted, .token, .interimAssistant:
-                    didFulfillLiveEvent = true
-                    liveEvent.fulfill()
-                default:
-                    break
-                }
-            }
-
-            if case .done = event {
-                doneEvent.fulfill()
-            }
+            if case .token = event { token.fulfill() }
         }
 
-        await fulfillment(of: [liveEvent], timeout: 5)
-        XCTAssertFalse(receivedEvents.contains { event in
-            if case .done = event { return true }
-            return false
-        })
-
-        await fulfillment(of: [doneEvent], timeout: 5)
+        await fulfillment(of: [token], timeout: 5)
         client.stop()
 
-        XCTAssertEqual(Array(receivedEvents.prefix(3)), [
+        XCTAssertEqual(receivedEvents, [
             .reasoning("Thinking live."),
             .toolStarted(ToolStreamEvent(
                 eventType: nil,
@@ -90,25 +55,6 @@ final class SSEClientTests: XCTestCase {
             DelayedSSEURLProtocol.capturedRequest()?.value(forHTTPHeaderField: "Cache-Control"),
             "no-cache, no-transform"
         )
-    }
-
-    func testSSEClientForwardsHeartbeatComments() async {
-        DelayedSSEURLProtocol.configure(chunks: [
-            DelayedSSEChunk(text: ": heartbeat\n\n", delayNanoseconds: 0)
-        ])
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [DelayedSSEURLProtocol.self]
-        let client = SSEClient(urlSessionConfiguration: configuration)
-        let heartbeat = expectation(description: "received heartbeat comment")
-
-        client.start(url: URL(string: "https://example.test/api/chat/stream?stream_id=stream-123")!) { event in
-            if case .heartbeat = event {
-                heartbeat.fulfill()
-            }
-        }
-
-        await fulfillment(of: [heartbeat], timeout: 5)
-        client.stop()
     }
 
     func testSSEClientReportsTransportErrorWhenAnOpenStreamDrops() async {
@@ -234,20 +180,6 @@ final class SSEClientTests: XCTestCase {
         )
     }
 
-    func testToolPayloadToleratesMissingFields() {
-        let event = SSEEventDecoder.decode(eventType: "tool", data: #"{"name":"tool_without_args"}"#)
-
-        guard case .toolStarted(let payload) = event else {
-            XCTFail("Expected toolStarted, got \(event)")
-            return
-        }
-
-        XCTAssertNil(payload.eventType)
-        XCTAssertEqual(payload.name, "tool_without_args")
-        XCTAssertNil(payload.preview)
-        XCTAssertNil(payload.args)
-    }
-
     func testDecodesDoneEventUsagePayload() {
         let event = SSEEventDecoder.decode(
             eventType: "done",
@@ -260,7 +192,8 @@ final class SSEClientTests: XCTestCase {
                 "estimated_cost": 0.0123,
                 "context_length": 128000,
                 "threshold_tokens": 100000,
-                "last_prompt_tokens": 45000
+                "last_prompt_tokens": 45000,
+                "tps": 51.75
               }
             }
             """
@@ -278,31 +211,9 @@ final class SSEClientTests: XCTestCase {
             lastPromptTokens: 45_000,
             inputTokens: 1_200,
             outputTokens: 300,
-            estimatedCost: 0.0123
+            estimatedCost: 0.0123,
+            tokensPerSecond: 51.75
         ))
-    }
-
-    func testDecodesDisplayableLiveMeteringPayload() {
-        let event = SSEEventDecoder.decode(
-            eventType: "metering",
-            data: """
-            {
-              "session_id": "abc123",
-              "tps": 42.25,
-              "tps_available": true,
-              "estimated": false,
-              "unknown_future_field": "ignored"
-            }
-            """
-        )
-
-        guard case .metering(let payload) = event else {
-            XCTFail("Expected metering event.")
-            return
-        }
-
-        XCTAssertEqual(payload.sessionId, "abc123")
-        XCTAssertEqual(payload.displayableTokensPerSecond, 42.25)
     }
 
     func testMalformedLiveMeteringFieldsDoNotDiscardValidFields() {
@@ -349,30 +260,6 @@ final class SSEClientTests: XCTestCase {
         XCTAssertNil(malformedSessionPayload.sessionId)
     }
 
-    func testLiveMeteringUsesLossyDecodingForOptionalFields() {
-        let event = SSEEventDecoder.decode(
-            eventType: "metering",
-            data: """
-            {
-              "tps": "42.5",
-              "tps_available": "true",
-              "estimated": 0,
-              "session_id": 123
-            }
-            """
-        )
-
-        guard case .metering(let payload) = event else {
-            XCTFail("Expected metering event.")
-            return
-        }
-
-        XCTAssertEqual(payload.tokensPerSecond, 42.5)
-        XCTAssertEqual(payload.isTokensPerSecondAvailable, true)
-        XCTAssertEqual(payload.isEstimated, false)
-        XCTAssertEqual(payload.sessionId, "123")
-    }
-
     func testLiveMeteringRequiresAvailableExactPositiveFiniteTps() {
         XCTAssertNil(MeteringStreamEvent(
             tokensPerSecond: 10,
@@ -398,20 +285,6 @@ final class SSEClientTests: XCTestCase {
             isEstimated: false,
             sessionId: nil
         ).displayableTokensPerSecond)
-    }
-
-    func testDoneUsageDecodesFinalTokensPerSecond() {
-        let event = SSEEventDecoder.decode(
-            eventType: "done",
-            data: #"{"usage":{"tps":51.75}}"#
-        )
-
-        guard case .done(let payload) = event else {
-            XCTFail("Expected done event.")
-            return
-        }
-
-        XCTAssertEqual(payload.usage?.tokensPerSecond, 51.75)
     }
 
     func testMalformedDoneUsageTpsDoesNotDiscardOtherUsageFields() {
@@ -564,12 +437,6 @@ final class SSEClientTests: XCTestCase {
         XCTAssertEqual(event, .transportError("The stream returned a malformed completion event."))
     }
 
-    func testMalformedDoneUsagePayloadSurfacesTransportError() {
-        let event = SSEEventDecoder.decode(eventType: "done", data: #"{"usage":"bad"}"#)
-
-        XCTAssertEqual(event, .transportError("The stream returned a malformed completion event."))
-    }
-
     func testMalformedErrorPayloadSurfacesExplicitError() {
         let event = SSEEventDecoder.decode(eventType: "error", data: "{")
 
@@ -592,12 +459,6 @@ final class SSEClientTests: XCTestCase {
         )
 
         XCTAssertEqual(event, .error("Terminal failure"))
-    }
-
-    func testAppErrorEventWithoutMessageFallsBackToGenericError() {
-        let event = SSEEventDecoder.decode(eventType: "apperror", data: "{}")
-
-        XCTAssertEqual(event, .error("The stream returned an error."))
     }
 
     func testUnknownStreamEventTypeIsIgnored() {

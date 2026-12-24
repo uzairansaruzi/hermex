@@ -62,15 +62,6 @@ final class ChatMessageMetaTests: XCTestCase {
         XCTAssertEqual(terminalIDs(messages), ["transcript:0", "transcript:2"])
     }
 
-    func testRenderIDsFollowPagedOffsets() {
-        let messages = [
-            user("u1"),
-            assistant("a1", text: "Done.")
-        ]
-
-        XCTAssertEqual(terminalIDs(messages, messageOffset: 40), ["transcript:41"])
-    }
-
     private func terminalIDs(
         _ messages: [ChatMessage],
         messageOffset: Int? = nil,

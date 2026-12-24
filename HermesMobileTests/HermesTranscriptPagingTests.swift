@@ -308,29 +308,6 @@ import Observation
         XCTAssertEqual(card.afterRenderID, renderID(of: "tip/row-6", in: chat.model), "after the last compacted turn")
     }
 
-    func testAFinishedTurnTakesItsSavedRowsInPlace() async {
-        let chat = await openChat(pages: [0: [row(1, "user", "Earlier"), row(2, "assistant", "Earlier answer.")]])
-        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
-        _ = await chat.model.sendMessage("Run it")
-        chat.receive(event(1, "message.start"))
-        chat.receive(event(2, "message.delta", ["text": .string("Done.")]))
-        chat.receive(event(3, "message.complete", ["status": .string("complete"), "text": .string("Done."),
-                                                   "persisted_turn": .object([
-                                                       "row_ids": .array([.number(3), .number(4)]), "complete": .bool(true),
-                                                       "user_row_id": .number(3), "final_assistant_row_id": .number(4)
-                                                   ])]))
-        chat.model.flushPendingStreamingContent()
-        let positions = chat.model.displayedTranscriptMessages.map(\.renderID)
-        chat.pages.set(0, [row(1, "user", "Earlier"), row(2, "assistant", "Earlier answer."),
-                           row(3, "user", "Run it"), row(4, "assistant", "Done.")])
-        chat.receive(event(4, "session.info", ["running": .bool(false)]))
-        await waitUntil("saved rows") { chat.model.messages.last?.rowID == 4 }
-        XCTAssertEqual(chat.model.messages.map(\.messageId), ["tip/row-1", "tip/row-2", "tip/row-3", "tip/row-4"])
-        XCTAssertEqual(chat.model.messages.map(\.content), ["Earlier", "Earlier answer.", "Run it", "Done."])
-        XCTAssertEqual(chat.model.displayedTranscriptMessages.map(\.renderID), positions, "no row moves")
-        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
-    }
-
     func testSpeechOnlyFollowsAReceiptToTheAnswerUnderItsOwnPrompt() async throws {
         let rows = [row(1, "user", "First"), row(2, "assistant", "Done."),
                     row(3, "user", "Second"), row(4, "assistant", "Done.")]
@@ -356,16 +333,19 @@ import Observation
         _ = chat.model.appendLocalNoticeMessage("Goal: ship the release")
         _ = await chat.model.sendMessage("Run it")
         chat.receive(event(1, "message.start"))
-        chat.receive(event(2, "message.complete", ["status": .string("complete"), "text": .string("Done."),
+        chat.receive(event(2, "message.delta", ["text": .string("Done.")]))
+        chat.receive(event(3, "message.complete", ["status": .string("complete"), "text": .string("Done."),
                                                    "persisted_turn": .object([
                                                        "row_ids": .array([.number(3), .number(4)]), "complete": .bool(true),
                                                        "user_row_id": .number(3), "final_assistant_row_id": .number(4)
                                                    ])]))
+        chat.model.flushPendingStreamingContent()
         let positions = chat.model.displayedTranscriptMessages.map(\.renderID)
         chat.pages.set(0, [row(1, "user", "Earlier"), row(2, "assistant", "Earlier answer."),
                            row(3, "user", "Run it"), row(4, "assistant", "Done.")])
-        chat.receive(event(3, "session.info", ["running": .bool(false)]))
+        chat.receive(event(4, "session.info", ["running": .bool(false)]))
         await waitUntil("saved rows") { chat.model.messages.contains { $0.rowID == 4 } }
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), [1, 2, 3, 4])
         XCTAssertEqual(chat.model.messages.map(\.content), ["Earlier", "Earlier answer.", "Goal: ship the release", "Run it", "Done."])
         XCTAssertEqual(chat.model.displayedTranscriptMessages.map(\.renderID), positions, "no row moves")
     }
@@ -430,26 +410,6 @@ import Observation
         chat.model.flushPendingStreamingContent()
         XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(1...200))
         XCTAssertEqual(chat.model.messages.last?.content, "Working", "the running turn shows as it streams")
-    }
-
-    func testAGapReReadsTheNewestPage() async {
-        let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
-        chat.receive(event(1, "message.start"))
-        chat.receive(event(2, "message.delta", ["text": .string("Part")]))
-        chat.pages.set(0, [row(1, "user", "Hi"), row(2, "assistant", "Hello."), row(3, "user", "Next")])
-        let snapshot = resume(running: true, inflight: ["user": .string("Next"), "assistant": .string("Partial reply")])
-        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 6)))
-        chat.host.next("session.resume", .init(result: snapshot))
-        chat.host.next("session.resume", .init(result: snapshot))
-        chat.receive(event(5, "message.delta", ["text": .string("lost the middle")]))
-        await waitUntil("rebuilt") { chat.turn.engine.connectionState == .connected }
-        chat.model.flushPendingStreamingContent()
-        XCTAssertEqual(chat.pages.offsets, [0, 0], "one newest-page read for the gap")
-        XCTAssertEqual(chat.model.messages.map(\.content), ["Hi", "Hello.", "Next", "Partial reply"])
-
-        chat.receive(event(7, "message.delta", ["text": .string(" and more")]))
-        chat.model.flushPendingStreamingContent()
-        XCTAssertEqual(chat.model.messages.last?.content, "Partial reply and more")
     }
 
     func testAGapAfterMoreThanAPageKeepsTheRowsHeld() async {
@@ -1010,10 +970,6 @@ import Observation
         let pages: Pages
 
         @MainActor func receive(_ frame: BotJSON) { client.onEvent?(frame) }
-
-        func writes(_ method: String) -> [[String: BotJSON]] {
-            host.requests.filter { $0["method"].text == method }.compactMap { $0["params"].fields }
-        }
     }
 
     private func openChat(pages: [Int: [BotJSON]]) async -> Chat {

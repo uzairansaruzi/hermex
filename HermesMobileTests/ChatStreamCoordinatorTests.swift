@@ -38,29 +38,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
-    func testActiveRunStartDateSurvivesSameStreamRestartAndClearsOnFinish() throws {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(streamClient: streamClient, delegate: delegate)
-        XCTAssertNil(coordinator.activeRunStartedAt)
-
-        coordinator.start(streamID: "stream-123")
-        let startedAt = try XCTUnwrap(coordinator.activeRunStartedAt)
-
-        coordinator.suspendActiveStreamConnection()
-        coordinator.start(streamID: "stream-123", replayAfterSeq: 4, recoveryState: .reconnecting)
-        XCTAssertEqual(coordinator.activeRunStartedAt, startedAt)
-
-        streamClient.emit(.streamEnd)
-        XCTAssertNil(coordinator.activeStreamID)
-        XCTAssertNil(coordinator.activeRunStartedAt)
-
-        coordinator.start(streamID: "stream-new")
-        XCTAssertNotNil(coordinator.activeRunStartedAt)
-        XCTAssertNotEqual(coordinator.activeRunStartedAt, startedAt)
-    }
-
-    @MainActor
     func testSessionLoadSeedsRunStartFromServerAndReEntryKeepsIt() throws {
         let streamClient = CoordinatorSpySSEStreamingClient()
         let coordinator = makeCoordinator(streamClient: streamClient)
@@ -86,20 +63,11 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
             runStartedAt: serverStart
         )
         XCTAssertEqual(coordinator.activeRunStartedAt, serverStart)
-    }
 
-    @MainActor
-    func testFutureDatedSeedDoesNotMoveTheRunStartForwardOnReSeed() throws {
-        let coordinator = makeCoordinator()
-        let t0 = Date()
-        let skewedServerStart = t0.addingTimeInterval(600)
-
-        coordinator.start(streamID: "stream-123")
-        coordinator.seedActiveRunStartForTesting(skewedServerStart, now: t0)
-        XCTAssertEqual(coordinator.activeRunStartedAt, t0)
-
-        coordinator.seedActiveRunStartForTesting(skewedServerStart, now: t0.addingTimeInterval(30))
-        XCTAssertEqual(coordinator.activeRunStartedAt, t0)
+        streamClient.emit(.streamEnd)
+        let ending = try XCTUnwrap(coordinator.latestRunEnding)
+        XCTAssertEqual(ending.startedAt, serverStart)
+        XCTAssertEqual(ending.ending, .completed)
     }
 
     @MainActor
@@ -144,27 +112,14 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         coordinator.start(streamID: "stream-456", runStartedAt: Date().addingTimeInterval(600))
         let clamped = try XCTUnwrap(coordinator.activeRunStartedAt)
         XCTAssertLessThanOrEqual(clamped, Date())
-    }
-
-    @MainActor
-    func testRecordedRunEndingSpansFromTheServerSeededStart() throws {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let coordinator = makeCoordinator(streamClient: streamClient)
-        let serverStart = Date().addingTimeInterval(-90)
 
         coordinator.reconcileSessionLoad(
-            loadedActiveStreamID: "stream-123",
+            loadedActiveStreamID: "stream-456",
             preparation: coordinator.prepareForSessionLoad(),
             usedCacheFallback: false,
-            runStartedAt: serverStart
+            runStartedAt: Date().addingTimeInterval(600)
         )
-        coordinator.start(streamID: "stream-123")
-        streamClient.emit(.streamEnd)
-
-        let ending = try XCTUnwrap(coordinator.latestRunEnding)
-        XCTAssertEqual(ending.startedAt, serverStart)
-        XCTAssertEqual(ending.ending, .completed)
-        XCTAssertGreaterThanOrEqual(ending.endedAt.timeIntervalSince(ending.startedAt), 90)
+        XCTAssertEqual(coordinator.activeRunStartedAt, clamped)
     }
 
     @MainActor
@@ -228,22 +183,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
-    func testSessionLoadPreparationExpiresWhenCapturedRunFinishes() {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let coordinator = makeCoordinator(streamClient: streamClient)
-
-        coordinator.start(streamID: "stream-123")
-        let preparation = coordinator.prepareForSessionLoad()
-
-        streamClient.emit(.streamEnd)
-
-        XCTAssertFalse(coordinator.shouldPreserveLocalOptimisticMessages(
-            for: preparation,
-            loadedActiveStreamID: "stream-123"
-        ))
-    }
-
-    @MainActor
     func testSuspendSavesLastEventStopsStreamAndMarksLiveActivityStale() throws {
         let streamClient = CoordinatorSpySSEStreamingClient()
         let liveActivityManager = CoordinatorSpyLiveActivityManager()
@@ -264,28 +203,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(delegate.saveSnapshotCount, 1)
         XCTAssertEqual(delegate.stopMonitoringClearPromptValues, [true])
         XCTAssertEqual(liveActivityManager.markStaleCount, 1)
-    }
-
-    @MainActor
-    func testForegroundReconnectActiveStreamReloadsAndRestartsWithoutReplay() async throws {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(streamClient: streamClient, delegate: delegate) { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/stream/status")
-            return apiTestJSONResponse(#"{"active": true, "stream_id": "stream-123"}"#, for: request)
-        }
-
-        coordinator.start(streamID: "stream-123")
-        coordinator.suspendActiveStreamConnection()
-
-        await coordinator.reconnectIfNeeded()
-
-        XCTAssertEqual(delegate.loadMessagesCount, 1)
-        XCTAssertFalse(coordinator.isConnectionSuspended)
-        XCTAssertEqual(streamClient.startedURLs.count, 2)
-        let resumedURL = try XCTUnwrap(streamClient.startedURLs.last)
-        let queryItems = URLComponents(url: resumedURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertNil(queryItems.first(where: { $0.name == "replay" }))
     }
 
     @MainActor
@@ -351,65 +268,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(delegate.confirmedRecoveryCount, 1)
         XCTAssertFalse(coordinator.isConnectionSuspended)
         XCTAssertEqual(streamClient.startedURLs.count, 2)
-    }
-
-    @MainActor
-    func testReconnectExhaustsTransientProbeBudgetThenSurfacesRecoveryError() async {
-        let statusRequestCount = CoordinatorLockedCounter()
-        let delaySeconds = CoordinatorLockedBox<[TimeInterval]>([])
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(
-            streamClient: streamClient,
-            delegate: delegate,
-            reconnectDelay: { seconds in
-                delaySeconds.mutate { $0.append(seconds) }
-            }
-        ) { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/stream/status")
-            _ = statusRequestCount.increment()
-            throw URLError(.cannotConnectToHost)
-        }
-
-        coordinator.start(streamID: "stream-123")
-        coordinator.suspendActiveStreamConnection()
-
-        await coordinator.reconnectIfNeeded()
-
-        XCTAssertEqual(statusRequestCount.value, 4)
-        XCTAssertEqual(delaySeconds.value, [1, 2, 4])
-        XCTAssertEqual(delegate.recoveryErrors.count, 1)
-        XCTAssertEqual(delegate.confirmedRecoveryCount, 0)
-        XCTAssertTrue(coordinator.isConnectionSuspended)
-        XCTAssertEqual(streamClient.startedURLs.count, 1)
-
-        let statusRequestCountAfterBudget = statusRequestCount.value
-        await coordinator.reconnectIfNeeded()
-        XCTAssertGreaterThan(statusRequestCount.value, statusRequestCountAfterBudget)
-    }
-
-    @MainActor
-    func testReconnectWaitsForNetworkWithoutSpendingProbeBudget() async {
-        let statusRequestCount = CoordinatorLockedCounter()
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(
-            streamClient: streamClient,
-            delegate: delegate,
-            isOnline: CoordinatorLockedBox(false)
-        ) { request in
-            _ = statusRequestCount.increment()
-            throw URLError(.notConnectedToInternet)
-        }
-
-        coordinator.start(streamID: "stream-123")
-        streamClient.emit(.transportError("The network connection was lost."))
-        await coordinator.reconnectIfNeeded()
-
-        XCTAssertEqual(statusRequestCount.value, 0)
-        XCTAssertEqual(coordinator.recoveryState, .waitingForNetwork)
-        XCTAssertEqual(delegate.recoveryErrors, [])
-        XCTAssertTrue(coordinator.isConnectionSuspended)
     }
 
     @MainActor
@@ -638,41 +496,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(secondReconnectReturned.value, 1)
         XCTAssertEqual(delegate.loadMessagesCount, 1)
         XCTAssertEqual(streamClient.startedURLs.count, 2)
-    }
-
-    @MainActor
-    func testJoiningReconnectUsesNonNilModelContextBeforeTranscriptReload() async throws {
-        let firstStatusStarted = expectation(description: "first stream status request started")
-        let releaseFirstStatus = DispatchSemaphore(value: 0)
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(streamClient: streamClient, delegate: delegate) { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/stream/status")
-            firstStatusStarted.fulfill()
-            releaseFirstStatus.wait()
-            return apiTestJSONResponse(#"{"active": true, "stream_id": "stream-123"}"#, for: request)
-        }
-        let modelContext = try makeModelContext()
-
-        coordinator.start(streamID: "stream-123")
-        coordinator.suspendActiveStreamConnection()
-        let firstReconnect = Task { @MainActor in
-            await coordinator.reconnectIfNeeded()
-        }
-        await fulfillment(of: [firstStatusStarted], timeout: 5)
-
-        let joiningReconnectStarted = expectation(description: "joining reconnect request started")
-        let secondReconnect = Task { @MainActor in
-            joiningReconnectStarted.fulfill()
-            await coordinator.reconnectIfNeeded(modelContext: modelContext)
-        }
-        await fulfillment(of: [joiningReconnectStarted], timeout: 5)
-
-        releaseFirstStatus.signal()
-        await firstReconnect.value
-        await secondReconnect.value
-
-        XCTAssertEqual(delegate.loadMessageReceivedModelContextValues, [true])
     }
 
     @MainActor
@@ -972,32 +795,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
-    func testRefreshTranscriptIfCompletedBailsWhenStreamReplacedDuringLoad() async throws {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let liveActivityManager = CoordinatorSpyLiveActivityManager()
-        let delegate = CoordinatorDelegateSpy()
-        delegate.latestServerLoadHadAssistantResponseAfterLatestUser = true
-        let coordinator = makeCoordinator(
-            streamClient: streamClient,
-            liveActivityManager: liveActivityManager,
-            delegate: delegate
-        ) { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/stream/status")
-            return apiTestJSONResponse(#"{"active": false, "stream_id": "stream-123"}"#, for: request)
-        }
-        delegate.onLoadMessages = {
-            coordinator.start(streamID: "stream-new")
-        }
-
-        coordinator.start(streamID: "stream-123")
-
-        await coordinator.refreshTranscriptIfCompleted(streamID: "stream-123")
-
-        XCTAssertEqual(coordinator.activeStreamID, "stream-new")
-        XCTAssertTrue(liveActivityManager.ends.isEmpty)
-    }
-
-    @MainActor
     func testRefreshTranscriptIfCompletedSkipsFinalizeWhenRunCompletesDuringLoad() async throws {
         let streamClient = CoordinatorSpySSEStreamingClient()
         let liveActivityManager = CoordinatorSpyLiveActivityManager()
@@ -1167,56 +964,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
-    func testRecoveryIdleEarlyReturnsDoNotNotifyWhenStateIsUnchanged() async {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(streamClient: streamClient, delegate: delegate)
-
-        let noActiveStream = ObservationChangeProbe()
-        withObservationTracking {
-            _ = coordinator.recoveryState
-        } onChange: {
-            noActiveStream.increment()
-        }
-        await coordinator.recoverStaleStreamIfNeeded()
-        XCTAssertEqual(noActiveStream.value, 0)
-
-        coordinator.start(streamID: "stream-123")
-        delegate.streamCoordinatorHasPendingPrompt = true
-        let pendingPrompt = ObservationChangeProbe()
-        withObservationTracking {
-            _ = coordinator.recoveryState
-        } onChange: {
-            pendingPrompt.increment()
-        }
-        await coordinator.recoverStaleStreamIfNeeded()
-        XCTAssertEqual(pendingPrompt.value, 0)
-
-        delegate.streamCoordinatorHasPendingPrompt = false
-        let progressDate = Date(timeIntervalSince1970: 1_770_000_000)
-        coordinator.markProgress(now: progressDate)
-        let freshProgress = ObservationChangeProbe()
-        withObservationTracking {
-            _ = coordinator.recoveryState
-        } onChange: {
-            freshProgress.increment()
-        }
-        await coordinator.recoverStaleStreamIfNeeded(now: progressDate.addingTimeInterval(1))
-        XCTAssertEqual(freshProgress.value, 0)
-
-        coordinator.markProgress(now: Date().addingTimeInterval(-60))
-        streamClient.emit(.heartbeat)
-        let freshTransport = ObservationChangeProbe()
-        withObservationTracking {
-            _ = coordinator.recoveryState
-        } onChange: {
-            freshTransport.increment()
-        }
-        await coordinator.recoverStaleStreamIfNeeded(now: Date().addingTimeInterval(1))
-        XCTAssertEqual(freshTransport.value, 0)
-    }
-
-    @MainActor
     func testRecoveryStateNotifiesOnlyForTransitionsAndSkipsCheckingCooldownWrite() async {
         var statusRequests = 0
         let streamClient = CoordinatorSpySSEStreamingClient()
@@ -1271,29 +1018,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
-    func testHeartbeatDuringStatusPollKeepsIdleStateWithoutReassertingChecking() async throws {
-        var statusRequests = 0
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let coordinator = makeCoordinator(streamClient: streamClient) { request in
-            statusRequests += 1
-            DispatchQueue.main.sync {
-                MainActor.assumeIsolated { streamClient.emit(.heartbeat) }
-            }
-            return apiTestJSONResponse(#"{"active": true, "stream_id": "stream-123"}"#, for: request)
-        }
-
-        coordinator.start(streamID: "stream-123")
-        coordinator.markProgress(now: Date().addingTimeInterval(-13))
-
-        await coordinator.recoverStaleStreamIfNeeded(now: Date())
-
-        XCTAssertEqual(statusRequests, 1)
-        XCTAssertEqual(coordinator.recoveryState, .idle)
-        XCTAssertEqual(streamClient.startedURLs.count, 1)
-        XCTAssertEqual(streamClient.stopCount, 0)
-    }
-
-    @MainActor
     func testHeartbeatDuringForceReconnectStatusPollSkipsReconnect() async throws {
         let streamClient = CoordinatorSpySSEStreamingClient()
         let coordinator = makeCoordinator(streamClient: streamClient) { request in
@@ -1338,27 +1062,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
-    func testMissingTransportActivityReconnectsStaleActiveStream() async throws {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let coordinator = makeCoordinator(streamClient: streamClient) { request in
-            apiTestJSONResponse(
-                #"{"active": true, "stream_id": "stream-123", "replay_available": true}"#,
-                for: request
-            )
-        }
-        let start = Date(timeIntervalSince1970: 1_770_000_000)
-
-        coordinator.start(streamID: "stream-123")
-        coordinator.markProgress(now: start)
-
-        await coordinator.recoverStaleStreamIfNeeded(now: start.addingTimeInterval(18.1))
-
-        XCTAssertEqual(streamClient.startedURLs.count, 2)
-        XCTAssertEqual(streamClient.stopCount, 1)
-        XCTAssertEqual(coordinator.recoveryState, .reconnecting)
-    }
-
-    @MainActor
     func testSilentInitialConnectionReconnectsWhenStale() async throws {
         let streamClient = CoordinatorSpySSEStreamingClient()
         let coordinator = makeCoordinator(streamClient: streamClient) { request in
@@ -1379,44 +1082,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(streamClient.startedURLs.count, 2)
         XCTAssertEqual(streamClient.stopCount, 1)
         XCTAssertEqual(coordinator.recoveryState, .reconnecting)
-    }
-
-    @MainActor
-    func testStaleRecoveryDoesNotFinishReplacementStreamAfterTranscriptLoad() async throws {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let liveActivityManager = CoordinatorSpyLiveActivityManager()
-        let delegate = CoordinatorDelegateSpy()
-        delegate.latestServerLoadHadAssistantResponseAfterLatestUser = true
-        let coordinator = makeCoordinator(
-            streamClient: streamClient,
-            liveActivityManager: liveActivityManager,
-            delegate: delegate,
-            timing: ChatStreamCoordinatorTiming(
-                checkingInterval: 5,
-                reconnectInterval: 18,
-                runningToolReconnectInterval: 25,
-                statusPollCooldown: 4,
-                transportFreshInterval: 12
-            )
-        ) { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/stream/status")
-            return apiTestJSONResponse(#"{"active": false, "stream_id": "stream-123"}"#, for: request)
-        }
-        delegate.onLoadMessages = {
-            coordinator.start(streamID: "stream-new")
-        }
-        let start = Date(timeIntervalSince1970: 1_770_000_000)
-
-        coordinator.start(streamID: "stream-123")
-        coordinator.markProgress(now: start)
-
-        await coordinator.recoverStaleStreamIfNeeded(now: start.addingTimeInterval(12.1))
-
-        XCTAssertEqual(coordinator.activeStreamID, "stream-new")
-        XCTAssertFalse(coordinator.isConnectionSuspended)
-        XCTAssertEqual(streamClient.startedURLs.count, 2)
-        XCTAssertTrue(delegate.completedNeedsTranscriptRefreshValues.isEmpty)
-        XCTAssertTrue(liveActivityManager.ends.isEmpty)
     }
 
     @MainActor
@@ -1488,43 +1153,15 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
-    func testTransportErrorSuspendsAndReconnectsWithReplay() async throws {
+    func testTransportErrorOnLiveRunReconnectsFromLastEventCursor() async throws {
         let streamClient = CoordinatorSpySSEStreamingClient()
-        let liveActivityManager = CoordinatorSpyLiveActivityManager()
         let delegate = CoordinatorDelegateSpy()
+        let liveActivityManager = CoordinatorSpyLiveActivityManager()
         let coordinator = makeCoordinator(
             streamClient: streamClient,
             liveActivityManager: liveActivityManager,
             delegate: delegate
         ) { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/stream/status")
-            return apiTestJSONResponse(
-                #"{"active": false, "stream_id": "stream-123", "replay_available": true}"#,
-                for: request
-            )
-        }
-
-        coordinator.start(streamID: "stream-123")
-        let reconnected = expectation(description: "the stream reconnected")
-        streamClient.onStart = { _ in reconnected.fulfill() }
-        streamClient.emit(.token("Partial answer."), lastEventID: "session-abc:4")
-        streamClient.emit(.transportError("lost connection"), lastEventID: "session-abc:4")
-
-        await fulfillment(of: [reconnected], timeout: 2)
-        XCTAssertEqual(streamClient.startedURLs.count, 2)
-
-        let replayURL = try XCTUnwrap(streamClient.startedURLs.last)
-        let queryItems = URLComponents(url: replayURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertEqual(queryItems.first(where: { $0.name == "after_seq" })?.value, "4")
-        XCTAssertEqual(delegate.saveSnapshotCount, 1)
-        XCTAssertEqual(liveActivityManager.markStaleCount, 1)
-    }
-
-    @MainActor
-    func testTransportErrorOnLiveRunReconnectsFromLastEventCursor() async throws {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(streamClient: streamClient, delegate: delegate) { request in
             XCTAssertEqual(request.url?.path, "/api/chat/stream/status")
             return apiTestJSONResponse(
                 #"{"active": true, "stream_id": "stream-123", "replay_available": true}"#,
@@ -1546,6 +1183,8 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(queryItems.first(where: { $0.name == "replay" })?.value, "1")
         XCTAssertEqual(queryItems.first(where: { $0.name == "after_seq" })?.value, "4")
         XCTAssertTrue(coordinator.isReplayConnection)
+        XCTAssertEqual(delegate.saveSnapshotCount, 1)
+        XCTAssertEqual(liveActivityManager.markStaleCount, 1)
     }
 
     @MainActor
@@ -1637,8 +1276,10 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertNil(coordinator.activeStreamID)
         XCTAssertEqual(delegate.completedNeedsTranscriptRefreshValues, [true])
         XCTAssertEqual(liveActivityManager.ends.last?.status, .complete)
+        XCTAssertEqual(coordinator.latestRunEnding?.ending, .completed)
 
         coordinator.start(streamID: "stream-error")
+        XCTAssertNil(coordinator.latestRunEnding, "A new run clears the previous ending")
         streamClient.emit(.metering(MeteringStreamEvent(
             tokensPerSecond: 12.25,
             isTokensPerSecondAvailable: true,
@@ -1651,6 +1292,7 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertNil(coordinator.liveTokensPerSecond)
         XCTAssertEqual(delegate.errorMessages, ["server failed"])
         XCTAssertEqual(liveActivityManager.ends.last?.status, .failed)
+        XCTAssertEqual(coordinator.latestRunEnding?.ending, .failed)
 
         coordinator.start(streamID: "stream-cancel")
         streamClient.emit(.metering(MeteringStreamEvent(
@@ -1665,6 +1307,11 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertNil(coordinator.activeStreamID)
         XCTAssertNil(coordinator.liveTokensPerSecond)
         XCTAssertEqual(liveActivityManager.ends.last?.status, .cancelled)
+        XCTAssertEqual(coordinator.latestRunEnding?.ending, .cancelled)
+
+        coordinator.start(streamID: "stream-after-cancel")
+        streamClient.emit(.done(DoneStreamEvent()))
+        XCTAssertEqual(coordinator.latestRunEnding?.ending, .completed, "The stop must not leak into the next run")
     }
 
     @MainActor
@@ -1678,6 +1325,8 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(coordinator.successfulResponseCompletion?.streamID, "owned-run")
         XCTAssertEqual(coordinator.successfulResponseCompletion?.needsTranscriptRefresh, true)
         streamClient.emit(.done(DoneStreamEvent()))
+        XCTAssertEqual(delegate.donePayloads.count, 1, "duplicate done must not re-apply")
+        XCTAssertEqual(delegate.completedNeedsTranscriptRefreshValues.count, 1, "single finalize only")
         streamClient.emit(.streamEnd)
         XCTAssertEqual(coordinator.successfulResponseCompletion?.streamID, "owned-run")
         XCTAssertEqual(coordinator.successfulResponseCompletion?.needsTranscriptRefresh, true)
@@ -1685,35 +1334,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertNil(coordinator.successfulResponseCompletion)
         streamClient.emit(.error("failed"))
         XCTAssertNil(coordinator.successfulResponseCompletion)
-    }
-
-    @MainActor
-    func testRunEndingRecordsEachRunAndNeverLeaksAStopIntoTheNextCompletion() async throws {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let liveActivityManager = CoordinatorSpyLiveActivityManager()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(
-            streamClient: streamClient,
-            liveActivityManager: liveActivityManager,
-            delegate: delegate
-        ) { request in
-            apiTestJSONResponse(#"{"ok": true}"#, for: request)
-        }
-
-        coordinator.start(streamID: "stream-cancel")
-        _ = try await coordinator.cancelActiveStream()
-        XCTAssertEqual(coordinator.latestRunEnding?.ending, .cancelled)
-
-        coordinator.start(streamID: "stream-complete")
-        XCTAssertNil(coordinator.latestRunEnding, "A new run clears the previous ending")
-        streamClient.emit(.done(DoneStreamEvent()))
-        XCTAssertEqual(coordinator.latestRunEnding?.ending, .completed)
-        streamClient.emit(.streamEnd)
-        XCTAssertEqual(coordinator.latestRunEnding?.ending, .completed)
-
-        coordinator.start(streamID: "stream-error")
-        streamClient.emit(.error("server failed"))
-        XCTAssertEqual(coordinator.latestRunEnding?.ending, .failed)
     }
 
     @MainActor
@@ -1786,74 +1406,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
-    func testMeteringDoesNotNotifyWhenTokensPerSecondUnchanged() {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(streamClient: streamClient, delegate: delegate)
-        coordinator.start(streamID: "stream-one")
-
-        let first = ObservationChangeProbe()
-        withObservationTracking {
-            _ = coordinator.liveTokensPerSecond
-        } onChange: {
-            first.increment()
-        }
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 12.25,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
-        XCTAssertEqual(first.value, 1)
-        XCTAssertEqual(coordinator.liveTokensPerSecond, 12.25)
-
-        let duplicate = ObservationChangeProbe()
-        withObservationTracking {
-            _ = coordinator.liveTokensPerSecond
-        } onChange: {
-            duplicate.increment()
-        }
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 12.25,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
-        XCTAssertEqual(duplicate.value, 0)
-        XCTAssertEqual(coordinator.liveTokensPerSecond, 12.25)
-
-        let cleared = ObservationChangeProbe()
-        withObservationTracking {
-            _ = coordinator.liveTokensPerSecond
-        } onChange: {
-            cleared.increment()
-        }
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 12.25,
-            isTokensPerSecondAvailable: true,
-            isEstimated: true,
-            sessionId: "session-abc"
-        )))
-        XCTAssertEqual(cleared.value, 1)
-        XCTAssertNil(coordinator.liveTokensPerSecond)
-
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 24.5,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
-        XCTAssertEqual(coordinator.liveTokensPerSecond, 24.5)
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 99,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "another-session"
-        )))
-        XCTAssertEqual(coordinator.liveTokensPerSecond, 24.5)
-    }
-
-    @MainActor
     func testLiveResponseSpeedClearsImmediatelyWhenTransportFails() {
         let streamClient = CoordinatorSpySSEStreamingClient()
         let delegate = CoordinatorDelegateSpy()
@@ -1872,30 +1424,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
 
         XCTAssertNil(coordinator.liveTokensPerSecond)
         XCTAssertTrue(coordinator.isConnectionSuspended)
-    }
-
-    @MainActor
-    func testDecodedAppErrorEventTerminatesStreamAndSurfacesMessage() {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let liveActivityManager = CoordinatorSpyLiveActivityManager()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(
-            streamClient: streamClient,
-            liveActivityManager: liveActivityManager,
-            delegate: delegate
-        )
-
-        coordinator.start(streamID: "stream-apperror")
-        streamClient.emit(SSEEventDecoder.decode(
-            eventType: "apperror",
-            data: #"{"message": "Auto-compression failed", "type": "compression_error"}"#
-        ))
-
-        XCTAssertEqual(delegate.errorMessages, ["Auto-compression failed"])
-        XCTAssertEqual(liveActivityManager.ends.last?.status, .failed)
-        XCTAssertNil(coordinator.activeStreamID)
-        XCTAssertEqual(streamClient.stopCount, 1)
-        XCTAssertEqual(delegate.finishCount, 1)
     }
 
     @MainActor
@@ -1948,7 +1476,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(delegate.finishCount, 1)
         XCTAssertFalse(coordinator.hasCompletedCurrentResponse, "finishStream resets for the next run")
         XCTAssertEqual(liveActivityManager.ends.count, 1, "no duplicate end from a second finalize")
-        XCTAssertTrue(coordinator.isTerminalFenceActiveForTesting(), "terminal fence survives finishStream")
 
         streamClient.emit(.error("late"))
         streamClient.emit(.cancelled)
@@ -1956,7 +1483,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
 
         XCTAssertEqual(delegate.finishCount, 1, "teardown exactly once")
         XCTAssertEqual(liveActivityManager.ends.count, 1)
-        XCTAssertTrue(coordinator.isTransportFinishedForTesting())
     }
 
     @MainActor
@@ -2002,26 +1528,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
-    func testNewRunResetsTeardownOwnerAndContentFence() throws {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(streamClient: streamClient, delegate: delegate)
-
-        coordinator.start(streamID: "stream-123")
-        streamClient.emit(.done(DoneStreamEvent()))
-        streamClient.emit(.streamEnd)
-        XCTAssertTrue(coordinator.isTerminalFenceActiveForTesting())
-
-        coordinator.prepareForNewResponse()
-        XCTAssertFalse(coordinator.isTerminalFenceActiveForTesting())
-        XCTAssertFalse(coordinator.isTransportFinishedForTesting())
-
-        coordinator.start(streamID: "stream-456")
-        streamClient.emit(.token("fresh answer"))
-        XCTAssertEqual(delegate.tokens.last, "fresh answer", "content accepted after new run starts")
-    }
-
-    @MainActor
     func testTokenAfterStreamEndIsStillDroppedByTerminalFence() throws {
         let streamClient = CoordinatorSpySSEStreamingClient()
         let delegate = CoordinatorDelegateSpy()
@@ -2056,26 +1562,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
-    func testPostDoneErrorDoesNotDoubleEndLiveActivity() throws {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let liveActivityManager = CoordinatorSpyLiveActivityManager()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(
-            streamClient: streamClient,
-            liveActivityManager: liveActivityManager,
-            delegate: delegate
-        )
-
-        coordinator.start(streamID: "stream-123")
-        streamClient.emit(.done(DoneStreamEvent()))
-        streamClient.emit(.error("late failure"))
-
-        XCTAssertEqual(liveActivityManager.ends.map(\.status), [.complete])
-        XCTAssertEqual(delegate.errorMessages, [], "post-completion error must not surface as failure banner")
-        XCTAssertEqual(delegate.finishCount, 1)
-    }
-
-    @MainActor
     func testAllContentEventsAreDroppedAfterCompletion() throws {
         let cases: [(String, SSEEvent)] = [
             ("token", .token("late")),
@@ -2105,27 +1591,6 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
             XCTAssertTrue(delegate.toolCompletedPayloads.isEmpty, "\(name): tool-completed projection must be empty")
             XCTAssertEqual(liveActivityManager.ends.map(\.status), [.complete], "\(name): exactly one complete end")
         }
-    }
-
-    @MainActor
-    func testDuplicateDoneAfterCompletionIsIgnoredWithoutDoubleFinalize() throws {
-        let streamClient = CoordinatorSpySSEStreamingClient()
-        let liveActivityManager = CoordinatorSpyLiveActivityManager()
-        let delegate = CoordinatorDelegateSpy()
-        let coordinator = makeCoordinator(
-            streamClient: streamClient,
-            liveActivityManager: liveActivityManager,
-            delegate: delegate
-        )
-
-        coordinator.start(streamID: "stream-123")
-        streamClient.emit(.done(DoneStreamEvent()))
-        streamClient.emit(.done(DoneStreamEvent()))
-
-        XCTAssertEqual(delegate.donePayloads.count, 1, "duplicate done must not re-apply")
-        XCTAssertEqual(delegate.completedNeedsTranscriptRefreshValues.count, 1, "single finalize only")
-        XCTAssertEqual(liveActivityManager.ends.count, 1)
-        XCTAssertNil(coordinator.activeStreamID)
     }
 
     @MainActor

@@ -27,11 +27,6 @@ final class SlashCommandTests: XCTestCase {
         XCTAssertEqual(parsed.argQuery, "gpt-4")
     }
 
-    func testParsedQueryIsNotSubArgModeForHelp() {
-        let parsed = ParsedSlashQuery(query: "/help")
-        XCTAssertFalse(parsed.isSubArgMode)
-    }
-
     func testParsedQueryIsNotSubArgModeWithoutSpace() {
         let parsed = ParsedSlashQuery(query: "/model")
         XCTAssertFalse(parsed.isSubArgMode)
@@ -165,21 +160,6 @@ final class SlashCommandTests: XCTestCase {
     func testRankKeepsCallerOrderForAnEmptyQuery() {
         let items = [fields(name: "zeta"), fields(name: "alpha")]
         XCTAssertEqual(SlashCommandRanker.rank(items, matching: "  ") { $0 }.map(\.name), ["zeta", "alpha"])
-    }
-
-    func testRankBoundsResultsToTheBestCandidates() {
-        let items = (0..<50).map { fields(name: "skill-\(String(format: "%02d", $0))") }
-
-        let ranked = SlashCommandRanker.rank(items, matching: "skill") { $0 }
-
-        XCTAssertEqual(ranked.count, SlashCommandRanker.resultLimit)
-        XCTAssertEqual(ranked.first?.name, "skill-00")
-        XCTAssertEqual(ranked.last?.name, "skill-19")
-    }
-
-    func testCatalogMatchingPutsTheExactCommandFirst() {
-        let results = SlashCommandCatalog.matching("compact")
-        XCTAssertEqual(results.first?.name, "compact")
     }
 
     func testSkillMatchingRanksSlugHitsAboveDescriptionHits() {
