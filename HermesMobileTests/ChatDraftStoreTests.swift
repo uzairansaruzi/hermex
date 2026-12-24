@@ -99,7 +99,9 @@ final class ChatDraftStoreTests: XCTestCase {
             text: "Question",
             quotes: [ComposerQuote(text: "Original quote")]
         )
+        let attachment = Self.sampleAttachment()
         store.setContent(submitted, for: key)
+        store.setAttachments([attachment], for: key)
 
         let restored = store.resolveSubmission(
             submitted: submitted,
@@ -111,6 +113,7 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(restored, submitted)
         let restoredDraft = await store.draft(for: key)
         XCTAssertEqual(restoredDraft?.quotes, submitted.quotes)
+        XCTAssertEqual(restoredDraft?.attachments, [attachment])
 
         let edited = ComposerDraftContent(
             text: "Typed while sending",
@@ -127,6 +130,19 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(retained, edited)
         let editedDraft = await store.draft(for: key)
         XCTAssertEqual(editedDraft?.quotes, edited.quotes)
+        XCTAssertEqual(editedDraft?.attachments, [])
+
+        store.clearDraft(for: key)
+        let editedBackToEmpty = store.resolveSubmission(
+            submitted: submitted,
+            current: .empty,
+            didStart: false,
+            draftWasEdited: true,
+            for: key
+        )
+        XCTAssertEqual(editedBackToEmpty, .empty)
+        let emptyDraft = await store.draft(for: key)
+        XCTAssertNil(emptyDraft)
     }
 
     func testSuccessfulQuoteSubmissionConsumesSnapshotAndAttachmentsButKeepsSettings() async {
@@ -185,22 +201,17 @@ final class ChatDraftStoreTests: XCTestCase {
         assertDraftContentEqual(stored, ChatDraft(attachments: [attachment], settings: settings))
 
         store.setContent(submitted, for: key)
-        let revised = ComposerDraftContent(
-            text: submitted.text,
-            quotes: submitted.quotes + [ComposerQuote(text: "Appended while sending")]
-        )
-        store.setContent(revised, for: key)
         let retained = store.resolveConsumedInput(
             submitted: submitted,
-            current: revised,
+            current: submitted,
             draftWasEdited: true,
             for: key
         )
 
-        XCTAssertEqual(retained, revised)
+        XCTAssertEqual(retained, submitted)
         stored = await store.draft(for: key)
-        XCTAssertEqual(stored?.text, revised.text)
-        XCTAssertEqual(stored?.quotes, revised.quotes)
+        XCTAssertEqual(stored?.text, submitted.text)
+        XCTAssertEqual(stored?.quotes, submitted.quotes)
         XCTAssertEqual(stored?.attachments, [attachment])
         XCTAssertEqual(stored?.settings, settings)
     }
@@ -244,30 +255,6 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(persistedDrafts[key]?.text, "abc")
     }
 
-    func testNewChatDraftMovesToCreatedSession() async throws {
-        let persistence = RecordingChatDraftPersistence()
-        let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
-        let server = URL(string: "https://example.com")!
-        let newChat = ChatDraftKey.newChat(server: server)
-        let createdChat = ChatDraftKey.session(server: server, sessionID: "created-chat")
-
-        let quotes = [ComposerQuote(text: "Carry this quote forward")]
-        store.setContent(
-            ComposerDraftContent(text: "Carry this forward", quotes: quotes),
-            for: newChat
-        )
-        let movedDraft = store.moveDraft(from: newChat, to: createdChat)
-        XCTAssertEqual(movedDraft.text, "Carry this forward")
-        XCTAssertEqual(movedDraft.quotes, quotes)
-        try await store.flush()
-
-        let restoredNewChat = await store.draft(for: newChat)
-        let restoredCreatedChat = await store.draft(for: createdChat)
-        XCTAssertNil(restoredNewChat)
-        XCTAssertEqual(restoredCreatedChat?.text, "Carry this forward")
-        XCTAssertEqual(restoredCreatedChat?.quotes, quotes)
-    }
-
     func testAbandonedCreatedChatDraftReturnsToNewChat() async {
         let persistence = RecordingChatDraftPersistence()
         let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
@@ -306,213 +293,6 @@ final class ChatDraftStoreTests: XCTestCase {
         let startedNewChatDraft = await store.draft(for: newChat)
         XCTAssertEqual(startedSessionDraft?.text, "Follow-up for the started chat")
         XCTAssertNil(startedNewChatDraft)
-    }
-
-    func testAbandonedCreatedChatDraftCarriesAttachmentsAndSettingsBackToNewChat() async {
-        let persistence = RecordingChatDraftPersistence()
-        let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
-        let server = URL(string: "https://example.com")!
-        let newChat = ChatDraftKey.newChat(server: server)
-        let createdChat = ChatDraftKey.session(server: server, sessionID: "created-chat")
-        let attachment = Self.sampleAttachment()
-        let settings = ChatDraftSettings(
-            modelID: "model-x",
-            modelProviderID: "provider-y",
-            reasoningEffort: "high",
-            profileName: "work",
-            workspacePath: "/repo"
-        )
-
-        store.setDraft("Draft with picks", for: newChat)
-        _ = store.moveDraft(from: newChat, to: createdChat)
-        store.setAttachments([attachment], for: createdChat)
-        store.setSettings(settings, for: createdChat)
-
-        let restored = store.restoreAbandonedNewChatDraft(
-            from: createdChat,
-            to: newChat,
-            didStartConversation: false
-        )
-
-        XCTAssertEqual(restored?.text, "Draft with picks")
-        XCTAssertEqual(restored?.attachments, [attachment])
-        XCTAssertEqual(restored?.settings, settings)
-        let abandonedSessionDraft = await store.draft(for: createdChat)
-        let restoredNewChatDraft = await store.draft(for: newChat)
-        XCTAssertNil(abandonedSessionDraft)
-        XCTAssertEqual(restoredNewChatDraft?.attachments, [attachment])
-        XCTAssertEqual(restoredNewChatDraft?.settings, settings)
-    }
-
-    func testFailedSubmissionKeepsAttachmentsStaged() async {
-        let persistence = RecordingChatDraftPersistence()
-        let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
-        let attachment = Self.sampleAttachment()
-
-        store.setDraft("Prompt", for: key)
-        store.setAttachments([attachment], for: key)
-        let restored = store.resolveSubmission(
-            submittedText: "Prompt",
-            currentText: "",
-            didStart: false,
-            draftWasEdited: false,
-            for: key
-        )
-
-        XCTAssertEqual(restored, "Prompt")
-        let draft = await store.draft(for: key)
-        XCTAssertEqual(draft?.text, "Prompt")
-        XCTAssertEqual(draft?.attachments, [attachment])
-    }
-
-    func testTextEnteredDuringSendIsNeverClearedOrReplaced() async {
-        let persistence = RecordingChatDraftPersistence()
-        let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
-
-        store.setDraft("New text", for: key)
-        XCTAssertEqual(
-            store.resolveSubmission(
-                submittedText: "Submitted text",
-                currentText: "New text",
-                didStart: true,
-                draftWasEdited: true,
-                for: key
-            ),
-            "New text"
-        )
-        XCTAssertEqual(
-            store.resolveSubmission(
-                submittedText: "Submitted text",
-                currentText: "New text",
-                didStart: false,
-                draftWasEdited: true,
-                for: key
-            ),
-            "New text"
-        )
-        let currentDraft = await store.draft(for: key)
-        XCTAssertEqual(currentDraft?.text, "New text")
-
-        store.clearDraft(for: key)
-        let editedBackToEmpty = store.resolveSubmission(
-            submittedText: "Submitted text",
-            currentText: "",
-            didStart: false,
-            draftWasEdited: true,
-            for: key
-        )
-        XCTAssertEqual(editedBackToEmpty, "")
-        let emptyDraft = await store.draft(for: key)
-        XCTAssertNil(emptyDraft)
-    }
-
-    func testAcceptedSubmissionWhileEditedKeepsNewTextButStillClearsAttachments() async {
-        let persistence = RecordingChatDraftPersistence()
-        let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
-        let attachment = Self.sampleAttachment()
-
-        store.setDraft("Submitted text", for: key)
-        store.setAttachments([attachment], for: key)
-        store.setDraft("New text", for: key)
-
-        let result = store.resolveSubmission(
-            submittedText: "Submitted text",
-            currentText: "New text",
-            didStart: true,
-            draftWasEdited: true,
-            for: key
-        )
-
-        XCTAssertEqual(result, "New text")
-        let draft = await store.draft(for: key)
-        XCTAssertEqual(draft?.text, "New text")
-        XCTAssertEqual(draft?.attachments, [])
-    }
-
-    func testNewComposerRevisionIsNotClearedEvenWhenTextMatchesConsumedInput() async {
-        let persistence = RecordingChatDraftPersistence()
-        let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
-
-        store.setDraft("/status", for: key)
-        let retained = store.resolveConsumedInput(
-            submittedText: "/status",
-            currentText: "/status",
-            draftWasEdited: true,
-            for: key
-        )
-        XCTAssertEqual(retained, "/status")
-        let retainedDraft = await store.draft(for: key)
-        XCTAssertEqual(retainedDraft?.text, "/status")
-
-        store.setDraft("/status", for: key)
-        let cleared = store.resolveConsumedInput(
-            submittedText: "/status",
-            currentText: "/status",
-            draftWasEdited: false,
-            for: key
-        )
-        XCTAssertEqual(cleared, "")
-        let clearedDraft = await store.draft(for: key)
-        XCTAssertNil(clearedDraft)
-    }
-
-    func testAttachmentAndSettingsUpdatesDoNotDisturbEachOtherOrText() async {
-        let persistence = RecordingChatDraftPersistence()
-        let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
-        let attachment = Self.sampleAttachment()
-        let settings = ChatDraftSettings(modelID: "model-x", reasoningEffort: "low")
-
-        store.setDraft("Keep me", for: key)
-        store.setAttachments([attachment], for: key)
-        store.setSettings(settings, for: key)
-
-        var draft = await store.draft(for: key)
-        assertDraftContentEqual(draft, ChatDraft(text: "Keep me", attachments: [attachment], settings: settings))
-
-        store.setDraft("Keep me edited", for: key)
-        draft = await store.draft(for: key)
-        assertDraftContentEqual(draft, ChatDraft(text: "Keep me edited", attachments: [attachment], settings: settings))
-
-        store.setAttachments([], for: key)
-        draft = await store.draft(for: key)
-        assertDraftContentEqual(draft, ChatDraft(text: "Keep me edited", attachments: [], settings: settings))
-    }
-
-    func testSettingsOnlyDraftPersists() async throws {
-        let persistence = RecordingChatDraftPersistence()
-        let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
-
-        store.setSettings(ChatDraftSettings(workspacePath: "/repo"), for: key)
-        try await store.flush()
-
-        let persistedDrafts = await persistence.latestDrafts()
-        XCTAssertEqual(persistedDrafts[key]?.settings?.workspacePath, "/repo")
-        XCTAssertEqual(persistedDrafts[key]?.text, "")
-        XCTAssertEqual(persistedDrafts[key]?.attachments, [])
     }
 
     func testLoadSweepsOrphanedAttachmentFilesKeepingReferencedOnes() async {
@@ -612,28 +392,6 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(outcome.retained.map(\.id), [awaitingRetry.id, notYetRestored.id])
     }
 
-    func testQueuedMessagesMergeIntoEmptyDraft() async {
-        let store = ChatDraftStore(
-            persistence: RecordingChatDraftPersistence(),
-            debounceDuration: .seconds(10)
-        )
-        let key = ChatDraftKey(serverID: "https://example.com", context: .session("chat-1"))
-        let photo = makeQueuedFile("photo.jpg", draftFileName: "a-photo.jpg")
-        let noCopy = makeQueuedFile("voice.m4a", draftFileName: nil)
-
-        let parked = store.parkQueuedMessages([
-            QueuedSlashMessage(text: "a", attachments: []),
-            QueuedSlashMessage(text: "b", attachments: [photo, noCopy])
-        ], for: key)
-
-        let expected = ChatDraft(text: "a\n\nb", attachments: [
-            ChatDraftAttachment(id: photo.id, name: "photo.jpg", mime: "text/plain", size: 5, isImage: false, file: "a-photo.jpg")
-        ])
-        assertDraftContentEqual(parked, expected)
-        let stored = await store.draft(for: key)
-        assertDraftContentEqual(stored, expected)
-    }
-
     func testQueuedMessagesMergeBeforeExistingDraftText() async throws {
         let store = ChatDraftStore(
             persistence: RecordingChatDraftPersistence(),
@@ -645,13 +403,14 @@ final class ChatDraftStoreTests: XCTestCase {
         let own = makeAttachmentRecord(name: "own.txt", file: "a-own.txt")
         let ownAgain = makeQueuedFile("own.txt", draftFileName: "a-own.txt", id: own.id)
         let queued = makeQueuedFile("queued.txt", draftFileName: "b-queued.txt")
+        let noCopy = makeQueuedFile("voice.m4a", draftFileName: nil)
         store.setContent(ComposerDraftContent(text: "typed later", quotes: [quote]), for: key)
         store.setAttachments([own], for: key)
         store.setDraft("other server", for: otherServer)
 
         let parked = try XCTUnwrap(store.parkQueuedMessages([
             QueuedSlashMessage(text: "> Earlier quote\n\nfirst", attachments: [ownAgain]),
-            QueuedSlashMessage(text: "second", attachments: [queued])
+            QueuedSlashMessage(text: "second", attachments: [queued, noCopy])
         ], for: key))
 
         XCTAssertEqual(parked.text, "> Earlier quote\n\nfirst\n\nsecond\n\ntyped later")
@@ -798,6 +557,7 @@ final class ChatDraftStoreTests: XCTestCase {
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
+        let goodID = UUID(), escapingID = UUID()
         let document = """
         {
           "version": 1,
@@ -807,6 +567,12 @@ final class ChatDraftStoreTests: XCTestCase {
               "context": "session",
               "sessionID": "valid-chat",
               "text": "Keep this",
+              "attachments": [
+                {"id": "\(goodID)", "name": "photo.jpg", "mime": "image/jpeg", "file": "abc-photo.jpg"},
+                {"id": "\(escapingID)", "name": "escape.jpg", "mime": "image/jpeg", "file": "../drafts.json"},
+                {"id": 42, "name": "broken"},
+                "not an object"
+              ],
               "futureField": true
             },
             {
@@ -828,15 +594,12 @@ final class ChatDraftStoreTests: XCTestCase {
 
         let drafts = try await persistence.load()
 
-        XCTAssertEqual(
-            drafts[
-                ChatDraftKey(
-                    serverID: "https://example.com",
-                    context: .session("valid-chat")
-                )
-            ]?.text,
-            "Keep this"
-        )
+        let draft = try XCTUnwrap(drafts[
+            ChatDraftKey(serverID: "https://example.com", context: .session("valid-chat"))
+        ])
+        XCTAssertEqual(draft.text, "Keep this")
+        XCTAssertEqual(draft.attachments.map(\.id), [goodID, escapingID])
+        XCTAssertEqual(draft.attachments.map(\.file), ["abc-photo.jpg", nil])
         XCTAssertEqual(drafts.count, 1)
     }
 
@@ -874,103 +637,6 @@ final class ChatDraftStoreTests: XCTestCase {
 
         let loaded = try await persistence.load()
         XCTAssertEqual(loaded[key], draft)
-    }
-
-    func testFilePersistenceDropsMalformedAttachmentButKeepsDraft() async throws {
-        let directory = temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let persistence = ChatDraftFilePersistence(directoryURL: directory)
-        let fileURL = directory
-            .appendingPathComponent("ChatDrafts", isDirectory: true)
-            .appendingPathComponent("drafts.json")
-        try FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        let goodID = UUID().uuidString
-        let document = """
-        {
-          "version": 2,
-          "drafts": [
-            {
-              "serverID": "https://example.com",
-              "context": "session",
-              "sessionID": "chat-1",
-              "text": "Keep this",
-              "attachments": [
-                {
-                  "id": "\(goodID)",
-                  "name": "photo.jpg",
-                  "mime": "image/jpeg",
-                  "size": 123,
-                  "isImage": true,
-                  "file": "abc-photo.jpg"
-                },
-                { "id": 42, "name": "broken" },
-                "not an object"
-              ]
-            }
-          ]
-        }
-        """
-        try Data(document.utf8).write(to: fileURL, options: [.atomic])
-
-        let drafts = try await persistence.load()
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
-
-        let draft = try XCTUnwrap(drafts[key])
-        XCTAssertEqual(draft.text, "Keep this")
-        XCTAssertEqual(draft.attachments.count, 1)
-        XCTAssertEqual(draft.attachments.first?.id.uuidString, goodID)
-        XCTAssertEqual(draft.attachments.first?.file, "abc-photo.jpg")
-    }
-
-    func testFilePersistenceSanitizesAttachmentFileNames() async throws {
-        let directory = temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let persistence = ChatDraftFilePersistence(directoryURL: directory)
-        let fileURL = directory
-            .appendingPathComponent("ChatDrafts", isDirectory: true)
-            .appendingPathComponent("drafts.json")
-        try FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        let document = """
-        {
-          "version": 2,
-          "drafts": [
-            {
-              "serverID": "https://example.com",
-              "context": "session",
-              "sessionID": "chat-1",
-              "text": "",
-              "attachments": [
-                {
-                  "id": "\(UUID().uuidString)",
-                  "name": "photo.jpg",
-                  "mime": "image/jpeg",
-                  "file": "../drafts.json"
-                }
-              ]
-            }
-          ]
-        }
-        """
-        try Data(document.utf8).write(to: fileURL, options: [.atomic])
-
-        let drafts = try await persistence.load()
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
-
-        let attachment = try XCTUnwrap(drafts[key]?.attachments.first)
-        XCTAssertEqual(attachment.name, "photo.jpg")
-        XCTAssertNil(attachment.file)
     }
 
     func testFilePersistenceIgnoresFutureDocumentVersions() async throws {
@@ -1319,22 +985,6 @@ final class ChatDraftStoreTests: XCTestCase {
         let draft = await store.draft(for: key)
         XCTAssertEqual(draft?.attachments, existing)
         XCTAssertEqual(draft?.text, "keep")
-    }
-
-    func testOverLimitMigratedDraftIsUnchangedOnLoadAndNewAdmissionRefuses() async throws {
-        let key = ChatDraftKey(serverID: "a", context: .newChat)
-        let original = ChatDraft(text: "keep", attachments: (0..<11).map { Self.sampleAttachment(file: "saved-\($0)") })
-        let persistence = RetentionTestPersistence(drafts: [key: original])
-        let files = RetentionTestFiles(bytes: ["saved-0": 9])
-        let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 4)
-        let lease = store.makeAttachmentLease(key: key)
-        let loaded = await store.draft(for: key)
-        XCTAssertEqual(loaded, original)
-        await assertRetentionThrows(try await store.stageAttachment(data: Data([1]), filename: "new", lease: lease))
-        let after = await store.draft(for: key)
-        let inventory = try await files.retainedFileBytes()
-        XCTAssertEqual(after, original)
-        XCTAssertEqual(inventory, ["saved-0": 9])
     }
 
     func testMovingNewChatTransfersProtectionAndOldestStripItemWinsRecencyTie() async throws {

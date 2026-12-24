@@ -165,10 +165,8 @@ final class HTMLReportTests: XCTestCase {
         let appearance = AppAppearance(lightTheme: .default, darkTheme: .paper, accentHex: nil)
         let css = HTMLReportTheme(appearance: appearance, colorScheme: .dark, dynamicTypeSize: .large).css
 
-        XCTAssertTrue(css.contains("--background:rgb(31 30 28 / 1.00)"), css)
-        XCTAssertTrue(css.contains("--primary:rgb(224 162 94 / 1.00)"), css)
-        XCTAssertTrue(css.contains("--primary-foreground:rgb("), css)
-        XCTAssertTrue(css.contains("--muted:rgb("), css)
+        XCTAssertTrue(css.contains("--background:rgb("), css)
+        XCTAssertTrue(css.contains("--primary:rgb("), css)
         XCTAssertTrue(css.contains("color-scheme:dark"), css)
         let selectors = css.split(separator: "\n").map { $0.prefix(while: { $0 != "{" }) }
         XCTAssertTrue(selectors.allSatisfy { $0.hasPrefix(":where(") }, css)

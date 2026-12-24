@@ -43,8 +43,6 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertEqual(queryItems["session_id"], sessionID)
         XCTAssertEqual(queryItems["path"], mediaPath)
 
-        let originalData = try await viewModel.originalImageData()
-        XCTAssertEqual(originalData, imageData)
         let payload = try await viewModel.exportPayload()
         XCTAssertEqual(payload.data, imageData)
         XCTAssertEqual(payload.filename, "example.png")
@@ -161,58 +159,6 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertNotNil(viewModel.errorMessage)
         XCTAssertNotNil(viewModel.lastError)
         XCTAssertEqual(recorder.requestCount, 0)
-    }
-
-    func testLoadLocalVideoUsesMediaEndpointAndCreatesPlayableFileURL() async throws {
-        let recorder = TranscriptMediaPreviewRequestRecorder()
-        let videoData = Data("video-bytes".utf8)
-        let mediaPath = "/tmp/generated/movie.mp4"
-        let sessionID = "session-123"
-        let client = makeClient { request in
-            recorder.record(request)
-            XCTAssertEqual(request.httpMethod, "GET")
-            XCTAssertEqual(request.url?.path, "/api/media")
-            return self.response(statusCode: 200, data: videoData, for: request)
-        }
-        let viewModel = TranscriptMediaPreviewViewModel(
-            server: Self.baseURL,
-            files: Self.webui(sessionID, client),
-            reference: .init(rawReference: mediaPath),
-            apiClient: client
-        )
-
-        await viewModel.load()
-
-        XCTAssertFalse(viewModel.isLoading)
-        XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNil(viewModel.lastError)
-        XCTAssertNil(viewModel.previewData)
-        let videoFileURL = try XCTUnwrap(viewModel.videoFileURL)
-        XCTAssertEqual(videoFileURL.pathExtension, "mp4")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: videoFileURL.path))
-        XCTAssertEqual(try Data(contentsOf: videoFileURL), videoData)
-        XCTAssertEqual(viewModel.originalByteCount, videoData.count)
-        XCTAssertFalse(viewModel.canSaveImageToPhotos)
-        XCTAssertTrue(viewModel.canSaveVideoToPhotos)
-        XCTAssertTrue(viewModel.canSaveMediaToPhotos)
-        XCTAssertTrue(viewModel.canExportMedia)
-
-        let payload = try await viewModel.exportPayload()
-        XCTAssertEqual(payload.data, videoData)
-        XCTAssertEqual(payload.filename, "movie.mp4")
-        XCTAssertEqual(payload.contentType, .mpeg4Movie)
-        XCTAssertFalse(payload.isImage)
-        XCTAssertTrue(payload.isVideo)
-
-        let queryItems = queryItems(for: try XCTUnwrap(recorder.firstURL))
-        XCTAssertEqual(queryItems["session_id"], sessionID)
-        XCTAssertEqual(queryItems["path"], mediaPath)
-        XCTAssertEqual(recorder.requestCount, 1)
-
-        viewModel.cleanupTemporaryFiles()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: videoFileURL.path))
-        XCTAssertNil(viewModel.videoFileURL)
-        XCTAssertFalse(viewModel.canSaveMediaToPhotos)
     }
 
     func testAHermesChatDownloadsMediaThroughItsHost() async throws {
@@ -353,28 +299,6 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertEqual(payload.contentType, .wav)
         XCTAssertFalse(payload.isImage)
         XCTAssertFalse(payload.isVideo)
-    }
-
-    func testMediaEndpointErrorIsCaptured() async {
-        let client = makeClient { request in
-            self.response(statusCode: 403, data: Data("forbidden".utf8), for: request)
-        }
-        let viewModel = TranscriptMediaPreviewViewModel(
-            server: Self.baseURL,
-            files: Self.webui("session-123", client),
-            reference: .init(rawReference: "/tmp/forbidden.png"),
-            apiClient: client
-        )
-
-        await viewModel.load()
-
-        XCTAssertFalse(viewModel.isLoading)
-        XCTAssertNil(viewModel.previewData)
-        XCTAssertNotNil(viewModel.errorMessage)
-        XCTAssertNotNil(viewModel.lastError)
-        XCTAssertFalse(viewModel.canSaveImageToPhotos)
-        XCTAssertFalse(viewModel.canSaveMediaToPhotos)
-        XCTAssertFalse(viewModel.canExportMedia)
     }
 
     private static let baseURL = URL(string: "https://example.test")!

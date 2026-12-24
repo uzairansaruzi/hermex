@@ -404,9 +404,8 @@ selection menu supplies Copy and Select All. User messages keep the long-press m
 
 The room transcript is an eager `VStack` because of that document. It is a hosted view
 controller, and a lazy stack places rows it has not built from an estimate: under load a
-room's jump to a search hit landed on the wrong rows
-(`testRoomSearchHitScrollsToItsSequenceAndDoesNotFollowNewMessages`, on a cold first
-iteration). Eager is affordable only over a bounded list, which is what incident #463 was
+room's jump to a search hit landed on the wrong rows, on a hosted test's cold first
+iteration. Eager is affordable only over a bounded list, which is what incident #463 was
 about: `BotRoomTranscriptWindow` draws a room's newest 50 events, anchored by sequence
 number because room history is prepended.
 

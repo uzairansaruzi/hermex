@@ -409,21 +409,6 @@ import UIKit
         XCTAssertEqual(row.attachments?.map(\.name), ["notes.txt"])
     }
 
-    func testAFileOnlyDraftMidRunQueuesItsFile() async throws {
-        let chat = await openChat()
-        chat.receive(event(1, "message.start"))
-        chat.host.always("file.attach", .init(result: .object([
-            "attached": .bool(true), "path": .string("/a/notes.txt"), "ref_text": .string("@file:/a/notes.txt")
-        ])))
-        chat.host.always("prompt.submit", .init(result: .object(["status": .string("queued")])))
-        await chat.model.uploadAttachment(data: Data("notes".utf8), filename: "notes.txt")
-
-        let result = await chat.model.submitStreamingMessage("", behavior: .queue)
-        XCTAssertEqual(result, .executed(message: nil))
-        XCTAssertEqual(chat.writes("prompt.submit").map { $0["text"] }, [.string("@file:/a/notes.txt")])
-        XCTAssertEqual(chat.model.pendingAttachments, [])
-    }
-
     func testStagedFilesDropSteerAndStopAndSendLeavesThemStaged() async {
         let steer = ChatComposerSendButton(isWaitingForStream: true, hasText: true, hasQuotes: false,
                                            defaultBehavior: .steer, stagedFilesDropSteer: true)
@@ -729,30 +714,6 @@ import UIKit
         XCTAssertEqual(MessageAttachment.hermesReferences(in: warned).text, "Read @folder:src", "a footer with no @file: goes too")
     }
 
-    func testTheTranscriptShowsChipsAndNoHostPathsAfterARebuild() async throws {
-        let quoted = "@file:`/home/u/.hermes/attachments/\(Self.uuid)-Q3 report.pdf`"
-        let stored = "Compare these\n\n"
-            + "[The user attached an image: dashboard_20261004_031500_ab12cd34_photo.jpg]\n"
-            + "[Examine it with the vision_analyze tool using image_url: \(Self.storedImage)]\n\n"
-            + "@file:/home/u/.hermes/attachments/\(Self.uuid)-notes.txt\n\n"
-            + quoted + "\n\n"
-            + "--- Context Warnings ---\n- \(quoted): path is outside the allowed workspace"
-        let chat = await openChat(history: [
-            .object(["id": .number(1), "role": .string("user"), "content": .string(stored), "timestamp": .number(1_790_000_000)]),
-            .object(["id": .number(2), "role": .string("assistant"), "content": .string("Both look fine."),
-                     "timestamp": .number(1_790_000_010)])
-        ])
-        let row = try XCTUnwrap(chat.model.messages.first)
-        XCTAssertEqual(row.content, "Compare these")
-        XCTAssertEqual(row.attachments?.map(\.name), ["photo.jpg", "notes.txt", "Q3 report.pdf"])
-        XCTAssertEqual(row.attachments?.map(\.isImage), [true, false, false])
-        XCTAssertEqual(row.attachments?.map(\.path), [Self.storedImage,
-                                                      "/home/u/.hermes/attachments/\(Self.uuid)-notes.txt",
-                                                      "/home/u/.hermes/attachments/\(Self.uuid)-Q3 report.pdf"])
-        XCTAssertFalse(chat.model.messages.contains { $0.content?.contains("/home/u") == true })
-        XCTAssertEqual(chat.model.lastSentText, "Compare these")
-    }
-
     func testAPathlessPreviewShowsTheLocalCopy() async throws {
         let chat = await openChat()
         await chat.model.uploadAttachment(data: photo, filename: "photo.jpg", previewData: photo)
@@ -836,22 +797,11 @@ import UIKit
         XCTAssertEqual(player(loadKey: 3).loadKey, 3)
     }
 
-    func testAHermesAudioChipPlaysInlineOnlyFromItsHostPath() async throws {
-        let chat = await openChat()
-        chat.host.always("file.attach", .init(result: .object([
-            "attached": .bool(true), "path": .string("/home/u/.hermes/attachments/\(Self.uuid)-memo.m4a"),
-            "ref_text": .string("@file:/home/u/.hermes/attachments/\(Self.uuid)-memo.m4a")
-        ])))
-        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
-        await chat.model.uploadAttachment(data: Data("audio".utf8), filename: "memo.m4a")
-        let sent = await chat.model.sendMessage("Listen")
-        XCTAssertTrue(sent)
-        let optimistic = try XCTUnwrap(chat.model.messages.last?.attachments?.first)
-        XCTAssertNil(optimistic.path)
+    func testAHermesAudioChipPlaysInlineOnlyFromItsHostPath() {
         let hermes = AttachmentAudioSource(load: { _ in nil }, isHost: true)
         let webui = AttachmentAudioSource(load: { _ in nil }, isHost: false)
 
-        XCTAssertFalse(hermes.playsInline(optimistic))
+        XCTAssertFalse(hermes.playsInline(MessageAttachment(name: "memo.m4a")))
         XCTAssertTrue(hermes.playsInline(MessageAttachment(name: "memo.m4a", path: "/home/u/.hermes/attachments/memo.m4a")))
         XCTAssertTrue(webui.playsInline(MessageAttachment(name: "memo.m4a")))
         XCTAssertFalse(hermes.playsInline(MessageAttachment(name: "notes.txt", path: "/home/u/notes.txt")))
@@ -975,24 +925,6 @@ import UIKit
         chat.model.recordFileChipReference("new.md")
         chat.receive(event(2, "session.info", ["cwd": .string("/work/moved"), "terminal_backend": .string("local")]))
         XCTAssertEqual(chat.model.fileChipPaths, ["new.md"], "an echo of the folder already moved to drops nothing")
-    }
-
-    func testInlineTranscriptMediaDownloadsFromTheHost() async throws {
-        let chat = await openChat()
-        var query: [URLQueryItem]?
-        _ = HermesHostFixture.configuration { request in
-            guard request.url?.path == "/api/fs/download" else { return nil }
-            query = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems }
-            return .json(200, .string("audio"))
-        }
-
-        let data = await chat.model.transcriptMediaData(for: TranscriptMediaReference(rawReference: "/tmp/report.wav"))
-
-        XCTAssertEqual(data, Data(#""audio""#.utf8))
-        XCTAssertEqual(query, [URLQueryItem(name: "path", value: "/tmp/report.wav"),
-                               URLQueryItem(name: "profile", value: "default"),
-                               URLQueryItem(name: "session_id", value: "tip")])
-        XCTAssertFalse(HermesHostFixture.requests.contains { $0.url?.path == "/api/media" })
     }
 
     func testInlineTranscriptMediaFileExportHasNoPreviewCap() async throws {

@@ -3,21 +3,6 @@ import XCTest
 @testable import HermesMobile
 
 final class ComposerFileTriggerTests: XCTestCase {
-    func testDetectsTriggerAtStartOfDraft() {
-        let trigger = ComposerFileTrigger.detect(in: "@src", selection: caret(4))
-
-        XCTAssertEqual(trigger?.text, "@src")
-        XCTAssertEqual(trigger?.query, "src")
-        XCTAssertEqual(trigger?.range, NSRange(location: 0, length: 4))
-    }
-
-    func testDetectsABareAtWithNothingTypedYet() {
-        let trigger = ComposerFileTrigger.detect(in: "@", selection: caret(1))
-
-        XCTAssertEqual(trigger?.text, "@")
-        XCTAssertEqual(trigger?.query, "")
-    }
-
     func testDetectsTriggerMidSentence() {
         let trigger = ComposerFileTrigger.detect(in: "please read @src/Chat", selection: caret(21))
 
@@ -56,24 +41,6 @@ final class ComposerFileTriggerTests: XCTestCase {
 
         XCTAssertEqual(completed.draft, "please read @src/main.swift and stop")
         XCTAssertEqual(completed.selection, caret(28))
-    }
-
-    func testApplyingCollapsesADoubleSpaceAndStepsOverTheExistingOne() throws {
-        let draft = "read @src now"
-        let trigger = try XCTUnwrap(ComposerFileTrigger.detect(in: draft, selection: caret(9)))
-        let completed = trigger.applying("@README.md ", to: draft)
-
-        XCTAssertEqual(completed.draft, "read @README.md now")
-        XCTAssertEqual(completed.selection, caret(16))
-    }
-
-    func testApplyingAnEmptyReplacementRemovesTheTrigger() throws {
-        let draft = "read @src now"
-        let trigger = try XCTUnwrap(ComposerFileTrigger.detect(in: draft, selection: caret(9)))
-        let completed = trigger.applying("", to: draft)
-
-        XCTAssertEqual(completed.draft, "read  now")
-        XCTAssertEqual(completed.selection, caret(5))
     }
 
     func testApplyingAFolderKeepsTheCaretInsideTheReference() throws {

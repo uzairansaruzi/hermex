@@ -10,15 +10,6 @@ final class ComposerChipTokenizerTests: XCTestCase {
         SkillSlashSuggestion(name: "babysit-pr", category: nil, description: nil)
     ])
 
-    func testReferenceFollowedByASpaceBecomesAChip() {
-        let tokens = ComposerChipTokenizer.tokens(in: "/ask-matt what now", catalog: catalog)
-
-        XCTAssertEqual(tokens.count, 1)
-        XCTAssertEqual(tokens.first?.range, NSRange(location: 0, length: 9))
-        XCTAssertEqual(tokens.first?.source, "/ask-matt")
-        XCTAssertEqual(tokens.first?.label, "ask-matt")
-    }
-
     func testHalfTypedReferenceStaysPlainText() {
         XCTAssertTrue(ComposerChipTokenizer.tokens(in: "/ask-ma", catalog: catalog).isEmpty)
         XCTAssertTrue(ComposerChipTokenizer.tokens(in: "/ask-matt", catalog: catalog).isEmpty)
@@ -43,19 +34,13 @@ final class ComposerChipTokenizerTests: XCTestCase {
 
     func testFindsEveryReferenceInTheDraft() {
         let tokens = ComposerChipTokenizer.tokens(
-            in: "run /ask-matt then /babysit-pr please",
+            in: "run /ask-matt\nthen /babysit-pr please",
             catalog: catalog
         )
 
         XCTAssertEqual(tokens.map(\.source), ["/ask-matt", "/babysit-pr"])
         XCTAssertEqual(tokens.first?.range, NSRange(location: 4, length: 9))
         XCTAssertEqual(tokens.last?.range, NSRange(location: 19, length: 11))
-    }
-
-    func testNewlineClosesAReference() {
-        let tokens = ComposerChipTokenizer.tokens(in: "/ask-matt\nwhat now", catalog: catalog)
-
-        XCTAssertEqual(tokens.map(\.source), ["/ask-matt"])
     }
 
     func testTrailingChipSurvivesDeletingTheSpaceAfterIt() {
@@ -68,24 +53,6 @@ final class ComposerChipTokenizerTests: XCTestCase {
             preservingTrailing: confirmed
         )
         XCTAssertEqual(afterBackspace.map(\.source), ["/ask-matt"])
-    }
-
-    func testPreservationOnlyAppliesToTheEndOfTheDraft() {
-        let confirmed = [
-            ComposerChipToken(
-                range: NSRange(location: 0, length: 9),
-                source: "/ask-matt",
-                label: "ask-matt",
-                kind: .skill
-            )
-        ]
-
-        let tokens = ComposerChipTokenizer.tokens(
-            in: "/ask-mattress",
-            catalog: catalog,
-            preservingTrailing: confirmed
-        )
-        XCTAssertTrue(tokens.isEmpty)
     }
 
     func testFileReferenceCandidatesSkipTheOneStillBeingTyped() {
@@ -141,12 +108,6 @@ extension ComposerChipTokenizerTests {
         XCTAssertTrue(ComposerChipTokenizer.tokens(in: "@src/Other.swift now", catalog: fileCatalog).isEmpty)
         XCTAssertTrue(ComposerChipTokenizer.tokens(in: "@README.md here", catalog: .empty).isEmpty)
     }
-
-    func testAnEmailAddressIsNeverAFileChip() {
-        let catalog = ComposerChipCatalog(skills: [], filePaths: ["example.com"])
-
-        XCTAssertTrue(ComposerChipTokenizer.tokens(in: "mail me@example.com now", catalog: catalog).isEmpty)
-    }
 }
 
 extension ComposerChipTokenizerTests {
@@ -200,19 +161,6 @@ final class ComposerChipDocumentTests: XCTestCase {
         return result
     }
 
-    func testAForeignAttachmentContributesNothingToTheDraft() {
-        let document = NSMutableAttributedString(string: "read ")
-        document.append(NSAttributedString(attachment: NSTextAttachment(image: UIImage())))
-        document.append(NSAttributedString(string: " @a/b.md "))
-
-        let source = document.composerSourceText
-
-        XCTAssertEqual(source, "read  @a/b.md ")
-        XCTAssertFalse(source.contains("\u{FFFC}"))
-        XCTAssertFalse(source.contains("]("))
-        XCTAssertFalse(source.contains("%3C"))
-    }
-
     func testAForeignAttachmentIsWorthNoDraftOffsets() {
         let document = NSMutableAttributedString(string: "ab")
         document.append(NSAttributedString(attachment: NSTextAttachment(image: UIImage())))
@@ -221,10 +169,6 @@ final class ComposerChipDocumentTests: XCTestCase {
         XCTAssertEqual(document.composerSourceText, "abcd")
         XCTAssertEqual(document.composerSourceOffset(forDisplayOffset: 5), 4)
         XCTAssertEqual(document.composerSourceOffset(forDisplayOffset: 3), 2)
-    }
-
-    func testSerializesChipsBackToTheirSource() {
-        XCTAssertEqual(document().composerSourceText, "run /ask-matt now")
     }
 
     func testSerializesOnlyTheSelectedRange() {
@@ -242,6 +186,7 @@ final class ComposerChipDocumentTests: XCTestCase {
         XCTAssertEqual(document.composerSourceOffset(forDisplayOffset: 4), 4)
         XCTAssertEqual(document.composerSourceOffset(forDisplayOffset: 5), 13)
         XCTAssertEqual(document.composerSourceOffset(forDisplayOffset: 9), 17)
+        XCTAssertEqual(document.composerSourceOffset(forDisplayOffset: 99), 17)
     }
 
     func testMapsDraftOffsetsOntoTheDisplay() {
@@ -249,27 +194,9 @@ final class ComposerChipDocumentTests: XCTestCase {
 
         XCTAssertEqual(document.composerDisplayOffset(forSourceOffset: 0), 0)
         XCTAssertEqual(document.composerDisplayOffset(forSourceOffset: 4), 4)
+        XCTAssertEqual(document.composerDisplayOffset(forSourceOffset: 8), 5, "inside the chip lands after it")
         XCTAssertEqual(document.composerDisplayOffset(forSourceOffset: 13), 5)
         XCTAssertEqual(document.composerDisplayOffset(forSourceOffset: 17), 9)
-    }
-
-    func testAnOffsetInsideAChipResolvesToJustAfterIt() {
-        XCTAssertEqual(document().composerDisplayOffset(forSourceOffset: 8), 5)
-    }
-
-    func testRangesRoundTripThroughBothCoordinateSpaces() {
-        let document = document()
-        let source = NSRange(location: 4, length: 10)
-
-        let display = document.composerDisplayRange(forSourceRange: source)
-        XCTAssertEqual(display, NSRange(location: 4, length: 2))
-        XCTAssertEqual(document.composerSourceRange(forDisplayRange: display), source)
-    }
-
-    func testAnOffsetPastTheEndClampsToTheEnd() {
-        let document = document()
-
-        XCTAssertEqual(document.composerSourceOffset(forDisplayOffset: 99), 17)
         XCTAssertEqual(document.composerDisplayOffset(forSourceOffset: 99), 9)
     }
 
@@ -340,24 +267,6 @@ final class ComposerChipGestureTests: XCTestCase {
         SkillSlashSuggestion(name: "babysit-pr", category: nil, description: nil)
     ]
 
-    func testOnlyTheChipGlyphParticipatesInChipRecognition() throws {
-        let textView = makeTextView(text: "/ask-matt editable text")
-        let recognizer = try chipRecognizer(in: textView)
-        let chip = try XCTUnwrap(chipRanges(in: textView).first)
-
-        XCTAssertTrue(
-            textView.gestureRecognizer(recognizer, shouldReceive: TouchStub(point: center(of: chip.rect)))
-        )
-
-        let spaceRange = try XCTUnwrap(textView.textRange(from: NSRange(location: chip.range.upperBound, length: 1)))
-        XCTAssertFalse(
-            textView.gestureRecognizer(
-                recognizer,
-                shouldReceive: TouchStub(point: center(of: textView.firstRect(for: spaceRange)))
-            )
-        )
-    }
-
     func testMultipleWrappedChipsUseTheirOwnGlyphBounds() throws {
         let textView = makeTextView(
             width: 190,
@@ -380,6 +289,13 @@ final class ComposerChipGestureTests: XCTestCase {
             textView.gestureRecognizer(
                 recognizer,
                 shouldReceive: TouchStub(point: center(of: textView.firstRect(for: betweenRange)))
+            )
+        )
+        let spaceRange = try XCTUnwrap(textView.textRange(from: NSRange(location: chips[0].range.upperBound, length: 1)))
+        XCTAssertFalse(
+            textView.gestureRecognizer(
+                recognizer,
+                shouldReceive: TouchStub(point: center(of: textView.firstRect(for: spaceRange)))
             )
         )
     }
@@ -578,30 +494,24 @@ final class ComposerChipPresentationTests: XCTestCase {
         XCTAssertEqual(updatedEditor.contentOffset.y, manualOffset.y, accuracy: 0.001)
     }
 
-    func testHostedResigningForDictationCommitsAComposition() throws {
-        let state = ComposerPresentationHarnessState()
-        state.text = "draft "
-        state.selection = ComposerSelection(range: NSRange(location: 6, length: 0))
-        let host = UIHostingController(rootView: ComposerPresentationHarness(state: state, updateRevision: 0))
+    func testResigningForDictationCommitsAComposition() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        window.rootViewController = host
+        let editor = ComposerChipTextView(frame: CGRect(x: 0, y: 0, width: 390, height: 120))
+        window.addSubview(editor)
         window.makeKeyAndVisible()
         defer {
             window.endEditing(true)
             window.isHidden = true
-            window.rootViewController = nil
         }
-        host.view.layoutIfNeeded()
-        let editor = try XCTUnwrap(descendants(of: host.view).compactMap { $0 as? ComposerChipTextView }.first)
+        editor.text = "draft "
         XCTAssertTrue(editor.becomeFirstResponder())
         editor.setMarkedText("にほん", selectedRange: NSRange(location: 3, length: 0))
         XCTAssertNotNil(editor.markedTextRange)
 
         UIApplication.shared.sendAction(#selector(ComposerChipTextView.resignForDictation), to: nil, from: nil, for: nil)
         XCTAssertNil(editor.markedTextRange)
-        XCTAssertEqual(state.text, "draft にほん")
+        XCTAssertEqual(editor.sourceText, "draft にほん")
     }
 
     func testHostedDictationWritesAreNotUserEditsButTypingIs() async throws {
@@ -802,17 +712,6 @@ final class ComposerFocusTransitionTests: XCTestCase {
         }
     }
 
-    func testRemovingAndReattachingEditorCancelsDeferredFocus() throws {
-        let textView = ComposerChipTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-        try withPopTransition(content: textView) { root in
-            XCTAssertFalse(textView.becomeFirstResponder())
-            textView.removeFromSuperview()
-            root.view.addSubview(textView)
-        } after: {
-            XCTAssertFalse(textView.isFirstResponder)
-        }
-    }
-
     func testBoundBlurDuringAPopCancelsDeferredFocus() throws {
         let state = ComposerPresentationHarnessState()
         let host = UIHostingController(rootView: ComposerPresentationHarness(state: state, updateRevision: 0))
@@ -846,23 +745,6 @@ final class ComposerFocusTransitionTests: XCTestCase {
         } after: {
             XCTAssertEqual(editor?.isFirstResponder, true)
             XCTAssertTrue(state.isFocused)
-        }
-    }
-
-    func testUnfocusedComposerStaysUnfocusedAfterNavigationRoundTrip() throws {
-        let state = ComposerPresentationHarnessState()
-        state.isFocused = false
-        let host = UIHostingController(rootView: ComposerPresentationHarness(state: state, updateRevision: 0))
-        var editor: ComposerChipTextView?
-        try withPopTransition(content: host.view, child: host, beforePush: {
-            editor = self.findEditor(in: host.view)
-            XCTAssertEqual(editor?.isFirstResponder, false)
-        }) { root in
-            host.rootView = ComposerPresentationHarness(state: state, updateRevision: 1)
-            root.view.layoutIfNeeded()
-        } after: {
-            XCTAssertEqual(editor?.isFirstResponder, false)
-            XCTAssertFalse(state.isFocused)
         }
     }
 

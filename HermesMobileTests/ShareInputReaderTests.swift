@@ -6,7 +6,7 @@ final class ShareInputReaderTests: XCTestCase {
     func testURLProviderVariantsLandInURLs() async {
         let providers = [
             NSItemProvider(item: URL(string: "https://example.com/a")! as NSURL, typeIdentifier: UTType.url.identifier),
-            NSItemProvider(item: "https://example.com/b" as NSString, typeIdentifier: UTType.url.identifier),
+            NSItemProvider(item: "  https://example.com/b  " as NSString, typeIdentifier: UTType.url.identifier),
             NSItemProvider(item: Data("https://example.com/c".utf8) as NSData, typeIdentifier: UTType.url.identifier)
         ]
 
@@ -18,17 +18,6 @@ final class ShareInputReaderTests: XCTestCase {
         )
         XCTAssertTrue(input.textSnippets.isEmpty)
         XCTAssertTrue(input.attachments.isEmpty)
-    }
-
-    func testURLStringsAreTrimmed() async {
-        let provider = NSItemProvider(
-            item: "  https://example.com/trim  " as NSString,
-            typeIdentifier: UTType.url.identifier
-        )
-
-        let input = await ShareInputReader.input(from: [provider])
-
-        XCTAssertEqual(input.urls.map(\.absoluteString), ["https://example.com/trim"])
     }
 
     func testFileURLIsRejectedFromURLs() async {
@@ -119,27 +108,6 @@ final class ShareInputReaderTests: XCTestCase {
         ])
     }
 
-    func testFileURLAttachmentIsParsedFromTemporaryFile() async throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        let fileURL = directory.appendingPathComponent("shared-note.txt")
-        let payload = Data("file attachment bytes".utf8)
-        try payload.write(to: fileURL)
-
-        let provider = NSItemProvider(item: fileURL as NSURL, typeIdentifier: UTType.fileURL.identifier)
-
-        let input = await ShareInputReader.input(from: [provider])
-
-        XCTAssertTrue(input.urls.isEmpty, "a file:// URL must not leak into web urls")
-        XCTAssertEqual(input.attachments.count, 1)
-        XCTAssertEqual(input.attachments.first?.filename, "shared-note.txt")
-        XCTAssertEqual(input.attachments.first?.data, payload)
-        XCTAssertEqual(input.attachments.first?.typeIdentifier, UTType.plainText.identifier)
-    }
-
     func testFileURLAttachmentIsMappedFromDisk() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -157,6 +125,8 @@ final class ShareInputReaderTests: XCTestCase {
         let attachment = try XCTUnwrap(input.attachments.first)
         XCTAssertEqual(attachment.data, payload)
         XCTAssertTrue(isFileBacked(attachment.data), "file bytes must be mapped, not copied into memory")
+        XCTAssertEqual(attachment.typeIdentifier, UTType.pdf.identifier)
+        XCTAssertTrue(input.urls.isEmpty, "a file:// URL must not leak into web urls")
     }
 
     func testImageFileRepresentationIsMappedFromDisk() async throws {

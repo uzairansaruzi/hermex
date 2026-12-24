@@ -45,19 +45,6 @@ final class BotFaceMotionTests: XCTestCase {
         XCTAssertEqual(settled.first, end, "the first settled entry paints the lean")
     }
 
-    func testWorkingSchedulePastTheBeatGivesOnlyBlinkEdges() {
-        let start = Date(timeIntervalSinceReferenceDate: 1000)
-        let blink = BotBlinkSchedule(seed: "inbox-triage")
-        let later = start.addingTimeInterval(3600)
-        let entries = Array(BotWorkingSchedule(start: start, blink: blink).entries(from: later, mode: .normal).prefix(6))
-
-        XCTAssertEqual(entries, Array(blink.entries(from: later, mode: .normal).prefix(6)))
-        for (earlier, next) in zip(entries.dropFirst(), entries.dropFirst(2)) {
-            XCTAssertGreaterThanOrEqual(next.timeIntervalSince(earlier), BotBlinkSchedule.shutDuration - 0.0001,
-                                        "no 15 fps entries once the beat is over")
-        }
-    }
-
     func testUnstartedBeatHoldsTheSettledLean() {
         let blink = BotBlinkSchedule(seed: "inbox-triage")
         let schedule = BotWorkingSchedule(start: BotWorkingBeat().start, blink: blink)

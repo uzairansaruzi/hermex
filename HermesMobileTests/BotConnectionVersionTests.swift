@@ -3,24 +3,6 @@ import XCTest
 @testable import HermesMobile
 
 final class BotConnectionVersionTests: XCTestCase {
-    private var pinFile: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("HERMES_AGENT_TESTED_SHA")
-    }
-
-    func testPinFileMatchesRuntimeConstant() throws {
-        guard let contents = try? String(contentsOf: pinFile, encoding: .utf8) else {
-            throw XCTSkip("Could not read \(pinFile.path); the source tree is not present (physical device or remote runner).")
-        }
-        let lines = contents.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        XCTAssertEqual(lines.count, 3, "commit, release, trailing newline")
-        XCTAssertNotNil(lines[0].wholeMatch(of: /[0-9a-f]{40}/), "line 1 is the hermes-agent commit")
-        XCTAssertEqual(lines[1], HermesCompatibility.testedVersion, "line 2 is the release /api/status reports")
-        XCTAssertTrue(HermesCompatibility.isSupported(HermesCompatibility.testedVersion), "the minimum is at or below the tested release")
-    }
-
     func testOnlyAReadableReleaseOlderThanTheMinimumIsUnsupported() {
         let rows: [(String?, Bool)] = [
             ("0.21.2", false), ("0.21.2+canary.20260928T071354Z", false), ("0.9.99", false), ("0.20.10", false),

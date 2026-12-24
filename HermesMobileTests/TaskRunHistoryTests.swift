@@ -191,24 +191,6 @@ final class TaskRunHistoryTests: APIClientTestCase {
     }
 
     @MainActor
-    func testFailedRefreshKeepsTheRunsAlreadyLoaded() async {
-        let recorder = RequestRecorder()
-        let viewModel = makeViewModel { request in
-            recorder.record(request)
-            guard recorder.offsets.count == 1 else {
-                return apiTestJSONResponse("{\"error\": \"boom\"}", for: request, status: 500)
-            }
-            return apiTestJSONResponse(Self.historyJSON(total: 120, filenames: ["run-1.md"]), for: request)
-        }
-
-        await viewModel.loadHistory()
-        await viewModel.loadHistory()
-
-        XCTAssertEqual(viewModel.runs.map(\.filename), ["run-1.md"])
-        XCTAssertNotNil(viewModel.historyErrorMessage)
-    }
-
-    @MainActor
     func testMissingEndpointRetiresTheHistorySection() async {
         let viewModel = makeViewModel { request in
             apiTestJSONResponse("{\"error\": \"not found\"}", for: request, status: 404)

@@ -22,8 +22,7 @@ import UserNotifications
                     return HermesDeepLink.sessionURL(for: destination)
                 }
             case .webui:
-                if let destination = botDestination(userInfo: userInfo, pairings: pairings.filter { $0.key == server },
-                                                    botConnectionID: botConnectionID) {
+                if let destination = botDestination(userInfo: userInfo, server: server, botConnectionID: botConnectionID) {
                     return HermesDeepLink.botURL(for: destination)
                 }
             case nil:
@@ -89,22 +88,17 @@ import UserNotifications
             .sorted { ($0 == activeServer ? 0 : 1, $0.absoluteString) < ($1 == activeServer ? 0 : 1, $1.absoluteString) }
     }
 
-    static func botDestination(
+    private static func botDestination(
         userInfo: [AnyHashable: Any],
-        pairings: [URL: PushPairing],
-        activeServer: URL? = nil,
-        botConnectionID: @MainActor (URL) -> UUID? = BotDeepLinkRouter.savedConnectionID
+        server: URL,
+        botConnectionID: @MainActor (URL) -> UUID?
     ) -> BotDestination? {
         let payload = PushPayload(userInfo: userInfo)
         guard payload.source == "bot",
-              let profile = payload.profile, !profile.isEmpty
+              let profile = payload.profile, !profile.isEmpty,
+              let connectionID = botConnectionID(server)
         else { return nil }
-        for server in servers(pairedWith: payload, in: pairings, activeServer: activeServer) {
-            if let connectionID = botConnectionID(server) {
-                return BotDestination(server: server, connectionID: connectionID, profile: profile)
-            }
-        }
-        return nil
+        return BotDestination(server: server, connectionID: connectionID, profile: profile)
     }
 }
 

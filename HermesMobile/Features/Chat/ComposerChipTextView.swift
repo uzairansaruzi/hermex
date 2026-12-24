@@ -557,39 +557,6 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         replace(range, withText: "")
     }
 
-    func canPasteItemProviders(_ itemProviders: [NSItemProvider]) -> Bool {
-        if !acceptsAttachments {
-            return itemProviders.contains { $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) }
-        }
-        return itemProviders.contains {
-            $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
-                || $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
-                || $0.hasItemConformingToTypeIdentifier(UTType.text.identifier)
-        }
-    }
-
-    func pasteItemProviders(_ itemProviders: [NSItemProvider]) {
-        guard acceptsAttachments else { paste(nil); return }
-        let fileProviders = itemProviders.filter {
-            $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
-        }
-
-        if fileProviders.isEmpty {
-            let imageProviders = itemProviders.filter {
-                $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
-            }
-
-            if imageProviders.isEmpty {
-                paste(nil)
-            } else {
-                onPasteImageProviders(imageProviders)
-            }
-            return
-        }
-
-        onPasteFileProviders(fileProviders)
-    }
-
     override var keyCommands: [UIKeyCommand]? {
         var commands = super.keyCommands ?? []
         if let send = keyboardCommands.send {

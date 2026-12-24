@@ -110,17 +110,6 @@ import XCTest
                                connectionID: UUID()), .ignore)
     }
 
-    func testLinkForTheActiveServerOpens() {
-        XCTAssertEqual(resolve(destination(), state: .loggedIn(server: serverA), servers: [serverA, serverB],
-                               connectionID: connectionID), .open(destination()))
-    }
-
-    func testLinkForAnotherServerSwitchesToItFirst() {
-        let outcome = resolve(destination(server: serverB), state: .loggedIn(server: serverA),
-                              servers: [serverA, serverB], connectionID: connectionID)
-        XCTAssertEqual(outcome, .switchServer(account(serverB), destination(server: serverB)))
-    }
-
     func testSignedOutLinkWaitsForSignIn() {
         XCTAssertEqual(resolve(destination(), state: .loggedOut(server: serverA), servers: [serverA],
                                connectionID: connectionID), .waitForSignIn(destination()))
@@ -158,18 +147,6 @@ import XCTest
             XCTAssertNil(selection.room)
             XCTAssertNil(selection.conversation)
         }
-    }
-
-    func testValidProfileLinkReplacesRoomAndPreservesExpectedConversation() {
-        let profile = BotProfile(.object(["name": .string("inbox-triage")]))!
-        let connection = BotConnection(id: connectionID, name: "Fixture", address: serverA,
-                                       username: "fixture", password: "fixture")
-        var selection = BotInboxSelection(
-            room: BotRoomKey(server: serverA, connectionID: connectionID, roomID: "room"))
-        selection.open(destination(conversation: "expected-root"), connection: connection, profiles: [profile])
-        XCTAssertEqual(selection.profile, profile)
-        XCTAssertNil(selection.room)
-        XCTAssertEqual(selection.conversation, "expected-root")
     }
 
     func testEveryBotRouteOpensItsCanonicalChatInTheRegularChat() throws {

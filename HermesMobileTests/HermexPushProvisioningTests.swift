@@ -253,59 +253,36 @@ import XCTest
         XCTAssertTrue(PushHTTPFixture.calls.contains("POST https://a.example.com/api/gateway/restart"))
     }
 
-    func testAnUnreadableHubReplyIsReportedInsteadOfReinstalling() async throws {
-        let registrar = FakePushRegistrar()
-        PushHTTPFixture.handler = { request in
-            switch request.url?.path {
-            case "/api/plugins/hermex-push/pairing": return PushHTTPFixture.notMounted
-            case "/api/dashboard/plugins/hub": return (200, .object(["error": .string("hub unavailable")]))
-            default: return nil
+    func testAFailedCheckIsReportedInsteadOfReconfiguringTheHost() async throws {
+        let notFound = (404, BotJSON.object(["detail": .string("Not Found")]))
+        let rows: [(name: String, pairing: (Int, BotJSON), hub: (Int, BotJSON)?, status: String)] = [
+            ("unreadable hub", PushHTTPFixture.notMounted, (200, .object(["error": .string("hub unavailable")])), "404"),
+            ("unknown missing route", notFound, nil, "404"),
+            ("host error", (500, .null), nil, "500")
+        ]
+        for row in rows {
+            let registrar = FakePushRegistrar()
+            PushHTTPFixture.reset()
+            PushHTTPFixture.isSetUp = true
+            PushHTTPFixture.handler = { request in
+                switch request.url?.path {
+                case "/api/plugins/hermex-push/pairing": return row.pairing
+                case "/api/dashboard/plugins/hub": return row.hub
+                default: return nil
+                }
             }
+            let provisioner = makeProvisioner(server: serverA, registrar: registrar)
+
+            await provisioner.enable()
+
+            XCTAssertEqual(provisioner.failure?.title, HermexPushProvisioner.Step.pair.title, row.name)
+            XCTAssertTrue(try XCTUnwrap(provisioner.failure?.message, row.name).contains(row.status), row.name)
+            XCTAssertFalse(PushHTTPFixture.calls.contains {
+                $0.contains("/api/env") || $0.contains("agent-plugins") || $0.contains("/api/gateway/restart")
+            }, "\(row.name): must not replace a self-hosted relay address or interrupt work running there")
+            XCTAssertNil(provisioner.pluginCard, row.name)
+            XCTAssertEqual(registrar.actions, [], row.name)
         }
-        let provisioner = makeProvisioner(server: serverA, registrar: registrar)
-
-        await provisioner.enable()
-
-        XCTAssertEqual(provisioner.failure?.title, HermexPushProvisioner.Step.pair.title)
-        XCTAssertEqual(provisioner.failure?.message, "This Hermes host refused the step (HTTP 404). Check the host’s logs, then try again.")
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("/api/env") || $0.contains("agent-plugins") || $0.contains("/api/gateway/restart") })
-        XCTAssertNil(provisioner.pluginCard)
-        XCTAssertEqual(registrar.actions, [])
-    }
-
-    func testAnUnknownMissingRouteIsReportedInsteadOfReconfiguringTheHost() async throws {
-        let registrar = FakePushRegistrar()
-        PushHTTPFixture.handler = { request in
-            request.url?.path == "/api/plugins/hermex-push/pairing" ? (404, .object(["detail": .string("Not Found")])) : nil
-        }
-        let provisioner = makeProvisioner(server: serverA, registrar: registrar)
-
-        await provisioner.enable()
-
-        XCTAssertEqual(provisioner.failure?.title, HermexPushProvisioner.Step.pair.title)
-        XCTAssertEqual(provisioner.failure?.message, "This Hermes host refused the step (HTTP 404). Check the host’s logs, then try again.")
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("/api/env") || $0.contains("agent-plugins") || $0.contains("/api/gateway/restart") })
-        XCTAssertNil(provisioner.pluginCard)
-    }
-
-    func testAHostErrorWhileCheckingIsReportedInsteadOfReconfiguringTheHost() async throws {
-        let registrar = FakePushRegistrar()
-        PushHTTPFixture.isSetUp = true
-        PushHTTPFixture.handler = { request in
-            request.url?.path == "/api/plugins/hermex-push/pairing" ? (500, .null) : nil
-        }
-        let provisioner = makeProvisioner(server: serverA, registrar: registrar)
-
-        await provisioner.enable()
-
-        XCTAssertEqual(provisioner.failure?.title, HermexPushProvisioner.Step.pair.title)
-        XCTAssertTrue(try XCTUnwrap(provisioner.failure?.message).contains("500"))
-        XCTAssertNil(registrar.pairing(for: serverA))
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("/api/env") },
-                       "A host error must not replace a self-hosted relay address")
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("agent-plugins") })
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("/api/gateway/restart") },
-                       "A host error must not interrupt work running there")
     }
 
     func testAHostThatIsAlreadySetUpPairsWithoutInstallingOrRestartingIt() async throws {

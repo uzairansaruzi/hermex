@@ -6,7 +6,7 @@ Area: networking-hermes
 
 Without `client.capabilities` the host treats the socket as a build that predates server-to-client requests: approvals are withdrawn unsent, clarify is answered empty, and sudo and secret prompts are skipped. `HermesGateway.handshake` sends `HermesCall.clientCapabilities` as the first frame after `gateway.ready` on every socket, reconnects included, with exactly the contract's one key. A host older than the capability answers -32601 and connects as before; the shared web client ignores any rejection here too, so only a lost socket fails the handshake.
 
-Lives in: `HermesMobile/Networking/Hermes/HermesGateway.swift`, `HermesMobileTests/BotClientTests.swift`
+Lives in: `HermesMobile/Networking/Hermes/HermesGateway.swift`, `HermesMobileTests/HermesGatewayTests.swift`
 
 ## Ping the gateway every 15 s to beat the silence deadline
 

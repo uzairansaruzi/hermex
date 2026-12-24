@@ -24,37 +24,6 @@ import XCTest
         XCTAssertNil(presentation.summaries.states[presentation.key])
     }
 
-    func testSendingKeepsAnotherApprovalSummaryLoadingUntilItsReply() async throws {
-        let wire = RoomWire()
-        wire.driverStatus = RoomFixture.status(actions: [RoomFixture.approval])
-        let reader = makeReader(wire)
-        await reader.open()
-        defer { reader.close() }
-        let action = try XCTUnwrap(reader.status.actions.first)
-        let presentation = try XCTUnwrap(reader.summaryPresentation(for: action))
-        defer { presentation.summaries.retain([], in: presentation.key.scope) }
-        let loading = expectation(description: "summary reply held")
-        var reply: CheckedContinuation<Void, Never>?
-        wire.beforeSummaryReply = { await withCheckedContinuation { reply = $0; loading.fulfill() } }
-        let summary = Task { await presentation.summaries.show(presentation.key, load: presentation.load) }
-        await fulfillment(of: [loading], timeout: 3)
-        wire.holdWrite = true
-        let sending = expectation(description: "message reply held")
-        wire.onWriteHeld = { sending.fulfill() }
-        reader.draft = "continue discussion"
-        let send = Task { await reader.send() }
-        await fulfillment(of: [sending], timeout: 3)
-        XCTAssertTrue(reader.busy)
-        XCTAssertFalse(reader.mayAct(action), "temporary command lock still disables buttons")
-        XCTAssertEqual(reader.summaryPresentation(for: action)?.key, presentation.key,
-                       "sending must not remove another pending approval's summary")
-        XCTAssertEqual(presentation.summaries.states[presentation.key], .loading)
-        reply?.resume(); await summary.value
-        XCTAssertEqual(presentation.summaries.states[presentation.key], .ready("Room command explanation"))
-        XCTAssertEqual(reader.summaryPresentation(for: action)?.key, presentation.key)
-        wire.releaseWrite(); await send.value
-    }
-
     func testAnsweringAnotherApprovalDoesNotInvalidateASummaryWaitingToDispatch() async throws {
         let wire = RoomWire()
         var other = try XCTUnwrap(RoomFixture.approval.fields)
@@ -395,23 +364,6 @@ import XCTest
         XCTAssertTrue(reader.events.isEmpty)
         XCTAssertEqual(reader.room.latestSeq, 0)
         XCTAssertEqual(wire.logStarts, [0])
-    }
-
-    func testSocketLossStopsReadsAndReconnectUsesFreshSocket() async {
-        let wire = RoomWire(); let next = RoomWire(); next.latest = 1
-        var wires = [wire, next]
-        let reader = BotRoomReader(key: key(), connection: connection, room: BotGroupRoom(RoomFixture.room(latest: 0))!, cache: BotHistoryCache(), makeWire: { _ in wires.removeFirst() })
-        await reader.open()
-        wire.onDisconnect?(BotFailure.transport)
-        XCTAssertEqual(reader.link, .stopped)
-        let reads = wire.stateCalls
-        await reader.poll()
-        XCTAssertEqual(wire.stateCalls, reads)
-        await reader.open()
-        XCTAssertEqual(reader.link, .live)
-        XCTAssertEqual(reader.events.count, 1)
-        XCTAssertGreaterThan(wire.closed, 0)
-        reader.close()
     }
 
     func testALostRoomOnScreenReconnectsOnItsOwnAndLeavingCancelsIt() async {

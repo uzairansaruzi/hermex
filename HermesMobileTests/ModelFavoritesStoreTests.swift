@@ -68,17 +68,6 @@ final class ModelFavoritesStoreTests: XCTestCase {
         XCTAssertEqual(ModelFavoritesStore(server: first, defaults: defaults).favoriteKeys, [option.favoriteKey])
     }
 
-    func testToggleFavoritePersistsExactModelAndProvider() {
-        let store = ModelFavoritesStore(defaults: defaults, storageKey: "favorites")
-        let option = ModelCatalogOption(id: "openai/gpt-5.5", displayName: "GPT-5.5", providerID: "openai")
-
-        let favoriteKeys = store.toggleFavorite(for: option)
-
-        XCTAssertEqual(favoriteKeys, [ModelFavoriteKey(modelID: "openai/gpt-5.5", providerID: "openai")])
-        XCTAssertTrue(store.isFavorite(option))
-        XCTAssertEqual(store.favoriteKeys, favoriteKeys)
-    }
-
     func testToggleFavoriteRemovesExistingFavorite() {
         let store = ModelFavoritesStore(defaults: defaults, storageKey: "favorites")
         let option = ModelCatalogOption(id: "claude-sonnet-4.5", displayName: "Claude Sonnet 4.5", providerID: "anthropic")

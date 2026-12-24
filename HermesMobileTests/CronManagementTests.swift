@@ -107,7 +107,7 @@ final class CronManagementModelTests: XCTestCase {
         XCTAssertFalse(knownValue.contains(where: \.isCustom))
     }
 
-    func testCronDeliverPickerPreservesInitialAndLiveCustomValues() throws {
+    func testCronDeliverPickerKeepsTheSavedCustomValueOnce() throws {
         let serverOptions = [
             CronDeliveryOption(value: "local", label: "Local"),
             CronDeliveryOption(value: "telegram", label: "Telegram")
@@ -123,16 +123,6 @@ final class CronManagementModelTests: XCTestCase {
         XCTAssertEqual(afterSelection.map(\.value), ["local", "telegram", "legacy-target"])
         XCTAssertEqual(afterSelection.map(\.isCustom), [false, false, true])
 
-        let typedWhileLoading = try XCTUnwrap(
-            CronDeliverPicker.options(
-                serverOptions: serverOptions,
-                currentValue: "typed-target",
-                initialValue: "local"
-            )
-        )
-        XCTAssertEqual(typedWhileLoading.map(\.value), ["local", "telegram", "typed-target"])
-        XCTAssertEqual(typedWhileLoading.map(\.isCustom), [false, false, true])
-
         let sameCustom = try XCTUnwrap(
             CronDeliverPicker.options(
                 serverOptions: serverOptions,
@@ -142,15 +132,6 @@ final class CronManagementModelTests: XCTestCase {
         )
         XCTAssertEqual(sameCustom.map(\.value), ["local", "telegram", "legacy-target"])
         XCTAssertEqual(sameCustom.filter(\.isCustom).count, 1)
-
-        let blankInitial = try XCTUnwrap(
-            CronDeliverPicker.options(
-                serverOptions: serverOptions,
-                currentValue: "local",
-                initialValue: "   "
-            )
-        )
-        XCTAssertEqual(blankInitial.map(\.value), ["local", "telegram"])
     }
 
     func testCronJobEditorDraftRequiresPromptAndSchedule() {
@@ -236,7 +217,7 @@ final class CronManagementViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func testTasksViewModelLoadToleratesDeliveryOptionsFailure() async throws {
+    func testTasksViewModelLoadToleratesDeliveryOptionsAndRecentRunsFailures() async throws {
         let client = makeClient { request in
             switch request.url?.path {
             case "/api/crons":
@@ -244,15 +225,9 @@ final class CronManagementViewModelTests: XCTestCase {
             case "/api/crons/status":
                 return apiTestJSONResponse(#"{"running": {}}"#, for: request)
             case "/api/crons/delivery-options":
-                let response = HTTPURLResponse(
-                    url: request.url!,
-                    statusCode: 404,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )!
-                return (response, Data(#"{"error": "not found"}"#.utf8))
+                return apiTestJSONResponse(#"{"error": "not found"}"#, for: request, status: 404)
             case "/api/crons/recent":
-                return apiTestJSONResponse(#"{"completions": []}"#, for: request)
+                return apiTestJSONResponse(#"{"error": "not found"}"#, for: request, status: 404)
             default:
                 XCTFail("Unexpected request: \(request.url?.path ?? "nil")")
                 return apiTestJSONResponse("{}", for: request)
@@ -261,7 +236,9 @@ final class CronManagementViewModelTests: XCTestCase {
         let viewModel = TasksViewModel(server: try XCTUnwrap(URL(string: "https://example.test")), client: client)
 
         await viewModel.load()
+        await viewModel.recentRunsTask?.value
 
+        XCTAssertTrue(viewModel.recentRuns.isEmpty, "An older server without the endpoint leaves the group absent.")
         XCTAssertNil(viewModel.deliveryOptions, "Endpoint failure must fall back to free-text deliver entry.")
         XCTAssertEqual(viewModel.jobs.map(\.jobId), ["job123"], "Jobs must still load when delivery options fail.")
         XCTAssertNil(viewModel.errorMessage)
@@ -424,80 +401,6 @@ final class CronManagementViewModelTests: XCTestCase {
         await viewModel.recentRunsTask?.value
 
         XCTAssertEqual(viewModel.recentRuns.map(\.jobId), ["job-a"])
-    }
-
-    @MainActor
-    func testTasksViewModelLoadToleratesRecentRunsFailure() async throws {
-        let client = makeClient { request in
-            switch request.url?.path {
-            case "/api/crons":
-                return apiTestJSONResponse(Self.jobsJSON, for: request)
-            case "/api/crons/status":
-                return apiTestJSONResponse(#"{"running": {}}"#, for: request)
-            case "/api/crons/delivery-options":
-                return apiTestJSONResponse(#"{"platforms": []}"#, for: request)
-            case "/api/crons/recent":
-                return apiTestJSONResponse(#"{"error": "not found"}"#, for: request, status: 404)
-            default:
-                XCTFail("Unexpected request: \(request.url?.path ?? "nil")")
-                return apiTestJSONResponse("{}", for: request)
-            }
-        }
-        let viewModel = TasksViewModel(server: try XCTUnwrap(URL(string: "https://example.test")), client: client)
-
-        await viewModel.load()
-        await viewModel.recentRunsTask?.value
-
-        XCTAssertTrue(viewModel.recentRuns.isEmpty, "An older server without the endpoint leaves the group absent.")
-        XCTAssertEqual(viewModel.jobs.count, 2, "The task list is untouched by a feed failure.")
-        XCTAssertNil(viewModel.errorMessage, "No error surfaces for the optional feed.")
-    }
-
-    @MainActor
-    func testTaskDetailViewModelPauseUpdatesJobAndPublishesMutation() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/crons/pause")
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "job": {
-                "id": "job123",
-                "name": "Digest",
-                "prompt": "Run it",
-                "schedule": {"kind": "cron", "expr": "0 7 * * *"},
-                "enabled": true,
-                "state": "paused"
-              }
-            }
-            """, for: request)
-        }
-        let viewModel = TaskDetailViewModel(
-            job: try decodeCronJob("""
-            {
-              "id": "job123",
-              "name": "Digest",
-              "prompt": "Run it",
-              "schedule": {"kind": "cron", "expr": "0 7 * * *"},
-              "enabled": true,
-              "state": "scheduled"
-            }
-            """),
-            runningElapsed: 12,
-            server: try XCTUnwrap(URL(string: "https://example.test")),
-            client: client
-        )
-
-        let didPause = await viewModel.pause()
-
-        XCTAssertTrue(didPause)
-        XCTAssertEqual(viewModel.job.status, .paused)
-        XCTAssertNil(viewModel.runningElapsed)
-        guard case .upsert(let updatedJob) = viewModel.lastMutation else {
-            XCTFail("Expected upsert mutation.")
-            return
-        }
-        XCTAssertEqual(updatedJob.jobId, "job123")
     }
 
     @MainActor

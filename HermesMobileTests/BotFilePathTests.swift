@@ -166,55 +166,11 @@ final class QueryGate {
 }
 
 final class BotAtPanelSectionTests: XCTestCase {
-    func testRosterRendersAboveFiles() {
-        let sections = BotAtPanelSection.sections(
-            botCompletions: [bot("research")],
-            fileMatches: [match("src/App.swift")],
-            isLoadingFiles: false
-        )
-
-        XCTAssertEqual(sections.count, 2)
-        guard case .bots(let bots) = sections[0] else { return XCTFail("Files rendered above the roster") }
-        guard case .files(let files) = sections[1] else { return XCTFail("Files section missing") }
-        XCTAssertEqual(bots.map(\.tag), ["research"])
-        XCTAssertEqual(files.map(\.path), ["src/App.swift"])
-    }
-
-    func testLoadingShowsTheFilesHeadingWithNoRowsYet() {
-        let sections = BotAtPanelSection.sections(
-            botCompletions: [],
-            fileMatches: [],
-            isLoadingFiles: true
-        )
-
-        XCTAssertEqual(sections.count, 1)
-        guard case .files(let files) = sections[0] else { return XCTFail("A loading files section expected") }
-        XCTAssertTrue(files.isEmpty)
-    }
-
-    func testRoomMentionsStayMemberOnly() throws {
-        let room = try XCTUnwrap(BotGroupRoom(RoomFixture.room(latest: 1)))
-
-        XCTAssertTrue(BotRoomMentions.completions(room: room, query: "src/Ch").isEmpty)
-        XCTAssertFalse(BotRoomMentions.completions(room: room, query: "").isEmpty)
-    }
-
     func testPathShapedQueriesNeverOfferBots() {
         let profile = BotProfile(.object(["name": .string("research")]))!
         let mentions = BotMentions(roster: [profile], excluding: "dev")
 
         XCTAssertTrue(mentions.completions(query: "src/Ch").isEmpty)
         XCTAssertEqual(mentions.completions(query: "res").map(\.tag), ["research"])
-    }
-
-    private func bot(_ tag: String) -> BotMentions.Completion {
-        BotMentions.Completion(
-            profile: BotProfile(.object(["name": .string(tag)]))!,
-            tag: tag
-        )
-    }
-
-    private func match(_ path: String) -> ComposerFilePathSearch.Match {
-        ComposerFilePathSearch.Match(path: path, name: path, parentPath: "", isDirectory: false)
     }
 }

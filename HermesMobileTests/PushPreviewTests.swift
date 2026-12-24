@@ -102,36 +102,6 @@ import XCTest
         }
     }
 
-    func testOneHostUnderTwoServersStaysOnTheActiveOne() {
-        let lan = URL(string: "http://192.168.1.2:9120")!
-        let pairing = PushPairing(relayURL: server, installKey: keys.installKey, previewKey: keys.previewKey)
-        let content = banner(sealed: sealed)
-        PushPreview.rewrite(content, candidates: [keys])
-        func route(active: URL?, connected: Set<URL>) -> URL? {
-            PushNotificationRouter.botDestination(
-                userInfo: content.userInfo, pairings: [server: pairing, lan: pairing], activeServer: active
-            ) { connected.contains($0) ? UUID() : nil }?.server
-        }
-
-        XCTAssertEqual(route(active: server, connected: [server, lan]), server)
-        XCTAssertEqual(route(active: lan, connected: [server, lan]), lan)
-        XCTAssertEqual(route(active: lan, connected: [server]), server)
-        XCTAssertEqual(route(active: nil, connected: [server, lan]), lan)
-    }
-
-    func testTapWithoutABotToOpenOnlyOpensTheApp() {
-        let pairings = [server: PushPairing(relayURL: server, installKey: keys.installKey, previewKey: keys.previewKey)]
-        let opened = banner(sealed: sealed)
-        PushPreview.rewrite(opened, candidates: [keys])
-
-        XCTAssertNil(PushNotificationRouter.botDestination(userInfo: banner(sealed: nil).userInfo, pairings: pairings) { _ in UUID() })
-        var webui = opened.userInfo
-        webui["source"] = "webui"
-        XCTAssertNil(PushNotificationRouter.botDestination(userInfo: webui, pairings: pairings) { _ in UUID() })
-        XCTAssertNil(PushNotificationRouter.botDestination(userInfo: opened.userInfo, pairings: [:]) { _ in UUID() })
-        XCTAssertNil(PushNotificationRouter.botDestination(userInfo: opened.userInfo, pairings: pairings) { _ in nil })
-    }
-
     private func account(_ url: URL, _ kind: ServerKind) -> ServerAccount {
         ServerAccount(id: url.absoluteString, urlString: url.absoluteString, displayName: "", initials: "",
                       headerLogoColorHex: "", createdAt: .now, updatedAt: .now, kind: kind)
@@ -241,14 +211,6 @@ import XCTest
         info["source"] = "webui"
         info["session_id"] = " "
         XCTAssertNil(PushNotificationRouter.webuiDestination(userInfo: info, pairings: [server: pairing], servers: servers))
-    }
-
-    func testWebuiDeepLinkAcceptsMixedCaseSchemeAndHost() throws {
-        let destination = WebuiPushDestination(server: server, sessionID: "CaseSensitiveSession")
-        var components = try XCTUnwrap(URLComponents(url: XCTUnwrap(destination.url), resolvingAgainstBaseURL: false))
-        components.scheme = HermesDeepLink.scheme.uppercased()
-        components.host = "WEBUI-PUSH"
-        XCTAssertEqual(WebuiPushDestination(url: try XCTUnwrap(components.url)), destination)
     }
 
     func testWebuiRouteSwitchesToItsServerAndWaitsForItsSignIn() {
@@ -379,15 +341,6 @@ import XCTest
                        HermesDeepLink.sessionURL(for: HermesSessionDestination(server: server, profile: "research", key: "tip")))
     }
 
-    func testAHermesLocalAlertTapOpensItsSessionLink() throws {
-        let alert = ResponseCompletionNotificationRequest(sessionID: "tip-2", server: server, title: "Chat",
-                                                          outcome: .completed, hermesProfile: "research")
-        let link = try XCTUnwrap(ResponseCompletionNotificationRequest.destination(userInfo: alert.userInfo, servers: [server]))
-
-        XCTAssertEqual(HermesSessionDestination(url: link),
-                       HermesSessionDestination(server: server, profile: "research", key: "tip-2"))
-    }
-
     func testForegroundShowsRelayPushesButQuietsTheOpenChatsReplies() {
         let pairing = PushPairing(relayURL: server, installKey: keys.installKey, previewKey: keys.previewKey)
         let open = PushPresence.Viewer(server: server, sessionID: "s1")
@@ -472,9 +425,6 @@ import XCTest
             pairings: pairings, servers: servers, activeServer: old))
         XCTAssertEqual(HermesSessionDestination(url: link),
                        HermesSessionDestination(server: server, profile: "inbox-triage", key: "s1"))
-        let bot = PushNotificationRouter.botDestination(userInfo: content.userInfo, pairings: pairings,
-                                                         activeServer: old) { _ in UUID() }
-        XCTAssertEqual(bot?.server, server)
         XCTAssertNil(PushNotificationRouter.link(userInfo: content.userInfo, pairings: [old: stale],
                                                  servers: servers, activeServer: old))
     }

@@ -242,6 +242,76 @@ final class HermesRequestTests: XCTestCase {
         }
     }
 
+    func testCallsWithoutTheirScopeOrAValidArgumentAreRefused() {
+        let model = HermesCall.Model(id: "gpt-6", provider: "openai")
+        let unprovided = HermesCall.Model(id: "gpt-6", provider: "")
+        let member = HermesCall.RoomMember(memberID: "default", profile: "default", handle: "default")
+        func set(_ setting: HermesCall.SessionSetting, session: String = "runtime") -> HermesCall {
+            .configSet(sessionID: session, profile: "default", setting: setting)
+        }
+        let rejected: [HermesCall] = [
+            .profilesDescribe(name: ""),
+            .profilesConfigure(.init(name: "inbox-triage")),
+            .profilesConfigure(.init(name: "", soul: "Keep my week in order.")),
+            .profilesConfigure(.init(name: "inbox-triage", look: .init(fields: [:], revision: -1))),
+            .profilesConfigure(.init(name: "inbox-triage", model: unprovided)),
+            .profilesConfigure(.init(name: "inbox-triage", soul: "", confirmExpensiveModel: true)),
+            .profilesConfigure(.init(name: "inbox-triage", model: model, disabledSkills: ["web", ""])),
+            .profilesSetAsset(name: "", avatar: .clear),
+            .profilesSetAsset(name: "inbox-triage", avatar: .replace("")),
+            .profilesSetAsset(name: "inbox-triage", avatar: .replace(String(repeating: "A", count: 3_000_001))),
+            .profilesCreate(.init(name: "default", sharesCredentials: true)),
+            .profilesCreate(.init(name: "Home Hunter", sharesCredentials: true)),
+            .profilesCreate(.init(name: "home-hunter", model: unprovided, sharesCredentials: true)),
+            .profilesCreate(.init(name: "home-hunter", description: "", sharesCredentials: true)),
+            .profilesCreate(.init(name: "home-hunter", cloneFrom: "inbox-triage", skipsBundledSkills: true, sharesCredentials: true)),
+            .sessionCreate(profile: ""),
+            .sessionTitle(sessionID: ""),
+            .subagentList(sessionID: ""),
+            .subagentTail(sessionID: "runtime", subagentID: ""),
+            .subagentTail(sessionID: "", subagentID: "worker"),
+            .subagentInterrupt(sessionID: "runtime", subagentID: ""),
+            .commandsCatalog(sessionID: ""),
+            .commandDispatch(name: "/work", argument: "", sessionID: "runtime"),
+            .commandDispatch(name: "work fix", argument: "", sessionID: "runtime"),
+            .commandDispatch(name: "work\n", argument: "", sessionID: "runtime"),
+            .commandDispatch(name: "", argument: "", sessionID: "runtime"),
+            .commandDispatch(name: "work", argument: "", sessionID: ""),
+            .completePath(word: "", sessionID: "runtime", profile: "default"),
+            .completePath(word: "src Ch", sessionID: "runtime", profile: "default"),
+            .completePath(word: "src", sessionID: "", profile: "default"),
+            .completePath(word: "src", sessionID: "runtime", profile: ""),
+            .connectionRespond(sessionID: "runtime", opID: "op-1", answer: .skip(target: "")),
+            .connectionRespond(sessionID: "runtime", opID: "op-1", answer: .connect(target: "github", env: ["GITHUB_TOKEN": ""])),
+            .connectionRespond(sessionID: "runtime", opID: "op-1", answer: .connect(target: "github", env: ["": "ghp_1"])),
+            .connectionRespond(sessionID: "runtime", opID: "", answer: .continueWithout),
+            .connectionRespond(sessionID: "", opID: "op-1", answer: .continueWithout),
+            set(.reasoning("off")), set(.reasoning("show")), set(.reasoning("hide")), set(.personality(" ")),
+            set(.model(value: "model --provider provider", confirmExpensive: false)),
+            set(.fast(true), session: ""),
+            .groupsList(offset: -1),
+            .groupsState(roomID: ""), .groupsState(roomID: "../room"), .groupsState(roomID: "room\n"),
+            .groupsState(roomID: String(repeating: "a", count: 129)),
+            .groupsLog(roomID: "room", sinceSeq: -1, limit: 200), .groupsLog(roomID: "room", sinceSeq: 0, limit: 0),
+            .groupsLog(roomID: "room", sinceSeq: 0, limit: 501),
+            .groupsSend(roomID: "room", eventID: "", text: "hello", threadID: "thread"),
+            .groupsRetry(roomID: "room", taskID: "../task"),
+            .groupsCreate(.init(roomID: "room", name: "Created", members: [member])),
+            .groupsRename(roomID: "room", eventID: "event", name: " "),
+            .promptRewind(sessionID: "", text: "hi", beforeRowID: 41, deep: false),
+            .promptRewind(sessionID: "runtime", text: " \n", beforeRowID: 41, deep: false),
+            .promptRewind(sessionID: "runtime", text: "hi", beforeRowID: 0, deep: false),
+            .sessionUndo(runtime: ""),
+            .promptBtw(sessionID: "", text: "why?"),
+            .promptBtw(sessionID: "runtime", text: " \n"),
+            .promptBackground(sessionID: "", text: "sum up"),
+            .promptBackground(sessionID: "runtime", text: "")
+        ]
+        for call in rejected {
+            XCTAssertThrowsError(try call.params(), "\(call)") { XCTAssertEqual($0 as? BotFailure, .unsupported, "\(call)") }
+        }
+    }
+
     func testSlashCallsAdmitOnlyOneNamedLine() {
         XCTAssertNoThrow(try HermesCall.slashExec(sessionID: "runtime", command: "/context").params())
         XCTAssertNoThrow(try HermesCall.slashExec(sessionID: "runtime", command: "/queue hi there").params())
@@ -310,8 +380,8 @@ final class HermesRequestTests: XCTestCase {
             (.uploadImage(profile: "triage", filename: "a.png", dataURL: "data:image/png;base64,YQ=="), "POST",
              "https://hermes.example:9120/api/chat/image-upload?profile=triage",
              .object(["filename": .string("a.png"), "data_url": .string("data:image/png;base64,YQ==")]), json),
-            (.downloadArtifact(path: "/r/a b.pdf", profile: "triage", sessionID: "tip"), "GET",
-             "https://hermes.example:9120/api/fs/download?path=/r/a%20b.pdf&profile=triage&session_id=tip", nil, [:]),
+            (.downloadArtifact(path: "../r/a & b.pdf", profile: "triage", sessionID: "tip"), "GET",
+             "https://hermes.example:9120/api/fs/download?path=../r/a%20%26%20b.pdf&profile=triage&session_id=tip", nil, [:]),
             (.setEnvironment(key: "HERMEX_PUSH_RELAY_URL", value: "https://relay.example", profile: nil), "PUT",
              "https://hermes.example:9120/api/env",
              .object(["key": .string("HERMEX_PUSH_RELAY_URL"), "value": .string("https://relay.example")]), json),

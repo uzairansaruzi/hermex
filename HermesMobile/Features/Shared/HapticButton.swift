@@ -8,19 +8,12 @@ enum HapticButtonFeedbackStyle: Equatable {
 
 @MainActor
 enum HapticButtonHaptics {
-    typealias Performer = @MainActor (HapticButtonFeedbackStyle) -> Void
-
     static func tap(
         style: HapticButtonFeedbackStyle = .light,
-        isEnabled: Bool,
-        performer: Performer? = nil
+        isEnabled: Bool
     ) {
         guard isEnabled else { return }
 
-        (performer ?? Self.perform)(style)
-    }
-
-    static func perform(_ style: HapticButtonFeedbackStyle) {
         switch style {
         case .light:
             UIImpactFeedbackGenerator(style: .light).impactOccurred()

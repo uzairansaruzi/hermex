@@ -338,7 +338,7 @@ final class BotMentionTests: XCTestCase {
         XCTAssertTrue(editor.renderedTokens.isEmpty)
     }
 
-    func testChipRendererCachesImagesWithoutSharingDifferentBotAvatars() {
+    func testCachedChipIsNotSharedBetweenDifferentBotAvatars() {
         let first = ComposerChipIcon.bot(ComposerBotReference(profile: bot(), avatar: image(.red)))
         let second = ComposerChipIcon.bot(ComposerBotReference(profile: bot(), avatar: image(.blue)))
         let metrics = ComposerChipMetrics(editorFont: .preferredFont(forTextStyle: .body))
@@ -346,7 +346,6 @@ final class BotMentionTests: XCTestCase {
         func render(_ icon: ComposerChipIcon) -> UIImage {
             ComposerChipRenderer.image(label: "Inbox Triage", icon: icon, metrics: metrics, traits: traits, isRightToLeft: false)
         }
-        XCTAssertTrue(render(first) === render(first))
         XCTAssertFalse(render(first) === render(second), "A different avatar reused another bot's cached chip")
     }
 

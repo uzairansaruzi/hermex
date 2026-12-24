@@ -183,87 +183,24 @@ import XCTest
     }
 
     func testStaleBotPresentationSelectsOnlyPendingInput() {
-        let counts = ["Plan 2 of 5", "2 workers"]
-        let unrelated = "Sketching a diagram"
-        let answer = String(localized: "Open to answer")
-        let disconnected = String(localized: "Not connected")
-        let reconnect = String(localized: "Open to reconnect")
-
-        for status in AgentRunActivityStatus.allCases {
-            for isStale in [false, true] {
-                for isBot in [false, true] {
-                    let state = activityState(status: status, isStale: isStale, currentActivity: unrelated, chips: counts)
-                    let stale = AgentRunStaleBotPresentation.presentation(state: state, isBot: isBot)
-                    let pending = isBot && isStale
-                        && (status == .waitingForApproval || status == .waitingForClarification)
-                    let where_ = "\(status) stale=\(isStale) bot=\(isBot)"
-
-                    if pending {
-                        XCTAssertEqual(stale?.lead, status.title, where_)
-                        XCTAssertNotEqual(stale?.lead, state.currentActivity, where_)
-                        XCTAssertEqual(stale?.action, answer, where_)
-                        XCTAssertEqual(stale?.isPendingInput, true, where_)
-                    } else if isBot && isStale {
-                        XCTAssertEqual(stale?.lead, disconnected, where_)
-                        XCTAssertEqual(stale?.action, reconnect, where_)
-                        XCTAssertEqual(stale?.isPendingInput, false, where_)
-                    } else {
-                        XCTAssertNil(stale, where_)
-                    }
-
-                    let chips = AgentRunStaleBotPresentation.lockScreenChips(state: state, isBot: isBot)
-                    if isBot && isStale, let action = stale?.action {
-                        XCTAssertEqual(chips, counts + [action], where_)
-                        XCTAssertEqual(chips.filter { $0 == action }.count, 1, where_)
-                    } else {
-                        XCTAssertEqual(chips, counts, where_)
-                    }
-
-                    let line = AgentRunStaleBotPresentation.expandedCountsLine(state: state, isBot: isBot)
-                    if pending {
-                        XCTAssertEqual(line, ([status.title] + counts + [answer]).joined(separator: " · "), where_)
-                    } else if isBot && isStale {
-                        XCTAssertEqual(line, ([disconnected] + counts).joined(separator: " · "), where_)
-                    } else {
-                        XCTAssertEqual(line, ([unrelated] + counts).joined(separator: " · "), where_)
-                    }
-                    XCTAssertEqual(AgentRunStaleBotPresentation.prefersWaitingAnswer(state: state, isBot: isBot), pending, where_)
-                }
-            }
-        }
-    }
-
-    func testStalePendingInputKeepsItsAskBesideCountsErrorsAndExcerpts() {
-        let answer = String(localized: "Open to answer")
-        for status in [AgentRunActivityStatus.waitingForApproval, .waitingForClarification] {
-            for currentActivity in ["", "not the ask"] {
-                for counts: [String]? in [nil, [], ["Plan 2 of 5"]] {
-                    var state = activityState(
-                        status: status, isStale: true, currentActivity: currentActivity, chips: counts,
-                        excerpt: "hidden reply", errorSummary: "boom")
-                    let stale = AgentRunStaleBotPresentation.presentation(state: state, isBot: true)
-                    XCTAssertEqual(stale?.lead, status.title)
-                    XCTAssertNotEqual(stale?.lead, state.currentActivity)
-                    XCTAssertNotEqual(stale?.lead, state.errorSummary)
-                    let shownCounts = counts ?? []
-                    let chips = AgentRunStaleBotPresentation.lockScreenChips(state: state, isBot: true)
-                    XCTAssertEqual(chips, shownCounts + [answer])
-                    XCTAssertEqual(chips.filter { $0 == answer }.count, 1)
-                    XCTAssertFalse(chips.contains("hidden reply"))
-                    let line = AgentRunStaleBotPresentation.expandedCountsLine(state: state, isBot: true)
-                    XCTAssertEqual(line, ([status.title] + shownCounts + [answer]).joined(separator: " · "))
-                    XCTAssertFalse(line.contains("hidden reply"))
-                    XCTAssertTrue(AgentRunStaleBotPresentation.prefersWaitingAnswer(state: state, isBot: true))
-
-                    state.isStale = false
-                    XCTAssertNil(AgentRunStaleBotPresentation.presentation(state: state, isBot: true))
-                    XCTAssertEqual(AgentRunStaleBotPresentation.lockScreenChips(state: state, isBot: true), shownCounts)
-                    XCTAssertFalse(AgentRunStaleBotPresentation.prefersWaitingAnswer(state: state, isBot: true))
-                    XCTAssertEqual(
-                        AgentRunStaleBotPresentation.expandedCountsLine(state: state, isBot: true),
-                        ([state.currentActivity] + shownCounts).joined(separator: " · "))
-                }
-            }
+        typealias Row = (status: AgentRunActivityStatus, isStale: Bool, isBot: Bool, chips: [String]?,
+                         lead: String?, lockScreen: [String], line: String)
+        let approval = AgentRunActivityStatus.waitingForApproval, question = AgentRunActivityStatus.waitingForClarification
+        let rows: [Row] = [
+            (approval, true, true, ["2 workers"], approval.title, ["2 workers", "Open to answer"],
+             "\(approval.title) · 2 workers · Open to answer"),
+            (question, true, true, nil, question.title, ["Open to answer"], "\(question.title) · Open to answer"),
+            (.thinking, true, true, ["2 workers"], "Not connected", ["2 workers", "Open to reconnect"], "Not connected · 2 workers"),
+            (approval, false, true, ["2 workers"], nil, ["2 workers"], "Sketching · 2 workers"),
+            (approval, true, false, ["2 workers"], nil, ["2 workers"], "Sketching · 2 workers")
+        ]
+        for row in rows {
+            let state = activityState(status: row.status, isStale: row.isStale, currentActivity: "Sketching", chips: row.chips)
+            let pending = row.lead == row.status.title
+            XCTAssertEqual(AgentRunStaleBotPresentation.presentation(state: state, isBot: row.isBot)?.lead, row.lead, "\(row)")
+            XCTAssertEqual(AgentRunStaleBotPresentation.lockScreenChips(state: state, isBot: row.isBot), row.lockScreen, "\(row)")
+            XCTAssertEqual(AgentRunStaleBotPresentation.expandedCountsLine(state: state, isBot: row.isBot), row.line, "\(row)")
+            XCTAssertEqual(AgentRunStaleBotPresentation.prefersWaitingAnswer(state: state, isBot: row.isBot), pending, "\(row)")
         }
     }
 

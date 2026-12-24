@@ -882,22 +882,6 @@ final class ChatDraftStore {
         return current
     }
 
-    func resolveSubmission(
-        submittedText: String,
-        currentText: String,
-        didStart: Bool,
-        draftWasEdited: Bool,
-        for key: ChatDraftKey
-    ) -> String {
-        resolveSubmission(
-            submitted: ComposerDraftContent(text: submittedText, quotes: []),
-            current: ComposerDraftContent(text: currentText, quotes: []),
-            didStart: didStart,
-            draftWasEdited: draftWasEdited,
-            for: key
-        ).text
-    }
-
     func resolveConsumedInput(
         submitted: ComposerDraftContent,
         current: ComposerDraftContent,
@@ -915,20 +899,6 @@ final class ChatDraftStore {
         guard !draftWasEdited, current == submitted else { return current }
         clearDraft(for: key)
         return .empty
-    }
-
-    func resolveConsumedInput(
-        submittedText: String,
-        currentText: String,
-        draftWasEdited: Bool,
-        for key: ChatDraftKey
-    ) -> String {
-        resolveConsumedInput(
-            submitted: ComposerDraftContent(text: submittedText, quotes: []),
-            current: ComposerDraftContent(text: currentText, quotes: []),
-            draftWasEdited: draftWasEdited,
-            for: key
-        ).text
     }
 
     @discardableResult

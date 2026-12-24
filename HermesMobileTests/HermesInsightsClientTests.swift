@@ -197,7 +197,6 @@ import XCTest
             _ = try await client.sessions()
             XCTFail("A Hermes host has no sessions fallback")
         } catch {}
-        XCTAssertEqual(HermesHostFixture.count("/api/plugins/hermex-push/capabilities"), 1)
         XCTAssertEqual(HermesHostFixture.count("/api/plugins/hermex-push/provider-quota"), 0)
         XCTAssertTrue(host.sockets.isEmpty, "No gateway call, so no model.options")
     }

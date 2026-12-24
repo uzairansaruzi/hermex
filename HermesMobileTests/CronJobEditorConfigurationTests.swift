@@ -17,17 +17,6 @@ final class CronJobEditorConfigurationTests: APIClientTestCase {
         ]
     }
 
-    func testServerDefaultClearsBothTheModelAndTheProvider() {
-        var draft = CronJobEditorDraft(model: "gpt-5", provider: "openai")
-
-        draft.applyModelSelection(nil)
-
-        XCTAssertEqual(draft.model, "")
-        XCTAssertEqual(draft.provider, "")
-        XCTAssertNil(draft.trimmedModel)
-        XCTAssertNil(draft.trimmedProvider)
-    }
-
     func testSelectingAModelWithoutAProviderDoesNotLeaveTheOldProviderBehind() {
         var draft = CronJobEditorDraft(model: "gpt-5", provider: "openai")
 
@@ -35,16 +24,8 @@ final class CronJobEditorConfigurationTests: APIClientTestCase {
 
         XCTAssertEqual(draft.model, "llama3")
         XCTAssertEqual(draft.provider, "")
-    }
-
-    func testSelectingAProfileNeverPrefillsTheModel() {
-        var draft = CronJobEditorDraft()
-
-        draft.applyProfileSelection("work")
-
-        XCTAssertEqual(draft.profile, "work")
+        draft.applyModelSelection(nil)
         XCTAssertEqual(draft.model, "")
-        XCTAssertEqual(draft.provider, "")
     }
 
     func testAModelMissingFromTheCatalogStillResolvesToADisplayableSelection() {
@@ -59,10 +40,10 @@ final class CronJobEditorConfigurationTests: APIClientTestCase {
         XCTAssertEqual(selection?.providerID, "openai")
     }
 
-    func testTheTasksPickersCustomEntryNeedsBothAModelAndAProviderID() {
-        XCTAssertNil(
-            ModelPickerSheet.customOption(modelID: "gpt-5", providerID: "  ", configuration: .cronJob)
-        )
+    func testACustomModelNeedsBothAModelAndAProviderID() {
+        for configuration in [ModelPickerConfiguration.composer, .cronJob] {
+            XCTAssertNil(ModelPickerSheet.customOption(modelID: "gpt-5", providerID: "  ", configuration: configuration))
+        }
         XCTAssertEqual(
             ModelPickerSheet.customOption(modelID: " gpt-5 ", providerID: " OpenAI ", configuration: .cronJob),
             ModelCatalogOption(id: "gpt-5", displayName: "gpt-5", providerID: "openai")
@@ -91,7 +72,7 @@ final class CronJobEditorConfigurationTests: APIClientTestCase {
                     for: request
                 )
             case "/api/skills":
-                return apiTestJSONResponse(#"{"skills": [{"name": "writing"}]}"#, for: request)
+                return apiTestJSONResponse(#"{"skills": [{"name": "writing"}, {"name": "retired", "disabled": true}]}"#, for: request)
             default:
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
@@ -198,15 +179,6 @@ final class CronJobSkillsPickerTests: APIClientTestCase {
         XCTAssertEqual(CronJobEditorDraft.togglingSkill("writing", in: added), ["research"])
     }
 
-    func testASkillSelectionRoundTripsThroughSkillsText() {
-        var draft = CronJobEditorDraft()
-
-        draft.applySkillSelection(["writing", "research"])
-
-        XCTAssertEqual(draft.skillsText, "writing, research")
-        XCTAssertEqual(draft.skills, ["writing", "research"])
-    }
-
     func testSkillSearchMatchesNameCategoryAndDescription() {
         let skills = [
             SkillSummary(name: "writing", category: "docs", description: "Drafts prose", path: nil),
@@ -216,26 +188,6 @@ final class CronJobSkillsPickerTests: APIClientTestCase {
         XCTAssertEqual(CronJobSkillsPickerSheet.filteredSkills(skills, query: "docs").compactMap(\.name), ["writing"])
         XCTAssertEqual(CronJobSkillsPickerSheet.filteredSkills(skills, query: "sources").compactMap(\.name), ["research"])
         XCTAssertEqual(CronJobSkillsPickerSheet.filteredSkills(skills, query: "  ").count, 2)
-    }
-
-    @MainActor
-    func testTheEditorLoadsSkillsAndSkipsDisabledOnes() async {
-        let client = makeClient { request in
-            guard request.url?.path == "/api/skills" else {
-                return apiTestJSONResponse("{}", for: request)
-            }
-
-            return apiTestJSONResponse(
-                #"{"skills": [{"name": "writing", "category": "docs"}, {"name": "retired", "disabled": true}]}"#,
-                for: request
-            )
-        }
-
-        let loader = CronJobEditorConfigurationLoader(server: URL(string: "https://example.test")!, client: client)
-        await loader.loadSkills()
-
-        XCTAssertEqual(loader.skills.compactMap(\.name), ["writing"])
-        XCTAssertNil(loader.skillsErrorMessage)
     }
 
     @MainActor

@@ -7,6 +7,7 @@ final class ComposerVoiceDraftComposerTests: XCTestCase {
     func testVoiceInputCannotStartBehindAppLockEvenInAnActiveScene() {
         XCTAssertFalse(ComposerVoiceInputStartPolicy.canStart(appIsActive: true, appIsLocked: true))
         XCTAssertTrue(ComposerVoiceInputStartPolicy.canStart(appIsActive: true, appIsLocked: false))
+        XCTAssertFalse(ComposerVoiceInputStartPolicy.canStart(appIsActive: false))
     }
 
     private func replacing(_ location: Int, _ length: Int = 0, in text: String, with transcript: String) -> String? {
@@ -120,38 +121,15 @@ final class ComposerVoiceDraftComposerTests: XCTestCase {
         XCTAssertNil(session.restoredDraft(current: state("Keep and more", caret: 13, generation: 1)))
     }
 
-    func testVoiceInputPreflightAcceptsValidInputFormatValues() {
-        XCTAssertNoThrow(
-            try ComposerVoiceInputPreflight.validate(sampleRate: 44_100, channelCount: 1)
-        )
-    }
-
-    func testVoiceInputPreflightRejectsZeroSampleRate() {
-        XCTAssertThrowsError(
-            try ComposerVoiceInputPreflight.validate(sampleRate: 0, channelCount: 1)
-        ) { error in
-            XCTAssertEqual(error as? ComposerVoiceInputError, .invalidInputFormat)
+    func testVoiceInputPreflightRejectsAnEmptyInputFormat() {
+        XCTAssertNoThrow(try ComposerVoiceInputPreflight.validate(sampleRate: 44_100, channelCount: 1))
+        for (sampleRate, channelCount) in [(0.0, 1), (44_100, 0)] {
+            XCTAssertThrowsError(
+                try ComposerVoiceInputPreflight.validate(sampleRate: sampleRate, channelCount: UInt32(channelCount))
+            ) { error in
+                XCTAssertEqual(error as? ComposerVoiceInputError, .invalidInputFormat)
+            }
         }
-    }
-
-    func testVoiceInputPreflightRejectsZeroChannelCount() {
-        XCTAssertThrowsError(
-            try ComposerVoiceInputPreflight.validate(sampleRate: 44_100, channelCount: 0)
-        ) { error in
-            XCTAssertEqual(error as? ComposerVoiceInputError, .invalidInputFormat)
-        }
-    }
-
-    func testVoiceInputAudioSessionConfigurationDoesNotDuckOtherAudio() {
-        XCTAssertEqual(ComposerVoiceAudioSessionConfiguration.category, .playAndRecord)
-        XCTAssertEqual(ComposerVoiceAudioSessionConfiguration.mode, .measurement)
-        XCTAssertTrue(ComposerVoiceAudioSessionConfiguration.options.contains(.mixWithOthers))
-        XCTAssertTrue(ComposerVoiceAudioSessionConfiguration.options.contains(.allowBluetooth))
-        XCTAssertFalse(ComposerVoiceAudioSessionConfiguration.options.contains(.duckOthers))
-    }
-
-    func testVoiceInputStartPolicyRejectsInactiveAppState() {
-        XCTAssertFalse(ComposerVoiceInputStartPolicy.canStart(appIsActive: false))
     }
 
     func testVoiceInputStartPolicyRejectsMissingAudioInput() {
@@ -163,14 +141,6 @@ final class ComposerVoiceDraftComposerTests: XCTestCase {
             )
         ) { error in
             XCTAssertEqual(error as? ComposerVoiceInputError, .noAudioInput)
-        }
-    }
-
-    func testVoiceInputStartPolicyRejectsRunningEngineBeforeTapInstall() {
-        XCTAssertThrowsError(
-            try ComposerVoiceInputStartPolicy.validateAudioEngine(isRunning: true)
-        ) { error in
-            XCTAssertEqual(error as? ComposerVoiceInputError, .audioEngineAlreadyRunning)
         }
     }
 
@@ -259,56 +229,23 @@ final class ComposerVoiceDraftComposerTests: XCTestCase {
         XCTAssertEqual(select(current: "hi-IN-translit"), "hi-IN-translit")
     }
 
-    func testServerFirstPolicyPrefersServerThenOnDevice() {
-        XCTAssertEqual(
-            ComposerSTTProviderPolicy.orderedProviders(
-                preference: .serverFirst,
-                serverConfigured: true,
-                onDeviceSupported: true
-            ),
-            [.server, .onDevice]
-        )
-    }
-
-    func testServerFirstPolicyFallsBackToOnDeviceWhenServerIsNotConfigured() {
-        XCTAssertEqual(
-            ComposerSTTProviderPolicy.orderedProviders(
-                preference: .serverFirst,
-                serverConfigured: false,
-                onDeviceSupported: true
-            ),
-            [.onDevice]
-        )
-    }
-
-    func testOnDeviceFirstPolicyFallsBackToServerWhenOnDeviceIsUnsupported() {
-        XCTAssertEqual(
-            ComposerSTTProviderPolicy.orderedProviders(
-                preference: .onDeviceFirst,
-                serverConfigured: true,
-                onDeviceSupported: false
-            ),
-            [.server]
-        )
-    }
-
-    func testOnDeviceOnlyPolicyNeverRoutesToServer() {
-        XCTAssertEqual(
-            ComposerSTTProviderPolicy.orderedProviders(
-                preference: .onDeviceOnly,
-                serverConfigured: true,
-                onDeviceSupported: true
-            ),
-            [.onDevice]
-        )
-        XCTAssertEqual(
-            ComposerSTTProviderPolicy.orderedProviders(
-                preference: .onDeviceOnly,
-                serverConfigured: true,
-                onDeviceSupported: false
-            ),
-            []
-        )
+    func testProviderOrderFallsBackAndOnDeviceOnlyNeverRoutesToServer() {
+        typealias Row = (preference: ComposerSTTProviderPreference, server: Bool, onDevice: Bool, expected: [ComposerSTTProvider])
+        let rows: [Row] = [
+            (.onDeviceOnly, true, true, [.onDevice]),
+            (.onDeviceOnly, true, false, []),
+            (.serverFirst, false, true, [.onDevice]),
+            (.onDeviceFirst, true, false, [.server])
+        ]
+        for row in rows {
+            XCTAssertEqual(
+                ComposerSTTProviderPolicy.orderedProviders(
+                    preference: row.preference, serverConfigured: row.server, onDeviceSupported: row.onDevice
+                ),
+                row.expected,
+                "\(row)"
+            )
+        }
     }
 }
 

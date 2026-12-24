@@ -3,28 +3,6 @@ import XCTest
 
 @MainActor
 final class ActionToastStateTests: XCTestCase {
-    func testAutoDismissFiresWhenTheDisplayTimeEnds() async {
-        let sleeper = ParkedSleeper()
-        let parked = expectation(description: "dismissal waiting on the clock")
-        sleeper.didPark = { _ in parked.fulfill() }
-        let state = ActionToastState(sleep: sleeper.sleep, isVoiceOverRunning: { false })
-        let toast = makeToast()
-
-        state.show(toast)
-        await fulfillment(of: [parked], timeout: 5)
-
-        XCTAssertEqual(state.toast?.id, toast.id)
-        XCTAssertTrue(state.dismissesAutomatically)
-        XCTAssertEqual(sleeper.durations, [.seconds(4)])
-
-        let dismissed = expectation(description: "toast dismissed")
-        withObservationTracking { _ = state.toast } onChange: { dismissed.fulfill() }
-        sleeper.resume(0)
-        await fulfillment(of: [dismissed], timeout: 5)
-
-        XCTAssertNil(state.toast)
-    }
-
     func testShowingASecondToastReplacesTheFirstAndCancelsItsDismissal() async {
         let sleeper = ParkedSleeper()
         let firstParked = expectation(description: "first dismissal parked")

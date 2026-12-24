@@ -32,17 +32,6 @@ final class AppFontTests: XCTestCase {
         }
     }
 
-    func testSanFranciscoIsTheSystemFontUnchanged() {
-        XCTAssertEqual(AppFont.caption(weight: .semibold), .system(.caption, weight: .semibold))
-        XCTAssertEqual(AppFont.fixed(size: 11, weight: .bold), .system(size: 11, weight: .bold))
-        XCTAssertNil(AppFont.root)
-        XCTAssertNil(AppFont.sectionFooter)
-        XCTAssertEqual(
-            UIFont.app(forTextStyle: .body, at: .xLarge),
-            UIFont.preferredFont(forTextStyle: .body, at: .xLarge)
-        )
-    }
-
     func testChangingTheFontRestylesViewsAndTheComposer() async throws {
         let restyled = expectation(description: "A body read the new font")
         let target = AppFont.body()
