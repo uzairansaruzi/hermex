@@ -162,7 +162,7 @@ brew install asc
 brew pin asc
 asc telemetry disable
 asc auth login --name hermex --key-id KEY_ID --issuer-id ISSUER_ID \
-  --private-key /absolute/path/to/AuthKey_KEY_ID.p8 --fix-permissions --network
+  --private-key ~/.asc/keys/AuthKey_KEY_ID.p8 --fix-permissions --network
 scripts/app-store auth status --validate
 scripts/app-store apps view --id 6767006319
 scripts/app-store status
@@ -171,10 +171,11 @@ scripts/app-store status
 Use an App Manager API key (or an existing Admin key). Upload-only access is
 insufficient for release and tester management. Authentication uses the macOS
 Keychain; an individual API key instead needs `--key-type individual` without
-`--issuer-id`. Keep `.p8` files out of the checkout. `.asc/` is ignored for local
+`--issuer-id`. Keep the `.p8` file in `~/.asc/keys`, where
+`scripts/branch-testflight` reads it, and out of the checkout. `.asc/` is ignored for local
 release metadata, checkpoints, and any tester exports. The wrapper disables CLI
 telemetry. CI continues to use its existing GitHub secrets and upload workflow;
-local setup does not replace those credentials or change signing.
+local setup does not replace those credentials or change production signing.
 
 ### Prepare the selected build
 

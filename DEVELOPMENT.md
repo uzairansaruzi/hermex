@@ -508,7 +508,10 @@ Steps:
    It archives Release with `Config/BranchTestFlight.xcconfig` and a `YYYYMMDDHHMMSS`
    build number, uploads with the internal-only `Config/BranchTestFlightExportOptions.plist`,
    and keeps the archive and log under `build/branch-testflight/<build-number>/`.
-   It refuses to run on `master` or with uncommitted changes.
+   It refuses to run on `master` or with uncommitted changes. It signs in with the
+   `hermex` key saved in `asc`, so it also works while the Mac is locked. That key can't
+   assign an app group: for a new target, turn on App Groups for its branch app ID at
+   developer.apple.com first.
 3. Tell the owner the version and build number it prints. TestFlight shows the build
    after App Store Connect finishes processing.
 
