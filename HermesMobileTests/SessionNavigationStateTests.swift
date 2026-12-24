@@ -675,7 +675,6 @@ final class SessionSplitViewIdentityTests: XCTestCase {
         let window = try hostWindow(host, size: CGSize(width: 1_194, height: 834))
         defer { tearDown(window) }
         let detailStack = try waitForPushedScreen(log: log) { try push(from: log, in: host) }
-        let oldScreen = try XCTUnwrap(detailStack.topViewController)
 
         _ = try waitForPushedScreen(log: log) {
             host.rootView = pushingSplitView(rootRevision: 1, log: log, pushesOnAppear: true)
@@ -685,7 +684,6 @@ final class SessionSplitViewIdentityTests: XCTestCase {
         DispatchQueue.main.async { deferredWorkRan.fulfill() }
         wait(for: [deferredWorkRan], timeout: 5)
 
-        XCTAssertFalse(detailStack.viewControllers.contains(oldScreen), "A root selection must pop the old root's screen")
         XCTAssertEqual(detailStack.viewControllers.count, 2, "A root selection must keep the new root's own push")
     }
 

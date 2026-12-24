@@ -18,6 +18,8 @@ Lives in: `HermesMobile/Features/SessionList/SessionListComponents.swift`
 
 The split view adopts the detail `NavigationStack` into a `UINavigationController` that outlives the stack's identity: re-identifying the stack rebuilds the root but leaves screens the old root pushed (Settings subpages, workspace files, forks) on top. `DetailColumnNavigation` holds that controller, and `popToRoot()` pops the old root's screens as a root selection lands, before the new root appears, so the new root starts on an empty stack and can push right away (#116).
 
+On iOS 27.3, a screen the new root pushes as it appears reuses the popped screen's controller and `@State`; a push 50 ms later gets a fresh screen. Give a destination pushed on appear its own `.id`, which resets the state. No detail screen pushes on appear today.
+
 Lives in: `HermesMobile/Features/SessionList/SessionListComponents.swift`
 
 ## Build the detail inside its column
