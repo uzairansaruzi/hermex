@@ -4,7 +4,13 @@ Area: persistence-cache
 
 ## Keep the offline cache out of the app group
 
-Cached rows name their server's URL, so `CacheContainer` opens the SwiftData store with `CacheContainer.configuration` (`ModelConfiguration(groupContainer: .none)`) in the app's own container, which no extension reads, instead of the app group SwiftData picks by default (#1509). An existing install's store is moved out of the group with its rows by `CacheContainer.open` at launch, before anything can open the store.
+Cached rows name their server's URL, so `CacheContainer` opens the SwiftData store with `CacheContainer.configuration` in the app's own container, which no extension reads, instead of the app group SwiftData picks by default (#1509). An existing install's store is moved out of the group with its rows by `CacheContainer.open` at launch, before anything can open the store.
+
+Lives in: `HermesMobile/Persistence/CacheStore.swift`, `HermesMobileTests/CacheStoreTests.swift`
+
+## Keep the offline cache out of device backups
+
+Chats can repeat Health data an agent read (ADR 0185), and App Review Guideline 5.1.3 forbids storing personal health information in iCloud, which a device backup may do. The store lives in its own folder, `Application Support/OfflineCache`, and that folder is excluded from backups at every launch. The flag is on the folder because SQLite deletes and recreates `-wal` and `-shm`, and a new file doesn't have it. The folder isn't in Caches, because iOS empties that when storage runs low and offline chats would be gone. `CacheContainer.open` moves an existing store in with its rows, first from the app group and then from `Application Support`, the newer of the two.
 
 Lives in: `HermesMobile/Persistence/CacheStore.swift`, `HermesMobileTests/CacheStoreTests.swift`
 
