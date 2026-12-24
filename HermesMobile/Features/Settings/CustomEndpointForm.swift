@@ -35,7 +35,7 @@ final class CustomEndpointModel {
     var check: HermesCustomEndpointCheck? { tested?.target == target ? tested?.check : nil }
 
     var models: [String] {
-        if let check { return check.models }
+        if let check, !check.models.isEmpty { return check.models }
         return target.address == endpoint?.address ? endpoint?.models ?? [] : []
     }
 
@@ -45,7 +45,7 @@ final class CustomEndpointModel {
         let name = Self.trimmed(name), model = Self.trimmed(model), target = target
         guard !name.isEmpty, !model.isEmpty, !target.address.isEmpty else { return nil }
         return HermesCustomEndpointDraft(id: endpoint?.id, name: name, address: target.address, model: model,
-                                         models: check.flatMap { $0.models.isEmpty ? nil : $0.models } ?? endpoint?.models ?? [],
+                                         models: models,
                                          modelDetails: check?.details ?? .null, key: target.key.isEmpty ? nil : target.key,
                                          discoversModels: endpoint?.discoversModels ?? true, makesDefault: makesDefault)
     }

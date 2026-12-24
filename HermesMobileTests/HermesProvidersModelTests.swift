@@ -194,6 +194,9 @@ import XCTest
         XCTAssertEqual(body["models"], .array([.string("old"), .string("other")]), "the host drops a hand-written list that is not sent")
         XCTAssertNil(body["api_key"], "the host clears the key when it is sent blank")
         XCTAssertEqual(body["make_default"], .bool(true), "the Profile would stay on the old model")
+
+        form.address = "http://other:1234/v1"
+        XCTAssertNil(form.draft?.body["models"], "the old server's models are not the new one's")
     }
 
     private func client(_ rest: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> HermesProvidersClient {
