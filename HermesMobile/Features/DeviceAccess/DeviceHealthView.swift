@@ -21,31 +21,22 @@ struct DeviceHealthSections: View {
                 if let url = URL(string: "x-apple-health://") { Link("Open Health", destination: url) }
             }
         }
+        Section {
+            let metrics = isLogging ? DeviceHealthMetric.loggable : Set(DeviceHealthMetric.allCases)
+            let available = metrics.subtracting(isLogging ? model.refusedLogging : [])
+            let isOn = !available.isEmpty && toggle(available).isOn(in: model.share)
+            Button(isOn ? "Turn Off All" : "Turn On All") { model.set(toggle(isOn ? metrics : available), to: !isOn) }
+                .disabled(available.isEmpty)
+        }
         ForEach(DeviceHealthMetric.Group.allCases, id: \.self) { group in
             let metrics = isLogging ? group.metrics.filter(DeviceHealthMetric.loggable.contains) : group.metrics
-            if !metrics.isEmpty { section(group.title, metrics) }
-        }
-    }
-
-    private func section(_ title: String, _ metrics: [DeviceHealthMetric]) -> some View {
-        Section {
-            ForEach(metrics, id: \.self) { metric in
-                let toggle = toggle([metric])
-                Toggle(metric.title, isOn: Binding(get: { toggle.isOn(in: model.share) }, set: { model.set(toggle, to: $0) }))
-                    .disabled(isLogging && model.refusedLogging.contains(metric) && !toggle.isOn(in: model.share))
-            }
-        } header: {
-            let available = Set(metrics).subtracting(isLogging ? model.refusedLogging : [])
-            let all = toggle(available)
-            let isOn = all.isOn(in: model.share)
-            HStack {
-                Text(verbatim: title)
-                Spacer()
-                if metrics.count > 1, !available.isEmpty {
-                    Button(isOn ? "Turn Off All" : "Turn On All") { model.set(isOn ? toggle(Set(metrics)) : all, to: !isOn) }
-                        .font(AppFont.footnote())
-                        .textCase(nil)
-                        .accessibilityHint(Text(verbatim: title))
+            if !metrics.isEmpty {
+                Section(group.title) {
+                    ForEach(metrics, id: \.self) { metric in
+                        let toggle = toggle([metric])
+                        Toggle(metric.title, isOn: Binding(get: { toggle.isOn(in: model.share) }, set: { model.set(toggle, to: $0) }))
+                            .disabled(isLogging && model.refusedLogging.contains(metric) && !toggle.isOn(in: model.share))
+                    }
                 }
             }
         }

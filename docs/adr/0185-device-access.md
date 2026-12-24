@@ -70,7 +70,7 @@ On the iOS 27.3 simulator AlarmKit refuses the permission without asking, becaus
 
 ## Health
 
-Reading and logging are chosen per category and separately, because the connector keeps a list for each. iOS is asked only for the category being turned on, or for its group with Turn On All. Reading asks for consent first. Logging doesn't, since the agent gets nothing back but what it logged. The connector checks almost nothing of a request, so Hermex checks the range, the amounts and the date.
+Reading and logging are chosen per category and separately, because the connector keeps a list for each. iOS is asked only for the category being turned on, or for all of them with Turn On All. Reading asks for consent first. Logging doesn't, since the agent gets nothing back but what it logged. The connector checks almost nothing of a request, so Hermex checks the range, the amounts and the date.
 
 HealthKit has no permission for all of Health, so the page works from these rules, seen on iOS 27.3:
 
