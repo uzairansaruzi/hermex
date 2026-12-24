@@ -24,7 +24,7 @@ final class CustomEndpointModel {
     init(endpoint: HermesCustomEndpoint?, makesDefault: Bool, client: HermesProvidersClient) {
         self.endpoint = endpoint
         self.client = client
-        self.makesDefault = endpoint?.isDefault ?? makesDefault
+        self.makesDefault = makesDefault
         name = endpoint?.name ?? ""
         address = endpoint?.address ?? ""
         model = endpoint?.model ?? ""

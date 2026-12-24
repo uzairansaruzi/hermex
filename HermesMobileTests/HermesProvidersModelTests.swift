@@ -180,20 +180,37 @@ import XCTest
         XCTAssertEqual(saved?["model"].text, "coder")
     }
 
-    func testEditingTheDefaultEndpointKeepsItsKeyAndMovesTheDefault() throws {
-        let endpoint = try XCTUnwrap(HermesCustomEndpoint(.object([
-            "id": .string("Studio.Mac"), "base_url": .string("http://studio:1234/v1"), "model": .string("old"),
-            "models": .array([.string("old"), .string("other")]), "has_api_key": .bool(true), "is_current": .bool(true)
-        ])))
-        let form = CustomEndpointModel(endpoint: endpoint, makesDefault: false, client: client { _ in nil })
+    func testEditingAnEndpointKeepsItsKeyAndMovesTheDefaultOnlyWhileItIsTheDefault() async throws {
+        var isDefault = true
+        var saved: BotJSON?
+        func row() -> BotJSON {
+            .object(["id": .string("Studio.Mac"), "base_url": .string("http://studio:1234/v1"), "model": .string("old"),
+                     "models": .array([.string("old"), .string("other")]), "has_api_key": .bool(true), "is_current": .bool(isDefault)])
+        }
+        let client = client { request in
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/api/providers/custom-endpoints"): return .json(200, .object(["endpoints": .array([row()])]))
+            case ("POST", "/api/providers/custom-endpoints"):
+                saved = apiTestBodyData(from: request).flatMap { try? JSONDecoder().decode(BotJSON.self, from: $0) }
+                return .json(200, .object(["ok": .bool(true)]))
+            default: return nil
+            }
+        }
+        let providers = HermesProvidersModel(client: client)
+        let form = CustomEndpointModel(endpoint: try XCTUnwrap(HermesCustomEndpoint(row())), makesDefault: false, client: client)
         form.model = "new"
 
-        let body = try XCTUnwrap(form.draft).body
+        try await providers.save(try XCTUnwrap(form.draft), profile: "dev")
+        let body = try XCTUnwrap(saved)
 
         XCTAssertEqual(body["id"], .string("Studio.Mac"))
         XCTAssertEqual(body["models"], .array([.string("old"), .string("other")]), "the host drops a hand-written list that is not sent")
-        XCTAssertNil(body["api_key"], "the host clears the key when it is sent blank")
+        XCTAssertNil(body["api_key"].text, "the host clears the key when it is sent blank")
         XCTAssertEqual(body["make_default"], .bool(true), "the Profile would stay on the old model")
+
+        isDefault = false
+        try await providers.save(try XCTUnwrap(form.draft), profile: "dev")
+        XCTAssertEqual(saved?["make_default"], .bool(false), "the default was moved elsewhere while the form was open")
 
         form.address = "http://other:1234/v1"
         XCTAssertNil(form.draft?.body["models"], "the old server's models are not the new one's")

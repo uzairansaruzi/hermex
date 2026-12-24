@@ -823,7 +823,7 @@ local host of it; no real account has been signed in through Hermex yet.
   the host marks an endpoint named like the active provider as the default, and removing it would
   clear that default. Hermex adds a number. A missing `api_key` keeps the
   stored key and a blank one clears it. The host refuses to move a stored key to another address.
-  `make_default` goes with every edit of the default endpoint, or the Profile would keep its old
+  `make_default` goes with every edit of the endpoint that is the default when it is saved, or the Profile would keep its old
   model. `POST …/validate` lists the models and returns `resolved_base_url`, which is saved because
   chats use the address as written. It can't use a stored key, so Test Connection needs the key typed
   again. A `direct-config` row can't be removed.

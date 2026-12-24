@@ -109,7 +109,9 @@ final class HermesProvidersModel: APIKeyStore {
     func save(_ draft: HermesCustomEndpointDraft, profile: String) async throws {
         var draft = draft
         let endpoints = try await client.customEndpoints(profile: profile)
-        if draft.id == nil || endpoints.first(where: { $0.id == draft.id })?.name != draft.name {
+        let current = endpoints.first { $0.id == draft.id }
+        if current?.isDefault == true { draft.makesDefault = true }
+        if current?.name != draft.name {
             let others = endpoints.filter { $0.id != draft.id }.flatMap { [$0.id, HermesCustomEndpoint.slug($0.id), $0.name] }
             let providers = (listing?.accounts.map(\.id) ?? []) + (listing?.keys.compactMap(\.provider) ?? [])
             let taken = Set((others + providers).map { $0.lowercased() })

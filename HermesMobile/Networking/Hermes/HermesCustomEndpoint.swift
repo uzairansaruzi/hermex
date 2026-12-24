@@ -54,7 +54,7 @@ struct HermesCustomEndpointDraft: Equatable, Sendable {
     let modelDetails: BotJSON
     let key: String?
     let discoversModels: Bool
-    let makesDefault: Bool
+    var makesDefault: Bool
 
     var body: [String: BotJSON] {
         var body: [String: BotJSON] = [
