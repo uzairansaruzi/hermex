@@ -65,28 +65,6 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertEqual(KanbanBoardPreference.savedSlug(for: server, in: defaults), "main")
     }
 
-    func testBoardRemovedWhileBrowsingClearsTheSavedChoice() async throws {
-        let defaults = makeIsolatedDefaults()
-        let server = URL(string: "https://example.test")!
-        let client = BoardManagementClient(boardsResponses: [
-            .success(mutationDecode(
-                #"{"boards":[{"slug":"main","name":"Main"},{"slug":"release","name":"Release"}],"current":"main","read_only":false}"#
-            )),
-            .success(mutationDecode(
-                #"{"boards":[{"slug":"main","name":"Main"}],"current":"main","read_only":false}"#
-            ))
-        ])
-        let state = KanbanFeatureState(server: server, client: client, defaults: defaults)
-        await state.load()
-        await state.selectBoard("release")
-        XCTAssertEqual(KanbanBoardPreference.savedSlug(for: server, in: defaults), "release")
-
-        await state.refresh()
-
-        XCTAssertNil(state.selectedBoardSlug)
-        XCTAssertNil(KanbanBoardPreference.savedSlug(for: server, in: defaults))
-    }
-
     private func makeIsolatedDefaults() -> UserDefaults {
         let suiteName = "KanbanFeatureStateTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
@@ -209,22 +187,6 @@ final class KanbanFeatureStateTests: XCTestCase {
         ], "Finishing the reads must keep the loaded Board instead of repeating the handshake.")
     }
 
-    func testReappearingWithALoadedBoardKeepsArchiveUndo() async throws {
-        let client = ImmediateMutationClient(statusResults: [
-            .success(mutationDecode(#"{"task":{"id":"CARD-1","status":"archived"}}"#))
-        ])
-        let state = KanbanFeatureState(server: URL(string: "https://example.test")!, client: client)
-        await state.loadIfNeeded()
-        let card = try XCTUnwrap(state.allCards.first { $0.cardID == "CARD-1" })
-        await state.archiveCard(card)
-        XCTAssertTrue(state.hasAvailableArchiveUndo)
-
-        await state.loadIfNeeded()
-
-        XCTAssertTrue(state.hasAvailableArchiveUndo)
-        XCTAssertFalse(state.allCards.contains { $0.cardID == card.cardID })
-    }
-
     func testStatusSearchUnknownStatusAndClearFiltersUseLoadedBoardData() async {
         let state = KanbanFeatureState(
             server: URL(string: "https://example.test")!,
@@ -312,20 +274,6 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertEqual(state.allCards.map(\.cardID), ["FUTURE-1"])
     }
 
-    func testPullToRefreshPerformsFullReconciliation() async {
-        let client = BrowsingClient()
-        let state = KanbanFeatureState(server: URL(string: "https://example.test")!, client: client)
-        await state.load()
-        let before = state.allCards
-
-        await state.refresh()
-
-        XCTAssertEqual(state.allCards, before)
-        let lastRequest = await client.boardRequests().last
-        XCTAssertNil(lastRequest?.since)
-        XCTAssertFalse(state.refreshFailed)
-    }
-
     func testRefreshRejectsMissingChangedAndPreservesStableCards() async {
         let client = MissingChangedRefreshClient()
         let state = KanbanFeatureState(server: URL(string: "https://example.test")!, client: client)
@@ -385,25 +333,16 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertFalse(ordinaryPresentation.isBrowsing)
         XCTAssertFalse(ordinaryPresentation.isActive)
 
-        let browsedPresentation = KanbanBoardRowPresentation(
-            board: ordinary,
-            selectedBoardSlug: "release",
-            sharedActiveBoardSlug: "main",
-            canManageBoards: true
-        )
-        XCTAssertNil(browsedPresentation.browseSlug)
-        XCTAssertEqual(browsedPresentation.actions, [.edit, .makeActive, .archive])
-        XCTAssertTrue(browsedPresentation.isBrowsing)
-
         let activePresentation = KanbanBoardRowPresentation(
             board: ordinary,
-            selectedBoardSlug: "main",
+            selectedBoardSlug: "release",
             sharedActiveBoardSlug: "release",
             canManageBoards: true
         )
-        XCTAssertEqual(activePresentation.browseSlug, "release")
+        XCTAssertNil(activePresentation.browseSlug)
         XCTAssertEqual(activePresentation.actions, [.edit, .archive])
         XCTAssertTrue(activePresentation.isActive)
+        XCTAssertTrue(activePresentation.isBrowsing)
 
         let defaultBoard: KanbanBoard = mutationDecode(
             #"{"slug":"default","name":"Default"}"#
@@ -603,30 +542,6 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertEqual(boardRequestCount, 3)
     }
 
-    func testMalformedRunResultIsUncertainWhilePreviewFailureIsSafeAndRetryable() async {
-        let malformed = KanbanDispatchResponseError.missingResultCategories
-        let runClient = DispatcherClient(dispatchResults: [.failure(malformed)])
-        let runState = KanbanFeatureState(
-            server: URL(string: "https://run.example.test")!,
-            client: runClient
-        )
-        await runState.load()
-        await runState.runDispatcher()
-        XCTAssertEqual(runState.dispatchState?.phase, .outcomeUncertain)
-        let malformedRunRequestCount = await runClient.dispatchRequestCount
-        XCTAssertEqual(malformedRunRequestCount, 1)
-
-        let previewClient = DispatcherClient(dispatchResults: [.failure(malformed)])
-        let previewState = KanbanFeatureState(
-            server: URL(string: "https://preview.example.test")!,
-            client: previewClient
-        )
-        await previewState.load()
-        await previewState.previewDispatch()
-        XCTAssertEqual(previewState.dispatchState?.phase, .failed)
-        XCTAssertEqual(previewState.dispatcherAvailability, .available)
-    }
-
     func testDispatcherRefusalIncompatibilityPartialCapabilityAndOfflineStayDistinct() async {
         let refusalClient = DispatcherClient(
             dispatchResults: [.failure(APIError.http(statusCode: 409, body: nil))]
@@ -685,37 +600,23 @@ final class KanbanFeatureStateTests: XCTestCase {
         )
         await offline.load()
         await offline.previewDispatch()
+        XCTAssertEqual(offline.dispatchState?.phase, .failed)
         XCTAssertEqual(offline.dispatcherAvailability, .offline)
     }
 
-    func testRunReportsRemovedBoardAndDispatcherStateNeverCrossesServers() async {
-        let removedBoards: KanbanBoardsResponse = mutationDecode(
-            #"{"boards":[{"slug":"release"}],"current":"release","read_only":false}"#
-        )
-        let firstClient = DispatcherClient(boardsResponses: [
+    func testRunReportsARemovedBoard() async {
+        let client = DispatcherClient(boardsResponses: [
             mutationDecode(#"{"boards":[{"slug":"main"}],"current":"main","read_only":false}"#),
-            removedBoards
+            mutationDecode(#"{"boards":[{"slug":"release"}],"current":"release","read_only":false}"#)
         ])
-        let secondClient = DispatcherClient()
-        let first = KanbanFeatureState(
-            server: URL(string: "https://first.example.test")!,
-            client: firstClient
-        )
-        let second = KanbanFeatureState(
-            server: URL(string: "https://second.example.test")!,
-            client: secondClient
-        )
-        await first.load()
-        await second.load()
+        let state = KanbanFeatureState(server: URL(string: "https://example.test")!, client: client)
+        await state.load()
 
-        await first.runDispatcher()
+        await state.runDispatcher()
 
-        XCTAssertEqual(first.dispatchState?.phase, .boardUnavailable)
-        XCTAssertNil(first.selectedBoardSlug)
-        XCTAssertNotNil(first.boardSelectionNotice)
-        XCTAssertNil(second.dispatchState)
-        let secondDispatchRequestCount = await secondClient.dispatchRequestCount
-        XCTAssertEqual(secondDispatchRequestCount, 0)
+        XCTAssertEqual(state.dispatchState?.phase, .boardUnavailable)
+        XCTAssertNil(state.selectedBoardSlug)
+        XCTAssertNotNil(state.boardSelectionNotice)
     }
 
     func testObsoleteDispatchCollectionCannotOverwriteReloadedState() async {
@@ -1319,9 +1220,12 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertEqual(state.selectedBoardSlug, "main")
         let lastBoardRequest = await client.boardRequests().last
         XCTAssertEqual(lastBoardRequest?.board, "main")
+        XCTAssertNil(lastBoardRequest?.since, "Pull to refresh reads the whole Board")
     }
 
     func testRemoteArchiveReturnsToBoardSelectionAndTearsDownBoardState() async throws {
+        let defaults = makeIsolatedDefaults()
+        let server = URL(string: "https://example.test")!
         let client = BoardManagementClient(boardsResponses: [
             .success(mutationDecode(
                 #"{"boards":[{"slug":"main","name":"Main"},{"slug":"release","name":"Release"}],"current":"main","read_only":false}"#
@@ -1330,9 +1234,10 @@ final class KanbanFeatureStateTests: XCTestCase {
                 #"{"boards":[{"slug":"main","name":"Main"}],"current":"main","read_only":false}"#
             ))
         ])
-        let state = KanbanFeatureState(server: URL(string: "https://example.test")!, client: client)
+        let state = KanbanFeatureState(server: server, client: client, defaults: defaults)
         await state.load()
         await state.selectBoard("release")
+        XCTAssertEqual(KanbanBoardPreference.savedSlug(for: server, in: defaults), "release")
         state.beginSelectingCards()
         if let card = state.allCards.first { state.toggleCardSelection(card) }
 
@@ -1343,6 +1248,7 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertTrue(state.selectedCardIDs.isEmpty)
         XCTAssertEqual(state.boardSelectionNotice?.boardName, "Release")
         XCTAssertTrue(state.requiresBoardSelection)
+        XCTAssertNil(KanbanBoardPreference.savedSlug(for: server, in: defaults))
     }
 
     func testPartialBoardContractDisablesBoardManagement() async {

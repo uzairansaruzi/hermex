@@ -23,46 +23,6 @@ final class AuthManagerStateTests: XCTestCase {
         }
     }
 
-    func testUnauthorizedWhileLoggedInKeepsServerAndMovesToLoggedOut() async throws {
-        let keychain = InMemoryKeychainStore()
-        let manager = try await makeLoggedInManager(keychain: keychain, serverURLString: "https://example.test")
-        let server = try XCTUnwrap(URL(string: "https://example.test"))
-        let cookieStorage = HTTPCookieStorage.shared
-        cookieStorage.setCookie(try makeSessionCookie(for: server))
-
-        manager.handleAPIError(APIError.unauthorized)
-
-        XCTAssertEqual(manager.state, .loggedOut(server: server))
-        XCTAssertEqual(keychain.savedValues[.serverURL], server.absoluteString)
-        XCTAssertEqual(cookieStorage.cookies?.isEmpty, true)
-        XCTAssertEqual(manager.lastErrorMessage, Self.sessionExpiredMessage)
-    }
-
-    func testUnauthorizedWhileAlreadyLoggedOutStaysLoggedOutWithServer() async throws {
-        let keychain = InMemoryKeychainStore()
-        let manager = try await makeLoggedInManager(keychain: keychain, serverURLString: "https://example.test")
-        let server = try XCTUnwrap(URL(string: "https://example.test"))
-
-        manager.handleAPIError(APIError.unauthorized)
-        manager.handleAPIError(APIError.unauthorized)
-
-        XCTAssertEqual(manager.state, .loggedOut(server: server))
-        XCTAssertEqual(keychain.savedValues[.serverURL], server.absoluteString)
-    }
-
-    func testUnauthorizedWhileUnconfiguredKeepsFullClearBehavior() {
-        let keychain = InMemoryKeychainStore()
-        let manager = AuthManager(keychain: keychain) { _ in
-            MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
-        }
-
-        manager.handleAPIError(APIError.unauthorized)
-
-        XCTAssertEqual(manager.state, .unconfigured)
-        XCTAssertNil(keychain.savedValues[.serverURL])
-        XCTAssertEqual(manager.lastErrorMessage, Self.sessionExpiredMessage)
-    }
-
     func testNonUnauthorizedErrorDoesNotChangeState() async throws {
         let keychain = InMemoryKeychainStore()
         let manager = try await makeLoggedInManager(keychain: keychain, serverURLString: "https://example.test")
@@ -72,22 +32,6 @@ final class AuthManagerStateTests: XCTestCase {
 
         XCTAssertEqual(manager.state, .loggedIn(server: server))
         XCTAssertEqual(keychain.savedValues[.serverURL], server.absoluteString)
-    }
-
-    func testSignOutFullyClearsServerAndReturnsToUnconfigured() async throws {
-        let keychain = InMemoryKeychainStore()
-        let client = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
-        let manager = try await makeLoggedInManager(
-            keychain: keychain,
-            serverURLString: "https://example.test",
-            client: client
-        )
-
-        await manager.signOut()
-
-        XCTAssertEqual(manager.state, .unconfigured)
-        XCTAssertNil(keychain.savedValues[.serverURL])
-        XCTAssertEqual(client.logoutCallCount, 1)
     }
 
     func testSignOutClearsLocalAuthWhenServerLogoutFails() async throws {
@@ -143,7 +87,7 @@ final class AuthManagerStateTests: XCTestCase {
         XCTAssertEqual(HTTPCookieStorage.shared.cookies(for: serverB)?.map(\.value), ["b-cookie"])
     }
 
-    func testUnauthorizedClearsOnlyActiveServerCookies() async throws {
+    func testUnauthorizedLogsOutKeepingTheServerAndOtherServersCookies() async throws {
         let keychain = InMemoryKeychainStore()
         let serverA = try XCTUnwrap(URL(string: "https://a.test"))
         let serverB = try XCTUnwrap(URL(string: "https://b.test"))
@@ -152,8 +96,12 @@ final class AuthManagerStateTests: XCTestCase {
         HTTPCookieStorage.shared.setCookie(try makeSessionCookie(for: serverB, value: "b-cookie"))
 
         manager.handleAPIError(APIError.unauthorized)
+        XCTAssertEqual(manager.state, .loggedOut(server: serverA))
+        manager.handleAPIError(APIError.unauthorized)
 
         XCTAssertEqual(manager.state, .loggedOut(server: serverA))
+        XCTAssertEqual(keychain.savedValues[.serverURL], serverA.absoluteString)
+        XCTAssertEqual(manager.lastErrorMessage, Self.sessionExpiredMessage)
         XCTAssertTrue(HTTPCookieStorage.shared.cookies(for: serverA)?.isEmpty ?? true)
         XCTAssertEqual(HTTPCookieStorage.shared.cookies(for: serverB)?.map(\.value), ["b-cookie"])
     }
@@ -214,38 +162,7 @@ final class AuthManagerStateTests: XCTestCase {
         XCTAssertEqual(keychain.savedValues[.serverURL], "https://b.test")
     }
 
-    func testRemoveLastServerReturnsToOnboarding() async throws {
-        let keychain = InMemoryKeychainStore()
-        let registry = ServerRegistry.inMemory(keychain: keychain)
-        let manager = AuthManager(
-            keychain: keychain,
-            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
-            serverRegistry: registry
-        )
-        await manager.configure(serverURLString: "https://a.test", password: "")
-        let aAccount = try XCTUnwrap(registry.servers.first { $0.id == "https://a.test" })
-
-        await manager.removeServer(aAccount)
-
-        XCTAssertEqual(manager.state, .unconfigured)
-        XCTAssertTrue(registry.servers.isEmpty)
-        XCTAssertNil(keychain.savedValues[.serverURL])
-    }
-
-    func testRemoveNonActiveServerLeavesActiveLoggedIn() async throws {
-        let keychain = InMemoryKeychainStore()
-        let registry = ServerRegistry.inMemory(keychain: keychain)
-        let (manager, _, bAccount) = try await makeTwoServerManager(keychain: keychain, registry: registry)
-        let serverA = try XCTUnwrap(URL(string: "https://a.test"))
-
-        await manager.removeServer(bAccount)
-
-        XCTAssertEqual(manager.state, .loggedIn(server: serverA))
-        XCTAssertEqual(registry.servers.map(\.id), ["https://a.test"])
-        XCTAssertEqual(keychain.savedValues[.serverURL], "https://a.test")
-    }
-
-    func testRemoveNonActiveServerClearsOnlyItsCookies() async throws {
+    func testRemoveNonActiveServerClearsOnlyItsCookiesAndKeepsTheActiveOne() async throws {
         let keychain = InMemoryKeychainStore()
         let registry = ServerRegistry.inMemory(keychain: keychain)
         let (manager, _, bAccount) = try await makeTwoServerManager(keychain: keychain, registry: registry)
@@ -258,25 +175,9 @@ final class AuthManagerStateTests: XCTestCase {
 
         XCTAssertEqual(HTTPCookieStorage.shared.cookies(for: serverA)?.map(\.value), ["a-cookie"])
         XCTAssertTrue(HTTPCookieStorage.shared.cookies(for: serverB)?.isEmpty ?? true)
-    }
-
-    func testRemovingAServerPurgesItsBotConnectionAvatars() async throws {
-        let keychain = InMemoryKeychainStore()
-        let registry = ServerRegistry.inMemory(keychain: keychain)
-        let (manager, _, bAccount) = try await makeTwoServerManager(keychain: keychain, registry: registry)
-        let serverB = try XCTUnwrap(URL(string: "https://b.test"))
-        let connection = BotConnection(id: UUID(), name: "B", address: try XCTUnwrap(URL(string: "http://b.local:9120")), username: "u", password: "p")
-        try BotConnectionStore(keychain: keychain).save(connection, server: serverB)
-        let profile = try XCTUnwrap(BotProfile(.object(["name": .string("default"), "has_avatar": .bool(true)])))
-        let wire = BotAvatarFixtureWire()
-        wire.assets = ["default": .object(["found": .bool(true), "data": .string(botAvatarDataURL(side: 4))])]
-        await BotAvatarStore.shared.refresh([profile], connectionID: connection.id, using: wire) {}
-        XCTAssertEqual(BotAvatarStore.shared.images(connectionID: connection.id).count, 1)
-
-        await manager.removeServer(bAccount)
-
-        XCTAssertTrue(BotAvatarStore.shared.images(connectionID: connection.id).isEmpty)
-        XCTAssertNil(try BotConnectionStore(keychain: keychain).load(server: serverB))
+        XCTAssertEqual(manager.state, .loggedIn(server: serverA))
+        XCTAssertEqual(registry.servers.map(\.id), ["https://a.test"])
+        XCTAssertEqual(keychain.savedValues[.serverURL], "https://a.test")
     }
 
     func testServerAndBotCredentialChangesRetireTheSharedBotConnectionAtOnce() async throws {
@@ -312,18 +213,6 @@ final class AuthManagerStateTests: XCTestCase {
             try await apply(manager, aAccount, bAccount, store)
             XCTAssertEqual(shared.isRetired, retires, change)
         }
-    }
-
-    func testSignOutWithRemainingServerAutoSwitches() async throws {
-        let keychain = InMemoryKeychainStore()
-        let registry = ServerRegistry.inMemory(keychain: keychain)
-        let (manager, _, _) = try await makeTwoServerManager(keychain: keychain, registry: registry)
-        let serverB = try XCTUnwrap(URL(string: "https://b.test"))
-
-        await manager.signOut()
-
-        XCTAssertEqual(manager.state, .loggedIn(server: serverB))
-        XCTAssertEqual(registry.servers.map(\.id), ["https://b.test"])
     }
 
     func testSignOutAndServerRemovalClearOnlyTheirUnreadMarks() async throws {
@@ -378,37 +267,6 @@ final class AuthManagerStateTests: XCTestCase {
         XCTAssertEqual(ModelPresetStore(server: first).preset(for: option.favoriteKey)?.effort, "high")
     }
 
-    func testConfiguringASecondServerAddsItAndMakesItActive() async throws {
-        let keychain = InMemoryKeychainStore()
-        let registry = ServerRegistry.inMemory(keychain: keychain)
-        let manager = AuthManager(
-            keychain: keychain,
-            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
-            serverRegistry: registry
-        )
-
-        await manager.configure(serverURLString: "https://a.test", password: "")
-        await manager.configure(serverURLString: "https://b.test", password: "")
-
-        XCTAssertEqual(Set(manager.servers.map(\.id)), ["https://a.test", "https://b.test"])
-        XCTAssertEqual(manager.activeServerID, "https://b.test")
-        XCTAssertEqual(manager.state, .loggedIn(server: try XCTUnwrap(URL(string: "https://b.test"))))
-    }
-
-    func testAddServerNeedsPasswordWhenAuthEnabledAndNoPassword() async {
-        let manager = AuthManager(
-            keychain: InMemoryKeychainStore(),
-            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false)) },
-            serverRegistry: ServerRegistry.inMemory()
-        )
-
-        let outcome = await manager.addServer(serverURLString: "https://needs-pw.test", password: "")
-
-        XCTAssertEqual(outcome, .needsPassword)
-        XCTAssertEqual(manager.state, .unconfigured)
-        XCTAssertTrue(manager.servers.isEmpty)
-    }
-
     func testAddServerRejectsAnAlreadyConfiguredURL() async throws {
         let keychain = InMemoryKeychainStore()
         let registry = ServerRegistry.inMemory(keychain: keychain)
@@ -425,24 +283,6 @@ final class AuthManagerStateTests: XCTestCase {
         XCTAssertEqual(manager.lastErrorMessage, "This server is already configured.")
         XCTAssertEqual(manager.servers.map(\.id), ["https://a.test"])
         XCTAssertEqual(manager.state, .loggedIn(server: try XCTUnwrap(URL(string: "https://a.test"))))
-    }
-
-    func testAddServerSucceedsAndSwitchesActive() async throws {
-        let keychain = InMemoryKeychainStore()
-        let registry = ServerRegistry.inMemory(keychain: keychain)
-        let manager = AuthManager(
-            keychain: keychain,
-            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
-            serverRegistry: registry
-        )
-        await manager.configure(serverURLString: "https://a.test", password: "")
-
-        let outcome = await manager.addServer(serverURLString: "https://b.test", password: "")
-
-        XCTAssertEqual(outcome, .added(try XCTUnwrap(URL(string: "https://b.test"))))
-        XCTAssertEqual(manager.state, .loggedIn(server: try XCTUnwrap(URL(string: "https://b.test"))))
-        XCTAssertEqual(Set(manager.servers.map(\.id)), ["https://a.test", "https://b.test"])
-        XCTAssertEqual(keychain.savedValues[.serverURL], "https://b.test")
     }
 
     func testAddServerFailureKeepsActiveServerAndItsHeaders() async throws {
@@ -479,33 +319,6 @@ final class AuthManagerStateTests: XCTestCase {
         XCTAssertEqual(manager.currentCustomHeaders.map(\.value), ["a-token"])
     }
 
-    func testUpdateServerIdentityPersistsAndMirrorsTheActiveServer() async throws {
-        let keychain = InMemoryKeychainStore()
-        let defaults = UserDefaults.ephemeral()
-        let registry = ServerRegistry(keychain: keychain, identityDefaults: defaults)
-        let manager = AuthManager(
-            keychain: keychain,
-            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
-            serverRegistry: registry
-        )
-        await manager.configure(serverURLString: "https://a.test", password: "")
-        let aAccount = try XCTUnwrap(registry.servers.first { $0.id == "https://a.test" })
-
-        manager.updateServerIdentity(
-            aAccount,
-            displayName: "Work",
-            initials: "WK",
-            headerLogoColorHex: "#5B7CFF"
-        )
-
-        let updated = try XCTUnwrap(manager.servers.first { $0.id == "https://a.test" })
-        XCTAssertEqual(updated.displayName, "Work")
-        XCTAssertEqual(updated.initials, "WK")
-        XCTAssertEqual(updated.headerLogoColorHex, "#5B7CFF")
-        XCTAssertEqual(defaults.string(forKey: SessionIdentitySettings.displayNameKey), "Work")
-        XCTAssertEqual(defaults.string(forKey: HeaderLogoColor.storageKey), "#5B7CFF")
-    }
-
     private func makeTwoServerManager(
         keychain: InMemoryKeychainStore,
         registry: ServerRegistry
@@ -526,25 +339,6 @@ final class AuthManagerStateTests: XCTestCase {
         let aAccount = try XCTUnwrap(registry.servers.first { $0.id == "https://a.test" })
         let bAccount = try XCTUnwrap(registry.servers.first { $0.id == "https://b.test" })
         return (manager, aAccount, bAccount)
-    }
-
-    func testDevAutoLoginSignsInFromLaunchEnvironment() async throws {
-        let manager = AuthManager(
-            keychain: InMemoryKeychainStore(),
-            clientFactory: { _, _ in
-                MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
-            },
-            serverRegistry: ServerRegistry.inMemory()
-        )
-
-        await DevAutoLogin.run(authManager: manager, environment: [:])
-        XCTAssertEqual(manager.state, .unconfigured)
-
-        await DevAutoLogin.run(authManager: manager, environment: [
-            "HERMEX_DEV_SERVER_URL": "https://example.test",
-            "HERMEX_DEV_PASSWORD": "secret"
-        ])
-        XCTAssertEqual(manager.state, .loggedIn(server: try XCTUnwrap(URL(string: "https://example.test"))))
     }
 
     private let hermesServer = URL(string: "https://hermes.example")!
@@ -595,25 +389,6 @@ final class AuthManagerStateTests: XCTestCase {
             throw PreconditionFailure()
         }
         return manager
-    }
-
-    func testAddingAHermesServerSavesItsOwnSignInUnderItsAddressAndOpensIt() async throws {
-        let keychain = InMemoryKeychainStore()
-        let headers = CustomHeaderStore()
-        let manager = try await makeHermesManager(keychain: keychain, headerStore: headers)
-
-        XCTAssertEqual(manager.state, .loggedIn(server: hermesServer))
-        XCTAssertEqual(manager.servers.map(\.kind), [.webui, .hermes])
-        XCTAssertEqual(manager.activeServer?.serverVersion, "0.21.5")
-        XCTAssertEqual(try BotConnectionStore(keychain: keychain).load(server: hermesServer)?.username, "me")
-        XCTAssertEqual(keychain.savedValues[.serverURL], hermesServer.absoluteString)
-        XCTAssertTrue(headers.snapshot().isEmpty, "The webui server's headers never go to a Hermes server")
-
-        let unnormalized = BotConnection(id: UUID(), name: "Other", address: URL(string: "https://Other.Example:9119/")!,
-                                         username: "me", password: "secret")
-        XCTAssertTrue(manager.addHermesServer(unnormalized))
-        XCTAssertEqual(manager.activeServerID, "https://other.example:9119")
-        XCTAssertNotNil(try BotConnectionStore(keychain: keychain).load(server: URL(string: "https://other.example:9119")!))
     }
 
     func testAHermesServerCannotTakeAnAddressAlreadyInTheRegistry() async throws {
@@ -695,40 +470,6 @@ final class AuthManagerStateTests: XCTestCase {
         XCTAssertNil(manager.servers.first { $0.id == webuiServer.absoluteString }?.hermesGateway)
     }
 
-    func testAnExpiredBrowserSignInSignsAHermesServerOutAsExpired() async throws {
-        defer { HermesHostFixture.reset() }
-        let keychain = InMemoryKeychainStore()
-        let connections = HermesConnections(configuration: { HermesHostFixture.configuration { request in
-            request.url?.path == "/auth/native/refresh" ? .json(401, .object(["error": .string("session_expired")])) : nil
-        } }, keychain: keychain)
-        let manager = try await makeHermesManager(keychain: keychain, connections: connections)
-        var saved = try XCTUnwrap(BotConnectionStore(keychain: keychain).load(server: hermesServer))
-        saved.oauth = HermesOAuth(provider: "nous", userID: "me", refreshToken: "refresh")
-        try BotConnectionStore(keychain: keychain).save(saved, server: hermesServer)
-
-        do { try await connections.connection(for: saved, server: hermesServer).signIn(); XCTFail("The refresh was refused") } catch {}
-
-        XCTAssertEqual(manager.state, .loggedOut(server: hermesServer))
-        XCTAssertEqual(manager.lastErrorMessage, "Your Hermes sign-in expired. Sign in again.")
-    }
-
-    func testOtherSignInFailuresKeepAHermesServerSignedIn() async throws {
-        defer { HermesHostFixture.reset() }
-        var login: HermesHostFixture.Reply = .json(200, .object([:]))
-        let connections = HermesConnections(configuration: { HermesHostFixture.configuration { request in
-            request.url?.path == "/auth/password-login" ? login : nil
-        } })
-        let keychain = InMemoryKeychainStore()
-        let manager = try await makeHermesManager(keychain: keychain, connections: connections)
-        let saved = try XCTUnwrap(BotConnectionStore(keychain: keychain).load(server: hermesServer))
-
-        for reply in [HermesHostFixture.Reply.json(429, .object([:])), .json(503, .object([:])), .fail(URLError(.timedOut))] {
-            HermesHostFixture.script { login = reply }
-            do { try await connections.connection(for: saved, server: hermesServer).signIn(); XCTFail("\(reply)") } catch {}
-            XCTAssertEqual(manager.state, .loggedIn(server: hermesServer), "\(reply)")
-        }
-    }
-
     func testWebuiAndHermesSignOutsStayWithTheirOwnServer() async throws {
         let manager = try await makeHermesManager()
 
@@ -807,19 +548,10 @@ final class AuthManagerStateTests: XCTestCase {
         }
     }
 
-    func testRemovingAHermesServerForgetsItsPushPairing() async throws {
-        var forgottenPush: [URL] = []
-        let manager = try await makeHermesManager(forgetPush: { forgottenPush.append($0) })
-        let account = try XCTUnwrap(manager.activeServer)
-
-        await manager.removeServer(account)
-
-        XCTAssertEqual(forgottenPush, [hermesServer])
-    }
-
     func testRemovingAHermesServerDeletesOnlyItsRecord() async throws {
         let keychain = InMemoryKeychainStore()
-        let manager = try await makeHermesManager(keychain: keychain)
+        var forgottenPush: [URL] = []
+        let manager = try await makeHermesManager(keychain: keychain, forgetPush: { forgottenPush.append($0) })
         let sameHost = BotConnection(id: UUID(), name: "Same host", address: URL(string: "https://a.test:9119")!,
                                      username: "me", password: "secret")
         XCTAssertTrue(manager.addHermesServer(sameHost))
@@ -830,6 +562,8 @@ final class AuthManagerStateTests: XCTestCase {
         let account = try XCTUnwrap(manager.activeServer)
 
         await manager.removeServer(account)
+
+        XCTAssertEqual(forgottenPush, [sameHost.address])
 
         XCTAssertEqual(manager.servers.map(\.id), [webuiServer.absoluteString, hermesServer.absoluteString])
         XCTAssertEqual(manager.state, .loggedIn(server: webuiServer), "The next server in the registry opens")

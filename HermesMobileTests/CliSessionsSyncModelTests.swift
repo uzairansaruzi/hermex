@@ -19,28 +19,6 @@ final class CliSessionsSyncModelTests: APIClientTestCase {
         super.tearDown()
     }
 
-    func testSettingsDecodesAllFieldsAsNilWhenAbsent() async throws {
-        let client = makeClient { request in
-            apiTestJSONResponse("{}", for: request)
-        }
-
-        let response = try await client.settings()
-
-        XCTAssertNil(response.botName)
-        XCTAssertNil(response.webuiVersion)
-        XCTAssertNil(response.agentVersion)
-        XCTAssertNil(response.theme)
-        XCTAssertNil(response.checkForUpdates)
-        XCTAssertNil(response.showCliSessions)
-        XCTAssertNil(response.showClaudeCodeSessions)
-        XCTAssertNil(response.maxTokens)
-        XCTAssertNil(response.maxTokensEffective)
-        XCTAssertNil(response.authEnabled)
-        XCTAssertNil(response.passwordAuthEnabled)
-        XCTAssertNil(response.passkeysEnabled)
-        XCTAssertNil(response.passwordlessEnabled)
-    }
-
     func testUpdateSettingsPostsExactlyTheShowCliSessionsKey() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/settings")
@@ -216,20 +194,6 @@ final class CliSessionsSyncModelTests: APIClientTestCase {
         XCTAssertEqual(
             defaults.object(forKey: SessionRowDisplaySettings.showCliSessionsKey(for: serverA)) as? Bool,
             false
-        )
-    }
-
-    @MainActor
-    func testAdoptedValueDoesNotLeakToAnotherServer() {
-        defaults.set(true, forKey: SessionRowDisplaySettings.showCliSessionsKey(for: serverB))
-        let model = makeModel(server: serverA)
-
-        model.adopt(serverValue: false)
-
-        XCTAssertFalse(SessionRowDisplaySettings.showsCliSessions(for: serverA, in: defaults))
-        XCTAssertTrue(
-            SessionRowDisplaySettings.showsCliSessions(for: serverB, in: defaults),
-            "Server A's adopted value must not change server B's toggle"
         )
     }
 

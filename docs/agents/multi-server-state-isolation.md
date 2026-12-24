@@ -214,17 +214,17 @@ server's content even if the purge fails.
 
 | Dimension | Tests |
 | --- | --- |
-| Session cache read isolation | `CacheStoreTests.testCachedSessionsReturnsOnlyUnexpiredVisibleSessionsForServer` |
-| Message cache read isolation (same sessionID, two servers) | `CacheStoreTests.testCachedMessagesAreScopedToTheirServerForTheSameSessionID` |
+| Session cache read isolation | `CacheStoreTests.testCacheSessionsForOneServerDoesNotDeleteAnotherServersStaleSessions` |
+| Message cache read isolation (same sessionID, two servers) | `CacheStoreTests.testServersSharingASessionIDKeepAndClearOnlyTheirOwnMessages` |
 | Cross-server stale-deletion guard (sessions) | `CacheStoreTests.testCacheSessionsForOneServerDoesNotDeleteAnotherServersStaleSessions` |
-| Cross-server stale-deletion guard (messages) | `CacheStoreTests.testCacheMessagesForOneServerDoesNotDeleteAnotherServersMessages` |
+| Cross-server stale-deletion guard (messages) | `CacheStoreTests.testServersSharingASessionIDKeepAndClearOnlyTheirOwnMessages` |
 | Session unread scoping and removal | `SessionRowAttentionStateTests.testUnreadStoreScopesEqualSessionIDsByServer`, `AuthManagerStateTests.testSignOutAndServerRemovalClearOnlyTheirUnreadMarks` |
-| Scoped clear-cache (one server cleared, other intact) | `CacheStoreTests.testClearCacheRemovesOnlyTheGivenServersData` |
+| Scoped clear-cache (one server cleared, other intact) | `CacheStoreTests.testHermesRowsStayWithTheirServerAndClearWithIt` |
 | Hermes cache rows (two Hermes servers and a webui one; per-Profile keys; cleared with their server) | `CacheStoreTests.testHermesRowsStayWithTheirServerAndClearWithIt`, `testHermesKeysCarryTheServerProfileAndLineageRoot` |
-| Per-server identity (no re-seed, mirror on activate/set-active/update/remove) | `ServerRegistryTests` (`testActivateDoesNotReseedIdentityWhenServerAlreadyExists`, `testSetActiveMirrorsTheNewActiveIdentityToDefaults`, `testUpdateMirrorsToDefaultsOnlyWhenServerIsActive`, `testReactivatingAnExistingServerMirrorsItsIdentityToDefaults`, `testActivatingANewServerDoesNotMirrorIntoEmptyDefaults`), `AuthManagerStateTests.testUpdateServerIdentityPersistsAndMirrorsTheActiveServer` |
+| Per-server identity (no re-seed, mirror on activate/set-active/update/remove) | `ServerRegistryTests` (`testAHermesServersKindAndVersionSurviveARelaunch`, `testSetActiveMirrorsTheNewActiveIdentityToDefaults`, `testUpdateMirrorsToDefaultsOnlyWhenServerIsActive`, `testReactivatingAnExistingServerMirrorsItsIdentityToDefaults`, `testActivatingANewServerDoesNotMirrorIntoEmptyDefaults`) |
 | Per-server browsed Kanban Board | `KanbanFeatureStateTests.testBrowsedBoardIsRestoredForTheSameServerAndIsolatedFromOthers`, `testStaleSavedBoardIsDroppedAndColdStartFallsBackToCurrentBoard` |
-| Per-server custom headers | `CustomHeaderSSEInjectionTests.testSSEStreamSourcesHeadersFromActiveServerStore`, `CustomHeaderAuthManagerTests` (`testLaunchMigratesLegacyGlobalHeadersToActiveServerScope`, `testLaunchKeepsLegacyGlobalHeadersWhenTheirMigrationFails`), `AuthManagerStateTests` (`testSignOutLeavesOtherServerHeadersAndRegistryIntact`, `testAddServerFailureKeepsActiveServerAndItsHeaders`) |
-| Per-server cookies | `AuthManagerStateTests` (`testSignOutClearsOnlyActiveServerCookies`, `testRemoveNonActiveServerClearsOnlyItsCookies`, `testUnauthorizedClearsOnlyActiveServerCookies`) |
+| Per-server custom headers | `CustomHeaderSSEInjectionTests.testSSEStreamCarriesTheActiveServersHeadersUnderBuiltIns`, `CustomHeaderAuthManagerTests` (`testLaunchMigratesLegacyGlobalHeadersToActiveServerScope`, `testLaunchKeepsLegacyGlobalHeadersWhenTheirMigrationFails`), `AuthManagerStateTests` (`testSignOutLeavesOtherServerHeadersAndRegistryIntact`, `testAddServerFailureKeepsActiveServerAndItsHeaders`) |
+| Per-server cookies | `AuthManagerStateTests` (`testSignOutClearsOnlyActiveServerCookies`, `testRemoveNonActiveServerClearsOnlyItsCookiesAndKeepsTheActiveOne`, `testUnauthorizedLogsOutKeepingTheServerAndOtherServersCookies`) |
 | Default model/profile | No persisted state to leak (server-fresh per active server); covered by the switch mechanism. |
 | Chat thumbnail cache (attachment vs. media key, namespace boundary) | `TranscriptMediaParserTests.testAttachmentAndMediaCacheKeysNeverCollide`. The same path under two servers or sessions has no test. |
 

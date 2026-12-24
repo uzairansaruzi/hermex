@@ -16,26 +16,14 @@ struct CronMutationResponse: Decodable, Equatable {
 }
 
 struct CronStatusResponse: Decodable, Equatable {
-    let jobId: String?
-    let running: Bool?
-    let elapsed: Double?
     let runningJobs: [String: Double]?
-    let error: String?
 
     enum CodingKeys: String, CodingKey {
-        case jobId
         case running
-        case elapsed
-        case error
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        jobId = try container.decodeIfPresent(String.self, forKey: .jobId)
-        elapsed = try container.decodeFlexibleDoubleIfPresent(forKey: .elapsed)
-        error = try container.decodeIfPresent(String.self, forKey: .error)
-
-        running = (try? container.decodeIfPresent(Bool.self, forKey: .running)) ?? nil
         runningJobs = (try? container.decodeIfPresent([String: Double].self, forKey: .running)) ?? nil
     }
 }

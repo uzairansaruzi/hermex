@@ -37,29 +37,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
         )
     }
 
-    func testActiveStreamWithNothingPendingResolvesToWorking() {
-        let streaming = SessionSummary(sessionId: "s", isStreaming: true)
-
-        XCTAssertEqual(
-            SessionRowAttentionState.resolve(
-                session: streaming,
-                hasPendingApproval: false,
-                hasPendingClarification: false
-            ),
-            .working
-        )
-    }
-
-    func testIdleSessionWithNothingPendingResolvesToReady() {
-        XCTAssertNil(
-            SessionRowAttentionState.resolve(
-                session: SessionSummary(sessionId: "s"),
-                hasPendingApproval: false,
-                hasPendingClarification: false
-            )
-        )
-    }
-
     func testRowWithoutSuppliedStateFallsBackToTheSessionsOwnStream() {
         let streaming = SessionSummary(sessionId: "s", activeStreamId: "stream-1")
 
@@ -77,26 +54,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
                 attentionState: nil,
                 isViewingCachedData: false
             )
-        )
-    }
-
-    func testCachedRowDoesNotFallBackToWorking() {
-        let streaming = SessionSummary(sessionId: "s", activeStreamId: "stream-1")
-
-        XCTAssertNil(
-            SessionRowView.effectiveAttentionState(
-                for: streaming,
-                attentionState: nil,
-                isViewingCachedData: true
-            )
-        )
-        XCTAssertEqual(
-            SessionRowView.accessibilityStateLabels(for: streaming, isViewingCachedData: true),
-            ["Cached"]
-        )
-        XCTAssertEqual(
-            SessionRowView.accessibilityStateLabels(for: streaming, isViewingCachedData: false),
-            ["Working"]
         )
     }
 

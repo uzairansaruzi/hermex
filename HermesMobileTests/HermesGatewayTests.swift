@@ -565,25 +565,6 @@ import XCTest
         XCTAssertEqual(HermesHostFixture.count("/api/auth/ws-ticket"), 1)
     }
 
-    func testBotChatsUnansweredCompletionEndsItsConsumer() async throws {
-        let http = connection(rpcDeadline: .milliseconds(50))
-        let chat = BotClient(http: http)
-        try await chat.connect()
-        defer { chat.close() }
-        var lost: [BotFailure?] = []
-        let told = expectation(description: "the chat told")
-        chat.onDisconnect = { lost.append($0 as? BotFailure); told.fulfill() }
-        let socket = try XCTUnwrap(sockets.first)
-        socket.withholdReply = { $0["method"].text == "complete.path" }
-
-        do {
-            _ = try await chat.call(.completePath(word: "Sou", sessionID: "runtime", profile: "default"))
-            XCTFail("An unanswered call cannot succeed")
-        } catch { XCTAssertEqual(error as? BotFailure, .transport) }
-        await fulfillment(of: [told], timeout: 2)
-        XCTAssertEqual(lost, [.transport])
-    }
-
     func testACompressionOutlivesTheUsualDeadline() async throws {
         let http = connection(rpcDeadline: .milliseconds(50))
         let chat = BotClient(http: http), other = BotClient(http: http)
@@ -714,21 +695,6 @@ import XCTest
         let attempt = try XCTUnwrap(http.lastAttempt)
         XCTAssertEqual(HermesAttemptRecord.Stage.allCases.map { attempt[$0] },
                        [.passed, .passed, .passed, .passed, .failed(.http(403))])
-    }
-
-    func testASocketLostMidHandshakeFailsTheLiveHandshake() async throws {
-        let http = HermesConnection(connection: record, configuration: HermesHostFixture.configuration { _ in nil },
-                                    gateway: .init { _ in
-                                        let socket = BotScriptedSocket()
-                                        socket.sendFailure = URLError(.networkConnectionLost)
-                                        return socket
-                                    })
-        let client = BotClient(http: http)
-        do { try await client.connect(); XCTFail("The socket dropped mid-handshake") } catch {}
-
-        let attempt = try XCTUnwrap(http.lastAttempt)
-        XCTAssertEqual(HermesAttemptRecord.Stage.allCases.map { attempt[$0] },
-                       [.passed, .passed, .passed, .passed, .failed(.unreachable)])
     }
 
     func testATicketsRefusedReSignInIsASignInFailure() async throws {

@@ -12,15 +12,11 @@ struct MemoryResponse: Decodable, Equatable {
     let memory: String?
     let user: String?
     let soul: String?
-    let memoryPath: String?
-    let userPath: String?
-    let soulPath: String?
     let memoryMtime: Double?
     let userMtime: Double?
     let soulMtime: Double?
     let projectContext: String?
     let projectContextName: String?
-    let projectContextPath: String?
     let projectContextWorkspace: String?
     let projectContextMtime: Double?
     let projectContextShadowed: Bool?
@@ -33,15 +29,11 @@ struct MemoryResponse: Decodable, Equatable {
         self.memory = memory
         self.user = user
         self.soul = soul
-        memoryPath = nil
-        userPath = nil
-        soulPath = nil
         memoryMtime = nil
         userMtime = nil
         soulMtime = nil
         projectContext = nil
         projectContextName = nil
-        projectContextPath = nil
         projectContextWorkspace = nil
         projectContextMtime = nil
         projectContextShadowed = nil
@@ -52,15 +44,11 @@ struct MemoryResponse: Decodable, Equatable {
         case memory
         case user
         case soul
-        case memoryPath
-        case userPath
-        case soulPath
         case memoryMtime
         case userMtime
         case soulMtime
         case projectContext
         case projectContextName
-        case projectContextPath
         case projectContextWorkspace
         case projectContextMtime
         case projectContextShadowed
@@ -72,15 +60,11 @@ struct MemoryResponse: Decodable, Equatable {
         memory = try container.decodeIfPresent(String.self, forKey: .memory)
         user = try container.decodeIfPresent(String.self, forKey: .user)
         soul = try container.decodeIfPresent(String.self, forKey: .soul)
-        memoryPath = try container.decodeIfPresent(String.self, forKey: .memoryPath)
-        userPath = try container.decodeIfPresent(String.self, forKey: .userPath)
-        soulPath = try container.decodeIfPresent(String.self, forKey: .soulPath)
         memoryMtime = try container.decodeFlexibleDoubleIfPresent(forKey: .memoryMtime)
         userMtime = try container.decodeFlexibleDoubleIfPresent(forKey: .userMtime)
         soulMtime = try container.decodeFlexibleDoubleIfPresent(forKey: .soulMtime)
         projectContext = try container.decodeIfPresent(String.self, forKey: .projectContext)
         projectContextName = try container.decodeIfPresent(String.self, forKey: .projectContextName)
-        projectContextPath = try container.decodeIfPresent(String.self, forKey: .projectContextPath)
         projectContextWorkspace = try container.decodeIfPresent(
             String.self,
             forKey: .projectContextWorkspace

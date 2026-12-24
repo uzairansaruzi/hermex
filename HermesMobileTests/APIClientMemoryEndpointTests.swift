@@ -7,139 +7,26 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class APIClientMemoryEndpointTests: APIClientTestCase {
-    func testMemoryBuildsExpectedPathAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/memory")
-            XCTAssertEqual(request.httpMethod, "GET")
+    func testMemoryToleratesEveryShadowedShape() async throws {
+        for (shadowed, expected) in [("true", true), ("[]", false), ("null", nil)] as [(String, Bool?)] {
+            let client = makeClient { request in
+                XCTAssertEqual(request.url?.path, "/api/memory")
 
-            return apiTestJSONResponse("""
-            {
-              "memory": "# Notes\\n\\n- Prefer SwiftUI",
-              "user": "# Profile\\n\\n- Name: Developer",
-              "soul": "# Agent Soul\\n\\n- Be concise",
-              "memory_path": "/Users/test/.hermes/memories/MEMORY.md",
-              "user_path": "/Users/test/.hermes/memories/USER.md",
-              "soul_path": "/Users/test/.hermes/SOUL.md",
-              "memory_mtime": 1770000000,
-              "user_mtime": 1770000100,
-              "soul_mtime": "1770000200",
-              "project_context": "# Project\\n\\n- Ship it",
-              "project_context_name": "AGENTS.md",
-              "project_context_path": "/Users/test/workspace/AGENTS.md",
-              "project_context_workspace": "/Users/test/workspace",
-              "project_context_mtime": 1770000300,
-              "project_context_shadowed": [
+                return apiTestJSONResponse("""
                 {
-                  "name": "PROJECT.md",
-                  "path": "/Users/test/PROJECT.md",
-                  "shadowed_by": "AGENTS.md"
+                  "project_context": "# Project",
+                  "project_context_shadowed": \(shadowed),
+                  "external_notes_enabled": "yes"
                 }
-              ],
-              "external_notes_enabled": true
+                """, for: request)
             }
-            """, for: request)
+
+            let response = try await client.memory()
+
+            XCTAssertEqual(response.projectContext, "# Project", shadowed)
+            XCTAssertEqual(response.projectContextShadowed, expected, shadowed)
+            XCTAssertNil(response.externalNotesEnabled, shadowed)
         }
-
-        let response = try await client.memory()
-
-        XCTAssertEqual(response.memory, "# Notes\n\n- Prefer SwiftUI")
-        XCTAssertEqual(response.user, "# Profile\n\n- Name: Developer")
-        XCTAssertEqual(response.soul, "# Agent Soul\n\n- Be concise")
-        XCTAssertEqual(response.memoryPath, "/Users/test/.hermes/memories/MEMORY.md")
-        XCTAssertEqual(response.userPath, "/Users/test/.hermes/memories/USER.md")
-        XCTAssertEqual(response.soulPath, "/Users/test/.hermes/SOUL.md")
-        XCTAssertEqual(response.memoryMtime, 1_770_000_000)
-        XCTAssertEqual(response.userMtime, 1_770_000_100)
-        XCTAssertEqual(response.soulMtime, 1_770_000_200)
-        XCTAssertEqual(response.projectContext, "# Project\n\n- Ship it")
-        XCTAssertEqual(response.projectContextName, "AGENTS.md")
-        XCTAssertEqual(response.projectContextPath, "/Users/test/workspace/AGENTS.md")
-        XCTAssertEqual(response.projectContextWorkspace, "/Users/test/workspace")
-        XCTAssertEqual(response.projectContextMtime, 1_770_000_300)
-        XCTAssertEqual(response.projectContextShadowed, true)
-        XCTAssertEqual(response.externalNotesEnabled, true)
-    }
-
-    func testMemoryDecodesProjectContextShadowedBooleanShape() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/memory")
-
-            return apiTestJSONResponse("""
-            {
-              "project_context": "# Project",
-              "project_context_shadowed": true
-            }
-            """, for: request)
-        }
-
-        let response = try await client.memory()
-
-        XCTAssertEqual(response.projectContext, "# Project")
-        XCTAssertEqual(response.projectContextShadowed, true)
-    }
-
-    func testMemoryDecodesEmptyShadowedListAsNotShadowed() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/memory")
-
-            return apiTestJSONResponse("""
-            {
-              "project_context": "# Project",
-              "project_context_shadowed": []
-            }
-            """, for: request)
-        }
-
-        let response = try await client.memory()
-
-        XCTAssertEqual(response.projectContextShadowed, false)
-    }
-
-    func testMemoryToleratesNullAndUnexpectedShadowedShapes() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/memory")
-
-            return apiTestJSONResponse("""
-            {
-              "project_context": "# Project",
-              "project_context_shadowed": null,
-              "external_notes_enabled": "yes"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.memory()
-
-        XCTAssertNil(response.projectContextShadowed)
-        XCTAssertNil(response.externalNotesEnabled)
-    }
-
-    func testMemoryWriteBuildsExpectedPathBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/memory/write")
-            XCTAssertEqual(request.httpMethod, "POST")
-            XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["section"] as? String, "user")
-            XCTAssertEqual(body?["content"] as? String, "# Profile\n\n- Updated from iOS")
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "section": "user",
-              "path": "/Users/test/.hermes/memories/USER.md",
-              "unexpected": "ignored"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.writeMemory(section: .user, content: "# Profile\n\n- Updated from iOS")
-
-        XCTAssertEqual(response.ok, true)
-        XCTAssertEqual(response.section, .user)
-        XCTAssertEqual(response.path, "/Users/test/.hermes/memories/USER.md")
     }
 
     func testMemoryWriteToleratesMissingFieldsAndUnknownSection() async throws {
@@ -302,20 +189,9 @@ enum AgentMemoryDrift {
         XCTAssertEqual(response.characterLimits, [.memory: 3000, .user: 900])
         XCTAssertEqual(response.hiddenSections, [])
         XCTAssertEqual(response.readOnlySections, [])
-        XCTAssertNil(response.memoryPath)
         XCTAssertNil(response.memoryMtime)
         XCTAssertEqual(Set(host.reads()), [Self.notes, Self.user], "Only the row's own memories folder is read")
         XCTAssertEqual(HermesHostFixture.requests.first { $0.url?.path == "/api/config" }?.url?.query, "profile=research")
-    }
-
-    func testAPlusInTheProfilesPathIsSentAsAPlus() async throws {
-        let home = "/Users/a+b/.hermes"
-        let host = MemoryHost(files: [home + "/memories/MEMORY.md": "kept"])
-
-        let response = try await client(host, rows: [Self.row("research", path: home)]).memory()
-
-        XCTAssertEqual(response.memory, "kept")
-        XCTAssertEqual(Set(host.reads()), [home + "/memories/MEMORY.md", home + "/memories/USER.md"])
     }
 
     func testASectionTheConfigTurnsOffIsHiddenAndUnread() async throws {

@@ -54,11 +54,6 @@ final class CacheFallbackPolicyTests: XCTestCase {
         }
     }
 
-    func testRawURLErrorUsesSameConnectivityRules() {
-        XCTAssertTrue(CacheFallbackPolicy.shouldUseCache(for: URLError(.timedOut)))
-        XCTAssertFalse(CacheFallbackPolicy.shouldUseCache(for: URLError(.badURL)))
-    }
-
     func testAnUnreachableHermesHostUsesCache() {
         let failures: [BotFailure] = [.transport, .rejected(408), .rejected(502), .rejected(503), .rejected(504),
                                       .rejected(522), .rejected(530)]

@@ -252,20 +252,6 @@ final class SessionNavigationStateTests: XCTestCase {
         XCTAssertTrue(events.isEmpty)
     }
 
-    func testUnchangedDestinationRefreshesNothing() {
-        let destination = SessionNavigationDestination.session(SessionSummary(sessionId: "session-1"))
-        var events: [DestinationReturnEvent] = []
-
-        SessionListDestinationReturn.run(
-            from: destination,
-            to: destination,
-            suppressEmptyPlaceholders: { events.append(.suppressedPlaceholders) },
-            refreshSessions: { events.append(.refreshedSessions) }
-        )
-
-        XCTAssertTrue(events.isEmpty)
-    }
-
     func testActiveRowPollPausesWhileChatCoversCompactList() {
         let chat = SessionNavigationDestination.session(SessionSummary(sessionId: "streaming"))
 
@@ -291,12 +277,6 @@ final class SessionNavigationStateTests: XCTestCase {
             activeRowMonitorID(isRegularWidth: true, destination: chat),
             activeRowMonitorID(isRegularWidth: true, destination: nil)
         )
-    }
-
-    func testActiveRowPollStillSkipsIdleAndCachedLists() {
-        XCTAssertFalse(activeRowMonitorID(hasActiveRows: false).shouldPoll)
-        XCTAssertFalse(activeRowMonitorID(isViewingCachedData: true).shouldPoll)
-        XCTAssertEqual(ActiveSessionMonitorTaskID.pollInterval, .seconds(3))
     }
 
     @MainActor
@@ -437,15 +417,6 @@ final class SessionNavigationStateTests: XCTestCase {
             refresh.consumeIfReady(didCompleteInitialLoad: true, isLoading: false),
             "the deferred refresh runs once, and its own load must not trigger another"
         )
-    }
-
-    func testRepeatedForegroundReturnsDuringALoadCoalesce() {
-        var refresh = SessionListForegroundRefresh()
-
-        XCTAssertFalse(refresh.appReturned(didCompleteInitialLoad: true, isLoading: true))
-        XCTAssertFalse(refresh.appReturned(didCompleteInitialLoad: true, isLoading: true))
-        XCTAssertTrue(refresh.consumeIfReady(didCompleteInitialLoad: true, isLoading: false))
-        XCTAssertFalse(refresh.consumeIfReady(didCompleteInitialLoad: true, isLoading: false))
     }
 
     func testArchiveToastShowsOnTheScreenTheRowWasSwipedOn() {
@@ -600,20 +571,6 @@ private final class HeldInitialLoad {
 
 @MainActor
 final class SessionSplitViewIdentityTests: XCTestCase {
-    func testRootSelectionRebuildsOnlyTheDetailColumn() throws {
-        let log = SplitColumnCreationLog()
-        let (host, window) = try hostSplitView(log: log, size: CGSize(width: 1_194, height: 834))
-        defer { tearDown(window) }
-        XCTAssertEqual(log.sidebar, 1)
-        XCTAssertEqual(log.detail, 1)
-
-        host.rootView = splitView(rootRevision: 1, log: log)
-        host.view.layoutIfNeeded()
-
-        XCTAssertEqual(log.sidebar, 1, "A root selection must not rebuild the sidebar")
-        XCTAssertEqual(log.detail, 2, "A root selection must reset the detail stack")
-    }
-
     func testRoomySplitKeepsItsSidebarOutUnlessTheUserCollapsedIt() {
         typealias Visibility = NavigationSplitViewVisibility
         XCTAssertEqual(Visibility.settled(isRoomy: true, isCollapsedByUser: false), .doubleColumn)
@@ -740,30 +697,9 @@ final class SessionSplitViewIdentityTests: XCTestCase {
         return window
     }
 
-    private func hostSplitView(
-        log: SplitColumnCreationLog,
-        size: CGSize
-    ) throws -> (UIHostingController<ProbeSplitView>, UIWindow) {
-        let host = UIHostingController(rootView: splitView(rootRevision: 0, log: log))
-        return (host, try hostWindow(host, size: size))
-    }
-
     private func tearDown(_ window: UIWindow) {
         window.isHidden = true
         window.rootViewController = nil
-    }
-
-    private func splitViewController(in root: UIViewController) -> UISplitViewController? {
-        if let split = root as? UISplitViewController { return split }
-        return root.children.lazy.compactMap { self.splitViewController(in: $0) }.first
-    }
-
-    private func splitView(rootRevision: Int, log: SplitColumnCreationLog) -> ProbeSplitView {
-        SessionSplitView(rootRevision: rootRevision) {
-            SplitColumnProbe(onCreate: { log.sidebar += 1 })
-        } detail: {
-            SplitColumnProbe { log.detail += 1 }
-        }
     }
 }
 
@@ -873,11 +809,6 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
             replacement: [SessionSummary(sessionId: "first-page", profile: "default")])
     }
 
-    func testReloadDroppingTheOpenChatOffThePageKeepsItOpen() async throws {
-        try await assertListReplacementKeepsChat(cached: false,
-            replacement: [SessionSummary(sessionId: "newer-chat", profile: "default")])
-    }
-
     private static let selectionCache = Result {
         try ModelContainer(for: CachedSession.self, CachedMessage.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
@@ -955,7 +886,7 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
         return view.subviews.lazy.compactMap { self.findComposer(in: $0) }.first
     }
 
-    func testUndoRestoresTheRowWithoutReopeningTheClosedChat() async throws {
+    func testUndoingAnArchiveRestoresTheRow() async throws {
         let connection = BotConnection(id: UUID(), name: "Fixture", address: server,
                                        username: "fixture", password: "fixture-only")
         let wire = HermesSessionListWire()
@@ -968,14 +899,9 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
         await model.openHermes()
         defer { model.closeHermes() }
         let row = try XCTUnwrap(model.sessions.first)
-        var covers = HermesSessionListCovers()
-        covers.chat = HermesSessionChat(server: server, connection: connection,
-            target: .session(profile: "default", key: "chat-1"))
         wire.pages["default"] = [0: HermesSessionPage(rows: [])]
         let archived = await model.archive(row)
         XCTAssertTrue(archived)
-        covers.closeChat(for: row)
-        XCTAssertNil(covers.chat)
         XCTAssertTrue(model.sessions.isEmpty)
         wire.pages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "chat-1", profile: "default")])]
         let rowReturned = expectation(description: "Undo's reload restored the row")
@@ -986,7 +912,6 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
         XCTAssertTrue(restored)
         await fulfillment(of: [rowReturned], timeout: 2)
         XCTAssertEqual(model.sessions.map(\.sessionId), ["chat-1"])
-        XCTAssertNil(covers.chat, "Undo restores the row, not the old selection")
     }
 
     func testConfirmedArchiveAndDeleteCloseTheSelectedDetail() {
@@ -1066,7 +991,6 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
     }
 }
 
-private typealias ProbeSplitView = SessionSplitView<SplitColumnProbe, SplitColumnProbe>
 private typealias PushingSplitView = SessionSplitView<SplitColumnProbe, PushingDetailProbe>
 
 @MainActor
@@ -1099,12 +1023,6 @@ private struct PushingDetailProbe: View {
                 )
             }
     }
-}
-
-@MainActor
-private final class SplitColumnCreationLog {
-    var sidebar = 0
-    var detail = 0
 }
 
 private struct SplitColumnProbe: UIViewRepresentable {

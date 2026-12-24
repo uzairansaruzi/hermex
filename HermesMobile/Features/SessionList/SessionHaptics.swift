@@ -1,6 +1,6 @@
 import UIKit
 
-enum SessionHapticFeedback: Equatable {
+enum SessionHapticFeedback {
     case lightImpact
     case selection
     case warning
@@ -8,34 +8,28 @@ enum SessionHapticFeedback: Equatable {
 
 @MainActor
 enum SessionHaptics {
-    typealias Performer = @MainActor (SessionHapticFeedback) -> Void
-
-    static func sessionCreated(isEnabled: Bool, performer: Performer? = nil) {
-        emit(.lightImpact, isEnabled: isEnabled, performer: performer)
+    static func sessionCreated(isEnabled: Bool) {
+        emit(.lightImpact, isEnabled: isEnabled)
     }
 
-    static func pinStateChanged(isEnabled: Bool, performer: Performer? = nil) {
-        emit(.lightImpact, isEnabled: isEnabled, performer: performer)
+    static func pinStateChanged(isEnabled: Bool) {
+        emit(.lightImpact, isEnabled: isEnabled)
     }
 
-    static func archiveStateChanged(isEnabled: Bool, performer: Performer? = nil) {
-        emit(.lightImpact, isEnabled: isEnabled, performer: performer)
+    static func archiveStateChanged(isEnabled: Bool) {
+        emit(.lightImpact, isEnabled: isEnabled)
     }
 
-    static func sessionDeleted(isEnabled: Bool, performer: Performer? = nil) {
-        emit(.warning, isEnabled: isEnabled, performer: performer)
+    static func sessionDeleted(isEnabled: Bool) {
+        emit(.warning, isEnabled: isEnabled)
     }
 
-    static func sessionRenamed(isEnabled: Bool, performer: Performer? = nil) {
-        emit(.selection, isEnabled: isEnabled, performer: performer)
+    static func sessionRenamed(isEnabled: Bool) {
+        emit(.selection, isEnabled: isEnabled)
     }
 
-    private static func emit(_ feedback: SessionHapticFeedback, isEnabled: Bool, performer: Performer?) {
+    private static func emit(_ feedback: SessionHapticFeedback, isEnabled: Bool) {
         guard isEnabled else { return }
-        (performer ?? Self.perform)(feedback)
-    }
-
-    private static func perform(_ feedback: SessionHapticFeedback) {
         switch feedback {
         case .lightImpact:
             UIImpactFeedbackGenerator(style: .light).impactOccurred()

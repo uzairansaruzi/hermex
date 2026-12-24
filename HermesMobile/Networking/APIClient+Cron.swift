@@ -230,8 +230,8 @@ extension APIClient {
         )
     }
 
-    func cronStatus(jobID: String? = nil) async throws -> CronStatusResponse {
-        try await send(endpoint: .cronStatus(jobID: jobID), method: "GET")
+    func cronStatus() async throws -> CronStatusResponse {
+        try await send(endpoint: .cronStatus, method: "GET")
     }
 
     func cronOutput(jobID: String, limit: Int? = 5) async throws -> CronOutputResponse {

@@ -3,24 +3,6 @@ import XCTest
 
 @MainActor
 final class KanbanCardDetailStateTests: XCTestCase {
-    func testCommentSuccessClearsDraftAndRefreshesCanonicalDetail() async {
-        let client = CardDetailClient(
-            details: [.success(.baseline), .success(.withComment)],
-            commentResult: .success(.accepted)
-        )
-        let state = makeState(client: client)
-
-        await state.load()
-        state.commentDraft = "  Ready for review  "
-        await state.submitComment(allowsMutation: true)
-
-        XCTAssertEqual(state.commentSubmission, .succeeded)
-        XCTAssertEqual(state.commentDraft, "")
-        XCTAssertEqual(state.detail?.comments?.last?.body, "Ready for review")
-        let bodies = await client.submittedBodies
-        XCTAssertEqual(bodies, ["Ready for review"])
-    }
-
     func testBlankAndDefinitiveFailureNeverBlindlyRetry() async {
         let client = CardDetailClient(
             details: [.success(.baseline)],

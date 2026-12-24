@@ -97,7 +97,7 @@ enum Endpoint {
     case cronHistory(jobID: String, offset: Int, limit: Int)
     case cronPause
     case cronResume
-    case cronStatus(jobID: String?)
+    case cronStatus
     case cronOutput(jobID: String, limit: Int?)
     case cronDeliveryOptions
     case cronRecent
@@ -490,9 +490,6 @@ enum Endpoint {
                 URLQueryItem(name: "path", value: path),
                 URLQueryItem(name: "kind", value: kind)
             ]
-        case let .cronStatus(jobID):
-            guard let jobID else { return [] }
-            return [URLQueryItem(name: "job_id", value: jobID)]
         case let .cronRunDetail(jobID, filename):
             return [
                 URLQueryItem(name: "job_id", value: jobID),

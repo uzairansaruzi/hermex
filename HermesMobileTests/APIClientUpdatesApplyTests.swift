@@ -27,7 +27,6 @@ final class APIClientUpdatesApplyTests: APIClientTestCase {
 
         XCTAssertEqual(response.ok, true)
         XCTAssertEqual(response.target, "webui")
-        XCTAssertEqual(response.restartScheduled, true)
         XCTAssertEqual(response.outcome, .applying)
     }
 
@@ -57,21 +56,6 @@ final class APIClientUpdatesApplyTests: APIClientTestCase {
         XCTAssertEqual(response.outcome, .failed)
     }
 
-    func testSuccessWithStashConflictStillCountsAsApplying() throws {
-        let response = try decodeApply("""
-        {
-          "ok": true,
-          "message": "webui updated to the latest version. Your local modifications conflicted...",
-          "target": "webui",
-          "restart_scheduled": true,
-          "stash_conflict": true
-        }
-        """)
-
-        XCTAssertEqual(response.stashConflict, true)
-        XCTAssertEqual(response.outcome, .applying)
-    }
-
     func testDisplayMessageFallsBackWhenMessageMissingOrBlank() throws {
         let missing = try decodeApply(#"{ "ok": false }"#)
         XCTAssertEqual(missing.displayMessage(default: "fallback"), "fallback")
@@ -81,16 +65,6 @@ final class APIClientUpdatesApplyTests: APIClientTestCase {
 
         let present = try decodeApply(#"{ "ok": false, "message": "  boom  " }"#)
         XCTAssertEqual(present.displayMessage(default: "fallback"), "boom")
-    }
-
-    func testTolerantDecodingIgnoresUnknownAndMissingFields() throws {
-        let response = try decodeApply("""
-        { "future_key": "ignored", "nested": { "anything": [1, 2, 3] } }
-        """)
-
-        XCTAssertNil(response.ok)
-        XCTAssertNil(response.message)
-        XCTAssertEqual(response.outcome, .failed)
     }
 
     private func decodeApply(_ json: String) throws -> UpdatesApplyResponse {

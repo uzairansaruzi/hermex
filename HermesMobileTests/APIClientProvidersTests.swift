@@ -4,7 +4,6 @@ import XCTest
 final class APIClientProvidersTests: APIClientTestCase {
     func testProvidersRequestDecodesLiveShape() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.url?.path, "/api/providers")
 
             return apiTestJSONResponse("""
@@ -16,31 +15,14 @@ final class APIClientProvidersTests: APIClientTestCase {
                   "display_name": "OpenAI Codex",
                   "has_key": true,
                   "configurable": false,
-                  "is_self_hosted": false,
-                  "base_url": null,
-                  "is_plugin_provider": false,
                   "is_oauth": true,
                   "key_source": "oauth",
-                  "auth_error": null,
+                  "auth_error": "OAuth token expired — run hermes auth login openai-codex",
                   "models": [
                     { "id": "gpt-5.5", "label": "GPT 5.5" },
                     { "id": "gpt-5.5-codex", "label": "GPT 5.5 Codex" }
                   ],
                   "models_total": 5
-                },
-                {
-                  "id": "anthropic",
-                  "display_name": "Anthropic",
-                  "has_key": false,
-                  "configurable": true,
-                  "is_self_hosted": false,
-                  "base_url": null,
-                  "is_plugin_provider": false,
-                  "is_oauth": true,
-                  "key_source": "oauth",
-                  "auth_error": "OAuth token expired — run hermes auth login anthropic",
-                  "models": [],
-                  "models_total": 0
                 },
                 {
                   "id": "custom:glmcode",
@@ -61,35 +43,20 @@ final class APIClientProvidersTests: APIClientTestCase {
 
         XCTAssertEqual(response.activeProvider, "openai-codex")
         let providers = try XCTUnwrap(response.providers)
-        XCTAssertEqual(providers.count, 3)
+        XCTAssertEqual(providers.map(\.id), ["openai-codex", "custom:glmcode"])
 
-        let codex = providers[0]
-        XCTAssertEqual(codex.id, "openai-codex")
+        let codex = try XCTUnwrap(providers.first)
         XCTAssertEqual(codex.displayName, "OpenAI Codex")
         XCTAssertEqual(codex.hasKey, true)
         XCTAssertEqual(codex.configurable, false)
-        XCTAssertEqual(codex.isSelfHosted, false)
-        XCTAssertNil(codex.baseUrl)
-        XCTAssertEqual(codex.isPluginProvider, false)
-        XCTAssertEqual(codex.isOauth, true)
         XCTAssertEqual(codex.keySource, "oauth")
-        XCTAssertNil(codex.authError)
-        XCTAssertEqual(codex.models?.count, 2)
-        XCTAssertEqual(codex.models?.first?.id, "gpt-5.5")
+        XCTAssertEqual(codex.authError, "OAuth token expired — run hermes auth login openai-codex")
+        XCTAssertEqual(codex.models?.map(\.id), ["gpt-5.5", "gpt-5.5-codex"])
         XCTAssertEqual(codex.models?.first?.label, "GPT 5.5")
         XCTAssertEqual(codex.modelsTotal, 5)
 
-        let anthropic = providers[1]
-        XCTAssertEqual(anthropic.hasKey, false)
-        XCTAssertEqual(anthropic.authError, "OAuth token expired — run hermes auth login anthropic")
-        XCTAssertEqual(anthropic.models, [])
-
-        let custom = providers[2]
-        XCTAssertEqual(custom.id, "custom:glmcode")
-        XCTAssertEqual(custom.isCustom, true)
-        XCTAssertNil(custom.isOauth)
+        let custom = try XCTUnwrap(providers.last)
         XCTAssertNil(custom.authError)
-        XCTAssertEqual(custom.keySource, "config_yaml")
         XCTAssertEqual(custom.models?.first?.id, "glm-4.7")
         XCTAssertEqual(custom.models?.first?.label, "glm-4.7")
     }

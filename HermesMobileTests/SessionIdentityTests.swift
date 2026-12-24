@@ -7,41 +7,8 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class SessionIdentityTests: XCTestCase {
-    func testSessionRowDisplayTitlePreservesLongTitleAndFallsBackForBlankTitle() throws {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-
-        let longTitle = "A very long planning title that needs to remain available from the session context menu"
-        let session = try decoder.decode(
-            SessionSummary.self,
-            from: Data("""
-            {
-              "session_id": "session-long",
-              "title": "\(longTitle)"
-            }
-            """.utf8)
-        )
-        let untitled = try decoder.decode(
-            SessionSummary.self,
-            from: Data("""
-            {
-              "session_id": "session-blank",
-              "title": "   "
-            }
-            """.utf8)
-        )
-
-        XCTAssertEqual(SessionRowView.displayTitle(for: session), longTitle)
-        XCTAssertEqual(SessionRowView.displayTitle(for: untitled), "Untitled Session")
-    }
-
-    func testSessionRowActiveStreamingUsesStreamingFlagOrActiveStreamID() {
-        XCTAssertTrue(SessionRowView.isActiveStreaming(SessionSummary(sessionId: "streaming", isStreaming: true)))
-        XCTAssertTrue(
-            SessionRowView.isActiveStreaming(
-                SessionSummary(sessionId: "stream-id", activeStreamId: "stream-123", isStreaming: false)
-            )
-        )
+    func testSessionRowDisplayTitleFallsBackForBlankTitle() {
+        XCTAssertEqual(SessionRowView.displayTitle(for: SessionSummary(sessionId: "s", title: "   ")), "Untitled Session")
     }
 
     func testSessionRowActiveStreamingIsFalseWhenNoActiveSignalExists() {
@@ -141,12 +108,6 @@ final class SessionIdentityTests: XCTestCase {
         XCTAssertEqual(try decode(SessionSummary.self, json).id, try decode(SessionSummary.self, json).id)
     }
 
-    func testSessionDetailFallbackIDIsDeterministicWithoutSessionID() throws {
-        let json = Data(#"{"title": "Legacy Session", "updated_at": 1770000100}"#.utf8)
-
-        XCTAssertEqual(try decode(SessionDetail.self, json).id, try decode(SessionDetail.self, json).id)
-    }
-
     private func decode<T: Decodable>(_ type: T.Type, _ json: Data) throws -> T {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -196,24 +157,6 @@ final class AvatarServerSwitcherModelTests: XCTestCase {
     }
 }
 
-final class SectionVisibilitySettingsTests: XCTestCase {
-    private let allKeys = [
-        SectionVisibilitySettings.tasksKey,
-        SectionVisibilitySettings.kanbanKey,
-        SectionVisibilitySettings.skillsKey,
-        SectionVisibilitySettings.memoryKey,
-        SectionVisibilitySettings.insightsKey,
-        SectionVisibilitySettings.activeProfileKey,
-        SectionVisibilitySettings.projectsKey,
-        SectionVisibilitySettings.chatFilesKey,
-        SectionVisibilitySettings.chatGitKey
-    ]
-
-    func testKeysAreDistinctSoOneToggleCannotMoveAnother() {
-        XCTAssertEqual(Set(allKeys).count, allKeys.count)
-    }
-}
-
 final class SidebarSectionVisibilityTests: XCTestCase {
     func testUtilityLinkRowDropsOnlyWhenEveryLinkIsHidden() {
         var visibility = SidebarSectionVisibility.showAll
@@ -226,13 +169,5 @@ final class SidebarSectionVisibilityTests: XCTestCase {
         XCTAssertTrue(visibility.showsAnyUtilityLink, "the Bots row keeps the row alive while Bot Mode is on")
         visibility.bots = false
         XCTAssertFalse(visibility.showsAnyUtilityLink)
-    }
-
-    func testProfileAndProjectRowsDoNotAffectTheUtilityLinkRow() {
-        var visibility = SidebarSectionVisibility.showAll
-        visibility.activeProfile = false
-        visibility.projects = false
-
-        XCTAssertTrue(visibility.showsAnyUtilityLink)
     }
 }

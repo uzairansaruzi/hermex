@@ -2,14 +2,6 @@ import XCTest
 @testable import HermesMobile
 
 final class CustomHeaderModelTests: XCTestCase {
-    func testDecodeIsTolerantOfMissingField() {
-        let decoded = [CustomHeader].decodeFromStorage(#"[{"name":"X-Only-Name"}]"#)
-
-        XCTAssertEqual(decoded.count, 1)
-        XCTAssertEqual(decoded.first?.name, "X-Only-Name")
-        XCTAssertEqual(decoded.first?.value, "")
-    }
-
     func testIsApplicableRejectsBlankNamesAndNewlineInjection() {
         XCTAssertFalse(CustomHeader(name: "   ", value: "x").isApplicable)
         XCTAssertFalse(CustomHeader(name: "X-Inject\nEvil", value: "x").isApplicable)
@@ -23,21 +15,6 @@ final class CustomHeaderModelTests: XCTestCase {
         XCTAssertFalse(CustomHeader(name: "Aut\u{007F}h", value: "v").isApplicable)
         XCTAssertTrue(CustomHeader(name: "X-Api-Key", value: "v").isApplicable)
         XCTAssertTrue(CustomHeader(name: "Authorization", value: "Bearer a b c").isApplicable)
-    }
-}
-
-final class CustomHeaderAuthStatusDecodeTests: XCTestCase {
-    private func decode(_ json: String) throws -> AuthStatusResponse {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode(AuthStatusResponse.self, from: Data(json.utf8))
-    }
-
-    func testMissingNewFlagsDecodeToNil() throws {
-        let status = try decode(#"{"auth_enabled": true}"#)
-
-        XCTAssertEqual(status.authEnabled, true)
-        XCTAssertNil(status.passwordAuthEnabled)
     }
 }
 
@@ -137,7 +114,14 @@ final class CustomHeaderSSEInjectionTests: XCTestCase {
         super.tearDown()
     }
 
-    func testSSEStreamCarriesCustomHeadersUnderBuiltIns() async throws {
+    func testSSEStreamCarriesTheActiveServersHeadersUnderBuiltIns() async throws {
+        let previous = CustomHeaderStore.shared.snapshot()
+        defer { CustomHeaderStore.shared.replace(with: previous) }
+        CustomHeaderStore.shared.replace(with: [
+            CustomHeader(name: "Authorization", value: "Bearer sse"),
+            CustomHeader(name: "Accept", value: "application/evil")
+        ])
+
         let captured = expectation(description: "sse request captured")
         MockURLProtocol.requestHandler = { request in
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer sse")
@@ -155,44 +139,9 @@ final class CustomHeaderSSEInjectionTests: XCTestCase {
 
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockURLProtocol.self]
-        let client = SSEClient(
-            urlSessionConfiguration: configuration,
-            customHeaderProvider: {
-                [
-                    CustomHeader(name: "Authorization", value: "Bearer sse"),
-                    CustomHeader(name: "Accept", value: "application/evil")
-                ]
-            }
-        )
-
-        client.start(url: URL(string: "https://example.test/api/chat/stream?stream_id=s1")!) { _ in }
-        await fulfillment(of: [captured], timeout: 2)
-        client.stop()
-    }
-
-    func testSSEStreamSourcesHeadersFromActiveServerStore() async throws {
-        let previous = CustomHeaderStore.shared.snapshot()
-        defer { CustomHeaderStore.shared.replace(with: previous) }
-        CustomHeaderStore.shared.replace(with: [CustomHeader(name: "Authorization", value: "Bearer active-a")])
-
-        let captured = expectation(description: "sse request captured")
-        MockURLProtocol.requestHandler = { request in
-            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer active-a")
-            captured.fulfill()
-            let response = HTTPURLResponse(
-                url: request.url!,
-                statusCode: 200,
-                httpVersion: nil,
-                headerFields: ["Content-Type": "text/event-stream"]
-            )!
-            return (response, Data("event: stream_end\ndata: {}\n\n".utf8))
-        }
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
         let client = SSEClient(urlSessionConfiguration: configuration)
 
-        client.start(url: URL(string: "https://a.test/api/chat/stream?stream_id=s1")!) { _ in }
+        client.start(url: URL(string: "https://example.test/api/chat/stream?stream_id=s1")!) { _ in }
         await fulfillment(of: [captured], timeout: 2)
         client.stop()
     }
@@ -206,28 +155,6 @@ final class CustomHeaderAuthManagerTests: XCTestCase {
         client: MockAuthAPIClient
     ) -> AuthManager {
         AuthManager(keychain: keychain, clientFactory: { _, _ in client }, headerStore: store, serverRegistry: ServerRegistry.inMemory())
-    }
-
-    func testConfigurePersistsHeadersOnSuccess() async throws {
-        let keychain = InMemoryKeychainStore()
-        let store = CustomHeaderStore()
-        let manager = makeManager(
-            keychain: keychain,
-            store: store,
-            client: MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false, loggedIn: false))
-        )
-
-        await manager.configure(
-            serverURLString: "https://proxy.test",
-            password: "",
-            customHeaders: [CustomHeader(name: "Authorization", value: "Bearer abc")]
-        )
-
-        XCTAssertEqual(manager.state, .loggedIn(server: try XCTUnwrap(URL(string: "https://proxy.test"))))
-        XCTAssertEqual(store.snapshot().map(\.name), ["Authorization"])
-        let saved = try XCTUnwrap(keychain.scopedValue(.customHeaders, scope: "https://proxy.test"))
-        XCTAssertEqual([CustomHeader].decodeFromStorage(saved).map(\.value), ["Bearer abc"])
-        XCTAssertNil(keychain.savedValues[.customHeaders])
     }
 
     func testPasskeyOnlyServerShowsSpecificMessageAndDoesNotLogIn() async throws {
@@ -293,18 +220,6 @@ final class CustomHeaderAuthManagerTests: XCTestCase {
 
         XCTAssertEqual(outcome, .added(try XCTUnwrap(URL(string: "https://example.test"))))
         XCTAssertEqual(client.loginPasswords, [])
-    }
-
-    func testMissingPasswordFlagFallsThroughToPasswordLogin() async throws {
-        let keychain = InMemoryKeychainStore()
-        let client = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
-        let manager = makeManager(keychain: keychain, store: CustomHeaderStore(), client: client)
-
-        await manager.configure(serverURLString: "https://example.test", password: "secret")
-
-        XCTAssertEqual(client.loginPasswords, ["secret"])
-        XCTAssertEqual(manager.state, .loggedIn(server: try XCTUnwrap(URL(string: "https://example.test"))))
-        XCTAssertNil(manager.lastErrorMessage)
     }
 
     func testHeadersKeptOnSessionExpiryButClearedOnSignOut() async throws {
@@ -505,23 +420,14 @@ final class CrossOriginRedirectHeaderTests: XCTestCase {
 
     func testFollowsSameOriginRedirectOfARequestWithABody() throws {
         let outgoing = try redirectOutcome(
-            guardHeaders: [],
+            guardHeaders: [CustomHeader(name: "X-Api-Key", value: "k1")],
             destination: "https://example.test/api/auth/login/",
-            requestHeaders: [:],
+            requestHeaders: ["X-Api-Key": "k1"],
             method: "POST"
         )
 
         XCTAssertEqual(outgoing?.httpMethod, "POST")
-    }
-
-    func testKeepsCustomHeadersOnSameOriginRedirect() throws {
-        let outgoing = try XCTUnwrap(redirectOutcome(
-            guardHeaders: [CustomHeader(name: "X-Api-Key", value: "k1")],
-            destination: "https://example.test/api/media-final",
-            requestHeaders: ["X-Api-Key": "k1"]
-        ))
-
-        XCTAssertEqual(outgoing.value(forHTTPHeaderField: "X-Api-Key"), "k1")
+        XCTAssertEqual(outgoing?.value(forHTTPHeaderField: "X-Api-Key"), "k1")
     }
 
     private func delegateLessRedirectingSession() -> URLSession {

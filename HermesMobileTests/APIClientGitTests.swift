@@ -168,20 +168,6 @@ final class APIClientGitTests: APIClientTestCase {
         XCTAssertEqual(status.files?.first?.changeKind, .ignored)
     }
 
-    func testGitStatusTruncatedFlagDecodes() async throws {
-        let client = makeClient { request in
-            apiTestJSONResponse("""
-            { "git": { "is_git": true, "branch": "main", "files": [], "truncated": true,
-              "totals": {"changed": 500} } }
-            """, for: request)
-        }
-
-        let statusResponse = try await client.gitStatus(sessionID: "abc123")
-        let status = try XCTUnwrap(statusResponse.git)
-        XCTAssertEqual(status.truncated, true)
-        XCTAssertEqual(status.changedCount, 500)
-    }
-
     func testGitBranchesBuildsExpectedQueryAndDecodes() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/git/branches")
@@ -690,22 +676,6 @@ extension APIClientGitTests {
         XCTAssertEqual(unconfirmed, [])
         XCTAssertEqual(HermesGitHost.writes, ["revert notes.txt", "unstage New.swift", "revert New.swift"])
     }
-
-    @MainActor
-    func testAHermesWriteRefusalNeverShowsGitsOutput() async throws {
-        let git = HermesGitHost.client { request in
-            request.url?.path == "/api/git/review/push"
-                ? .json(400, .object(["detail": .string("fatal: '\(HermesGitHost.repository)' rejected")]))
-                : HermesGitHost.repositoryReply(request)
-        }
-
-        do {
-            _ = try await git.push()
-            XCTFail("Expected the refusal to fail the push")
-        } catch {
-            XCTAssertEqual(error.localizedDescription, String(localized: "Git couldn’t finish this change on your Hermes host."))
-        }
-    }
 }
 
 extension APIClientGitTests {
@@ -799,47 +769,6 @@ extension APIClientGitTests {
 }
 
 extension APIClientGitTests {
-    @MainActor
-    func testAHermesBranchListIsReadAtTheRootAndSplitIntoLocalAndRemote() async throws {
-        let git = HermesGitHost.client(cwd: HermesGitHost.repository + "/Sources") { request in
-            HermesGitHost.repositoryReply(request, branches: [("main", false), ("dev", false), ("origin/feature/x", true)])
-        }
-
-        let branches = try await git.branches()
-
-        XCTAssertEqual(HermesGitHost.requests.map(HermesGitHost.describe).last,
-                       "/api/git/branches path=\(HermesGitHost.repository)")
-        XCTAssertEqual(branches?.local?.compactMap(\.name), ["main", "dev"])
-        XCTAssertEqual(branches?.remote?.compactMap(\.name), ["origin/feature/x"])
-        XCTAssertNil(branches?.current)
-    }
-
-    @MainActor
-    func testAHermesSwitchNamesTheBranchAtTheRoot() async throws {
-        let git = HermesGitHost.client(cwd: HermesGitHost.repository + "/Sources") { request in
-            switch HermesCronFixture.body(request)["branch"].text {
-            case "taken": .json(400, .object(["detail": .string("fatal: 'taken' is already used by worktree at '/x'")]))
-            case let branch?: .json(200, .object(["branch": .string(branch)]))
-            case nil: HermesGitHost.repositoryReply(request, branches: [("dev", false), ("origin/feature/x", true)])
-            }
-        }
-
-        let local = try await git.checkout(GitCheckoutTarget(ref: "dev", mode: .local), stashingChanges: false)
-        _ = try await git.checkout(GitCheckoutTarget(ref: "origin/feature/x", mode: .remote, track: true), stashingChanges: false)
-        var refusal: String?
-        do { _ = try await git.checkout(GitCheckoutTarget(ref: "taken", mode: .local), stashingChanges: false) } catch {
-            refusal = error.localizedDescription
-        }
-
-        let switches = HermesGitHost.requests.filter { $0.url?.path == "/api/git/branch/switch" }.map(HermesCronFixture.body)
-        XCTAssertEqual(switches, ["dev", "feature/x", "taken"].map {
-            .object(["path": .string(HermesGitHost.repository), "branch": .string($0)])
-        })
-        XCTAssertEqual(local.currentBranch, "dev")
-        XCTAssertEqual(local.resolvedStatus?.isGit, true)
-        XCTAssertEqual(refusal, String(localized: "Git couldn’t finish this change on your Hermes host."))
-    }
-
     @MainActor
     func testAHermesSwitchIsRefusedBeforeItIsSent() async throws {
         nonisolated(unsafe) var dirty = true

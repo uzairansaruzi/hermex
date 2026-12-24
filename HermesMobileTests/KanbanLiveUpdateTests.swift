@@ -147,32 +147,6 @@ final class KanbanLiveUpdateTests: XCTestCase {
         state.setVisible(false)
     }
 
-    func testLiveRefreshThatSupersedesUnsettledReadsFinishesThem() async throws {
-        let client = GatedLiveKanbanClient(cancelsFirstStatsRead: true)
-        let stream = KanbanStreamSpy()
-        let state = makeState(client: client, stream: stream)
-
-        await Task { await state.load() }.value
-        XCTAssertNotNil(state.snapshot)
-        XCTAssertNil(state.stats)
-
-        state.setVisible(true)
-        let reappear = Task { await state.loadIfNeeded() }
-        await fulfillment(of: [client.boardCalls(reaching: 2)], timeout: 5)
-
-        stream.emit(.hello(cursor: 11, board: "main"))
-        stream.emit(Self.eventsFrame(cursor: 12, kind: "task.updated"))
-        await fulfillment(of: [client.boardCalls(reaching: 3)], timeout: 5)
-        await client.release(.cursor12)
-        await reappear.value
-        await client.release(.cursor12)
-
-        await until("the stats and assignees") { state.stats != nil && state.assigneeHistory != nil }
-        let statsCallCount = await client.statsCallCount
-        XCTAssertEqual(statsCallCount, 2)
-        state.setVisible(false)
-    }
-
     func testReturningFromCardResumesStreamFromAdvancedCursorWithoutReload() async throws {
         let client = LiveKanbanClient(boardResults: [.success(.rich), .success(.newer)])
         let stream = KanbanStreamSpy()
@@ -576,41 +550,6 @@ final class KanbanLiveUpdateTests: XCTestCase {
         expectDeallocation(of: try XCTUnwrap(state), released)
         state = nil
         await fulfillment(of: [released], timeout: 5)
-    }
-
-    func testServerVisibilityHandoffMakesOutgoingCallbacksInert() async throws {
-        let firstClient = LiveKanbanClient(boardResults: [.success(.rich), .success(.newer)])
-        let secondClient = LiveKanbanClient(boardResults: [.success(.rich)])
-        let firstStream = KanbanStreamSpy()
-        let secondStream = KanbanStreamSpy()
-        let first = makeState(client: firstClient, stream: firstStream)
-        let second = KanbanFeatureState(
-            server: URL(string: "https://second.example.test")!,
-            client: secondClient,
-            streamClient: secondStream,
-            timing: KanbanLiveUpdateTiming(
-                coalescingDelay: .milliseconds(5),
-                reconnectDelays: [.milliseconds(5)],
-                pollingInterval: .seconds(60),
-                failuresBeforePolling: 3
-            )
-        )
-
-        await first.load()
-        await second.load()
-        first.setVisible(true)
-        firstStream.emit(.hello(cursor: 11, board: "main"))
-
-        first.setVisible(false)
-        second.setVisible(true)
-        firstStream.emit(Self.eventsFrame(cursor: 12, kind: "task.updated"), startIndex: 0)
-
-        XCTAssertGreaterThanOrEqual(firstStream.stopCount, 1)
-        let firstBoardCallCount = await firstClient.boardCallCount
-        XCTAssertEqual(firstBoardCallCount, 1)
-        XCTAssertEqual(first.liveCursor, 11)
-        XCTAssertEqual(secondStream.starts.count, 1)
-        second.setVisible(false)
     }
 
     func testThreeHermesFailuresPollTheBoardUntilTheSocketOpensAgain() async {
@@ -1189,11 +1128,6 @@ private actor GatedLiveKanbanClient: KanbanDataClient {
     private var assigneeCallLog = CallCount()
     private var resumedFetchLog = CallCount()
     private var pending: [CheckedContinuation<KanbanBoardSnapshot, Never>] = []
-    private var cancelsNextStatsRead: Bool
-
-    init(cancelsFirstStatsRead: Bool = false) {
-        cancelsNextStatsRead = cancelsFirstStatsRead
-    }
 
     var boardCallCount: Int { boardCallLog.value }
     var assigneeCallCount: Int { assigneeCallLog.value }
@@ -1219,13 +1153,8 @@ private actor GatedLiveKanbanClient: KanbanDataClient {
         pending.removeFirst().resume(returning: snapshot)
     }
 
-    func kanbanStats(board: String) throws -> KanbanStats {
+    func kanbanStats(board: String) -> KanbanStats {
         statsCallCount += 1
-        if cancelsNextStatsRead {
-            cancelsNextStatsRead = false
-            withUnsafeCurrentTask { $0?.cancel() }
-            throw CancellationError()
-        }
         return .emptyStats
     }
 

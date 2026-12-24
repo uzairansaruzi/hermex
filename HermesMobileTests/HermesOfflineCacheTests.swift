@@ -759,24 +759,6 @@ import XCTest
         XCTAssertEqual(wire.methods.filter { $0 == "prompt.submit" }.count, 1)
     }
 
-    func testAnArchivedBotChatShowsItsBotsCachedTranscriptOffline() async throws {
-        let context = try makeContext()
-        let visit = makeChat(HermesOfflineWire(rows: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]),
-                             target: .canonicalChat(profile: "default"))
-        await visit.model.loadMessages(modelContext: context)
-
-        let archived = HermesSessionRow(id: "tip", title: HermesCall.botChatTitle, archived: true, hidden: true, lineageRootID: "root")
-        let opened = try XCTUnwrap(archived.summary(in: "default").hermesChat(on: server, connection: connection, listedIn: "default"))
-        XCTAssertEqual(opened.target, .session(profile: "default", key: "tip"))
-        let offline = HermesOfflineWire(rows: [])
-        offline.connectFailure = URLError(.cannotConnectToHost)
-        let chat = makeChat(offline, target: opened.target, botChatRoot: opened.botChatRoot)
-        await chat.model.loadMessages(modelContext: context)
-
-        XCTAssertTrue(chat.model.isViewingCachedData)
-        XCTAssertEqual(chat.model.messages.map(\.content), ["Hi", "Hello."])
-    }
-
     func testAnArchivedContinuedBotChatShowsItsBotsCachedTranscriptOffline() async throws {
         let context = try makeContext()
         let visit = makeChat(HermesOfflineWire(rows: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]),
@@ -797,6 +779,8 @@ import XCTest
 
         let other = HermesSessionRow(id: "tip", title: "Notes (continued)", archived: true, hidden: true, lineageRootID: "root")
         XCTAssertNil(other.summary(in: "default").hermesChat(on: server, connection: connection, listedIn: "default")?.botChatRoot)
+        let named = HermesSessionRow(id: "tip", title: HermesCall.botChatTitle, archived: true, hidden: true, lineageRootID: "root")
+        XCTAssertEqual(named.summary(in: "default").hermesChat(on: server, connection: connection, listedIn: "default")?.botChatRoot, "root")
     }
 
     func testAnOlderArchivedBotChatNeitherPreviewsForNorGoesWithItsBot() async throws {

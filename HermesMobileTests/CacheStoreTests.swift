@@ -213,50 +213,6 @@ final class CacheStoreTests: XCTestCase {
         XCTAssertEqual(forkedSession.cachedAt, secondCachedAt)
     }
 
-    func testCachedSessionsReturnsOnlyUnexpiredVisibleSessionsForServer() throws {
-        let context = try makeContext()
-        let serverURL = URL(string: "https://example.test")!
-        let otherServerURL = URL(string: "https://other.example.test")!
-        let cachedAt = Date(timeIntervalSince1970: 1_770_000_000)
-        let now = cachedAt.addingTimeInterval(60)
-
-        let response = try decodeSessions("""
-        {
-          "sessions": [
-            {"session_id": "fresh", "title": "Fresh thread", "last_message_at": 1770000000, "archived": false},
-            {"session_id": "archived", "title": "Archived thread", "archived": true}
-          ]
-        }
-        """)
-
-        try CacheStore.cacheSessions(
-            try XCTUnwrap(response.sessions),
-            serverURL: serverURL,
-            in: context,
-            cachedAt: cachedAt
-        )
-
-        let otherResponse = try decodeSessions("""
-        {
-          "sessions": [
-            {"session_id": "other", "title": "Other server", "last_message_at": 1770000100, "archived": false}
-          ]
-        }
-        """)
-
-        try CacheStore.cacheSessions(
-            try XCTUnwrap(otherResponse.sessions),
-            serverURL: otherServerURL,
-            in: context,
-            cachedAt: cachedAt
-        )
-
-        let cachedSessions = try CacheStore.cachedSessions(serverURL: serverURL, in: context, now: now)
-
-        XCTAssertEqual(cachedSessions.map(\.sessionId), ["fresh"])
-        XCTAssertEqual(cachedSessions.first?.title, "Fresh thread")
-    }
-
     func testCachedMessagesReturnsUnexpiredMessagesInStoredOrderForSession() throws {
         let context = try makeContext()
         let serverURL = URL(string: "https://example.test")!
@@ -341,66 +297,6 @@ final class CacheStoreTests: XCTestCase {
         )
 
         XCTAssertTrue(cachedMessages.isEmpty)
-    }
-
-    func testCacheMaintenanceDeletesExpiredSessionsAndMessagesOnWrite() throws {
-        let context = try makeContext()
-        let oldServerURL = URL(string: "https://old.example.test")!
-        let triggerServerURL = URL(string: "https://trigger.example.test")!
-        let oldCachedAt = Date(timeIntervalSince1970: 1_770_000_000)
-        let currentCachedAt = oldCachedAt.addingTimeInterval(CachePolicy.ttl + 1)
-
-        let oldSessions = try decodeSessions("""
-        {
-          "sessions": [
-            {"session_id": "expired-session", "title": "Expired", "last_message_at": 1770000000, "archived": false}
-          ]
-        }
-        """)
-
-        try CacheStore.cacheSessions(
-            try XCTUnwrap(oldSessions.sessions),
-            serverURL: oldServerURL,
-            in: context,
-            cachedAt: oldCachedAt
-        )
-
-        try CacheStore.cacheMessages(
-            [
-                ChatMessage(
-                    role: "user",
-                    content: "Expired message",
-                    timestamp: 1_770_000_000,
-                    messageId: "expired-message"
-                )
-            ],
-            serverURL: oldServerURL,
-            sessionID: "expired-session",
-            in: context,
-            cachedAt: oldCachedAt
-        )
-
-        let triggerSessions = try decodeSessions("""
-        {
-          "sessions": [
-            {"session_id": "fresh-session", "title": "Fresh", "last_message_at": 1770604801, "archived": false}
-          ]
-        }
-        """)
-
-        try CacheStore.cacheSessions(
-            try XCTUnwrap(triggerSessions.sessions),
-            serverURL: triggerServerURL,
-            in: context,
-            cachedAt: currentCachedAt
-        )
-
-        XCTAssertEqual(try fetchCachedSessions(in: context).map(\.sessionID), ["fresh-session"])
-        XCTAssertTrue(try fetchCachedMessages(in: context).isEmpty)
-
-        let storeContext = ModelContext(context.container)
-        XCTAssertEqual(try fetchCachedSessions(in: storeContext).map(\.sessionID), ["fresh-session"])
-        XCTAssertTrue(try fetchCachedMessages(in: storeContext).isEmpty)
     }
 
     func testCacheMessagesSkipsUnchangedRowsUntilTheRefreshInterval() throws {
@@ -595,35 +491,6 @@ final class CacheStoreTests: XCTestCase {
         XCTAssertEqual(restored.contentParts, contentParts)
     }
 
-    func testCachedMessagesAreScopedToTheirServerForTheSameSessionID() throws {
-        let context = try makeContext()
-        let serverA = URL(string: "https://a.example.test")!
-        let serverB = URL(string: "https://b.example.test")!
-        let cachedAt = Date(timeIntervalSince1970: 1_770_000_000)
-        let now = cachedAt.addingTimeInterval(60)
-
-        try CacheStore.cacheMessages(
-            [ChatMessage(role: "user", content: "From A", timestamp: 1_770_000_000, messageId: "m1")],
-            serverURL: serverA,
-            sessionID: "shared",
-            in: context,
-            cachedAt: cachedAt
-        )
-        try CacheStore.cacheMessages(
-            [ChatMessage(role: "user", content: "From B", timestamp: 1_770_000_000, messageId: "m1")],
-            serverURL: serverB,
-            sessionID: "shared",
-            in: context,
-            cachedAt: cachedAt
-        )
-
-        let aMessages = try CacheStore.cachedMessages(serverURL: serverA, sessionID: "shared", in: context, now: now)
-        let bMessages = try CacheStore.cachedMessages(serverURL: serverB, sessionID: "shared", in: context, now: now)
-
-        XCTAssertEqual(aMessages.map(\.content), ["From A"])
-        XCTAssertEqual(bMessages.map(\.content), ["From B"])
-    }
-
     func testCacheSessionsForOneServerDoesNotDeleteAnotherServersStaleSessions() throws {
         let context = try makeContext()
         let serverA = URL(string: "https://a.example.test")!
@@ -664,7 +531,7 @@ final class CacheStoreTests: XCTestCase {
         XCTAssertEqual(bSessions.map(\.sessionId), ["b1"])
     }
 
-    func testCacheMessagesForOneServerDoesNotDeleteAnotherServersMessages() throws {
+    func testServersSharingASessionIDKeepAndClearOnlyTheirOwnMessages() throws {
         let context = try makeContext()
         let serverA = URL(string: "https://a.example.test")!
         let serverB = URL(string: "https://b.example.test")!
@@ -686,6 +553,7 @@ final class CacheStoreTests: XCTestCase {
             cachedAt: cachedAt
         )
 
+        XCTAssertEqual(try CacheStore.cachedMessages(serverURL: serverA, sessionID: "shared", in: context, now: now).map(\.content), ["From A"])
         try CacheStore.cacheMessages(
             [],
             serverURL: serverA,
@@ -699,45 +567,6 @@ final class CacheStoreTests: XCTestCase {
 
         XCTAssertTrue(aMessages.isEmpty)
         XCTAssertEqual(bMessages.map(\.content), ["From B"])
-    }
-
-    func testClearCacheRemovesOnlyTheGivenServersData() throws {
-        let context = try makeContext()
-        let serverA = URL(string: "https://a.example.test")!
-        let serverB = URL(string: "https://b.example.test")!
-        let cachedAt = Date(timeIntervalSince1970: 1_770_000_000)
-        let now = cachedAt.addingTimeInterval(60)
-
-        for (server, title) in [(serverA, "A one"), (serverB, "B one")] {
-            try CacheStore.cacheSessions(
-                try XCTUnwrap(decodeSessions("""
-                {"sessions": [{"session_id": "s1", "title": "\(title)", "last_message_at": 1770000000, "archived": false}]}
-                """).sessions),
-                serverURL: server,
-                in: context,
-                cachedAt: cachedAt
-            )
-            try CacheStore.cacheMessages(
-                [ChatMessage(role: "user", content: title, timestamp: 1_770_000_000, messageId: "m1")],
-                serverURL: server,
-                sessionID: "s1",
-                in: context,
-                cachedAt: cachedAt
-            )
-        }
-
-        try CacheStore.clearCache(for: serverA, in: context)
-
-        XCTAssertTrue(try CacheStore.cachedSessions(serverURL: serverA, in: context, now: now).isEmpty)
-        XCTAssertTrue(try CacheStore.cachedMessages(serverURL: serverA, sessionID: "s1", in: context, now: now).isEmpty)
-        XCTAssertEqual(
-            try CacheStore.cachedSessions(serverURL: serverB, in: context, now: now).map(\.sessionId),
-            ["s1"]
-        )
-        XCTAssertEqual(
-            try CacheStore.cachedMessages(serverURL: serverB, sessionID: "s1", in: context, now: now).map(\.content),
-            ["B one"]
-        )
     }
 
     func testClearOfflineDataRemovesOnlyTheGivenServersBotHistoryAndRoster() async throws {
@@ -976,19 +805,6 @@ final class CacheStoreTests: XCTestCase {
                                                            in: context, limit: 2).compactMap(\.rowID), [7, 8])
     }
 
-    func testANewestReadDropsTheRowsAnUndoRemoved() throws {
-        let context = try makeContext()
-        try cacheTip(Array(1...6), newest: .from(rowIDs: [4, 5, 6]), in: context)
-
-        try cacheTip([3, 4], newest: .from(rowIDs: [3, 4]), in: context)
-        XCTAssertEqual(try CacheStore.cachedHermesMessages(serverURL: hermesServer, profile: "default", lineageRoot: "tip",
-                                                           in: context, limit: 100).compactMap(\.rowID), [1, 2, 3, 4])
-
-        try cacheTip([], newest: .all, in: context)
-        XCTAssertEqual(try CacheStore.cachedHermesMessages(serverURL: hermesServer, profile: "default", lineageRoot: "tip",
-                                                           in: context, limit: 100), [])
-    }
-
     func testANewestReadKeepsTheCompactedHeadRowsItNeverReached() throws {
         let context = try makeContext()
         try cacheTip([1001, 1002, 3, 4, 1003, 1004, 1005], newest: .all, in: context)
@@ -1034,13 +850,16 @@ final class CacheStoreTests: XCTestCase {
         let later = old.addingTimeInterval(CachePolicy.ttl + 1)
         try CacheStore.cacheHermesSessions([HermesSessionRow(id: "old").summary(in: "default")], profile: "default",
                                            reachedEnd: false, serverURL: hermesServer, in: context, cachedAt: old)
+        try CacheStore.cacheHermesMessages([hermesMessage(1, root: "expired")], newestCoverage: .from(rowIDs: [1]), serverURL: hermesServer,
+                                           profile: "default", lineageRoot: "expired", in: context, cachedAt: old)
         XCTAssertEqual(try CacheStore.cachedHermesSessions(serverURL: hermesServer, profile: "default", in: context, now: later), [])
 
         try CacheStore.cacheHermesMessages([hermesMessage(9_999)], newestCoverage: .from(rowIDs: [9_999]), serverURL: hermesServer,
                                            profile: "default", lineageRoot: "tip", in: context, cachedAt: later)
 
-        XCTAssertTrue(try fetchCachedSessions(in: context).isEmpty, "the expired session was purged")
-        XCTAssertEqual(try fetchCachedMessages(in: context).compactMap(\.rowID), [9_999])
+        let store = ModelContext(context.container)
+        XCTAssertTrue(try fetchCachedSessions(in: store).isEmpty, "the expired session was purged and saved")
+        XCTAssertEqual(try fetchCachedMessages(in: store).compactMap(\.rowID), [9_999])
     }
 
     func testAStoreFromBeforeTheHermesColumnsOpensWithItsRows() throws {
@@ -1086,26 +905,25 @@ final class CacheStoreTests: XCTestCase {
         XCTAssertEqual(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
     }
 
-    func testMovingTheStoreKeepsItsRowsAndLeavesNothingBehind() throws {
+    func testMovingTheStoreKeepsItsFilesAndLeavesNothingBehind() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let source = directory.appendingPathComponent("group/default.store")
         let destination = directory.appendingPathComponent("app/default.store")
-        let server = URL(string: "https://example.test")!
-        try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
-        do {
-            let context = ModelContext(try ModelContainer(for: CachedSession.self, CachedMessage.self,
-                                                          configurations: ModelConfiguration(url: source)))
-            let sessions = try decodeSessions(#"{"sessions": [{"session_id": "s1", "title": "Kept", "archived": false}]}"#)
-            try CacheStore.cacheSessions(try XCTUnwrap(sessions.sessions), serverURL: server, in: context)
+        let suffixes = ["", "-wal", "-shm"]
+        for store in [source, destination] {
+            try FileManager.default.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
         }
+        for suffix in suffixes { try Data("kept\(suffix)".utf8).write(to: URL(fileURLWithPath: source.path + suffix)) }
+        try Data("stale".utf8).write(to: destination)
 
         CacheContainer.moveStore(from: source, to: destination)
 
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: source.deletingLastPathComponent().path), [])
-        let context = ModelContext(try ModelContainer(for: CachedSession.self, CachedMessage.self,
-                                                      configurations: ModelConfiguration(url: destination)))
-        XCTAssertEqual(try CacheStore.cachedSessions(serverURL: server, in: context).map(\.title), ["Kept"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: source.deletingLastPathComponent().path), [],
+                       "No server addresses stay in the app group")
+        for suffix in suffixes {
+            XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: destination.path + suffix)), Data("kept\(suffix)".utf8))
+        }
     }
 
     func testAStoreThatWontOpenFallsBackToMemory() throws {

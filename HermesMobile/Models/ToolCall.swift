@@ -138,14 +138,6 @@ struct ToolCallGroup: Identifiable, Equatable {
         String(localized: "Activity: \(toolCalls.count) tools")
     }
 
-    var isComplete: Bool {
-        toolCalls.allSatisfy(\.isCompleted)
-    }
-
-    var hasFailedTool: Bool {
-        toolCalls.contains { $0.isError == true }
-    }
-
     static func live(anchorMessageID: String?, toolCalls: [ToolCall]) -> ToolCallGroup {
         ToolCallGroup(
             id: "live-tools-\(anchorMessageID ?? "unanchored")",

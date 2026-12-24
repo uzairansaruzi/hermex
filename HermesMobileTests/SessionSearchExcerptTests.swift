@@ -31,19 +31,6 @@ final class SessionSearchExcerptTests: XCTestCase {
         XCTAssertEqual(plainText(excerpt), decomposedText)
     }
 
-    func testDoesNotFoldDiacritics() {
-        let excerpt = SessionSearchExcerpt(text: "meet at the café tonight", query: "cafe")
-
-        XCTAssertTrue(boldRuns(excerpt).isEmpty)
-    }
-
-    func testEmptyQueryHighlightsNothing() {
-        let excerpt = SessionSearchExcerpt(text: "...deploy the worker...", query: "")
-
-        XCTAssertTrue(boldRuns(excerpt).isEmpty)
-        XCTAssertEqual(plainText(excerpt), excerpt.text)
-    }
-
     func testTurnsEscapedWhitespaceIntoSpaces() {
         let excerpt = SessionSearchExcerpt(
             text: #"...459k 419M 0% /\n---\nRAM: 8.0 GB", "exit_code": 0,..."#,

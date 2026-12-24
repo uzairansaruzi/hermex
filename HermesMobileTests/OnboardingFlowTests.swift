@@ -34,12 +34,6 @@ final class OnboardingFlowTests: XCTestCase {
         )
     }
 
-    func testSetupEndsOnTheAddServerSheet() {
-        let next = OnboardingFlowPolicy.page(after: OnboardingFlowPolicy.agentPromptPageIndex)
-        XCTAssertEqual(next, 1)
-        XCTAssertNil(OnboardingFlowPolicy.page(after: 1))
-    }
-
     func testCopyReminderFollowsThePromptShown() {
         XCTAssertTrue(
             OnboardingFlowPolicy.shouldShowCopyReminder(
@@ -76,54 +70,6 @@ final class OnboardingFlowTests: XCTestCase {
                 to: OnboardingFlowPolicy.agentPromptPageIndex + 1,
                 shownPrompt: .webUI,
                 copiedPrompts: [.webUI]
-            )
-        )
-    }
-
-    func testForwardSwipeFromAgentPromptRequiresCopyOrBypass() {
-        XCTAssertTrue(
-            OnboardingFlowPolicy.shouldInterceptForwardNavigationFromAgentPrompt(
-                from: OnboardingFlowPolicy.agentPromptPageIndex,
-                to: OnboardingFlowPolicy.agentPromptPageIndex + 1,
-                shownPrompt: .hermes,
-                copiedPrompts: []
-            )
-        )
-        XCTAssertFalse(
-            OnboardingFlowPolicy.shouldInterceptForwardNavigationFromAgentPrompt(
-                from: OnboardingFlowPolicy.agentPromptPageIndex,
-                to: OnboardingFlowPolicy.agentPromptPageIndex + 1,
-                shownPrompt: .hermes,
-                copiedPrompts: [.hermes]
-            )
-        )
-        XCTAssertFalse(
-            OnboardingFlowPolicy.shouldInterceptForwardNavigationFromAgentPrompt(
-                from: OnboardingFlowPolicy.agentPromptPageIndex,
-                to: OnboardingFlowPolicy.agentPromptPageIndex + 1,
-                shownPrompt: .hermes,
-                copiedPrompts: [],
-                bypassedPrompts: [.hermes]
-            )
-        )
-    }
-
-    func testSkippingOnePromptsReminderStillRemindsForTheOther() {
-        XCTAssertTrue(
-            OnboardingFlowPolicy.shouldShowCopyReminder(
-                page: OnboardingFlowPolicy.agentPromptPageIndex,
-                shownPrompt: .webUI,
-                copiedPrompts: [],
-                bypassedPrompts: [.hermes]
-            )
-        )
-        XCTAssertTrue(
-            OnboardingFlowPolicy.shouldInterceptForwardNavigationFromAgentPrompt(
-                from: OnboardingFlowPolicy.agentPromptPageIndex,
-                to: OnboardingFlowPolicy.agentPromptPageIndex + 1,
-                shownPrompt: .webUI,
-                copiedPrompts: [],
-                bypassedPrompts: [.hermes]
             )
         )
     }

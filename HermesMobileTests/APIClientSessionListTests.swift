@@ -123,31 +123,6 @@ final class APIClientSessionListTests: APIClientTestCase {
         )
     }
 
-    func testHermesSessionListNamesEveryListParameter() throws {
-        let request = try HermesREST.sessionList(profile: "research", offset: 200)
-            .request(base: URL(string: "https://hermes.example")!)
-
-        XCTAssertEqual(request.httpMethod, "GET")
-        XCTAssertEqual(request.url?.path, "/api/sessions")
-        let query = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertEqual(Dictionary(uniqueKeysWithValues: query.map { ($0.name, $0.value ?? "") }), [
-            "profile": "research", "order": "recent", "archived": "exclude", "limit": "100", "offset": "200",
-            "min_messages": "1", "exclude_sources": "cron,kanban,oneshot,subagent,tool"
-        ])
-    }
-
-    func testHermesReadMarkPatchesOnlyUnreadAndTheProfile() throws {
-        let request = try HermesREST.updateSession(key: "20261005_101500_a1b2c3", profile: "research", change: .unread(false),
-                                                   identity: nil).request(base: URL(string: "https://hermes.example")!)
-
-        XCTAssertEqual(request.httpMethod, "PATCH")
-        XCTAssertEqual(request.url?.path, "/api/sessions/20261005_101500_a1b2c3")
-        XCTAssertEqual(try JSONDecoder().decode(BotJSON.self, from: try XCTUnwrap(request.httpBody)),
-                       .object(["unread": .bool(false), "profile": .string("research")]))
-        XCTAssertThrowsError(try HermesREST.updateSession(key: "../profiles", profile: "research", change: .unread(true),
-                                                          identity: nil).request(base: URL(string: "https://hermes.example")!), "an id never names another route")
-    }
-
     func testHermesSessionPageDecodesTolerantlyAndSkipsAnUnreadableRow() throws {
         let page = try JSONDecoder().decode(HermesSessionPage.self, from: Data("""
         {"sessions": [

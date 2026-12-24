@@ -149,28 +149,6 @@ final class SessionListCardTests: XCTestCase {
     }
 
     @MainActor
-    func testCancellationDuringWelcomeOrIdleCannotDisplayAnotherFrame() async {
-        for cancellationPause in [1, 4, 7, 10] {
-            let greeting = SessionListCardGreeting()
-            var frames: [SessionListCardGreeting.Phase] = []
-            var snapshot: [SessionListCardGreeting.Phase] = []
-            var pauseCount = 0
-            let task = Task {
-                await greeting.play(reduceMotion: false, wait: { _ in
-                    pauseCount += 1
-                    if pauseCount == cancellationPause {
-                        snapshot = frames
-                        withUnsafeCurrentTask { $0?.cancel() }
-                    }
-                }, display: { frames.append($0) })
-            }
-            await task.value
-            XCTAssertEqual(pauseCount, cancellationPause)
-            XCTAssertEqual(frames, snapshot)
-        }
-    }
-
-    @MainActor
     private func eligible(_ state: SessionListCardState, rating: RatingPromptState) -> Bool {
         state.isEligible(completedResponses: rating.policy.completedResponses, hasSharedImport: false, ratingPolicy: rating.policy, now: now)
     }

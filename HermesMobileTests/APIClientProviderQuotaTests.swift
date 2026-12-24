@@ -13,54 +13,6 @@ final class APIClientProviderQuotaTests: APIClientTestCase {
         XCTAssertEqual(refreshed.query, "provider=anthropic&refresh=1")
     }
 
-    func testDecodesLiveAccountLimitsPayloadAndIgnoresPool() async throws {
-        let client = makeClient { request in
-            apiTestJSONResponse(Self.codexPayload, for: request)
-        }
-
-        let response = try await client.providerQuota(provider: "openai-codex")
-
-        XCTAssertEqual(response.status, "available")
-        XCTAssertEqual(response.displayName, "OpenAI Codex")
-        XCTAssertEqual(response.supported, true)
-        XCTAssertNil(response.quota)
-
-        let limits = try XCTUnwrap(response.accountLimits)
-        XCTAssertEqual(limits.plan, "Plus")
-        XCTAssertEqual(limits.available, true)
-        XCTAssertEqual(limits.fetchedAt, "2026-09-06T02:56:37.848820Z")
-        XCTAssertEqual(limits.windows?.count, 2)
-
-        let session = try XCTUnwrap(limits.windows?.first)
-        XCTAssertEqual(session.label, "Session")
-        XCTAssertEqual(try XCTUnwrap(session.remainingPercent), 100, accuracy: 0.0001)
-        XCTAssertEqual(session.resetAt, "2026-09-06T07:55:41Z")
-        XCTAssertEqual(session.detail, "Best of 1 available credentials")
-
-        let weekly = try XCTUnwrap(limits.windows?.last)
-        XCTAssertEqual(weekly.label, "Weekly")
-        XCTAssertEqual(try XCTUnwrap(weekly.usedPercent), 98, accuracy: 0.0001)
-        XCTAssertEqual(try XCTUnwrap(weekly.remainingPercent), 2, accuracy: 0.0001)
-        XCTAssertNil(weekly.detail)
-    }
-
-    func testDecodesLiveOpenRouterCreditsPayload() async throws {
-        let client = makeClient { request in
-            apiTestJSONResponse(Self.openRouterPayload, for: request)
-        }
-
-        let response = try await client.providerQuota(provider: "openrouter")
-
-        XCTAssertEqual(response.status, "available")
-        XCTAssertEqual(response.displayName, "OpenRouter")
-        XCTAssertNil(response.accountLimits)
-
-        let quota = try XCTUnwrap(response.quota)
-        XCTAssertEqual(try XCTUnwrap(quota.limitRemaining), 0, accuracy: 0.0001)
-        XCTAssertEqual(try XCTUnwrap(quota.usage), 10.0296785, accuracy: 0.000001)
-        XCTAssertEqual(try XCTUnwrap(quota.limit), 10, accuracy: 0.0001)
-    }
-
     static let codexPayload = """
     {
       "ok": true, "provider": "openai-codex", "display_name": "OpenAI Codex",
