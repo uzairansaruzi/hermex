@@ -64,7 +64,7 @@ struct HermesSessionListView: View {
     @State private var searchRetry = 0
     @State private var draftRows: Set<ChatDraftStore.DraftRow> = []
     @State private var wasBackgrounded = false
-    @State private var showingAPIKeys = false
+    @State private var showingProviders = false
     @State private var ratingRequestID: UUID?
     @State private var ratingMoment: RatingPromptMoment = .coldLaunch
 
@@ -169,7 +169,7 @@ struct HermesSessionListView: View {
                     .padding(.top, 16)
                     .sessionsScreenListRow()
             } else if viewModel.providerMissing {
-                ProviderMissingBanner { showingAPIKeys = true }
+                ProviderMissingBanner { showingProviders = true }
                     .padding(.top, 16)
                     .sessionsScreenListRow()
             }
@@ -299,12 +299,12 @@ struct HermesSessionListView: View {
                     }
             }
         }
-        .sheet(isPresented: $showingAPIKeys, onDismiss: { viewModel.readHermesSetup() }) {
+        .sheet(isPresented: $showingProviders, onDismiss: { viewModel.readHermesSetup() }) {
             NavigationStack {
-                APIKeysView(connection: entry.connection, server: entry.server, profile: viewModel.hermesProfile)
+                HermesProvidersView(connection: entry.connection, server: entry.server, profile: viewModel.hermesProfile)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") { showingAPIKeys = false }
+                            Button("Done") { showingProviders = false }
                         }
                     }
             }

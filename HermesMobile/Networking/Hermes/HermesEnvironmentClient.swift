@@ -8,9 +8,14 @@ struct HermesEnvKey: Identifiable, Hashable, Sendable {
     let isSet: Bool
     let preview: String?
     let isAdvanced: Bool
+    var provider: String?
+    var isPrimary = false
+    var isSecret = true
+    var page: URL?
 
     var id: String { name }
     var hasLabel: Bool { title != name }
+    var isForProvider: Bool { category == .provider }
 
     enum Category: Hashable, Comparable, Sendable {
         case provider, tool, skill, setting, messaging, custom
@@ -125,8 +130,16 @@ struct HermesEnvKey: Identifiable, Hashable, Sendable {
             return HermesEnvKey(name: name, category: .init(row["category"].text ?? ""),
                                   title: label.isEmpty ? name : label, description: description.isEmpty ? nil : description,
                                   isSet: row["is_set"].flag == true, preview: HermesEnvKey.preview(row["redacted_value"].text),
-                                  isAdvanced: row["advanced"].flag == true)
+                                  isAdvanced: row["advanced"].flag == true, provider: row["provider"].text.flatMap { $0.isEmpty ? nil : $0 },
+                                  isPrimary: row["provider_primary"].flag == true, isSecret: row["is_password"].flag != false,
+                                  page: row["url"].text.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil })
         }
+    }
+
+    func refusal(of value: String, for name: String) async throws -> String? {
+        let answer = try JSONDecoder().decode(BotJSON.self, from: try await send(.checkProviderKey(key: name, value: value)))
+        guard answer["ok"].flag == false, answer["reachable"].flag == true else { return nil }
+        return answer["message"].text ?? ""
     }
 
     private func send(_ rest: HermesREST) async throws -> Data {

@@ -38,6 +38,12 @@ enum HermesREST: Equatable, Sendable {
     case environment(profile: String)
     case setEnvironment(key: String, value: String, profile: String?)
     case removeEnvironment(key: String, profile: String)
+    case checkProviderKey(key: String, value: String)
+    case providerAccounts(profile: String)
+    case startProviderSignIn(provider: String, profile: String)
+    case pollProviderSignIn(provider: String, session: String, profile: String)
+    case cancelProviderSignIn(session: String, profile: String)
+    case disconnectProvider(provider: String, profile: String)
     case installPlugin(identifier: String, ref: String? = nil)
     case removePlugin(name: String)
     case screenCapabilities
@@ -228,6 +234,21 @@ enum HermesREST: Equatable, Sendable {
             return try Self.send("PUT", base.appendingPathComponent("api/env"), body)
         case .removeEnvironment(let key, let profile):
             return try Self.send("DELETE", base.appendingPathComponent("api/env"), ["key": .string(key), "profile": .string(profile)])
+        case .checkProviderKey(let key, let value):
+            return try Self.send("POST", base.appendingPathComponent("api/providers/validate"),
+                                 ["key": .string(key), "value": .string(value)])
+        case .providerAccounts(let profile): return Self.get(try Self.url(base, "api/providers/oauth", profile: profile))
+        case .startProviderSignIn(let provider, let profile):
+            return Self.bare("POST", try Self.providerAccount(base, provider, "start", profile: profile))
+        case .pollProviderSignIn(let provider, let session, let profile):
+            guard Self.isSegment(session) else { throw BotFailure.invalidAddress }
+            let url = try Self.providerAccount(base, provider, "poll/\(session)", profile: profile)
+            return Self.get(url.appending(queryItems: [URLQueryItem(name: "wait", value: "10")]))
+        case .cancelProviderSignIn(let session, let profile):
+            guard Self.isSegment(session) else { throw BotFailure.invalidAddress }
+            return Self.bare("DELETE", try Self.providerAccount(base, "sessions", session, profile: profile))
+        case .disconnectProvider(let provider, let profile):
+            return Self.bare("DELETE", try Self.providerAccount(base, provider, profile: profile))
         case .installPlugin(let identifier, let ref):
             var body: [String: BotJSON] = ["identifier": .string(identifier), "enable": .bool(true), "force": .bool(true)]
             if let ref { body["ref"] = .string(ref) }
@@ -712,6 +733,11 @@ enum HermesREST: Equatable, Sendable {
     private static func cronJob(_ base: URL, _ id: String, _ action: String? = nil, profile: String?) throws -> URL {
         guard isSegment(id) else { throw BotFailure.invalidAddress }
         return try url(base, "api/cron/jobs/\(id)" + (action.map { "/" + $0 } ?? ""), profile: profile)
+    }
+
+    private static func providerAccount(_ base: URL, _ id: String, _ action: String? = nil, profile: String) throws -> URL {
+        guard isSegment(id), !profile.isEmpty else { throw BotFailure.invalidAddress }
+        return try url(base, "api/providers/oauth/\(id)" + (action.map { "/" + $0 } ?? ""), profile: profile)
     }
 
     static func isGitFile(_ file: String) -> Bool {

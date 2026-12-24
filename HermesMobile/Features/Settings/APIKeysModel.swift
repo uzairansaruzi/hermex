@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-final class APIKeysModel {
+final class APIKeysModel: APIKeyStore {
     enum State: Equatable {
         case loading
         case loaded([HermesEnvKey])
@@ -17,10 +17,7 @@ final class APIKeysModel {
     private let client: HermesEnvironmentClient
     @ObservationIgnored private var readSerial = 0
 
-    init(client: HermesEnvironmentClient, profile: String? = nil) {
-        self.client = client
-        self.profile = profile
-    }
+    init(client: HermesEnvironmentClient) { self.client = client }
 
     var isLoaded: Bool {
         if case .loaded = state { return true }
@@ -77,7 +74,7 @@ final class APIKeysModel {
         readSerial += 1
         let serial = readSerial
         do {
-            let keys = try await client.keys(profile: profile)
+            let keys = try await client.keys(profile: profile).filter { !$0.isForProvider }
             if serial == readSerial { state = .loaded(keys) }
         } catch {
             if serial == readSerial, !Task.isCancelled { state = .failed(error.localizedDescription) }

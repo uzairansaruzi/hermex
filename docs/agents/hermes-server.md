@@ -793,6 +793,31 @@ account's policy. Nothing is cached. Verified on a live 0.23.1 host.
   logos ship in `Assets.xcassets/ConnectedApps/<slug>` and an app without one shows its initial.
   Refresh them from the catalog's `logo_url`s when the pin advances.
 
+## Providers
+
+The Providers screen (Settings → Server → Providers) manages one Profile's model providers: the
+accounts of `/api/providers/oauth` and the `/api/env` keys whose category is `provider`. API Keys
+lists the other keys. Every call names the Profile. Checked against the pinned 1.0.0 source and a
+local host of it; no real account has been signed in through Hermex yet.
+
+- **Sign-in.** Only a `device_code` flow signs in from the phone: `POST …/{id}/start` returns
+  `user_code`, `verification_url` and `session_id`, `GET …/{id}/poll/{session}?wait=10` holds the
+  request until the status changes (under the 15-second request deadline), and
+  `DELETE …/sessions/{session}` cancels. Any other `flow` (`external`, `pkce`, or an unknown one)
+  shows the host's `cli_command`, with `-p <profile>` added to a bare `hermes` one, which would
+  otherwise sign in the terminal's active Profile. A lost poll is asked again until the code expires.
+- **A new default model.** An approved poll carries `model` when the host also changed the
+  Profile's default. Hermex says so.
+- **One credential, one row.** An account with `source: "env_var"` reads a key the host already
+  has, named first in `source_label`. Connected shows only the key.
+- **Key checks.** `POST /api/providers/validate` runs before a secret is saved. Only `ok: false`
+  with `reachable: true` stops the save, so a provider that is down or has no check doesn't.
+  The host checks against the public provider, so a key whose provider has a `*_BASE_URL` set is
+  saved unchecked.
+- **Disconnect.** Removes every saved account of the provider. Other Profiles inherit the default
+  Profile's sign-in and lose it too.
+- **Refusals.** A failed call's `detail` is shown as the host wrote it.
+
 ## Device Access
 
 Settings → server → **Device Access** shares this iPhone's calendars, reminders,

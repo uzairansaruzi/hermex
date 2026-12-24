@@ -321,7 +321,7 @@ private struct SettingsSearchResult: Identifiable, Hashable {
         if includesHermes {
             index(.about, .diagnostics, "Troubleshoot with Hermes")
             index(.server, .connection, "Hermes connection", "URL")
-            index(.server, .hermes, "Default Model", "API Keys", "Plugins", "Connected Apps", "Device Access")
+            index(.server, .hermes, "Default Model", "Providers", "API Keys", "Plugins", "Connected Apps", "Device Access")
             index(.server, .sessions, "Archived Sessions", "Message Count", "Workspace", "Cron Sessions", "CLI and Messaging Sessions")
             index(.server, .mainPage, "Main Page", "Tasks", "Kanban", "Skills", "Memory", "Usage", "Projects")
             index(.server, .screen, "Bot Screen (beta)")

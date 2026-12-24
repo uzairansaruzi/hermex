@@ -3,7 +3,7 @@ import SwiftUI
 struct APIKeyForm: View {
     let key: HermesEnvKey?
     let profile: String
-    let model: APIKeysModel
+    let model: any APIKeyStore
     var onCancel: (() -> Void)?
     let onDone: () -> Void
 
@@ -41,6 +41,10 @@ struct APIKeyForm: View {
                     .autocorrectionDisabled()
             } appFooter: {
                 Text("Saved on the server in Profile “\(profile)”. Hermex doesn't keep a copy.")
+            }
+
+            if let page = key?.page {
+                Section { SettingsExternalLink(title: String(localized: "Get a Key"), systemImage: "key", destination: page) }
             }
 
             if key?.isSet == true {
