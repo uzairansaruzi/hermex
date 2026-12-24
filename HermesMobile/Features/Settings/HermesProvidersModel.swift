@@ -13,15 +13,16 @@ final class HermesProvidersModel: APIKeyStore {
     struct Listing: Equatable {
         var accounts: [HermesProviderAccount] = []
         var keys: [HermesEnvKey] = []
+        var endpoints: [HermesCustomEndpoint] = []
 
         var connected: Listing {
             let keys = keys.filter(\.isSet)
             return Listing(accounts: accounts.filter { account in
                 account.isSignedIn && !keys.contains { account.isSameCredential(as: $0) }
-            }, keys: keys)
+            }, keys: keys, endpoints: endpoints)
         }
 
-        var isEmpty: Bool { accounts.isEmpty && keys.isEmpty }
+        var isEmpty: Bool { accounts.isEmpty && keys.isEmpty && endpoints.isEmpty }
 
         func available(matching query: String) -> Listing {
             let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -105,6 +106,25 @@ final class HermesProvidersModel: APIKeyStore {
         await loadListing()
     }
 
+    func save(_ draft: HermesCustomEndpointDraft, profile: String) async throws {
+        var draft = draft
+        let endpoints = try await client.customEndpoints(profile: profile)
+        if draft.id == nil || endpoints.first(where: { $0.id == draft.id })?.name != draft.name {
+            let others = endpoints.filter { $0.id != draft.id }.flatMap { [$0.id, HermesCustomEndpoint.slug($0.id), $0.name] }
+            let providers = (listing?.accounts.map(\.id) ?? []) + (listing?.keys.compactMap(\.provider) ?? [])
+            let taken = Set((others + providers).map { $0.lowercased() })
+            draft.id = draft.id ?? HermesCustomEndpoint.free(HermesCustomEndpoint.slug(draft.name), separator: "-", taken: taken)
+            draft.name = HermesCustomEndpoint.free(draft.name, separator: " ", taken: taken)
+        }
+        try await client.save(draft, profile: profile)
+        await loadListing()
+    }
+
+    func remove(_ endpoint: HermesCustomEndpoint, profile: String) async throws {
+        try await client.removeCustomEndpoint(endpoint.id, profile: profile)
+        await loadListing()
+    }
+
     private func usesOwnAddress(_ key: HermesEnvKey) -> Bool {
         guard let provider = key.provider else { return false }
         return listing?.keys.contains { $0.isSet && $0.provider == provider && $0.name.hasSuffix("_BASE_URL") } == true
@@ -117,10 +137,11 @@ final class HermesProvidersModel: APIKeyStore {
         do {
             async let accounts = client.accounts(profile: profile)
             async let keys = client.environment.keys(profile: profile)
+            async let endpoints = client.customEndpoints(profile: profile)
             let listing = try await Listing(accounts: accounts, keys: keys.filter(\.isForProvider).sorted {
                 let order = $0.title.localizedStandardCompare($1.title)
                 return order == .orderedSame ? $0.name < $1.name : order == .orderedAscending
-            })
+            }, endpoints: endpoints)
             if serial == readSerial { state = .loaded(listing) }
         } catch {
             if serial == readSerial, !Task.isCancelled { state = .failed(error.localizedDescription) }

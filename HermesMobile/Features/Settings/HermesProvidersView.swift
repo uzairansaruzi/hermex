@@ -38,6 +38,10 @@ struct HermesProvidersView: View {
                 NavigationStack {
                     APIKeyForm(key: key, profile: profile, model: model, onCancel: { self.sheet = nil }) { self.sheet = nil }
                 }
+            case .endpoint(let endpoint, let profile):
+                NavigationStack {
+                    CustomEndpointForm(endpoint: endpoint, providers: model, profile: profile, onCancel: { self.sheet = nil }) { self.sheet = nil }
+                }
             case .signIn(let account, let profile):
                 ProviderSignInSheet(model: ProviderSignInModel(account: account, profile: profile, client: model.client)) { approval in
                     self.approval = approval
@@ -123,6 +127,12 @@ struct HermesProvidersView: View {
                     }
                     .tint(.primary)
                 }
+                ForEach(listing.endpoints) { endpoint in
+                    Button { show { .endpoint(endpoint, profile: $0) } } label: {
+                        ProviderRow(providerID: nil, title: endpoint.name, detail: Text("Custom endpoint"))
+                    }
+                    .tint(.primary)
+                }
             }
         }
     }
@@ -131,12 +141,14 @@ struct HermesProvidersView: View {
 private enum ProviderSheet: Identifiable {
     case add(profile: String)
     case key(HermesEnvKey, profile: String)
+    case endpoint(HermesCustomEndpoint, profile: String)
     case signIn(HermesProviderAccount, profile: String)
 
     var id: String {
         switch self {
         case .add: "add"
         case .key(let key, _): "key-" + key.name
+        case .endpoint(let endpoint, _): "endpoint-" + endpoint.id
         case .signIn(let account, _): "sign-in-" + account.id
         }
     }
@@ -234,9 +246,11 @@ private struct AddProviderSheet: View {
                         }
                     }
                 }
-            }
-            .overlay {
-                if listing.isEmpty { ContentUnavailableView.search(text: query) }
+                Section {
+                    NavigationLink("Custom Endpoint…") {
+                        CustomEndpointForm(providers: model, profile: profile, onDone: onDone)
+                    }
+                }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
             .themedPageBackground()

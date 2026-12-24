@@ -44,6 +44,10 @@ enum HermesREST: Equatable, Sendable {
     case pollProviderSignIn(provider: String, session: String, profile: String)
     case cancelProviderSignIn(session: String, profile: String)
     case disconnectProvider(provider: String, profile: String)
+    case customEndpoints(profile: String)
+    case saveCustomEndpoint([String: BotJSON], profile: String)
+    case checkCustomEndpoint([String: BotJSON])
+    case removeCustomEndpoint(id: String, profile: String)
     case installPlugin(identifier: String, ref: String? = nil)
     case removePlugin(name: String)
     case screenCapabilities
@@ -249,6 +253,14 @@ enum HermesREST: Equatable, Sendable {
             return Self.bare("DELETE", try Self.providerAccount(base, "sessions", session, profile: profile))
         case .disconnectProvider(let provider, let profile):
             return Self.bare("DELETE", try Self.providerAccount(base, provider, profile: profile))
+        case .customEndpoints(let profile): return Self.get(try Self.customEndpoint(base, profile: profile))
+        case .saveCustomEndpoint(let body, let profile):
+            return try Self.send("POST", try Self.customEndpoint(base, profile: profile), body)
+        case .checkCustomEndpoint(let body):
+            return try Self.send("POST", base.appendingPathComponent("api/providers/custom-endpoints/validate"), body)
+        case .removeCustomEndpoint(let id, let profile):
+            guard !["", ".", ".."].contains(id), !id.contains("/") else { throw BotFailure.invalidAddress }
+            return Self.bare("DELETE", try Self.customEndpoint(base, id, profile: profile))
         case .installPlugin(let identifier, let ref):
             var body: [String: BotJSON] = ["identifier": .string(identifier), "enable": .bool(true), "force": .bool(true)]
             if let ref { body["ref"] = .string(ref) }
@@ -738,6 +750,11 @@ enum HermesREST: Equatable, Sendable {
     private static func providerAccount(_ base: URL, _ id: String, _ action: String? = nil, profile: String) throws -> URL {
         guard isSegment(id), !profile.isEmpty else { throw BotFailure.invalidAddress }
         return try url(base, "api/providers/oauth/\(id)" + (action.map { "/" + $0 } ?? ""), profile: profile)
+    }
+
+    private static func customEndpoint(_ base: URL, _ id: String? = nil, profile: String) throws -> URL {
+        guard !profile.isEmpty else { throw BotFailure.invalidAddress }
+        return try url(base, "api/providers/custom-endpoints" + (id.map { "/" + $0 } ?? ""), profile: profile)
     }
 
     static func isGitFile(_ file: String) -> Bool {
