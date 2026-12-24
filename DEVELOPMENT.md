@@ -162,7 +162,8 @@ and PR CI, which runs every retained test with one simulator worker, is the
 full-suite gate. `--only` limits execution, but still builds the app and test
 target. Each `--only` must select at least one test: one that ran none, such as a
 file name whose class is called something else, stops the run instead of
-passing on the other selections.
+passing on the other selections. That check comes after the build, so confirm the
+class or method is declared (`git grep`) before you run it.
 
 The build dominates a focused run: 191 affected tests execute in seconds inside a
 two-minute command. Order a slice's runs to need few builds: the new regression
