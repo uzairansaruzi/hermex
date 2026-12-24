@@ -3286,6 +3286,41 @@ final class SessionListMutationTests: XCTestCase {
     }
 
     @MainActor
+    func testNewChatProfilesOffersNamedProfilesOnlyWhenThereIsAChoice() async throws {
+        let cases: [(body: String, expected: [String])] = [
+            (
+                """
+                {"active": "alpha", "profiles": [{"name": "alpha"}, {"name": "beta"}]}
+                """,
+                ["alpha", "beta"]
+            ),
+            (
+                """
+                {"active": "alpha", "single_profile_mode": true, "profiles": [{"name": "alpha"}, {"name": "beta"}]}
+                """,
+                []
+            ),
+            (
+                """
+                {"active": "solo", "profiles": [{"name": "solo"}, {"path": "/Users/example/.hermes/profiles/unnamed"}]}
+                """,
+                []
+            )
+        ]
+
+        for testCase in cases {
+            let viewModel = try makeViewModel { request in
+                XCTAssertEqual(request.url?.path, "/api/profiles")
+                return apiTestJSONResponse(testCase.body, for: request)
+            }
+
+            await viewModel.loadActiveProfile()
+
+            XCTAssertEqual(viewModel.newChatProfiles.compactMap(\.normalizedName), testCase.expected)
+        }
+    }
+
+    @MainActor
     private func makeViewModel(
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) throws -> SessionListViewModel {
