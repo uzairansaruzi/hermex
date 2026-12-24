@@ -24,9 +24,10 @@ struct DeviceHealthSections: View {
         Section {
             let metrics = isLogging ? DeviceHealthMetric.loggable : Set(DeviceHealthMetric.allCases)
             let available = metrics.subtracting(isLogging ? model.refusedLogging : [])
-            let isOn = !available.isEmpty && toggle(available).isOn(in: model.share)
+            let shared = isLogging ? model.share.loggedHealthMetrics : model.share.healthMetrics
+            let isOn = !shared.isEmpty && available.isSubset(of: shared)
             Button(isOn ? "Turn Off All" : "Turn On All") { model.set(toggle(isOn ? metrics : available), to: !isOn) }
-                .disabled(available.isEmpty)
+                .disabled(available.isEmpty && !isOn)
         }
         ForEach(DeviceHealthMetric.Group.allCases, id: \.self) { group in
             let metrics = isLogging ? group.metrics.filter(DeviceHealthMetric.loggable.contains) : group.metrics
