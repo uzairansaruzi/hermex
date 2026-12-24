@@ -1449,7 +1449,7 @@ import SwiftUI
         XCTAssertEqual(chat.model.fileChipPaths, [])
     }
 
-    func testMovingFolderMidSearchReloadsTheOpenPanel() async {
+    func testMovingFolderMidSearchChangesTheScopeAndSearchesTheNewFolder() async {
         let chat = await openChat()
         chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("local")]))
         let scope = chat.model.filePathSearch.scopeRevision

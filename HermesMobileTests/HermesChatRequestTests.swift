@@ -306,7 +306,9 @@ import XCTest
         guard case .question(let shown)? = chat.requests.onScreen else { return XCTFail("Expected the batch on screen") }
         XCTAssertEqual(shown.questions.map(\.isAnswered), [true, false, false], "the restore keeps the host's lock")
 
-        let foreign = await chat.requests.answerQuestion(try action(chat), [BotQuestionAnswer(questionID: "q9", text: "nope")])
+        let foreign = await chat.requests.answerQuestion(try action(chat), [
+            BotQuestionAnswer(questionID: "q2", text: "main"), BotQuestionAnswer(questionID: "q9", text: "nope")
+        ])
         XCTAssertFalse(foreign, "a question the host never asked is refused")
         let partial = await chat.requests.answerQuestion(try action(chat), [BotQuestionAnswer(questionID: "q2", text: "main")])
         XCTAssertFalse(partial, "every outstanding question is answered in one tap")
