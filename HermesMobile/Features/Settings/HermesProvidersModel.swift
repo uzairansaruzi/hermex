@@ -161,7 +161,8 @@ final class ProviderSignInModel {
         phase = .starting
         let signIn: HermesProviderSignIn
         do {
-            signIn = try await client.startSignIn(account.id, profile: profile)
+            let start = Task { [client, account, profile] in try await client.startSignIn(account.id, profile: profile) }
+            signIn = try await start.value
         } catch {
             if !Task.isCancelled { phase = .failed(error.localizedDescription) }
             return nil
@@ -203,9 +204,13 @@ final class ProviderSignInModel {
         Task { [client, profile] in try? await client.cancel(signIn, profile: profile) }
     }
 
+    private static func isOutage(_ status: Int) -> Bool { (502...504).contains(status) || (520...530).contains(status) }
+
     private static func isPassing(_ error: Error) -> Bool {
         switch error {
-        case APIError.network, BotFailure.transport, BotFailure.rejected(502...504), BotFailure.rejected(520...530): true
+        case APIError.network, BotFailure.transport: true
+        case BotFailure.rejected(let status): isOutage(status)
+        case let refusal as HermesProviderRefusal: refusal.status.map(isOutage) ?? false
         default: false
         }
     }

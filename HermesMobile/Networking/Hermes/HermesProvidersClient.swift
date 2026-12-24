@@ -65,6 +65,7 @@ struct HermesProviderSignIn: Equatable, Sendable {
 
 struct HermesProviderRefusal: LocalizedError, Equatable {
     let detail: String
+    var status: Int?
     var errorDescription: String? { detail }
 }
 
@@ -117,7 +118,7 @@ struct HermesProviderRefusal: LocalizedError, Equatable {
         do { reply = try await http.reply(rest, deadline: deadline) } catch let error as URLError { throw APIError.network(underlying: error) }
         if !(200..<300).contains(reply.status),
            let detail = (try? JSONDecoder().decode(BotJSON.self, from: reply.body))?["detail"].text, !detail.isEmpty {
-            throw HermesProviderRefusal(detail: detail)
+            throw HermesProviderRefusal(detail: detail, status: reply.status)
         }
         let body = try HermesCronClient.accepted(reply)
         do { return try JSONDecoder().decode(BotJSON.self, from: body) } catch { throw APIError.decoding(underlying: error) }

@@ -45,7 +45,7 @@ import XCTest
 
     func testAnApprovedSignInOutlastsALostPollAndReportsTheNewDefaultModel() async {
         var polls: [HermesHostFixture.Reply] = [
-            Self.poll("pending"), .fail(URLError(.networkConnectionLost)),
+            Self.poll("pending"), .fail(URLError(.networkConnectionLost)), .json(503, .object(["detail": .string("Unavailable")])),
             Self.poll("approved", ["model": .string("hermes-5")])
         ]
         let signIn = signIn(client { request in
@@ -60,7 +60,7 @@ import XCTest
 
         XCTAssertEqual(approval, .init(provider: "nous", newDefaultModel: "hermes-5"))
         let sent = HermesHostFixture.requests.filter { $0.url?.path.hasPrefix("/api/providers/oauth/") == true }
-        XCTAssertEqual(sent.map(\.httpMethod), ["POST", "GET", "GET", "GET"])
+        XCTAssertEqual(sent.map(\.httpMethod), ["POST", "GET", "GET", "GET", "GET"])
         XCTAssertTrue(sent.allSatisfy { $0.url?.query?.contains("profile=dev") == true }, "the host refuses a poll for another Profile")
     }
 
