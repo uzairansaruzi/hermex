@@ -42,6 +42,11 @@
 		E2016000000000000000A009 /* DeviceAccessModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A010 /* DeviceAccessModel.swift */; };
 		E2016000000000000000A007 /* DeviceAccessResponder.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A008 /* DeviceAccessResponder.swift */; };
 		E2016000000000000000A005 /* DeviceCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A006 /* DeviceCalendar.swift */; };
+		E2016000000000000000A015 /* DeviceAccessShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A016 /* DeviceAccessShare.swift */; };
+		E2016000000000000000A017 /* DeviceSources.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A018 /* DeviceSources.swift */; };
+		E2016000000000000000A019 /* DeviceReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A020 /* DeviceReminders.swift */; };
+		E2016000000000000000A021 /* DeviceContacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A022 /* DeviceContacts.swift */; };
+		E2016000000000000000A023 /* DeviceLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A024 /* DeviceLocation.swift */; };
 		E2016000000000000000A003 /* DeviceAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A004 /* DeviceAccess.swift */; };
 		E1318000000000000000A003 /* HermesEnvironmentClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1318000000000000000A004 /* HermesEnvironmentClientTests.swift */; };
 		E1611000000000000000A007 /* ServeEveryProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1611000000000000000A008 /* ServeEveryProfileTests.swift */; };
@@ -844,6 +849,11 @@
 		E2016000000000000000A010 /* DeviceAccessModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceAccessModel.swift"; sourceTree = "<group>"; };
 		E2016000000000000000A008 /* DeviceAccessResponder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceAccessResponder.swift"; sourceTree = "<group>"; };
 		E2016000000000000000A006 /* DeviceCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceCalendar.swift"; sourceTree = "<group>"; };
+		E2016000000000000000A016 /* DeviceAccessShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceAccessShare.swift"; sourceTree = "<group>"; };
+		E2016000000000000000A018 /* DeviceSources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceSources.swift"; sourceTree = "<group>"; };
+		E2016000000000000000A020 /* DeviceReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceReminders.swift"; sourceTree = "<group>"; };
+		E2016000000000000000A022 /* DeviceContacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceContacts.swift"; sourceTree = "<group>"; };
+		E2016000000000000000A024 /* DeviceLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceLocation.swift"; sourceTree = "<group>"; };
 		E2016000000000000000A004 /* DeviceAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../DeviceAccess/DeviceAccess.swift"; sourceTree = "<group>"; };
 		E1318000000000000000A004 /* HermesEnvironmentClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesEnvironmentClientTests.swift; sourceTree = "<group>"; };
 		E1611000000000000000A008 /* ServeEveryProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServeEveryProfileTests.swift; sourceTree = "<group>"; };
@@ -2458,6 +2468,11 @@
 				E2016000000000000000A010 /* DeviceAccessModel.swift */,
 				E2016000000000000000A008 /* DeviceAccessResponder.swift */,
 				E2016000000000000000A006 /* DeviceCalendar.swift */,
+				E2016000000000000000A016 /* DeviceAccessShare.swift */,
+				E2016000000000000000A018 /* DeviceSources.swift */,
+				E2016000000000000000A020 /* DeviceReminders.swift */,
+				E2016000000000000000A022 /* DeviceContacts.swift */,
+				E2016000000000000000A024 /* DeviceLocation.swift */,
 				E2016000000000000000A004 /* DeviceAccess.swift */,
 				E1582000000000000000A004 /* PluginsModel.swift */,
 				E1582000000000000000A006 /* PluginsView.swift */,
@@ -3110,6 +3125,11 @@
 				E2016000000000000000A009 /* DeviceAccessModel.swift in Sources */,
 				E2016000000000000000A007 /* DeviceAccessResponder.swift in Sources */,
 				E2016000000000000000A005 /* DeviceCalendar.swift in Sources */,
+				E2016000000000000000A015 /* DeviceAccessShare.swift in Sources */,
+				E2016000000000000000A017 /* DeviceSources.swift in Sources */,
+				E2016000000000000000A019 /* DeviceReminders.swift in Sources */,
+				E2016000000000000000A021 /* DeviceContacts.swift in Sources */,
+				E2016000000000000000A023 /* DeviceLocation.swift in Sources */,
 				E2016000000000000000A003 /* DeviceAccess.swift in Sources */,
 				E1582000000000000000A003 /* PluginsModel.swift in Sources */,
 				E1582000000000000000A005 /* PluginsView.swift in Sources */,
