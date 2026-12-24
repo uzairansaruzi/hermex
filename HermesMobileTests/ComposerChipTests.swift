@@ -494,24 +494,30 @@ final class ComposerChipPresentationTests: XCTestCase {
         XCTAssertEqual(updatedEditor.contentOffset.y, manualOffset.y, accuracy: 0.001)
     }
 
-    func testResigningForDictationCommitsAComposition() throws {
+    func testHostedResigningForDictationCommitsAComposition() throws {
+        let state = ComposerPresentationHarnessState()
+        state.text = "draft "
+        state.selection = ComposerSelection(range: NSRange(location: 6, length: 0))
+        let host = UIHostingController(rootView: ComposerPresentationHarness(state: state, updateRevision: 0))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        let editor = ComposerChipTextView(frame: CGRect(x: 0, y: 0, width: 390, height: 120))
-        window.addSubview(editor)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        window.rootViewController = host
         window.makeKeyAndVisible()
         defer {
             window.endEditing(true)
             window.isHidden = true
+            window.rootViewController = nil
         }
-        editor.text = "draft "
+        host.view.layoutIfNeeded()
+        let editor = try XCTUnwrap(descendants(of: host.view).compactMap { $0 as? ComposerChipTextView }.first)
         XCTAssertTrue(editor.becomeFirstResponder())
         editor.setMarkedText("にほん", selectedRange: NSRange(location: 3, length: 0))
         XCTAssertNotNil(editor.markedTextRange)
 
         UIApplication.shared.sendAction(#selector(ComposerChipTextView.resignForDictation), to: nil, from: nil, for: nil)
         XCTAssertNil(editor.markedTextRange)
-        XCTAssertEqual(editor.sourceText, "draft にほん")
+        XCTAssertEqual(state.text, "draft にほん")
     }
 
     func testHostedDictationWritesAreNotUserEditsButTypingIs() async throws {

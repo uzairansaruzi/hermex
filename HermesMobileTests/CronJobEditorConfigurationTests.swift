@@ -24,8 +24,11 @@ final class CronJobEditorConfigurationTests: APIClientTestCase {
 
         XCTAssertEqual(draft.model, "llama3")
         XCTAssertEqual(draft.provider, "")
+
+        draft.provider = "openai"
         draft.applyModelSelection(nil)
         XCTAssertEqual(draft.model, "")
+        XCTAssertEqual(draft.provider, "", "Server Default clears both")
     }
 
     func testAModelMissingFromTheCatalogStillResolvesToADisplayableSelection() {
