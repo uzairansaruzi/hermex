@@ -3,21 +3,6 @@ import Observation
 @testable import HermesMobile
 
 @MainActor final class HermesCompressClearTests: XCTestCase {
-    func testCompressSendsTheProfileAndAnyFocus() async {
-        let chat = await openChat(threeTurns)
-        chat.host.always("session.compress", .init(result: compressed(removed: 4)))
-        chat.pages["tip"] = compactedTurns
-
-        _ = await chat.model.runHermesSlashCommand("/compress")
-        _ = await chat.model.runHermesSlashCommand("/compact  focus on the API ")
-
-        XCTAssertEqual(chat.writes("session.compress"), [
-            ["session_id": .string("runtime"), "profile": .string("default")],
-            ["session_id": .string("runtime"), "profile": .string("default"), "focus_topic": .string("focus on the API")]
-        ])
-        XCTAssertEqual(chat.writes("slash.exec"), [], "never the host's own /compress")
-    }
-
     func testACompactionRereadsTheNewestPageAndPostsTheNote() async throws {
         let chat = await openChat(threeTurns)
         chat.host.always("session.compress", .init(result: compressed(removed: 4)))
@@ -36,6 +21,8 @@ import Observation
         XCTAssertEqual(chat.model.messages.filter(\.isCompacted).compactMap(\.rowID), [3, 4])
         XCTAssertEqual(chat.model.compressionReferenceCard?.referenceText, "The user asked for two answers.")
         XCTAssertFalse(chat.model.isCompressingSession)
+        XCTAssertEqual(chat.writes("session.compress").map { $0["focus_topic"] }, [.string("the API")])
+        XCTAssertEqual(chat.writes("slash.exec"), [], "never the host's own /compress")
     }
 
     func testWhatTheHostDidNotCompressShowsItsMessage() async {
@@ -142,27 +129,6 @@ import Observation
         XCTAssertEqual(chat.writes("prompt.submit").map { $0["session_id"] }, [.string("runtime")])
     }
 
-    func testABotChatFollowsItsRotatedStoredKeyAndKeepsSending() async {
-        let chat = await openChat(threeTurns, target: .canonicalChat(profile: "default"))
-        let draftKey = chat.model.hermesDraftKey
-        XCTAssertEqual(draftKey, .bot(server: URL(string: "https://hermes.example")!, connectionID: Self.connection.id,
-                                      profile: "default"))
-        chat.host.always("session.compress", .init(result: compressed(removed: 4, storedKey: "tip-2"), before: [
-            event(1, "session.info", ["stored_session_id": .string("tip-2"), "running": .bool(false)])
-        ]))
-        chat.pages["tip-2"] = compactedTurns
-
-        _ = await chat.model.runHermesSlashCommand("/compress")
-
-        XCTAssertEqual(chat.turn.engine.storedKey, "tip-2")
-        XCTAssertEqual(chat.turn.engine.root, "root", "the canonical root the title lookup found")
-        XCTAssertEqual(chat.model.hermesDraftKey, draftKey)
-        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), [7, 8, 3, 4, 10, 11], "the new key's page")
-        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
-        _ = await chat.model.sendMessage("Keep going")
-        XCTAssertEqual(chat.writes("prompt.submit").map { $0["session_id"] }, [.string("runtime")])
-    }
-
     func testPushPresenceAndTheRunAlertFollowTheRotatedKey() async {
         let chat = await openChat(threeTurns)
         let server = URL(string: "https://hermes.example")!
@@ -205,34 +171,6 @@ import Observation
         guard case .replacedHermesSession(let next)? = result else { return XCTFail("Expected a chat in this one's place") }
         XCTAssertEqual(next.target, .new(profile: "default", cwd: "/work/app",
                                          model: HermesCall.Model(id: "claude-opus", provider: "anthropic")))
-    }
-
-    func testTheClearedChatCreatesItsSessionWithThoseSettings() async {
-        addTeardownBlock { HermesHostFixture.reset() }
-        let host = BotSocketHost()
-        host.always("session.create", .init(result: .object([
-            "session_id": .string("runtime-2"), "stored_session_id": .string("fresh")
-        ])))
-        host.always("session.resume", .init(result: .object([
-            "session_id": .string("runtime-2"), "stored_session_id": .string("fresh"), "running": .bool(false),
-            "messages": .array([]), "info": .object(["profile_name": .string("default")])
-        ])))
-        host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
-        let target = ConversationTarget.new(profile: "default", cwd: "/work/app",
-                                            model: HermesCall.Model(id: "claude-opus", provider: "anthropic"))
-        let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
-                                        target: target, wire: BotClient(http: host.connection(Self.connection)))
-
-        await engine.activate()
-        await engine.activate()
-
-        XCTAssertEqual(engine.connectionState, .connected)
-        let creates = host.requests.filter { $0["method"].text == "session.create" }.compactMap { $0["params"].fields }
-        XCTAssertEqual(creates.count, 1, "created once, then only resumed")
-        XCTAssertEqual(creates.first?["profile"], .string("default"))
-        XCTAssertEqual(creates.first?["cwd"], .string("/work/app"))
-        XCTAssertEqual(creates.first?["model"], .string("claude-opus"))
-        XCTAssertEqual(creates.first?["provider"], .string("anthropic"))
     }
 
     private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,

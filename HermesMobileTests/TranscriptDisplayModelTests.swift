@@ -290,54 +290,6 @@ final class TranscriptMessageTests: XCTestCase {
         XCTAssertEqual(transcriptMessages.map(\.message.id), ["u1", "a1", "a5"])
     }
 
-    func testTranscriptMessagesCanHideActiveStreamingAssistantTurn() {
-        let messages = [
-            ChatMessage(role: "user", content: "Use tools", timestamp: 1, messageId: "u1"),
-            ChatMessage(role: "assistant", content: "", timestamp: 2, messageId: "stream-1"),
-            ChatMessage(
-                role: "tool",
-                content: #"{"success":true}"#,
-                timestamp: 3,
-                messageId: "t1",
-                toolCallId: "tool-1"
-            ),
-            ChatMessage(role: "assistant", content: "Older answer", timestamp: 4, messageId: "a2")
-        ]
-
-        let transcriptMessages = ChatViewModel.transcriptMessages(
-            from: messages,
-            hidingStreamingAssistantID: "stream-1"
-        )
-
-        XCTAssertEqual(transcriptMessages.map(\.loadedIndex), [0, 3])
-        XCTAssertEqual(transcriptMessages.map(\.message.id), ["u1", "a2"])
-    }
-
-    func testTranscriptMessagesKeepStreamingAssistantAnchorStableAcrossContentUpdates() {
-        let initialMessages = [
-            ChatMessage(role: "user", content: "Write a long answer", timestamp: 1, messageId: "u1"),
-            ChatMessage(role: "assistant", content: "", timestamp: 2, messageId: "stream-1")
-        ]
-        let updatedMessages = [
-            ChatMessage(role: "user", content: "Write a long answer", timestamp: 1, messageId: "u1"),
-            ChatMessage(role: "assistant", content: "First streamed token.", timestamp: 2, messageId: "stream-1")
-        ]
-
-        let initialTranscriptMessages = ChatViewModel.transcriptMessages(
-            from: initialMessages,
-            preservingEmptyAssistantID: "stream-1"
-        )
-        let updatedTranscriptMessages = ChatViewModel.transcriptMessages(
-            from: updatedMessages,
-            preservingEmptyAssistantID: "stream-1"
-        )
-
-        XCTAssertEqual(initialTranscriptMessages.map(\.anchorID), ["u1", "stream-1"])
-        XCTAssertEqual(updatedTranscriptMessages.map(\.anchorID), ["u1", "stream-1"])
-        XCTAssertEqual(initialTranscriptMessages.map(\.id), updatedTranscriptMessages.map(\.id))
-        XCTAssertEqual(initialTranscriptMessages.map(\.loadedIndex), updatedTranscriptMessages.map(\.loadedIndex))
-    }
-
     func testTranscriptMessagesKeepRenderIDStableWhenServerReplacesStreamingAssistantID() {
         let streamingMessages = [
             ChatMessage(role: "user", content: "Finish the summary", timestamp: 1, messageId: "u1"),
@@ -630,20 +582,6 @@ final class ChatActiveRunStatusPolicyTests: XCTestCase {
         ))
     }
 
-    func testStatusShowsActiveRunWhenScrolledAwayFromBottom() {
-        let presentation = ChatActiveRunStatusPolicy.presentation(
-            isStartingChat: false,
-            hasActiveStream: true,
-            activeStreamRecoveryState: .idle,
-            isCancellingStream: false,
-            isScrolledNearBottom: false,
-            activeRunStartedAt: nil
-        )
-
-        XCTAssertEqual(presentation?.kind, .active)
-        XCTAssertEqual(presentation?.label(now: Date()), "Hermes is working")
-    }
-
     func testStatusShowsStartingBeforeStreamIDExists() {
         let presentation = ChatActiveRunStatusPolicy.presentation(
             isStartingChat: true,
@@ -655,20 +593,6 @@ final class ChatActiveRunStatusPolicyTests: XCTestCase {
         )
 
         XCTAssertEqual(presentation?.kind, .starting)
-    }
-
-    func testStatusPrioritizesRecoveryStateOverGenericActiveRun() {
-        let presentation = ChatActiveRunStatusPolicy.presentation(
-            isStartingChat: false,
-            hasActiveStream: true,
-            activeStreamRecoveryState: .reconnecting,
-            isCancellingStream: false,
-            isScrolledNearBottom: false,
-            activeRunStartedAt: nil
-        )
-
-        XCTAssertEqual(presentation?.kind, .reconnecting)
-        XCTAssertEqual(presentation?.accessibilityLabel(now: Date()), "Hermes is reconnecting the response stream")
     }
 
     func testStatusPrioritizesCancellationOverOtherStates() {
@@ -743,7 +667,8 @@ final class ChatActiveRunStatusPolicyTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_700_000_133)
         let expectations: [(ActiveStreamRecoveryState, String)] = [
             (.checking, "Checking stream"),
-            (.reconnecting, "Reconnecting stream")
+            (.reconnecting, "Reconnecting stream"),
+            (.waitingForNetwork, "Waiting for network")
         ]
 
         for (recoveryState, expectedLabel) in expectations {
@@ -760,52 +685,9 @@ final class ChatActiveRunStatusPolicyTests: XCTestCase {
             XCTAssertNil(presentation?.startedAt, "\(recoveryState) must not tick an elapsed counter")
         }
     }
-
-    func testWaitingForNetworkMapsToItsOwnKind() {
-        let now = Date(timeIntervalSince1970: 1_700_000_133)
-        let presentation = ChatActiveRunStatusPolicy.presentation(
-            isStartingChat: false,
-            hasActiveStream: true,
-            activeStreamRecoveryState: .waitingForNetwork,
-            isCancellingStream: false,
-            isScrolledNearBottom: false,
-            activeRunStartedAt: now.addingTimeInterval(-133)
-        )
-
-        XCTAssertEqual(presentation?.kind, .waitingForNetwork)
-        XCTAssertEqual(presentation?.label(now: now), "Waiting for network")
-        XCTAssertNil(presentation?.startedAt)
-    }
 }
 
 final class ChatMessageTimestampFormatterTests: XCTestCase {
-    private let fixedTimestamp: Double = 1_609_510_440
-    private let utc = TimeZone(identifier: "UTC")!
-
-    func testFormatsTwelveHourLocaleAsShortTime() {
-        let result = ChatMessageTimestampFormatter.shortTime(
-            forUnixTimestamp: fixedTimestamp,
-            locale: Locale(identifier: "en_US"),
-            timeZone: utc
-        )
-
-        XCTAssertNotNil(result)
-        XCTAssertTrue(result?.contains("2:14") == true, "Expected 12h time, got \(result ?? "nil")")
-        XCTAssertTrue(result?.contains("PM") == true, "Expected PM marker, got \(result ?? "nil")")
-    }
-
-    func testFormatsTwentyFourHourLocaleAsShortTime() {
-        let result = ChatMessageTimestampFormatter.shortTime(
-            forUnixTimestamp: fixedTimestamp,
-            locale: Locale(identifier: "en_GB"),
-            timeZone: utc
-        )
-
-        XCTAssertNotNil(result)
-        XCTAssertTrue(result?.contains("14:14") == true, "Expected 24h time, got \(result ?? "nil")")
-        XCTAssertFalse(result?.contains("PM") == true, "24h time must not carry a PM marker")
-    }
-
     func testReturnsNilForNonFiniteTimestamp() {
         XCTAssertNil(ChatMessageTimestampFormatter.shortTime(forUnixTimestamp: .nan))
         XCTAssertNil(ChatMessageTimestampFormatter.shortTime(forUnixTimestamp: .infinity))

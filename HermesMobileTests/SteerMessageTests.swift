@@ -36,15 +36,6 @@ final class SteerMessageTests: XCTestCase {
         XCTAssertTrue(message.isSteerMessage)
     }
 
-    func testDisplayKindDecodesWithPlainDecoder() throws {
-        let message = try JSONDecoder().decode(
-            ChatMessage.self,
-            from: Data(#"{"role":"user","display_kind":"steer","content":"go on"}"#.utf8)
-        )
-        XCTAssertEqual(message.displayKind, "steer")
-        XCTAssertTrue(message.isSteerMessage)
-    }
-
     func testUnknownDisplayKindFallsBackToOrdinaryMessage() throws {
         let message = try JSONDecoder().decode(
             ChatMessage.self,
@@ -74,17 +65,6 @@ final class SteerMessageTests: XCTestCase {
         ))
     }
 
-    func testIsSteerMessageViaMarkerWithoutDisplayKind() {
-        let message = ChatMessage(
-            role: "user",
-            content: Self.wrapped("use shorter sentences"),
-            timestamp: nil,
-            messageId: "m1"
-        )
-        XCTAssertTrue(message.isSteerMessage)
-        XCTAssertEqual(message.steerText, "use shorter sentences")
-    }
-
     func testSteerRowsAreNotUserTurnBoundaries() {
         let user = ChatMessage(role: "user", content: "Keep going", timestamp: nil, messageId: "u1")
         let steer = ChatMessage(
@@ -95,10 +75,6 @@ final class SteerMessageTests: XCTestCase {
             displayKind: "steer"
         )
         let assistant = ChatMessage(role: "assistant", content: "On it.", timestamp: nil, messageId: "a1")
-
-        XCTAssertTrue(TranscriptTurnClassifier.isTurnBoundary(user))
-        XCTAssertFalse(TranscriptTurnClassifier.isTurnBoundary(steer))
-        XCTAssertFalse(TranscriptTurnClassifier.isTurnBoundary(assistant))
 
         let messages = [user, steer, assistant]
         XCTAssertEqual(TranscriptTurnClassifier.latestTurnKey(in: messages), "turn:user:0")

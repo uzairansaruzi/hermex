@@ -96,7 +96,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
                 )
             }
 
-            return apiTestJSONResponse(#"{"error":"Upload failed."}"#, for: request)
+            return apiTestJSONResponse(#"{"error":"Upload failed."}"#, for: request, status: uploadCount == 2 ? 200 : 413)
         }
         let coordinator = makeCoordinator(client: client)
 
@@ -107,6 +107,13 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(coordinator.pendingAttachments.count, 1)
         XCTAssertEqual(coordinator.pendingAttachments.first?.name, "notes.txt")
         XCTAssertEqual(coordinator.uploadAttachmentErrorMessage, "Upload failed.")
+
+        coordinator.setUploadAttachmentError(nil)
+        await coordinator.uploadAttachment(data: Data("larger".utf8), filename: "larger.bin")
+
+        XCTAssertEqual(uploadCount, 3)
+        XCTAssertEqual(coordinator.pendingAttachments.map(\.name), ["notes.txt"])
+        XCTAssertNotNil(coordinator.uploadAttachmentErrorMessage)
     }
 
     func testDraftCopyFailureStopsBeforeNetworkUpload() async {
@@ -479,6 +486,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         let over = await coordinator.uploadAttachment(data: Data(repeating: 1, count: 20 * 1024 * 1024 + 1), filename: "over.bin")
         XCTAssertEqual(exact?.path, "/uploads/exact")
         XCTAssertNil(over)
+        XCTAssertNotNil(coordinator.uploadAttachmentErrorMessage)
         XCTAssertEqual(requests, 1)
         let saved = await files.savedNames()
         XCTAssertEqual(saved, ["saved-1-exact.bin"])

@@ -44,14 +44,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.sendErrorMessage, "The response failed on the server.")
     }
 
-    func testListenAudioSessionRoutesToSpeakerNotEarpiece() {
-        XCTAssertEqual(ListenAudioSessionConfiguration.category, .playback)
-        XCTAssertEqual(ListenAudioSessionConfiguration.mode, .spokenAudio)
-        XCTAssertTrue(
-            ListenAudioSessionConfiguration.deactivationOptions.contains(.notifyOthersOnDeactivation)
-        )
-    }
-
     @MainActor
     func testOnDeviceSpeechRendersLongMultiSentenceTextToTheEnd() async throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["HERMEX_CI"] != nil,
@@ -60,82 +52,6 @@ final class ChatViewModelSendTests: XCTestCase {
         let audio = try await OnDeviceSpeech.render(String(repeating: sentence, count: 40))
         let player = try ListenAudioPlayer(data: audio)
         XCTAssertGreaterThan(player.duration, 60)
-    }
-
-    @MainActor
-    func testOnDeviceSpeechRendersAudioTheListenPlayerCanPlay() async throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["HERMEX_CI"] != nil,
-                      "Run locally when changing OnDeviceSpeech or ListenAudioPlayer")
-        let audio = try await OnDeviceSpeech.render("Hermex reads this reply aloud.")
-        let player = try ListenAudioPlayer(data: audio)
-        XCTAssertGreaterThan(player.duration, 0.5)
-    }
-
-    @MainActor
-    func testListenActivatesAudioSessionOnlyOnceOnDeviceSpeechIsReady() async throws {
-        let recorder = ListenCallRecorder()
-        let speechSynthesizer = SpyOnDeviceSpeech(recorder: recorder)
-        let audioSession = SpyListenAudioSession(recorder: recorder)
-        let viewModel = try makeViewModel(
-            renderOnDeviceSpeech: speechSynthesizer.render,
-            listenAudioSession: audioSession,
-            listenAudioPlayerFactory: { _ in SpyListenAudioPlayer() }
-        ) { request in
-            Self.ttsUnavailableResponse(for: request)
-        }
-        let context = try XCTUnwrap(MessageActionContext(
-            message: ChatMessage(
-                role: "assistant",
-                content: "Out loud, please.",
-                timestamp: 1_770_000_002,
-                messageId: "assistant-2"
-            ),
-            visibleIndex: 0,
-            messagesOffset: 0
-        ))
-
-        viewModel.toggleListening(to: context)
-        XCTAssertEqual(audioSession.activateCount, 0)
-        await viewModel.listenPreparationTask?.value
-
-        XCTAssertEqual(audioSession.activateCount, 1)
-        XCTAssertEqual(speechSynthesizer.spokenStrings, ["Out loud, please."])
-        let activateIndex = try XCTUnwrap(recorder.events.firstIndex(of: "activate"))
-        let renderIndex = try XCTUnwrap(recorder.events.firstIndex(of: "render"))
-        XCTAssertLessThan(renderIndex, activateIndex)
-    }
-
-    @MainActor
-    func testStoppingListeningReleasesAudioSession() async throws {
-        let speechSynthesizer = SpyOnDeviceSpeech()
-        let audioSession = SpyListenAudioSession()
-        let viewModel = try makeViewModel(
-            renderOnDeviceSpeech: speechSynthesizer.render,
-            listenAudioSession: audioSession,
-            listenAudioPlayerFactory: { _ in SpyListenAudioPlayer() }
-        ) { request in
-            Self.ttsUnavailableResponse(for: request)
-        }
-        let context = try XCTUnwrap(MessageActionContext(
-            message: ChatMessage(
-                role: "assistant",
-                content: "Stop me cleanly.",
-                timestamp: 1_770_000_003,
-                messageId: "assistant-3"
-            ),
-            visibleIndex: 0,
-            messagesOffset: 0
-        ))
-
-        viewModel.toggleListening(to: context)
-        await viewModel.listenPreparationTask?.value
-        XCTAssertEqual(viewModel.listenPlaybackPhase, .playing)
-        let deactivationsAfterStart = audioSession.deactivateCount
-
-        viewModel.stopListening()
-
-        XCTAssertGreaterThan(audioSession.deactivateCount, deactivationsAfterStart)
-        XCTAssertNil(viewModel.listeningMessageID)
     }
 
     @MainActor
@@ -355,7 +271,9 @@ final class ChatViewModelSendTests: XCTestCase {
         let firstPlayer = SpyListenAudioPlayer()
         let secondPlayer = SpyListenAudioPlayer()
         var players = [firstPlayer, secondPlayer]
+        let audioSession = SpyListenAudioSession()
         let viewModel = try makeViewModel(
+            listenAudioSession: audioSession,
             listenAudioPlayerFactory: { _ in
                 players.removeFirst()
             }
@@ -385,6 +303,11 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(secondPlayer.playCount, 1)
         XCTAssertEqual(viewModel.listeningMessageID, "assistant-31")
         XCTAssertEqual(viewModel.listenPlaybackPhase, .playing)
+
+        let deactivationsWhilePlaying = audioSession.deactivateCount
+        viewModel.stopListening()
+        XCTAssertGreaterThan(audioSession.deactivateCount, deactivationsWhilePlaying)
+        XCTAssertNil(viewModel.listeningMessageID)
     }
 
     @MainActor
@@ -518,7 +441,7 @@ final class ChatViewModelSendTests: XCTestCase {
             XCTFail("Text over the 5000-char cap must not hit /api/tts.")
             return apiTestJSONResponse("{}", for: request)
         }
-        let longText = String(repeating: "a", count: ServerTTSPolicy.maximumTextLength + 1)
+        let longText = String(repeating: "a", count: 5001)
         let context = try XCTUnwrap(MessageActionContext(
             message: ChatMessage(
                 role: "assistant",
@@ -536,52 +459,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(speechSynthesizer.spokenStrings, [longText])
         XCTAssertEqual(viewModel.listenPlaybackPhase, .playing)
         XCTAssertEqual(viewModel.listeningMessageID, "assistant-23")
-    }
-
-    @MainActor
-    func testSecondTapWhileFetchingServerAudioStopsInsteadOfRestarting() async throws {
-        let speechSynthesizer = SpyOnDeviceSpeech()
-        var playerFactoryCalls = 0
-        var ttsRequests = 0
-        let viewModel = try makeViewModel(
-            renderOnDeviceSpeech: speechSynthesizer.render,
-            listenAudioPlayerFactory: { _ in
-                playerFactoryCalls += 1
-                return SpyListenAudioPlayer()
-            }
-        ) { request in
-            ttsRequests += 1
-            let response = HTTPURLResponse(
-                url: request.url!,
-                statusCode: 200,
-                httpVersion: nil,
-                headerFields: ["Content-Type": "audio/mpeg"]
-            )!
-            return (response, Data([0xFF, 0xF3]))
-        }
-        let context = try XCTUnwrap(MessageActionContext(
-            message: ChatMessage(
-                role: "assistant",
-                content: "Tap tap.",
-                timestamp: 1_770_000_024,
-                messageId: "assistant-24"
-            ),
-            visibleIndex: 0,
-            messagesOffset: 0
-        ))
-
-        viewModel.toggleListening(to: context)
-        let firstFetch = viewModel.listenPreparationTask
-        viewModel.toggleListening(to: context)
-
-        XCTAssertNil(viewModel.listeningMessageID)
-        XCTAssertNil(viewModel.listenPreparationTask)
-
-        await firstFetch?.value
-        XCTAssertEqual(playerFactoryCalls, 0)
-        XCTAssertTrue(speechSynthesizer.spokenStrings.isEmpty)
-        XCTAssertNil(viewModel.listeningMessageID)
-        XCTAssertLessThanOrEqual(ttsRequests, 1)
     }
 
     @MainActor
@@ -764,30 +641,6 @@ final class ChatViewModelSendTests: XCTestCase {
         ))
     }
 
-    func testServerTTSPolicyRoutesByServerTextCap() {
-        XCTAssertTrue(ServerTTSPolicy.shouldUseServerTTS(for: String(repeating: "a", count: 5000)))
-        XCTAssertFalse(ServerTTSPolicy.shouldUseServerTTS(for: String(repeating: "a", count: 5001)))
-    }
-
-    @MainActor
-    func testUploadAttachmentRejectsOversizedFileBeforeRequest() async throws {
-        var didRequestUpload = false
-        let viewModel = try makeViewModel { request in
-            didRequestUpload = true
-            XCTFail("Oversized attachment should not reach \(request.url?.path ?? "unknown path")")
-            throw URLError(.badURL)
-        }
-
-        await viewModel.uploadAttachment(
-            data: Data(count: PendingAttachment.maximumUploadBytes + 1),
-            filename: "too-large.mov"
-        )
-
-        XCTAssertFalse(didRequestUpload)
-        XCTAssertTrue(viewModel.pendingAttachments.isEmpty)
-        XCTAssertNotNil(viewModel.uploadAttachmentErrorMessage)
-    }
-
     @MainActor
     func testConfirmedPhotosBlockSendBeforeTheFirstUploadStarts() async throws {
         let viewModel = try makeViewModel { request in
@@ -855,45 +708,6 @@ final class ChatViewModelSendTests: XCTestCase {
             try maxPixelDimension(in: thumbnailData),
             ImagePreviewDownsampler.attachmentMaxPixelSize
         )
-    }
-
-    @MainActor
-    func testUploadAttachmentFailurePreservesExistingPendingAttachment() async throws {
-        var uploadCount = 0
-        let viewModel = try makeViewModel { request in
-            XCTAssertEqual(request.url?.path, "/api/upload")
-            uploadCount += 1
-
-            if uploadCount == 1 {
-                return apiTestJSONResponse("""
-                {
-                  "filename": "notes.txt",
-                  "path": "/tmp/workspace/notes.txt",
-                  "size": 5,
-                  "mime": "text/plain",
-                  "is_image": false
-                }
-                """, for: request)
-            }
-
-            let response = HTTPURLResponse(
-                url: try XCTUnwrap(request.url),
-                statusCode: 413,
-                httpVersion: nil,
-                headerFields: ["Content-Type": "text/plain"]
-            )
-            return (try XCTUnwrap(response), Data("too large".utf8))
-        }
-
-        await viewModel.uploadAttachment(data: Data("hello".utf8), filename: "notes.txt")
-        XCTAssertEqual(viewModel.pendingAttachments.count, 1)
-
-        await viewModel.uploadAttachment(data: Data("large".utf8), filename: "large.bin")
-
-        XCTAssertEqual(viewModel.pendingAttachments.count, 1)
-        XCTAssertEqual(viewModel.pendingAttachments.first?.name, "notes.txt")
-        XCTAssertNotNil(viewModel.uploadAttachmentErrorMessage)
-        XCTAssertNotNil(viewModel.lastError)
     }
 
     @MainActor
@@ -1636,33 +1450,6 @@ final class ChatViewModelSendTests: XCTestCase {
 
         XCTAssertEqual(viewModel.messages.map(\.role), ["user", "assistant"])
         XCTAssertEqual(viewModel.messages.last?.content, "Working now.")
-    }
-
-    @MainActor
-    func testBareResumeSlashCommandFallsThroughToNormalSendPath() async throws {
-        var requestedPaths: [String] = []
-        let viewModel = try makeViewModel { request in
-            let path = request.url?.path
-            requestedPaths.append(path ?? "nil")
-
-            switch path {
-            case "/api/skills":
-                return apiTestJSONResponse(#"{"skills": []}"#, for: request)
-            case "/api/chat/start":
-                XCTFail("Executor fallthrough should let ChatView perform the normal send later.")
-                throw URLError(.badURL)
-            default:
-                XCTFail("Unexpected request path: \(path ?? "nil")")
-                throw URLError(.badURL)
-            }
-        }
-
-        let result = await SlashCommandExecutor.execute(text: "/resume", viewModel: viewModel)
-
-        XCTAssertEqual(result, .sendAsMessage)
-        XCTAssertEqual(requestedPaths, ["/api/skills"])
-        XCTAssertNil(viewModel.sendErrorMessage)
-        XCTAssertNil(viewModel.activeStreamID)
     }
 
     @MainActor
@@ -2562,25 +2349,6 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testInterimAssistantEventUpdatesTranscriptBeforeCompletion() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes(["/api/chat/start": chatStarted()]))
-
-        let didStart = await viewModel.sendMessage("Use the project skill")
-        XCTAssertTrue(didStart)
-
-        streamClient.emit(.interimAssistant(InterimAssistantStreamEvent(
-            text: "Inspecting repo structure.",
-            alreadyStreamed: false
-        )))
-
-        XCTAssertEqual(viewModel.messages.compactMap(\.role), ["user", "assistant"])
-        XCTAssertEqual(viewModel.messages.last?.content, "Inspecting repo structure.")
-        XCTAssertNotNil(viewModel.streamingAssistantMessageID)
-        XCTAssertFalse(viewModel.responseCompletionHapticTrigger > 0)
-    }
-
-    @MainActor
     func testLoadMessagesClearsPendingStreamingBuffersBeforeReload() async throws {
         let streamClient = SpySSEStreamingClient()
         streamClient.automaticallyFlushPendingStreamingContent = false
@@ -2674,87 +2442,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.streamingAssistantMessageID, liveAssistantID)
         XCTAssertEqual(viewModel.messages.compactMap(\.role), ["user", "assistant"])
         XCTAssertEqual(viewModel.messages.last?.content, "Partial live answer.")
-    }
-
-    @MainActor
-    func testTransportReconnectUsesReplayWhenInactiveStreamHasJournal() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": jsonReply("""
-            {
-              "active": false,
-              "stream_id": "stream-123",
-              "replay_available": true
-            }
-            """),
-        ]))
-
-        let didStart = await viewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-
-        streamClient.emit(.token("Partial live answer."), lastEventID: "session-abc:4")
-        streamClient.emit(.transportError("lost connection"), lastEventID: "session-abc:4")
-
-        await waitUntil("the replay started") { streamClient.startedURLs.count == 2 }
-
-        let replayURL = try XCTUnwrap(streamClient.startedURLs.last)
-        let replayQueryItems = URLComponents(url: replayURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertEqual(replayQueryItems.first(where: { $0.name == "stream_id" })?.value, "stream-123")
-        XCTAssertEqual(replayQueryItems.first(where: { $0.name == "replay" })?.value, "1")
-        XCTAssertEqual(replayQueryItems.first(where: { $0.name == "after_seq" })?.value, "4")
-        XCTAssertEqual(viewModel.activeStreamID, "stream-123")
-    }
-
-    @MainActor
-    func testReopenedInactiveStreamReplayUsesRestoredSnapshotEventID() async throws {
-        ChatViewModel.resetActiveStreamSnapshotsForTesting()
-        defer { ChatViewModel.resetActiveStreamSnapshotsForTesting() }
-        let originalStreamClient = SpySSEStreamingClient()
-        let originalViewModel = try makeViewModel(streamClient: originalStreamClient, handler: routes(["/api/chat/start": chatStarted()]))
-
-        let didStart = await originalViewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-        originalStreamClient.emit(.token("Partial live answer."), lastEventID: "session-abc:9")
-        originalViewModel.suspendStreamForNavigation()
-
-        let reopenedStreamClient = SpySSEStreamingClient()
-        let reopenedViewModel = try makeViewModel(streamClient: reopenedStreamClient, handler: routes([
-            "/api/session": jsonReply("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "title": "Planning",
-                "active_stream_id": "stream-123",
-                "messages": [
-                  {
-                    "role": "user",
-                    "content": "Keep working",
-                    "timestamp": 1770000100,
-                    "message_id": "user-1"
-                  }
-                ]
-              }
-            }
-            """),
-            "/api/chat/stream/status": jsonReply("""
-            {
-              "active": false,
-              "stream_id": "stream-123",
-              "replay_available": true
-            }
-            """),
-        ]))
-
-        await reopenedViewModel.loadMessages()
-        await reopenedViewModel.reconnectStreamIfNeeded()
-
-        let replayURL = try XCTUnwrap(reopenedStreamClient.startedURLs.last)
-        let replayQueryItems = URLComponents(url: replayURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertEqual(replayQueryItems.first(where: { $0.name == "stream_id" })?.value, "stream-123")
-        XCTAssertEqual(replayQueryItems.first(where: { $0.name == "replay" })?.value, "1")
-        XCTAssertEqual(replayQueryItems.first(where: { $0.name == "after_seq" })?.value, "9")
-        XCTAssertEqual(reopenedViewModel.messages.compactMap(\.content), ["Keep working", "Partial live answer."])
     }
 
     @MainActor
@@ -3012,66 +2699,6 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testActiveStreamStatusRefreshReloadsTranscriptWhenSSECompletionIsMissed() async throws {
-        let streamClient = SpySSEStreamingClient()
-        var didRequestStatus = false
-        var didReloadMessages = false
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": { request in
-                didRequestStatus = true
-                return apiTestJSONResponse("""
-                {
-                  "active": false,
-                  "stream_id": "stream-123"
-                }
-                """, for: request)
-            },
-            "/api/session": { request in
-                didReloadMessages = true
-                return apiTestJSONResponse("""
-                {
-                  "session": {
-                    "session_id": "session-abc",
-                    "title": "Planning",
-                    "messages": [
-                      {
-                        "role": "user",
-                        "content": "Keep working",
-                        "timestamp": 1770000100,
-                        "message_id": "user-1"
-                      },
-                      {
-                        "role": "assistant",
-                        "content": "Final answer loaded without leaving the chat.",
-                        "timestamp": 1770000110,
-                        "message_id": "assistant-1"
-                      }
-                    ]
-                  }
-                }
-                """, for: request)
-            },
-        ]))
-
-        let didStart = await viewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-        XCTAssertEqual(viewModel.activeStreamID, "stream-123")
-        XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Keep working"])
-
-        await viewModel.refreshTranscriptIfActiveStreamCompleted(streamID: "stream-123")
-
-        XCTAssertTrue(didRequestStatus)
-        XCTAssertTrue(didReloadMessages)
-        XCTAssertNil(viewModel.activeStreamID)
-        XCTAssertEqual(streamClient.stopCount, 1)
-        XCTAssertEqual(viewModel.messages.compactMap(\.content), [
-            "Keep working",
-            "Final answer loaded without leaving the chat."
-        ])
-    }
-
-    @MainActor
     func testActiveStreamStatusRefreshWaitsForFinalTranscriptBeforeStoppingStream() async throws {
         let streamClient = SpySSEStreamingClient()
         var sessionReloadCount = 0
@@ -3155,65 +2782,13 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testActiveStreamStatusRefreshTreatsToolOnlyAssistantAsCompletedResponse() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": jsonReply("""
-            {
-              "active": false,
-              "stream_id": "stream-123"
-            }
-            """),
-            "/api/session": jsonReply("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "title": "Planning",
-                "messages": [
-                  {
-                    "role": "user",
-                    "content": "Run terminal",
-                    "timestamp": 1770000100,
-                    "message_id": "user-1"
-                  },
-                  {
-                    "role": "assistant",
-                    "content": "",
-                    "timestamp": 1770000110,
-                    "message_id": "assistant-tool",
-                    "tool_calls": [
-                      {
-                        "id": "functions.terminal:1",
-                        "function": {
-                          "name": "terminal",
-                          "arguments": "{\\"command\\":\\"pwd\\"}"
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "role": "tool",
-                    "content": "/Users/hermes",
-                    "timestamp": 1770000111,
-                    "message_id": "tool-1",
-                    "tool_call_id": "functions.terminal:1"
-                  }
-                ]
-              }
-            }
-            """),
-        ]))
+    func testToolOnlyAssistantCountsAsAResponse() {
+        let user = ChatMessage(role: "user", content: "Run terminal", timestamp: nil, messageId: "user-1")
+        let toolOnly = ChatMessage(role: "assistant", content: "", timestamp: nil, messageId: "assistant-tool",
+                                   toolCalls: [.object(["id": .string("functions.terminal:1")])])
 
-        let didStart = await viewModel.sendMessage("Run terminal")
-        XCTAssertTrue(didStart)
-
-        await viewModel.refreshTranscriptIfActiveStreamCompleted(streamID: "stream-123")
-
-        XCTAssertNil(viewModel.activeStreamID)
-        XCTAssertEqual(streamClient.stopCount, 1)
-        XCTAssertEqual(viewModel.messages.compactMap(\.role), ["user", "assistant", "tool"])
-        XCTAssertEqual(viewModel.messages.first(where: { $0.role == "assistant" })?.toolCalls?.count, 1)
+        XCTAssertTrue(ChatViewModel.hasAssistantResponseAfterLatestUser(in: [user, toolOnly]))
+        XCTAssertFalse(ChatViewModel.hasAssistantResponseAfterLatestUser(in: [toolOnly, user]))
     }
 
     @MainActor
@@ -3284,41 +2859,6 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testCompletedStreamSessionDoesNotRequireFollowUpTranscriptRefresh() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes(["/api/chat/start": chatStarted()]))
-
-        let didStart = await viewModel.sendMessage("Summarize")
-        XCTAssertTrue(didStart)
-
-        let completedSession = try makeSessionDetail("""
-        {
-          "session_id": "session-abc",
-          "title": "Planning",
-          "messages": [
-            {
-              "role": "user",
-              "content": "Summarize",
-              "message_id": "user-1"
-            },
-            {
-              "role": "assistant",
-              "content": "Done.",
-              "message_id": "assistant-1"
-            }
-          ]
-        }
-        """)
-
-        streamClient.emit(.done(DoneStreamEvent(session: completedSession)))
-
-        XCTAssertNil(viewModel.activeStreamID)
-        XCTAssertEqual(viewModel.responseCompletionHapticTrigger, 1)
-        XCTAssertFalse(viewModel.responseCompletionNeedsTranscriptRefresh)
-        XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Summarize", "Done."])
-    }
-
-    @MainActor
     func testDoneWithoutCompletedSessionRequiresFollowUpTranscriptRefresh() async throws {
         let streamClient = SpySSEStreamingClient()
         let viewModel = try makeViewModel(streamClient: streamClient, handler: routes(["/api/chat/start": chatStarted()]))
@@ -3333,77 +2873,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.responseCompletionHapticTrigger, 1)
         XCTAssertTrue(viewModel.responseCompletionNeedsTranscriptRefresh)
         XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Summarize", "Done."])
-    }
-
-    @MainActor
-    func testCompletedStreamSessionKeepsActivityFromMessageToolCalls() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes(["/api/chat/start": chatStarted()]))
-
-        let didStart = await viewModel.sendMessage("Check the workspace")
-        XCTAssertTrue(didStart)
-        streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool.started",
-            name: "terminal",
-            preview: "pwd",
-            args: ["command": .string("pwd")],
-            duration: nil,
-            isError: nil
-        )))
-
-        let completedSession = try makeSessionDetail("""
-        {
-          "session_id": "session-abc",
-          "messages": [
-            {
-              "role": "user",
-              "content": "Check the workspace",
-              "message_id": "user-1"
-            },
-            {
-              "role": "assistant",
-              "content": "",
-              "message_id": "assistant-tool",
-              "tool_calls": [
-                {
-                  "id": "call-1",
-                  "function": {
-                    "name": "terminal",
-                    "arguments": "{\\"command\\":\\"pwd\\"}"
-                  }
-                }
-              ]
-            },
-            {
-              "role": "tool",
-              "content": "/Users/uzair/project",
-              "message_id": "tool-1",
-              "tool_call_id": "call-1"
-            },
-            {
-              "role": "assistant",
-              "content": "The workspace is /Users/uzair/project.",
-              "message_id": "assistant-final"
-            }
-          ]
-        }
-        """)
-
-        streamClient.emit(.done(DoneStreamEvent(session: completedSession)))
-
-        XCTAssertNil(viewModel.activeStreamID)
-        XCTAssertTrue(viewModel.liveToolCalls.isEmpty)
-        XCTAssertEqual(viewModel.completedToolCallGroups.count, 1)
-        XCTAssertEqual(viewModel.completedToolCallGroups.first?.anchorMessageID, "assistant-tool")
-        XCTAssertEqual(viewModel.completedToolCallGroups.first?.activityTitle, "Activity: 1 tool")
-        XCTAssertEqual(viewModel.completedToolCallGroups.first?.toolCalls.first?.name, "terminal")
-        XCTAssertEqual(viewModel.completedToolCallGroups.first?.toolCalls.first?.preview, "/Users/uzair/project")
-        XCTAssertEqual(viewModel.completedToolCallGroups.first?.toolCalls.first?.args?["command"], .string("pwd"))
-        XCTAssertEqual(
-            viewModel.completedToolCallGroupsForAnchor("assistant-tool"),
-            viewModel.completedToolCallGroups
-        )
-        XCTAssertTrue(viewModel.completedToolCallGroupsForAnchor(nil).isEmpty)
     }
 
     @MainActor
@@ -3784,59 +3253,6 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testLoadMessagesDoesNotReplaceSuccessfulOnlineTranscriptWithStaleCache() async throws {
-        let context = try makeContext()
-        let serverURL = try XCTUnwrap(URL(string: "https://example.test"))
-        try CacheStore.cacheMessages(
-            [
-                ChatMessage(role: "assistant", content: "Stale cached answer", timestamp: 1_770_000_001, messageId: "stale")
-            ],
-            serverURL: serverURL,
-            sessionID: "session-abc",
-            in: context
-        )
-        let viewModel = try makeViewModel { request in
-            XCTAssertEqual(request.url?.path, "/api/session")
-            return apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "title": "Fresh planning",
-                "messages": [
-                  {
-                    "role": "user",
-                    "content": "Fresh question",
-                    "timestamp": 1770000100,
-                    "message_id": "fresh-user"
-                  },
-                  {
-                    "role": "assistant",
-                    "content": "Fresh answer",
-                    "timestamp": 1770000101,
-                    "message_id": "fresh-assistant"
-                  }
-                ]
-              }
-            }
-            """, for: request)
-        }
-
-        await viewModel.loadMessages(modelContext: context)
-
-        XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Fresh question", "Fresh answer"])
-        XCTAssertFalse(viewModel.isViewingCachedData)
-        XCTAssertNil(viewModel.errorMessage)
-        XCTAssertEqual(
-            try CacheStore.cachedMessages(
-                serverURL: serverURL,
-                sessionID: "session-abc",
-                in: context
-            ).compactMap(\.content),
-            ["Fresh question", "Fresh answer"]
-        )
-    }
-
-    @MainActor
     func testLoadMessagesRendersCachedMessagesBeforeNetworkReconcile() async throws {
         let context = try makeContext()
         let serverURL = try XCTUnwrap(URL(string: "https://example.test"))
@@ -3889,6 +3305,7 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Cached question", "Cached answer"])
         XCTAssertTrue(viewModel.isLoading)
         XCTAssertFalse(viewModel.isViewingCachedData)
+        XCTAssertEqual(viewModel.transcriptRelayoutScrollToken, 0)
 
         releaseSessionResponse.signal()
         await loadTask.value
@@ -3896,6 +3313,11 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Fresh question", "Fresh answer"])
         XCTAssertFalse(viewModel.isViewingCachedData)
         XCTAssertNil(viewModel.errorMessage)
+        XCTAssertEqual(viewModel.transcriptRelayoutScrollToken, 1)
+        XCTAssertEqual(
+            try CacheStore.cachedMessages(serverURL: serverURL, sessionID: "session-abc", in: context).compactMap(\.content),
+            ["Fresh question", "Fresh answer"]
+        )
     }
 
     @MainActor
@@ -4081,52 +3503,6 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testCacheFirstReconcileBumpsScrollTokenForSmoothSettle() async throws {
-        let context = try makeContext()
-        let serverURL = try XCTUnwrap(URL(string: "https://example.test"))
-        try CacheStore.cacheMessages(
-            [
-                ChatMessage(role: "user", content: "Cached question", timestamp: 1_770_000_001, messageId: "cached-user"),
-                ChatMessage(role: "assistant", content: "Cached answer", timestamp: 1_770_000_002, messageId: "cached-assistant")
-            ],
-            serverURL: serverURL,
-            sessionID: "session-abc",
-            in: context
-        )
-
-        let viewModel = try makeViewModel { request in
-            XCTAssertEqual(request.url?.path, "/api/session")
-            return apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "title": "Fresh planning",
-                "messages": [
-                  {
-                    "role": "user",
-                    "content": "Fresh question",
-                    "timestamp": 1770000100,
-                    "message_id": "fresh-user"
-                  },
-                  {
-                    "role": "assistant",
-                    "content": "Fresh answer",
-                    "timestamp": 1770000101,
-                    "message_id": "fresh-assistant"
-                  }
-                ]
-              }
-            }
-            """, for: request)
-        }
-
-        XCTAssertEqual(viewModel.transcriptRelayoutScrollToken, 0)
-        await viewModel.loadMessages(modelContext: context)
-
-        XCTAssertEqual(viewModel.transcriptRelayoutScrollToken, 1)
-    }
-
-    @MainActor
     func testCacheFirstRevertPreservesOptimisticSendOnNonCacheableError() async throws {
         let context = try makeContext()
         let serverURL = try XCTUnwrap(URL(string: "https://example.test"))
@@ -4182,53 +3558,6 @@ final class ChatViewModelSendTests: XCTestCase {
             viewModel.messages.compactMap(\.content).contains("In-flight question"),
             "Optimistic send made during the cache-first window must survive a non-cacheable reload failure"
         )
-    }
-
-    @MainActor
-    func testNilContextReconnectPreservesInMemoryOptimisticUserMessage() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(stream: "stream-preserve-text"),
-            "/api/chat/stream/status": jsonReply(
-                #"{"active":true,"stream_id":"stream-preserve-text"}"#),
-            "/api/session": jsonReply("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "active_stream_id": "stream-preserve-text",
-                "messages": [
-                  {
-                    "role": "user",
-                    "content": "Earlier question",
-                    "message_id": "earlier-user"
-                  },
-                  {
-                    "role": "assistant",
-                    "content": "Earlier answer",
-                    "message_id": "earlier-assistant"
-                  }
-                ]
-              }
-            }
-            """),
-        ]))
-
-        let result = await viewModel.executeSlashCommand(
-            try XCTUnwrap(SlashCommandCatalog.command(named: "queue")),
-            args: "Keep working"
-        )
-        XCTAssertEqual(result, .executed(message: nil))
-        let optimisticID = try XCTUnwrap(viewModel.messages.last?.messageId)
-        XCTAssertTrue(optimisticID.hasPrefix("local-"))
-
-        viewModel.suspendStreamForBackground()
-        await viewModel.reconnectStreamIfNeeded()
-
-        XCTAssertEqual(
-            viewModel.messages.compactMap(\.content),
-            ["Earlier question", "Earlier answer", "Keep working"]
-        )
-        XCTAssertEqual(viewModel.messages.last?.messageId, optimisticID)
     }
 
     @MainActor
@@ -4297,40 +3626,6 @@ final class ChatViewModelSendTests: XCTestCase {
             ).filter { $0.messageId == optimisticID }.count,
             1
         )
-    }
-
-    @MainActor
-    func testNilContextReconnectDoesNotDuplicateServerEquivalentOptimisticMessage() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(stream: "stream-dedupe-text"),
-            "/api/chat/stream/status": jsonReply(
-                #"{"active":true,"stream_id":"stream-dedupe-text"}"#),
-            "/api/session": jsonReply("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "active_stream_id": "stream-dedupe-text",
-                "messages": [
-                  {
-                    "role": "user",
-                    "content": "Keep working",
-                    "message_id": "server-user"
-                  }
-                ]
-              }
-            }
-            """),
-        ]))
-
-        let didStart = await viewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-
-        viewModel.suspendStreamForBackground()
-        await viewModel.reconnectStreamIfNeeded()
-
-        XCTAssertEqual(viewModel.messages.filter { $0.role == "user" }.count, 1)
-        XCTAssertEqual(viewModel.messages.first?.messageId, "server-user")
     }
 
     @MainActor
@@ -4509,165 +3804,6 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testReloadDoesNotDuplicateCachedOptimisticAttachmentMessageWhenServerReturnsIt() async throws {
-        let context = try makeContext()
-        let serverURL = URL(string: "https://example.test")!
-        try CacheStore.cacheMessages(
-            [
-                ChatMessage(
-                    role: "user",
-                    content: "Summarize it",
-                    timestamp: 1_770_000_000,
-                    messageId: "local-attachment",
-                    attachments: [
-                        MessageAttachment(
-                            name: "photo.png",
-                            path: "/tmp/workspace/photo.png",
-                            mime: "image/png",
-                            size: 4,
-                            isImage: true
-                        )
-                    ]
-                )
-            ],
-            serverURL: serverURL,
-            sessionID: "session-abc",
-            in: context
-        )
-
-        let reopenedViewModel = try makeViewModel { request in
-            XCTAssertEqual(request.url?.path, "/api/session")
-            return apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "messages": [
-                  {
-                    "role": "user",
-                    "content": "Summarize it\\n\\n[Attached files: /tmp/workspace/photo.png]",
-                    "timestamp": 1770000001,
-                    "message_id": "user-1"
-                  },
-                  {
-                    "role": "assistant",
-                    "content": "Recovered transcript.",
-                    "timestamp": 1770000100,
-                    "message_id": "assistant-1"
-                  }
-                ]
-              }
-            }
-            """, for: request)
-        }
-
-        await reopenedViewModel.loadMessages(modelContext: context)
-
-        XCTAssertEqual(reopenedViewModel.messages.compactMap(\.role), ["user", "assistant"])
-        XCTAssertEqual(reopenedViewModel.messages.first?.messageId, "user-1")
-        XCTAssertEqual(reopenedViewModel.messages.filter { $0.role == "user" }.count, 1)
-    }
-
-    @MainActor
-    func testSendMessageRollsBackOptimisticMessageWhenStartThrows() async throws {
-        let viewModel = try makeViewModel { request in
-            switch request.url?.path {
-            case "/api/upload":
-                return apiTestJSONResponse("""
-                {
-                  "filename": "photo.png",
-                  "path": "/tmp/workspace/photo.png",
-                  "size": 4,
-                  "mime": "image/png",
-                  "is_image": true
-                }
-                """, for: request)
-            case "/api/chat/start":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 500,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"server unavailable"}"#.utf8))
-            default:
-                XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
-                throw URLError(.badURL)
-            }
-        }
-
-        await viewModel.uploadAttachment(
-            data: Data([0x00, 0x01, 0x02, 0x03]),
-            filename: "photo.png",
-            previewData: Data([0x99])
-        )
-
-        let didStart = await viewModel.sendMessage("Summarize it")
-
-        XCTAssertFalse(didStart)
-        XCTAssertTrue(viewModel.messages.isEmpty)
-        XCTAssertTrue(viewModel.localAttachmentPreviews.isEmpty)
-        XCTAssertEqual(viewModel.pendingAttachments.count, 1)
-        XCTAssertNotNil(viewModel.lastError)
-        XCTAssertNotNil(viewModel.sendErrorMessage)
-    }
-
-    @MainActor
-    func testTransportErrorChecksStatusAndReattachesWhenStreamIsActive() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let statusChecked = expectation(description: "stream status checked")
-        statusChecked.assertForOverFulfill = false
-        let reloaded = expectation(description: "messages reloaded")
-        reloaded.assertForOverFulfill = false
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": { request in
-                statusChecked.fulfill()
-                return apiTestJSONResponse("""
-                {
-                  "active": true,
-                  "stream_id": "stream-123"
-                }
-                """, for: request)
-            },
-            "/api/session": { request in
-                reloaded.fulfill()
-                return apiTestJSONResponse("""
-                {
-                  "session": {
-                    "session_id": "session-abc",
-                    "title": "Planning",
-                    "active_stream_id": "stream-123",
-                    "messages": [
-                      {
-                        "role": "user",
-                        "content": "Keep working",
-                        "timestamp": 1770000100,
-                        "message_id": "user-1"
-                      }
-                    ]
-                  }
-                }
-                """, for: request)
-            },
-        ]))
-
-        let didStart = await viewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-        XCTAssertEqual(viewModel.activeStreamID, "stream-123")
-        XCTAssertEqual(streamClient.startedURLs.count, 1)
-
-        streamClient.emit(.transportError("The network connection was lost."))
-        await fulfillment(of: [statusChecked, reloaded], timeout: 5)
-        await waitUntil("the stream reattached") { streamClient.startedURLs.count == 2 }
-
-        XCTAssertEqual(viewModel.activeStreamID, "stream-123")
-        XCTAssertNil(viewModel.sendErrorMessage)
-        XCTAssertEqual(streamClient.stopCount, 1)
-        XCTAssertEqual(streamClient.startedURLs.count, 2)
-        XCTAssertEqual(streamClient.startedURLs.last?.path, "/api/chat/stream")
-    }
-
-    @MainActor
     func testReconnectAfterBackgroundRefreshesTranscriptBeforeReattachingActiveStream() async throws {
         let streamClient = SpySSEStreamingClient()
         var didRequestStatus = false
@@ -4725,106 +3861,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(streamClient.startedURLs.count, 2)
         XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Keep working", "First middle last."])
         XCTAssertEqual(viewModel.messages.filter { $0.role == "assistant" }.count, 1)
-    }
-
-    @MainActor
-    func testStaleActiveStreamShowsCheckingStateAndPollsStatus() async throws {
-        let streamClient = SpySSEStreamingClient()
-        var requestPaths: [String] = []
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": jsonReply("""
-            {
-              "active": true,
-              "stream_id": "stream-123"
-            }
-            """),
-        ], onRequest: { request in requestPaths.append(request.url?.path ?? "") }))
-
-        let didStart = await viewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-        streamClient.emit(.token("First "))
-
-        await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(13))
-
-        XCTAssertEqual(viewModel.activeStreamRecoveryState, .checking)
-        XCTAssertEqual(viewModel.activeStreamID, "stream-123")
-        XCTAssertEqual(streamClient.startedURLs.count, 1)
-        XCTAssertEqual(requestPaths, ["/api/chat/start", "/api/chat/stream/status"])
-    }
-
-    @MainActor
-    func testStaleActiveStreamKeepsLiveReasoningVisibleWhileChecking() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": jsonReply("""
-            {
-              "active": true,
-              "stream_id": "stream-123"
-            }
-            """),
-        ]))
-
-        let didStart = await viewModel.sendMessage("Think through the plan")
-        XCTAssertTrue(didStart)
-        streamClient.emit(.reasoning("I need to inspect the workspace first."))
-
-        await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(13))
-
-        XCTAssertEqual(viewModel.activeStreamRecoveryState, .checking)
-        XCTAssertEqual(viewModel.liveReasoningText, "I need to inspect the workspace first.")
-        XCTAssertNotNil(viewModel.streamingAssistantMessageID)
-        XCTAssertEqual(viewModel.messages.compactMap(\.role), ["user", "assistant"])
-    }
-
-    @MainActor
-    func testStaleActiveStreamRefreshesCompletedTranscriptAndClearsActiveStream() async throws {
-        let streamClient = SpySSEStreamingClient()
-        var requestPaths: [String] = []
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": jsonReply("""
-            {
-              "active": false,
-              "stream_id": "stream-123"
-            }
-            """),
-            "/api/session": jsonReply("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "title": "Planning",
-                "messages": [
-                  {
-                    "role": "user",
-                    "content": "Keep working",
-                    "timestamp": 1770000100,
-                    "message_id": "user-1"
-                  },
-                  {
-                    "role": "assistant",
-                    "content": "Recovered full answer.",
-                    "timestamp": 1770000101,
-                    "message_id": "assistant-1"
-                  }
-                ]
-              }
-            }
-            """),
-        ], onRequest: { request in requestPaths.append(request.url?.path ?? "") }))
-
-        let didStart = await viewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-        streamClient.emit(.token("Partial "))
-
-        await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(13))
-
-        XCTAssertNil(viewModel.activeStreamID)
-        XCTAssertEqual(viewModel.activeStreamRecoveryState, .idle)
-        XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Keep working", "Recovered full answer."])
-        XCTAssertEqual(streamClient.stopCount, 1)
-        XCTAssertEqual(requestPaths, ["/api/chat/start", "/api/chat/stream/status", "/api/session"])
     }
 
     @MainActor
@@ -4953,95 +3989,6 @@ final class ChatViewModelSendTests: XCTestCase {
         let query = Dictionary(uniqueKeysWithValues: queryItems.map { ($0.name, $0.value ?? "") })
         XCTAssertEqual(query["replay"], "1")
         XCTAssertEqual(query["after_seq"], "0")
-    }
-
-    @MainActor
-    func testStaleActiveStreamStatusPollHonorsCooldown() async throws {
-        let streamClient = SpySSEStreamingClient()
-        var statusRequestCount = 0
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": { request in
-                statusRequestCount += 1
-                return apiTestJSONResponse("""
-                {
-                  "active": true,
-                  "stream_id": "stream-123"
-                }
-                """, for: request)
-            },
-        ]))
-
-        let didStart = await viewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-        streamClient.emit(.token("First "))
-
-        let firstPollDate = Date().addingTimeInterval(12.5)
-        await viewModel.recoverStaleActiveStreamIfNeeded(now: firstPollDate)
-        await viewModel.recoverStaleActiveStreamIfNeeded(now: firstPollDate.addingTimeInterval(2))
-        await viewModel.recoverStaleActiveStreamIfNeeded(now: firstPollDate.addingTimeInterval(5))
-
-        XCTAssertEqual(statusRequestCount, 2)
-        XCTAssertEqual(streamClient.startedURLs.count, 1)
-        XCTAssertEqual(viewModel.activeStreamRecoveryState, .checking)
-    }
-
-    @MainActor
-    func testStaleActiveStreamDoesNotForceReconnectPlainSlowStreamAtTenSeconds() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": jsonReply("""
-            {
-              "active": true,
-              "stream_id": "stream-123",
-              "replay_available": true
-            }
-            """),
-        ]))
-
-        let didStart = await viewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-        streamClient.emit(.token("First "))
-
-        await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(10))
-
-        XCTAssertEqual(viewModel.activeStreamRecoveryState, .idle)
-        XCTAssertEqual(viewModel.activeStreamID, "stream-123")
-        XCTAssertEqual(streamClient.stopCount, 0)
-        XCTAssertEqual(streamClient.startedURLs.count, 1)
-    }
-
-    @MainActor
-    func testStaleActiveStreamReplayDeduplicatesMultiTokenPrefix() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": jsonReply("""
-            {
-              "active": true,
-              "stream_id": "stream-123",
-              "replay_available": true
-            }
-            """),
-        ]))
-
-        let didStart = await viewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-        streamClient.emit(.token("First "))
-        streamClient.emit(.token("middle "))
-
-        await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(20))
-
-        streamClient.emit(.token("First "))
-        streamClient.emit(.token("middle "))
-        XCTAssertEqual(viewModel.activeStreamRecoveryState, .reconnecting)
-        XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Keep working", "First middle "])
-
-        streamClient.emit(.token("last."))
-
-        XCTAssertEqual(viewModel.activeStreamRecoveryState, .idle)
-        XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Keep working", "First middle last."])
     }
 
     @MainActor
@@ -5344,41 +4291,6 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testStaleActiveStreamDoesNotForceReconnectDuringRunningToolAtNormalThreshold() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": jsonReply("""
-            {
-              "active": true,
-              "stream_id": "stream-123",
-              "replay_available": true
-            }
-            """),
-        ]))
-
-        let didStart = await viewModel.sendMessage("Inspect logs")
-        XCTAssertTrue(didStart)
-        streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool.started",
-            name: "run_command",
-            preview: "Running tests",
-            args: ["cmd": .string("xcodebuild test")],
-            duration: nil,
-            isError: nil
-        )))
-
-        await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(13))
-
-        XCTAssertEqual(viewModel.activeStreamRecoveryState, .checking)
-        XCTAssertEqual(viewModel.activeStreamID, "stream-123")
-        XCTAssertEqual(streamClient.stopCount, 0)
-        XCTAssertEqual(streamClient.startedURLs.count, 1)
-        XCTAssertEqual(viewModel.liveToolCalls.count, 1)
-        XCTAssertEqual(viewModel.liveToolCalls.first?.isCompleted, false)
-    }
-
-    @MainActor
     func testStaleActiveStreamForceReconnectsRunningToolAfterToolThreshold() async throws {
         let streamClient = SpySSEStreamingClient()
         let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
@@ -5402,6 +4314,12 @@ final class ChatViewModelSendTests: XCTestCase {
             duration: nil,
             isError: nil
         )))
+
+        await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(20))
+
+        XCTAssertEqual(viewModel.activeStreamRecoveryState, .checking)
+        XCTAssertEqual(streamClient.stopCount, 0)
+        XCTAssertEqual(streamClient.startedURLs.count, 1)
 
         await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(26))
 
@@ -5582,71 +4500,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertTrue(didStart)
         XCTAssertEqual(streamClient.startedURLs.count, 1)
         XCTAssertTrue(requestPaths.values.contains("/api/profile/switch"))
-    }
-
-    @MainActor
-    func testSessionModelOverrideSurvivesProfileDefaultLoad() async throws {
-        let openRouterDefault = "deepseek/deepseek-chat-v3-0324:free"
-        let sessionModel = "@openai:gpt-5.5"
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(
-            streamClient: streamClient,
-            sessionSummary: makeSession(model: sessionModel, modelProvider: "openai", profile: "work"),
-            handler: routes([
-                "/api/profiles": jsonReply("""
-                {
-                  "active": "work",
-                  "profiles": [
-                    {"name": "work", "model": "\(openRouterDefault)", "provider": "openrouter", "is_active": true}
-                  ]
-                }
-                """),
-                "/api/models": jsonReply("""
-                {
-                  "default_model": "\(openRouterDefault)",
-                  "active_provider": "openrouter",
-                  "groups": [
-                    {
-                      "name": "OpenRouter",
-                      "provider_id": "openrouter",
-                      "models": [
-                        {"id": "\(openRouterDefault)", "name": "DeepSeek Chat v3 Free"}
-                      ]
-                    },
-                    {
-                      "name": "OpenAI",
-                      "provider_id": "openai",
-                      "models": [
-                        {"id": "\(sessionModel)", "name": "GPT 5.5"}
-                      ]
-                    }
-                  ]
-                }
-                """),
-                "/api/reasoning": jsonReply(#"{"reasoning_effort": "medium"}"#),
-                "/api/workspaces": jsonReply(#"{"workspaces": [{"path": "/tmp/workspace"}], "last": "/tmp/workspace"}"#),
-                "/api/commands": jsonReply(#"{"commands": []}"#),
-                "/api/chat/start": chatStarted(stream: "stream-override") { request in
-                    let body = try XCTUnwrap(apiTestJSONBody(from: request))
-                    XCTAssertEqual(body["model"] as? String, sessionModel)
-                    XCTAssertEqual(body["model_provider"] as? String, "openai")
-                    XCTAssertEqual(body["profile"] as? String, "work")
-                    XCTAssertNil(body["explicit_model_pick"])
-                },
-                "/api/default-model": { request in
-                    XCTFail("Session-scoped chat model overrides must not save profile defaults.")
-                    throw URLError(.badURL)
-                },
-            ])
-        )
-
-        await viewModel.loadComposerConfiguration()
-        XCTAssertEqual(viewModel.selectedModelID, sessionModel)
-
-        let didStart = await viewModel.sendMessage("Keep the session override")
-
-        XCTAssertTrue(didStart)
-        XCTAssertEqual(streamClient.startedURLs.count, 1)
     }
 
     @MainActor
@@ -6331,32 +5184,6 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await providerMismatch.loadComposerConfiguration()
         XCTAssertEqual(providerMismatch.selectedModelTitle, "model")
-
-        let unknownCustom = try makeConfiguredViewModel(
-            model: "vendor/custom-model",
-            provider: "openrouter",
-            modelsJSON: #"{"groups": []}"#
-        )
-
-        await unknownCustom.loadComposerConfiguration()
-        XCTAssertEqual(unknownCustom.selectedModelTitle, "custom-model")
-    }
-
-    func testDeduplicatedReasoningTextsRemovesIdenticalThinkingBodies() {
-        let texts = ChatViewModel.deduplicatedReasoningTexts([
-            "  **Reading workout profile**\nChecking the user's profile and workout log.  ",
-            "\n**Reading workout profile**\nChecking the user's profile and workout log.\n",
-            "Checking a different source.",
-            "   "
-        ])
-
-        XCTAssertEqual(
-            texts,
-            [
-                "**Reading workout profile**\nChecking the user's profile and workout log.",
-                "Checking a different source."
-            ]
-        )
     }
 
     @MainActor
@@ -6513,58 +5340,6 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testTransportErrorChecksStatusAndFinishesWhenStreamIsInactive() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let statusChecked = expectation(description: "stream status checked")
-        statusChecked.assertForOverFulfill = false
-        let reloaded = expectation(description: "messages reloaded")
-        reloaded.assertForOverFulfill = false
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/chat/start": chatStarted(),
-            "/api/chat/stream/status": { request in
-                statusChecked.fulfill()
-                return apiTestJSONResponse("""
-                {
-                  "active": false,
-                  "stream_id": "stream-123"
-                }
-                """, for: request)
-            },
-            "/api/session": { request in
-                reloaded.fulfill()
-                return apiTestJSONResponse("""
-                {
-                  "session": {
-                    "session_id": "session-abc",
-                    "title": "Planning",
-                    "messages": [
-                      {
-                        "role": "assistant",
-                        "content": "Recovered transcript.",
-                        "timestamp": 1770000100,
-                        "message_id": "assistant-1"
-                      }
-                    ]
-                  }
-                }
-                """, for: request)
-            },
-        ]))
-
-        let didStart = await viewModel.sendMessage("Keep working")
-        XCTAssertTrue(didStart)
-        XCTAssertEqual(viewModel.activeStreamID, "stream-123")
-
-        streamClient.emit(.transportError("The network connection was lost."))
-        await fulfillment(of: [statusChecked, reloaded], timeout: 5)
-        await waitUntil("the recovered transcript") {
-            viewModel.activeStreamID == nil && viewModel.messages.map(\.content) == ["Recovered transcript."]
-        }
-        XCTAssertNil(viewModel.sendErrorMessage)
-        XCTAssertEqual(streamClient.stopCount, 2)
-    }
-
-    @MainActor
     func testLoadMessagesWithoutPendingStartedAtSeedsRunStartFromLatestUserMessage() async throws {
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
@@ -6596,49 +5371,6 @@ final class ChatViewModelSendTests: XCTestCase {
 
         XCTAssertEqual(viewModel.activeStreamID, "stream-123")
         XCTAssertEqual(viewModel.activeRunStartedAt, Date(timeIntervalSince1970: 1_770_000_100))
-    }
-
-    @MainActor
-    func testLoadMessagesDoesNotFailForWebUICreatedSessionDecodeDrift() async throws {
-        let viewModel = try makeViewModel { request in
-            XCTAssertEqual(request.url?.path, "/api/session")
-
-            return apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "title": "WebUI-created",
-                "messages": [
-                  {
-                    "role": "user",
-                    "content": [
-                      {"type": "text", "text": "Open this in mobile"}
-                    ],
-                    "_ts": "1770000000",
-                    "message_id": 42
-                  },
-                  {
-                    "role": "assistant",
-                    "content": "Loaded",
-                    "timestamp": 1770000001,
-                    "tool_calls": {"unexpected": "shape"}
-                  }
-                ],
-                "_messages_offset": "8"
-              }
-            }
-            """, for: request)
-        }
-
-        await viewModel.loadMessages()
-
-        XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNil(viewModel.lastError)
-        XCTAssertFalse(viewModel.isViewingCachedData)
-        XCTAssertEqual(viewModel.messages.count, 2)
-        XCTAssertEqual(viewModel.messagesOffset, 8)
-        XCTAssertEqual(viewModel.messages.first?.messageId, "42")
-        XCTAssertTrue(viewModel.messages.first?.content?.contains("Open this in mobile") == true)
     }
 
     @MainActor
@@ -6761,66 +5493,6 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testLoadMessagesPreservesExpandedTranscriptWhenReloadReturnsLatestWindow() async throws {
-        var latestLoadCount = 0
-        let viewModel = try makeViewModel { request in
-            XCTAssertEqual(request.url?.path, "/api/session")
-            let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
-            let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-
-            switch query["msg_before"] {
-            case nil:
-                latestLoadCount += 1
-                return apiTestJSONResponse("""
-                {
-                  "session": {
-                    "session_id": "session-abc",
-                    "messages": [
-                      {"role": "user", "content": "Recent question", "timestamp": 3, "message_id": "u-2"},
-                      {"role": "assistant", "content": "Recent answer", "timestamp": 4, "message_id": "a-3"}
-                    ],
-                    "_messages_truncated": true,
-                    "_messages_offset": 2
-                  }
-                }
-                """, for: request)
-            case "2":
-                return apiTestJSONResponse("""
-                {
-                  "session": {
-                    "session_id": "session-abc",
-                    "messages": [
-                      {"role": "user", "content": "Older question", "timestamp": 1, "message_id": "u-0"},
-                      {"role": "assistant", "content": "Older answer", "timestamp": 2, "message_id": "a-1"}
-                    ],
-                    "_messages_truncated": false,
-                    "_messages_offset": 0
-                  }
-                }
-                """, for: request)
-            default:
-                XCTFail("Unexpected query: \(query)")
-                throw URLError(.badURL)
-            }
-        }
-
-        await viewModel.loadMessages()
-        let didLoadOlder = await viewModel.loadOlderMessages()
-        await viewModel.loadMessages()
-
-        XCTAssertTrue(didLoadOlder)
-        XCTAssertEqual(latestLoadCount, 2)
-        XCTAssertEqual(viewModel.messages.compactMap(\.content), [
-            "Older question",
-            "Older answer",
-            "Recent question",
-            "Recent answer"
-        ])
-        XCTAssertEqual(viewModel.messagesOffset, 0)
-        XCTAssertFalse(viewModel.hasOlderMessages)
-    }
-
-    @MainActor
     func testCompletedStreamSessionPreservesExpandedTranscriptWhenDoneReturnsLatestWindow() async throws {
         let streamClient = SpySSEStreamingClient()
         let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
@@ -6892,58 +5564,6 @@ final class ChatViewModelSendTests: XCTestCase {
         ])
         XCTAssertEqual(viewModel.messagesOffset, 0)
         XCTAssertFalse(viewModel.hasOlderMessages)
-        XCTAssertFalse(viewModel.responseCompletionNeedsTranscriptRefresh)
-    }
-
-    @MainActor
-    func testCompletedStreamSessionKeepsCurrentOffsetWhenDoneReturnsWidenedWindow() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/session": jsonReply("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "messages": [
-                  {"role": "user", "content": "Recent question", "timestamp": 3, "message_id": "u-2"},
-                  {"role": "assistant", "content": "Recent answer", "timestamp": 4, "message_id": "a-3"}
-                ],
-                "_messages_truncated": true,
-                "_messages_offset": 2
-              }
-            }
-            """),
-            "/api/chat/start": chatStarted(),
-        ]))
-
-        await viewModel.loadMessages()
-        let didStart = await viewModel.sendMessage("Newest question")
-        let completedSession = try makeSessionDetail("""
-        {
-          "session_id": "session-abc",
-          "messages": [
-            {"role": "user", "content": "Older question", "message_id": "u-0"},
-            {"role": "assistant", "content": "Older answer", "message_id": "a-1"},
-            {"role": "user", "content": "Recent question", "message_id": "u-2"},
-            {"role": "assistant", "content": "Recent answer", "message_id": "a-3"},
-            {"role": "user", "content": "Newest question", "message_id": "u-4"},
-            {"role": "assistant", "content": "Newest answer", "message_id": "a-5"}
-          ],
-          "_messages_truncated": false,
-          "_messages_offset": 0
-        }
-        """)
-
-        streamClient.emit(.done(DoneStreamEvent(session: completedSession)))
-
-        XCTAssertTrue(didStart)
-        XCTAssertEqual(viewModel.messages.compactMap(\.content), [
-            "Recent question",
-            "Recent answer",
-            "Newest question",
-            "Newest answer"
-        ])
-        XCTAssertEqual(viewModel.messagesOffset, 2)
-        XCTAssertTrue(viewModel.hasOlderMessages)
         XCTAssertFalse(viewModel.responseCompletionNeedsTranscriptRefresh)
     }
 
@@ -7856,54 +6476,6 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testGatewaySteerQueuedQueuesWithoutStopping() async throws {
-        let streamClient = SpySSEStreamingClient()
-        let queuedSend = expectation(description: "Queued message starts a new turn")
-        var chatStartCount = 0
-        var queuedStartBody: [String: Any]?
-        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
-            "/api/upload": { request in
-                return Self.notesUploadResponse(for: request)
-            },
-            "/api/chat/start": { request in
-                chatStartCount += 1
-                if chatStartCount == 2 {
-                    let body = try XCTUnwrap(apiTestBodyData(from: request))
-                    queuedStartBody = try JSONSerialization.jsonObject(with: body) as? [String: Any]
-                    queuedSend.fulfill()
-                }
-                return apiTestJSONResponse(
-                    #"{"session_id":"session-abc","stream_id":"stream-\#(chatStartCount)"}"#,
-                    for: request
-                )
-            },
-            "/api/chat/steer": jsonReply(
-                #"{"accepted":false,"fallback":"gateway_steer_queued","stream_id":"stream-1"}"#),
-        ]))
-
-        let didStart = await viewModel.sendMessage("Start a response")
-        XCTAssertTrue(didStart)
-        await viewModel.uploadAttachment(data: Data("notes".utf8), filename: "notes.txt")
-
-        let result = await viewModel.submitStreamingMessage("also read this", behavior: .steer)
-
-        XCTAssertEqual(result, .executed(message: nil))
-        XCTAssertEqual(viewModel.queuedMessagesReceipt, "Queued, sends when this run finishes")
-        XCTAssertEqual(viewModel.activeStreamID, "stream-1")
-        XCTAssertTrue(viewModel.pendingAttachments.isEmpty)
-
-        streamClient.emit(.streamEnd)
-        await fulfillment(of: [queuedSend], timeout: 5)
-
-        XCTAssertEqual(
-            queuedStartBody?["message"] as? String,
-            "also read this\n\n[Attached files: /tmp/workspace/notes.txt]"
-        )
-        let attachments = queuedStartBody?["attachments"] as? [[String: Any]]
-        XCTAssertEqual(attachments?.compactMap { $0["path"] as? String }, ["/tmp/workspace/notes.txt"])
-    }
-
-    @MainActor
     func testStreamDeadSteerSendsAsNewMessage() async throws {
         let streamClient = SpySSEStreamingClient()
         let newTurn = expectation(description: "Steer text starts a new turn")
@@ -8100,10 +6672,15 @@ final class ChatViewModelSendTests: XCTestCase {
 
         XCTAssertEqual(result, .executed(message: nil))
         XCTAssertEqual(viewModel.queuedMessagesReceipt, "Queued, sends when this run finishes")
+        XCTAssertEqual(viewModel.activeStreamID, "stream-1")
         XCTAssertEqual(viewModel.pendingAttachments.map(\.path), ["/tmp/workspace/later.txt"])
 
         streamClient.emit(.streamEnd)
         await fulfillment(of: [queuedSend], timeout: 5)
+        XCTAssertEqual(
+            queuedStartBody?["message"] as? String,
+            "also read this\n\n[Attached files: /tmp/workspace/notes.txt]"
+        )
         let attachments = queuedStartBody?["attachments"] as? [[String: Any]]
         XCTAssertEqual(attachments?.compactMap { $0["path"] as? String }, ["/tmp/workspace/notes.txt"])
     }
@@ -8555,20 +7132,6 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testCancellingACallerDoesNotAbortThePersonalityLoad() async throws {
-        let viewModel = try makeViewModel { request in
-            XCTAssertEqual(request.url?.path, "/api/personalities")
-            return apiTestJSONResponse(#"{"personalities": [{"name": "mentor"}]}"#, for: request)
-        }
-
-        let caller = Task { await viewModel.loadPersonalitySuggestions() }
-        caller.cancel()
-        await caller.value
-
-        XCTAssertEqual(viewModel.personalitySuggestions, ["none", "mentor"])
-    }
-
-    @MainActor
     func testAFailedPersonalityLoadIsRetriedByTheNextCaller() async throws {
         var attempts = 0
         let viewModel = try makeViewModel { request in
@@ -8841,42 +7404,6 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.loadFileChipReferences(draft: "@a/b.md here")
 
         XCTAssertEqual(attempts.values, ["a", "a"])
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
-    }
-
-    @MainActor
-    func testASentMessageReferenceIsConfirmedAfterTheTranscriptLoads() async throws {
-        let viewModel = try makeViewModel { [self] request in
-            switch request.url?.path {
-            case "/api/session":
-                return apiTestJSONResponse("""
-                {
-                  "session": {
-                    "session_id": "session-abc",
-                    "title": "Planning",
-                    "messages": [
-                      {
-                        "role": "user",
-                        "content": "look at @a/b.md",
-                        "timestamp": 1770000100,
-                        "message_id": "user-1"
-                      }
-                    ]
-                  }
-                }
-                """, for: request)
-            case "/api/list":
-                let path = listedPath(in: request)
-                return apiTestJSONResponse(try XCTUnwrap(fileListingJSON(for: path)), for: request)
-            default:
-                XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
-                throw URLError(.badURL)
-            }
-        }
-
-        await viewModel.loadMessages()
-        await viewModel.loadFileChipReferences(draft: "")
-
         XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
     }
 

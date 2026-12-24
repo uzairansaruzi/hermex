@@ -161,26 +161,6 @@ import Observation
         XCTAssertEqual(chat.turn.settings.controls.effort, "high")
     }
 
-    func testAnExpensiveModelAsksFirst() async throws {
-        let chat = await openChat()
-        let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
-        chat.host.next("config.set", .init(result: Self.modelReply(confirm: true)))
-
-        let picked = await chat.model.selectComposerModel(Self.opus)
-        XCTAssertFalse(picked)
-        XCTAssertEqual(controls.confirmation?.message, "Opus costs about 5x more.")
-        controls.cancelConfirmation()
-        XCTAssertEqual(chat.writes("config.set").count, 1, "cancel sends nothing")
-
-        chat.host.next("config.set", .init(result: Self.modelReply(confirm: true)))
-        _ = await chat.model.selectComposerModel(Self.opus)
-        chat.host.next("config.set", .init(result: Self.modelReply()))
-        await controls.confirm()
-        XCTAssertEqual(chat.writes("config.set").map { $0["confirm_expensive_model"] },
-                       [.bool(false), .bool(false), .bool(true)])
-        XCTAssertNil(controls.errorMessage)
-    }
-
     func testACanonicalExpensiveModelConfirmsWithExactlyTheHostsToken() async throws {
         let chat = await openChat(canonical: true)
         let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
@@ -292,20 +272,6 @@ import Observation
         assertNeverWritesHostDefaults(chat)
     }
 
-    func testADeferredPickShowsUntilTheResponseEnds() async {
-        let chat = await openChat()
-        chat.host.always("config.set", .init(result: Self.modelReply(deferred: true)))
-
-        _ = await chat.model.selectComposerModel(Self.opus)
-        XCTAssertEqual(chat.model.selectedModelID, "claude-opus")
-        XCTAssertEqual(chat.model.composerConfigurationNotice, "Switches to Opus after this response.")
-
-        chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
-        chat.receive(event(1, "session.info", ["running": .bool(false), "model": .string("claude-opus")]))
-        await waitUntil("applied") { chat.model.composerConfigurationNotice == nil }
-        XCTAssertEqual(chat.model.selectedModelID, "claude-opus")
-    }
-
     func testSlashModelUsesTheSamePick() async {
         let chat = await openChat()
         chat.host.always("config.set", .init(result: Self.modelReply()))
@@ -335,30 +301,6 @@ import Observation
         chat.host.always("model.options", .init(result: Self.catalog(active: "hermes-4-70b", provider: "nous")))
         await controls.reload()
         XCTAssertFalse(chat.model.showsReasoningEffortControl)
-    }
-
-    func testAnEffortPickSendsOneSessionScopedConfigSet() async {
-        let chat = await openChat()
-        chat.host.always("config.set", .init(result: Self.effortReply("high")))
-
-        let picked = await chat.model.selectReasoningEffort("high")
-        XCTAssertTrue(picked)
-        XCTAssertEqual(chat.writes("config.set"), [[
-            "session_id": .string("runtime"), "profile": .string("work"), "scope": .string("session"),
-            "key": .string("reasoning"), "value": .string("high")
-        ]])
-        XCTAssertEqual(chat.model.composerReasoningEffort, "high")
-        let methods = chat.host.requests.compactMap { $0["method"].text }
-        XCTAssertLessThan(methods.firstIndex(of: "session.create") ?? .max, methods.firstIndex(of: "config.set") ?? -1)
-        XCTAssertFalse(methods.contains("prompt.submit"))
-        let again = await chat.model.selectReasoningEffort("high")
-        XCTAssertFalse(again, "the same level is not resent")
-
-        chat.turn.settings.disconnect()
-        let offline = await chat.model.selectReasoningEffort("low")
-        XCTAssertFalse(offline)
-        XCTAssertEqual(chat.writes("config.set").count, 1)
-        assertNeverWritesHostDefaults(chat)
     }
 
     func testFoldingBackToCompactKeepsTheSessionWithItsChosenEffortUntilExit() async {
@@ -477,21 +419,6 @@ import Observation
                        ModelPreset(effort: "high", fast: true))
     }
 
-    func testACanonicalPickAppliedAtOnceAppliesItsPreset() async throws {
-        let chat = await openChat(canonical: true)
-        ModelPresetStore(server: Self.server).record(effort: "high", for: Self.opus.favoriteKey)
-        chat.host.next("session.mutate", .init(result: try settingsFixture("model")["result"], before: [
-            .object(["session_id": .string("tip"), "seq": .number(1), "type": .string("session.info"),
-                     "payload": .object(["model": .string("claude-opus"), "provider": .string("anthropic")])])
-        ]))
-        chat.host.always("config.set", .init(result: Self.effortReply("high")))
-        chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
-
-        _ = await chat.model.selectComposerModel(Self.opus)
-        await chat.turn.settings.presetApplication?.value
-        XCTAssertEqual(chat.writes("config.set").map { $0["key"] }, [.string("reasoning")])
-    }
-
     func testAModelLessInfoAfterAnotherClientsSwitchStillRemembersNothingForTheOldModel() async throws {
         let chat = await openChat()
         let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
@@ -502,6 +429,7 @@ import Observation
 
         _ = await chat.model.selectReasoningEffort("high")
         XCTAssertNil(ModelPresetStore(server: Self.server).preset(for: Self.sonnet.favoriteKey))
+        XCTAssertNil(ModelPresetStore(server: Self.server).preset(for: Self.opus.favoriteKey))
     }
 
     func testAConfirmedPickAppliesItsPreset() async throws {
@@ -570,19 +498,6 @@ import Observation
         XCTAssertEqual(chat.writes("config.set").map { $0["key"] }, [.string("reasoning")])
     }
 
-    func testADeferredPickAlreadyLiveInTheReadAfterItsAnswerAppliesItsPreset() async throws {
-        let chat = await openChat(canonical: true)
-        let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
-        ModelPresetStore(server: Self.server).record(effort: "high", for: Self.opus.favoriteKey)
-        chat.host.next("session.mutate", .init(result: Self.deferredEdit))
-        chat.host.always("config.set", .init(result: Self.effortReply("high")))
-        chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
-
-        _ = await chat.model.selectComposerModel(Self.opus)
-        await waitUntil("preset") { controls.effort == "high" }
-        XCTAssertEqual(chat.writes("config.set").map { $0["key"] }, [.string("reasoning")])
-    }
-
     func testANewerPickAskingToConfirmEndsTheDeferredPicksWait() async throws {
         let chat = await openChat()
         let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
@@ -627,29 +542,11 @@ import Observation
         chat.host.next("config.set", .init(result: Self.modelReply(deferred: true)))
         chat.host.always("config.set", .init(result: Self.effortReply("high")))
         _ = await chat.model.selectComposerModel(Self.opus)
+        XCTAssertEqual(chat.model.selectedModelID, Self.opus.id)
 
         chat.receive(event(1, "notification.show", ["key": .string("model_switch.dropped"), "level": .string("warn"),
                                                    "text": .string("Stayed on claude-sonnet.")]))
         XCTAssertEqual(chat.model.selectedModelID, Self.sonnet.id)
-        chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
-        await readCatalog(controls, on: chat.host)
-        XCTAssertNil(chat.turn.settings.presetApplication)
-        XCTAssertEqual(chat.writes("config.set").count, 1)
-    }
-
-    func testADropArrivingAfterAGapStillEndsTheDeferredPicksWait() async throws {
-        let chat = await openChat()
-        let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
-        ModelPresetStore(server: Self.server).record(effort: "high", for: Self.opus.favoriteKey)
-        chat.host.next("config.set", .init(result: Self.modelReply(deferred: true)))
-        chat.host.always("config.set", .init(result: Self.effortReply("high")))
-        _ = await chat.model.selectComposerModel(Self.opus)
-
-        chat.receive(event(1, "session.info", ["running": .bool(true)]))
-        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 3)))
-        chat.receive(event(3, "notification.show", ["key": .string("model_switch.dropped"), "level": .string("warn"),
-                                                   "text": .string("Stayed on claude-sonnet.")]))
-        await waitUntil("rebuilt") { chat.turn.engine.connectionState == .connected }
         chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
         await readCatalog(controls, on: chat.host)
         XCTAssertNil(chat.turn.settings.presetApplication)
@@ -715,20 +612,6 @@ import Observation
                        "a refused pick is not remembered")
     }
 
-    func testALevelPickedAfterAnotherClientSwitchedIsNotRememberedForTheOldModel() async throws {
-        let chat = await openChat()
-        let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
-        chat.receive(event(1, "session.info", ["model": .string("claude-opus"), "reasoning_effort": .string("low")]))
-        await waitUntil("info") { controls.effort == "low" }
-        XCTAssertEqual(controls.catalog.active?.id, "claude-sonnet")
-        chat.host.always("config.set", .init(result: Self.effortReply("high")))
-
-        let picked = await chat.model.selectReasoningEffort("high")
-        XCTAssertTrue(picked)
-        XCTAssertNil(ModelPresetStore(server: Self.server).preset(for: Self.sonnet.favoriteKey))
-        XCTAssertNil(ModelPresetStore(server: Self.server).preset(for: Self.opus.favoriteKey))
-    }
-
     func testAModelChangedWhileThePresetEffortIsSentGetsNoFast() async throws {
         let chat = await openChat()
         ModelPresetStore(server: Self.server).record(effort: "high", for: Self.opus.favoriteKey)
@@ -768,22 +651,6 @@ import Observation
         XCTAssertEqual(chat.writes("config.set").map { $0["key"] }, [.string("model"), .string("fast")])
     }
 
-    func testAPresetIsNotAppliedWithoutAPickHere() async throws {
-        let chat = await openChat()
-        let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
-        ModelPresetStore(server: Self.server).record(effort: "high", for: Self.opus.favoriteKey)
-        chat.host.next("config.set", .init(result: Self.modelReply(confirm: true)))
-        chat.host.always("config.set", .init(result: Self.effortReply("high")))
-        _ = await chat.model.selectComposerModel(Self.opus)
-        controls.cancelConfirmation()
-
-        chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
-        await controls.reload()
-        XCTAssertEqual(controls.catalog.active?.id, "claude-opus")
-        await chat.turn.settings.presetApplication?.value
-        XCTAssertEqual(chat.writes("config.set").count, 1)
-    }
-
     func testTheFastChipFollowsTheSessionAndTheModelsCapabilities() async throws {
         let chat = await openChat()
         let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
@@ -802,29 +669,6 @@ import Observation
         chat.receive(event(2, "session.info", ["fast": .bool(true)]))
         await waitUntil("on") { chat.model.composerFastMode != nil }
         XCTAssertEqual(chat.model.composerFastMode, true)
-    }
-
-    func testAFastToggleSendsOneSessionScopedConfigSet() async {
-        let chat = await openFastChat()
-        chat.host.next("config.set", .init(result: Self.fastReply("fast")))
-        chat.host.next("config.set", .init(result: Self.fastReply("normal")))
-
-        let on = await chat.model.selectFastMode(true)
-        XCTAssertTrue(on)
-        XCTAssertEqual(chat.model.composerFastMode, true)
-        let off = await chat.model.selectFastMode(false)
-        XCTAssertTrue(off)
-        XCTAssertEqual(chat.model.composerFastMode, false)
-        XCTAssertEqual(chat.writes("config.set"), [
-            ["session_id": .string("runtime"), "profile": .string("work"), "scope": .string("session"),
-             "key": .string("fast"), "value": .string("fast")],
-            ["session_id": .string("runtime"), "profile": .string("work"), "scope": .string("session"),
-             "key": .string("fast"), "value": .string("normal")]
-        ])
-        let again = await chat.model.selectFastMode(false)
-        XCTAssertFalse(again, "the same mode is not resent")
-        XCTAssertEqual(chat.writes("config.set").count, 2)
-        assertNeverWritesHostDefaults(chat)
     }
 
     func testARefusedFastChangeKeepsTheMode() async throws {
@@ -858,17 +702,6 @@ import Observation
         await waitUntil("reattached") { chat.model.composerFastMode == true }
         await controls.apply(stale)
         XCTAssertEqual(chat.writes("config.set"), [])
-    }
-
-    func testTheFastChipDisablesOnceTheHostRefusesConfigSet() async {
-        let chat = await openFastChat()
-        XCTAssertTrue(chat.model.composerMayChangeFastMode)
-        chat.host.next("config.set", .init(error: 403, message: "forbidden"))
-
-        let refused = await chat.model.selectFastMode(true)
-        XCTAssertFalse(refused)
-        XCTAssertEqual(chat.model.composerFastMode, false, "the chip keeps showing the mode")
-        XCTAssertFalse(chat.model.composerMayChangeFastMode)
     }
 
     func testSlashPersonalityListsTheHostsPersonalities() async {

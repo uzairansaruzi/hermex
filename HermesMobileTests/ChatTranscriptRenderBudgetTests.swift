@@ -540,27 +540,7 @@ final class ChatTranscriptReflowTests: XCTestCase {
     func testCrossingTheWidthClassKeepsTheModelAndTheReadersPlace() async throws {
         let model = try makeViewModel(turns: 20)
         await model.loadMessages()
-        model.followLatch.isFollowing = false
         let loaded = model.messages.count
-        let hosted = try hostHermesHome(openChatOn: model)
-        let window = hosted.window
-        defer { window.isHidden = true; window.rootViewController = nil }
-
-        try await parkReader(in: window, onReply: "Answer 12.")
-        for (width, sizeClass) in [(CGFloat(932), UIUserInterfaceSizeClass.regular), (430, .compact)] {
-            window.traitOverrides.horizontalSizeClass = sizeClass
-            window.frame = CGRect(x: 0, y: 0, width: width, height: 844)
-            await settle(window) { self.replyAtReadingLine(in: window)?.hasPrefix("Answer 12.") == true }
-            XCTAssertEqual(replyAtReadingLine(in: window)?.hasPrefix("Answer 12."), true, "\(sizeClass) moved the reader")
-            XCTAssertTrue(hosted.continuity.model === model, "The rebuilt chat made a new model")
-            XCTAssertEqual(model.messages.count, loaded, "Crossing the width class dropped loaded history")
-            XCTAssertFalse(model.followLatch.isFollowing, "The rebuilt transcript's bottom re-armed follow")
-        }
-    }
-
-    func testCrossingTheWidthClassKeepsAFollowerAtTheBottom() async throws {
-        let model = try makeViewModel(turns: 20)
-        await model.loadMessages()
         let hosted = try hostHermesHome(openChatOn: model)
         let window = hosted.window
         defer { window.isHidden = true; window.rootViewController = nil }
@@ -580,9 +560,23 @@ final class ChatTranscriptReflowTests: XCTestCase {
         }
 
         XCTAssertTrue(model.followLatch.isFollowing)
-        let scrollView = try XCTUnwrap(transcript())
-        XCTAssertFalse(scrollView === compact, "The chat wasn't rebuilt in the regular branch")
-        XCTAssertEqual(distanceFromBottom(of: scrollView), 0, accuracy: 2, "The follower left the live edge")
+        let regular = try XCTUnwrap(transcript())
+        XCTAssertFalse(regular === compact, "The chat wasn't rebuilt in the regular branch")
+        XCTAssertEqual(distanceFromBottom(of: regular), 0, accuracy: 2, "The follower left the live edge")
+
+        model.followLatch.isFollowing = false
+        try await parkReader(in: window, onReply: "Answer 12.")
+        window.traitOverrides.horizontalSizeClass = .compact
+        window.frame = CGRect(x: 0, y: 0, width: 430, height: 844)
+        await settle(window) {
+            self.transcriptScrollView(in: window) !== regular
+                && self.replyAtReadingLine(in: window)?.hasPrefix("Answer 12.") == true
+        }
+        XCTAssertFalse(transcriptScrollView(in: window) === regular, "The chat wasn't rebuilt in the compact branch")
+        XCTAssertEqual(replyAtReadingLine(in: window)?.hasPrefix("Answer 12."), true, "The crossing moved the reader")
+        XCTAssertTrue(hosted.continuity.model === model, "The rebuilt chat made a new model")
+        XCTAssertEqual(model.messages.count, loaded, "Crossing the width class dropped loaded history")
+        XCTAssertFalse(model.followLatch.isFollowing, "The rebuilt transcript's bottom re-armed follow")
     }
 
     func testEmptyChatOpeningKeepsTheActiveCommandSearch() async throws {

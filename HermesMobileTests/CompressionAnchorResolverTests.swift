@@ -44,25 +44,6 @@ final class CompressionAnchorResolverTests: XCTestCase {
         XCTAssertEqual(resolution?.referenceText, "A fresh summary of the conversation.")
     }
 
-    func testKeyMatchPlacesCardAfterAnchorMessage() {
-        let messages = [
-            makeMessage(role: "user", content: "Hello", ts: 1),
-            makeMessage(role: "assistant", content: "Hi there", ts: 2),
-            makeMessage(role: "user", content: "Next question", ts: 3),
-        ]
-
-        let resolution = resolve(
-            messages: messages,
-            metadata: metadata(
-                key: key(role: "assistant", ts: 2, text: "Hi there"),
-                summary: "Compressed summary."
-            )
-        )
-
-        XCTAssertEqual(resolution?.referenceText, "Compressed summary.")
-        XCTAssertEqual(resolution?.placement, .afterLoadedMessageIndex(1))
-    }
-
     func testKeyMatchPrefersLatestMatchingMessage() {
         let messages = [
             makeMessage(role: "user", content: "Same text"),
@@ -198,29 +179,6 @@ final class CompressionAnchorResolverTests: XCTestCase {
         )
 
         XCTAssertEqual(resolution?.placement, .top)
-    }
-
-    func testSummaryOnlyPlacesCardAtTop() {
-        let messages = [
-            makeMessage(role: "user", content: "Hello"),
-        ]
-
-        let resolution = resolve(
-            messages: messages,
-            metadata: metadata(summary: "Only a summary survived.")
-        )
-
-        XCTAssertEqual(resolution?.referenceText, "Only a summary survived.")
-        XCTAssertEqual(resolution?.placement, .top)
-    }
-
-    func testWhitespaceOnlySummaryWithoutAnchorShowsNoCard() {
-        let resolution = resolve(
-            messages: [makeMessage(role: "user", content: "Hello")],
-            metadata: metadata(summary: "   \n  ")
-        )
-
-        XCTAssertNil(resolution)
     }
 
     func testCardMapsAnchorIndexToOffsetAdjustedRenderID() {

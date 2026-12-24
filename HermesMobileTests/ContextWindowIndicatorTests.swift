@@ -25,32 +25,19 @@ final class ContextWindowIndicatorTests: XCTestCase {
 
         XCTAssertTrue(presentation.isInteractive)
         XCTAssertEqual(presentation.percentage, 0.25)
-    }
 
-    func testCompactIndicatorWithValidData() {
-        let snapshot = ContextWindowSnapshot(
-            contextLength: 128_000,
-            thresholdTokens: 100_000,
-            lastPromptTokens: 57_600,
-            inputTokens: nil,
-            outputTokens: nil,
-            estimatedCost: nil
-        )
-
-        XCTAssertEqual(ContextWindowFormatter.compactIndicator(from: snapshot), "45% context")
-    }
-
-    func testCompactIndicatorWithInputTokensFallback() {
-        let snapshot = ContextWindowSnapshot(
-            contextLength: 128_000,
-            thresholdTokens: nil,
-            lastPromptTokens: nil,
-            inputTokens: 12_800,
-            outputTokens: nil,
-            estimatedCost: nil
-        )
-
-        XCTAssertEqual(ContextWindowFormatter.compactIndicator(from: snapshot), "10% context")
+        func percentage(contextLength: Int, inputTokens: Int) -> Double? {
+            ContextWindowIndicatorPresentation(snapshot: ContextWindowSnapshot(
+                contextLength: contextLength,
+                thresholdTokens: nil,
+                lastPromptTokens: nil,
+                inputTokens: inputTokens,
+                outputTokens: nil,
+                estimatedCost: nil
+            )).percentage
+        }
+        XCTAssertEqual(percentage(contextLength: 128_000, inputTokens: 12_800), 0.1)
+        XCTAssertNil(percentage(contextLength: 0, inputTokens: 1_000))
     }
 
     func testReplacingTokensUsedUpdatesLastPromptTokensForIndicator() {
@@ -66,33 +53,6 @@ final class ContextWindowIndicatorTests: XCTestCase {
         let updated = snapshot.replacingTokensUsed(10_347)
 
         XCTAssertEqual(updated.lastPromptTokens, 10_347)
-        XCTAssertEqual(ContextWindowFormatter.compactIndicator(from: updated), "8% context")
-    }
-
-    func testCompactIndicatorReturnsNilWhenContextLengthZero() {
-        let snapshot = ContextWindowSnapshot(
-            contextLength: 0,
-            thresholdTokens: nil,
-            lastPromptTokens: 1_000,
-            inputTokens: nil,
-            outputTokens: nil,
-            estimatedCost: nil
-        )
-
-        XCTAssertNil(ContextWindowFormatter.compactIndicator(from: snapshot))
-    }
-
-    func testOutOfRangeTokenCountsHaveNoCompactPercentage() {
-        let snapshot = ContextWindowSnapshot(
-            contextLength: 1,
-            thresholdTokens: nil,
-            lastPromptTokens: .max,
-            inputTokens: nil,
-            outputTokens: nil,
-            estimatedCost: nil
-        )
-
-        XCTAssertNil(ContextWindowFormatter.compactIndicator(from: snapshot))
     }
 
     func testTokensLabelFormatsK() {

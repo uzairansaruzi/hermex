@@ -266,16 +266,10 @@ private final class ConfigRequestLog: @unchecked Sendable {
 }
 
 final class ReasoningEffortGatingTests: XCTestCase {
-    func testOptionsFilterToServerVocabularyPreservingServerOrder() {
-        let options = ReasoningEffortOption.options(forSupportedEfforts: ["high", "low"])
-        XCTAssertEqual(options.map(\.id), ["high", "low"])
-        XCTAssertEqual(options.map(\.title), ["High", "Low"])
-    }
-
     func testOptionsNormalizeAndKeepUnknownServerEfforts() {
-        let options = ReasoningEffortOption.options(forSupportedEfforts: [" Low ", "low", "", "turbo"])
-        XCTAssertEqual(options.map(\.id), ["low", "turbo"])
-        XCTAssertEqual(options.map(\.title), ["Low", "Turbo"])
+        let options = ReasoningEffortOption.options(forSupportedEfforts: ["turbo", " Low ", "low", ""])
+        XCTAssertEqual(options.map(\.id), ["turbo", "low"])
+        XCTAssertEqual(options.map(\.title), ["Turbo", "Low"])
     }
 
     func testShowsEffortControlFollowsServerFlag() {

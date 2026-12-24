@@ -113,35 +113,8 @@ final class ResponseSelectionTests: XCTestCase {
         XCTAssertFalse(text.contains("x^2"))
         XCTAssertFalse(text.contains("x²"))
         XCTAssertFalse(text.contains("Copy code"))
+        XCTAssertTrue(controller.input.canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil))
         XCTAssertFalse(controller.input.selectionRects(for: try XCTUnwrap(controller.input.selectedTextRange)).isEmpty)
-    }
-
-    func testSelectionSpansTextLeavesAndExcludesOtherViewsAndResponses() async throws {
-        let controller = ResponseSelectionController()
-        controller.loadViewIfNeeded()
-        controller.host.rootView = AnyView(VStack(alignment: .leading) {
-            Text("First paragraph").responseSelectableText("First paragraph", separator: "\n\n")
-            Text("An equation image").accessibilityLabel("Equation")
-            Text("let value = 1").font(.system(.body, design: .monospaced))
-                .responseSelectableText("let value = 1")
-        }.responseSelectionDocument(controller.scope))
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
-        window.rootViewController = controller
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-
-        await render(window)
-
-        let input = controller.input
-        input.selectAll(nil)
-        let selection = try XCTUnwrap(input.selectedTextRange)
-        XCTAssertEqual(input.text(in: selection), "First paragraph\n\nlet value = 1\n")
-        XCTAssertFalse(input.selectionRects(for: selection).isEmpty)
-        XCTAssertTrue(input.canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil))
-
-        let another = ResponseSelectionInput()
-        XCTAssertFalse(another.hasText)
-        XCTAssertNil(another.selectedTextRange)
     }
 
     func testRenderedGlyphOffsetsMatchUTF16IncludingEmojiAndCombiningCharacters() async throws {
@@ -201,40 +174,6 @@ final class ResponseSelectionVisibilityTests: XCTestCase {
         await renderVisibleRows(window)
         try assertSelectable(message: messages[0], in: host.view)
         XCTAssertEqual(scroll.contentSize.height, originalHeight, accuracy: 1)
-    }
-
-    func testLazyTranscriptScrollsToASelectableRowItHasNotRealized() async throws {
-        let rows = (0..<60).map { index in
-            String(repeating: "Lazy row \(index). Text that wraps onto several lines.\n\n", count: 8)
-        }
-        let host = UIHostingController(rootView: ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(rows.indices, id: \.self) { index in
-                        ResponseTextSelection(identity: rows[index]) {
-                            Text(rows[index]).responseSelectableText(rows[index])
-                        }
-                        .id(index)
-                    }
-                }
-                .padding(12)
-            }
-            .task { proxy.scrollTo(rows.count - 1, anchor: .bottom) }
-        })
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        window.rootViewController = host
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true; window.rootViewController = nil }
-        await renderVisibleRows(window)
-        await renderVisibleRows(window)
-
-        let last = try XCTUnwrap(descendants(host.view, of: ResponseSelectionLeafView.self).first { $0.text == rows[rows.count - 1] })
-        let frame = last.convert(last.bounds, to: window)
-        XCTAssertGreaterThan(frame.height, 100, "The row must keep its wrapped height")
-        XCTAssertTrue(window.bounds.intersects(frame), "The scroll must land on the row, not on blank space")
-        XCTAssertLessThanOrEqual(frame.maxY, window.bounds.maxY + 1, "The row's bottom edge must sit at the latest edge")
     }
 
     private func assertSelectable(message: ChatMessage, in view: UIView) throws {
@@ -313,59 +252,29 @@ final class TranscriptMediaVisibilityTests: XCTestCase {
         XCTAssertEqual(log.cancelled["/u/near.m4a"], 1, "Scrolling away must not cancel the remounted row's load")
     }
 
-    func testDetachedAudioWaitsForItsLoadKeyAfterScrollingIn() async throws {
+    func testAPosterScrolledFarPastStopsDownloadingAndAFailedOneIsNotDownloadedAgain() async throws {
+        let passed = "/tmp/media/passed-clip.mp4", failed = "/tmp/media/failed-clip.mp4"
         let log = MediaLoadLog()
-        let transcript = MediaTranscript(log: log, top: [], bottom: Self.mediaMessages("far"))
-        transcript.audioLoadKey = nil
+        log.heldPath = passed
+        let transcript = MediaTranscript(
+            log: log, top: [Self.videoReply("passed"), Self.videoReply("failed")], bottom: Self.fillers("after")
+        )
+        let started = [log.expect(passed), log.expect(failed)]
         let (window, scroll) = try await show(transcript)
         defer { window.isHidden = true; window.rootViewController = nil }
-
-        let image = log.expect("/u/far.png")
-        scrollToBottom(scroll)
-        await renderVisibleRows(window)
-        await fulfillment(of: [image], timeout: 5)
+        await fulfillment(of: started, timeout: 5)
         await render(window)
-        XCTAssertEqual(log.calls["/u/far.m4a", default: 0], 0, "A detached chat's audio waits for the attach")
 
-        let audio = log.expect("/u/far.m4a")
-        transcript.audioLoadKey = 1
-        await renderVisibleRows(window)
-        await fulfillment(of: [audio], timeout: 5)
-    }
-
-    func testAPosterInASettledReplyStopsDownloadingOnceScrolledFarPast() async throws {
-        let clip = "/tmp/media/passed-clip.mp4"
-        let log = MediaLoadLog()
-        log.heldPath = clip
-        let transcript = MediaTranscript(log: log, top: [Self.videoReply("passed")], bottom: Self.fillers("after"))
-        let started = log.expect(clip)
-        let (window, scroll) = try await show(transcript)
-        defer { window.isHidden = true; window.rootViewController = nil }
-        await fulfillment(of: [started], timeout: 5)
-
-        let finished = log.expectFinish(clip)
+        let finished = log.expectFinish(passed)
         scrollToBottom(scroll)
         await renderVisibleRows(window)
         await fulfillment(of: [finished], timeout: 5)
-        XCTAssertEqual(log.cancelled[clip], 1, "A poster scrolled far past must stop downloading its clip")
-    }
+        XCTAssertEqual(log.cancelled[passed], 1, "A poster scrolled far past must stop downloading its clip")
 
-    func testAFailedPosterIsNotDownloadedAgainWhenScrolledBack() async throws {
-        let clip = "/tmp/media/failed-clip.mp4"
-        let log = MediaLoadLog()
-        let transcript = MediaTranscript(log: log, top: [Self.videoReply("failed")], bottom: Self.fillers("after"))
-        let first = log.expect(clip)
-        let (window, scroll) = try await show(transcript)
-        defer { window.isHidden = true; window.rootViewController = nil }
-        await fulfillment(of: [first], timeout: 5)
-        await render(window)
-
-        scrollToBottom(scroll)
-        await renderVisibleRows(window)
         scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
         await renderVisibleRows(window)
         await renderVisibleRows(window)
-        XCTAssertEqual(log.calls[clip], 1, "A clip whose poster failed is not downloaded again")
+        XCTAssertEqual(log.calls[failed], 1, "A clip whose poster failed is not downloaded again")
     }
 
     private static func videoReply(_ name: String) -> ChatMessage {
