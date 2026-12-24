@@ -319,7 +319,8 @@ class SimulatorRunnerTests(unittest.TestCase):
     def test_handshake_watch_fires_only_on_a_silent_test_launch(self):
         log = self.home / "test.log"
         old = runner.time.time() - runner.HANDSHAKE_SILENCE - 1
-        launched = "built\n" + runner.TEST_ACTION_MARKER + "\n"
+        launched = ("CodeSign /w/HermesMobile.app (in target 'HermesMobile' from project 'HermesMobile')\n\n"
+                    "PruneExplicitPrecompiledModules /w/.build/DerivedData/SDKExplicitPrecompiledModules\n\n")
         for text, mtime, expected in ((launched, old, True),
                                       ("quiet compile step\n", old, False),
                                       (launched + "Test Suite 'Selected tests' started\n", old, False),
