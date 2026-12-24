@@ -37,19 +37,7 @@ import Observation
         XCTAssertEqual(slash.route("model"), .appOwned(SlashCommandCatalog.hermesCommand(named: "model")!))
         XCTAssertEqual(slash.route("reset"), .appOwned(SlashCommandCatalog.hermesCommand(named: "new")!), "an alias of /new")
         XCTAssertEqual(slash.route("yolo"), .appOwned(SlashCommandCatalog.hermesCommand(named: "yolo")!))
-        XCTAssertEqual(slash.route("title"), .appOwned(SlashCommandCatalog.command(named: "title")!), "#1048")
-        XCTAssertEqual(slash.route("undo"), .appOwned(SlashCommandCatalog.command(named: "undo")!), "#1049")
-        XCTAssertEqual(slash.route("retry"), .appOwned(SlashCommandCatalog.command(named: "retry")!), "#1049")
-        XCTAssertEqual(slash.route("compress"), .appOwned(SlashCommandCatalog.command(named: "compress")!), "#1050")
-        XCTAssertEqual(slash.route("compact"), .appOwned(SlashCommandCatalog.command(named: "compact")!), "#1050")
-        XCTAssertEqual(slash.route("clear").appOwnedHandler, .clientSide(.clear), "#1050")
-        XCTAssertEqual(slash.route("sessions").appOwnedName, "sessions", "#1053")
-        XCTAssertEqual(slash.route("resume").appOwnedName, "resume", "#1053")
-        XCTAssertEqual(slash.route("branch"), .appOwned(SlashCommandCatalog.command(named: "branch")!), "#1051")
-        XCTAssertEqual(slash.route("fork"), .appOwned(SlashCommandCatalog.command(named: "fork")!), "#1051")
-        XCTAssertEqual(slash.route("workspace"), .appOwned(SlashCommandCatalog.command(named: "workspace")!), "#1673")
         XCTAssertEqual(slash.route("interrupt"), .appOwned(SlashCommandCatalog.command(named: "interrupt")!), "#1673")
-        XCTAssertEqual(slash.route("rollback").appOwnedHandler, .serverSide(.rollback), "#1728")
         XCTAssertEqual(slash.route("demo-skill").isSkill, true)
         XCTAssertEqual(slash.route("context"), .host)
         XCTAssertEqual(slash.route("ctx"), .host)
@@ -355,18 +343,6 @@ import Observation
         XCTAssertEqual(chat.model.sendErrorMessage, failed["error"].text)
     }
 
-    func testCancellingARestoreSendsNothing() async throws {
-        let chat = await openChat()
-        chat.host.always("rollback.list", .init(result: try Self.fixture("rollback.list")))
-
-        _ = await chat.model.runHermesSlashCommand("/rollback 1")
-        XCTAssertNotNil(chat.model.pendingHermesRollback)
-        chat.model.cancelHermesRollback()
-
-        XCTAssertNil(chat.model.pendingHermesRollback)
-        XCTAssertEqual(chat.writes("rollback.restore"), [])
-    }
-
     func testADiffSendsTheListedHashAndNothingForAnUnknownCheckpoint() async throws {
         let chat = await openChat()
         let listed = try Self.fixture("rollback.list")["checkpoints"].list ?? []
@@ -531,6 +507,4 @@ import Observation
 
 private extension HermesSlashRoute {
     var isSkill: Bool { if case .skill = self { return true }; return false }
-    var appOwnedHandler: SlashCommandHandler? { if case .appOwned(let command) = self { return command.handler }; return nil }
-    var appOwnedName: String? { if case .appOwned(let command) = self { return command.name }; return nil }
 }

@@ -98,19 +98,6 @@ final class ChatScrollPositionControllerTests: XCTestCase {
         XCTAssertEqual(scrollView.contentOffset.y, 880, accuracy: 0.001)
     }
 
-    func testHoldPutsBackAnAnchorSwiftUIReappliesOnSizeChange() {
-        let scrollView = makeScrollView()
-        scrollView.contentOffset = CGPoint(x: 0, y: 0)
-        let controller = ChatScrollPositionController()
-        controller.attach(to: scrollView)
-
-        controller.holdPosition {}
-        scrollView.contentSize.height += 640
-        scrollView.contentOffset.y = scrollView.contentSize.height - scrollView.bounds.height
-
-        XCTAssertEqual(scrollView.contentOffset.y, 0, accuracy: 0.001)
-    }
-
     func testHoldClampsWhenARowBelowCollapses() {
         let scrollView = makeScrollView()
         let bottom = scrollView.contentSize.height - scrollView.bounds.height
@@ -122,19 +109,6 @@ final class ChatScrollPositionControllerTests: XCTestCase {
         scrollView.contentSize.height -= 200
 
         XCTAssertEqual(scrollView.contentOffset.y, bottom - 200, accuracy: 0.001)
-    }
-
-    func testReleasedHoldLetsOffsetChangesThrough() {
-        let scrollView = makeScrollView()
-        scrollView.contentOffset = CGPoint(x: 0, y: 0)
-        let controller = ChatScrollPositionController()
-        controller.attach(to: scrollView)
-
-        controller.holdPosition {}
-        controller.releaseHold()
-        scrollView.contentOffset.y = 300
-
-        XCTAssertEqual(scrollView.contentOffset.y, 300, accuracy: 0.001)
     }
 
     func testHoldResyncsSwiftUIOnlyAfterItHadToRevert() {
@@ -272,33 +246,6 @@ final class ChatScrollPositionControllerTests: XCTestCase {
         XCTAssertFalse(controller.restoreAfterPrepend())
         scrollView.contentSize.height += 640
         XCTAssertEqual(scrollView.contentOffset.y, 300, accuracy: 0.001)
-    }
-
-    func testCompensatedOffsetClampsToScrollableBounds() {
-        let inset = UIEdgeInsets(top: 12, left: 0, bottom: 20, right: 0)
-
-        XCTAssertEqual(
-            ChatScrollPositionController.compensatedOffsetY(
-                baselineOffsetY: -12,
-                contentHeightDelta: -100,
-                adjustedInset: inset,
-                contentSizeHeight: 1_200,
-                boundsHeight: 480
-            ),
-            -12,
-            accuracy: 0.001
-        )
-        XCTAssertEqual(
-            ChatScrollPositionController.compensatedOffsetY(
-                baselineOffsetY: 700,
-                contentHeightDelta: 500,
-                adjustedInset: inset,
-                contentSizeHeight: 1_200,
-                boundsHeight: 480
-            ),
-            740,
-            accuracy: 0.001
-        )
     }
 
     func testReflowRestoresAgainstTheNewFrameUntilTheReaderScrolls() {

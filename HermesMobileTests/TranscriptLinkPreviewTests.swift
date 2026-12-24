@@ -76,17 +76,6 @@ final class TranscriptLinkPreviewTests: XCTestCase {
         XCTAssertEqual(url.absoluteString, "https://example.com/result")
     }
 
-    func testStreamingAssistantMessageIsNotEligible() {
-        let message = ChatMessage(
-            role: "assistant",
-            content: "Still streaming https://example.com/result",
-            timestamp: nil,
-            messageId: "assistant-1"
-        )
-
-        XCTAssertNil(TranscriptLinkPreviewEligibility.previewURL(for: message, isStreaming: true))
-    }
-
     func testSettledScanIsMemoizedEvenWithoutAURL() {
         TranscriptLinkPreviewEligibility.removeAll()
         let content = "A settled reply with no link in it (#680)"

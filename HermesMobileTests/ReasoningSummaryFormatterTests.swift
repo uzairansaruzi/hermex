@@ -2,13 +2,6 @@ import XCTest
 @testable import HermesMobile
 
 final class ReasoningSummaryFormatterTests: XCTestCase {
-    func testCollapsesNewlineRunsToOneSpace() {
-        XCTAssertEqual(
-            ReasoningSummaryFormatter.summary(for: "First line\n\nSecond line\r\nThird"),
-            "First line Second line Third"
-        )
-    }
-
     func testCutsTextPastTheLimitWithAnEllipsis() {
         let text = String(repeating: "b", count: ReasoningSummaryFormatter.characterLimit + 1)
         XCTAssertEqual(

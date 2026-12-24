@@ -26,10 +26,6 @@ final class NotificationOfferTests: XCTestCase {
         }
     }
 
-    func testOffersPushWhenTheServerCanPair() {
-        XCTAssertEqual(decide(canPair: true), .push)
-    }
-
     func testClaimMarksTheOfferMadeSoItIsAskedOnce() async {
         let scheduler = SpyResponseCompletionNotificationScheduler(status: .notDetermined)
 

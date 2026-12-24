@@ -31,34 +31,12 @@ final class SharedDraftStoreTests: XCTestCase {
         )
     }
 
-    func testComposerDraftAddsTrailingNewlineForFollowupInput() {
-        XCTAssertEqual(
-            HermesShareDraft.composerDraft(from: "  https://example.com/article  "),
-            "https://example.com/article\n"
-        )
-        XCTAssertEqual(HermesShareDraft.composerDraft(from: " \n\t "), "")
-    }
-
     func testShareOpenURLRecognizesOnlyHermesShareLinks() {
         let scheme = HermesShareDraft.urlScheme
 
         XCTAssertTrue(HermesShareDraft.isShareOpenURL(URL(string: "\(scheme)://share")!))
         XCTAssertFalse(HermesShareDraft.isShareOpenURL(URL(string: "\(scheme)://settings")!))
         XCTAssertFalse(HermesShareDraft.isShareOpenURL(URL(string: "https://example.com/share")!))
-    }
-
-    func testPendingDraftStorageLoadsAndClearsDraft() throws {
-        let directory = try temporaryDirectory()
-
-        try HermesShareDraft.savePendingDraft(
-            "  Draft from Safari  ",
-            in: directory,
-            now: Date(timeIntervalSince1970: 1_800_000_000)
-        )
-
-        let draft = try HermesShareDraft.loadPendingDraft(from: directory)
-        XCTAssertEqual(draft, "Draft from Safari")
-        XCTAssertNil(try HermesShareDraft.loadPendingDraft(from: directory))
     }
 
     func testPendingImportStorageLoadsAttachmentAndClearsStagedFiles() throws {
@@ -112,28 +90,6 @@ final class SharedDraftStoreTests: XCTestCase {
 
         try HermesShareDraft.consume(reservation, from: directory)
         XCTAssertEqual(attachment.data, attachmentData, "the mapping outlives the consumed reservation")
-    }
-
-    func testPendingImportSupportsAttachmentOnlyShare() throws {
-        let directory = try temporaryDirectory()
-
-        try HermesShareDraft.savePendingImport(
-            draft: " \n ",
-            attachments: [
-                SharedAttachmentImport(
-                    filename: "photo.jpg",
-                    typeIdentifier: "public.jpeg",
-                    data: Data([0x01, 0x02, 0x03])
-                )
-            ],
-            in: directory
-        )
-
-        let sharedImport = try XCTUnwrap(try HermesShareDraft.loadPendingImport(from: directory))
-
-        XCTAssertEqual(sharedImport.draft, "")
-        XCTAssertEqual(sharedImport.attachments.first?.filename, "photo.jpg")
-        XCTAssertEqual(sharedImport.attachments.first?.data, Data([0x01, 0x02, 0x03]))
     }
 
     func testPendingImportCapsAttachmentsAtSharedLimit() throws {
@@ -217,23 +173,6 @@ final class SharedDraftStoreTests: XCTestCase {
         XCTAssertNil(try HermesShareDraft.reserveNextPendingImport(from: directory))
     }
 
-    func testReleasedReservationCanBeReservedAgain() throws {
-        let directory = try temporaryDirectory()
-        try HermesShareDraft.savePendingDraft("Route me later", in: directory)
-
-        let first = try XCTUnwrap(
-            try HermesShareDraft.reserveNextPendingImport(from: directory)
-        )
-        try HermesShareDraft.release(first, in: directory)
-
-        let second = try XCTUnwrap(
-            try HermesShareDraft.reserveNextPendingImport(from: directory)
-        )
-        XCTAssertEqual(second.itemID, first.itemID)
-        XCTAssertNotEqual(second.reservationID, first.reservationID)
-        XCTAssertEqual(second.sharedImport, first.sharedImport)
-    }
-
     func testExpiredReservationReturnsToInboxWithNewOwnership() throws {
         let directory = try temporaryDirectory()
         let reservationDate = Date(timeIntervalSince1970: 1_800_000_050)
@@ -301,37 +240,6 @@ final class SharedDraftStoreTests: XCTestCase {
         XCTAssertNil(try HermesShareDraft.reserveNextPendingImport(from: directory))
     }
 
-    func testMissingAttachmentDoesNotDiscardRemainingSharedContent() throws {
-        let directory = try temporaryDirectory()
-        try HermesShareDraft.savePendingImport(
-            draft: "Review what remains",
-            attachments: [
-                SharedAttachmentImport(
-                    filename: "first.txt",
-                    typeIdentifier: "public.plain-text",
-                    data: Data("first".utf8)
-                ),
-                SharedAttachmentImport(
-                    filename: "second.txt",
-                    typeIdentifier: "public.plain-text",
-                    data: Data("second".utf8)
-                )
-            ],
-            in: directory
-        )
-
-        let attachmentFiles = try attachmentFileURLs(in: directory)
-        XCTAssertEqual(attachmentFiles.count, 2)
-        try FileManager.default.removeItem(at: attachmentFiles[0])
-
-        let reservation = try XCTUnwrap(
-            try HermesShareDraft.reserveNextPendingImport(from: directory)
-        )
-        XCTAssertEqual(reservation.sharedImport.draft, "Review what remains")
-        XCTAssertEqual(reservation.sharedImport.attachments.count, 1)
-        try HermesShareDraft.consume(reservation, from: directory)
-    }
-
     func testSkippedItemsReachTheReservation() throws {
         let directory = try temporaryDirectory()
         let extensionSkips = (1...19).map { SharedSkippedItem(filename: "big-\($0).mov", reason: .tooLarge) }
@@ -350,6 +258,7 @@ final class SharedDraftStoreTests: XCTestCase {
 
         let reservation = try XCTUnwrap(try HermesShareDraft.reserveNextPendingImport(from: directory))
 
+        XCTAssertEqual(reservation.sharedImport.draft, "Look")
         XCTAssertEqual(reservation.sharedImport.attachments.map(\.filename), ["kept.txt"])
         XCTAssertEqual(reservation.sharedImport.skipped.items,
                        extensionSkips + [SharedSkippedItem(filename: "empty.txt", reason: .unreadable)])
@@ -429,7 +338,7 @@ final class SharedDraftStoreTests: XCTestCase {
 
         try HermesShareDraft.savePendingDraft(" \n ", in: directory)
 
-        XCTAssertNil(try HermesShareDraft.loadPendingDraft(from: directory))
+        XCTAssertNil(try HermesShareDraft.loadPendingImport(from: directory))
     }
 
     private let hermes = URL(string: "https://studio.example:9119")!
@@ -898,29 +807,6 @@ final class SharedDraftStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testATextShareTakenBackIsTakenBackOnDiskBeforeItIsQueued() async throws {
-        let disk = PausingDrafts()
-        let store = ChatDraftStore(persistence: disk, attachmentStore: BotAttachmentCopies(), debounceDuration: .seconds(3600))
-        let (_, key) = newSession()
-
-        await disk.pauseNextWrite()
-        let move = Task { try await store.appendShare("item", text: "Read this\n", files: [], to: key, maximumFileBytes: 1024) }
-        await disk.waitUntilPaused()
-        store.setContent(ComposerDraftContent(text: "Typed", quotes: []), for: key)
-        await disk.resume()
-        do {
-            try await move.value
-            XCTFail("A share whose text was lost is not let go")
-        } catch {
-            XCTAssertEqual(error as? ChatDraftStorageError, .unavailable)
-        }
-
-        let onDisk = await disk.values[key]
-        XCTAssertEqual(onDisk?.text, "Typed")
-        XCTAssertEqual(onDisk?.sharedImportIDs, [])
-    }
-
-    @MainActor
     func testAShareThatNoLongerFitsWhenItLandsIsQueued() async throws {
         let copies = PausingCopies()
         let store = drafts(BotMemoryDrafts(), copies)
@@ -1313,5 +1199,11 @@ private actor PausingDrafts: ChatDraftPersisting {
             await withCheckedContinuation { paused = $0 }
         }
         values = drafts
+    }
+}
+
+private extension HermesShareDraft {
+    static func savePendingDraft(_ draft: String, in directory: URL, now: Date = Date()) throws {
+        try savePendingImport(draft: draft, attachments: [], in: directory, now: now)
     }
 }

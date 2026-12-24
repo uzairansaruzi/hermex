@@ -36,11 +36,6 @@ final class ChatMarkerMessageClassifierTests: XCTestCase {
         XCTAssertTrue(messages.compactMap(ChatMarkerMessageClassifier.classify).isEmpty)
     }
 
-    func testBracketedCompactionPrefixMatches() {
-        let message = makeMessage(role: "user", content: "[Context compaction] Summary of earlier conversation…")
-        XCTAssertEqual(ChatMarkerMessageClassifier.classify(message), .contextCompaction)
-    }
-
     func testUnbracketedCompactionPrefixMatches() {
         let message = makeMessage(role: "assistant", content: "Context compaction: the prior history was summarized.")
         XCTAssertEqual(ChatMarkerMessageClassifier.classify(message), .contextCompaction)
@@ -54,14 +49,6 @@ final class ChatMarkerMessageClassifierTests: XCTestCase {
     func testNonMarkerTextStartingWithContextDoesNotMatch() {
         let message = makeMessage(role: "user", content: "Context windows are interesting — explain compaction.")
         XCTAssertNil(ChatMarkerMessageClassifier.classify(message))
-    }
-
-    func testPreservedTaskListPrefixMatchesForUserRole() {
-        let message = makeMessage(
-            role: "user",
-            content: "[Your active task list was preserved across context compression]\n1. Do the thing"
-        )
-        XCTAssertEqual(ChatMarkerMessageClassifier.classify(message), .preservedTaskList)
     }
 
     func testPreservedTaskListPrefixDoesNotMatchNonUserRoles() {

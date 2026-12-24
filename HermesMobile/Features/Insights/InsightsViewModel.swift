@@ -372,10 +372,6 @@ final class InsightsViewModel {
         }
     }
 
-    var periodTitle: String {
-        loadedTimeframe.title
-    }
-
     var periodDays: Int {
         serverInsights?.periodDays ?? selectedTimeframe.serverDays
     }

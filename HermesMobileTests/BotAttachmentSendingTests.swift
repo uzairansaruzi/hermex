@@ -41,26 +41,6 @@ import UIKit
         XCTAssertFalse(broken.image)
     }
 
-    func testPNGImageHTTPUploadUsesPNGDataURL() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [BotArtifactHTTPFixture.self]
-        let session = URLSession(configuration: config)
-        defer { session.invalidateAndCancel(); BotArtifactHTTPFixture.handler = nil }
-        BotArtifactHTTPFixture.handler = { request in
-            let payload = apiTestBodyData(from: request).flatMap {
-                (try? JSONSerialization.jsonObject(with: $0)) as? [String: String]
-            }
-            XCTAssertEqual(payload?["filename"], "overlay.png")
-            XCTAssertTrue(payload?["data_url"]?.hasPrefix("data:image/png;base64,") == true)
-            return (200, [:], Data(#"{"ok":true,"path":"/profile/images/overlay.png"}"#.utf8))
-        }
-        let stored = try await BotAttachmentUpload.send(try BotAttachmentUpload.request(
-            data: transparentPhoto, filename: "overlay.png", profile: "inbox-triage", base: URL(string: "https://bot.example")!
-        ), on: session)
-        XCTAssertEqual(stored, BotUploadedImage(path: "/profile/images/overlay.png", mime: "image/png"),
-                       "a reply without `mime_type` keeps the type the phone encoded")
-    }
-
     func testImageHTTPUploadUsesProfileAndReturnedPathAndRejectsMissingAcknowledgment() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [BotArtifactHTTPFixture.self]
@@ -71,12 +51,17 @@ import UIKit
             XCTAssertEqual(request.url?.path, "/api/chat/image-upload")
             XCTAssertEqual(URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems,
                            [URLQueryItem(name: "profile", value: "inbox-triage")])
-            return (200, [:], Data(#"{"ok":true,"path":"/profile/images/photo.jpg","future":42}"#.utf8))
+            let payload = apiTestBodyData(from: request).flatMap {
+                (try? JSONSerialization.jsonObject(with: $0)) as? [String: String]
+            }
+            XCTAssertTrue(payload?["data_url"]?.hasPrefix("data:image/png;base64,") == true)
+            return (200, [:], Data(#"{"ok":true,"path":"/profile/images/overlay.png","future":42}"#.utf8))
         }
-        let request = try BotAttachmentUpload.request(data: photo, filename: "photo.jpg", profile: "inbox-triage",
+        let request = try BotAttachmentUpload.request(data: transparentPhoto, filename: "overlay.png", profile: "inbox-triage",
                                                       base: URL(string: "https://bot.example")!)
         let stored = try await BotAttachmentUpload.send(request, on: session)
-        XCTAssertEqual(stored.path, "/profile/images/photo.jpg")
+        XCTAssertEqual(stored, BotUploadedImage(path: "/profile/images/overlay.png", mime: "image/png"),
+                       "a reply without `mime_type` keeps the type the phone encoded")
         for body in [#"{"path":"/images/photo.jpg"}"#, #"{"ok":true,"path":"https://other.example/photo.jpg"}"#] {
             BotArtifactHTTPFixture.handler = { _ in (200, [:], Data(body.utf8)) }
             do {

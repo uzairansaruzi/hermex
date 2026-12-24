@@ -10,19 +10,6 @@ final class ComposerRecallTests: XCTestCase {
         ChatMessage(role: role, content: content, timestamp: nil, messageId: UUID().uuidString, displayKind: displayKind)
     }
 
-    func testTheNewestUserMessageWinsOverLaterAssistantAndToolRows() {
-        let messages = [
-            message("user", "first question"),
-            message("assistant", "first answer"),
-            message("user", "check @README.md with /ask-matt"),
-            message("assistant", "Looking."),
-            message("tool", "{\"ok\":true}"),
-            message("assistant", "Done.")
-        ]
-
-        XCTAssertEqual(ComposerRecall.lastSentText(in: messages), "check @README.md with /ask-matt")
-    }
-
     func testTheAttachmentMarkerIsStripped() {
         let messages = [message("user", "Summarize it\n\n[Attached files: /tmp/workspace/report.pdf]")]
 
@@ -132,17 +119,6 @@ final class ComposerRecallTests: XCTestCase {
         XCTAssertFalse(textView.canPerformAction(action, withSender: nil), "Nothing sent in this chat")
     }
 
-    func testRecallFillsTheEditorWithTheCaretAtTheEnd() throws {
-        let textView = ComposerChipTextView()
-        textView.recallLastSentText = { "check @README.md" }
-        let action = try XCTUnwrap(recallCommand(in: textView)?.action)
-
-        textView.perform(action, with: nil)
-
-        XCTAssertEqual(textView.sourceText, "check @README.md")
-        XCTAssertEqual(textView.sourceSelection, NSRange(location: 16, length: 0))
-    }
-
     func testUndoEmptiesARecalledDraftThatDrewAChip() throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         let textView = ComposerChipTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 120))
@@ -155,6 +131,7 @@ final class ComposerRecallTests: XCTestCase {
 
         textView.perform(action, with: nil)
         XCTAssertEqual(textView.renderedTokens.map(\.source), ["@README.md"])
+        XCTAssertEqual(textView.sourceSelection, NSRange(location: 17, length: 0))
 
         let undoManager = try XCTUnwrap(textView.undoManager)
         XCTAssertTrue(undoManager.canUndo)

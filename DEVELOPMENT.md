@@ -320,13 +320,13 @@ and a 6-minute silence cutoff reset on every byte of output) inside a 60-minute
 job budget, so a stalled runner cleans up cleanly and fails fast instead of
 leaking orphaned `xcodebuild` processes into reporting and artifact uploads.
 
-`ChatViewModelSendTests/testOnDeviceSpeechRendersAudioTheListenPlayerCanPlay`
+`ChatViewModelSendTests/testOnDeviceSpeechRendersLongMultiSentenceTextToTheEnd`
 skips itself on CI, where it took from 2 s to over 6 minutes per run.
 Nothing else exercises real speech rendering, so after changing `OnDeviceSpeech`
 or `ListenAudioPlayer`, run it locally:
 
 ```zsh
-scripts/test-sim <simulator-udid> --only HermesMobileTests/ChatViewModelSendTests/testOnDeviceSpeechRendersAudioTheListenPlayerCanPlay
+scripts/test-sim <simulator-udid> --only HermesMobileTests/ChatViewModelSendTests/testOnDeviceSpeechRendersLongMultiSentenceTextToTheEnd
 ```
 
 The Actions summary records phase timings, the failed phase, assertion messages,

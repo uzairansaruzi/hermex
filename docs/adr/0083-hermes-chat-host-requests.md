@@ -6,7 +6,7 @@ Area: networking-hermes
 
 `command.dispatch` resolves quick commands ahead of skills, and a quick command can run a shell command on the host. `HermesCall.admit` therefore allows `commandDispatch` only for one bare name, with no leading `/` and no whitespace, so it never widens into the general slash runner (`slash.exec`), a Profile scope or a `shell` flag. The slash panel's two reads stay this narrow shape.
 
-Lives in: `HermesMobile/Networking/Hermes/HermesCall.swift`, `HermesMobileTests/BotClientTests.swift`
+Lives in: `HermesMobile/Networking/Hermes/HermesCall.swift`, `HermesMobileTests/HermesRequestTests.swift`
 
 ## Drop slash skills shadowed by a gateway command
 

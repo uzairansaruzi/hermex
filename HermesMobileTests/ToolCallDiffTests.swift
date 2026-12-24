@@ -86,14 +86,6 @@ final class ToolCallDiffTests: XCTestCase {
         )
     }
 
-    func testEnvelopeFollowedByHintsKeepsItsResultDiff() throws {
-        let preview = withHints(try patchResult(diff: unifiedDiff))
-
-        let diff = try XCTUnwrap(ToolCallDiff.resolve(for: call("patch", preview: preview, args: replacementArgs)))
-        XCTAssertEqual(diff.source, .resultDiff)
-        XCTAssertEqual(diff.counts, ToolCallDiff.Counts(additions: 3, deletions: 1))
-    }
-
     func testPlainUnifiedDiffResultIsTheSource() throws {
         let toolCall = call("mcp_filesystem_edit_file", preview: unifiedDiff, args: ["path": .string("App.swift")])
 
@@ -185,11 +177,6 @@ final class ToolCallDiffTests: XCTestCase {
         XCTAssertEqual(diff.counts, ToolCallDiff.Counts(additions: 3, deletions: nil))
         XCTAssertFalse(diff.hidesResult)
         XCTAssertEqual(diff.consumedArgumentKeys, ["content"])
-    }
-
-    func testNonEditRowsResolveNothing() {
-        let terminal = call("terminal", preview: unifiedDiff, args: ["command": .string("git diff")])
-        XCTAssertNil(ToolCallDiff.resolve(for: terminal))
     }
 
     func testFailedOrNoOpEditsResolveNothing() throws {

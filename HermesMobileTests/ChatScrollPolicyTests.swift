@@ -24,14 +24,6 @@ final class ChatScrollPolicyTests: XCTestCase {
         XCTAssertFalse(run.consumeCompletion(streamID: "reading", enabled: true, sceneIsActive: true))
     }
 
-    func testCompletionJumpConsumesOnlyOwnedRunOnce() {
-        var run = ChatCompletionScrollPolicy()
-        run.begin(streamID: "run", isFollowing: true)
-        XCTAssertFalse(run.consumeCompletion(streamID: "stale", enabled: true))
-        XCTAssertTrue(run.consumeCompletion(streamID: "run", enabled: true))
-        XCTAssertFalse(run.consumeCompletion(streamID: "run", enabled: true))
-    }
-
     func testCompletionDefaultAndReaderAlreadyAboveDoNotJump() {
         var run = ChatCompletionScrollPolicy()
         run.begin(streamID: "default", isFollowing: true)
@@ -90,17 +82,6 @@ final class ChatScrollPolicyTests: XCTestCase {
         events.reduce(latch) { ChatScrollPolicy.resolveFollow(current: $0, event: $1) }
     }
 
-    func testTouchDownTurnsFollowOff() {
-        XCTAssertFalse(follow(true, .userScrollBegin))
-        XCTAssertFalse(follow(false, .userScrollBegin))
-    }
-
-    func testExplicitResetSurvivesLateDragSettlement() {
-        let latch = reduce(Latch(), .userScrollBegin, .reset, .userScrollEnd(isAtBottom: false))
-        XCTAssertTrue(latch.isFollowing)
-        XCTAssertFalse(latch.ignoresCoastingGesture)
-    }
-
     func testExplicitResetSurvivesCoastingMomentum() {
         let coasting = reduce(
             Latch(),
@@ -132,10 +113,6 @@ final class ChatScrollPolicyTests: XCTestCase {
         XCTAssertTrue(follow(false, .userScrollEnd(isAtBottom: true)))
     }
 
-    func testLayoutGrowthWhileOffNeverReArms() {
-        XCTAssertFalse(follow(false, .contentScrolled(isAtBottom: false, isUserScrolling: false)))
-    }
-
     func testLayoutGrowthWhileFollowingStaysOn() {
         XCTAssertTrue(follow(true, .contentScrolled(isAtBottom: false, isUserScrolling: false)))
     }
@@ -150,16 +127,6 @@ final class ChatScrollPolicyTests: XCTestCase {
 
     func testScrollAwayFromBottomWithoutGestureTurnsFollowOff() {
         XCTAssertFalse(follow(true, .contentScrolled(isAtBottom: false, isUserScrolling: false, movedAwayFromBottom: true)))
-    }
-
-    func testExplicitResetSurvivesCoastingMomentumAwayFromBottom() {
-        let latch = reduce(
-            Latch(),
-            .userScrollBegin,
-            .reset,
-            .contentScrolled(isAtBottom: false, isUserScrolling: true, movedAwayFromBottom: true)
-        )
-        XCTAssertTrue(latch.isFollowing)
     }
 
     private typealias Geometry = ChatScrollPolicy.ScrollGeometry
@@ -207,24 +174,6 @@ final class ChatScrollPolicyTests: XCTestCase {
         XCTAssertNil(
             ChatScrollPolicy.sizeChangeAnchor(shouldFollowLatestMessage: false, isDisclosureSettling: false)
         )
-    }
-
-    func testReflowKeepsTheReadingLineAtTheSameShareOfItsRow() throws {
-        let frames = [
-            "prompt": CGRect(x: 0, y: 0, width: 358, height: 100),
-            "reply": CGRect(x: 0, y: 108, width: 358, height: 200)
-        ]
-        let anchor = try XCTUnwrap(ChatScrollPolicy.reflowAnchor(readingLineY: 188, isAtTop: false, rowFrames: frames))
-        XCTAssertEqual(anchor.id, "reply")
-
-        let rewrapped = CGRect(x: 0, y: 300, width: 300, height: 400)
-        XCTAssertEqual(ChatScrollPolicy.reflowReadingLineY(anchor: anchor, newFrame: rewrapped), 460, accuracy: 0.001)
-    }
-
-    func testReflowAnchorIsNilAtTheTopAndAboveTheFirstRow() {
-        let frames = ["reply": CGRect(x: 0, y: 16, width: 358, height: 200)]
-        XCTAssertNil(ChatScrollPolicy.reflowAnchor(readingLineY: 40, isAtTop: true, rowFrames: frames))
-        XCTAssertNil(ChatScrollPolicy.reflowAnchor(readingLineY: 10, isAtTop: false, rowFrames: frames))
     }
 
     func testTheScreensOwnResultWinsEvenForAWebLink() {

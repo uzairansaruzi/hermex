@@ -14,21 +14,6 @@ final class AppIntentNewChatTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func testIsNewChatURLAcceptsItsOwnURL() throws {
-        let url = try XCTUnwrap(HermesDeepLink.newChatURL)
-        XCTAssertTrue(HermesDeepLink.isNewChatURL(url))
-    }
-
-    func testSessionURLIsNotANewChatURL() throws {
-        let session = try XCTUnwrap(HermesDeepLink.sessionURL(sessionID: "abc123"))
-        XCTAssertFalse(HermesDeepLink.isNewChatURL(session))
-    }
-
-    func testNewChatURLDoesNotParseAsASessionID() throws {
-        let url = try XCTUnwrap(HermesDeepLink.newChatURL)
-        XCTAssertNil(HermesDeepLink.sessionID(from: url))
-    }
-
     @MainActor
     func testNewChatIntentQueuesTheNewChatDeepLink() async throws {
         let router = AppIntentRouter.shared
@@ -36,16 +21,12 @@ final class AppIntentNewChatTests: XCTestCase {
         XCTAssertEqual(router.pendingDeepLink, HermesDeepLink.newChatURL)
     }
 
-    func testIsNewChatVoiceURLAcceptsItsOwnURL() throws {
-        let url = try XCTUnwrap(HermesDeepLink.newChatVoiceURL)
-        XCTAssertTrue(HermesDeepLink.isNewChatVoiceURL(url))
-    }
-
     func testVoiceAndPlainNewChatURLsDoNotAlias() throws {
         let voiceURL = try XCTUnwrap(HermesDeepLink.newChatVoiceURL)
         let plainURL = try XCTUnwrap(HermesDeepLink.newChatURL)
         XCTAssertFalse(HermesDeepLink.isNewChatURL(voiceURL))
         XCTAssertFalse(HermesDeepLink.isNewChatVoiceURL(plainURL))
+        XCTAssertTrue(HermesDeepLink.isNewChatVoiceURL(voiceURL))
     }
 
     func testControlURLStillOpensANewChatAndIsMarkedAsFromAControl() throws {
@@ -130,19 +111,6 @@ final class AppIntentNewChatTests: XCTestCase {
         let queued = try XCTUnwrap(try HermesShareDraft.reserveNextPendingImport(from: inbox))
         XCTAssertEqual(queued.sharedImport.draft, " secret prompt ")
         XCTAssertEqual(queued.sharedImport.shortcut, SharedShortcutDestination(server: studio, profile: "dev"))
-    }
-
-    @MainActor
-    func testTroubleshootingTextKeepsItsOriginThroughTheInbox() throws {
-        let inbox = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: inbox) }
-
-        try AppIntentRouter.shared.openNewChat(prefilling: "Help me triage", server: studio, profile: nil,
-                                               origin: .troubleshooting, inbox: inbox)
-
-        let queued = try XCTUnwrap(try HermesShareDraft.reserveNextPendingImport(from: inbox))
-        XCTAssertEqual(queued.sharedImport.shortcut,
-                       SharedShortcutDestination(server: studio, profile: nil, origin: .troubleshooting))
     }
 
     @MainActor

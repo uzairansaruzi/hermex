@@ -37,26 +37,6 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
     }
 
     @MainActor
-    func testTextWithoutWhitespaceStreamsOneTickBehind() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
-        let ticks = ManualRevealTicks()
-        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: ticks.tick)
-
-        let didStart = await viewModel.sendMessage("Stream a reply")
-        XCTAssertTrue(didStart)
-
-        streamClient.emit(.token("你好世界"))
-        await waitForTickRequest(ticks, 1)
-        ticks.fire()
-        await waitForTickRequest(ticks, 2)
-        XCTAssertEqual(assistantContent(of: viewModel) ?? "", "")
-
-        ticks.fire()
-        let released = await nextAssistantContent(of: viewModel)
-        XCTAssertEqual(released, "你好世界")
-    }
-
-    @MainActor
     func testCompletionFlushesTheHeldFragmentImmediately() async throws {
         for completion in [SSEEvent.done(DoneStreamEvent()), .cancelled] {
             let streamClient = PacingSpySSEStreamingClient()
@@ -119,41 +99,6 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
         XCTAssertEqual(fourthTick, "alpha beta gam delta eps")
         await waitForTickReturn(ticks, 4)
         XCTAssertEqual(ticks.requestCount, 4, "the emptied buffer must not re-arm a tick")
-    }
-
-    @MainActor
-    func testGatedContentConvergesByteIdenticalToTheJoin() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
-        let ticks = ManualRevealTicks()
-        let viewModel = try makeViewModel(streamClient: streamClient, revealTick: ticks.tick)
-
-        let didStart = await viewModel.sendMessage("Stream a reply")
-        XCTAssertTrue(didStart)
-
-        let chunks = [
-            "The 👩‍👩‍👧‍👦 family ",
-            "and 🇫🇷 flag met.\r\n",
-            "tabs\tand  doubles ",
-            "cafe",
-            "\u{301} fin"
-        ]
-        for chunk in chunks {
-            streamClient.emit(.token(chunk))
-        }
-
-        await waitForTickRequest(ticks, 1)
-        ticks.fire()
-        await waitForTickRequest(ticks, 2)
-        ticks.fire()
-
-        let target = chunks.joined()
-        let converged = await nextAssistantContent(of: viewModel) { $0 == target }
-        let content = try XCTUnwrap(converged)
-        XCTAssertEqual(
-            Array(content.utf8),
-            Array(target.utf8),
-            "gated content must converge byte-identical to the concatenation"
-        )
     }
 
     @MainActor

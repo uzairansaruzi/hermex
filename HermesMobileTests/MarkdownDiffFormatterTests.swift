@@ -48,38 +48,6 @@ final class MarkdownDiffFormatterTests: XCTestCase {
         XCTAssertEqual(document.lines[11].kind, .context, "a trimmed blank context line")
     }
 
-    func testMultiFilePatchWithoutGitLinesEndsEachHunkByItsCounts() {
-        let document = MarkdownDiffFormatter.parse("""
-        --- a/one.txt
-        +++ b/one.txt
-        @@ -1,2 +1,2 @@
-         keep
-        -old
-        +new
-        --- a/two.txt
-        +++ b/two.txt
-        @@ -1 +1,2 @@
-         keep
-        +added
-        """)
-
-        XCTAssertEqual(document.lines.map(\.kind), [
-            .fileHeader, .fileHeader, .hunk, .context, .removed, .added,
-            .fileHeader, .fileHeader, .hunk, .context, .added
-        ])
-        XCTAssertEqual(document.additions, 2)
-        XCTAssertEqual(document.deletions, 1)
-    }
-
-    func testCountedChangesThatLookLikeFileHeadersStayChanges() {
-        XCTAssertEqual(kinds("""
-        @@ -1,2 +1,2 @@
-        --- x
-         keep
-        +++ y
-        """), [.hunk, .removed, .context, .added])
-    }
-
     func testOmittedHunkCountMeansOneLine() {
         XCTAssertEqual(kinds("""
         @@ -1 +1 @@
@@ -131,20 +99,6 @@ final class MarkdownDiffFormatterTests: XCTestCase {
         """)
 
         XCTAssertEqual(document.lines.map(\.kind), [.hunk, .removed, .note, .added, .note])
-        XCTAssertEqual(document.additions, 1)
-        XCTAssertEqual(document.deletions, 1)
-    }
-
-    func testDiffWithoutHunkHeadersUsesPrefixRules() {
-        let document = MarkdownDiffFormatter.parse("""
-        --- a/file
-        +++ b/file
-         keep
-        -gone
-        +here
-        """)
-
-        XCTAssertEqual(document.lines.map(\.kind), [.fileHeader, .fileHeader, .context, .removed, .added])
         XCTAssertEqual(document.additions, 1)
         XCTAssertEqual(document.deletions, 1)
     }

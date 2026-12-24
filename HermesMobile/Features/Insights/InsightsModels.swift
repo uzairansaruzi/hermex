@@ -97,11 +97,6 @@ extension InsightsModelBreakdown {
         tokenShare = container.decodeLossyIntIfPresent(forKey: .tokenShare)
         costShare = container.decodeLossyIntIfPresent(forKey: .costShare)
     }
-
-    var displayShare: Int? {
-        let shares = [costShare, tokenShare, sessionShare].compactMap { $0 }
-        return shares.first { $0 > 0 } ?? shares.first
-    }
 }
 
 struct InsightsDailyToken: Decodable, Equatable {

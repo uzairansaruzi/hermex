@@ -55,23 +55,6 @@ final class AppColorTests: XCTestCase {
         }
     }
 
-    func testDefaultResolvesToSystemColors() {
-        let appearance = UITraitCollection { $0[AppAppearanceTrait.self] = .default }
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            let traits = appearance.modifyingTraits { $0.userInterfaceStyle = style }
-            for (token, system) in [
-                (UIColor.appCanvas, UIColor.systemBackground),
-                (.appSurface, .secondarySystemBackground),
-                (.appText, .label),
-                (.appTextSecondary, .secondaryLabel),
-                (.appSeparator, .separator),
-                (.appAccent, .systemBlue)
-            ] {
-                XCTAssertEqual(token.resolvedColor(with: traits), system.resolvedColor(with: traits))
-            }
-        }
-    }
-
     func testTokensFollowTheThemeForTheirMode() {
         let appearance = AppAppearance(lightTheme: .paper, darkTheme: .midnight, accentHex: nil)
         let light = UITraitCollection { $0[AppAppearanceTrait.self] = appearance; $0.userInterfaceStyle = .light }

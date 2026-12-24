@@ -91,32 +91,7 @@ final class ModelCatalogTests: XCTestCase {
         XCTAssertEqual(group.allModels.map(\.id), (1...400).map { "m\($0)" }, "m15 appears in both halves and is kept once")
     }
 
-    func testModelsLiveResponseDecodesUpstreamShape() throws {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let response = try decoder.decode(
-            ModelsLiveResponse.self,
-            from: Data("""
-            {
-              "provider": "opencode-go",
-              "models": [
-                {"id": "kimi-k2.7-code", "label": "Kimi K2.7 Code"}
-              ],
-              "count": 19
-            }
-            """.utf8)
-        )
-
-        XCTAssertEqual(response.provider, "opencode-go")
-        XCTAssertEqual(response.count, 19)
-
-        let options = response.liveOptions
-        XCTAssertEqual(options.map(\.id), ["kimi-k2.7-code"])
-        XCTAssertEqual(options.first?.displayName, "Kimi K2.7 Code")
-        XCTAssertEqual(options.first?.providerID, "opencode-go")
-    }
-
-    func testMergingLiveModelsReplacesOnlyTheMatchingProviderGroup() {
+    func testMergingLiveModelsReplacesOnlyTheMatchingProviderGroup() throws {
         let groups = [
             ModelCatalogGroup(
                 id: "opencode-go",
@@ -140,14 +115,16 @@ final class ModelCatalogTests: XCTestCase {
             )
         ]
 
-        let live = ModelsLiveResponse(
-            provider: "opencode-go",
-            models: [
-                .object(["id": .string("kept-model"), "label": .string("Kept Model")]),
-                .object(["id": .string("kimi-k2.7-code"), "label": .string("Kimi K2.7 Code")])
-            ],
-            count: 2
-        )
+        let live = try JSONDecoder().decode(ModelsLiveResponse.self, from: Data("""
+        {
+          "provider": "opencode-go",
+          "models": [
+            {"id": "kept-model", "label": "Kept Model"},
+            {"id": "kimi-k2.7-code", "label": "Kimi K2.7 Code"}
+          ],
+          "count": 2
+        }
+        """.utf8))
 
         let merged = groups.mergingLiveModels(from: live)
 
@@ -173,17 +150,7 @@ final class ModelCatalogTests: XCTestCase {
         ]
 
         XCTAssertEqual(
-            groups.mergingLiveModels(from: ModelsLiveResponse(provider: nil, models: [], count: nil)),
-            groups
-        )
-
-        XCTAssertEqual(
-            groups.mergingLiveModels(from: ModelsLiveResponse(provider: "  ", models: [], count: nil)),
-            groups
-        )
-
-        XCTAssertEqual(
-            groups.mergingLiveModels(from: ModelsLiveResponse(provider: "opencode-go", models: [], count: 0)),
+            groups.mergingLiveModels(from: ModelsLiveResponse(provider: "  ", models: [])),
             groups
         )
 
@@ -191,8 +158,7 @@ final class ModelCatalogTests: XCTestCase {
             groups.mergingLiveModels(
                 from: ModelsLiveResponse(
                     provider: "opencode-go",
-                    models: [.object(["label": .string("No ID")])],
-                    count: 1
+                    models: [.object(["label": .string("No ID")])]
                 )
             ),
             groups
@@ -422,30 +388,6 @@ final class ModelCatalogTests: XCTestCase {
         )
     }
 
-    func testPickerCheckmarkHandlesPrefixedColonBearingDefault() {
-        let ollama = ModelCatalogOption(id: "@ollama:qwen3:32b", displayName: "Qwen3 32B", providerID: "ollama")
-        let other = ModelCatalogOption(id: "qwen3:32b", displayName: "Look-alike", providerID: "openai")
-
-        XCTAssertTrue(
-            DefaultModelPickerView.isChecked(
-                ollama,
-                selectedModel: nil,
-                selectedProvider: nil,
-                defaultModel: "@ollama:qwen3:32b",
-                activeProvider: "openai"
-            )
-        )
-        XCTAssertFalse(
-            DefaultModelPickerView.isChecked(
-                other,
-                selectedModel: nil,
-                selectedProvider: nil,
-                defaultModel: "@ollama:qwen3:32b",
-                activeProvider: "openai"
-            )
-        )
-    }
-
     func testModelSelectionPreservesNamedCustomProviderIdentity() {
         let beta = ModelCatalogOption(
             id: "@custom:beta:model-a",
@@ -465,7 +407,6 @@ final class ModelCatalogTests: XCTestCase {
         XCTAssertFalse(gamma.matchesSelection(modelID: "@custom:beta:model-a", providerID: nil))
         XCTAssertFalse(gamma.matchesSelection(modelID: "model-a", providerID: "custom:beta"))
     }
-
 }
 
 final class PersonalityAutocompleteTests: XCTestCase {

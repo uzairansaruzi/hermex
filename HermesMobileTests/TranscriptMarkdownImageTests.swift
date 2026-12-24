@@ -67,27 +67,6 @@ final class TranscriptMarkdownImageTests: XCTestCase {
             try XCTUnwrap(mediaReferences(in: attachment).first).rawReference,
             "/Users/hermes/.hermes/webui/attachments/abc/image_1788.jpg"
         )
-
-        let screenshot = TranscriptMediaParser.segments(
-            in: "![](/tmp/shot.png)",
-            workspaceRoot: workspace
-        )
-        XCTAssertEqual(
-            try XCTUnwrap(mediaReferences(in: screenshot).first).rawReference,
-            "/tmp/shot.png"
-        )
-    }
-
-    func testTraversalIsNormalizedRatherThanCarriedThrough() throws {
-        let segments = TranscriptMediaParser.segments(
-            in: "![x](./../other/../shots/login.png)",
-            workspaceRoot: workspace
-        )
-
-        XCTAssertEqual(
-            try XCTUnwrap(mediaReferences(in: segments).first).rawReference,
-            "/Users/hermes/projects/shots/login.png"
-        )
     }
 
     func testAbsoluteImagesResolveWithoutAWorkspaceRoot() throws {

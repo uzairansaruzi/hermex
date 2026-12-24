@@ -8,19 +8,6 @@ import UniformTypeIdentifiers
         BotArtifactContext(connectionID: connectionID, profile: "inbox-triage", sessionID: "compression-tip", generation: 1)
     }
 
-    func testDownloadURLBindsProfileAndDurableSessionAndDoesNotResolveOnPhone() throws {
-        let scope = context()
-        let url = try XCTUnwrap(HermesREST.downloadArtifact(path: "../files/a & b.pdf", profile: scope.profile,
-                                                            sessionID: scope.sessionID).request(base: address).url)
-        let parts = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        XCTAssertEqual(url.host, address.host)
-        XCTAssertEqual(url.path, "/api/fs/download")
-        let query = Dictionary(uniqueKeysWithValues: (parts.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-        XCTAssertEqual(query, ["path": "../files/a & b.pdf", "profile": scope.profile, "session_id": "compression-tip"])
-        XCTAssertEqual(try BotArtifactReference.path("file:///server/a%20b.pdf", address: address), "/server/a b.pdf")
-        XCTAssertEqual(try BotArtifactReference.path("~/result.pdf", address: address), "~/result.pdf")
-    }
-
     func testReferencesCannotSelectAnotherHostOrOverrideSession() throws {
         for path in ["https://other.example/a.pdf", "//other.example/a.pdf", "data:text/plain;base64,YQ==", "file://other/server/a.pdf", ""] {
             XCTAssertThrowsError(try BotArtifactReference.path(path, address: address))
@@ -30,6 +17,8 @@ import UniformTypeIdentifiers
             profile: "inbox-triage", sessionID: "compression-tip").request(base: address).url)
         XCTAssertFalse(url.absoluteString.contains("secret"))
         XCTAssertFalse(url.absoluteString.contains("other"))
+        XCTAssertEqual(try BotArtifactReference.path("file:///server/a%20b.pdf", address: address), "/server/a b.pdf")
+        XCTAssertEqual(try BotArtifactReference.path("~/result.pdf", address: address), "~/result.pdf")
     }
 
     func testHTTPDownloadPreservesRawPDFAndRejectsErrorsAndOversize() async throws {
@@ -140,7 +129,6 @@ import UniformTypeIdentifiers
         XCTAssertNil(model.export)
         XCTAssertNil(model.errorMessage)
     }
-
 }
 
 final class BotArtifactHTTPFixture: URLProtocol {

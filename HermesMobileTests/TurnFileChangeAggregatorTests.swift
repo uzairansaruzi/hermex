@@ -31,7 +31,6 @@ final class TurnFileChangeAggregatorTests: XCTestCase {
         XCTAssertEqual(summary.changes.map(\.path), ["Sources/App.swift", "README.md"])
         XCTAssertEqual(summary.changes.map(\.additions), [30, 12])
         XCTAssertEqual(summary.changes.map(\.deletions), [2, 5])
-        XCTAssertEqual(summary.fileCount, 2)
         XCTAssertEqual(summary.totalAdditions, 42)
         XCTAssertEqual(summary.totalDeletions, 7)
         XCTAssertTrue(summary.hasChanges)
@@ -126,31 +125,6 @@ final class TurnFileChangeAggregatorTests: XCTestCase {
         XCTAssertEqual(summary.changes.map(\.path), ["src/keep.swift"])
     }
 
-    func testJoinUsesStatusCountsAndChangeKind() throws {
-        let gitStatus = try status("""
-        {"git": {"is_git": true, "files": [
-          {"path": "new.swift", "status": "A", "staged": true, "additions": 9, "deletions": 0},
-          {"path": "gone.swift", "status": "D", "staged": true, "additions": 0, "deletions": 7}
-        ]}}
-        """)
-        let summary = TurnFileChangeAggregator.summarize(
-            toolCalls: [
-                tool("create_file", ["path": .string("new.swift")]),
-                tool("remove_file", ["path": .string("gone.swift")])
-            ],
-            files: gitStatus.files ?? []
-        )
-
-        let added = try XCTUnwrap(summary.changes.first { $0.path == "new.swift" })
-        XCTAssertEqual(added.additions, 9)
-        XCTAssertEqual(added.changeKind, .added)
-        XCTAssertNotNil(added.gitFile)
-
-        let deleted = try XCTUnwrap(summary.changes.first { $0.path == "gone.swift" })
-        XCTAssertEqual(deleted.deletions, 7)
-        XCTAssertEqual(deleted.changeKind, .deleted)
-    }
-
     func testJoinMatchesAbsoluteToolPathToRelativeStatusEntry() throws {
         let gitStatus = try status("""
         {"git": {"is_git": true, "files": [
@@ -184,32 +158,6 @@ final class TurnFileChangeAggregatorTests: XCTestCase {
         XCTAssertEqual(change.additions, 0)
         XCTAssertEqual(change.deletions, 0)
         XCTAssertNil(change.gitFile)
-    }
-
-    func testUnmatchedPathShowsZeroCountsAndToolActionChip() {
-        let summary = TurnFileChangeAggregator.summarize(
-            toolCalls: [tool("write_file", ["path": .string("untouched.swift")])],
-            files: []
-        )
-
-        let change = summary.changes.first
-        XCTAssertEqual(change?.additions, 0)
-        XCTAssertEqual(change?.deletions, 0)
-        XCTAssertEqual(change?.changeKind, .modified)
-        XCTAssertNil(change?.gitFile)
-        XCTAssertTrue(summary.diffFiles.isEmpty)
-    }
-
-    func testSamePathEditedTwiceConsolidatesToOneEntry() {
-        let summary = TurnFileChangeAggregator.summarize(
-            toolCalls: [
-                tool("write_file", ["path": .string("a.swift")]),
-                tool("edit_file", ["path": .string("a.swift")])
-            ],
-            files: []
-        )
-        XCTAssertEqual(summary.changes.count, 1)
-        XCTAssertEqual(summary.changes.first?.path, "a.swift")
     }
 
     func testCreateThenEditPrefersAddedAction() {

@@ -33,8 +33,11 @@ import XCTest
         let manifest = try fixture("manifest")
         XCTAssertEqual(manifest["version"].text, HermesCompatibility.testedVersion)
         let pin = try String(contentsOf: Self.tests.deletingLastPathComponent().appendingPathComponent("HERMES_AGENT_TESTED_SHA"), encoding: .utf8)
-        XCTAssertEqual(manifest["hermes_agent_sha"].text, pin.split(separator: "\n").first.map(String.init),
+        let lines = pin.split(separator: "\n").map(String.init)
+        XCTAssertEqual(manifest["hermes_agent_sha"].text, lines.first,
                        "Re-run scripts/capture-hermes-fixtures after advancing the pin")
+        XCTAssertEqual(lines.last, HermesCompatibility.testedVersion, "line 2 is the release /api/status reports")
+        XCTAssertTrue(HermesCompatibility.isSupported(HermesCompatibility.testedVersion), "the minimum is at or below the tested release")
     }
 
     func testCapturedStatusPassesTheClientAuthGate() async throws {

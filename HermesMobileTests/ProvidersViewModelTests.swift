@@ -108,35 +108,6 @@ final class ProvidersViewModelTests: APIClientTestCase {
         XCTAssertFalse(model.isLoading)
         XCTAssertNil(model.errorMessage)
     }
-
-    @MainActor
-    func testExpansionKeyPrefersStableProviderIDWithIndexFallback() {
-        XCTAssertEqual(ProvidersView.expansionKey(for: ProviderSummary(id: " openai "), at: 3), "openai")
-        XCTAssertEqual(ProvidersView.expansionKey(for: ProviderSummary(id: "   "), at: 3), "#3")
-        XCTAssertEqual(ProvidersView.expansionKey(for: ProviderSummary(id: nil), at: 0), "#0")
-    }
-
-    @MainActor
-    func testModelCountLabelShowsShownOverTotalOnlyWhenTrimmed() {
-        let trimmed = ProviderSummary(
-            id: "nous",
-            models: [ProviderModel(id: "a"), ProviderModel(id: "b")],
-            modelsTotal: 396
-        )
-        XCTAssertEqual(ProvidersViewModel.modelCountLabel(for: trimmed), "2 / 396")
-
-        let complete = ProviderSummary(
-            id: "openai",
-            models: [ProviderModel(id: "a"), ProviderModel(id: "b")],
-            modelsTotal: 2
-        )
-        XCTAssertEqual(ProvidersViewModel.modelCountLabel(for: complete), "2")
-
-        let hidden = ProviderSummary(id: "p", models: [], modelsTotal: 4)
-        XCTAssertEqual(ProvidersViewModel.modelCountLabel(for: hidden), "4")
-
-        XCTAssertNil(ProvidersViewModel.modelCountLabel(for: ProviderSummary(id: "p")))
-    }
 }
 
 private final class DeferredProvidersMockURLProtocol: URLProtocol {

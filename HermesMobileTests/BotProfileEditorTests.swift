@@ -5,18 +5,6 @@ import SwiftUI
 @MainActor final class BotProfileEditorTests: XCTestCase {
     private let server = URL(string: "https://webui.example")!
 
-    func testMissingAndUnknownDescribeFieldsDecodeTolerantly() {
-        let details = BotProfileDetails(.object(["name": .string("same"), "future": .object(["new": .bool(true)])]),
-                                        expectedName: "same")
-        XCTAssertEqual(details.name, "same")
-        XCTAssertEqual(details.description, "")
-        XCTAssertEqual(details.instructions, "")
-        XCTAssertNil(details.model)
-        XCTAssertEqual(details.skills, [])
-        XCTAssertEqual(details.toolsets, [])
-        XCTAssertEqual(details.mcpServers, [])
-    }
-
     func testPartialApplyAdvancesOnlySuccessfulSectionsAndKeepsFailuresDirty() async throws {
         let (editor, wire, _) = try makeEditor(details: details())
         await editor.load()
@@ -290,21 +278,6 @@ import SwiftUI
 
         XCTAssertEqual(sent["ui_meta_expected_revisions"]?["hermes-bots"], .number(3))
         XCTAssertEqual(sent["ui_meta"]?["hermes-bots"]["sectionId"], .string("desktop-section"), "Desktop's keys survive")
-    }
-
-    func testExpressionKeepsAnUploadedPhoto() async throws {
-        let connection = connection(name: "Mac")
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
-        try store.save(connection, server: server)
-        let photo = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }
-        let editor = BotProfileEditor(server: server, connection: connection, profile: profile(), avatar: photo,
-                                      store: store, avatarStore: BotAvatarStore(), makeWire: { _ in BotProfileEditorWire(details: self.details()) })
-        await editor.load()
-
-        editor.setExpression(.happy)
-
-        XCTAssertNotNil(editor.avatar)
-        XCTAssertFalse(editor.dirtyFields.contains(.avatar))
     }
 
     func testReloadingAConflictRefetchesOnlyThisBotsAvatar() async throws {

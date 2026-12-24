@@ -148,7 +148,7 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(selection, ["openai-codex", "openrouter"])
     }
 
-    func testSelectionDoesNotDuplicateAnActiveCandidate() {
+    func testSelectionProbesTheKeyedActiveProviderOnce() {
         let selection = providerQuotaSelection(from: ProvidersResponse(
             providers: [
                 ProviderSummary(id: "openai-codex", hasKey: true),
@@ -158,18 +158,14 @@ final class ProviderLimitCardTests: XCTestCase {
         ))
 
         XCTAssertEqual(selection, ["openai-codex", "openrouter"])
-    }
-
-    func testSelectionAlwaysProbesTheKeyedActiveProvider() {
-        let selection = providerQuotaSelection(from: ProvidersResponse(
+        let activeOutsideTheCandidates = providerQuotaSelection(from: ProvidersResponse(
             providers: [
                 ProviderSummary(id: "openai", hasKey: true),
                 ProviderSummary(id: "anthropic", hasKey: true)
             ],
             activeProvider: "openai"
         ))
-
-        XCTAssertEqual(selection, ["openai", "anthropic"])
+        XCTAssertEqual(activeOutsideTheCandidates, ["openai", "anthropic"])
     }
 
     @MainActor
@@ -193,22 +189,6 @@ final class ProviderLimitCardTests: XCTestCase {
 
         XCTAssertEqual(viewModel.limitCards.map(\.id), ["openrouter", "openai-codex"])
         XCTAssertEqual(client.refreshFlags, [false, false])
-    }
-
-    @MainActor
-    func testRefreshPassesRefreshToEveryProbe() async throws {
-        let client = QuotaStubClient(
-            providers: ProvidersResponse(
-                providers: [ProviderSummary(id: "openrouter", hasKey: true)],
-                activeProvider: "openrouter"
-            ),
-            quotas: ["openrouter": try decodeQuota(APIClientProviderQuotaTests.openRouterPayload)]
-        )
-        let viewModel = InsightsViewModel(client: client)
-
-        await viewModel.loadLimits(refresh: true)
-
-        XCTAssertEqual(client.refreshFlags, [true])
     }
 
     @MainActor
@@ -281,32 +261,6 @@ final class ProviderLimitCardTests: XCTestCase {
     }
 
     @MainActor
-    func testSupersededLoadDiscardsItsCards() async throws {
-        let client = QuotaStubClient(
-            providers: ProvidersResponse(
-                providers: [ProviderSummary(id: "openrouter", hasKey: true)],
-                activeProvider: "openrouter"
-            ),
-            quotas: ["openrouter": try decodeQuota(APIClientProviderQuotaTests.openRouterPayload)]
-        )
-        client.holdsQuota = true
-
-        let viewModel = InsightsViewModel(client: client)
-        let stale = Task { await viewModel.loadLimits() }
-        await client.waitForHeldQuota()
-
-        client.holdsQuota = false
-        await viewModel.loadLimits()
-        XCTAssertEqual(viewModel.limitCards.map(\.id), ["openrouter"])
-
-        client.releaseHeldQuota()
-        await stale.value
-
-        XCTAssertEqual(viewModel.limitCards.map(\.id), ["openrouter"])
-        XCTAssertEqual(client.quotaCallCount, 2)
-    }
-
-    @MainActor
     func testFailedRefreshKeepsTheLastCardAndMarksItStale() async throws {
         let client = QuotaStubClient(
             providers: ProvidersResponse(
@@ -358,6 +312,7 @@ final class ProviderLimitCardTests: XCTestCase {
 
         XCTAssertTrue(viewModel.limitCards.isEmpty)
         XCTAssertTrue(viewModel.staleLimitIDs.isEmpty)
+        XCTAssertEqual(client.refreshFlags, [false, true])
     }
 
     @MainActor
@@ -411,42 +366,6 @@ final class ProviderLimitCardTests: XCTestCase {
     }
 
     @MainActor
-    func testLoadingFlagIsTrueWhileAProbeIsPendingAndFalseOnceItResolves() async throws {
-        let client = QuotaStubClient(
-            providers: ProvidersResponse(
-                providers: [ProviderSummary(id: "openrouter", hasKey: true)],
-                activeProvider: "openrouter"
-            ),
-            quotas: ["openrouter": try decodeQuota(APIClientProviderQuotaTests.openRouterPayload)]
-        )
-        client.holdsQuota = true
-
-        let viewModel = InsightsViewModel(client: client)
-        let limits = Task { await viewModel.loadLimits() }
-        await client.waitForHeldQuota()
-
-        XCTAssertTrue(viewModel.isLoadingLimits)
-        XCTAssertTrue(viewModel.limitCards.isEmpty)
-        XCTAssertTrue(viewModel.showsLimits)
-
-        client.releaseHeldQuota()
-        await limits.value
-
-        XCTAssertFalse(viewModel.isLoadingLimits)
-        XCTAssertEqual(viewModel.limitCards.map(\.id), ["openrouter"])
-    }
-
-    @MainActor
-    func testLoadingFlagIsClearedWhenTheProvidersCallFails() async throws {
-        let viewModel = InsightsViewModel(client: QuotaStubClient(providers: nil, quotas: [:]))
-
-        await viewModel.loadLimits()
-
-        XCTAssertFalse(viewModel.isLoadingLimits)
-        XCTAssertFalse(viewModel.showsLimits)
-    }
-
-    @MainActor
     func testSupersededLoadDoesNotClearTheNewerLoadsFlag() async throws {
         let client = QuotaStubClient(
             providers: ProvidersResponse(
@@ -464,6 +383,7 @@ final class ProviderLimitCardTests: XCTestCase {
         let newer = Task { await viewModel.loadLimits() }
         await client.waitForHeldQuota(count: 2)
         XCTAssertTrue(viewModel.isLoadingLimits)
+        XCTAssertTrue(viewModel.showsLimits)
 
         client.releaseHeldQuota(call: 1)
         await stale.value

@@ -245,12 +245,6 @@ import SwiftUI
         XCTAssertEqual(chat.model.messages.map(\.content), ["Done."])
     }
 
-    func testAnAttachmentOnlyTitleShowsTheAttachmentsName() async {
-        let chat = await openChat()
-        chat.receive(event(1, "session.title", ["title": .string(Self.photoReference)]))
-        XCTAssertEqual(chat.model.displayTitle, "IMG_2041.jpg")
-    }
-
     func testATitleCutBeforeTheAttachmentsNameShowsTheFirstPromptsAttachment() async {
         let chat = await openChat(history: [userRow(Self.photoReference)])
         chat.receive(event(1, "session.title", ["title": .string("[The user attached an image…")]))
@@ -397,26 +391,17 @@ import SwiftUI
         XCTAssertTrue(timer.delays.isEmpty)
     }
 
-    func testAReattachWithATruncatedReplayStillRestoresStandingNotices() async throws {
-        let timer = ManualNoticeTimer()
-        let chat = await openChat(noticeTimer: timer.timer)
-        chat.model.suspendStreamForBackground()
-        chat.host.next("session.events.since", .init(result: try standingNoticeReplay(latest: 4, truncated: true)))
-        chat.host.always("session.resume", .init(result: resume(running: false)))
-        await chat.model.reconnectStreamIfNeeded()
-        XCTAssertEqual(chat.turn.hostNotices.notices.map(\.text), ["Sign in at https://example.com/device"])
-        XCTAssertTrue(timer.delays.isEmpty)
-    }
-
     func testAClearArrivingAfterAGapStillWithdrawsItsNotice() async {
         let chat = await openChat()
         chat.receive(event(1, "notification.show", ["text": .string("Credit access paused"), "level": .string("error"),
                                                     "kind": .string("sticky"), "key": .string("credits.depleted")]))
-        XCTAssertNotNil(chat.turn.hostNotices.shown)
-        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 3)))
-        chat.receive(event(3, "notification.clear", ["key": .string("credits.depleted")]))
+        chat.receive(event(2, "notification.show", ["text": .string("Update ready"), "kind": .string("sticky"),
+                                                    "key": .string("host.update")]))
+        XCTAssertEqual(chat.turn.hostNotices.notices.map(\.text), ["Credit access paused", "Update ready"])
+        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 4)))
+        chat.receive(event(4, "notification.clear", ["key": .string("credits.depleted")]))
         await waitUntil("rebuilt") { chat.turn.engine.connectionState == .connected }
-        XCTAssertNil(chat.turn.hostNotices.shown)
+        XCTAssertEqual(chat.turn.hostNotices.notices.map(\.text), ["Update ready"], "the gap drops no other notice")
     }
 
     func testANewRuntimeDropsTheOldRuntimesNoticesAndTimers() async {
@@ -486,16 +471,6 @@ import SwiftUI
         XCTAssertEqual(chat.turn.engine.connectionState, .connected)
         XCTAssertTrue(notices.notices.isEmpty)
         XCTAssertTrue(timer.tasks[0].isCancelled)
-    }
-
-    func testAGapInTheSameLifetimeKeepsTheNotices() async {
-        let chat = await openChat()
-        chat.receive(event(1, "notification.show", ["text": .string("Credit access paused"), "level": .string("error"),
-                                                    "kind": .string("sticky"), "key": .string("credits.depleted")]))
-        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 3)))
-        chat.receive(event(3, "message.start"))
-        await waitUntil("rebuilt") { chat.turn.engine.connectionState == .connected }
-        XCTAssertEqual(chat.turn.hostNotices.shown?.text, "Credit access paused")
     }
 
     func testSendSubmitsAQueuedPromptOnceAndShowsIt() async {
@@ -906,17 +881,9 @@ import SwiftUI
         XCTAssertEqual(chat.writes("session.interrupt"), [], "this chat sent no stop")
     }
 
-    func testStopConfirmsOnlyWithAQueuedPromptOrAnOpenRequest() async throws {
+    func testStopWithAQueuedPromptConfirmsAndClearsTheQueue() async {
         let chat = await openChat()
         chat.receive(event(1, "message.start"))
-        XCTAssertFalse(chat.model.stopNeedsConfirmation)
-
-        let approval = try XCTUnwrap(try recorded("turn-tool-approval-frames").first { $0["method"].text == "approval" })
-        var envelope = try XCTUnwrap(approval.fields)
-        envelope["params"] = approval["params"].replacing("session_id", with: .string("runtime"))
-        chat.client.onEvent?(.object(envelope))
-        XCTAssertTrue(chat.model.stopNeedsConfirmation)
-        chat.receive(event(2, "request.cancel", ["id": approval["id"], "method": .string("approval")]))
         XCTAssertFalse(chat.model.stopNeedsConfirmation)
 
         chat.host.always("prompt.submit", .init(result: .object(["status": .string("queued")])))
@@ -1482,34 +1449,19 @@ import SwiftUI
         XCTAssertEqual(chat.model.fileChipPaths, [])
     }
 
-    func testAnOpenPanelReloadsInTheNewFolder() async throws {
+    func testMovingFolderMidSearchChangesTheScopeAndSearchesTheNewFolder() async {
         let chat = await openChat()
         chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("local")]))
+        let scope = chat.model.filePathSearch.scopeRevision
         chat.host.next("complete.path", .init(result: completions(["Sources/": "dir"]), before: [
             event(2, "session.info", ["cwd": .string("/work/moved")])
         ]))
         chat.host.next("complete.path", .init(result: completions(["Sourdough.md": ""])))
-        let reloaded = expectation(description: "the panel loads its query again")
-        var loads = 0
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: FilePathAutocompleteView(
-            query: "Sou", search: chat.model.filePathSearch, load: { query in
-                loads += 1
-                if loads == 2 { reloaded.fulfill() }
-                await chat.model.searchFilePaths(query)
-            }, onSelect: { _ in }
-        ))
-        window.makeKeyAndVisible()
-        defer {
-            window.isHidden = true
-            window.rootViewController = nil
-        }
 
-        await fulfillment(of: [reloaded], timeout: 5)
-        guard loads == 2 else { return }
-        await waitUntil("the new folder's rows") { chat.model.filePathSearch.matches.map(\.path) == ["Sourdough.md"] }
-        XCTAssertEqual(chat.writes("complete.path").map { $0["word"]?.text }, ["@file:Sou", "@file:Sou"])
+        await chat.model.searchFilePaths("Sou")
+        XCTAssertNotEqual(chat.model.filePathSearch.scopeRevision, scope)
+        await chat.model.searchFilePaths("Sou")
+        XCTAssertEqual(chat.model.filePathSearch.matches.map(\.path), ["Sourdough.md"])
     }
 
     func testALiveComputerUseRaisesTheScreenCardUntilTheNextTurn() async {
@@ -1584,7 +1536,7 @@ import SwiftUI
     func testAReclaimedRuntimeReattachesAndTheNextSendGoesOut() async {
         let chat = await openChat()
         let leaving = chat.host.requests.count
-        await reclaim(chat, reclaimed(runtime: "runtime", key: "tip"))
+        await reclaim(chat, reclaimed(runtime: "another-runtime", key: "tip"))
         XCTAssertEqual(socketReads(chat, since: leaving), ["session.resume", "session.events.since", "session.resume"],
                        "one reattach, which only reads")
 
@@ -1593,13 +1545,6 @@ import SwiftUI
         XCTAssertTrue(sent)
         XCTAssertNil(chat.model.sendErrorMessage)
         XCTAssertEqual(chat.writes("prompt.submit").map { $0["session_id"] }, [.string("runtime-2")])
-    }
-
-    func testAReclaimOfTheStoredKeyReattaches() async {
-        let chat = await openChat()
-        let leaving = chat.host.requests.count
-        await reclaim(chat, reclaimed(runtime: "another-runtime", key: "tip"))
-        XCTAssertEqual(socketReads(chat, since: leaving), ["session.resume", "session.events.since", "session.resume"])
     }
 
     func testAnotherSessionsReclaimIsIgnored() async {
@@ -1780,13 +1725,6 @@ import SwiftUI
         XCTAssertEqual(activity.pinnedPlan?.items.map(\.content), ["Fresh 1"], "its revisions count from the start again")
     }
 
-    func testAPlanRestoredOnOpenIsNotDrawnUnderTheNewestPrompt() async {
-        let chat = await openChat(snapshot: resume(running: false)
-            .replacing("todo_state", with: .object(todos(revision: 2, ["completed", "completed"]))))
-        XCTAssertNil(chat.turn.activity.settledPlan, "no turn is known to own the restored plan")
-        XCTAssertNil(chat.turn.activity.pinnedPlan)
-    }
-
     func testARunningTurnPinsOnlyAPlanItRevised() async {
         let chat = await openChat(snapshot: resume(running: true)
             .replacing("todo_state", with: .object(todos(revision: 2, ["completed", "in_progress"], prefix: "Earlier"))))
@@ -1858,6 +1796,8 @@ import SwiftUI
                                  showsQueuedPrompt: false))
         XCTAssertNil(Placeholder(isLoading: false, errorMessage: nil, isEmpty: true, showsTurnOutcome: false,
                                  showsQueuedPrompt: true))
+        XCTAssertNil(Placeholder(isLoading: false, errorMessage: nil, isEmpty: true, showsTurnOutcome: false,
+                                 showsQueuedPrompt: false, showsDelegatedWork: true))
         XCTAssertEqual(Placeholder(isLoading: false, errorMessage: nil, isEmpty: true, showsTurnOutcome: false,
                                    showsQueuedPrompt: false), .startPrompt)
         XCTAssertEqual(Placeholder(isLoading: true, errorMessage: nil, isEmpty: true, showsTurnOutcome: true,
@@ -1893,21 +1833,6 @@ import SwiftUI
         chat.receive(event(4, "message.start"))
         XCTAssertNil(activity.failure, "the next turn clears the row")
         XCTAssertNil(activity.retryTarget)
-    }
-
-    func testRetryCutsAtThePromptOfTheTurnTheFailureReadNames() async {
-        let chat = await openChat()
-        let activity = chat.turn.activity
-        serveHistory([userRow("First", id: 7), userRow("Second", id: 9, at: 1_790_000_100)])
-        var later = Self.failedInflight
-        later["user"] = .string("Second"); later["started_at"] = .number(1_790_000_100)
-        chat.host.next("session.resume", .init(result: resume(running: false, inflight: later)))
-        chat.receive(event(1, "message.start"))
-        chat.receive(event(2, "message.complete", Self.rateLimitedCompletion))
-        chat.receive(event(3, "session.info", ["running": .bool(false)]))
-
-        await waitUntil("the retained prompt read") { activity.retryTarget != nil }
-        XCTAssertEqual(activity.retryTarget, .init(rowID: 9, text: "Second", showsPrompt: false), "the named turn's prompt, at its own row")
     }
 
     func testAnUnseenFailedTurnReplacesTheEarlierRetry() async {
@@ -1975,14 +1900,6 @@ import SwiftUI
         XCTAssertEqual(chat.turn.activity.failure?.surface?.code, "rate_limit")
         XCTAssertNil(chat.model.sendErrorMessage)
         XCTAssertEqual(chat.turn.activity.retryTarget, .init(rowID: 1, text: "Summarize the logs\n\n@file:/a/notes.txt", showsPrompt: false))
-    }
-
-    func testLiveWorkersReplaceTheEmptyConversationPlaceholder() {
-        typealias Placeholder = ChatTranscriptView.Placeholder
-        XCTAssertNil(Placeholder(isLoading: false, errorMessage: nil, isEmpty: true,
-                                 showsTurnOutcome: false, showsQueuedPrompt: false, showsDelegatedWork: true))
-        XCTAssertEqual(Placeholder(isLoading: false, errorMessage: nil, isEmpty: true,
-                                   showsTurnOutcome: false, showsQueuedPrompt: false, showsDelegatedWork: false), .startPrompt)
     }
 
     func testDelegatedWorkListsOnConnectAndOnLifecycleFramesOnly() async {

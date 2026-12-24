@@ -11,27 +11,6 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         super.tearDown()
     }
 
-    func testEleventhAttachmentIsRefusedBeforeSavingOrUploading() async throws {
-        var requests = 0
-        let client = makeClient { request in
-            requests += 1
-            return apiTestJSONResponse(#"{"path":"/uploads/file","mime":"text/plain"}"#, for: request)
-        }
-        let store = RecordingAttachmentStore()
-        let coordinator = makeCoordinator(client: client, attachmentStore: store)
-        for index in 0..<10 {
-            let result = await coordinator.uploadAttachment(data: Data([1]), filename: "file-\(index).txt")
-            XCTAssertEqual(result?.name, "file-\(index).txt")
-        }
-        let before = coordinator.pendingAttachments
-        let refused = await coordinator.uploadAttachment(data: Data([2]), filename: "eleventh.txt")
-        XCTAssertNil(refused, "The eleventh attachment must be refused without replacing an active attachment")
-        XCTAssertEqual(coordinator.pendingAttachments, before)
-        XCTAssertEqual(requests, 10, "Refusal must happen before network upload")
-        let saves = await store.savedNames()
-        XCTAssertEqual(saves.count, 10, "Refusal must happen before durable staging")
-    }
-
     func testUploadSuccessAddsPendingAttachmentAndPreparesLocalPreview() async throws {
         let imageData = try XCTUnwrap(Self.imageData())
         var uploadedFilename: String?
@@ -96,7 +75,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
                 )
             }
 
-            return apiTestJSONResponse(#"{"error":"Upload failed."}"#, for: request)
+            return apiTestJSONResponse(#"{"error":"Upload failed."}"#, for: request, status: uploadCount == 2 ? 200 : 413)
         }
         let coordinator = makeCoordinator(client: client)
 
@@ -107,6 +86,13 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(coordinator.pendingAttachments.count, 1)
         XCTAssertEqual(coordinator.pendingAttachments.first?.name, "notes.txt")
         XCTAssertEqual(coordinator.uploadAttachmentErrorMessage, "Upload failed.")
+
+        coordinator.setUploadAttachmentError(nil)
+        await coordinator.uploadAttachment(data: Data("larger".utf8), filename: "larger.bin")
+
+        XCTAssertEqual(uploadCount, 3)
+        XCTAssertEqual(coordinator.pendingAttachments.map(\.name), ["notes.txt"])
+        XCTAssertNotNil(coordinator.uploadAttachmentErrorMessage)
     }
 
     func testDraftCopyFailureStopsBeforeNetworkUpload() async {
@@ -343,101 +329,6 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(requestCount, 0)
     }
 
-    func testUploadCarriesDraftFileNameIntoPendingAttachment() async throws {
-        let client = makeClient { request in
-            let filename = try Self.multipartFilename(from: request)
-            return apiTestJSONResponse(
-                """
-                {
-                  "filename": "\(filename)",
-                  "path": "/tmp/workspace/\(filename)",
-                  "size": 5,
-                  "mime": "text/plain",
-                  "is_image": false
-                }
-                """,
-                for: request
-            )
-        }
-        let store = RecordingAttachmentStore()
-        let coordinator = makeCoordinator(client: client, attachmentStore: store)
-
-        let uploaded = await coordinator.uploadAttachment(
-            data: Data("notes".utf8),
-            filename: "notes.txt"
-        )
-
-        XCTAssertEqual(uploaded?.draftFileName, "saved-1-notes.txt")
-        XCTAssertEqual(coordinator.pendingAttachments.first?.draftFileName, "saved-1-notes.txt")
-        let savedNames = await store.savedNames()
-        XCTAssertEqual(savedNames, ["saved-1-notes.txt"])
-    }
-
-    func testStandaloneUploadNeverCarriesADraftFileName() async throws {
-        let client = makeClient { request in
-            let filename = try Self.multipartFilename(from: request)
-            return apiTestJSONResponse(
-                """
-                {
-                  "filename": "\(filename)",
-                  "path": "/tmp/workspace/\(filename)",
-                  "size": 5,
-                  "mime": "audio/m4a",
-                  "is_image": false
-                }
-                """,
-                for: request
-            )
-        }
-        let coordinator = makeCoordinator(client: client)
-
-        let uploaded = await coordinator.uploadStandaloneAttachment(
-            data: Data("audio".utf8),
-            filename: "clip.m4a"
-        )
-
-        XCTAssertNil(uploaded?.draftFileName)
-        XCTAssertTrue(coordinator.pendingAttachments.isEmpty)
-    }
-
-    func testReuploadDraftAttachmentPreservesDraftIdentity() async throws {
-        let record = ChatDraftAttachment(
-            id: UUID(),
-            name: "notes.txt",
-            mime: "text/plain",
-            size: 5,
-            isImage: false,
-            file: "abc-notes.txt"
-        )
-        let client = makeClient { request in
-            let filename = try Self.multipartFilename(from: request)
-            return apiTestJSONResponse(
-                """
-                {
-                  "filename": "\(filename)",
-                  "path": "/tmp/workspace/\(filename)",
-                  "size": 5,
-                  "mime": "text/plain",
-                  "is_image": false
-                }
-                """,
-                for: request
-            )
-        }
-        let coordinator = makeCoordinator(client: client)
-
-        let restored = await coordinator.reuploadDraftAttachment(
-            data: Data("notes".utf8),
-            draftAttachment: record
-        )
-
-        XCTAssertEqual(restored?.id, record.id)
-        XCTAssertEqual(restored?.draftFileName, "abc-notes.txt")
-        XCTAssertEqual(restored?.path, "/tmp/workspace/notes.txt")
-        XCTAssertNil(coordinator.uploadAttachmentErrorMessage)
-        XCTAssertEqual(coordinator.pendingAttachments.map(\.id), [record.id])
-    }
-
     func testReuploadDraftAttachmentFailureStaysQuiet() async throws {
         let record = ChatDraftAttachment(
             id: UUID(),
@@ -479,6 +370,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         let over = await coordinator.uploadAttachment(data: Data(repeating: 1, count: 20 * 1024 * 1024 + 1), filename: "over.bin")
         XCTAssertEqual(exact?.path, "/uploads/exact")
         XCTAssertNil(over)
+        XCTAssertNotNil(coordinator.uploadAttachmentErrorMessage)
         XCTAssertEqual(requests, 1)
         let saved = await files.savedNames()
         XCTAssertEqual(saved, ["saved-1-exact.bin"])

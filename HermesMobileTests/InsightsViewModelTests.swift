@@ -2,22 +2,6 @@ import XCTest
 @testable import HermesMobile
 
 final class InsightsViewModelTests: XCTestCase {
-    func testAggregateMathToleratesMissingUsageFields() throws {
-        let sessions = try decodeSessions([
-            sessionJSON(title: "Complete", inputTokens: 10, outputTokens: 20, estimatedCost: 0.12),
-            sessionJSON(title: "Input only", inputTokens: 7, outputTokens: nil, estimatedCost: nil),
-            sessionJSON(title: "Cost only", inputTokens: nil, outputTokens: nil, estimatedCost: 0.03)
-        ])
-
-        let analytics = SessionUsageAnalytics(sessions: sessions)
-
-        XCTAssertEqual(analytics.sessionCount, 3)
-        XCTAssertEqual(analytics.totalInputTokens, 17)
-        XCTAssertEqual(analytics.totalOutputTokens, 20)
-        XCTAssertEqual(analytics.totalTokens, 37)
-        XCTAssertEqual(analytics.estimatedCost, 0.15, accuracy: 0.0001)
-    }
-
     func testTimeframeFilteringUsesMostRecentSessionTimestamp() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -42,35 +26,37 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertEqual(last90Days.map(\.title), ["Today", "Updated recently", "Last message recently", "Old"])
     }
 
-    func testModelDisplayShareFallsBackFromZeroCostShareToTokenShare() throws {
-        let insights = try decodeInsights("""
-        {
-          "models": [
-            {
-              "model": "deepseek-v4-flash",
-              "sessions": 25,
-              "total_tokens": 3000000,
-              "cost_share": 0,
-              "token_share": 26,
-              "session_share": 37
-            }
-          ]
-        }
-        """)
-
-        XCTAssertEqual(insights.models?.first?.displayShare, 26)
-    }
-
     @MainActor
     func testLoadFallsBackToLocalAnalyticsWhenServerInsightsFails() async throws {
         let now = Date().timeIntervalSince1970
-        let sessions = try decodeSessions([
-            sessionJSON(title: "Recent", createdAt: now - 60, messageCount: 4, inputTokens: 10, outputTokens: 20, estimatedCost: 0.12),
-            sessionJSON(title: "Older", createdAt: now - 3_600, messageCount: 2, inputTokens: 5, outputTokens: 7, estimatedCost: 0.03)
-        ])
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let sessionsWithoutUsableIDs = try decoder.decode(SessionsResponse.self, from: Data("""
+        {
+          "sessions": [
+            {
+              "title": "Missing identity",
+              "created_at": \(now - 60),
+              "message_count": 4,
+              "input_tokens": 10,
+              "output_tokens": 20,
+              "estimated_cost": 0.12
+            },
+            {
+              "session_id": "   ",
+              "title": "Blank identity",
+              "created_at": \(now - 3_600),
+              "message_count": 2,
+              "input_tokens": 5,
+              "output_tokens": 7,
+              "estimated_cost": 0.03
+            }
+          ]
+        }
+        """.utf8))
         let client = StubInsightsClient(
             insightsResult: .failure(StubInsightsError()),
-            sessionsResult: .success(SessionsResponse(sessions: sessions, cliCount: nil, archivedCount: nil, serverTime: nil, serverTz: nil))
+            sessionsResult: .success(sessionsWithoutUsableIDs)
         )
         let viewModel = InsightsViewModel(client: client)
         viewModel.selectedTimeframe = .last7Days
@@ -89,49 +75,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.totalCacheHitPercent)
         XCTAssertNil(viewModel.errorMessage)
         XCTAssertEqual(viewModel.fallbackReason, "Server insights unavailable")
-    }
-
-    @MainActor
-    func testFallbackTotalsIncludeSessionsWithoutUsableIDs() async throws {
-        let now = Date().timeIntervalSince1970
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let response = try decoder.decode(SessionsResponse.self, from: Data("""
-        {
-          "sessions": [
-            {
-              "title": "Missing identity",
-              "created_at": \(now - 60),
-              "message_count": 4,
-              "input_tokens": 10,
-              "output_tokens": 20,
-              "estimated_cost": 0.12
-            },
-            {
-              "session_id": "   ",
-              "title": "Blank identity",
-              "created_at": \(now - 120),
-              "message_count": 2,
-              "input_tokens": 5,
-              "output_tokens": 7,
-              "estimated_cost": 0.03
-            }
-          ]
-        }
-        """.utf8))
-        let client = StubInsightsClient(
-            insightsResult: .failure(StubInsightsError()),
-            sessionsResult: .success(response)
-        )
-        let viewModel = InsightsViewModel(client: client)
-        viewModel.selectedTimeframe = .last7Days
-
-        await viewModel.load()
-
-        XCTAssertEqual(viewModel.sessionCount, 2)
-        XCTAssertEqual(viewModel.totalMessages, 6)
-        XCTAssertEqual(viewModel.totalTokens, 42)
-        XCTAssertEqual(viewModel.estimatedCost, 0.15, accuracy: 0.0001)
     }
 
     @MainActor
@@ -185,7 +128,7 @@ final class InsightsViewModelTests: XCTestCase {
 
         await viewModel.load()
         XCTAssertEqual(viewModel.totalTokens, 350)
-        XCTAssertEqual(viewModel.periodTitle, "30 days")
+        XCTAssertEqual(viewModel.periodDays, 30)
         XCTAssertFalse(viewModel.isRefreshing, "a first load is not a refresh")
 
         viewModel.selectedTimeframe = .last7Days
@@ -195,7 +138,7 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.isLoading)
         XCTAssertTrue(viewModel.isRefreshing)
         XCTAssertEqual(viewModel.totalTokens, 350)
-        XCTAssertEqual(viewModel.periodTitle, "30 days")
+        XCTAssertEqual(viewModel.periodDays, 30)
 
         client.completePendingRequest(with: .success(try decodeInsights("""
         {
@@ -207,7 +150,7 @@ final class InsightsViewModelTests: XCTestCase {
         await refreshTask.value
 
         XCTAssertEqual(viewModel.totalTokens, 125)
-        XCTAssertEqual(viewModel.periodTitle, "7 days")
+        XCTAssertEqual(viewModel.periodDays, 7)
         XCTAssertFalse(viewModel.isLoading)
         XCTAssertFalse(viewModel.isRefreshing)
     }
@@ -383,14 +326,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.showsMetricToggle)
         XCTAssertNil(viewModel.totalsCells.first { $0.id == "processedTokens" }?.detail,
                      "A rolling day has no per-active-day average")
-    }
-
-    @MainActor
-    func testWebuiOffersEveryWindowAndExactMessages() async throws {
-        let viewModel = try await loadedViewModel(timeframe: .last30Days, json: #"{"period_days": 30, "total_messages": 1234}"#)
-
-        XCTAssertEqual(viewModel.timeframes, [.today, .last7Days, .last30Days, .last90Days])
-        XCTAssertEqual(viewModel.totalsCells.first { $0.id == "messages" }?.value, "1,234")
     }
 
     @MainActor

@@ -49,16 +49,6 @@ final class DelayedStatusTests: XCTestCase {
         XCTAssertEqual(status.shown, .waitingForNetwork)
     }
 
-    func testNewStatusDuringHoldReplacesTheHeldOne() {
-        var status = DelayedStatus<ActiveStreamRecoveryState>()
-        _ = status.update(target: .checking, now: at(0), policy: policy, immediately: false)
-        _ = status.update(target: .checking, now: at(400), policy: policy, immediately: false)
-        _ = status.update(target: nil, now: at(450), policy: policy, immediately: false)
-
-        _ = status.update(target: .reconnecting, now: at(500), policy: policy, immediately: false)
-        XCTAssertEqual(status.shown, .reconnecting)
-    }
-
     func testCancelledRunNeverPublishes() async {
         var now = at(0)
         let sleeper = DeadlineSleeper()

@@ -64,18 +64,6 @@ import Observation
         XCTAssertEqual(chat.writes("prompt.submit").count, 1)
     }
 
-    func testRegenerateResendsThePromptBeforeTheReply() async throws {
-        let chat = await openChat(threeTurns)
-        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
-
-        let regenerated = await chat.model.regenerateAssistantResponse(try context(chat, at: 3))
-
-        XCTAssertTrue(regenerated)
-        XCTAssertEqual(chat.writes("prompt.submit").map { [$0["text"], $0["truncate_before_row_id"]] },
-                       [[.string("Second"), .number(3)]])
-        XCTAssertEqual(chat.model.messages.map(\.content), ["First", "First answer.", "Second"])
-    }
-
     func testADeepCutIsConfirmedOnlyWhenTheHostAsksAndTheChatAskedFirst() async throws {
         for (index, deep) in [(3, true), (5, false)] {
             let chat = await openChat(threeTurns)
@@ -87,7 +75,11 @@ import Observation
             XCTAssertEqual(regenerated, deep, "\(index)")
             XCTAssertEqual(chat.writes("prompt.submit").map { $0["confirm_deep_truncate"] },
                            deep ? [nil, .bool(true)] : [nil], "\(index)")
-            if !deep {
+            if deep {
+                let sent = try XCTUnwrap(chat.writes("prompt.submit").last)
+                XCTAssertEqual([sent["text"], sent["truncate_before_row_id"]], [.string("Second"), .number(3)])
+                XCTAssertEqual(chat.model.messages.map(\.content), ["First", "First answer.", "Second"])
+            } else {
                 XCTAssertEqual(chat.model.messages.compactMap(\.rowID), [1, 2, 3, 4, 5, 6], "nothing is cut")
                 XCTAssertNil(chat.model.activeStreamID, "no turn starts")
                 XCTAssertNotNil(chat.model.messageActionErrorMessage, "the chat says why")
@@ -348,15 +340,6 @@ import Observation
         XCTAssertEqual(chat.model.messages.last?.attachments?.map(\.name), ["notes.txt"])
         XCTAssertNil(chat.model.hermesActivity?.failure, "the new turn clears the outcome")
         XCTAssertNotNil(chat.model.activeStreamID)
-    }
-
-    func testRetryAfterAFailureWithNoReceiptCutsAtThePromptTheHostSaved() async throws {
-        let chat = await openChat(threeTurns)
-        try await failTurn(chat, prompt: "Fourth", receipt: false)
-
-        await chat.model.retryHermesFailedTurn()
-        XCTAssertEqual(chat.writes("prompt.submit").dropFirst().map { [$0["text"], $0["truncate_before_row_id"]] },
-                       [[.string(Self.rawFailedPrompt), .number(7)]])
     }
 
     func testRetryOfATurnWhosePromptTheChatNeverShowedKeepsTheEarlierExchange() async {

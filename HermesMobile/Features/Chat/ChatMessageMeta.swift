@@ -153,33 +153,16 @@ struct ChatCopyButton: View {
 }
 
 enum ChatMessageTimestampFormatter {
-    private static let sharedFormatter: DateFormatter = makeFormatter(
-        locale: .autoupdatingCurrent,
-        timeZone: .autoupdatingCurrent
-    )
-
-    static func shortTime(forUnixTimestamp timestamp: Double?) -> String? {
-        format(timestamp, with: sharedFormatter)
-    }
-
-    static func shortTime(
-        forUnixTimestamp timestamp: Double?,
-        locale: Locale,
-        timeZone: TimeZone
-    ) -> String? {
-        format(timestamp, with: makeFormatter(locale: locale, timeZone: timeZone))
-    }
-
-    private static func makeFormatter(locale: Locale, timeZone: TimeZone) -> DateFormatter {
+    private static let formatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = timeZone
+        formatter.locale = .autoupdatingCurrent
+        formatter.timeZone = .autoupdatingCurrent
         formatter.dateStyle = .none
         formatter.timeStyle = .short
         return formatter
-    }
+    }()
 
-    private static func format(_ timestamp: Double?, with formatter: DateFormatter) -> String? {
+    static func shortTime(forUnixTimestamp timestamp: Double?) -> String? {
         guard let timestamp, timestamp.isFinite else { return nil }
         return formatter.string(from: Date(timeIntervalSince1970: timestamp))
     }

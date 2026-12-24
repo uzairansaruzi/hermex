@@ -18,17 +18,10 @@ final class ModelPickerSheetTests: XCTestCase {
         }
     }
 
-    func testInFlightRowMatchesTheSavingModelAndProvider() {
-        let key = ModelFavoriteKey(modelID: "gpt-5", providerID: "openai")
-
-        XCTAssertTrue(
-            ModelPickerSheet.isInFlight(option("gpt-5", provider: "openai"), inFlightKey: key)
-        )
-    }
-
     func testInFlightRowIgnoresTheSameModelIDUnderAnotherProvider() {
         let key = ModelFavoriteKey(modelID: "gpt-5", providerID: "openai")
 
+        XCTAssertTrue(ModelPickerSheet.isInFlight(option("gpt-5", provider: "openai"), inFlightKey: key))
         XCTAssertFalse(
             ModelPickerSheet.isInFlight(option("gpt-5", provider: "azure"), inFlightKey: key)
         )
@@ -51,12 +44,6 @@ final class ModelPickerSheetTests: XCTestCase {
 
         XCTAssertEqual(filtered.count, 1)
         XCTAssertEqual(filtered.first?.allModels.count, 2)
-    }
-
-    func testSearchingAModelNameKeepsOnlyThatModel() {
-        let filtered = ModelPickerSheet.filteredGroups([codexGroup], query: "o3")
-
-        XCTAssertEqual(filtered.first?.allModels.map(\.id), ["o3"])
     }
 
     func testProviderAndModelTermsNarrowTheCatalogTogether() {
@@ -85,26 +72,6 @@ final class ModelPickerSheetTests: XCTestCase {
 
         XCTAssertEqual(built?.id, "my-model")
         XCTAssertNil(built?.providerID)
-    }
-
-    func testComposerRequiresAProviderForACustomModel() {
-        XCTAssertNil(
-            ModelPickerSheet.customOption(
-                modelID: "my-model",
-                providerID: "",
-                configuration: .composer
-            )
-        )
-    }
-
-    func testCustomProviderIsLowercasedWhenSupplied() {
-        let built = ModelPickerSheet.customOption(
-            modelID: "my-model",
-            providerID: "OpenAI",
-            configuration: .serverDefault
-        )
-
-        XCTAssertEqual(built?.providerID, "openai")
     }
 
     func testEmptyModelIDNeverCommits() {

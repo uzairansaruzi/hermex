@@ -726,7 +726,6 @@ extension ModelsResponse {
 struct ModelsLiveResponse: Decodable, Equatable {
     let provider: String?
     let models: [JSONValue]?
-    let count: Int?
 }
 
 extension ModelsLiveResponse {

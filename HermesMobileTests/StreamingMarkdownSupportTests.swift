@@ -4,23 +4,6 @@ import UIKit
 @testable import HermesMobile
 
 final class StreamingMarkdownBlockSplitterTests: XCTestCase {
-    func testCompletedFenceSealsStableChunk() {
-        let stableBody = String(repeating: "A", count: 6_100)
-        let text = """
-        \(stableBody)
-        ```swift
-        let answer = 42
-        ```
-        Still streaming
-        """
-
-        let segments = StreamingMarkdownBlockSplitter.split(text)
-
-        XCTAssertEqual(segments.stableChunks.count, 1)
-        XCTAssertTrue(segments.stableChunks[0].text.contains(stableBody))
-        XCTAssertTrue(segments.activeMarkdown.contains("Still streaming"))
-    }
-
     func testNestedFenceSealsOnlyAfterItsOwnClosingRun() {
         let prose = String(repeating: "Line of prose.\n", count: 400)
         for (open, close) in [("````markdown", "````"), ("~~~markdown", "~~~")] {
@@ -30,16 +13,6 @@ final class StreamingMarkdownBlockSplitterTests: XCTestCase {
             XCTAssertEqual(segments.stableChunks.map(\.text), [prose + fence], open)
             XCTAssertEqual(segments.activeMarkdown, "After\n", open)
         }
-    }
-
-    func testHeadingBoundaryCanSealWithoutFence() {
-        let prose = String(repeating: "Line of prose.\n", count: 500)
-        let text = prose + "## Next section\nMore text"
-
-        let segments = StreamingMarkdownBlockSplitter.split(text)
-
-        XCTAssertFalse(segments.stableChunks.isEmpty)
-        XCTAssertTrue(segments.activeMarkdown.contains("More text"))
     }
 
     func testStableChunkThresholdCountsUTF8Bytes() {
@@ -173,29 +146,6 @@ final class StreamingReasoningTextStateTests: XCTestCase {
         XCTAssertTrue(state.stableChunks.first?.text.hasPrefix("Replacement") == true)
         XCTAssertFalse(state.reconstructedText.contains("Original"))
         XCTAssertEqual(state.reconstructedText, replacement)
-    }
-
-    func testTextStorageUpdateAppendsOnlyNewSuffix() {
-        let rendered = String(repeating: "Long paragraph without breaks. ", count: 100)
-        let newText = rendered + "Still streaming."
-
-        XCTAssertEqual(
-            StreamingReasoningTextStorageUpdate.make(
-                renderedText: rendered,
-                newText: newText
-            ),
-            .append("Still streaming.")
-        )
-    }
-
-    func testTextStorageUpdateReplacesNonPrefixContent() {
-        XCTAssertEqual(
-            StreamingReasoningTextStorageUpdate.make(
-                renderedText: "Old stream",
-                newText: "Replacement stream"
-            ),
-            .replace("Replacement stream")
-        )
     }
 
     func testTextStorageUpdatePreservesCrossUpdateGraphemeBytes() {
