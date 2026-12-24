@@ -113,6 +113,8 @@
 	<string>Hermex connects to your Hermes backend on your local network to load bots and chat.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Hermex needs microphone access to dictate text into the message composer.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Hermex shares the calendars you choose with the Hermes agents you choose, and adds events they create for you.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Hermex needs camera access to capture and attach photos directly in chat.</string>
 	<key>NSFaceIDUsageDescription</key>

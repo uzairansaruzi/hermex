@@ -19,6 +19,7 @@ struct KeychainStore: KeychainStoring {
         case botConnection = "bot_connection"
         case pushPairing = "push_pairing"
         case screenHolds = "screen_holds"
+        case deviceAccess = "device_access"
     }
 
     private let keychain: Keychain

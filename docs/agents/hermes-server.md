@@ -793,6 +793,16 @@ account's policy. Nothing is cached. Verified on a live 0.23.1 host.
   logos ship in `Assets.xcassets/ConnectedApps/<slug>` and an app without one shows its initial.
   Refresh them from the catalog's `logo_url`s when the pin advances.
 
+## Device Access
+
+Settings → server → **Device Access** shares this iPhone's calendars with a Profile's agent through
+Nous's `hermes-mobile-app-connector` plugin (Hermes 0.23.6 and later). `HermesDeviceAccessClient`
+reads the plugin's state from `/setup`: turned off, not mounted yet, or failed to load. The decisions
+are in ADR 0185.
+
+`scripts/local-hermes` does not install the connector. To try it there, copy a connector checkout into
+`plugins/hermes-mobile-app-connector` in the temporary home and list it in `plugins.enabled`.
+
 ## Plugin routes and host restarts
 
 The dashboard mounts the routers of enabled plugins when its process starts

@@ -758,7 +758,11 @@ final class AuthManagerStateTests: XCTestCase {
         let cookies = HTTPCookieStorage.shared
         cookies.setCookie(try makeSessionCookie(for: webuiServer))
 
+        try keychain.save("{}", forKey: .deviceAccess, scope: hermesServer.absoluteString)
+        try keychain.save("{}", forKey: .deviceAccess, scope: webuiServer.absoluteString)
         await manager.signOut()
+        XCTAssertNil(keychain.scopedValue(.deviceAccess, scope: hermesServer.absoluteString))
+        XCTAssertNotNil(keychain.scopedValue(.deviceAccess, scope: webuiServer.absoluteString))
 
         XCTAssertEqual(manager.state, .loggedOut(server: hermesServer))
         XCTAssertEqual(manager.servers.map(\.id), [webuiServer.absoluteString, hermesServer.absoluteString])
