@@ -108,12 +108,16 @@ private struct DeviceAreaAccessView: View {
                     Button("Allow") { Task { await model.requestPermission(for: area) } }
                 }
             }
-            Section {
-                ForEach(area.toggles, id: \.self) { toggle in
-                    Toggle(toggle.title, isOn: Binding(get: { toggle.isOn(in: model.share) }, set: { model.set(toggle, to: $0) }))
+            if area == .health {
+                DeviceHealthSections(model: model)
+            } else {
+                Section {
+                    ForEach(area.toggles, id: \.self) { toggle in
+                        Toggle(toggle.title, isOn: Binding(get: { toggle.isOn(in: model.share) }, set: { model.set(toggle, to: $0) }))
+                    }
                 }
+                .disabled(model.permissions[area] == .refused && !model.share.shares(area))
             }
-            .disabled(model.permissions[area] == .refused && !model.share.shares(area))
             if area == .calendar, model.share.sharesCalendar, model.permissions[area] == .granted {
                 Section("Calendars") {
                     ForEach(model.calendars) { calendar in row(calendar) }
@@ -194,6 +198,7 @@ private extension DeviceAccessArea {
         case .contacts: String(localized: "Contacts")
         case .location: String(localized: "Location")
         case .alarms: String(localized: "Alarms and Timers")
+        case .health: String(localized: "Health")
         }
     }
 
@@ -204,6 +209,7 @@ private extension DeviceAccessArea {
         case .contacts: "person.crop.circle"
         case .location: "location"
         case .alarms: "alarm"
+        case .health: "heart"
         }
     }
 
@@ -214,6 +220,7 @@ private extension DeviceAccessArea {
         case .contacts: "Contacts are off for Hermex"
         case .location: "Location is off for Hermex"
         case .alarms: "Alarms are off for Hermex"
+        case .health: "Some categories are off for Hermex in Health"
         }
     }
 
@@ -224,6 +231,7 @@ private extension DeviceAccessArea {
         case .contacts: "Share your contacts with \(profile)?"
         case .location: "Share your location with \(profile)?"
         case .alarms: "Alarms and Timers"
+        case .health: "Share your health data with \(profile)?"
         }
     }
 
@@ -236,6 +244,7 @@ private extension DeviceAccessArea {
             return share.readsReminders ? String(localized: "Read and edit") : String(localized: "Edit only")
         case .contacts:
             return DeviceContactField.allCases.filter(share.contactFields.contains).map(\.shortTitle).formatted(.list(type: .and, width: .narrow))
+        case .health: return String(localized: "\(share.healthMetrics.union(share.loggedHealthMetrics).count) categories")
         case .location, .alarms: return String(localized: "On")
         }
     }
@@ -265,6 +274,7 @@ private extension DeviceAccessToggle {
         case .contact(.address): "Postal Addresses"
         case .location: "Current Location"
         case .alarms: "Set Alarms and Timers"
+        case .readHealth, .logHealth: "Health"
         }
     }
 }

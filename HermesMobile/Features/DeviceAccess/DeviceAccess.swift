@@ -168,7 +168,9 @@ import Observation
                 "calendars": .array(calendars.map {
                     .object(["id": .string($0.id), "title": .string($0.title), "writable": .bool($0.isWritable)])
                 }),
-                "health_metrics": .array([]), "health_write_metrics": .array([]), "contact_fields": .array(share.contactFields.map(\.rawValue).sorted().map(BotJSON.string))
+                "health_metrics": .array(share.healthMetrics.map(\.rawValue).sorted().map(BotJSON.string)),
+                "health_write_metrics": .array(share.loggedHealthMetrics.map(\.rawValue).sorted().map(BotJSON.string)),
+                "contact_fields": .array(share.contactFields.map(\.rawValue).sorted().map(BotJSON.string))
             ])
         ]), as: credential, profile: profile) { guard isCurrent() else { throw BotFailure.stale } }
         guard isCurrent(), var record = record(server), record.deviceID == credential.deviceID else { return }

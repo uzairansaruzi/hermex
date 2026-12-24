@@ -1,12 +1,19 @@
 import Foundation
+import HealthKit
 
 enum DeviceAccessArea: String, CaseIterable, Identifiable, Sendable {
-    case calendar, reminders, contacts, location, alarms
+    case calendar, reminders, contacts, location, alarms, health
 
     var id: Self { self }
 
     static var offered: [Self] {
-        if #available(iOS 26.0, *) { allCases } else { allCases.filter { $0 != .alarms } }
+        allCases.filter { area in
+            switch area {
+            case .alarms: if #available(iOS 26.0, *) { true } else { false }
+            case .health: HKHealthStore.isHealthDataAvailable()
+            default: true
+            }
+        }
     }
 }
 
@@ -23,6 +30,8 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
     var contactFields: Set<DeviceContactField> = []
     var readsLocation = false
     var managesAlarms = false
+    var healthMetrics: Set<DeviceHealthMetric> = []
+    var loggedHealthMetrics: Set<DeviceHealthMetric> = []
 
     var sharesCalendar: Bool { (readsCalendars || addsEvents) && !calendarIDs.isEmpty }
     var sharesAnything: Bool { !grants.isEmpty }
@@ -34,7 +43,9 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
                           calendarIDs: calendarIDs.intersection(other.calendarIDs),
                           readsReminders: readsReminders && other.readsReminders, editsReminders: editsReminders && other.editsReminders,
                           contactFields: contactFields.intersection(other.contactFields),
-                          readsLocation: readsLocation && other.readsLocation, managesAlarms: managesAlarms && other.managesAlarms)
+                          readsLocation: readsLocation && other.readsLocation, managesAlarms: managesAlarms && other.managesAlarms,
+                          healthMetrics: healthMetrics.intersection(other.healthMetrics),
+                          loggedHealthMetrics: loggedHealthMetrics.intersection(other.loggedHealthMetrics))
     }
 
     var grants: [String] {
@@ -42,7 +53,8 @@ struct DeviceAccessShare: Codable, Equatable, Sendable {
             (sharesCalendar && readsCalendars, "calendar.read"), (sharesCalendar && addsEvents, "calendar.write"),
             (readsReminders, "reminders.read"), (editsReminders, "reminders.write"),
             (!contactFields.isEmpty, "contacts.read"), (readsLocation, "location.read"),
-            (managesAlarms, "alarms.manage")
+            (managesAlarms, "alarms.manage"),
+            (!healthMetrics.isEmpty, "health.read"), (!loggedHealthMetrics.isEmpty, "health.write")
         ]
         return shared.filter(\.0).map(\.1)
     }
@@ -59,11 +71,14 @@ extension DeviceAccessShare {
         contactFields = try saved.decodeIfPresent(Set<DeviceContactField>.self, forKey: .contactFields) ?? []
         readsLocation = try saved.decodeIfPresent(Bool.self, forKey: .readsLocation) ?? false
         managesAlarms = try saved.decodeIfPresent(Bool.self, forKey: .managesAlarms) ?? false
+        healthMetrics = try saved.decodeIfPresent(Set<DeviceHealthMetric>.self, forKey: .healthMetrics) ?? []
+        loggedHealthMetrics = try saved.decodeIfPresent(Set<DeviceHealthMetric>.self, forKey: .loggedHealthMetrics) ?? []
     }
 }
 
 enum DeviceAccessToggle: Hashable, Sendable {
     case readCalendars, addEvents, readReminders, editReminders, contact(DeviceContactField), location, alarms
+    case readHealth(Set<DeviceHealthMetric>), logHealth(Set<DeviceHealthMetric>)
 
     var area: DeviceAccessArea {
         switch self {
@@ -72,11 +87,17 @@ enum DeviceAccessToggle: Hashable, Sendable {
         case .contact: .contacts
         case .location: .location
         case .alarms: .alarms
+        case .readHealth, .logHealth: .health
         }
     }
 
     func needsConsent(from share: DeviceAccessShare) -> Bool {
-        self != .alarms && (self == .readCalendars || self == .readReminders || !share.shares(area))
+        switch self {
+        case .readCalendars, .readReminders: true
+        case .addEvents, .editReminders, .contact, .location: !share.shares(area)
+        case .readHealth: share.healthMetrics.isEmpty
+        case .alarms, .logHealth: false
+        }
     }
 
     func isOn(in share: DeviceAccessShare) -> Bool {
@@ -88,6 +109,8 @@ enum DeviceAccessToggle: Hashable, Sendable {
         case .contact(let field): share.contactFields.contains(field)
         case .location: share.readsLocation
         case .alarms: share.managesAlarms
+        case .readHealth(let metrics): share.healthMetrics.isSuperset(of: metrics)
+        case .logHealth(let metrics): share.loggedHealthMetrics.isSuperset(of: metrics)
         }
     }
 
@@ -100,6 +123,8 @@ enum DeviceAccessToggle: Hashable, Sendable {
         case .contact(let field): if isOn { share.contactFields.insert(field) } else { share.contactFields.remove(field) }
         case .location: share.readsLocation = isOn
         case .alarms: share.managesAlarms = isOn
+        case .readHealth(let metrics): if isOn { share.healthMetrics.formUnion(metrics) } else { share.healthMetrics.subtract(metrics) }
+        case .logHealth(let metrics): if isOn { share.loggedHealthMetrics.formUnion(metrics) } else { share.loggedHealthMetrics.subtract(metrics) }
         }
     }
 }
@@ -112,6 +137,7 @@ extension DeviceAccessArea {
         case .contacts: DeviceContactField.allCases.map(DeviceAccessToggle.contact)
         case .location: [.location]
         case .alarms: [.alarms]
+        case .health: []
         }
     }
 }
