@@ -171,10 +171,10 @@ scripts/app-store status
 Use an App Manager API key (or an existing Admin key). Upload-only access is
 insufficient for release and tester management. Authentication uses the macOS
 Keychain; an individual API key instead needs `--key-type individual` without
-`--issuer-id`. Keep the `.p8` file in `~/.asc/keys`, where
-`scripts/branch-testflight` reads it, and out of the checkout. `.asc/` is ignored for local
-release metadata, checkpoints, and any tester exports. The wrapper disables CLI
-telemetry. CI continues to use its existing GitHub secrets and upload workflow;
+`--issuer-id`, and works only with `scripts/app-store`: branch uploads need a team
+key. Keep the `.p8` file in `~/.asc/keys`, where `scripts/branch-testflight` reads
+it, and out of the checkout. `.asc/` is ignored for local release metadata,
+checkpoints, and any tester exports. The wrapper disables CLI telemetry. CI continues to use its existing GitHub secrets and upload workflow;
 local setup does not replace those credentials or change production signing.
 
 ### Prepare the selected build

@@ -22,8 +22,8 @@ branch="$(git branch --show-current)"
 [[ -z "$(git status --porcelain)" ]] || { echo "Commit or stash changes first so the build matches a commit." >&2; exit 1 }
 
 export ASC_TELEMETRY_DISABLED=1
-key_id="$(asc auth status --output json | /usr/bin/jq -r '.credentials[] | select(.name == "hermex") | .keyId')"
-issuer_id="$(asc auth issuer-id --name hermex)"
+key_id="$(asc auth status --output json | /usr/bin/jq -r '.credentials[] | select(.name == "hermex") | .keyId')" || true
+issuer_id="$(asc auth issuer-id --name hermex)" || true
 key_path="$HOME/.asc/keys/AuthKey_$key_id.p8"
 [[ -n "$key_id" && -n "$issuer_id" && -r "$key_path" ]] || { echo "No usable \"hermex\" key in asc. See TESTFLIGHT.md, \"App Store Connect CLI\"." >&2; exit 1 }
 
