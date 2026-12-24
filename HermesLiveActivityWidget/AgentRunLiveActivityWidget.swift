@@ -10,6 +10,7 @@ struct HermesLiveActivityWidgetBundle: WidgetBundle {
         BotWidget()
         NewChatControl()
         NewChatVoiceControl()
+        if #available(iOS 26.0, *) { DeviceAlarmLiveActivity() }
     }
 }
 

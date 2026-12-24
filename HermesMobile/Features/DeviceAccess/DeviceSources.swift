@@ -14,6 +14,7 @@ struct DeviceSources: Sendable {
     var reminders: any DeviceReminders = EventKitReminders()
     var contacts: any DeviceContacts = ContactsStore()
     var location: any DeviceLocation = CoreLocationSource()
+    var alarms = Self.systemAlarms
 
     subscript(area: DeviceAccessArea) -> any DeviceSource {
         switch area {
@@ -21,7 +22,12 @@ struct DeviceSources: Sendable {
         case .reminders: reminders
         case .contacts: contacts
         case .location: location
+        case .alarms: alarms
         }
+    }
+
+    private static var systemAlarms: any DeviceAlarms {
+        if #available(iOS 26.0, *) { AlarmKitAlarms() } else { UnsupportedAlarms() }
     }
 }
 

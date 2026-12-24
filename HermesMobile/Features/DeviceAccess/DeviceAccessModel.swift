@@ -103,6 +103,10 @@ import Observation
             consentAsked = toggle
             return
         }
+        if isOn, permissions[toggle.area] != .granted {
+            Task { await agree(to: toggle) }
+            return
+        }
         var next = share
         toggle.set(isOn, in: &next)
         save(next)

@@ -69,7 +69,7 @@ struct DeviceAccessView: View {
             .listRowBackground(Color.clear)
         case .ready:
             Section {
-                ForEach(DeviceAccessArea.allCases) { area in
+                ForEach(DeviceAccessArea.offered) { area in
                     NavigationLink {
                         DeviceAreaAccessView(model: model, area: area)
                     } label: {
@@ -91,6 +91,7 @@ struct DeviceAccessView: View {
 private struct DeviceAreaAccessView: View {
     @Bindable var model: DeviceAccessModel
     let area: DeviceAccessArea
+    @State private var alarms = DeviceAlarmsModel()
 
     var body: some View {
         AppList {
@@ -118,9 +119,12 @@ private struct DeviceAreaAccessView: View {
                     ForEach(model.calendars) { calendar in row(calendar) }
                 }
             }
+            if area == .alarms { DeviceAlarmsSection(model: alarms) }
             DeviceAccessRetrySection(model: model)
         }
         .settingsPage(area.title)
+        .task { if area == .alarms { await alarms.follow() } }
+        .alarmDeletionAlert(alarms)
         .alert(area.consentTitle(profile: model.profile ?? ""),
                isPresented: Binding(get: { model.consentAsked != nil }, set: { if !$0 { model.consentAsked = nil } }),
                presenting: model.consentAsked) { toggle in
@@ -189,6 +193,7 @@ private extension DeviceAccessArea {
         case .reminders: String(localized: "Reminders")
         case .contacts: String(localized: "Contacts")
         case .location: String(localized: "Location")
+        case .alarms: String(localized: "Alarms and Timers")
         }
     }
 
@@ -198,6 +203,7 @@ private extension DeviceAccessArea {
         case .reminders: "checklist"
         case .contacts: "person.crop.circle"
         case .location: "location"
+        case .alarms: "alarm"
         }
     }
 
@@ -207,6 +213,7 @@ private extension DeviceAccessArea {
         case .reminders: "Reminders are off for Hermex"
         case .contacts: "Contacts are off for Hermex"
         case .location: "Location is off for Hermex"
+        case .alarms: "Alarms are off for Hermex"
         }
     }
 
@@ -216,6 +223,7 @@ private extension DeviceAccessArea {
         case .reminders: "Share your reminders with \(profile)?"
         case .contacts: "Share your contacts with \(profile)?"
         case .location: "Share your location with \(profile)?"
+        case .alarms: "Alarms and Timers"
         }
     }
 
@@ -228,7 +236,7 @@ private extension DeviceAccessArea {
             return share.readsReminders ? String(localized: "Read and edit") : String(localized: "Edit only")
         case .contacts:
             return DeviceContactField.allCases.filter(share.contactFields.contains).map(\.shortTitle).formatted(.list(type: .and, width: .narrow))
-        case .location: return String(localized: "On")
+        case .location, .alarms: return String(localized: "On")
         }
     }
 }
@@ -256,6 +264,7 @@ private extension DeviceAccessToggle {
         case .contact(.birthday): "Birthdays"
         case .contact(.address): "Postal Addresses"
         case .location: "Current Location"
+        case .alarms: "Set Alarms and Timers"
         }
     }
 }
