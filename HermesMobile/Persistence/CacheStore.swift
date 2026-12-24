@@ -2,14 +2,23 @@ import Foundation
 import SwiftData
 
 enum CacheContainer {
-    static let configuration = ModelConfiguration(groupContainer: .none)
+    static let configuration = ModelConfiguration(url: .applicationSupportDirectory.appending(path: "OfflineCache/default.store"))
 
     static func open() -> ModelContainer {
+        excludeFromBackup(configuration.url.deletingLastPathComponent())
         if let group = HermesShareDraft.containerURL() {
-            moveStore(from: group.appending(path: "Library/Application Support/\(configuration.url.lastPathComponent)"),
-                      to: configuration.url)
+            moveStore(from: group.appending(path: "Library/Application Support/default.store"), to: configuration.url)
         }
+        moveStore(from: .applicationSupportDirectory.appending(path: "default.store"), to: configuration.url)
         return container(for: configuration)
+    }
+
+    private static func excludeFromBackup(_ directory: URL) {
+        var directory = directory
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? directory.setResourceValues(values)
     }
 
     static func container(for configuration: ModelConfiguration) -> ModelContainer {

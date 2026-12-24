@@ -1081,6 +1081,11 @@ final class CacheStoreTests: XCTestCase {
         XCTAssertFalse(CacheContainer.configuration.url.path.hasPrefix(group.path))
     }
 
+    func testTheCacheIsLeftOutOfDeviceBackups() throws {
+        let directory = CacheContainer.configuration.url.deletingLastPathComponent()
+        XCTAssertEqual(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    }
+
     func testMovingTheStoreKeepsItsRowsAndLeavesNothingBehind() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
