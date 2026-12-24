@@ -177,6 +177,12 @@ struct SettingsServerPage: View {
                 }
 
                 NavigationLink {
+                    HermesProvidersView(connection: hermesConnection, server: server)
+                } label: {
+                    SettingsLabel(title: String(localized: "Providers"), systemImage: "cloud")
+                }
+
+                NavigationLink {
                     APIKeysView(connection: hermesConnection, server: server)
                 } label: {
                     SettingsLabel(title: String(localized: "API Keys"), systemImage: "key")

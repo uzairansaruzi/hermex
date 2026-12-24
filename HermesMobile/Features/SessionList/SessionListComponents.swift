@@ -2622,7 +2622,7 @@ struct OfflineBanner: View {
 }
 
 struct ProviderMissingBanner: View {
-    let addAPIKey: () -> Void
+    let addProvider: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -2630,12 +2630,12 @@ struct ProviderMissingBanner: View {
                 .imageScale(.small)
                 .accessibilityHidden(true)
 
-            Text("No model provider yet. Add an API key so Hermes can answer.")
+            Text("No model provider yet. Add one so Hermes can answer.")
                 .font(AppFont.subheadline())
                 .fontWeight(.semibold)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button("Add API Key", action: addAPIKey)
+            Button("Add Provider", action: addProvider)
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)

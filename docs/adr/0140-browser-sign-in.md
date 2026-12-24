@@ -25,3 +25,9 @@ Lives in: `HermesMobile/Features/Settings/ConnectedAppsView.swift`
 The portal's done page returns to `hermes://connections/done`. The host asks for the desktop app's return on every account sign-in and a client cannot name its own. An `ASWebAuthenticationSession` catches a scheme Hermex has not registered, which closes the sheet without handing the user to the official Hermes app, which has registered it (#1629's spike).
 
 Lives in: `HermesMobile/Networking/Hermes/HermesConnectedAppsClient.swift`
+
+## Close the provider sign-in page when the host approves
+
+A provider's device-code page never redirects, so no callback ends its `ASWebAuthenticationSession`. The sign-in sheet keeps polling the host while the page is open and cancels the browser task when the host approves or refuses. The session is shared with Safari, so an account already signed in there only has to confirm the code.
+
+Lives in: `HermesMobile/Features/Settings/ProviderSignInSheet.swift`
