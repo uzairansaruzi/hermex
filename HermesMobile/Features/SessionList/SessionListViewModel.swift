@@ -610,15 +610,6 @@ final class SessionListViewModel {
         return SessionSearchExcerpt(text: text, query: query)
     }
 
-    func clearSearchResults() {
-        activeRemoteSearchQuery = nil
-        remoteContentSearchSessionIDs = []
-        remoteContentSearchExcerpts = [:]
-        clearHermesSearchMatches()
-        searchErrorMessage = nil
-        remoteSearchID = nil
-    }
-
     private var loadFailureRefreshResult: ActiveSessionStateRefreshResult {
         lastError == nil ? .unchanged : .failed
     }

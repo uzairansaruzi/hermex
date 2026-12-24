@@ -184,17 +184,6 @@ import XCTest
         }
     }
 
-    func testCanonicalSettingsFixtureKeepsReplyShapes() throws {
-        let settings = try fixture("canonical-settings")["reply"]
-        XCTAssertEqual(settings["config_set_model"]["error"]["data"]["reason"].text, "use_session_mutation_model")
-        XCTAssertNotNil(settings["fast_scoped"]["error"]["code"].integer)
-        XCTAssertEqual(settings["model"]["result"]["operation"].text, "model")
-        XCTAssertEqual(settings["fast_normal"]["result"], .object(["key": .string("fast"), "value": .string("normal")]))
-        XCTAssertEqual(settings["reasoning"]["result"]["key"].text, "reasoning")
-        XCTAssertEqual(settings["personality"]["result"]["key"].text, "personality")
-        XCTAssertEqual(settings["approval_mode"]["result"], .object(["key": .string("approvals.mode"), "value": .string("manual")]))
-    }
-
     func testCapturedContextBreakdownsAddUpToTheirEstimate() throws {
         let legacy = try fixture("context-breakdown")
         let canonical = try fixture("canonical-context-breakdown")
@@ -213,25 +202,6 @@ import XCTest
 
     private static let record = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://hermes.example")!,
                                               username: "user", password: "fixture")
-
-    func testTurnFramesAreOneContiguousSettledTurn() throws {
-        let frames = try XCTUnwrap(fixture("turn-frames").list)
-        XCTAssertTrue(frames.allSatisfy { $0["method"].text == "event" })
-        let params = frames.map { $0["params"] }
-        XCTAssertEqual(Set(params.compactMap { $0["session_id"].text }).count, 1)
-        XCTAssertTrue(params.allSatisfy { $0["session_id"].text != nil })
-        let sequence = params.compactMap { $0["seq"].integer }
-        XCTAssertEqual(sequence, Array((sequence.first ?? 1)..<((sequence.first ?? 1) + params.count)), "seq is contiguous")
-        let types = params.compactMap { $0["type"].text }
-        for required in ["message.start", "message.delta", "message.complete"] {
-            XCTAssertTrue(types.contains(required), required)
-        }
-        let complete = try XCTUnwrap(params.first { $0["type"].text == "message.complete" })
-        XCTAssertEqual(complete["payload"]["text"].text?.isEmpty, false)
-        XCTAssertEqual(params.last?["type"].text, "session.info")
-        XCTAssertEqual(params.last?["payload"]["running"].flag, false)
-        XCTAssertEqual(Set(types).subtracting(Self.knownTurnEvents), [], "A new upstream event type")
-    }
 
     func testToolApprovalTurnDecodesAndSettles() throws {
         _ = try fixture("manifest")

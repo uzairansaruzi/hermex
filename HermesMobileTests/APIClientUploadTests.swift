@@ -11,6 +11,8 @@ final class APIClientUploadTests: APIClientTestCase {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/upload")
             XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertNil(request.value(forHTTPHeaderField: "Origin"))
+            XCTAssertNil(request.value(forHTTPHeaderField: "Referer"))
 
             let contentType = request.value(forHTTPHeaderField: "Content-Type")
             XCTAssertNotNil(contentType)

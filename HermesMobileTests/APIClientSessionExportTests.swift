@@ -2,25 +2,11 @@ import XCTest
 @testable import HermesMobile
 
 final class APIClientSessionExportTests: APIClientTestCase {
-    func testExportEndpointBuildsPathAndQuery() {
-        let url = Endpoint.exportSession(sessionID: "abc-123", format: .html)
-            .url(relativeTo: URL(string: "https://example.test")!)
-
-        XCTAssertEqual(url.path, "/api/session/export")
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        XCTAssertEqual(
-            components?.queryItems,
-            [
-                URLQueryItem(name: "session_id", value: "abc-123"),
-                URLQueryItem(name: "format", value: "html")
-            ]
-        )
-    }
-
     func testExportSessionReturnsBytesAndHeaderDerivedFilename() async throws {
         let html = Data("<html><body>hi</body></html>".utf8)
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/session/export")
+            XCTAssertEqual(request.url?.query, "session_id=abc-123&format=html")
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertNil(request.httpBody)
             XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "*/*")

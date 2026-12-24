@@ -174,7 +174,6 @@ struct SessionCompressionSummary: Decodable, Equatable {
 struct SessionUndoResponse: Decodable, Equatable {
     let ok: Bool?
     let removedCount: Int?
-    let removedPreview: String?
     let error: String?
 }
 

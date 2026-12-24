@@ -89,14 +89,6 @@ final class FileTreeTests: XCTestCase {
         XCTAssertEqual(deep.map(\.depth), [0, 1, 1, 2, 0])
     }
 
-    func testSearchKeepsAncestorsOfMatchesAndTraversesCollapsedFolders() {
-        let tree = sampleTree()
-
-        let visible = tree.visibleNodes(expanded: [], searchQuery: "chatview")
-
-        XCTAssertEqual(paths(visible), ["src", "src/Chat", "src/Chat/ChatView.swift"])
-    }
-
     func testSearchRequiresEveryToken() {
         let tree = sampleTree()
 

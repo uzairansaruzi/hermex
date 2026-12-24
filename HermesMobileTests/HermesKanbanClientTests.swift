@@ -44,14 +44,6 @@ import XCTest
         XCTAssertEqual(state.dispatcherAvailability, .available)
         XCTAssertFalse(state.offersOnlyMine)
         XCTAssertEqual(stream.starts, ["default@14"], "live updates start at the Board's `latest_event_id`")
-
-        let detailRevision = state.detailRefreshRevision
-        await state.setScenePhase(.background)
-        await state.setScenePhase(.active)
-        XCTAssertEqual(HermesHostFixture.count("/api/plugins/kanban/board"), 2)
-        XCTAssertEqual(state.detailRefreshRevision, detailRevision, "an unmoved Board is not applied again")
-        XCTAssertEqual(stream.starts, ["default@14", "default@14"])
-        XCTAssertFalse(state.liveUpdatesDelayed)
         state.setVisible(false)
     }
 
@@ -236,26 +228,11 @@ import XCTest
         await state.load()
         let ready = try XCTUnwrap(state.allCards.first { $0.cardID == "t_2ad0ddc5" })
 
-        await state.blockCard(ready, reason: nil)
-
-        XCTAssertEqual(state.mutationState(for: "t_2ad0ddc5")?.phase, .succeeded)
-        XCTAssertEqual(state.allCards.first { $0.cardID == "t_2ad0ddc5" }?.status?.rawValue, "triage")
-        XCTAssertEqual(body(of: "PATCH /api/plugins/kanban/tasks/t_2ad0ddc5"), .object(["status": .string("blocked")]))
-    }
-
-    func testABlockReloadsTheBoardOnce() async throws {
-        let state = KanbanFeatureState(server: server, client: HermesKanbanClient(http: host([
-            "/api/plugins/kanban/board": .json(200, Self.json(Self.boardWithReadyCard)),
-            "PATCH /api/plugins/kanban/tasks/t_2ad0ddc5": .json(200, Self.json(Self.card("t_2ad0ddc5", status: "blocked")))
-        ])))
-        await state.load()
-        let ready = try XCTUnwrap(state.allCards.first { $0.cardID == "t_2ad0ddc5" })
-
         await state.blockCard(ready, reason: "Waiting on design")
 
         XCTAssertEqual(state.mutationState(for: "t_2ad0ddc5")?.phase, .succeeded)
-        XCTAssertEqual(body(of: "PATCH /api/plugins/kanban/tasks/t_2ad0ddc5"),
-                       .object(["status": .string("blocked"), "block_reason": .string("Waiting on design")]))
+        XCTAssertEqual(state.allCards.first { $0.cardID == "t_2ad0ddc5" }?.status?.rawValue, "triage")
+        XCTAssertEqual(body(of: "PATCH /api/plugins/kanban/tasks/t_2ad0ddc5"), .object(["status": .string("blocked"), "block_reason": .string("Waiting on design")]))
         XCTAssertEqual(HermesHostFixture.count("/api/plugins/kanban/board"), 2, "the load, then one reload after the write")
     }
 
@@ -374,11 +351,12 @@ import XCTest
             ]
         ])))
         await detail.load()
-        detail.commentDraft = "Looks good."
+        detail.commentDraft = "  Looks good.  "
 
         await detail.submitComment(allowsMutation: true)
 
         XCTAssertEqual(detail.commentSubmission, .succeeded)
+        XCTAssertEqual(detail.commentDraft, "")
         XCTAssertEqual(detail.detail?.comments?.map(\.body), ["Fixtures should cover eight Columns.", "Looks good."])
         XCTAssertEqual(body(of: "POST /api/plugins/kanban/tasks/t_9b1c2d3e/comments"), .object(["body": .string("Looks good.")]))
     }
@@ -405,30 +383,6 @@ import XCTest
         XCTAssertEqual(state.bulkActionSummary?.succeededCount, 1)
         XCTAssertEqual(state.bulkActionSummary?.failedCardIDs, ["t_ed0bb193"])
         XCTAssertEqual(state.selectedCardIDs, ["t_ed0bb193"])
-    }
-
-    func testBulkReviewShowsTheCardsTheHostCannotReview() async throws {
-        let state = KanbanFeatureState(server: server, client: HermesKanbanClient(http: host([
-            "/api/plugins/kanban/board": .json(200, Self.json(Self.boardWithReadyCard)),
-            "POST /api/plugins/kanban/tasks/bulk": .json(200, Self.json(#"""
-            {"results":[{"id":"t_017edf3a","ok":false,"error":"transition to 'review' refused"},{"id":"t_2ad0ddc5","ok":true}]}
-            """#))
-        ], after: [
-            "POST /api/plugins/kanban/tasks/bulk": [
-                "/api/plugins/kanban/tasks/t_017edf3a": .json(200, Self.json(Self.detail("t_017edf3a", status: "triage"))),
-                "/api/plugins/kanban/tasks/t_2ad0ddc5": .json(200, Self.json(Self.detail("t_2ad0ddc5", status: "review")))
-            ]
-        ])))
-        await state.load()
-        state.beginSelectingCards()
-        for id in ["t_017edf3a", "t_2ad0ddc5"] { state.toggleCardSelection(try XCTUnwrap(state.allCards.first { $0.cardID == id })) }
-
-        await state.performBulkAction(.changeStatus("review"))
-
-        XCTAssertEqual(body(of: "POST /api/plugins/kanban/tasks/bulk"),
-                       .object(["ids": .array([.string("t_017edf3a"), .string("t_2ad0ddc5")]), "status": .string("review")]))
-        XCTAssertEqual(state.bulkActionSummary?.succeededCount, 1)
-        XCTAssertEqual(state.bulkActionSummary?.failedCardIDs, ["t_017edf3a"])
     }
 
     func testBulkDoneOutsideReviewSendsTheNoteAndRetryKeepsIt() async throws {

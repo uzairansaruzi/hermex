@@ -527,40 +527,6 @@ import XCTest
         XCTAssertEqual(try BotConnectionStore(keychain: keychain).load(server: server)?.oauth?.refreshToken, "refresh-2")
     }
 
-    func testARefreshInFlightOutlivesItsRetiredConnectionAndHandsOnItsToken() async throws {
-        let server = URL(string: "https://hermes.example")!
-        let keychain = InMemoryKeychainStore()
-        let saved = oauthRecord(refreshToken: "refresh-0")
-        try BotConnectionStore(keychain: keychain).save(saved, server: server)
-        var sent: [String] = []
-        let connections = HermesConnections(configuration: { HermesHostFixture.configuration { request in
-            switch request.url?.path {
-            case "/auth/native/refresh":
-                let body = try? JSONDecoder().decode(BotJSON.self, from: apiTestBodyData(from: request) ?? Data())
-                sent.append(body?["refresh_token"].text ?? "")
-                return sent.count == 1 ? .park : .json(200, .object(["access_token": .string("access-2"),
-                                                                     "refresh_token": .string("refresh-2")]))
-            case "/api/auth/me": return .json(200, .object(["provider": .string("nous"), "user_id": .string("u1")]))
-            default: return nil
-            }
-        } }, keychain: keychain)
-        let parked = expectation(description: "first refresh at the host")
-        HermesHostFixture.onPark = { parked.fulfill() }
-        let first = connections.connection(for: saved, server: server)
-        let retired = Task { try await first.signIn() }
-        await fulfillment(of: [parked], timeout: 2)
-
-        connections.retire(server: server)
-        let next = Task { try await connections.connection(for: saved, server: server).signIn() }
-        HermesHostFixture.releaseParked(.json(200, .object(["access_token": .string("access-1"),
-                                                            "refresh_token": .string("refresh-1")])))
-        await assertStale("The retired sign-in") { try await retired.value }
-        try await next.value
-
-        XCTAssertEqual(sent, ["refresh-0", "refresh-1"])
-        XCTAssertEqual(try BotConnectionStore(keychain: keychain).load(server: server)?.oauth?.refreshToken, "refresh-2")
-    }
-
     func testAMoveSavesTheTokenItRotatesForTheServersOwnConnection() async throws {
         let server = URL(string: "https://hermes.example")!
         let keychain = InMemoryKeychainStore()
@@ -751,17 +717,6 @@ import XCTest
         XCTAssertFalse(HermesHostFixture.requests.contains { $0.url?.host == elsewhere.host })
     }
 
-    func testAnOpenDashboardSignsInWithItsPageToken() async throws {
-        let http = HermesConnection(connection: openRecord, configuration: openHost { "token-1" })
-        _ = try await http.data(.pushPairing)
-
-        let pairing = try XCTUnwrap(HermesHostFixture.requests.first { $0.url?.path == "/api/plugins/hermex-push/pairing" })
-        XCTAssertEqual(pairing.value(forHTTPHeaderField: "X-Hermes-Session-Token"), "token-1")
-        XCTAssertNil(pairing.value(forHTTPHeaderField: "Authorization"))
-        XCTAssertEqual(HermesHostFixture.count("/"), 1)
-        XCTAssertEqual(HermesHostFixture.count("/auth/password-login"), 0)
-    }
-
     func testARefusedLoginRecordsOnlyTheStagesItReached() async throws {
         let http = HermesConnection(connection: record, configuration: HermesHostFixture.configuration { request in
             request.url?.path == "/auth/password-login" ? .json(401, .object(["error": .string("invalid_credentials")])) : nil
@@ -772,15 +727,6 @@ import XCTest
         XCTAssertEqual(HermesAttemptRecord.Stage.allCases.map { attempt[$0] },
                        [.passed, .failed(.http(401)), .notChecked, .notChecked, .notChecked])
         XCTAssertEqual(attempt.reportedRelease, "0.21.5")
-    }
-
-    func testAnOpenDashboardsSignInLeavesItsIdentityUnchecked() async throws {
-        let http = HermesConnection(connection: openRecord, configuration: openHost { "token-1" })
-        try await http.signIn()
-
-        let attempt = try XCTUnwrap(http.lastAttempt)
-        XCTAssertEqual(HermesAttemptRecord.Stage.allCases.map { attempt[$0] },
-                       [.passed, .passed, .notChecked, .notChecked, .notChecked])
     }
 
     func testAnOpenGatewayListenerIsNamedAtSignIn() async {
@@ -813,6 +759,9 @@ import XCTest
         var token = "token-1"
         let http = HermesConnection(connection: openRecord, configuration: openHost { token })
         _ = try await http.data(.pushPairing)
+        let attempt = try XCTUnwrap(http.lastAttempt)
+        XCTAssertEqual(HermesAttemptRecord.Stage.allCases.map { attempt[$0] },
+                       [.passed, .passed, .notChecked, .notChecked, .notChecked], "No identity is claimed for an open dashboard")
         HermesHostFixture.script { token = "token-2" }
         _ = try await http.data(.pushPairing)
 

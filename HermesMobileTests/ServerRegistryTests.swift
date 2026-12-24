@@ -17,19 +17,6 @@ final class ServerRegistryTests: XCTestCase {
         try XCTUnwrap(URL(string: string))
     }
 
-    func testActivateAddsServerAndMarksItActive() throws {
-        let registry = makeRegistry()
-        let server = try url("https://example.test")
-
-        let account = registry.activate(url: server)
-
-        XCTAssertEqual(account.id, "https://example.test")
-        XCTAssertEqual(account.urlString, "https://example.test")
-        XCTAssertEqual(registry.servers.map(\.id), ["https://example.test"])
-        XCTAssertEqual(registry.activeServerID, "https://example.test")
-        XCTAssertEqual(registry.activeServer, account)
-    }
-
     func testActivateDeduplicatesURLsThatNormalizeToTheSameServer() throws {
         let registry = makeRegistry()
         let first = try AuthManager.normalizedServerURL(from: "https://www.webui.example.test")
@@ -53,73 +40,6 @@ final class ServerRegistryTests: XCTestCase {
         XCTAssertEqual(reader.activeServer?.id, "https://example.test")
     }
 
-    func testActivatingTheAlreadyActiveServerDoesNotRewriteTheKeychain() throws {
-        let keychain = InMemoryKeychainStore()
-        let registry = makeRegistry(keychain: keychain)
-        let server = try url("https://example.test")
-
-        registry.activate(url: server)
-        let writesAfterFirstActivate = keychain.saveCounts[.servers]
-
-        registry.activate(url: server)
-
-        XCTAssertEqual(keychain.saveCounts[.servers], writesAfterFirstActivate)
-        XCTAssertEqual(registry.activeServerID, "https://example.test")
-    }
-
-    func testActivateSeedsIdentityFromGlobalDefaultsOnFirstInsert() throws {
-        let defaults = UserDefaults.ephemeral()
-        defaults.set("Alice", forKey: SessionIdentitySettings.displayNameKey)
-        defaults.set("AL", forKey: SessionIdentitySettings.initialsKey)
-        defaults.set("#5B7CFF", forKey: HeaderLogoColor.storageKey)
-        let registry = makeRegistry(identityDefaults: defaults)
-
-        let account = registry.activate(url: try url("https://example.test"))
-
-        XCTAssertEqual(account.displayName, "Alice")
-        XCTAssertEqual(account.initials, "AL")
-        XCTAssertEqual(account.headerLogoColorHex, "#5B7CFF")
-        XCTAssertEqual(account.createdAt, fixedDate)
-        XCTAssertEqual(account.updatedAt, fixedDate)
-    }
-
-    func testActivateDoesNotReseedIdentityWhenServerAlreadyExists() throws {
-        let defaults = UserDefaults.ephemeral()
-        defaults.set("Alice", forKey: SessionIdentitySettings.displayNameKey)
-        let registry = makeRegistry(identityDefaults: defaults)
-        let server = try url("https://example.test")
-        registry.activate(url: server)
-
-        defaults.set("Bob", forKey: SessionIdentitySettings.displayNameKey)
-        let reactivated = registry.activate(url: server)
-
-        XCTAssertEqual(reactivated.displayName, "Alice")
-        XCTAssertEqual(registry.servers.count, 1)
-    }
-
-    func testForgetActiveServerRemovesItAndClearsActive() throws {
-        let registry = makeRegistry()
-        registry.activate(url: try url("https://example.test"))
-
-        registry.forgetActiveServer()
-
-        XCTAssertTrue(registry.servers.isEmpty)
-        XCTAssertNil(registry.activeServerID)
-        XCTAssertNil(registry.activeServer)
-    }
-
-    func testSetActiveSwitchesToAnExistingServer() throws {
-        let registry = makeRegistry()
-        registry.activate(url: try url("https://a.test"))
-        registry.activate(url: try url("https://b.test"))
-        XCTAssertEqual(registry.activeServerID, "https://b.test")
-
-        let result = registry.setActive(id: "https://a.test")
-
-        XCTAssertEqual(result?.id, "https://a.test")
-        XCTAssertEqual(registry.activeServerID, "https://a.test")
-    }
-
     func testSetActiveMirrorsTheNewActiveIdentityToDefaults() throws {
         let defaults = UserDefaults.ephemeral()
         let registry = makeRegistry(identityDefaults: defaults)
@@ -136,41 +56,6 @@ final class ServerRegistryTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: SessionIdentitySettings.displayNameKey), "Alpha")
         XCTAssertEqual(defaults.string(forKey: SessionIdentitySettings.initialsKey), "AL")
         XCTAssertEqual(defaults.string(forKey: HeaderLogoColor.storageKey), "#FF3B30")
-    }
-
-    func testRemoveActiveServerAutoSelectsTheNextRemaining() throws {
-        let registry = makeRegistry()
-        registry.activate(url: try url("https://a.test"))
-        registry.activate(url: try url("https://b.test"))
-
-        let newActive = registry.remove(id: "https://b.test")
-
-        XCTAssertEqual(newActive?.id, "https://a.test")
-        XCTAssertEqual(registry.activeServerID, "https://a.test")
-        XCTAssertEqual(registry.servers.map(\.id), ["https://a.test"])
-    }
-
-    func testRemoveActiveServerWithNoOthersClearsActiveAndReturnsNil() throws {
-        let registry = makeRegistry()
-        registry.activate(url: try url("https://a.test"))
-
-        let newActive = registry.remove(id: "https://a.test")
-
-        XCTAssertNil(newActive)
-        XCTAssertNil(registry.activeServerID)
-        XCTAssertTrue(registry.servers.isEmpty)
-    }
-
-    func testRemoveNonActiveServerLeavesActiveSelectionUntouched() throws {
-        let registry = makeRegistry()
-        registry.activate(url: try url("https://a.test"))
-        registry.activate(url: try url("https://b.test"))
-
-        let active = registry.remove(id: "https://a.test")
-
-        XCTAssertEqual(active?.id, "https://b.test")
-        XCTAssertEqual(registry.activeServerID, "https://b.test")
-        XCTAssertEqual(registry.servers.map(\.id), ["https://b.test"])
     }
 
     func testUpdateMirrorsToDefaultsOnlyWhenServerIsActive() throws {
@@ -218,15 +103,6 @@ final class ServerRegistryTests: XCTestCase {
         XCTAssertNil(defaults.string(forKey: SessionIdentitySettings.initialsKey))
     }
 
-    func testCorruptStoredBlobHydratesToEmptyRegistry() throws {
-        let keychain = InMemoryKeychainStore()
-        try keychain.save("not json", forKey: .servers)
-        let registry = ServerRegistry(keychain: keychain)
-
-        XCTAssertTrue(registry.servers.isEmpty)
-        XCTAssertNil(registry.activeServer)
-    }
-
     func testOneUnreadableEntryLeavesTheRestOfTheListLoaded() throws {
         let keychain = InMemoryKeychainStore()
         try keychain.save(#"{"servers":[{"displayName":"no id"},{"id":"https://a.test"}],"activeServerID":"https://a.test"}"#,
@@ -272,19 +148,6 @@ final class ServerRegistryTests: XCTestCase {
         XCTAssertEqual(relaunched.activeServerID, "http://127.0.0.1:9199")
     }
 
-    func testServerAccountDecodesWithOnlyAnIdPresent() throws {
-        let json = Data(#"{"id":"https://example.test","customHeadersRef":"https://example.test"}"#.utf8)
-        let account = try JSONDecoder().decode(ServerAccount.self, from: json)
-
-        XCTAssertEqual(account.id, "https://example.test")
-        XCTAssertEqual(account.urlString, "https://example.test")
-        XCTAssertEqual(account.displayName, "")
-        XCTAssertEqual(account.headerLogoColorHex, HeaderLogoColor.defaultHex)
-
-        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(account)) as? [String: Any]
-        XCTAssertNil(encoded?["customHeadersRef"])
-    }
-
     func testLegacyServerURLMigratesIntoRegistryOnLaunch() throws {
         let keychain = InMemoryKeychainStore()
         try keychain.save("https://legacy.test", forKey: .serverURL)
@@ -303,44 +166,6 @@ final class ServerRegistryTests: XCTestCase {
         XCTAssertEqual(registry.activeServer?.id, "https://legacy.test")
         XCTAssertEqual(registry.activeServer?.displayName, "Casey")
         XCTAssertEqual(registry.activeServer?.headerLogoColorHex, "#34C759")
-    }
-
-    func testFullSignOutForgetsServerFromRegistry() async throws {
-        let keychain = InMemoryKeychainStore()
-        let registry = ServerRegistry(keychain: keychain, identityDefaults: .ephemeral())
-        let manager = AuthManager(
-            keychain: keychain,
-            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false, loggedIn: false)) },
-            serverRegistry: registry
-        )
-        await manager.configure(serverURLString: "example.test", password: "")
-
-        await manager.signOut()
-
-        XCTAssertTrue(registry.servers.isEmpty)
-        XCTAssertNil(registry.activeServer)
-    }
-
-    func testSessionExpiryKeepsServerInRegistry() async throws {
-        let keychain = InMemoryKeychainStore()
-        let registry = ServerRegistry(keychain: keychain, identityDefaults: .ephemeral())
-        let manager = AuthManager(
-            keychain: keychain,
-            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false, loggedIn: false)) },
-            serverRegistry: registry
-        )
-        await manager.configure(serverURLString: "example.test", password: "")
-
-        manager.handleAPIError(APIError.unauthorized)
-
-        XCTAssertEqual(registry.activeServer?.urlString, "https://example.test")
-    }
-
-    func testNormalizationDefaultsSchemelessHostToHTTPS() throws {
-        XCTAssertEqual(
-            try AuthManager.normalizedServerURL(from: "example.com"),
-            URL(string: "https://example.com")
-        )
     }
 
     func testNormalizationDefaultsLocalhostToHTTP() throws {

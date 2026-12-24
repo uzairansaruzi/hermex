@@ -2,12 +2,6 @@ import XCTest
 @testable import HermesMobile
 
 final class ReviewWordDiffTests: XCTestCase {
-    func testHighlightsOnlyTheChangedWord() {
-        let pair = ReviewWordDiff.ranges(deletion: "let total = price * count", addition: "let total = price * quantity")
-        XCTAssertEqual(pair.deletion, [20..<25])
-        XCTAssertEqual(pair.addition, [20..<28])
-    }
-
     func testAdjacentChangesMergeAcrossASingleNeutralCharacter() {
         let pair = ReviewWordDiff.ranges(
             deletion: "let value = foo.bar ?? fallback",

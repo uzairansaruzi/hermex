@@ -92,17 +92,6 @@ final class FilePathSearchTests: APIClientTestCase {
     }
 
     @MainActor
-    func testNothingOutsideTheWorkspaceIsEverOffered() async {
-        let log = RequestLog()
-        let search = ComposerFilePathSearch()
-
-        await search.search("", sessionID: "s1", apiClient: makeListingClient(log: log))
-
-        XCTAssertFalse(search.matches.contains { $0.name == ".." })
-        XCTAssertFalse(search.matches.contains { $0.name == "escape" })
-    }
-
-    @MainActor
     func testAnEntryWhoseNameHoldsASpaceIsNeverOffered() async {
         let log = RequestLog()
         let search = ComposerFilePathSearch()

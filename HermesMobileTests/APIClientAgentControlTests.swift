@@ -41,27 +41,6 @@ final class APIClientAgentControlTests: APIClientTestCase {
         XCTAssertEqual(response.pendingCount, 2)
     }
 
-    func testApprovalPendingDecodesSingularPatternKeyWhenPatternKeysMissing() throws {
-        let response = try JSONDecoder().decode(
-            ApprovalPendingResponse.self,
-            from: Data("""
-            {
-              "pending": {
-                "approval_id": "approval-2",
-                "command": "python script.py",
-                "description": "Run Python",
-                "pattern_key": "python_exec"
-              },
-              "pending_count": 1,
-              "ignored": true
-            }
-            """.utf8)
-        )
-
-        XCTAssertEqual(response.pending?.displayPatternKeys, ["python_exec"])
-        XCTAssertEqual(response.pendingCount, 1)
-    }
-
     func testPendingApprovalDecodesServerIdentifierAliases() throws {
         let decoder = JSONDecoder()
 

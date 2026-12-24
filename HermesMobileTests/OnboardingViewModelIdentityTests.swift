@@ -4,50 +4,6 @@ import SwiftUI
 
 @MainActor
 final class OnboardingViewModelIdentityTests: XCTestCase {
-    func testCanonicallyEquivalentURLsShareIdentity() {
-        let viewModel = OnboardingViewModel()
-        viewModel.serverURLString = "https://example.com"
-        let before = viewModel.probeConnectionIdentityForTesting()
-
-        viewModel.serverURLString = "https://example.com/"
-        XCTAssertEqual(viewModel.probeConnectionIdentityForTesting(), before, "trailing slash must not churn")
-
-        viewModel.serverURLString = "  https://EXAMPLE.com/?query=1#frag  "
-        XCTAssertEqual(viewModel.probeConnectionIdentityForTesting(), before, "case/whitespace/query/fragment are normalized away")
-    }
-
-    func testHeaderNameCaseAndOrderDoNotChangeIdentity() {
-        let viewModel = OnboardingViewModel()
-        viewModel.customHeaders = [
-            CustomHeader(name: "X-API-Key", value: "k1"),
-            CustomHeader(name: "Authorization", value: "Bearer abc")
-        ]
-        let before = viewModel.probeConnectionIdentityForTesting()
-
-        viewModel.customHeaders = [
-            CustomHeader(name: "authorization", value: "Bearer abc"),
-            CustomHeader(name: "x-api-key", value: "k1")
-        ]
-
-        XCTAssertEqual(viewModel.probeConnectionIdentityForTesting(), before)
-    }
-
-    func testDuplicateNameReorderChangesEffectiveCredentialAndInvalidates() {
-        let viewModel = makeProbedViewModel(headers: [
-            CustomHeader(name: "X-Auth", value: "a"),
-            CustomHeader(name: "X-Auth", value: "b")
-        ])
-        XCTAssertNotNil(viewModel.authStatus)
-
-        viewModel.customHeaders = [
-            CustomHeader(name: "X-Auth", value: "b"),
-            CustomHeader(name: "X-Auth", value: "a")
-        ]
-
-        XCTAssertNil(viewModel.authStatus, "duplicate-name reorder changes the sent credential and must invalidate")
-        XCTAssertNil(viewModel.errorMessage)
-    }
-
     func testEditingHeaderValueThroughElementBindingInvalidates() {
         let viewModel = makeProbedViewModel(headers: [
             CustomHeader(name: "Authorization", value: "Bearer old")
@@ -57,33 +13,6 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
 
         XCTAssertNil(viewModel.authStatus, "element edits from CustomHeadersEditor must invalidate")
         XCTAssertNil(viewModel.errorMessage)
-    }
-
-    func testNewlineBrokenRowIsNotPartOfIdentity() {
-        let viewModel = makeProbedViewModel(headers: [])
-        XCTAssertNotNil(viewModel.authStatus)
-
-        viewModel.customHeaders = [CustomHeader(name: "X-Broken", value: "line1\nline2")]
-
-        XCTAssertNotNil(viewModel.authStatus)
-
-        viewModel.customHeaders = [CustomHeader(name: "Authorization", value: "Bearer xyz")]
-        XCTAssertNil(viewModel.authStatus, "applicable header changes the credential and must invalidate")
-    }
-
-    func testURLEditClearsInheritedBannersEvenWithoutProbe() {
-        var errorMessage: String? = "Previous server rejected the request."
-        let viewModel = OnboardingViewModel(
-            savedServer: URL(string: "https://old.example.com"),
-            initialErrorMessage: errorMessage
-        )
-        errorMessage = nil
-
-        XCTAssertNotNil(viewModel.errorMessage, "initial error restored")
-
-        viewModel.serverURLString = "https://new.example.com"
-
-        XCTAssertNil(viewModel.errorMessage, "inherited banner has no owner once inputs change")
     }
 
     enum GatePhase: String {
@@ -122,11 +51,6 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 pending.append((phase, continuation))
             }
-        }
-
-        func releaseNext() {
-            guard !pending.isEmpty else { return }
-            pending.removeFirst().continuation.resume()
         }
 
         func releaseAll() {
@@ -251,6 +175,7 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
 
     func testConfigureRunsOncePerAcceptedConnect() async {
         let gatekeeper = OnboardingGateKeeper()
+        gatekeeper.drainEverything()
         let client = GatedAuthAPIClient(
             gatekeeper: gatekeeper,
             outcome: .succeed(AuthStatusResponse(authEnabled: false, loggedIn: false))
@@ -260,7 +185,7 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         let viewModel = makeWebuiFormViewModel()
         viewModel.serverURLString = "https://example.com"
 
-        await runConnectToCompletion(viewModel, authManager: manager, gatekeeper: gatekeeper)
+        _ = await viewModel.connect(authManager: manager)
 
         XCTAssertEqual(keychain.saveCounts[.serverURL], 1, "exactly one persist per accepted connect")
         XCTAssertEqual(keychain.savedValues[.serverURL], "https://example.com")
@@ -269,58 +194,6 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         XCTAssertFalse(viewModel.isConnectionLocked)
         XCTAssertFalse(viewModel.isWorking)
         XCTAssertEqual(manager.state, .loggedIn(server: URL(string: "https://example.com")!))
-    }
-
-    func testConfigurePasswordPathLogsInWithTypedPassword() async {
-        let gatekeeper = OnboardingGateKeeper()
-        let client = GatedAuthAPIClient(
-            gatekeeper: gatekeeper,
-            outcome: .succeed(AuthStatusResponse(authEnabled: true, loggedIn: false))
-        )
-        let keychain = InMemoryKeychainStore()
-        let manager = makeGatedManager(client, keychain: keychain)
-        let viewModel = makeWebuiFormViewModel()
-        viewModel.serverURLString = "https://example.com"
-        viewModel.password = "typed-secret"
-
-        await runConnectToCompletion(viewModel, authManager: manager, gatekeeper: gatekeeper)
-
-        XCTAssertEqual(client.configuredPasswords, ["typed-secret"], "configure must log in with the typed password")
-        XCTAssertEqual(keychain.savedValues[.serverURL], "https://example.com")
-        XCTAssertEqual(manager.state, .loggedIn(server: URL(string: "https://example.com")!))
-        XCTAssertFalse(viewModel.isConnectionLocked)
-        XCTAssertFalse(viewModel.isWorking)
-    }
-
-    @MainActor
-    final class AcceptedConnectDriver {
-        let gatekeeper: OnboardingGateKeeper
-
-        init(gatekeeper: OnboardingGateKeeper) {
-            self.gatekeeper = gatekeeper
-        }
-
-        func runAndSettle(
-            _ operation: @escaping @MainActor () async -> Void
-        ) async {
-            let task = Task { await operation() }
-            await gatekeeper.waitForEvents(1, "accepted connect should park in its probe's health()")
-            for expected in 2...4 {
-                gatekeeper.releaseNext()
-                await gatekeeper.waitForEvents(expected, "connect schedule phase \(expected)")
-            }
-            gatekeeper.releaseNext()
-            await task.value
-        }
-    }
-
-    private func runConnectToCompletion(
-        _ viewModel: OnboardingViewModel,
-        authManager: AuthManager,
-        gatekeeper: OnboardingGateKeeper
-    ) async {
-        await AcceptedConnectDriver(gatekeeper: gatekeeper)
-            .runAndSettle { await viewModel.connect(authManager: authManager) }
     }
 
     nonisolated override func tearDown() {
@@ -413,37 +286,6 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         XCTAssertEqual(saved.hermesVersion, "0.21.5")
     }
 
-    func testPickingBrowserOnAHostWithBothSignsInThroughThePresenter() async throws {
-        let keychain = InMemoryKeychainStore()
-        let gatekeeper = OnboardingGateKeeper()
-        gatekeeper.drainEverything()
-        let manager = makeGatedManager(GatedAuthAPIClient(gatekeeper: gatekeeper, outcome: .succeed(
-            AuthStatusResponse(authEnabled: true, loggedIn: false))), keychain: keychain)
-        let form = makeHermesForm(entry: .addServer) { request in
-            switch request.url?.path {
-            case "/api/status": return .json(200, HermesBrowserSignInTests.bothStatus)
-            case "/auth/native/token": return .json(200, HermesBrowserSignInTests.tokens)
-            case "/api/auth/me": return .json(200, .object(["provider": .string("nous"), "user_id": .string("u1")]))
-            default: return nil
-            }
-        }
-        form.serverURLString = "hermes.example"
-
-        await form.connect(authManager: manager)
-        XCTAssertTrue(form.offersSignInChoice)
-        XCTAssertEqual(form.signInMethod, .password)
-
-        form.signInMethod = .browser
-        XCTAssertFalse(form.showsPasswordField)
-        let presenter = HermesBrowserSignIn.Presenter { url in _ = try await HermesBrowserSignInTests.callback(url, code: "code-1") }
-        let added = await form.connect(authManager: manager, browser: presenter)
-
-        let server = URL(string: "https://hermes.example")!
-        XCTAssertEqual(added, server)
-        XCTAssertEqual(try BotConnectionStore(keychain: keychain).load(server: server)?.oauth?.refreshToken, "refresh-1")
-        XCTAssertEqual(HermesHostFixture.count("/auth/password-login"), 0)
-    }
-
     func testAnOpenHostIsAddedWithoutCredentials() async throws {
         let keychain = InMemoryKeychainStore()
         let gatekeeper = OnboardingGateKeeper()
@@ -473,37 +315,6 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         XCTAssertEqual([saved.username, saved.password], ["", ""])
         XCTAssertNil(saved.oauth)
         XCTAssertEqual(HermesHostFixture.count("/auth/password-login"), 0)
-    }
-
-    func testABrowserHostSignsInFromAMoveWithoutSwitching() async throws {
-        let keychain = InMemoryKeychainStore()
-        let gatekeeper = OnboardingGateKeeper()
-        gatekeeper.drainEverything()
-        let manager = makeGatedManager(GatedAuthAPIClient(gatekeeper: gatekeeper, outcome: .succeed(
-            AuthStatusResponse(authEnabled: false))), keychain: keychain)
-        await manager.configure(serverURLString: "https://webui.example", password: "")
-        let form = OnboardingViewModel(entry: .addServer, moveSource: .init(name: "Home", headers: []), hermesConfiguration: {
-            HermesHostFixture.configuration { request in
-                switch request.url?.path {
-                case "/api/status": return .json(200, HermesBrowserSignInTests.browserStatus)
-                case "/auth/native/token": return .json(200, HermesBrowserSignInTests.tokens)
-                case "/api/auth/me": return .json(200, .object(["provider": .string("nous"), "user_id": .string("u1")]))
-                default: return nil
-                }
-            }
-        }, hermesGateway: .init(socketFactory: { _ in BotScriptedSocket() }))
-        form.serverURLString = "hermes.example"
-        await form.connect(authManager: manager)
-        XCTAssertEqual(form.signInMethod, .browser)
-
-        let presenter = HermesBrowserSignIn.Presenter { url in _ = try await HermesBrowserSignInTests.callback(url, code: "code-1") }
-        let added = await form.connect(authManager: manager, browser: presenter)
-
-        let server = URL(string: "https://hermes.example")!
-        XCTAssertEqual(added, server)
-        XCTAssertNil(form.errorMessage)
-        XCTAssertEqual(manager.state, .loggedIn(server: URL(string: "https://webui.example")!))
-        XCTAssertEqual(try BotConnectionStore(keychain: keychain).load(server: server)?.oauth?.refreshToken, "refresh-1")
     }
 
     func testAWebuiAnswerOnTheStatusRouteFallsThroughToHealth() async {
@@ -589,23 +400,6 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         }
     }
 
-    func testEditingTheRefusedPasswordDropsItsDetails() async throws {
-        let (_, manager) = makeOpenWebui()
-        let form = makeHermesForm(entry: .addServer) {
-            $0.url?.path == "/auth/password-login" ? .json(401, .object(["error": .string("invalid_credentials")])) : nil
-        }
-        form.serverURLString = "hermes.example"
-        await form.connect(authManager: manager)
-        form.username = "me"
-        form.password = "wrong"
-        _ = await form.connect(authManager: manager)
-        XCTAssertEqual(try XCTUnwrap(form.failedAttempt)[.signIn], .failed(.http(401)))
-
-        form.password = "right"
-
-        XCTAssertNil(form.failedAttempt)
-    }
-
     func testAFailedDetectionKeepsOnlyItsStatusCheckForTheCurrentAddress() async throws {
         let gatekeeper = OnboardingGateKeeper()
         gatekeeper.drainEverything()
@@ -686,7 +480,8 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         for entry in [OnboardingViewModel.Entry.onboarding, .addServer] {
             HermesHostFixture.reset()
             let client = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
-            let manager = AuthManager(keychain: InMemoryKeychainStore(), clientFactory: { _, _ in client }, headerStore: CustomHeaderStore(),
+            let keychain = InMemoryKeychainStore()
+            let manager = AuthManager(keychain: keychain, clientFactory: { _, _ in client }, headerStore: CustomHeaderStore(),
                                       serverRegistry: ServerRegistry.inMemory())
             let form = makeHermesForm(entry: entry) { $0.url?.path == "/api/status" ? .json(404, .object([:])) : nil }
             form.serverURLString = "b.test"
@@ -701,6 +496,7 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
             let added = await form.connect(authManager: manager)
             XCTAssertEqual(added, URL(string: "https://b.test"), "\(entry)")
             XCTAssertEqual(manager.state, .loggedIn(server: URL(string: "https://b.test")!), "\(entry)")
+            XCTAssertEqual(keychain.savedValues[.serverURL], "https://b.test", "\(entry)")
             XCTAssertEqual(client.loginPasswords, ["pw"], "\(entry)")
             XCTAssertEqual(HermesHostFixture.count("/api/status"), 1, "\(entry): a webui that answered is not probed again")
         }

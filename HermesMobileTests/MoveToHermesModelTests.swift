@@ -51,7 +51,8 @@ final class MoveToHermesModelTests: XCTestCase {
     func testReviewPreselectsSameNameProfilesAndChangesNothing() async throws {
         host.listed = ["default": ["had"]]
         host.defaultProfile = "research"
-        MoveWebuiFixture.rows = [row("had", profile: "default"), row("new", profile: "default"),
+        host.failingReads = ["flaky"]
+        MoveWebuiFixture.rows = [row("had", profile: "default"), row("new", profile: "default"), row("flaky", profile: "default"),
                                  row("big", profile: "research", messages: 12_000), row("ops1", profile: "ops")]
         await draftFile.seed([.session(server: webui, sessionID: "new"): ChatDraft(text: "unsent")])
         let model = makeModel()
@@ -65,7 +66,7 @@ final class MoveToHermesModelTests: XCTestCase {
         XCTAssertEqual(model.mapping, ["default": .hermes(profile: "default"), "research": .hermes(profile: "research"),
                                        "ops": .hermes(profile: "research")], "An unmatched Profile starts on the host's default")
         XCTAssertNil(model.unchosenProfile)
-        XCTAssertEqual(model.counts, .init(present: 1, toCopy: 2, overLimit: 1, unchecked: 0, drafts: 1))
+        XCTAssertEqual(model.counts, .init(present: 1, toCopy: 2, overLimit: 1, unchecked: 1, drafts: 1))
 
         model.mapping["ops"] = .keepOnWebui
         XCTAssertEqual(model.counts.toCopy, 1, "A kept Profile's chats aren't copied")
@@ -77,17 +78,6 @@ final class MoveToHermesModelTests: XCTestCase {
         XCTAssertEqual(MoveWebuiFixture.requests.compactMap { $0.url?.path }.filter { $0 != "/api/profiles" }, ["/api/sessions"],
                        "The scan never switches the webui Profile")
         XCTAssertTrue(auth.servers.allSatisfy { $0.kind == .webui })
-    }
-
-    func testUncheckedChatsAreCountedApart() async throws {
-        host.failingReads = ["flaky"]
-        MoveWebuiFixture.rows = [row("flaky", profile: "default"), row("new", profile: "default")]
-        let model = makeModel()
-
-        model.open(.start)
-        await model.settled()
-
-        XCTAssertEqual(model.counts, .init(present: 0, toCopy: 1, overLimit: 0, unchecked: 1, drafts: 0))
     }
 
     func testRefusalsComeFromTheHostSignInCheck() async throws {
@@ -533,50 +523,6 @@ final class MoveToHermesModelTests: XCTestCase {
         XCTAssertEqual(notices.banner(for: webui.absoluteString, in: auth.servers)?.stage, .moved)
     }
 
-    func testRemovingFromTheReportKeepsTheMoveRecord() async throws {
-        MoveWebuiFixture.rows = [row("new", profile: "default")]
-        MoveWebuiFixture.exports = ["new": exportData("new")]
-        let model = makeModel()
-        model.open(.start)
-        await model.settled()
-        model.move()
-        await model.settled()
-        guard case .finished = model.screen else { return XCTFail("Expected the report, got \(model.screen)") }
-        let context = ModelContext(try ModelContainer(for: CachedSession.self, CachedMessage.self,
-                                                      configurations: ModelConfiguration(isStoredInMemoryOnly: true)))
-
-        await model.removeSource(modelContext: context)
-
-        XCTAssertEqual(auth.servers.map(\.id), [hermes.absoluteString])
-        XCTAssertEqual(auth.activeServerID, hermes.absoluteString)
-        let held = try XCTUnwrap(auth.moveRecord(forSource: webui.absoluteString))
-        XCTAssertEqual(held.destination.id, hermes.absoluteString)
-        XCTAssertNotNil(held.record.completedAt)
-        await notices.refresh(auth)
-        XCTAssertNil(notices.banner(for: hermes.absoluteString, in: auth.servers), "The report was acknowledged")
-    }
-
-    func testMoveNextWaitsForAHostBeforeChecking() async throws {
-        MoveWebuiFixture.rows = [row("new", profile: "default")]
-        let model = makeModel()
-
-        model.open(.next)
-        await model.settled()
-
-        XCTAssertEqual(model.screen, .chooseHost)
-        XCTAssertEqual(model.savedHost?.address, hermes)
-        XCTAssertEqual(host.connects, 0, "The host isn't signed in to before a pick")
-        XCTAssertEqual(MoveWebuiFixture.requests.compactMap { $0.url?.path }, [], "The webui isn't read before a pick")
-
-        model.useSaved()
-        await model.settled()
-
-        XCTAssertEqual(model.screen, .review)
-        XCTAssertEqual(model.destinationName, "Hermes Home")
-        XCTAssertEqual(host.connects, 1)
-        XCTAssertEqual(MoveWebuiFixture.requests.compactMap { $0.url?.path }.filter { $0 != "/api/profiles" }, ["/api/sessions"])
-    }
-
     func testMoveNextAcknowledgesTheReportAndWaitsForAHost() async throws {
         MoveWebuiFixture.rows = [row("new", profile: "default")]
         MoveWebuiFixture.exports = ["new": exportData("new")]
@@ -610,6 +556,11 @@ final class MoveToHermesModelTests: XCTestCase {
         await notices.refresh(auth)
         XCTAssertNil(notices.banner(for: hermes.absoluteString, in: auth.servers), "The report was acknowledged")
         XCTAssertEqual(notices.banner(for: webui.absoluteString, in: auth.servers)?.stage, .moved)
+        next.useSaved()
+        await next.settled()
+
+        XCTAssertEqual(next.screen, .review)
+        XCTAssertEqual(host.connects - connects, 1)
     }
 
     func testMoveNextFromTheQuestionSignsInWithoutClosingIt() async throws {

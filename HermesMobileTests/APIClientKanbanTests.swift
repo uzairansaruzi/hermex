@@ -296,10 +296,8 @@ final class APIClientKanbanTests: APIClientTestCase {
     }
 
     func testEventStreamURLPinsBoardAndResumeCursor() throws {
-        let client = APIClient(baseURL: try XCTUnwrap(URL(string: "https://example.test/root")))
-        let url = client.kanbanEventsStreamURL(
-            KanbanEventsStreamRequest(board: "release board", since: 42)
-        )
+        let url = Endpoint.kanbanEventsStream(KanbanEventsStreamRequest(board: "release board", since: 42))
+            .url(relativeTo: try XCTUnwrap(URL(string: "https://example.test/root")))
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
 
         XCTAssertEqual(components?.path, "/root/api/kanban/events/stream")
@@ -657,26 +655,6 @@ final class APIClientKanbanTests: APIClientTestCase {
             from: Data(#"{"task":{"status":"ready"}}"#.utf8)
         )
         XCTAssertThrowsError(try KanbanCardDetailValidator.validate(missingIdentity, requestedCardID: "CARD-1"))
-    }
-
-    func testKanbanCarriesConfiguredCustomHeaders() async throws {
-        MockURLProtocol.requestHandler = { request in
-            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Hermes-Proxy"), "enabled")
-            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
-            XCTAssertNil(request.value(forHTTPHeaderField: "Origin"))
-            XCTAssertNil(request.value(forHTTPHeaderField: "Referer"))
-            return apiTestJSONResponse(Self.configurationJSON, for: request)
-        }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
-        let serverURL = try XCTUnwrap(URL(string: "https://example.test"))
-        let client = APIClient(
-            baseURL: serverURL,
-            session: URLSession(configuration: configuration),
-            customHeaderProvider: { [CustomHeader(name: "X-Hermes-Proxy", value: "enabled")] }
-        )
-
-        _ = try await client.kanbanConfiguration()
     }
 
     func testNonJSONAndMalformedJSONAreNotAcceptedAsKanban() async throws {

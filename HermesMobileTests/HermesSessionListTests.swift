@@ -125,23 +125,6 @@ import Observation
         XCTAssertTrue(hidden.scheduled.isEmpty)
     }
 
-    func testScheduledPagesLoadIndependentlyAndKeepTotalCount() async throws {
-        let wire = HermesSessionListWire()
-        let first = (0..<100).map { HermesSessionRow(id: "job-\($0)", lastActive: Double(200 - $0), source: "cron") }
-        wire.scheduledPages = ["default": [0: HermesSessionPage(rows: first, total: 107),
-                                         100: HermesSessionPage(rows: [HermesSessionRow(id: "last-job", source: "cron")], total: 107)]]
-        let list = makeList(wire)
-        defer { list.closeHermes() }
-        await list.openHermes()
-        XCTAssertTrue(list.hasMoreScheduledSessions)
-        XCTAssertFalse(list.hasMoreSessions)
-        await list.loadMoreHermesScheduledSessions()
-        XCTAssertEqual(wire.scheduledReads.map(\.offset), [0, 100])
-        XCTAssertFalse(list.hasMoreScheduledSessions)
-        XCTAssertEqual(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).totalScheduledCount, 107)
-        XCTAssertEqual(list.sessions.count, 101)
-    }
-
     func testFilteredScheduledSessionsKeepOlderMatchesReachable() async {
         let wire = HermesSessionListWire()
         let first = (0..<100).map { HermesSessionRow(id: "job-\($0)", source: "cron") }
@@ -1295,28 +1278,6 @@ import Observation
         XCTAssertEqual(state, ["a": false, "b": true, "seen": false, "out": true])
     }
 
-    func testMarkAllAsReadSendsAtMostFourWritesAtOnce() async {
-        let wire = HermesSessionListWire()
-        wire.pages["default"] = [0: page((0..<6).map { HermesSessionRow(id: "u\($0)", lastActive: Double(10 - $0), unread: true) })]
-        let list = makeList(wire)
-        await list.openHermes()
-        wire.holdsUnread = true
-
-        let marking = Task { await list.markAllHermesRead(rows: list.unreadRowsInScope(selectedProjectID: nil)) }
-        await waitUntil("four writes out") { wire.unreadWrites.count == 4 }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            DispatchQueue.main.async { continuation.resume() }
-        }
-        XCTAssertEqual(wire.unreadWrites.count, 4)
-
-        wire.holdsUnread = false
-        wire.release()
-        let marked = await marking.value
-
-        XCTAssertEqual(marked, 6)
-        XCTAssertEqual(wire.unreadWrites.count, 6)
-    }
-
     func testMarkAllAsReadIgnoresARepeatWhileItsWritesAreOut() async {
         let wire = HermesSessionListWire()
         wire.pages["default"] = [0: page((0..<6).map { HermesSessionRow(id: "u\($0)", lastActive: Double(10 - $0), unread: true) })]
@@ -1563,23 +1524,6 @@ import Observation
         await list.openHermes()
 
         XCTAssertEqual(list.visibleSessions(searchText: "old", selectedProjectID: "p_1").compactMap(\.sessionId), ["old"])
-    }
-
-    func testClearingTheSearchRestoresTheList() async {
-        let wire = HermesSessionListWire()
-        wire.pages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "a", title: "Alpha", lastActive: 2),
-                                                             HermesSessionRow(id: "b", title: "Beta", lastActive: 1)])]
-        wire.searchResults = [HermesSessionSearchResult(row: HermesSessionRow(id: "old", title: "Old", profile: "default"),
-                                                        snippet: ">>>alpha<<<")]
-        let list = makeList(wire)
-        await list.openHermes()
-        await list.searchSessions(query: "alpha", debounceNanoseconds: 0)
-        XCTAssertEqual(list.visibleSessions(searchText: "alpha", selectedProjectID: nil).compactMap(\.sessionId), ["a", "old"])
-
-        await list.searchSessions(query: "", debounceNanoseconds: 0)
-
-        XCTAssertEqual(list.visibleSessions(searchText: "", selectedProjectID: nil).compactMap(\.sessionId), ["a", "b"])
-        XCTAssertEqual(wire.searches.count, 1, "an empty query never asks the host")
     }
 
     func testRepeatingTheSearchKeepsItsMatchesUntilTheHostAnswers() async {

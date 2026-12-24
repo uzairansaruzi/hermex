@@ -413,11 +413,16 @@ final class HermesRequestTests: XCTestCase {
             (.sessionList(profile: "triage", offset: 100, archived: true), "GET",
              "https://hermes.example:9120/api/sessions?profile=triage&order=recent&archived=only&limit=100&offset=100&exclude_sources=kanban,oneshot,subagent,tool",
              nil, [:]),
+            (.sessionList(profile: "triage", offset: 200), "GET",
+             "https://hermes.example:9120/api/sessions?profile=triage&order=recent&archived=exclude&limit=100&offset=200&min_messages=1&exclude_sources=cron,kanban,oneshot,subagent,tool",
+             nil, [:]),
             (.sessionList(profile: "triage", offset: 0, archived: true, limit: 0), "GET",
              "https://hermes.example:9120/api/sessions?profile=triage&order=recent&archived=only&limit=0&offset=0&exclude_sources=kanban,oneshot,subagent,tool",
              nil, [:]),
             (.updateSession(key: "tip", profile: "triage", change: .title("Plan"), identity: nil), "PATCH",
              "https://hermes.example:9120/api/sessions/tip", .object(["title": .string("Plan"), "profile": .string("triage")]), json),
+            (.updateSession(key: "tip", profile: "triage", change: .unread(false), identity: nil), "PATCH",
+             "https://hermes.example:9120/api/sessions/tip", .object(["unread": .bool(false), "profile": .string("triage")]), json),
             (.updateSession(key: "tip", profile: "triage", change: .pinned(true),
                             identity: HermesSessionWriteIdentity(requestID: requestID, expectedRevision: 7)), "PATCH",
              "https://hermes.example:9120/api/sessions/tip",
@@ -540,6 +545,8 @@ final class HermesRequestTests: XCTestCase {
         XCTAssertThrowsError(try HermesREST.sessionMessages(key: "bg_1", profile: "").request(base: base))
         XCTAssertThrowsError(try HermesREST.audioStreamUpgrade(base: base, socket: .speakStream, profile: "", pass: .ticket("test")))
         XCTAssertThrowsError(try HermesREST.sessionRow(key: "../profiles", profile: "triage").request(base: base))
+        XCTAssertThrowsError(try HermesREST.updateSession(key: "../profiles", profile: "triage", change: .unread(true), identity: nil)
+            .request(base: base))
         XCTAssertThrowsError(try HermesREST.cronPause(id: "../profiles", profile: "research").request(base: base))
         XCTAssertThrowsError(try HermesREST.cronDelete(id: "", profile: "research").request(base: base))
         XCTAssertThrowsError(try HermesCall.profileModelOptions(profile: "").params())

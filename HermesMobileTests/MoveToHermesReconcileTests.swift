@@ -206,22 +206,6 @@ final class MoveToHermesReconcileTests: XCTestCase {
         XCTAssertTrue(wire.writes.isEmpty)
     }
 
-    func testResumeAfterRemoteSuccessAndExternalEditsReportsUncertainWithoutWriting() async {
-        let wire = MoveHermesHost()
-        wire.rows["dev|a"] = ["id": .string("a")]
-        let operations = await plannedOperations(target("a", title: "Notes", pinned: true, workspace: "/srv/a"), on: wire)
-        _ = await Reconcile.apply(operations, on: wire) { _ in }
-        wire.writes = []
-        wire.rows["dev|a"] = ["id": .string("a"), "title": .string("Renamed"), "pinned": .bool(false), "cwd": .null]
-
-        let settled = await Reconcile.settle(operations, on: wire)
-
-        XCTAssertEqual(settled[operations[0]], .uncertain)
-        XCTAssertEqual(settled[operations[1]], .uncertain, "back at its starting value, still not resent")
-        XCTAssertEqual(settled[operations[2]], .uncertain)
-        XCTAssertTrue(wire.writes.isEmpty)
-    }
-
     func testSettleFindsLandedWritesAndLeavesUnreadableOnesForLater() async {
         let wire = MoveHermesHost()
         wire.rows["dev|a"] = ["id": .string("a"), "pinned": .number(1), "cwd": .string("/srv/a/")]

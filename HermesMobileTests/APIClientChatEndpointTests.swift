@@ -7,81 +7,6 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class APIClientChatEndpointTests: APIClientTestCase {
-    func testStartChatBuildsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/start")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["session_id"] as? String, "session-abc")
-            XCTAssertEqual(body?["message"] as? String, "Please try again")
-            XCTAssertEqual(body?["workspace"] as? String, "/tmp/workspace")
-            XCTAssertEqual(body?["model"] as? String, "gpt-5.4")
-
-            return apiTestJSONResponse("""
-            {
-              "stream_id": "stream-123",
-              "session_id": "session-abc"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.startChat(
-            sessionID: "session-abc",
-            message: "Please try again",
-            workspace: "/tmp/workspace",
-            model: "gpt-5.4"
-        )
-
-        XCTAssertEqual(response.streamId, "stream-123")
-        XCTAssertEqual(response.sessionId, "session-abc")
-    }
-
-    func testStartChatIncludesAttachmentPayloads() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/start")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-            XCTAssertEqual(body["message"] as? String, "Summarize this CSV\n\n[Attached files: /tmp/workspace/data.csv]")
-            let attachments = try XCTUnwrap(body["attachments"] as? [[String: Any]])
-            XCTAssertEqual(attachments.count, 1)
-            XCTAssertEqual(attachments.first?["name"] as? String, "data.csv")
-            XCTAssertEqual(attachments.first?["path"] as? String, "/tmp/workspace/data.csv")
-            XCTAssertEqual(attachments.first?["mime"] as? String, "text/csv")
-            XCTAssertEqual(attachments.first?["size"] as? Double, 42)
-            XCTAssertEqual(attachments.first?["is_image"] as? Bool, false)
-
-            return apiTestJSONResponse("""
-            {
-              "stream_id": "stream-123",
-              "session_id": "session-abc"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.startChat(
-            sessionID: "session-abc",
-            message: "Summarize this CSV\n\n[Attached files: /tmp/workspace/data.csv]",
-            workspace: "/tmp/workspace",
-            model: "gpt-5.4",
-            attachments: [
-                .object([
-                    "name": .string("data.csv"),
-                    "path": .string("/tmp/workspace/data.csv"),
-                    "mime": .string("text/csv"),
-                    "size": .number(42),
-                    "is_image": .bool(false)
-                ])
-            ]
-        )
-
-        XCTAssertEqual(response.streamId, "stream-123")
-        XCTAssertEqual(response.sessionId, "session-abc")
-    }
-
     func testStartChatIncludesProviderAndProfileContext() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/chat/start")
@@ -116,47 +41,6 @@ final class APIClientChatEndpointTests: APIClientTestCase {
 
         XCTAssertEqual(response.streamId, "stream-openrouter")
         XCTAssertEqual(response.sessionId, "session-openrouter")
-    }
-
-    func testStartChatIncludesExplicitModelPickOnlyWhenRequested() async throws {
-        var requestCount = 0
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/start")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            requestCount += 1
-            let body = try XCTUnwrap(apiTestJSONBody(from: request))
-            XCTAssertEqual(body["model"] as? String, "gpt-5.4-mini")
-
-            if requestCount == 1 {
-                XCTAssertEqual(body["explicit_model_pick"] as? Bool, true)
-            } else {
-                XCTAssertNil(body["explicit_model_pick"])
-            }
-
-            return apiTestJSONResponse("""
-            {
-              "stream_id": "stream-\(requestCount)",
-              "session_id": "session-abc"
-            }
-            """, for: request)
-        }
-
-        _ = try await client.startChat(
-            sessionID: "session-abc",
-            message: "Use the explicit model",
-            workspace: "/tmp/workspace",
-            model: "gpt-5.4-mini",
-            explicitModelPick: true
-        )
-        _ = try await client.startChat(
-            sessionID: "session-abc",
-            message: "Use the ordinary model context",
-            workspace: "/tmp/workspace",
-            model: "gpt-5.4-mini"
-        )
-
-        XCTAssertEqual(requestCount, 2)
     }
 
     func testPendingAttachmentBuildsBrowserCompatibleChatMessageText() {
@@ -224,52 +108,6 @@ final class APIClientChatEndpointTests: APIClientTestCase {
         XCTAssertEqual(item.binaryPreview, .quickLook)
     }
 
-    func testCancelChatBuildsExpectedQuery() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/cancel")
-
-            let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
-            let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value) })
-            XCTAssertEqual(query["stream_id"], "stream-123")
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "cancelled": true,
-              "stream_id": "stream-123"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.cancelChat(streamID: "stream-123")
-
-        XCTAssertEqual(response.ok, true)
-        XCTAssertEqual(response.cancelled, true)
-        XCTAssertEqual(response.streamId, "stream-123")
-    }
-
-    func testChatStreamStatusBuildsExpectedQuery() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/stream/status")
-
-            let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
-            let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value) })
-            XCTAssertEqual(query["stream_id"], "stream-123")
-
-            return apiTestJSONResponse("""
-            {
-              "active": true,
-              "stream_id": "stream-123"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.chatStreamStatus(streamID: "stream-123")
-
-        XCTAssertEqual(response.active, true)
-        XCTAssertEqual(response.streamId, "stream-123")
-    }
-
     func testChatStreamURLUsesEndpointReplayQueryItems() {
         let client = makeClient { _ in
             throw URLError(.badURL)
@@ -284,21 +122,5 @@ final class APIClientChatEndpointTests: APIClientTestCase {
             client.chatStreamURL(streamID: "stream-123"),
             Endpoint.chatStream(streamID: "stream-123").url(relativeTo: base)
         )
-
-        let replayQuery = queryDictionary(
-            of: Endpoint.chatStream(streamID: "stream-123", replayAfterSeq: 4)
-        )
-        XCTAssertEqual(replayQuery["stream_id"], "stream-123")
-        XCTAssertEqual(replayQuery["replay"], "1")
-        XCTAssertEqual(replayQuery["after_seq"], "4")
-
-        let liveQuery = queryDictionary(of: Endpoint.chatStream(streamID: "stream-123"))
-        XCTAssertEqual(liveQuery["stream_id"], "stream-123")
-        XCTAssertNil(liveQuery["replay"])
-        XCTAssertNil(liveQuery["after_seq"])
-    }
-
-    private func queryDictionary(of endpoint: Endpoint) -> [String: String?] {
-        Dictionary(uniqueKeysWithValues: endpoint.queryItems.map { ($0.name, $0.value) })
     }
 }

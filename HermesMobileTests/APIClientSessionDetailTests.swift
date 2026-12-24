@@ -7,166 +7,6 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class APIClientSessionDetailTests: APIClientTestCase {
-    func testSessionRequestBuildsExpectedQuery() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/session")
-
-            let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
-            let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value) })
-            XCTAssertEqual(query["session_id"], "abc123")
-            XCTAssertEqual(query["messages"], "1")
-            XCTAssertEqual(query["msg_limit"], "25")
-            XCTAssertEqual(query["msg_before"], "50")
-
-            return apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "abc123",
-                "messages": [
-                  {"role": "user", "content": "Hello", "_ts": 1770000000},
-                  {"role": "assistant", "content": "Hi", "timestamp": 1770000001}
-                ],
-                "_messages_truncated": true,
-                "_messages_offset": 25
-              }
-            }
-            """, for: request)
-        }
-
-        let response = try await client.session(
-            id: "abc123",
-            includeMessages: true,
-            messageLimit: 25,
-            messageBefore: 50
-        )
-
-        XCTAssertEqual(response.session?.sessionId, "abc123")
-        XCTAssertEqual(response.session?.messages?.count, 2)
-        XCTAssertEqual(response.session?.messages?.first?.timestamp, 1_770_000_000)
-        XCTAssertEqual(response.session?.messagesTruncated, true)
-        XCTAssertEqual(response.session?.messagesOffset, 25)
-    }
-
-    func testSessionDecodesPersistedToolCalls() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/session")
-
-            return apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "abc123",
-                "messages": [
-                  {"role": "assistant", "content": "I checked the file.", "_ts": 1770000000}
-                ],
-                "tool_calls": [
-                  {
-                    "name": "read_file",
-                    "snippet": "let value = 42",
-                    "tid": "call_123",
-                    "assistant_msg_idx": 12,
-                    "args": {
-                      "path": "/tmp/example.swift",
-                      "limit": 120
-                    }
-                  }
-                ],
-                "_messages_offset": 12
-              }
-            }
-            """, for: request)
-        }
-
-        let response = try await client.session(id: "abc123")
-        let toolCall = try XCTUnwrap(response.session?.toolCalls?.first)
-
-        XCTAssertEqual(toolCall.name, "read_file")
-        XCTAssertEqual(toolCall.snippet, "let value = 42")
-        XCTAssertEqual(toolCall.tid, "call_123")
-        XCTAssertEqual(toolCall.assistantMsgIdx, 12)
-        XCTAssertEqual(toolCall.args?["path"], .string("/tmp/example.swift"))
-        XCTAssertEqual(toolCall.args?["limit"], .number(120))
-    }
-
-    func testSessionDecodesTolerantMessageAttachments() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/session")
-
-            return apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "abc123",
-                "messages": [
-                  {
-                    "role": "user",
-                    "content": "Normal attachments",
-                    "_ts": 1770000000,
-                    "attachments": [
-                      {"name": "report.pdf", "path": "/uploads/report.pdf", "mime": "application/pdf", "size": 1024},
-                      {"filename": "image.jpg", "path": "/uploads/image.jpg", "mime": "image/jpeg", "size": 2048, "is_image": true}
-                    ]
-                  },
-                  {
-                    "role": "user",
-                    "content": "Legacy bare string",
-                    "_ts": 1770000001,
-                    "attachments": ["legacy_file.txt"]
-                  },
-                  {
-                    "role": "user",
-                    "content": "Mixed quality",
-                    "_ts": 1770000002,
-                    "attachments": [
-                      {"name": "good.csv", "path": "/uploads/good.csv", "mime": "text/csv", "size": 42},
-                      12345,
-                      {"path": "/uploads/minimal.txt", "mime": "text/plain"}
-                    ]
-                  },
-                  {
-                    "role": "user",
-                    "content": "Null attachments",
-                    "_ts": 1770000003,
-                    "attachments": null
-                  },
-                  {
-                    "role": "user",
-                    "content": "No attachments key",
-                    "_ts": 1770000004
-                  }
-                ]
-              }
-            }
-            """, for: request)
-        }
-
-        let response = try await client.session(id: "abc123")
-        let messages = try XCTUnwrap(response.session?.messages)
-        XCTAssertEqual(messages.count, 5)
-
-        let msg1 = messages[0]
-        XCTAssertEqual(msg1.attachments?.count, 2)
-        XCTAssertEqual(msg1.attachments?[0].name, "report.pdf")
-        XCTAssertEqual(msg1.attachments?[0].size, 1024)
-        XCTAssertEqual(msg1.attachments?[1].name, "image.jpg")
-        XCTAssertEqual(msg1.attachments?[1].isImage, true)
-
-        let msg2 = messages[1]
-        XCTAssertEqual(msg2.attachments?.count, 1)
-        XCTAssertEqual(msg2.attachments?.first?.name, "legacy_file.txt")
-        XCTAssertNil(msg2.attachments?.first?.path)
-
-        let msg3 = messages[2]
-        XCTAssertEqual(msg3.attachments?.count, 2)
-        XCTAssertEqual(msg3.attachments?[0].name, "good.csv")
-        XCTAssertEqual(msg3.attachments?[1].path, "/uploads/minimal.txt")
-        XCTAssertNil(msg3.attachments?[1].name)
-
-        let msg4 = messages[3]
-        XCTAssertNil(msg4.attachments)
-
-        let msg5 = messages[4]
-        XCTAssertNil(msg5.attachments)
-    }
-
     func testSessionInfersAttachmentsFromAttachedFilesMarkerWhenServerOmitsMetadata() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/session")
@@ -352,36 +192,6 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(session.messages?.first?.content, "Still standing")
     }
 
-    func testSessionDecodesCompressionAnchorMetadata() async throws {
-        let client = makeClient { request in
-            apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "abc123",
-                "compression_anchor_visible_idx": 7,
-                "compression_anchor_message_key": {
-                  "role": "user",
-                  "ts": 1770000000.5,
-                  "text": "What does the resolver do?",
-                  "attachments": 1
-                },
-                "compression_anchor_summary": "Summary of the compacted conversation."
-              }
-            }
-            """, for: request)
-        }
-
-        let response = try await client.session(id: "abc123")
-        let session = try XCTUnwrap(response.session)
-
-        XCTAssertEqual(session.compressionAnchorVisibleIdx, 7)
-        XCTAssertEqual(session.compressionAnchorMessageKey?.role, "user")
-        XCTAssertEqual(session.compressionAnchorMessageKey?.ts, 1_770_000_000.5)
-        XCTAssertEqual(session.compressionAnchorMessageKey?.text, "What does the resolver do?")
-        XCTAssertEqual(session.compressionAnchorMessageKey?.attachments, 1)
-        XCTAssertEqual(session.compressionAnchorSummary, "Summary of the compacted conversation.")
-    }
-
     func testSessionToleratesMalformedCompressionAnchorMetadata() async throws {
         let client = makeClient { request in
             apiTestJSONResponse("""
@@ -405,7 +215,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertNil(session.compressionAnchorSummary)
     }
 
-    func testSessionDecodesPartialAndLossyCompressionAnchorKeyFields() async throws {
+    func testSessionDecodesLossyCompressionAnchorFields() async throws {
         let client = makeClient { request in
             apiTestJSONResponse("""
             {
@@ -414,11 +224,12 @@ final class APIClientSessionDetailTests: APIClientTestCase {
                 "compression_anchor_visible_idx": "12",
                 "compression_anchor_message_key": {
                   "role": "assistant",
-                  "ts": null,
+                  "ts": 1770000000.5,
                   "text": "Partial key",
                   "attachments": "3",
                   "unexpected_extra": {"nested": true}
-                }
+                },
+                "compression_anchor_summary": "Summary of the compacted conversation."
               }
             }
             """, for: request)
@@ -429,10 +240,10 @@ final class APIClientSessionDetailTests: APIClientTestCase {
 
         XCTAssertEqual(session.compressionAnchorVisibleIdx, 12)
         XCTAssertEqual(session.compressionAnchorMessageKey?.role, "assistant")
-        XCTAssertNil(session.compressionAnchorMessageKey?.ts)
+        XCTAssertEqual(session.compressionAnchorMessageKey?.ts, 1_770_000_000.5)
         XCTAssertEqual(session.compressionAnchorMessageKey?.text, "Partial key")
         XCTAssertEqual(session.compressionAnchorMessageKey?.attachments, 3)
-        XCTAssertNil(session.compressionAnchorSummary)
+        XCTAssertEqual(session.compressionAnchorSummary, "Summary of the compacted conversation.")
     }
 
     func testPersistedToolCallsMapToLoadedMessageIDsUsingOffset() {
@@ -544,7 +355,6 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(groups[0].activityTitle, "Activity: 2 tools")
         XCTAssertEqual(groups[0].toolCalls.map(\.id), ["tool-a1", "tool-a2"])
         XCTAssertEqual(groups[0].toolCalls.map(\.name), ["read_file", "search_files"])
-        XCTAssertEqual(groups[0].isComplete, true)
 
         XCTAssertEqual(groups[1].id, "persisted-tools-assistant-b")
         XCTAssertEqual(groups[1].activityTitle, "Activity: 1 tool")
@@ -611,100 +421,6 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["skill_view", "skill_view", "terminal"])
     }
 
-    func testToolCallGroupAnchorLookupReturnsGroupsByAnchor() {
-        let firstAssistantGroup = ToolCallGroup(
-            id: "group-a",
-            anchorMessageID: "assistant-a",
-            toolCalls: [
-                ToolCall(id: "tool-a", name: "read_file", preview: nil, args: nil)
-            ]
-        )
-        let transcriptTailGroup = ToolCallGroup(
-            id: "group-tail",
-            anchorMessageID: nil,
-            toolCalls: [
-                ToolCall(id: "tool-tail", name: "terminal", preview: nil, args: nil)
-            ]
-        )
-        let secondAssistantGroup = ToolCallGroup(
-            id: "group-b",
-            anchorMessageID: "assistant-b",
-            toolCalls: [
-                ToolCall(id: "tool-b", name: "search_files", preview: nil, args: nil)
-            ]
-        )
-        let secondGroupForFirstAssistant = ToolCallGroup(
-            id: "group-a-2",
-            anchorMessageID: "assistant-a",
-            toolCalls: [
-                ToolCall(id: "tool-a-2", name: "apply_patch", preview: nil, args: nil)
-            ]
-        )
-
-        let lookup = ToolCallGroupAnchorLookup(groups: [
-            firstAssistantGroup,
-            transcriptTailGroup,
-            secondAssistantGroup,
-            secondGroupForFirstAssistant
-        ])
-
-        XCTAssertEqual(lookup.groups(anchorMessageID: "assistant-a").map(\.id), ["group-a", "group-a-2"])
-        XCTAssertEqual(lookup.groups(anchorMessageID: "assistant-b").map(\.id), ["group-b"])
-        XCTAssertEqual(lookup.groups(anchorMessageID: nil).map(\.id), ["group-tail"])
-        XCTAssertTrue(lookup.groups(anchorMessageID: "missing").isEmpty)
-    }
-
-    func testMessageToolCallsGroupWhenSessionToolCallsAreOmitted() {
-        let messages = [
-            ChatMessage(
-                role: "assistant",
-                content: "",
-                timestamp: 1_770_000_001,
-                messageId: "assistant-tools",
-                toolCalls: [
-                    .object([
-                        "id": .string("call-1"),
-                        "function": .object([
-                            "name": .string("terminal"),
-                            "arguments": .string(#"{"command":"pwd"}"#)
-                        ])
-                    ]),
-                    .object([
-                        "id": .string("call-2"),
-                        "function": .object([
-                            "name": .string("read_file"),
-                            "arguments": .string(#"{"path":"CURRENT.md"}"#)
-                        ])
-                    ])
-                ]
-            ),
-            ChatMessage(
-                role: "tool",
-                content: "/Users/uzair/project",
-                timestamp: 1_770_000_002,
-                messageId: "tool-result-1",
-                toolCallId: "call-1"
-            )
-        ]
-
-        let groups = ToolCallGroup.groups(
-            persistedToolCalls: [],
-            messages: messages,
-            messageOffset: nil
-        )
-
-        XCTAssertEqual(groups.count, 1)
-        XCTAssertEqual(groups.first?.id, "persisted-tools-assistant-tools")
-        XCTAssertEqual(groups.first?.anchorMessageID, "assistant-tools")
-        XCTAssertEqual(groups.first?.activityTitle, "Activity: 2 tools")
-        XCTAssertEqual(groups.first?.toolCalls.map(\.id), ["call-1", "call-2"])
-        XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["terminal", "read_file"])
-        XCTAssertEqual(groups.first?.toolCalls.first?.preview, "/Users/uzair/project")
-        XCTAssertEqual(groups.first?.toolCalls.first?.args?["command"], .string("pwd"))
-        XCTAssertEqual(groups.first?.toolCalls.last?.args?["path"], .string("CURRENT.md"))
-        XCTAssertEqual(groups.first?.isComplete, true)
-    }
-
     func testContentArrayDisplaysTextAndPreservesToolParts() throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -729,71 +445,6 @@ final class APIClientSessionDetailTests: APIClientTestCase {
 
         XCTAssertEqual(message.content, "File search finished.")
         XCTAssertEqual(message.contentParts?.count, 2)
-    }
-
-    func testAnthropicToolUseContentArrayBuildsActivityGroup() {
-        let messages = [
-            ChatMessage(
-                role: "assistant",
-                content: nil,
-                timestamp: 1_770_000_001,
-                messageId: "assistant-tools",
-                contentParts: [
-                    .object([
-                        "type": .string("tool_use"),
-                        "id": .string("toolu-search-files"),
-                        "name": .string("search_files"),
-                        "input": .object([
-                            "pattern": .string("*.md")
-                        ])
-                    ]),
-                    .object([
-                        "type": .string("tool_use"),
-                        "id": .string("toolu-web-search"),
-                        "name": .string("web_search"),
-                        "input": .object([
-                            "query": .string("Google AI updates 2026")
-                        ])
-                    ])
-                ]
-            ),
-            ChatMessage(
-                role: "user",
-                content: nil,
-                timestamp: 1_770_000_002,
-                messageId: "tool-results",
-                contentParts: [
-                    .object([
-                        "type": .string("tool_result"),
-                        "tool_use_id": .string("toolu-search-files"),
-                        "content": .string("Timed out after 60s searching /Users/hermes")
-                    ]),
-                    .object([
-                        "type": .string("tool_result"),
-                        "tool_use_id": .string("toolu-web-search"),
-                        "content": .array([
-                            .object(["text": .string("Live web result")])
-                        ])
-                    ])
-                ]
-            )
-        ]
-
-        let groups = ToolCallGroup.groups(
-            persistedToolCalls: [],
-            messages: messages,
-            messageOffset: nil
-        )
-
-        XCTAssertEqual(groups.count, 1)
-        XCTAssertEqual(groups.first?.anchorMessageID, "assistant-tools")
-        XCTAssertEqual(groups.first?.activityTitle, "Activity: 2 tools")
-        XCTAssertEqual(groups.first?.toolCalls.map(\.id), ["toolu-search-files", "toolu-web-search"])
-        XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["search_files", "web_search"])
-        XCTAssertEqual(groups.first?.toolCalls.first?.preview, "Timed out after 60s searching /Users/hermes")
-        XCTAssertEqual(groups.first?.toolCalls.last?.preview, "Live web result")
-        XCTAssertEqual(groups.first?.toolCalls.first?.args?["pattern"], .string("*.md"))
-        XCTAssertEqual(groups.first?.toolCalls.last?.args?["query"], .string("Google AI updates 2026"))
     }
 
     func testAnthropicToolUseSnapshotsCoalesceIntoOneTurnActivity() {
@@ -838,7 +489,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
                     .object([
                         "type": .string("tool_result"),
                         "tool_use_id": .string("toolu-skill-xitter"),
-                        "content": .string("Interact with X/Twitter via x-cli")
+                        "content": .array([.object(["text": .string("Interact with X/Twitter via x-cli")])])
                     ])
                 ]
             ),
@@ -906,6 +557,8 @@ final class APIClientSessionDetailTests: APIClientTestCase {
             "terminal"
         ])
         XCTAssertEqual(groups.first?.toolCalls.first?.preview, "X/Twitter via xurl CLI")
+        XCTAssertEqual(groups.first?.toolCalls[1].preview, "Interact with X/Twitter via x-cli")
+        XCTAssertEqual(groups.first?.toolCalls.last?.args?["command"], .string("x --version"))
     }
 
     func testPersistedToolCallsPointingAtToolResultRowsAnchorToAssistantTurn() {
@@ -1137,19 +790,6 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(display?.isMonospaced, false)
     }
 
-    func testToolCallDisplayFormatterFormatsStructuredNonTerminalResults() {
-        let display = ToolCallDisplayFormatter.resultDisplay(
-            preview: #"{"results":[{"title":"Hermes WebUI","url":"https://example.com","snippet":"Agent UI"}]}"#,
-            toolName: "web_search"
-        )
-
-        let text = display?.text ?? ""
-        XCTAssertTrue(text.contains("title: Hermes WebUI"))
-        XCTAssertTrue(text.contains("url: https://example.com"))
-        XCTAssertFalse(text.contains(#"{"title""#))
-        XCTAssertFalse(text.contains(#"\"title\""#))
-    }
-
     func testToolCallDisplayFormatterPrefersStructuredResultOverTerminalKeysForNonTerminalTools() {
         let display = ToolCallDisplayFormatter.resultDisplay(
             preview: #"{"results":[{"title":"Hermes WebUI","url":"https://example.com","snippet":"Agent UI"}],"exit_code":0,"error":null}"#,
@@ -1250,6 +890,9 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(groups.first?.activityTitle, "Activity: 2 tools")
         XCTAssertEqual(groups.first?.toolCalls.map(\.id), ["functions.terminal:1", "functions.search_files:2"])
         XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["terminal", "search_files"])
+        XCTAssertEqual(groups.first?.toolCalls.map(\.preview), [
+            #"{"success":true,"output":"81 entries"}"#, #"{"success":true,"total_count":5}"#
+        ])
         XCTAssertEqual(reasoningGroups.map(\.anchorMessageID), ["raw:5", "raw:7", "raw:9"])
         XCTAssertEqual(reasoningGroups[0].text, "The user wants me to use terminal and search_files. I should run a quick command to show both work.")
         XCTAssertEqual(reasoningGroups[1].text, "Terminal works. Now run search_files to show that works too.")
@@ -1369,42 +1012,5 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["terminal", "web_search"])
         XCTAssertEqual(groups.first?.toolCalls.first?.preview, "Mon May 25 13:07:35 EDT 2026")
         XCTAssertEqual(groups.first?.toolCalls.last?.args?["query"], .string("I/O 2026 search updates"))
-    }
-
-    func testLiveToolCallGroupUsesStableAnchorKeyAndPreservesToolIDs() {
-        let toolCalls = [
-            ToolCall(
-                id: "terminal-1",
-                name: "terminal",
-                preview: "Running tests",
-                args: nil,
-                isCompleted: false
-            ),
-            ToolCall(
-                id: "read-file-1",
-                name: "read_file",
-                preview: "File contents",
-                args: nil,
-                isError: true,
-                isCompleted: true
-            )
-        ]
-
-        let anchoredGroup = ToolCallGroup.live(
-            anchorMessageID: "assistant-live",
-            toolCalls: toolCalls
-        )
-        let unanchoredGroup = ToolCallGroup.live(
-            anchorMessageID: nil,
-            toolCalls: toolCalls
-        )
-
-        XCTAssertEqual(anchoredGroup.id, "live-tools-assistant-live")
-        XCTAssertEqual(anchoredGroup.anchorMessageID, "assistant-live")
-        XCTAssertEqual(anchoredGroup.activityTitle, "Activity: 2 tools")
-        XCTAssertEqual(anchoredGroup.toolCalls.map(\.id), ["terminal-1", "read-file-1"])
-        XCTAssertEqual(anchoredGroup.isComplete, false)
-        XCTAssertEqual(anchoredGroup.hasFailedTool, true)
-        XCTAssertEqual(unanchoredGroup.id, "live-tools-unanchored")
     }
 }

@@ -292,10 +292,6 @@ extension APIClient: KanbanDataClient {
         )
     }
 
-    nonisolated func kanbanEventsStreamURL(_ request: KanbanEventsStreamRequest) -> URL {
-        Endpoint.kanbanEventsStream(request).url(relativeTo: baseURL)
-    }
-
     private func kanbanJSON<Response: Decodable>(endpoint: Endpoint) async throws -> Response {
         try await kanbanJSON(endpoint: endpoint, method: "GET")
     }

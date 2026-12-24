@@ -69,6 +69,7 @@ final class APIClientUpdatesCheckTests: APIClientTestCase {
         { "webui": { "name": "webui", "behind": 0 } }
         """)
         XCTAssertEqual(zero.forcedCheckOutcome, .upToDate)
+        XCTAssertEqual(zero.webuiUpdateState, .upToDate)
 
         let null = try decodeUpdatesCheck("""
         { "webui": { "name": "webui", "behind": null } }
@@ -76,19 +77,12 @@ final class APIClientUpdatesCheckTests: APIClientTestCase {
         XCTAssertEqual(null.forcedCheckOutcome, .upToDate)
     }
 
-    func testForcedCheckOutcomeIsDisabledWhenChecksOff() throws {
-        let response = try decodeUpdatesCheck("""
-        { "disabled": true }
-        """)
-
-        XCTAssertEqual(response.forcedCheckOutcome, .disabled)
-    }
-
     func testForcedCheckOutcomeIsErrorOnFailureStaleOrMissingWebUI() throws {
         let errored = try decodeUpdatesCheck("""
         { "webui": { "name": "webui", "behind": 0, "error": "fetch failed" } }
         """)
         XCTAssertEqual(errored.forcedCheckOutcome, .error)
+        XCTAssertEqual(errored.webuiUpdateState, .unavailable)
 
         let stale = try decodeUpdatesCheck("""
         { "webui": { "name": "webui", "behind": 5, "stale_check": true } }
@@ -101,14 +95,6 @@ final class APIClientUpdatesCheckTests: APIClientTestCase {
         XCTAssertEqual(missing.forcedCheckOutcome, .error)
     }
 
-    func testWebUIUpdateStateIsUpToDateWhenBehindIsZero() throws {
-        let response = try decodeUpdatesCheck("""
-        { "webui": { "name": "webui", "behind": 0 }, "checked_at": 1 }
-        """)
-
-        XCTAssertEqual(response.webuiUpdateState, .upToDate)
-    }
-
     func testDisabledPayloadDegradesToUnavailable() throws {
         let response = try decodeUpdatesCheck("""
         { "disabled": true }
@@ -117,18 +103,7 @@ final class APIClientUpdatesCheckTests: APIClientTestCase {
         XCTAssertEqual(response.disabled, true)
         XCTAssertNil(response.webui)
         XCTAssertEqual(response.webuiUpdateState, .unavailable)
-    }
-
-    func testErrorOrStaleCheckDegradesToUnavailable() throws {
-        let errored = try decodeUpdatesCheck("""
-        { "webui": { "name": "webui", "behind": 0, "error": "fetch failed" } }
-        """)
-        XCTAssertEqual(errored.webuiUpdateState, .unavailable)
-
-        let stale = try decodeUpdatesCheck("""
-        { "webui": { "name": "webui", "behind": 5, "stale_check": true } }
-        """)
-        XCTAssertEqual(stale.webuiUpdateState, .unavailable)
+        XCTAssertEqual(response.forcedCheckOutcome, .disabled)
     }
 
     private func decodeUpdatesCheck(_ json: String) throws -> UpdatesCheckResponse {

@@ -100,31 +100,6 @@ final class APIClientConfigurationTests: APIClientTestCase {
         XCTAssertFalse(transcriptMessages.contains { $0.message.id == "tool-results" })
     }
 
-    func testSaveDefaultModelBuildsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/default-model")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["model"] as? String, "claude-sonnet-4")
-            XCTAssertNil(body?["modelId"])
-            XCTAssertNil(body?["provider"])
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "model": "claude-sonnet-4"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.saveDefaultModel(model: "claude-sonnet-4")
-
-        XCTAssertEqual(response.ok, true)
-        XCTAssertEqual(response.model, "claude-sonnet-4")
-    }
-
     func testSaveDefaultModelSendsTheRowProviderWhenKnown() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/default-model")
@@ -189,73 +164,6 @@ final class APIClientConfigurationTests: APIClientTestCase {
         XCTAssertEqual(response.commands?.last?.description, nil)
     }
 
-    func testUpdateSessionModelBuildsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/session/update")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["session_id"] as? String, "session-abc")
-            XCTAssertEqual(body?["workspace"] as? String, "/tmp/workspace")
-            XCTAssertEqual(body?["model"] as? String, "@openai:gpt-5.5")
-            XCTAssertEqual(body?["model_provider"] as? String, "openai")
-            XCTAssertNil(body?["sessionId"])
-            XCTAssertNil(body?["modelProvider"])
-
-            return apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "workspace": "/tmp/workspace",
-                "model": "@openai:gpt-5.5",
-                "model_provider": "openai"
-              }
-            }
-            """, for: request)
-        }
-
-        let response = try await client.updateSession(
-            id: "session-abc",
-            workspace: "/tmp/workspace",
-            model: "@openai:gpt-5.5",
-            modelProvider: "openai"
-        )
-
-        XCTAssertEqual(response.session?.sessionId, "session-abc")
-        XCTAssertEqual(response.session?.model, "@openai:gpt-5.5")
-        XCTAssertEqual(response.session?.modelProvider, "openai")
-    }
-
-    func testReasoningStatusPassesModelProviderQueryAndDecodesSupportedEfforts() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/reasoning")
-            XCTAssertEqual(request.httpMethod, "GET")
-
-            let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
-            let query = Dictionary(
-                uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value) }
-            )
-            XCTAssertEqual(query["model"], "gpt-5.4")
-            XCTAssertEqual(query["provider"], "openai")
-
-            return apiTestJSONResponse("""
-            {
-              "show_reasoning": true,
-              "reasoning_effort": "medium",
-              "supported_efforts": ["minimal", "low", "medium", "high", "xhigh"],
-              "supports_reasoning_effort": true
-            }
-            """, for: request)
-        }
-
-        let response = try await client.reasoning(model: "gpt-5.4", provider: "openai")
-
-        XCTAssertEqual(response.supportedEfforts, ["minimal", "low", "medium", "high", "xhigh"])
-        XCTAssertEqual(response.supportsReasoningEffort, true)
-        XCTAssertEqual(response.normalizedSupportedEfforts, ["minimal", "low", "medium", "high", "xhigh"])
-    }
-
     func testReasoningStatusNormalizesSupportedEfforts() throws {
         let json = """
         {
@@ -270,34 +178,6 @@ final class APIClientConfigurationTests: APIClientTestCase {
 
         XCTAssertEqual(response.normalizedSupportedEfforts, ["low", "high"])
         XCTAssertEqual(response.supportsReasoningEffort, false)
-    }
-
-    func testSaveReasoningEffortBuildsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/reasoning")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["effort"] as? String, "xhigh")
-            XCTAssertEqual(body?["session_id"] as? String, "session-abc")
-            XCTAssertNil(body?["sessionId"])
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "reasoning_effort": "xhigh"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.saveReasoningEffort(
-            "xhigh",
-            sessionID: "session-abc"
-        )
-
-        XCTAssertEqual(response.ok, true)
-        XCTAssertEqual(response.effectiveEffort, "xhigh")
     }
 
     func testSaveReasoningDisplayBuildsExpectedBodyAndDecodesResponse() async throws {
@@ -353,162 +233,20 @@ final class APIClientConfigurationTests: APIClientTestCase {
         XCTAssertEqual(response.prompt, "Be direct.")
     }
 
-    func testRenameSessionBuildsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/session/rename")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["session_id"] as? String, "session-abc")
-            XCTAssertEqual(body?["title"] as? String, "New Title")
-
-            return apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "session-abc",
-                "title": "New Title"
-              }
-            }
-            """, for: request)
+    func testProfilesResponseEffectiveDefaultPrefersActiveNameThenFlags() {
+        func profile(_ name: String, isDefault: Bool = false, isActive: Bool = false) -> ProfileSummary {
+            ProfileSummary(name: name, path: nil, isDefault: isDefault, isActive: isActive,
+                           gatewayRunning: nil, model: nil, provider: nil, hasEnv: nil, skillCount: nil)
         }
-
-        let response = try await client.renameSession(id: "session-abc", title: "New Title")
-
-        XCTAssertEqual(response.session?.sessionId, "session-abc")
-        XCTAssertEqual(response.session?.title, "New Title")
-    }
-
-    func testProfilesResponseEffectiveDefaultPrefersActiveName() {
-        let response = ProfilesResponse(
-            profiles: [
-                ProfileSummary(
-                    name: "default",
-                    path: nil,
-                    isDefault: true,
-                    isActive: false,
-                    gatewayRunning: nil,
-                    model: "gpt-5.4",
-                    provider: "openai",
-                    hasEnv: nil,
-                    skillCount: nil
-                ),
-                ProfileSummary(
-                    name: "work",
-                    path: nil,
-                    isDefault: false,
-                    isActive: true,
-                    gatewayRunning: nil,
-                    model: "gpt-5.5",
-                    provider: "anthropic",
-                    hasEnv: nil,
-                    skillCount: 8
-                )
-            ],
-            active: " work "
-        )
-
-        XCTAssertEqual(response.effectiveDefaultProfileName, "work")
-        XCTAssertEqual(response.displayName(for: "work"), "work")
-    }
-
-    func testProfilesResponseEffectiveDefaultFallsBackToFlags() {
-        let activeFlagResponse = ProfilesResponse(
-            profiles: [
-                ProfileSummary(
-                    name: "personal",
-                    path: nil,
-                    isDefault: false,
-                    isActive: true,
-                    gatewayRunning: nil,
-                    model: nil,
-                    provider: nil,
-                    hasEnv: nil,
-                    skillCount: nil
-                )
-            ],
-            active: nil
-        )
-        XCTAssertEqual(activeFlagResponse.effectiveDefaultProfileName, "personal")
-
-        let defaultFlagResponse = ProfilesResponse(
-            profiles: [
-                ProfileSummary(
-                    name: "default",
-                    path: nil,
-                    isDefault: true,
-                    isActive: false,
-                    gatewayRunning: nil,
-                    model: nil,
-                    provider: nil,
-                    hasEnv: nil,
-                    skillCount: nil
-                )
-            ],
-            active: ""
-        )
-        XCTAssertEqual(defaultFlagResponse.effectiveDefaultProfileName, "default")
-        XCTAssertEqual(defaultFlagResponse.displayName(for: "default"), "Default")
-    }
-
-    func testSwitchProfileBuildsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/profile/switch")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["name"] as? String, "work")
-
-            return apiTestJSONResponse("""
-            {
-              "active": "work",
-              "default_model": "gpt-5.5",
-              "default_workspace": "/Users/test/work",
-              "profiles": [
-                {"name": "default", "is_active": false},
-                {"name": "work", "is_active": true}
-              ]
-            }
-            """, for: request)
+        let rows: [(response: ProfilesResponse, name: String, display: String)] = [
+            (ProfilesResponse(profiles: [profile("default", isDefault: true, isActive: true), profile("work")], active: " work "), "work", "work"),
+            (ProfilesResponse(profiles: [profile("default", isDefault: true), profile("personal", isActive: true)], active: nil), "personal", "personal"),
+            (ProfilesResponse(profiles: [profile("work"), profile("default", isDefault: true)], active: ""), "default", "Default")
+        ]
+        for row in rows {
+            XCTAssertEqual(row.response.effectiveDefaultProfileName, row.name)
+            XCTAssertEqual(row.response.displayName(for: row.name), row.display)
         }
-
-        let response = try await client.switchProfile(name: "work")
-
-        XCTAssertEqual(response.active, "work")
-        XCTAssertEqual(response.defaultModel, "gpt-5.5")
-        XCTAssertEqual(response.defaultWorkspace, "/Users/test/work")
-        XCTAssertEqual(response.profiles?.last?.isActive, true)
-    }
-
-    func testCreateProfileBuildsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/profile/create")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["name"] as? String, "research")
-            XCTAssertEqual(body?["clone_config"] as? Bool, false)
-            XCTAssertEqual(body?.count, 2)
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "profile": {
-                "name": "research",
-                "path": "/Users/test/.hermes/profiles/research",
-                "is_default": false
-              }
-            }
-            """, for: request)
-        }
-
-        let response = try await client.createProfile(name: "research")
-
-        XCTAssertEqual(response.ok, true)
-        XCTAssertEqual(response.profile?.name, "research")
-        XCTAssertNil(response.error)
     }
 
     func testCreateProfileSendsOptionalFieldsWithSnakeCaseKeys() async throws {

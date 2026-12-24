@@ -412,8 +412,6 @@ struct UpdatesApplyResponse: Decodable, Equatable {
     let conflict: Bool?
     let diverged: Bool?
     let restartBlocked: Bool?
-    let restartScheduled: Bool?
-    let stashConflict: Bool?
     let activeStreams: Int?
     let activeRuns: Int?
 }

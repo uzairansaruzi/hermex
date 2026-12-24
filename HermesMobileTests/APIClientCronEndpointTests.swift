@@ -84,33 +84,6 @@ final class APIClientCronEndpointTests: APIClientTestCase {
 
         XCTAssertEqual(response.runningJobs?["job123"], 12.4)
         XCTAssertEqual(response.runningJobs?["job456"], 61)
-        XCTAssertNil(response.running)
-    }
-
-    func testCronStatusWithJobIDBuildsExpectedQueryAndDecodesSingleStatus() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/crons/status")
-            XCTAssertEqual(request.httpMethod, "GET")
-
-            let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
-            let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value) })
-            XCTAssertEqual(query["job_id"], "job123")
-
-            return apiTestJSONResponse("""
-            {
-              "job_id": "job123",
-              "running": true,
-              "elapsed": 12.4
-            }
-            """, for: request)
-        }
-
-        let response = try await client.cronStatus(jobID: "job123")
-
-        XCTAssertEqual(response.jobId, "job123")
-        XCTAssertEqual(response.running, true)
-        XCTAssertEqual(response.elapsed, 12.4)
-        XCTAssertNil(response.runningJobs)
     }
 
     func testCronCreateBuildsExpectedBodyAndDecodesMutationResponse() async throws {

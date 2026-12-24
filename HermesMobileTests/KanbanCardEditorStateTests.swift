@@ -155,13 +155,14 @@ final class KanbanCardEditorStateTests: XCTestCase {
         editCalls = await client.editCallCount
         XCTAssertEqual(editCalls, 1)
 
-        let reloadClient = CardEditorClient(detailResults: [.success(.remoteChanged)])
+        let reloadClient = CardEditorClient(detailResults: [.success(.remoteChangedPrerequisite)])
         let reload = makeEditState(client: reloadClient)
         reload.title = "Discard me"
         await reload.save(allowsMutation: true)
         reload.reloadServerVersion()
         XCTAssertEqual(reload.submission, .idle)
         XCTAssertEqual(reload.title, "Changed remotely")
+        XCTAssertEqual(reload.prerequisiteID, "CARD-2")
         XCTAssertFalse(reload.hasChanges)
     }
 
@@ -254,26 +255,6 @@ final class KanbanCardEditorStateTests: XCTestCase {
         XCTAssertEqual(request?.status, nil)
     }
 
-    func testEditingRunningCardDoesNotMoveItUnlessUserChoosesDestination() async {
-        let client = CardEditorClient(
-            editResults: [.success(.runningEdited)],
-            detailResults: [.success(.runningBaseline)]
-        )
-        let state = KanbanCardEditorState(
-            mode: .edit(cardID: "CARD-1"),
-            board: "main",
-            client: client,
-            card: .runningBaseline
-        )
-        state.title = "Edited while running"
-
-        await state.save(allowsMutation: true)
-
-        XCTAssertEqual(state.submission, .succeeded(cardID: "CARD-1"))
-        let request = await client.lastEditRequest
-        XCTAssertNil(request?.status)
-    }
-
     func testSaveIsSerializedWhilePreflightIsInFlight() async throws {
         let client = StaleEditorClient()
         let state = KanbanCardEditorState(
@@ -332,19 +313,6 @@ final class KanbanCardEditorStateTests: XCTestCase {
         XCTAssertEqual(calls, 0)
     }
 
-    func testReloadServerVersionRefreshesDisplayedCreateOnlyPrerequisite() async {
-        let client = CardEditorClient(detailResults: [.success(.remoteChangedPrerequisite)])
-        let state = makeEditState(client: client)
-        state.title = "Local draft"
-
-        await state.save(allowsMutation: true)
-        XCTAssertEqual(state.submission, .conflict)
-        state.reloadServerVersion()
-
-        XCTAssertEqual(state.prerequisiteID, "CARD-2")
-        XCTAssertEqual(state.title, "Changed remotely")
-    }
-
     func testACardArchivedDuringEditingDropsTheDraftsOverrides() async {
         let archived: KanbanCardDetailEnvelope = decode(#"{"task":{"id":"CARD-1","title":"Original","status":"archived"}}"#)
         let client = CardEditorClient(detailResults: [.success(archived)], backend: .hermes)
@@ -358,22 +326,6 @@ final class KanbanCardEditorStateTests: XCTestCase {
         XCTAssertNil(state.thinking)
         XCTAssertNil(state.modelOverride)
         XCTAssertFalse(state.hasChanges)
-    }
-
-    func testACardsOverridesSeedTheEditor() {
-        let state = KanbanCardEditorState(mode: .edit(cardID: "CARD-1"), board: "main", client: CardEditorClient(),
-                                          card: .overridden)
-
-        XCTAssertEqual(state.modelOverride?.favoriteKey, ModelFavoriteKey(modelID: "claude-opus-5-5", providerID: "anthropic"))
-        XCTAssertEqual(state.thinking, "none")
-    }
-
-    func testAWebUIBackendOffersNoModelSection() async {
-        let state = makeEditState(client: CardEditorClient())
-
-        await state.loadModelOptions()
-
-        XCTAssertFalse(state.offersModelOverrides)
     }
 
     private func makeCreateState(
@@ -493,14 +445,12 @@ private extension KanbanCard {
     static let baseline: KanbanCard = decode(#"{"id":"CARD-1","title":"Original","body":"Body","status":"ready","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"worktree","workspace_path":"/workspace","skills":["swift"],"max_runtime_seconds":900}"#)
     static let overridden: KanbanCard = decode(#"{"id":"CARD-1","title":"Original","status":"ready","model_override":"claude-opus-5-5","provider_override":"anthropic","reasoning_effort":"none"}"#)
     static let prerequisite: KanbanCard = decode(#"{"id":"CARD-0","title":"First","status":"done"}"#)
-    static let runningBaseline: KanbanCard = decode(#"{"id":"CARD-1","title":"Original","body":"Body","status":"running","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"scratch"}"#)
 }
 
 private extension KanbanCardDetailEnvelope {
     static let baseline: KanbanCardDetailEnvelope = decode(#"{"task":{"id":"CARD-1","title":"Original","body":"Body","status":"ready","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"worktree","workspace_path":"/workspace","skills":["swift"],"max_runtime_seconds":900}}"#)
     static let remoteChanged: KanbanCardDetailEnvelope = decode(#"{"task":{"id":"CARD-1","title":"Changed remotely","body":"Body","status":"ready","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"worktree","workspace_path":"/workspace","skills":["swift"],"max_runtime_seconds":900}}"#)
     static let edited: KanbanCardDetailEnvelope = decode(#"{"task":{"id":"CARD-1","title":"Edited","body":"Body","status":"ready","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"worktree","workspace_path":"/workspace","skills":["swift"],"max_runtime_seconds":900}}"#)
-    static let runningBaseline: KanbanCardDetailEnvelope = decode(#"{"task":{"id":"CARD-1","title":"Original","body":"Body","status":"running","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"scratch"}}"#)
     static let remoteChangedRunning: KanbanCardDetailEnvelope = decode(#"{"task":{"id":"CARD-1","title":"Changed remotely","body":"Body","status":"running","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"worktree","workspace_path":"/workspace","skills":["swift"],"max_runtime_seconds":900}}"#)
     static let remoteChangedPrerequisite: KanbanCardDetailEnvelope = decode(#"{"task":{"id":"CARD-1","title":"Changed remotely","body":"Body","status":"ready","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"worktree","workspace_path":"/workspace","skills":["swift"],"max_runtime_seconds":900},"links":{"parents":["CARD-2"]}}"#)
 }
@@ -509,7 +459,6 @@ private extension KanbanCardMutationEnvelope {
     static let createdTriage: KanbanCardMutationEnvelope = decode(#"{"task":{"id":"CARD-153","title":"Retry me","status":"triage","priority":0,"workspace_kind":"scratch"},"read_only":false}"#)
     static let createdReady: KanbanCardMutationEnvelope = decode(#"{"task":{"id":"CARD-153","title":"Ready work","status":"ready","priority":0,"workspace_kind":"scratch"},"read_only":false}"#)
     static let overwritten: KanbanCardMutationEnvelope = decode(#"{"task":{"id":"CARD-1","title":"My local draft","body":"Body","status":"ready","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"worktree","workspace_path":"/workspace","skills":["swift"],"max_runtime_seconds":900},"read_only":false}"#)
-    static let runningEdited: KanbanCardMutationEnvelope = decode(#"{"task":{"id":"CARD-1","title":"Edited while running","body":"Body","status":"running","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"scratch"},"read_only":false}"#)
     static let overwrittenRunning: KanbanCardMutationEnvelope = decode(#"{"task":{"id":"CARD-1","title":"My local draft","body":"Body","status":"running","priority":0,"assignee":"builder","tenant":"mobile","workspace_kind":"worktree","workspace_path":"/workspace","skills":["swift"],"max_runtime_seconds":900},"read_only":false}"#)
 }
 

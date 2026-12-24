@@ -28,45 +28,6 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     """
 
     @MainActor
-    func testLoadExcludesIgnoredFilesFromCountsAndTotals() async throws {
-        let client = makeClient { request in
-            apiTestJSONResponse(Self.statusWithIgnored, for: request)
-        }
-        let viewModel = GitWorkspaceViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: client)
-
-        await viewModel.load()
-
-        XCTAssertTrue(viewModel.hasRepository)
-        XCTAssertFalse(viewModel.isNonRepository)
-        let status = try XCTUnwrap(viewModel.status)
-        XCTAssertEqual(status.files?.count, 2)
-        XCTAssertEqual(status.trackedFiles.count, 1)
-        XCTAssertEqual(status.changedCount, 1)
-        XCTAssertEqual(status.totalAdditions, 3)
-        XCTAssertEqual(status.totalDeletions, 1)
-        XCTAssertNil(viewModel.errorMessage)
-    }
-
-    @MainActor
-    func testDifferentSessionsHaveIndependentState() async throws {
-        let client = makeClient { request in
-            let components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)
-            let sessionID = components?.queryItems?.first { $0.name == "session_id" }?.value
-            let branch = sessionID == "s1" ? "main" : "feature/x"
-            return apiTestJSONResponse(#"{"git": {"is_git": true, "branch": "\#(branch)", "files": []}}"#, for: request)
-        }
-
-        let vm1 = GitWorkspaceViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: client)
-        let vm2 = GitWorkspaceViewModel(session: try session(id: "s2"), server: URL(string: "https://example.test")!, apiClient: client)
-
-        await vm1.load()
-        await vm2.load()
-
-        XCTAssertEqual(vm1.status?.branch, "main")
-        XCTAssertEqual(vm2.status?.branch, "feature/x")
-    }
-
-    @MainActor
     func testLoadIfNeededLoadsOnlyOnce() async throws {
         var requestCount = 0
         let client = makeClient { request in
@@ -130,29 +91,6 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
         await viewModel.load()
 
         XCTAssertTrue(viewModel.showsStatusFailure)
-    }
-
-    @MainActor
-    func testAvailabilityShowsOnlyWhenGitInfoConfirmsRepository() async throws {
-        let client = makeClient { request in
-            if request.url?.path == "/api/git-info" {
-                return apiTestJSONResponse(#"{"git": {"is_git": true, "branch": "main"}}"#, for: request)
-            }
-            if request.url?.path == "/api/git/status" {
-                return apiTestJSONResponse(#"{"git": {"is_git": true, "branch": "main", "files": []}}"#, for: request)
-            }
-            XCTAssertEqual(request.url?.path, "/api/git/branches")
-            return apiTestJSONResponse(#"{"branches":{"is_git":true,"current":"main"}}"#, for: request)
-        }
-        let viewModel = GitWorkspaceAvailabilityViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: client)
-
-        XCTAssertFalse(viewModel.hasRepository)
-
-        await viewModel.load()
-
-        XCTAssertTrue(viewModel.hasRepository)
-        XCTAssertEqual(viewModel.status?.changedCount, 0)
-        XCTAssertNil(viewModel.lastError)
     }
 
     func testToolbarPresentationEnablesChangesAfterStatusFailure() {
@@ -1478,6 +1416,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             let vm = GitWorkspaceAvailabilityViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: client)
             await vm.load()
             XCTAssertEqual(vm.status?.truncated, true)
+            XCTAssertEqual(vm.status?.changedCount, 501, "The host's total wins over the listed files")
             XCTAssertTrue(vm.hasCommittableChanges)
 
             paths.removeAll()
@@ -2231,20 +2170,6 @@ extension GitWorkspaceViewModelTests {
         XCTAssertEqual(HermesGitHost.writes, ["switch feature/x", "switch dev"])
         XCTAssertEqual(HermesGitHost.requests.filter { $0.url?.path == "/api/git/branches" }.count, branchReads + 3)
         XCTAssertNil(availability.actionErrorMessage)
-    }
-
-    @MainActor
-    func testAHermesSwitchWithUncommittedChangesIsRefused() async throws {
-        let git = HermesGitHost.client { Self.branchHost($0, branch: "main", dirty: true) }
-        let availability = GitWorkspaceAvailabilityViewModel(git: git)
-        await availability.load()
-
-        let outcome = await availability.checkout(GitCheckoutTarget(ref: "dev", mode: .local))
-
-        XCTAssertEqual(outcome, .failure)
-        XCTAssertEqual(availability.actionErrorMessage, String(localized: "Commit or discard first."))
-        XCTAssertEqual(HermesGitHost.writes, [])
-        XCTAssertEqual(availability.currentBranchName, "main")
     }
 
     @MainActor

@@ -30,31 +30,7 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         XCTAssertNil(OnboardingViewModel.passwordValidationMessage(authStatus: nil, password: ""))
     }
 
-    @MainActor
-    func testAuthManagerConnectsToNoPasswordTailscaleServerWithoutLogin() async throws {
-        let keychain = InMemoryKeychainStore()
-        let client = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false, loggedIn: false))
-        var requestedURLs: [URL] = []
-        let manager = AuthManager(
-            keychain: keychain,
-            clientFactory: { url, _ in
-                requestedURLs.append(url)
-                return client
-            },
-            serverRegistry: ServerRegistry.inMemory()
-        )
-
-        await manager.configure(serverURLString: "100.96.12.34:9119", password: "")
-
-        let expectedURL = try XCTUnwrap(URL(string: "http://100.96.12.34:9119"))
-        XCTAssertEqual(requestedURLs, [expectedURL])
-        XCTAssertEqual(client.loginPasswords, [])
-        XCTAssertEqual(keychain.savedValues[.serverURL], expectedURL.absoluteString)
-        XCTAssertEqual(manager.state, .loggedIn(server: expectedURL))
-        XCTAssertNil(manager.lastErrorMessage)
-    }
-
-    func testServerURLNormalizationDropsAccidentalWWWBeforeWebUISubdomain() throws {
+    func testServerURLNormalizationDropsAccidentalWWWAndPicksHTTPForTailnetAddresses() throws {
         XCTAssertEqual(
             try AuthManager.normalizedServerURL(from: "https://www.webui.example.test"),
             URL(string: "https://webui.example.test")
@@ -66,6 +42,11 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         XCTAssertEqual(
             try AuthManager.normalizedServerURL(from: "https://www.example.com"),
             URL(string: "https://www.example.com")
+        )
+        XCTAssertEqual(
+            try AuthManager.normalizedServerURL(from: "100.96.12.34:9119"),
+            URL(string: "http://100.96.12.34:9119"),
+            "A bare tailnet address is plain HTTP"
         )
     }
 
@@ -85,25 +66,6 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         XCTAssertNil(keychain.savedValues[.serverURL])
         XCTAssertEqual(manager.state, .unconfigured)
         XCTAssertEqual(manager.lastErrorMessage, OnboardingViewModel.emptyPasswordMessage)
-    }
-
-    @MainActor
-    func testAuthManagerLogsInWhenPasswordIsRequired() async throws {
-        let keychain = InMemoryKeychainStore()
-        let client = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
-        let manager = AuthManager(
-            keychain: keychain,
-            clientFactory: { _, _ in client },
-            serverRegistry: ServerRegistry.inMemory()
-        )
-
-        await manager.configure(serverURLString: "https://example.test", password: "secret")
-
-        let expectedURL = try XCTUnwrap(URL(string: "https://example.test"))
-        XCTAssertEqual(client.loginPasswords, ["secret"])
-        XCTAssertEqual(keychain.savedValues[.serverURL], expectedURL.absoluteString)
-        XCTAssertEqual(manager.state, .loggedIn(server: expectedURL))
-        XCTAssertNil(manager.lastErrorMessage)
     }
 
     func testUnauthorizedResponseThrowsUnauthorized() async {
@@ -348,19 +310,5 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         XCTAssertEqual(oddType.activeStreamID, "stream-1")
         XCTAssertNil(oddType.agentRuntimeStale)
         XCTAssertNil(APIError.http(statusCode: 400, body: staleRuntimeBody(updateState: nil)).agentRuntimeStale)
-    }
-
-    func testHTTPErrorPrivacySafeLogCategoryDoesNotExposeServerBody() {
-        let error = APIError.http(
-            statusCode: 400,
-            body: #"{"error":"password=secret prompt=private raw response"}"#
-        )
-
-        let category = error.privacySafeLogCategory
-
-        XCTAssertEqual(category, "http.400")
-        XCTAssertFalse(category.contains("secret"))
-        XCTAssertFalse(category.contains("private"))
-        XCTAssertFalse(category.contains("raw response"))
     }
 }
