@@ -11,7 +11,6 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
 
     override func tearDown() async throws {
         await MainActor.run { AppIntentRouter.shared.pendingDeepLink = nil }
-        ProfileStatusFixture.replies = [:]
         try await super.tearDown()
     }
 
@@ -90,10 +89,10 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
         let studio = account("https://studio.test", .hermes, named: "Studio Mac")
         let laptop = account("https://laptop.test", .webui, named: "Laptop")
         let air = account("https://air.test", .hermes, named: "")
-        ProfileStatusFixture.replies = [
+        let live = liveNames([
             "studio.test": (200, #"{"version":"0.21.5","profiles":["default","inbox-triage"],"auth_required":true}"#),
             "air.test": (200, #"{"profiles":["default"," ",7]}"#)
-        ]
+        ])
         let (names, suite, defaults) = makeIsolatedNames()
         defer { defaults.removePersistentDomain(forName: suite) }
         names.save([.init(profile: "default", title: "Hermes", model: "claude-opus"),
@@ -103,7 +102,7 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
         let sections = await ProfileEntityProvider.sections(
             servers: [studio, laptop, air], active: URL(string: "https://studio.test"), names: names,
             webui: { [ProfileEntity(id: "default", name: "Default", subtitle: "gpt-6 · openai")] },
-            liveNames: Self.liveNames
+            liveNames: live
         )
 
         XCTAssertEqual(sections.map(\.title), ["Studio Mac", String(localized: "Laptop (Web UI)"), "air.test"])
@@ -119,7 +118,7 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
     func testAnUnreadableHostListsItsCachedNames() async throws {
         let studio = account("https://studio.test", .hermes, named: "Studio Mac")
         let air = account("https://air.test", .hermes, named: "Air")
-        ProfileStatusFixture.replies = ["studio.test": (502, "Bad gateway")]
+        let live = liveNames(["studio.test": (502, "Bad gateway")])
         let (names, suite, defaults) = makeIsolatedNames()
         defer { defaults.removePersistentDomain(forName: suite) }
         names.save([.init(profile: "default", title: "Hermes")], for: URL(string: "https://studio.test")!)
@@ -127,7 +126,7 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
 
         let sections = await ProfileEntityProvider.sections(
             servers: [studio, air], active: URL(string: "https://studio.test"), names: names,
-            webui: { XCTFail("No webui server is configured"); return [] }, liveNames: Self.liveNames
+            webui: { XCTFail("No webui server is configured"); return [] }, liveNames: live
         )
 
         XCTAssertEqual(sections.map(\.title), ["Studio Mac"], "A host with no names to show has no section")
@@ -182,10 +181,14 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
         XCTAssertEqual(names.names(for: studio), [.init(profile: "default", title: "Hermes")])
     }
 
-    private static let liveNames: @Sendable (ServerAccount) async -> [String]? = { account in
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [ProfileStatusFixture.self]
-        return await ProfileEntityProvider.liveProfileNames(of: account, probe: BotHostStatusProbe(configuration: configuration))
+    private func liveNames(_ replies: [String: (Int, String)]) -> @Sendable (ServerAccount) async -> [String]? {
+        let configuration = HermesHostFixture.configuration { request in
+            guard request.url?.path == "/api/status", let (status, body) = replies[request.url?.host ?? ""] else {
+                return .fail(URLError(.cannotConnectToHost))
+            }
+            return .body(status, Data(body.utf8))
+        }
+        return { await ProfileEntityProvider.liveProfileNames(of: $0, probe: BotHostStatusProbe(configuration: configuration)) }
     }
 
     private func makeIsolatedNames() -> (HermesProfileNameCache, String, UserDefaults) {
@@ -345,21 +348,4 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         return (ProfileEntityCache(defaults: defaults), suite, defaults)
     }
-}
-
-private final class ProfileStatusFixture: URLProtocol {
-    nonisolated(unsafe) static var replies: [String: (Int, String)] = [:]
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        guard let url = request.url, url.path == "/api/status", let (status, body) = Self.replies[url.host ?? ""] else {
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-            return
-        }
-        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
-        client?.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
 }

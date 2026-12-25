@@ -557,17 +557,8 @@ final class BotConnectionVersionTests: XCTestCase {
     private let host = URL(string: "https://hermes.example")!
     private let access = CustomHeader(name: "X-Access", value: "token")
 
-    override func tearDown() {
-        BotStatusHTTPFixture.handler = nil
-        BotStatusHTTPFixture.redirect = nil
-        super.tearDown()
-    }
-
-    private func check(_ status: Int = 200, _ body: String,
-                       configuration: URLSessionConfiguration = .ephemeral) async -> Result<BotHostStatus, BotHostProbeFailure> {
-        BotStatusHTTPFixture.handler = { _ in (status, Data(body.utf8)) }
-        configuration.protocolClasses = [BotStatusHTTPFixture.self]
-        return await BotHostStatusProbe(configuration: configuration).check(host)
+    private func check(_ status: Int, _ body: String) async -> Result<BotHostStatus, BotHostProbeFailure> {
+        await BotHostStatusProbe(configuration: HermesHostFixture.configuration { _ in .body(status, Data(body.utf8)) }).check(host)
     }
 
     func testDecodesTheLiveShapedPayload() async throws {
@@ -606,17 +597,13 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testProbeSendsTheSavedHeadersButNoCredentialsOrCookies() async throws {
-        let configuration = URLSessionConfiguration.ephemeral
-        var seen: URLRequest?
-        BotStatusHTTPFixture.handler = { request in seen = request; return (200, Data("{}".utf8)) }
-        configuration.protocolClasses = [BotStatusHTTPFixture.self]
-        let probe = BotHostStatusProbe(configuration: configuration)
+        let probe = BotHostStatusProbe(configuration: HermesHostFixture.configuration { _ in .json(200, .object([:])) })
         XCTAssertNil(probe.configuration.httpCookieStorage, "The session can neither send nor keep cookies")
         XCTAssertFalse(probe.configuration.httpShouldSetCookies)
         XCTAssertNil(probe.configuration.urlCredentialStorage)
         XCTAssertEqual(probe.configuration.timeoutIntervalForRequest, 15)
         _ = try await probe.check(host, headers: try HermesHeaders([access])).get()
-        let request = try XCTUnwrap(seen)
+        let request = try XCTUnwrap(HermesHostFixture.requests.last)
         XCTAssertEqual(request.httpMethod, "GET")
         XCTAssertEqual(request.url?.absoluteString, "https://hermes.example/api/status")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Access"), "token")
@@ -634,9 +621,7 @@ final class BotConnectionVersionTests: XCTestCase {
         XCTAssertEqual(array, .failure(.notHermes))
         XCTAssertEqual(badGateway, .failure(.answered(502)))
         XCTAssertEqual(blocked, .failure(.blocked))
-        BotStatusHTTPFixture.handler = { _ in throw URLError(.timedOut) }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotStatusHTTPFixture.self]
+        let configuration = HermesHostFixture.configuration { _ in .fail(URLError(.timedOut)) }
         guard case .failure(.unreachable(let reason)) = await BotHostStatusProbe(configuration: configuration).check(host) else {
             return XCTFail("A transport error reads as unreachable")
         }
@@ -644,43 +629,14 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testARedirectToAnotherHostCarriesNoneOfTheSavedHeaders() async throws {
-        BotStatusHTTPFixture.redirect = URL(string: "https://team.cloudflareaccess.com/cdn-cgi/access/login")!
-        var hop: URLRequest?
-        BotStatusHTTPFixture.handler = { request in hop = request; return (200, Data("<html>Sign in</html>".utf8)) }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotStatusHTTPFixture.self]
+        let login = URL(string: "https://team.cloudflareaccess.com/cdn-cgi/access/login")!
+        let configuration = HermesHostFixture.configuration { request in
+            request.url?.host == login.host ? .body(200, Data("<html>Sign in</html>".utf8)) : .redirect(login)
+        }
         let result = await BotHostStatusProbe(configuration: configuration).check(host, headers: try HermesHeaders([access]))
         XCTAssertEqual(result, .failure(.blocked))
-        let request = try XCTUnwrap(hop)
+        let request = try XCTUnwrap(HermesHostFixture.requests.last)
         XCTAssertEqual(request.url?.host, "team.cloudflareaccess.com")
         XCTAssertNil(request.value(forHTTPHeaderField: "X-Access"))
     }
-}
-
-private final class BotStatusHTTPFixture: URLProtocol {
-    static var handler: ((URLRequest) throws -> (Int, Data))?
-    static var redirect: URL?
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        if let target = Self.redirect, let url = request.url, url.host != target.host {
-            let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil,
-                                           headerFields: ["Location": target.absoluteString])!
-            var followUp = URLRequest(url: target)
-            followUp.allHTTPHeaderFields = request.allHTTPHeaderFields
-            client?.urlProtocol(self, wasRedirectedTo: followUp, redirectResponse: response)
-            return
-        }
-        do {
-            guard let handler = Self.handler else { throw URLError(.cannotConnectToHost) }
-            let (status, body) = try handler(request)
-            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: body)
-            client?.urlProtocolDidFinishLoading(self)
-        } catch {
-            client?.urlProtocol(self, didFailWithError: error)
-        }
-    }
-    override func stopLoading() {}
 }
