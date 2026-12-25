@@ -192,58 +192,32 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(session.messages?.first?.content, "Still standing")
     }
 
-    func testSessionToleratesMalformedCompressionAnchorMetadata() async throws {
-        let client = makeClient { request in
-            apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "abc123",
-                "compression_anchor_visible_idx": "not-a-number",
-                "compression_anchor_message_key": "unexpected-string",
-                "compression_anchor_summary": ["unexpected", "array"]
-              }
-            }
-            """, for: request)
+    func testSessionDecodesCompressionAnchorsAndToleratesMalformedOnes() throws {
+        func session(_ anchor: String) throws -> SessionDetail {
+            try JSONDecoder.snakeCase.decode(SessionDetail.self, from: Data(#"{"session_id": "abc123", \#(anchor)}"#.utf8))
         }
 
-        let response = try await client.session(id: "abc123")
-        let session = try XCTUnwrap(response.session)
+        let lossy = try session("""
+        "compression_anchor_visible_idx": "12",
+        "compression_anchor_message_key": {"role": "assistant", "ts": 1770000000.5, "text": "Key", "attachments": "3", "extra": {}},
+        "compression_anchor_summary": "Summary of the compacted conversation."
+        """)
+        XCTAssertEqual(lossy.compressionAnchorVisibleIdx, 12)
+        XCTAssertEqual(
+            lossy.compressionAnchorMessageKey,
+            CompressionAnchorMessageKey(role: "assistant", ts: 1_770_000_000.5, text: "Key", attachments: 3)
+        )
+        XCTAssertEqual(lossy.compressionAnchorSummary, "Summary of the compacted conversation.")
 
-        XCTAssertEqual(session.sessionId, "abc123")
-        XCTAssertNil(session.compressionAnchorVisibleIdx)
-        XCTAssertNil(session.compressionAnchorMessageKey)
-        XCTAssertNil(session.compressionAnchorSummary)
-    }
-
-    func testSessionDecodesLossyCompressionAnchorFields() async throws {
-        let client = makeClient { request in
-            apiTestJSONResponse("""
-            {
-              "session": {
-                "session_id": "abc123",
-                "compression_anchor_visible_idx": "12",
-                "compression_anchor_message_key": {
-                  "role": "assistant",
-                  "ts": 1770000000.5,
-                  "text": "Partial key",
-                  "attachments": "3",
-                  "unexpected_extra": {"nested": true}
-                },
-                "compression_anchor_summary": "Summary of the compacted conversation."
-              }
-            }
-            """, for: request)
-        }
-
-        let response = try await client.session(id: "abc123")
-        let session = try XCTUnwrap(response.session)
-
-        XCTAssertEqual(session.compressionAnchorVisibleIdx, 12)
-        XCTAssertEqual(session.compressionAnchorMessageKey?.role, "assistant")
-        XCTAssertEqual(session.compressionAnchorMessageKey?.ts, 1_770_000_000.5)
-        XCTAssertEqual(session.compressionAnchorMessageKey?.text, "Partial key")
-        XCTAssertEqual(session.compressionAnchorMessageKey?.attachments, 3)
-        XCTAssertEqual(session.compressionAnchorSummary, "Summary of the compacted conversation.")
+        let malformed = try session("""
+        "compression_anchor_visible_idx": "not-a-number",
+        "compression_anchor_message_key": "unexpected-string",
+        "compression_anchor_summary": ["unexpected", "array"]
+        """)
+        XCTAssertEqual(malformed.sessionId, "abc123")
+        XCTAssertNil(malformed.compressionAnchorVisibleIdx)
+        XCTAssertNil(malformed.compressionAnchorMessageKey)
+        XCTAssertNil(malformed.compressionAnchorSummary)
     }
 
     func testPersistedToolCallsMapToLoadedMessageIDsUsingOffset() {
@@ -458,18 +432,8 @@ final class APIClientSessionDetailTests: APIClientTestCase {
                 timestamp: 1_770_000_001,
                 messageId: "assistant-skills",
                 contentParts: [
-                    .object([
-                        "type": .string("tool_use"),
-                        "id": .string("toolu-skill-xurl"),
-                        "name": .string("skill_view"),
-                        "input": .object(["name": .string("xurl")])
-                    ]),
-                    .object([
-                        "type": .string("tool_use"),
-                        "id": .string("toolu-skill-xitter"),
-                        "name": .string("skill_view"),
-                        "input": .object(["name": .string("xitter")])
-                    ])
+                    toolUse("toolu-skill-xurl", "skill_view", ["name": .string("xurl")]),
+                    toolUse("toolu-skill-xitter", "skill_view", ["name": .string("xitter")])
                 ]
             ),
             ChatMessage(
@@ -478,16 +442,8 @@ final class APIClientSessionDetailTests: APIClientTestCase {
                 timestamp: 1_770_000_002,
                 messageId: "tool-results",
                 contentParts: [
-                    .object([
-                        "type": .string("tool_result"),
-                        "tool_use_id": .string("toolu-skill-xurl"),
-                        "content": .string("X/Twitter via xurl CLI")
-                    ]),
-                    .object([
-                        "type": .string("tool_result"),
-                        "tool_use_id": .string("toolu-skill-xitter"),
-                        "content": .array([.object(["text": .string("Interact with X/Twitter via x-cli")])])
-                    ])
+                    toolResult("toolu-skill-xurl", .string("X/Twitter via xurl CLI")),
+                    toolResult("toolu-skill-xitter", .array([.object(["text": .string("Interact with X/Twitter via x-cli")])]))
                 ]
             ),
             ChatMessage(
@@ -496,36 +452,11 @@ final class APIClientSessionDetailTests: APIClientTestCase {
                 timestamp: 1_770_000_003,
                 messageId: "assistant-snapshot",
                 contentParts: [
-                    .object([
-                        "type": .string("tool_use"),
-                        "id": .string("toolu-skill-xurl"),
-                        "name": .string("skill_view"),
-                        "input": .object(["name": .string("xurl")])
-                    ]),
-                    .object([
-                        "type": .string("tool_use"),
-                        "id": .string("toolu-skill-xitter"),
-                        "name": .string("skill_view"),
-                        "input": .object(["name": .string("xitter")])
-                    ]),
-                    .object([
-                        "type": .string("tool_use"),
-                        "id": .string("toolu-terminal-xurl"),
-                        "name": .string("terminal"),
-                        "input": .object(["command": .string("which xurl")])
-                    ]),
-                    .object([
-                        "type": .string("tool_use"),
-                        "id": .string("toolu-terminal-xcli"),
-                        "name": .string("terminal"),
-                        "input": .object(["command": .string("which x-cli")])
-                    ]),
-                    .object([
-                        "type": .string("tool_use"),
-                        "id": .string("toolu-terminal-version"),
-                        "name": .string("terminal"),
-                        "input": .object(["command": .string("x --version")])
-                    ])
+                    toolUse("toolu-skill-xurl", "skill_view", ["name": .string("xurl")]),
+                    toolUse("toolu-skill-xitter", "skill_view", ["name": .string("xitter")]),
+                    toolUse("toolu-terminal-xurl", "terminal", ["command": .string("which xurl")]),
+                    toolUse("toolu-terminal-xcli", "terminal", ["command": .string("which x-cli")]),
+                    toolUse("toolu-terminal-version", "terminal", ["command": .string("x --version")])
                 ]
             )
         ]
@@ -571,18 +502,8 @@ final class APIClientSessionDetailTests: APIClientTestCase {
                 timestamp: 1_770_000_001,
                 messageId: "assistant-tools",
                 contentParts: [
-                    .object([
-                        "type": .string("tool_use"),
-                        "id": .string("toolu-terminal"),
-                        "name": .string("terminal"),
-                        "input": .object(["command": .string("ls -la")])
-                    ]),
-                    .object([
-                        "type": .string("tool_use"),
-                        "id": .string("toolu-search"),
-                        "name": .string("search_files"),
-                        "input": .object(["pattern": .string("config.yaml")])
-                    ])
+                    toolUse("toolu-terminal", "terminal", ["command": .string("ls -la")]),
+                    toolUse("toolu-search", "search_files", ["pattern": .string("config.yaml")])
                 ]
             ),
             ChatMessage(
@@ -591,16 +512,8 @@ final class APIClientSessionDetailTests: APIClientTestCase {
                 timestamp: 1_770_000_002,
                 messageId: "tool-results",
                 contentParts: [
-                    .object([
-                        "type": .string("tool_result"),
-                        "tool_use_id": .string("toolu-terminal"),
-                        "content": .string("81 entries")
-                    ]),
-                    .object([
-                        "type": .string("tool_result"),
-                        "tool_use_id": .string("toolu-search"),
-                        "content": .string("5 matches")
-                    ])
+                    toolResult("toolu-terminal", .string("81 entries")),
+                    toolResult("toolu-search", .string("5 matches"))
                 ]
             ),
             ChatMessage(
@@ -831,13 +744,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
                 timestamp: nil,
                 messageId: nil,
                 toolCalls: [
-                    .object([
-                        "id": .string("functions.terminal:1"),
-                        "function": .object([
-                            "name": .string("terminal"),
-                            "arguments": .string(#"{"command":"ls -la"}"#)
-                        ])
-                    ])
+                    openAICall(.string("functions.terminal:1"), "terminal", #"{"command":"ls -la"}"#)
                 ],
                 reasoning: "The user wants me to use terminal and search_files. I should run a quick command to show both work."
             ),
@@ -854,13 +761,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
                 timestamp: nil,
                 messageId: nil,
                 toolCalls: [
-                    .object([
-                        "id": .string("functions.search_files:2"),
-                        "function": .object([
-                            "name": .string("search_files"),
-                            "arguments": .string(#"{"pattern":"config.yaml"}"#)
-                        ])
-                    ])
+                    openAICall(.string("functions.search_files:2"), "search_files", #"{"pattern":"config.yaml"}"#)
                 ],
                 reasoning: "Terminal works. Now run search_files to show that works too."
             ),
@@ -986,20 +887,8 @@ final class APIClientSessionDetailTests: APIClientTestCase {
                 timestamp: 1_770_000_001,
                 messageId: "assistant-tools",
                 toolCalls: [
-                    .object([
-                        "id": .number(1_234_567),
-                        "function": .object([
-                            "name": .string("terminal"),
-                            "arguments": .string(#"{"command":"date"}"#)
-                        ])
-                    ]),
-                    .object([
-                        "id": .string("call-web-search"),
-                        "function": .object([
-                            "name": .string("web_search"),
-                            "arguments": .string(#"{"query":"I/O 2026 search updates"}"#)
-                        ])
-                    ])
+                    openAICall(.number(1_234_567), "terminal", #"{"command":"date"}"#),
+                    openAICall(.string("call-web-search"), "web_search", #"{"query":"I/O 2026 search updates"}"#)
                 ]
             )
         ]
@@ -1024,5 +913,17 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["terminal", "web_search"])
         XCTAssertEqual(groups.first?.toolCalls.first?.preview, "Mon May 25 13:07:35 EDT 2026")
         XCTAssertEqual(groups.first?.toolCalls.last?.args?["query"], .string("I/O 2026 search updates"))
+    }
+
+    private func toolUse(_ id: String, _ name: String, _ input: [String: JSONValue]) -> JSONValue {
+        .object(["type": .string("tool_use"), "id": .string(id), "name": .string(name), "input": .object(input)])
+    }
+
+    private func toolResult(_ id: String, _ content: JSONValue) -> JSONValue {
+        .object(["type": .string("tool_result"), "tool_use_id": .string(id), "content": content])
+    }
+
+    private func openAICall(_ id: JSONValue, _ name: String, _ arguments: String) -> JSONValue {
+        .object(["id": id, "function": .object(["name": .string(name), "arguments": .string(arguments)])])
     }
 }
