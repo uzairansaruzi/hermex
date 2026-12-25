@@ -112,7 +112,7 @@ enum MarkdownMathProtection {
         return !isEscaped(characters, at: index)
     }
 
-    static func isEscaped(_ characters: [Character], at index: Int) -> Bool {
+    private static func isEscaped(_ characters: [Character], at index: Int) -> Bool {
         characters[..<index].reversed().prefix { $0 == "\\" }.count % 2 == 1
     }
 

@@ -10,7 +10,7 @@ Lives in: `HermesMobile/Features/Chat/MarkdownMathSegmenter.swift`
 
 ## Memoize LaTeX renderability
 
-Renderability (`MathLaTeX.isRenderable`) is a pure, deterministic function of the trimmed LaTeX string, so it is memoized. `DisplayMathView` and `MathFenceOrCodeBlock` re-check on every layout pass, and markdown-ui rebuilds code blocks on each streaming chunk, so without the cache the same expression is parsed many times over. `NSCache` is thread-safe and self-evicts under memory pressure.
+`MathLaTeX.spokenText` parses a formula with SwiftMath and returns what VoiceOver reads, or nothing when SwiftMath can't draw it, which is also what `MathLaTeX.isRenderable` answers. It is a pure, deterministic function of the trimmed LaTeX string, so it is memoized. `DisplayMathView` and `MathFenceOrCodeBlock` re-check on every layout pass, and markdown-ui rebuilds code blocks on each streaming chunk, so without the cache the same expression is parsed many times over. `NSCache` is thread-safe and self-evicts under memory pressure.
 
 Lives in: `HermesMobile/Features/Chat/DisplayMathView.swift`
 

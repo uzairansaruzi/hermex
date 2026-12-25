@@ -22,9 +22,7 @@ struct MathFormattingBenchmark {
             ("plain transcript", String(repeating: "A normal response with no math. ", count: 100), layoutText),
             ("inline math transcript", String(repeating: inline, count: 20), layoutText),
             ("protected code and currency", String(repeating: "Code `$x^2$` stays literal. It costs $5 today.\n", count: 20), layoutText),
-            ("display math segmentation", String(repeating: "Before $$" + formula + "$$ after.\n", count: 20), layoutText),
-            ("nested formula", formula, MarkdownMathFormatter.renderedText),
-            ("command replacements", #"\leftarrow \left x \right \Rightarrow \top \to \theta \times \leq \le \neq \ne \varepsilon \epsilon"#, MarkdownMathFormatter.replacingKnownCommands)
+            ("display math segmentation", String(repeating: "Before $$" + formula + "$$ after.\n", count: 20), layoutText)
         ]
         for count in [64, 128, 256, 512] {
             let partial = String(repeating: #"\[alpha "#, count: count)
