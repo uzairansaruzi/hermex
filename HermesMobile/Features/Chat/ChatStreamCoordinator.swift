@@ -44,6 +44,7 @@ struct ChatStreamLoadPreparation: Equatable {
 struct ChatStreamSnapshotRestoreResult: Equatable {
     let didRestoreSnapshot: Bool
     let lastEventID: String?
+    var isAheadOfLastEvent = false
 
     static let notRestored = ChatStreamSnapshotRestoreResult(
         didRestoreSnapshot: false,
@@ -172,6 +173,8 @@ final class ChatStreamCoordinator {
     @ObservationIgnored private var lastRecoveryStatusCheckDate: Date?
     @ObservationIgnored private var hasInMemorySnapshotForActiveStream = false
     private(set) var isReplayConnection = false
+    @ObservationIgnored private var isTranscriptAheadOfLastEvent = false
+    @ObservationIgnored private var appliedEventSeq: Int?
     private var reconnectTask: (
         id: UUID,
         streamID: String,
@@ -244,7 +247,11 @@ final class ChatStreamCoordinator {
         isConnectionSuspended = false
         if replayAfterSeq == nil {
             lastEventID = nil
+            isTranscriptAheadOfLastEvent = false
+        } else if lastEventID == nil {
+            isTranscriptAheadOfLastEvent = true
         }
+        appliedEventSeq = isTranscriptAheadOfLastEvent ? nil : Self.runJournalReplayAfterSeq(from: lastEventID)
 
         markConnectionStarted(
             isReplay: replayAfterSeq != nil,
@@ -681,6 +688,7 @@ final class ChatStreamCoordinator {
 
     func clearReplayConnection() {
         isReplayConnection = false
+        isTranscriptAheadOfLastEvent = false
     }
 
     nonisolated static func runJournalReplayAfterSeq(from eventID: String?) -> Int? {
@@ -733,6 +741,7 @@ final class ChatStreamCoordinator {
 
         lastEventID = streamClient.lastEventID ?? lastEventID
         lastTransportActivityDate = Date()
+        guard !isAlreadyApplied(event) else { return }
 
         switch event {
         case .token(let text):
@@ -813,6 +822,22 @@ final class ChatStreamCoordinator {
             }
         case .ignored:
             break
+        }
+    }
+
+    private func isAlreadyApplied(_ event: SSEEvent) -> Bool {
+        guard let appliedEventSeq,
+              let eventSeq = Self.runJournalReplayAfterSeq(from: streamClient.lastEventID)
+        else { return false }
+
+        switch event {
+        case .token, .interimAssistant, .reasoning, .toolStarted, .toolCompleted:
+            guard eventSeq > appliedEventSeq else { return true }
+            self.appliedEventSeq = nil
+            clearReplayConnection()
+            return false
+        default:
+            return false
         }
     }
 
@@ -1124,7 +1149,7 @@ final class ChatStreamCoordinator {
         lastProgressDate = nil
         lastTransportActivityDate = nil
         lastRecoveryStatusCheckDate = nil
-        isReplayConnection = false
+        clearReplayConnection()
         delegate?.streamCoordinatorDidResetRecoveryState()
     }
 
@@ -1153,6 +1178,9 @@ final class ChatStreamCoordinator {
     @discardableResult
     private func restoreSnapshotIfAvailable(streamID: String) -> Bool {
         let result = delegate?.streamCoordinatorRestoreSnapshotIfAvailable(streamID: streamID) ?? .notRestored
+        if result.isAheadOfLastEvent {
+            isTranscriptAheadOfLastEvent = true
+        }
 
         guard lastEventID == nil else {
             return result.didRestoreSnapshot

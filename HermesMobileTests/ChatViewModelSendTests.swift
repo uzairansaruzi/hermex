@@ -4006,6 +4006,54 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
+    func testResumedStreamKeepsNewTextThatStartsLikeTheShownTextEnds() async throws {
+        let streamClient = SpySSEStreamingClient()
+        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
+            "/api/chat/start": chatStarted(),
+            "/api/chat/stream/status": jsonReply(#"{"active": true, "stream_id": "stream-123", "replay_available": true}"#),
+        ]))
+        let didStart = await viewModel.sendMessage("Keep working")
+        XCTAssertTrue(didStart)
+        streamClient.emit(.token("Hel"), lastEventID: "stream-123:1")
+
+        await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(20))
+        streamClient.emit(.token("lo"), lastEventID: "stream-123:2")
+
+        XCTAssertEqual(viewModel.messages.last?.content, "Hello")
+    }
+
+    @MainActor
+    func testResumedStreamDoesNotRepeatTextTheReloadedTranscriptAlreadyHas() async throws {
+        let streamClient = SpySSEStreamingClient()
+        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
+            "/api/chat/start": chatStarted(),
+            "/api/chat/stream/status": jsonReply(#"{"active": true, "stream_id": "stream-123", "replay_available": true}"#),
+            "/api/session": jsonReply("""
+            {
+              "session": {
+                "session_id": "session-abc",
+                "active_stream_id": "stream-123",
+                "messages": [
+                  {"role": "user", "content": "Keep working", "message_id": "user-1"},
+                  {"role": "assistant", "content": "First middle ", "message_id": "assistant-1"}
+                ]
+              }
+            }
+            """),
+        ]))
+        let didStart = await viewModel.sendMessage("Keep working")
+        XCTAssertTrue(didStart)
+        streamClient.emit(.token("First "), lastEventID: "stream-123:1")
+
+        viewModel.suspendStreamForBackground()
+        await viewModel.reconnectStreamIfNeeded()
+        streamClient.emit(.token("middle "), lastEventID: "stream-123:2")
+        streamClient.emit(.token("last."), lastEventID: "stream-123:3")
+
+        XCTAssertEqual(viewModel.messages.last?.content, "First middle last.")
+    }
+
+    @MainActor
     func testStaleActiveStreamStatusErrorOnlyReconnectsAfterForceThreshold() async throws {
         let streamClient = SpySSEStreamingClient()
         var statusRequestCount = 0

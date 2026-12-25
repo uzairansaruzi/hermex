@@ -6397,9 +6397,13 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         attachmentCoordinator.mergeLocalAttachmentPreviews(snapshot.localAttachmentPreviews)
         pinnedLocalNotices = snapshot.pinnedLocalNotices
         scheduleStreamingScrollTrigger()
+        let snapshotReply = snapshot.messages.first { $0.messageId == snapshot.streamingAssistantMessageID }
+        let restoredReply = messages.first { $0.messageId == streamingAssistantMessageID }
         return ChatStreamSnapshotRestoreResult(
             didRestoreSnapshot: true,
-            lastEventID: snapshot.activeStreamLastEventID
+            lastEventID: snapshot.activeStreamLastEventID,
+            isAheadOfLastEvent: restoredReply?.content != snapshotReply?.content
+                || restoredReply?.reasoning != snapshotReply?.reasoning
         )
     }
 
