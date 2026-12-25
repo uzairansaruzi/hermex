@@ -538,64 +538,27 @@ final class ChatTranscriptDisplaySettingsTests: XCTestCase {
 }
 
 final class ChatActiveRunStatusPolicyTests: XCTestCase {
-    func testStatusHidesWhenTranscriptBottomIsVisible() {
-        XCTAssertNil(ChatActiveRunStatusPolicy.presentation(
-            isStartingChat: false,
-            hasActiveStream: true,
-            activeStreamRecoveryState: .idle,
-            isCancellingStream: false,
-            isScrolledNearBottom: true,
-            activeRunStartedAt: nil
-        ))
-    }
+    private let now = Date(timeIntervalSince1970: 1_700_000_133)
 
-    func testStatusShowsStartingBeforeStreamIDExists() {
-        let presentation = ChatActiveRunStatusPolicy.presentation(
-            isStartingChat: true,
-            hasActiveStream: false,
-            activeStreamRecoveryState: .idle,
-            isCancellingStream: false,
-            isScrolledNearBottom: false,
-            activeRunStartedAt: nil
+    private func status(starting: Bool = false, streaming: Bool = true, recovery: ActiveStreamRecoveryState = .idle,
+                        cancelling: Bool = false, nearBottom: Bool = false, runningFor elapsed: TimeInterval? = nil,
+                        compacting: Bool = false) -> ChatActiveRunStatusPresentation? {
+        ChatActiveRunStatusPolicy.presentation(
+            isStartingChat: starting, hasActiveStream: streaming, activeStreamRecoveryState: recovery,
+            isCancellingStream: cancelling, isScrolledNearBottom: nearBottom,
+            activeRunStartedAt: elapsed.map { now.addingTimeInterval(-$0) }, isCompacting: compacting
         )
-
-        XCTAssertEqual(presentation?.kind, .starting)
     }
 
-    func testStatusPrioritizesCancellationOverOtherStates() {
-        let presentation = ChatActiveRunStatusPolicy.presentation(
-            isStartingChat: true,
-            hasActiveStream: true,
-            activeStreamRecoveryState: .checking,
-            isCancellingStream: true,
-            isScrolledNearBottom: false,
-            activeRunStartedAt: nil
-        )
-
-        XCTAssertEqual(presentation?.kind, .stopping)
-    }
-
-    func testStatusHidesWhenIdleAndNoRunIsStarting() {
-        XCTAssertNil(ChatActiveRunStatusPolicy.presentation(
-            isStartingChat: false,
-            hasActiveStream: false,
-            activeStreamRecoveryState: .idle,
-            isCancellingStream: false,
-            isScrolledNearBottom: false,
-            activeRunStartedAt: nil
-        ))
+    func testStatusShowsTheMostUrgentStateOfARunOutOfSight() {
+        XCTAssertNil(status(nearBottom: true), "hidden at the bottom of the transcript")
+        XCTAssertNil(status(streaming: false), "hidden without a run")
+        XCTAssertEqual(status(starting: true, streaming: false)?.kind, .starting, "shown before the stream has an id")
+        XCTAssertEqual(status(starting: true, recovery: .checking, cancelling: true)?.kind, .stopping, "stopping wins")
     }
 
     func testActivePresentationShowsElapsedSinceRunStart() {
-        let now = Date(timeIntervalSince1970: 1_700_000_133)
-        let presentation = ChatActiveRunStatusPolicy.presentation(
-            isStartingChat: false,
-            hasActiveStream: true,
-            activeStreamRecoveryState: .idle,
-            isCancellingStream: false,
-            isScrolledNearBottom: false,
-            activeRunStartedAt: now.addingTimeInterval(-133)
-        )
+        let presentation = status(runningFor: 133)
 
         XCTAssertEqual(presentation?.label(now: now), "Hermes is working · 2m 13s")
         XCTAssertEqual(
@@ -605,20 +568,8 @@ final class ChatActiveRunStatusPolicyTests: XCTestCase {
     }
 
     func testActivePresentationCarriesTheCompactingLineWhileCompacting() {
-        let now = Date(timeIntervalSince1970: 1_700_000_133)
-        func presentation(isCompacting: Bool) -> ChatActiveRunStatusPresentation? {
-            ChatActiveRunStatusPolicy.presentation(
-                isStartingChat: false,
-                hasActiveStream: true,
-                activeStreamRecoveryState: .idle,
-                isCancellingStream: false,
-                isScrolledNearBottom: false,
-                activeRunStartedAt: now.addingTimeInterval(-133),
-                isCompacting: isCompacting
-            )
-        }
-        let compacting = presentation(isCompacting: true)
-        let working = presentation(isCompacting: false)
+        let compacting = status(runningFor: 133, compacting: true)
+        let working = status(runningFor: 133)
 
         XCTAssertEqual(compacting?.isCompacting, true)
         XCTAssertNotEqual(compacting?.label(now: now), working?.label(now: now))
@@ -631,7 +582,6 @@ final class ChatActiveRunStatusPolicyTests: XCTestCase {
     }
 
     func testRecoveryKindsIgnoreRunStart() {
-        let now = Date(timeIntervalSince1970: 1_700_000_133)
         let expectations: [(ActiveStreamRecoveryState, String)] = [
             (.checking, "Checking stream"),
             (.reconnecting, "Reconnecting stream"),
@@ -639,14 +589,7 @@ final class ChatActiveRunStatusPolicyTests: XCTestCase {
         ]
 
         for (recoveryState, expectedLabel) in expectations {
-            let presentation = ChatActiveRunStatusPolicy.presentation(
-                isStartingChat: false,
-                hasActiveStream: true,
-                activeStreamRecoveryState: recoveryState,
-                isCancellingStream: false,
-                isScrolledNearBottom: false,
-                activeRunStartedAt: now.addingTimeInterval(-133)
-            )
+            let presentation = status(recovery: recoveryState, runningFor: 133)
 
             XCTAssertEqual(presentation?.label(now: now), expectedLabel)
             XCTAssertNil(presentation?.startedAt, "\(recoveryState) must not tick an elapsed counter")

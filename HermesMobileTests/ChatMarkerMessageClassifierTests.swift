@@ -36,27 +36,17 @@ final class ChatMarkerMessageClassifierTests: XCTestCase {
         XCTAssertTrue(messages.compactMap(ChatMarkerMessageClassifier.classify).isEmpty)
     }
 
-    func testUnbracketedCompactionPrefixMatches() {
-        let message = makeMessage(role: "assistant", content: "Context compaction: the prior history was summarized.")
-        XCTAssertEqual(ChatMarkerMessageClassifier.classify(message), .contextCompaction)
-    }
-
-    func testToolRoleNeverMatches() {
-        let message = makeMessage(role: "tool", content: "[context compaction] details")
-        XCTAssertNil(ChatMarkerMessageClassifier.classify(message))
-    }
-
-    func testNonMarkerTextStartingWithContextDoesNotMatch() {
-        let message = makeMessage(role: "user", content: "Context windows are interesting — explain compaction.")
-        XCTAssertNil(ChatMarkerMessageClassifier.classify(message))
-    }
-
-    func testPreservedTaskListPrefixDoesNotMatchNonUserRoles() {
-        let message = makeMessage(
-            role: "assistant",
-            content: "[Your active task list was preserved across context compression] tasks"
-        )
-        XCTAssertNil(ChatMarkerMessageClassifier.classify(message))
+    func testMarkersAreRecognizedByPrefixAndRole() {
+        let rows: [(role: String, content: String, marker: ChatMarkerMessageKind?)] = [
+            ("assistant", "Context compaction: the prior history was summarized.", .contextCompaction),
+            ("tool", "[context compaction] details", nil),
+            ("user", "Context windows are interesting — explain compaction.", nil),
+            ("assistant", "[Your active task list was preserved across context compression] tasks", nil)
+        ]
+        for row in rows {
+            let message = ChatMessage(role: row.role, content: row.content, timestamp: nil, messageId: "test-id")
+            XCTAssertEqual(ChatMarkerMessageClassifier.classify(message), row.marker, "\(row.role): \(row.content)")
+        }
     }
 
     func testCardBodyStripsPreservedTaskListMarker() {
@@ -65,9 +55,5 @@ final class ChatMarkerMessageClassifierTests: XCTestCase {
             content: "[Your active task list was preserved across context compression]\n1. First task\n2. Second task"
         )
         XCTAssertEqual(body, "1. First task\n2. Second task")
-    }
-
-    private func makeMessage(role: String?, content: String?) -> ChatMessage {
-        ChatMessage(role: role, content: content, timestamp: nil, messageId: "test-id")
     }
 }

@@ -259,30 +259,16 @@ final class ReasoningEffortGatingTests: XCTestCase {
         XCTAssertEqual(options.map(\.title), ["Turbo", "Low"])
     }
 
-    func testShowsEffortControlFollowsServerFlag() {
-        XCTAssertFalse(ReasoningEffortOption.showsEffortControl(
-            supportsReasoningEffort: false,
-            supportedEfforts: ["low"]
-        ))
-        XCTAssertTrue(ReasoningEffortOption.showsEffortControl(
-            supportsReasoningEffort: true,
-            supportedEfforts: []
-        ))
-    }
-
-    func testShowsEffortControlInfersFromEffortsWhenFlagMissing() {
-        XCTAssertFalse(ReasoningEffortOption.showsEffortControl(
-            supportsReasoningEffort: nil,
-            supportedEfforts: []
-        ))
-        XCTAssertTrue(ReasoningEffortOption.showsEffortControl(
-            supportsReasoningEffort: nil,
-            supportedEfforts: ["low"]
-        ))
-        XCTAssertTrue(ReasoningEffortOption.showsEffortControl(
-            supportsReasoningEffort: nil,
-            supportedEfforts: nil
-        ))
+    func testTheEffortControlFollowsTheServerFlagOrTheEffortsWhenItIsMissing() {
+        let rows: [(flag: Bool?, efforts: [String]?, shows: Bool)] = [
+            (false, ["low"], false), (true, [], true), (nil, [], false), (nil, ["low"], true), (nil, nil, true)
+        ]
+        for row in rows {
+            XCTAssertEqual(
+                ReasoningEffortOption.showsEffortControl(supportsReasoningEffort: row.flag, supportedEfforts: row.efforts),
+                row.shows, "\(row)"
+            )
+        }
     }
 
     func testTheLabelNamesALoweredLevel() {

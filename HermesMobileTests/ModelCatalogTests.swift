@@ -268,124 +268,31 @@ final class ModelCatalogTests: XCTestCase {
         XCTAssertFalse(ollama.matchesSelection(modelID: "qwen3:32b", providerID: nil))
     }
 
-    func testPickerCheckmarkResolvesTheActiveProvidersDedupPrefixedRow() {
-        let prefixedActive = ModelCatalogOption(id: "@gemini:mymodel", displayName: "Prefixed", providerID: "gemini")
-        let inactiveBare = ModelCatalogOption(id: "mymodel", displayName: "Bare look-alike", providerID: "deepseek")
-
-        XCTAssertTrue(
-            DefaultModelPickerView.isChecked(
-                prefixedActive,
-                selectedModel: nil,
-                selectedProvider: nil,
-                defaultModel: "mymodel",
-                activeProvider: "gemini"
+    func testPickerChecksOnlyTheRowTheSelectionNames() {
+        typealias Row = (rule: String, id: String, provider: String, selected: String?, from: String?,
+                         defaultModel: String, active: String, checked: Bool)
+        let rows: [Row] = [
+            ("the active provider's row may carry a prefix", "@gemini:mymodel", "gemini", nil, nil, "mymodel", "gemini", true),
+            ("another provider's look-alike is not the default", "mymodel", "deepseek", nil, nil, "mymodel", "gemini", false),
+            ("a bare id may start with an at sign", "@cf/meta/llama", "openai", nil, nil, "@cf/meta/llama", "openai", true),
+            ("an at sign alone names no provider", "@cf/meta/llama", "openrouter", nil, nil, "@cf/meta/llama", "openai", false),
+            ("a prefix in the default names its provider", "@gemini:mymodel", "gemini", nil, nil, "@gemini:mymodel", "openai", true),
+            ("that prefix beats the active provider", "mymodel", "openai", nil, nil, "@gemini:mymodel", "openai", false),
+            ("while saving, the tapped row is checked", "mymodel", "deepseek", "mymodel", "deepseek", "gpt-5.6-luna", "openai", true),
+            ("while saving, the old default is not", "gpt-5.6-luna", "openai", "mymodel", "deepseek", "gpt-5.6-luna", "openai", false),
+            ("a typed custom id checks no look-alike", "mymodel", "deepseek", "mymodel", nil, "gpt-5.6-luna", "openai", false),
+            ("a typed custom id unchecks the old default", "gpt-5.6-luna", "openai", "mymodel", nil, "gpt-5.6-luna", "openai", false)
+        ]
+        for row in rows {
+            XCTAssertEqual(
+                DefaultModelPickerView.isChecked(
+                    ModelCatalogOption(id: row.id, displayName: row.id, providerID: row.provider),
+                    selectedModel: row.selected, selectedProvider: row.from,
+                    defaultModel: row.defaultModel, activeProvider: row.active
+                ),
+                row.checked, row.rule
             )
-        )
-        XCTAssertFalse(
-            DefaultModelPickerView.isChecked(
-                inactiveBare,
-                selectedModel: nil,
-                selectedProvider: nil,
-                defaultModel: "mymodel",
-                activeProvider: "gemini"
-            )
-        )
-    }
-
-    func testPickerCheckmarkTreatsAtPrefixedBareIDsAsActiveProviderSpellings() {
-        let active = ModelCatalogOption(id: "@cf/meta/llama", displayName: "Llama", providerID: "openai")
-        let other = ModelCatalogOption(id: "@cf/meta/llama", displayName: "Llama via OR", providerID: "openrouter")
-
-        XCTAssertTrue(
-            DefaultModelPickerView.isChecked(
-                active,
-                selectedModel: nil,
-                selectedProvider: nil,
-                defaultModel: "@cf/meta/llama",
-                activeProvider: "openai"
-            )
-        )
-        XCTAssertFalse(
-            DefaultModelPickerView.isChecked(
-                other,
-                selectedModel: nil,
-                selectedProvider: nil,
-                defaultModel: "@cf/meta/llama",
-                activeProvider: "openai"
-            )
-        )
-    }
-
-    func testPickerCheckmarkKeepsAnEmbeddedPrefixAuthoritative() {
-        let openAIRow = ModelCatalogOption(id: "mymodel", displayName: "OpenAI look-alike", providerID: "openai")
-        let geminiRow = ModelCatalogOption(id: "@gemini:mymodel", displayName: "Gemini", providerID: "gemini")
-
-        XCTAssertFalse(
-            DefaultModelPickerView.isChecked(
-                openAIRow,
-                selectedModel: nil,
-                selectedProvider: nil,
-                defaultModel: "@gemini:mymodel",
-                activeProvider: "openai"
-            )
-        )
-        XCTAssertTrue(
-            DefaultModelPickerView.isChecked(
-                geminiRow,
-                selectedModel: nil,
-                selectedProvider: nil,
-                defaultModel: "@gemini:mymodel",
-                activeProvider: "openai"
-            )
-        )
-    }
-
-    func testPickerInFlightSelectionTicksOnlyTheTappedProviderRow() {
-        let tapped = ModelCatalogOption(id: "mymodel", displayName: "DeepSeek", providerID: "deepseek")
-        let previousDefault = ModelCatalogOption(id: "gpt-5.6-luna", displayName: "Luna", providerID: "openai")
-
-        XCTAssertTrue(
-            DefaultModelPickerView.isChecked(
-                tapped,
-                selectedModel: "mymodel",
-                selectedProvider: "deepseek",
-                defaultModel: "gpt-5.6-luna",
-                activeProvider: "openai"
-            )
-        )
-        XCTAssertFalse(
-            DefaultModelPickerView.isChecked(
-                previousDefault,
-                selectedModel: "mymodel",
-                selectedProvider: "deepseek",
-                defaultModel: "gpt-5.6-luna",
-                activeProvider: "openai"
-            )
-        )
-    }
-
-    func testPickerCustomSaveDoesNotTickCatalogRows() {
-        let lookAlike = ModelCatalogOption(id: "mymodel", displayName: "DeepSeek", providerID: "deepseek")
-        let previousDefault = ModelCatalogOption(id: "gpt-5.6-luna", displayName: "Luna", providerID: "openai")
-
-        XCTAssertFalse(
-            DefaultModelPickerView.isChecked(
-                lookAlike,
-                selectedModel: "mymodel",
-                selectedProvider: nil,
-                defaultModel: "gpt-5.6-luna",
-                activeProvider: "openai"
-            )
-        )
-        XCTAssertFalse(
-            DefaultModelPickerView.isChecked(
-                previousDefault,
-                selectedModel: "mymodel",
-                selectedProvider: nil,
-                defaultModel: "gpt-5.6-luna",
-                activeProvider: "openai"
-            )
-        )
+        }
     }
 
     func testModelSelectionPreservesNamedCustomProviderIdentity() {
