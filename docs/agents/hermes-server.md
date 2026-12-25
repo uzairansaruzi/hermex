@@ -316,10 +316,12 @@ connection form and dev auto-login probe on their own connection, so their own s
 
 ### Change events (#1756)
 
-The gateway's change watcher broadcasts four events Hermex follows, each with an empty
-payload, to every connected client (`tui_gateway/change_watcher.py`): `sessions.changed`
-and `projects.changed` reach the session list, which re-reads its rows or, for one shown
-Profile, only its lanes (`projects.tree`); `cron.changed` reaches Tasks and
+The gateway's change watcher broadcasts four events Hermex follows to every connected
+client (`tui_gateway/change_watcher.py`): `sessions.changed` and `projects.changed` reach
+the session list, which re-reads its rows or, for one shown Profile, only its lanes
+(`projects.tree`). Payloads are empty, except that from 1.0.0 `sessions.changed` names the
+Profiles that moved in `profiles`, and the list skips one that names only known Profiles it
+isn't showing (ADR 0093). `cron.changed` reaches Tasks and
 `skills.changed` Skills, through a `HermesChangeFeed` each screen holds on its server's
 connection while it is on screen and the app is in the foreground. Each waits one second
 of quiet, keeps one read in flight and at most one more, and acts only on events from its

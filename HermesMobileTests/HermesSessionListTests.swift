@@ -1019,6 +1019,23 @@ import Observation
         XCTAssertEqual(laneReads(), reads)
     }
 
+    func testAChangeInAnotherProfileReadsNothing() async {
+        let wire = HermesSessionListWire()
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+
+        wire.emit("sessions.changed", profiles: ["research"])
+        for reads in 2...3 {
+            wire.emit("projects.changed")
+            await waitUntil("a later event was read") { wire.calls.filter { $0.method == "projects.tree" }.count >= reads }
+        }
+        XCTAssertEqual(wire.pageReads.count, 1)
+
+        wire.emit("sessions.changed", profiles: ["default", "research"])
+        await waitUntil("its own Profile's change was read") { wire.pageReads.count == 2 }
+    }
+
     func testNewSessionStartsInTheSelectedLanesFolderUntilAllProfiles() async {
         let wire = HermesSessionListWire()
         wire.projectTree = .object(["projects": .array([.object([
@@ -1829,7 +1846,8 @@ import Observation
         for continuation in waiting { continuation.resume() }
     }
 
-    func emit(_ type: String) {
-        onEvent?(.object(["type": .string(type), "session_id": .string("")]))
+    func emit(_ type: String, profiles: [String]? = nil) {
+        let payload = profiles.map { ["profiles": BotJSON.array($0.map(BotJSON.string))] } ?? [:]
+        onEvent?(.object(["type": .string(type), "session_id": .string(""), "payload": .object(payload)]))
     }
 }

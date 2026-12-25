@@ -8,6 +8,12 @@ Area: networking-hermes
 
 Lives in: `HermesMobile/Networking/Hermes/HermesCall.swift`, `HermesMobile/Features/SessionList/SessionListViewModel.swift`
 
+## Skip a change that names only other Profiles
+
+From 1.0.0 the host puts the Profiles that moved since its last broadcast in the `sessions.changed` payload's `profiles`; older hosts send an empty payload. A list showing one Profile used to read its rows again whenever any other Profile worked. `SessionListViewModel.changedOnlyOtherProfiles` skips the read only when every name is a Profile the server listed and this list isn't showing, so an empty payload, or a Profile created since the list connected, still reloads.
+
+Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
+
 ## Poll live states while a row is busy
 
 `HermesSessionListSource.statusPollInterval` is the gap between live-state re-reads while a row is busy. `sessions.changed` can miss a turn's end, since post-turn work writes nothing.
