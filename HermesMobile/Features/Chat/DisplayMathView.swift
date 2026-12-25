@@ -136,7 +136,7 @@ struct InlineMathImageProvider: InlineImageProvider {
     let colorScheme: ColorScheme
     var theme = ColorTheme.default
     let scale: CGFloat
-    var fallback: any InlineImageProvider = DefaultInlineImageProvider.default
+    var fallback: any InlineImageProvider = MarkdownWebImageProvider()
     var tintImages = false
 
     func image(with url: URL, label: String) async throws -> Image {

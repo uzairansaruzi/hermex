@@ -205,6 +205,19 @@ private struct ChatMarkdownView: View {
                 BackgroundColor(nil)
             }
             .markdownCodeSyntaxHighlighter(.plainText)
+            .markdownImageProvider(MarkdownWebImageProvider())
+            .markdownInlineImageProvider(MarkdownWebImageProvider())
+    }
+}
+
+struct MarkdownWebImageProvider: ImageProvider, InlineImageProvider {
+    func makeImage(url: URL?) -> some View { MarkdownWebImage(url: url) }
+
+    func image(with url: URL, label: String) async throws -> SwiftUI.Image {
+        guard let image = await MarkdownWebImage.load(url), let pixels = image.cgImage else {
+            throw URLError(.cannotDecodeContentData)
+        }
+        return SwiftUI.Image(pixels, scale: image.scale, label: SwiftUI.Text(label))
     }
 }
 

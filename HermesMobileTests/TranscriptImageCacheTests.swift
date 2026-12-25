@@ -67,6 +67,15 @@ final class TranscriptImageCacheTests: XCTestCase {
         XCTAssertEqual(cgImage.height, 256)
     }
 
+    func testWebPicturesShrinkToTheColumnButKeepTheirOwnSize() throws {
+        let wide = try XCTUnwrap(MarkdownWebImage.decoded(from: Self.pngData(width: 4_000, height: 1_000)))
+        XCTAssertEqual(wide.cgImage?.width, Int(MarkdownWebImage.maxPixelWidth))
+        XCTAssertEqual(wide.size, CGSize(width: 4_000, height: 1_000))
+
+        let tall = try XCTUnwrap(MarkdownWebImage.decoded(from: Self.pngData(width: 100, height: 4_000)))
+        XCTAssertEqual(tall.cgImage?.height, 4_000)
+    }
+
     func testSmallImagesInUnusualFormatsStillShow() throws {
         let gray16 = try Self.encodedData(
             width: 64, height: 48, bitsPerComponent: 16,
