@@ -3409,12 +3409,7 @@ struct ChatView: View {
 
     private var draftKey: ChatDraftKey {
         if let hermesDraftKey = viewModel.hermesDraftKey { return hermesDraftKey }
-        let normalizedSessionID = session.sessionId?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sessionID = normalizedSessionID.flatMap { $0.isEmpty ? nil : $0 } ?? session.id
-        return .session(
-            server: server,
-            sessionID: sessionID
-        )
+        return .session(server: server, session: session)
     }
 
     private func persistDraftEdit(_ text: String) {

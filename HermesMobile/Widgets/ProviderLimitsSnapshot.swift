@@ -67,11 +67,7 @@ struct ProviderLimitsSnapshotFile {
     }
 
     static var shared: ProviderLimitsSnapshotFile? {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "HermesAppGroupIdentifier") as? String,
-              !group.isEmpty,
-              let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
-        else { return nil }
-        return ProviderLimitsSnapshotFile(directory: container)
+        AppGroup.container.map(ProviderLimitsSnapshotFile.init(directory:))
     }
 
     func read() -> ProviderLimitsSnapshot? {

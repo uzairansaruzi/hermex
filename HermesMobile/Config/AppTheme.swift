@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import SwiftUI
 import UserNotifications
@@ -534,18 +533,14 @@ struct ResponseCompletionNotificationRequest: Equatable {
     var body: String { outcome.body }
 
     var identifier: String {
-        "run-alert-\(Self.serverHash(server).prefix(16))-\(sessionID ?? "")"
+        "run-alert-\(BotHistoryCache.Scope.key(server).prefix(16))-\(sessionID ?? "")"
     }
 
     var userInfo: [String: String] {
-        var info = ["server_hash": Self.serverHash(server), "source": Self.source]
+        var info = ["server_hash": BotHistoryCache.Scope.key(server), "source": Self.source]
         info["session_id"] = sessionID
         info["hermes_profile"] = hermesProfile
         return info
-    }
-
-    static func serverHash(_ server: URL) -> String {
-        SHA256.hash(data: Data(server.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     static func destination(userInfo: [AnyHashable: Any], servers: [URL]) -> URL? {
@@ -553,7 +548,7 @@ struct ResponseCompletionNotificationRequest: Equatable {
               let hash = userInfo["server_hash"] as? String,
               let sessionID = (userInfo["session_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !sessionID.isEmpty,
-              let server = servers.first(where: { serverHash($0) == hash })
+              let server = servers.first(where: { BotHistoryCache.Scope.key($0) == hash })
         else { return nil }
         if let profile = userInfo["hermes_profile"] as? String {
             return HermesDeepLink.sessionURL(for: HermesSessionDestination(server: server, profile: profile, key: sessionID))

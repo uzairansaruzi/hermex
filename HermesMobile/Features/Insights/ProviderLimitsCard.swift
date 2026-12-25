@@ -15,7 +15,7 @@ struct ProviderLimitsSection: View {
                 .padding(.horizontal, 4)
 
             if refreshFailed, !cards.isEmpty {
-                refreshFailureNotice
+                RefreshFailedNotice(message: "Couldn't refresh limits. Showing the last values loaded.")
             }
 
             if !cards.isEmpty {
@@ -28,27 +28,6 @@ struct ProviderLimitsSection: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: cards)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: refreshFailed)
-    }
-
-    private var refreshFailureNotice: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(AppFont.caption())
-                .foregroundStyle(.orange)
-                .accessibilityHidden(true)
-
-            Text("Couldn't refresh limits. Showing the last values loaded.")
-                .font(AppFont.footnote(weight: .medium))
-                .foregroundStyle(.appPrimary)
-                .multilineTextAlignment(.leading)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.orange.opacity(0.14))
-        )
-        .accessibilityElement(children: .combine)
     }
 }
 

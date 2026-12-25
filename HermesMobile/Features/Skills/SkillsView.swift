@@ -26,7 +26,7 @@ struct SkillsView: View {
             .onChange(of: searchText) { collapsedCategories.removeAll() }
             .onChange(of: filter) { collapsedCategories.removeAll() }
             .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
-            .modifier(SkillsTitle(profile: profile.map(HermesProfileName.display)))
+            .profileTitle("Skills", profile: profile)
             .preserveNavigationOnResize(while: isSearching || !searchText.isEmpty || filter != .all || !collapsedCategories.isEmpty)
             .onAppear { UsageReports.shared.record(.skills) }
             .toolbar {
@@ -521,22 +521,6 @@ struct SkillDetailView: View {
         guard !Task.isCancelled, selectedFile == fileName else { return }
         openedFile = loaded
         isLoadingFile = false
-    }
-}
-
-private struct SkillsTitle: ViewModifier {
-    let profile: String?
-
-    func body(content: Content) -> some View {
-        if let profile {
-            if #available(iOS 26, *) {
-                content.themedPageBackground().navigationTitle("Skills").navigationSubtitle(profile)
-            } else {
-                content.themedPageBackground().navigationTitle(Text("Skills · \(profile)"))
-            }
-        } else {
-            content.themedPageBackground().navigationTitle("Skills")
-        }
     }
 }
 

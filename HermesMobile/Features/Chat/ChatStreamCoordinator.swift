@@ -564,20 +564,7 @@ final class ChatStreamCoordinator {
     }
 
     nonisolated private static func isTransientReconnectURLError(_ error: Error) -> Bool {
-        guard let urlError = error as? URLError else { return false }
-        switch urlError.code {
-        case .timedOut,
-             .cannotConnectToHost,
-             .networkConnectionLost,
-             .notConnectedToInternet,
-             .cannotFindHost,
-             .dnsLookupFailed,
-             .dataNotAllowed,
-             .resourceUnavailable:
-            return true
-        default:
-            return false
-        }
+        CacheFallbackPolicy.isConnectivityError(error) || (error as? URLError)?.code == .resourceUnavailable
     }
 
     func refreshTranscriptIfCompleted(

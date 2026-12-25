@@ -190,10 +190,7 @@ struct AgentRunActivityBot: Codable, Hashable {
 
 enum AgentRunActivityAvatarFile {
     static var directory: URL? {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "HermesAppGroupIdentifier") as? String,
-              !group.isEmpty else { return nil }
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
-            .appendingPathComponent("LiveActivityAvatars", isDirectory: true)
+        AppGroup.container?.appendingPathComponent("LiveActivityAvatars", isDirectory: true)
     }
 
     static func url(named name: String?) -> URL? {

@@ -2635,9 +2635,7 @@ final class SessionListViewModel {
     }
 
     private func hermesActionFailure(_ error: Error) -> String {
-        if let refusal = error as? HermesSessionRefusal { return refusal.message }
-        if error is URLError, let hermes { return BotConnectionAdvice.message(for: error, address: hermes.connection.address) }
-        return error.localizedDescription
+        BotConnectionAdvice.actionFailure(error, address: hermes?.connection.address)
     }
 
     func hermesLaneIsShort(_ projectID: String) -> Bool {

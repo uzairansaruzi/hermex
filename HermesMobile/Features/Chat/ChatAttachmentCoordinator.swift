@@ -387,7 +387,7 @@ final class ChatAttachmentCoordinator {
             return nil
         }
 
-        let displayFilename = Self.normalizedAttachmentFilename(filename)
+        let displayFilename = ChatDraftAttachmentStore.normalizedFilename(filename)
         let uploadFilename = reserveUploadFilename(preferredFilename: displayFilename)
 
         activeUploadCount += 1
@@ -600,18 +600,12 @@ final class ChatAttachmentCoordinator {
         reservedUploadFilenames.remove(Self.filenameKey(filename))
     }
 
-    nonisolated private static func normalizedAttachmentFilename(_ filename: String) -> String {
-        let lastPathComponent = URL(fileURLWithPath: filename).lastPathComponent
-        let trimmed = lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "attachment" : trimmed
-    }
-
     nonisolated private static func filenameKey(_ filename: String) -> String {
-        normalizedAttachmentFilename(filename).lowercased()
+        ChatDraftAttachmentStore.normalizedFilename(filename).lowercased()
     }
 
     nonisolated private static func uniquedAttachmentFilename(_ filename: String) -> String {
-        let normalized = normalizedAttachmentFilename(filename)
+        let normalized = ChatDraftAttachmentStore.normalizedFilename(filename)
         let url = URL(fileURLWithPath: normalized)
         let fileExtension = url.pathExtension
         let baseName = url.deletingPathExtension().lastPathComponent

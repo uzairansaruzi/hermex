@@ -39,11 +39,7 @@ struct BotWidgetSnapshotFile {
     }
 
     static var shared: BotWidgetSnapshotFile? {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "HermesAppGroupIdentifier") as? String,
-              !group.isEmpty,
-              let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
-        else { return nil }
-        return BotWidgetSnapshotFile(directory: container)
+        AppGroup.container.map(BotWidgetSnapshotFile.init(directory:))
     }
 
     func read() -> BotWidgetSnapshot {

@@ -19,10 +19,8 @@ struct MemoryView: View {
 
     var body: some View {
         content
-            .themedPageBackground()
-            .navigationTitle("Memory")
+            .profileTitle("Memory", profile: profile)
             .onAppear { UsageReports.shared.record(.memory) }
-            .modifier(MemoryProfileSubtitle(profile: profile.map(HermesProfileName.display)))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -180,18 +178,6 @@ private struct MemoryDocument<Content: View>: View {
         }
         .preserveNavigationOnResize(while: !isExpanded)
         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-    }
-}
-
-private struct MemoryProfileSubtitle: ViewModifier {
-    let profile: String?
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *), let profile {
-            content.navigationSubtitle(profile)
-        } else {
-            content
-        }
     }
 }
 

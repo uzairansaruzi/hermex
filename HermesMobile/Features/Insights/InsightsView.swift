@@ -17,7 +17,7 @@ struct InsightsView: View {
 
     var body: some View {
         content
-            .modifier(UsageTitle(profile: profile.map(HermesProfileName.display)))
+            .profileTitle("Usage", profile: profile)
             .preserveNavigationOnResize()
             .onAppear { UsageReports.shared.record(.insights) }
             .toolbar {
@@ -165,21 +165,5 @@ struct InsightsView: View {
 
     private func loadInsights() async {
         await viewModel.load()
-    }
-}
-
-private struct UsageTitle: ViewModifier {
-    let profile: String?
-
-    func body(content: Content) -> some View {
-        if let profile {
-            if #available(iOS 26, *) {
-                content.themedPageBackground().navigationTitle("Usage").navigationSubtitle(profile)
-            } else {
-                content.themedPageBackground().navigationTitle(Text(verbatim: "\(String(localized: "Usage")) · \(profile)"))
-            }
-        } else {
-            content.themedPageBackground().navigationTitle("Usage")
-        }
     }
 }

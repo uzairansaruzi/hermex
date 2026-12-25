@@ -406,9 +406,7 @@ extension BotHostStatus {
 
     var browserHeaderRejection: String? {
         guard signInMethod == .browser else { return nil }
-        do { _ = try HermesHeaders(headers.sanitizedForStorage(), signsInWithBrowser: true); return nil }
-        catch HermesHeaders.Rejection.authorization { return HermesHeaders.Rejection.authorization.localizedDescription }
-        catch { return nil }
+        return HermesHeaders.browserRejection(headers.sanitizedForStorage())
     }
 
     var accessPairWarning: String? {

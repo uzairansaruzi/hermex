@@ -747,6 +747,12 @@ struct HermesHeaders: Sendable {
 
     private init(admitted: [CustomHeader]) { values = admitted }
 
+    static func browserRejection(_ headers: [CustomHeader]) -> String? {
+        do { _ = try HermesHeaders(headers, signsInWithBrowser: true); return nil }
+        catch Rejection.authorization { return Rejection.authorization.localizedDescription }
+        catch { return nil }
+    }
+
     init(saved: BotConnection) {
         self = (try? HermesHeaders(saved.headers ?? [], signsInWithBrowser: saved.oauth != nil)) ?? .none
     }
