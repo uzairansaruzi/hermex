@@ -666,8 +666,7 @@ struct ToolCallGroup: Identifiable, Equatable {
 
     private static func argumentsKey(_ args: [String: JSONValue]?) -> String {
         guard let args, !args.isEmpty else { return "" }
-        let sortedObject = Dictionary(uniqueKeysWithValues: args.sorted { $0.key < $1.key })
-        return JSONValue.object(sortedObject).compactJSONString ?? ""
+        return JSONValue.object(args).compactJSONString ?? ""
     }
 
     private static func mergingToolCall(
@@ -762,7 +761,9 @@ private extension JSONValue {
     }
 
     var compactJSONString: String? {
-        guard let data = try? JSONEncoder().encode(self) else {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let data = try? encoder.encode(self) else {
             return nil
         }
 
