@@ -22,7 +22,7 @@ Lives in: `HermesMobile/Networking/Hermes/HermesREST.swift`
 
 ## Escape + in Hermes query strings
 
-The host reads a query's `+` as a space, while a path keeps its own. `HermesREST` rewrites `+` to `%2B` in the percent-encoded query of `downloadArtifact`, `sessionSearch`, `fsList`, `fsReadText` and the `pathQuery` GETs that name host paths, so a host path or a typed query such as "c++" reaches the host intact.
+The host reads a query's `+` as a space, while a path keeps its own. `HermesREST` rewrites `+` to `%2B` in the percent-encoded query of every request, so a host path or a typed query such as "c++" reaches the host intact.
 
 Lives in: `HermesMobile/Networking/Hermes/HermesREST.swift`
 
