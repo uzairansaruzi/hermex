@@ -2,7 +2,7 @@ import XCTest
 import UIKit
 @testable import HermesMobile
 
-@MainActor final class HermesChatAttachmentTests: XCTestCase {
+@MainActor final class HermesChatAttachmentTests: HermesChatTestCase {
     func testSendUploadsTheImageAndSubmitsItsInstructionLine() async throws {
         let chat = await openChat()
         var upload: (query: String?, body: [String: String]?)?
@@ -824,7 +824,7 @@ import UIKit
     }
 
     func testTheThumbnailNamespaceSeparatesConnectionsAndProfiles() {
-        let other = BotConnection(id: UUID(), name: "Mac", address: Self.connection.address,
+        let other = BotConnection(id: UUID(), name: "Mac", address: connection.address,
                                   username: "user", password: "fixture")
         func namespace(_ connection: BotConnection, _ profile: String) -> String {
             let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: connection,
@@ -832,10 +832,10 @@ import UIKit
                                             wire: BotClient(http: BotSocketHost().connection(connection)))
             return HermesChatTurnCoordinator(engine: engine, isNetworkAvailable: { true }).attachmentCacheNamespace
         }
-        let base = namespace(Self.connection, "default")
-        XCTAssertEqual(base, namespace(Self.connection, "default"))
+        let base = namespace(connection, "default")
+        XCTAssertEqual(base, namespace(connection, "default"))
         XCTAssertNotEqual(base, namespace(other, "default"))
-        XCTAssertNotEqual(base, namespace(Self.connection, "work"))
+        XCTAssertNotEqual(base, namespace(connection, "work"))
     }
 
     func testTheWorkspaceFollowsSessionInfoAndReadsOnTheChatsConnection() async throws {
@@ -1040,7 +1040,7 @@ import UIKit
     func testTranscriptThumbnailStopsWhenHermesCacheNamespaceChanges() async throws {
         let chat = await openChat()
         let reference = try XCTUnwrap(TranscriptMediaReference(rawReference: Self.storedImage))
-        let staleNamespace = "hermes|\(Self.connection.id.uuidString)|default|replaced-session"
+        let staleNamespace = "hermes|\(connection.id.uuidString)|default|replaced-session"
         do {
             _ = try await chat.model.transcriptMediaThumbnail(for: reference, expectedHermesNamespace: staleNamespace)
             XCTFail("Expected CancellationError when cache namespace no longer matches")
@@ -1048,8 +1048,6 @@ import UIKit
         }
     }
 
-    private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
-                                                  username: "user", password: "fixture")
     private static let uuid = "0F6A3C1E-8D2B-4F7A-9C3D-5E6F7A8B9C0D"
     private static let storedImage = "/home/u/.hermes/images/dashboard_20261004_031500_ab12cd34_photo.jpg"
 
@@ -1059,27 +1057,13 @@ import UIKit
         }
     }
 
-    private struct Chat {
+    private struct Chat: HermesChatHarness {
         let model: ChatViewModel
         let turn: HermesChatTurnCoordinator
         let host: BotSocketHost
         let drafts: ChatDraftStore
         let copies: BotAttachmentCopies
         let client: BotClient
-
-        @MainActor func receive(_ frame: BotJSON) { client.onEvent?(frame) }
-
-        func writes(_ method: String) -> [[String: BotJSON]] {
-            host.requests.filter { $0["method"].text == method }.compactMap { $0["params"].fields }
-        }
-    }
-
-    private func event(_ seq: Int, _ type: String, _ payload: [String: BotJSON] = [:], runtime: String = "runtime",
-                       admission: String? = nil) -> BotJSON {
-        var frame: [String: BotJSON] = ["session_id": .string(runtime), "seq": .number(Double(seq)), "type": .string(type),
-                                        "payload": .object(payload)]
-        frame["admission_id"] = admission.map { .string($0) }
-        return .object(frame)
     }
 
     private static func receipt(_ admission: String) -> BotJSON {
@@ -1088,21 +1072,11 @@ import UIKit
 
     private func openChat(history: [BotJSON] = [], previewLimit: Int = BotArtifactBuffer.maximumBytes,
                           canonical: Bool = false, version: String? = nil) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset() }
         let host = BotSocketHost()
-        host.always("session.resume", .init(result: canonical ? .object([
-            "session_id": .string("tip"), "stored_session_id": .string("tip"), "replay_epoch": .string("epoch"),
-            "subscription_id": .string("sub-1"), "revision": .number(2), "execution_generation": .number(1),
-            "running": .bool(false), "messages": .array([]), "pending": .array([]), "prompts": .array([]),
-            "info": .object(["profile_name": .string("default")])
-        ]) : .object([
-            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
-            "messages": .array([]), "info": .object(["profile_name": .string("default")])
-        ])))
-        host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
+        host.answerIdleChat(canonical: canonical)
         let copies = BotAttachmentCopies()
         let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), attachmentStore: copies, debounceDuration: .seconds(60))
-        let client = BotClient(http: host.connection(Self.connection, canonical: canonical))
+        let client = BotClient(http: host.connection(connection, canonical: canonical))
         _ = HermesHostFixture.configuration { request in
             switch request.url?.path {
             case "/api/sessions/tip/messages": return .json(200, .object(["messages": .array(history)]))
@@ -1113,16 +1087,8 @@ import UIKit
             default: return nil
             }
         }
-        let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
-                                        target: .session(profile: "default", key: "tip"), wire: client)
-        let turn = HermesChatTurnCoordinator(engine: engine, isNetworkAvailable: { true }, previewLimit: previewLimit)
-        let model = ChatViewModel(
-            session: SessionSummary(profile: "default"), server: URL(string: "https://hermes.example")!,
-            streamingScrollCoalescingDelayNanoseconds: 0,
-            draftAttachmentStore: copies, draftStore: drafts, backend: .hermes(turn)
-        )
-        await model.loadMessages()
-        XCTAssertEqual(engine.connectionState, .connected)
+        let turn = HermesChatTurnCoordinator(engine: conversation(client), isNetworkAvailable: { true }, previewLimit: previewLimit)
+        let model = await open(turn, copies: copies, drafts: drafts)
         return Chat(model: model, turn: turn, host: host, drafts: drafts, copies: copies, client: client)
     }
 }

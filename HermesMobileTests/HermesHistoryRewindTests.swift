@@ -2,7 +2,7 @@ import XCTest
 import Observation
 @testable import HermesMobile
 
-@MainActor final class HermesHistoryRewindTests: XCTestCase {
+@MainActor final class HermesHistoryRewindTests: HermesChatTestCase {
     func testTheMenuRewindsOnlyAtSavedPromptsWithoutAttachments() async throws {
         let chat = await openChat([
             row(5, "user", "Read the logs", active: false), row(6, "assistant", "Read.", active: false),
@@ -233,9 +233,7 @@ import Observation
     }
 
     func testARollbackThatRewindsTheNewestTurnReplacesTheTranscript() async throws {
-        let file = Self.fixtures.appendingPathComponent("slash-commands.json")
-        guard let data = try? Data(contentsOf: file) else { throw XCTSkip("The source tree is not present (physical device or remote runner).") }
-        let recorded = try JSONDecoder().decode(BotJSON.self, from: data)
+        let recorded = try recording("slash-commands")
         for canonical in [false, true] {
             let chat = await openChat(threeTurns, canonical: canonical)
             chat.host.always("rollback.list", .init(result: recorded["rollback.list"]))
@@ -254,9 +252,7 @@ import Observation
     }
 
     func testSendWaitsWhileAWholeTreeRollbackIsOut() async throws {
-        let file = Self.fixtures.appendingPathComponent("slash-commands.json")
-        guard let data = try? Data(contentsOf: file) else { throw XCTSkip("The source tree is not present (physical device or remote runner).") }
-        let recorded = try JSONDecoder().decode(BotJSON.self, from: data)
+        let recorded = try recording("slash-commands")
         let chat = await openChat(threeTurns, canonical: true)
         chat.host.always("rollback.list", .init(result: recorded["rollback.list"]))
         let restoring = expectation(description: "the restore is on the wire")
@@ -444,11 +440,6 @@ import Observation
         XCTAssertEqual(chat.writes("prompt.submit").count, 3)
     }
 
-    private static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/HermesAgent")
-    private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
-                                                  username: "user", password: "fixture")
-
     private var threeTurns: [BotJSON] {
         [row(1, "user", "First"), row(2, "assistant", "First answer."), row(3, "user", "Second"),
          row(4, "assistant", "Second answer."), row(5, "user", "Third"), row(6, "assistant", "Third answer.")]
@@ -476,51 +467,27 @@ import Observation
         }
     }
 
-    private struct Chat {
+    private struct Chat: HermesChatHarness {
         let model: ChatViewModel
         let host: BotSocketHost
         let client: BotClient
         let transcript: Transcript
-
-        @MainActor func receive(_ frame: BotJSON) { client.onEvent?(frame) }
-
-        func writes(_ method: String) -> [[String: BotJSON]] {
-            host.requests.filter { $0["method"].text == method }.compactMap { $0["params"].fields }
-        }
     }
 
     private func openChat(_ rows: [BotJSON], canonical: Bool = false) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset() }
         let host = BotSocketHost()
-        host.always("session.resume", .init(result: canonical ? .object([
-            "session_id": .string("tip"), "stored_session_id": .string("tip"), "replay_epoch": .string("epoch"),
-            "subscription_id": .string("sub-1"), "revision": .number(2), "execution_generation": .number(1),
-            "running": .bool(false), "messages": .array([]), "pending": .array([]), "prompts": .array([]),
-            "info": .object(["profile_name": .string("default")])
-        ]) : .object([
-            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
-            "messages": .array([]), "info": .object(["profile_name": .string("default")])
-        ])))
+        host.answerIdleChat(canonical: canonical)
         host.always("commands.catalog", .init(result: .object(["skills": .object(["/demo-skill": .object(["origin": .string("local")])])])))
-        host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
-        let client = BotClient(http: host.connection(Self.connection, canonical: canonical))
+        let client = BotClient(http: host.connection(connection, canonical: canonical))
         let transcript = Transcript(rows)
         _ = HermesHostFixture.configuration { request in
             guard request.url?.path == "/api/sessions/tip/messages" else { return nil }
             if transcript.takeFailure() { return .json(502, .object(["detail": .string("Bad Gateway")])) }
             return .json(200, .object(["session_id": .string("tip"), "messages": .array(transcript.rows)]))
         }
-        let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
-                                        target: .session(profile: "default", key: "tip"), wire: client,
-                                        reconnectDelay: { _ in })
-        let model = ChatViewModel(
-            session: SessionSummary(profile: "default"), server: URL(string: "https://hermes.example")!,
-            streamingScrollCoalescingDelayNanoseconds: 0,
-            draftStore: ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60)),
-            backend: .hermes(HermesChatTurnCoordinator(engine: engine, isNetworkAvailable: { true }))
-        )
-        await model.loadMessages()
-        XCTAssertEqual(engine.connectionState, .connected)
+        let engine = HermesConversation(server: server, connection: connection, target: .session(profile: "default", key: "tip"),
+                                        wire: client, reconnectDelay: { _ in })
+        let (_, model) = await open(engine)
         return Chat(model: model, host: host, client: client, transcript: transcript)
     }
 
@@ -560,9 +527,7 @@ import Observation
     }
 
     private func canonicalMutation(_ name: String) throws -> BotJSON {
-        let file = Self.fixtures.appendingPathComponent("canonical-mutations.json")
-        guard let data = try? Data(contentsOf: file) else { throw XCTSkip("The source tree is not present (physical device or remote runner).") }
-        return try JSONDecoder().decode(BotJSON.self, from: data)["reply"][name]
+        try recording("canonical-mutations")["reply"][name]
     }
 
     private func context(_ chat: Chat, at index: Int) throws -> MessageActionContext {
@@ -581,10 +546,5 @@ import Observation
         .object(["id": .number(Double(id)), "session_id": .string("tip"), "role": .string(role), "content": .string(content),
                  "timestamp": .number(1_790_000_000 + Double(id)), "active": .number(active ? 1 : 0),
                  "compacted": .number(active ? 0 : 1)])
-    }
-
-    private func event(_ seq: Int, _ type: String, _ payload: [String: BotJSON] = [:]) -> BotJSON {
-        .object(["session_id": .string("runtime"), "seq": .number(Double(seq)), "type": .string(type),
-                 "payload": .object(payload)])
     }
 }

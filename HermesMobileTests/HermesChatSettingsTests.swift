@@ -2,7 +2,7 @@ import XCTest
 import Observation
 @testable import HermesMobile
 
-@MainActor final class HermesChatSettingsTests: XCTestCase {
+@MainActor final class HermesChatSettingsTests: HermesChatTestCase {
     func testCatalogSkipsUnauthenticatedProvidersAndUnavailableModels() {
         let catalog = HermesModelCatalog(Self.catalog)
         XCTAssertEqual(catalog.groups.map(\.id), ["anthropic", "nous"])
@@ -765,9 +765,9 @@ import Observation
 
         let next = try XCTUnwrap(chat.model.newHermesSessionChat(profile: "default"))
         XCTAssertEqual(next.target, .new(profile: "default"))
-        XCTAssertEqual(next.connection, Self.connection)
+        XCTAssertEqual(next.connection, connection)
         await chat.model.handOffHermesDraft(to: next)
-        let nextKey = next.target.draftKey(server: next.server, connectionID: Self.connection.id)
+        let nextKey = next.target.draftKey(server: next.server, connectionID: connection.id)
         let moved = await chat.drafts.draft(for: nextKey)
         XCTAssertEqual(moved?.text, "hello")
         let left = await chat.drafts.draft(for: key)
@@ -952,8 +952,6 @@ import Observation
         XCTAssertEqual(chat.writes("session.workspace.move"), [])
     }
 
-    private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
-                                                  username: "user", password: "fixture")
     private static let opus = ModelCatalogOption(id: "claude-opus", displayName: "claude-opus", providerID: "anthropic")
     private static let sonnet = ModelCatalogOption(id: "claude-sonnet", displayName: "claude-sonnet", providerID: "anthropic")
     private static let server = URL(string: "https://hermes.example")!
@@ -989,9 +987,7 @@ import Observation
     }
 
     private func settingsFixture(_ name: String) throws -> BotJSON {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/HermesAgent/canonical-settings.json")
-        guard let data = try? Data(contentsOf: file) else { throw XCTSkip("The source tree is not present (physical device or remote runner).") }
-        return try JSONDecoder().decode(BotJSON.self, from: data)["reply"][name]
+        try recording("canonical-settings")["reply"][name]
     }
 
     private static func modelReply(confirm: Bool = false, deferred: Bool = false) -> BotJSON {
@@ -1016,23 +1012,16 @@ import Observation
         .object(["key": .string("fast"), "value": .string(value)])
     }
 
-    private struct Chat {
+    private struct Chat: HermesChatHarness {
         let model: ChatViewModel
         let turn: HermesChatTurnCoordinator
         let host: BotSocketHost
         let client: BotClient
         let drafts: ChatDraftStore
-
-        @MainActor func receive(_ frame: BotJSON) { client.onEvent?(frame) }
-
-        func writes(_ method: String) -> [[String: BotJSON]] {
-            host.requests.filter { $0["method"].text == method }.compactMap { $0["params"].fields }
-        }
     }
 
     private func openChat(target: ConversationTarget = .new(profile: "work"), canonical: Bool = false) async -> Chat {
         addTeardownBlock {
-            HermesHostFixture.reset()
             ModelPresetStore.remove(for: Self.server)
             ModelRecentsStore.remove(for: Self.server)
         }
@@ -1040,32 +1029,16 @@ import Observation
         host.always("session.create", .init(result: .object([
             "session_id": .string("runtime"), "stored_session_id": .string("tip")
         ])))
-        host.always("session.resume", .init(result: canonical ? .object([
-            "session_id": .string("tip"), "stored_session_id": .string("tip"), "replay_epoch": .string("epoch"),
-            "subscription_id": .string("sub-1"), "revision": .number(2), "execution_generation": .number(1),
-            "running": .bool(false), "messages": .array([]), "pending": .array([]), "prompts": .array([]),
-            "info": .object(["profile_name": .string("work")])
-        ]) : .object([
-            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
-            "messages": .array([]), "info": .object(["profile_name": .string("work")])
-        ])))
-        host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
+        host.answerIdleChat(canonical: canonical, profile: "work")
         host.always("model.options", .init(result: Self.catalog))
         host.always("profiles.list", .init(result: .object(["profiles": .array([
             .object(["name": .string("default")]), .object(["name": .string("work")]),
             .object(["name": .string("setup"), "role": .string("setup"), "previous_names": .array([])])
         ])])))
-        let client = BotClient(http: host.connection(Self.connection, canonical: canonical))
-        let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
-                                        target: canonical ? .session(profile: "work", key: "tip") : target, wire: client)
-        let turn = HermesChatTurnCoordinator(engine: engine, isNetworkAvailable: { true })
+        let client = BotClient(http: host.connection(connection, canonical: canonical))
         let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60))
-        let model = ChatViewModel(
-            session: SessionSummary(profile: "work"), server: URL(string: "https://hermes.example")!,
-            streamingScrollCoalescingDelayNanoseconds: 0, draftStore: drafts, backend: .hermes(turn)
-        )
-        await model.loadMessages()
-        XCTAssertEqual(engine.connectionState, .connected)
+        let engine = conversation(client, target: canonical ? .session(profile: "work", key: "tip") : target)
+        let (turn, model) = await open(engine, drafts: drafts)
         await waitUntil("catalog") { turn.settings.controls.catalog.active != nil }
         return Chat(model: model, turn: turn, host: host, client: client, drafts: drafts)
     }
@@ -1109,10 +1082,5 @@ import Observation
             XCTAssertFalse(params["value"].text?.contains("--global") == true, file: file, line: line)
             XCTAssertNotEqual(params["scope"].text, "global", file: file, line: line)
         }
-    }
-
-    private func event(_ seq: Int, _ type: String, _ payload: [String: BotJSON] = [:]) -> BotJSON {
-        .object(["session_id": .string("runtime"), "seq": .number(Double(seq)), "type": .string(type),
-                 "payload": .object(payload)])
     }
 }

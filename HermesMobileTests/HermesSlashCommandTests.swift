@@ -2,7 +2,7 @@ import XCTest
 import Observation
 @testable import HermesMobile
 
-@MainActor final class HermesSlashCommandTests: XCTestCase {
+@MainActor final class HermesSlashCommandTests: HermesChatTestCase {
     func testTheRecordedCatalogListsCommandsAliasesAndSkills() throws {
         let catalog = HermesSlashCatalog(try Self.fixture("commands.catalog"))
         let context = try XCTUnwrap(catalog.commands.first { $0.name == "context" })
@@ -153,7 +153,7 @@ import Observation
 
     func testABotChatRowOpensWithBotChatsRules() {
         func opened(_ row: HermesSessionRow) -> HermesSessionChat? {
-            row.summary(in: "default").hermesChat(on: URL(string: "https://hermes.example")!, connection: Self.connection,
+            row.summary(in: "default").hermesChat(on: URL(string: "https://hermes.example")!, connection: connection,
                                                   listedIn: "default")
         }
         let bot = opened(HermesSessionRow(id: "bot", title: "Bot Chat", hidden: true, profile: "default"))
@@ -214,7 +214,7 @@ import Observation
             }
             XCTAssertEqual(entry.query, query, line)
             XCTAssertEqual(entry.profile, "default", line)
-            XCTAssertEqual(entry.connection, Self.connection, line)
+            XCTAssertEqual(entry.connection, connection, line)
         }
         XCTAssertEqual(HermesHostFixture.count("/api/sessions/search"), 3, "only a named /resume searches")
         XCTAssertEqual(chat.writes("slash.exec"), [])
@@ -429,29 +429,17 @@ import Observation
         XCTAssertEqual(chat.writes("complete.slash"), [["text": .string("/approvals "), "session_id": .string("runtime")]])
     }
 
-    private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
-                                                  username: "user", password: "fixture")
-
-    private static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/HermesAgent/slash-commands.json")
-
     private static func fixture(_ key: String) throws -> BotJSON {
-        guard let data = try? Data(contentsOf: fixtures) else {
-            throw XCTSkip("Could not read \(fixtures.path); the source tree is not present (physical device or remote runner).")
-        }
-        let reply = try JSONDecoder().decode(BotJSON.self, from: data)[key]
+        let reply = try recording("slash-commands")[key]
         guard reply != .null else { throw XCTSkip("No recorded \(key)") }
         return reply
     }
 
-    private struct Chat {
+    private struct Chat: HermesChatHarness {
         let model: ChatViewModel
         let turn: HermesChatTurnCoordinator
         let host: BotSocketHost
-
-        func writes(_ method: String) -> [[String: BotJSON]] {
-            host.requests.filter { $0["method"].text == method }.compactMap { $0["params"].fields }
-        }
+        let client: BotClient
     }
 
     private static func row(_ id: Int, _ role: String, _ content: String) -> BotJSON {
@@ -468,18 +456,13 @@ import Observation
     private func openChat(messages: [BotJSON] = [], search: [BotJSON] = [], catalog: Bool = true,
                           target: ConversationTarget = .session(profile: "default", key: "tip"),
                           profiles: BotJSON? = nil, sessionRows: [String: BotJSON] = [:]) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset() }
         let host = BotSocketHost()
-        host.always("session.resume", .init(result: .object([
-            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
-            "messages": .array([]), "info": .object(["profile_name": .string("default")])
-        ])))
-        host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
+        host.answerIdleChat()
         if let profiles { host.always("profiles.list", .init(result: profiles)) }
         if catalog, let reply = try? Self.fixture("commands.catalog") {
             host.always("commands.catalog", .init(result: reply))
         }
-        let client = BotClient(http: host.connection(Self.connection))
+        let client = BotClient(http: host.connection(connection))
         _ = HermesHostFixture.configuration { request in
             switch request.url?.path {
             case "/api/sessions/tip/messages": return .json(200, .object(["messages": .array(messages)]))
@@ -489,19 +472,9 @@ import Observation
             default: return nil
             }
         }
-        let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
-                                        target: target, wire: client)
-        let turn = HermesChatTurnCoordinator(engine: engine, isNetworkAvailable: { true })
-        let model = ChatViewModel(
-            session: SessionSummary(profile: "default"), server: URL(string: "https://hermes.example")!,
-            streamingScrollCoalescingDelayNanoseconds: 0,
-            draftStore: ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60)),
-            backend: .hermes(turn)
-        )
-        await model.loadMessages()
-        XCTAssertEqual(engine.connectionState, .connected)
+        let (turn, model) = await open(conversation(client, target: target))
         if catalog { await waitUntil("the catalog") { !turn.slashCommands.catalog.commands.isEmpty } }
-        return Chat(model: model, turn: turn, host: host)
+        return Chat(model: model, turn: turn, host: host, client: client)
     }
 }
 

@@ -2,7 +2,7 @@ import XCTest
 import Observation
 @testable import HermesMobile
 
-@MainActor final class HermesTranscriptPagingTests: XCTestCase {
+@MainActor final class HermesTranscriptPagingTests: HermesChatTestCase {
     func testOpeningReadsTheNewestPageWithTheExactQuery() async throws {
         let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
         let read = try XCTUnwrap(HermesHostFixture.requests.first { $0.url?.path == Self.path })
@@ -317,7 +317,7 @@ import Observation
 
     func testOnlyACronSessionOrLineageIsACronRun() {
         func chat(_ key: String, root: String? = nil) -> HermesSessionChat {
-            HermesSessionChat(server: Self.connection.address, connection: Self.connection,
+            HermesSessionChat(server: connection.address, connection: connection,
                               target: .session(profile: "default", key: key), lineageRoot: root)
         }
         XCTAssertTrue(chat("cron_8f2c_20261031_090000").isCronRun)
@@ -984,10 +984,7 @@ import Observation
 
     private func promptChat(around: ((BotJSON) -> HermesHostFixture.Reply)? = nil) async throws
         -> (Chat, HermesPromptJump, HermesPromptJump.Timeline, BotJSON) {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/HermesAgent/prompt-jump.json")
-        guard let data = try? Data(contentsOf: file) else { throw XCTSkip("The source tree is not available.") }
-        let fixture = try JSONDecoder().decode(BotJSON.self, from: data)
+        let fixture = try recording("prompt-jump")
         let chat = await openChat(pages: [0: Array(try XCTUnwrap(fixture["continued"]["messages"].list).suffix(2))])
         let pages = chat.pages
         _ = HermesHostFixture.configuration { request in
@@ -1020,8 +1017,6 @@ import Observation
     }
 
     nonisolated private static let path = "/api/sessions/tip/messages"
-    private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
-                                                  username: "user", password: "fixture")
 
     private final class Pages: @unchecked Sendable {
         private let lock = NSLock()
@@ -1053,40 +1048,26 @@ import Observation
         }
     }
 
-    private struct Chat {
+    private struct Chat: HermesChatHarness {
         let model: ChatViewModel
         let turn: HermesChatTurnCoordinator
         let host: BotSocketHost
         let client: BotClient
         let pages: Pages
-
-        @MainActor func receive(_ frame: BotJSON) { client.onEvent?(frame) }
     }
 
     private func openChat(pages: [Int: [BotJSON]], loadsRestOfNewestPage: Bool = true) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset() }
         let host = BotSocketHost()
-        host.always("session.resume", .init(result: resume(running: false)))
-        host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
-        let client = BotClient(http: host.connection(Self.connection), speechSocketFactory: { _ in
+        host.answerIdleChat()
+        let client = BotClient(http: host.connection(connection), speechSocketFactory: { _ in
             let socket = BotScriptedSocket(ready: nil)
             socket.withholdReply = { _ in true }
             return socket
         })
         let script = Pages(pages)
         _ = HermesHostFixture.configuration { script.answer($0) }
-        let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
-                                        target: .session(profile: "default", key: "tip"), wire: client)
-        let turn = HermesChatTurnCoordinator(engine: engine, isNetworkAvailable: { true })
-        let model = ChatViewModel(
-            session: SessionSummary(profile: "default"), server: URL(string: "https://hermes.example")!,
-            streamingScrollCoalescingDelayNanoseconds: 0,
-            draftStore: ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60)),
-            backend: .hermes(turn)
-        )
-        await model.loadMessages()
+        let (turn, model) = await open(conversation(client))
         if loadsRestOfNewestPage { await model.loadRestOfNewestPage() }
-        XCTAssertEqual(engine.connectionState, .connected)
         return Chat(model: model, turn: turn, host: host, client: client, pages: script)
     }
 
@@ -1111,11 +1092,6 @@ import Observation
 
     private func renderID(of messageID: String, in model: ChatViewModel) -> String? {
         model.displayedTranscriptMessages.first { $0.message.messageId == messageID }?.renderID
-    }
-
-    private func event(_ seq: Int, _ type: String, _ payload: [String: BotJSON] = [:]) -> BotJSON {
-        .object(["session_id": .string("runtime"), "seq": .number(Double(seq)), "type": .string(type),
-                 "payload": .object(payload)])
     }
 
     private func resume(running: Bool, inflight: [String: BotJSON]? = nil, startedAt: Double = 1_790_000_000) -> BotJSON {

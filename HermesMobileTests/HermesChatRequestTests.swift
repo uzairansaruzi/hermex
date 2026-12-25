@@ -1,7 +1,7 @@
 import XCTest
 @testable import HermesMobile
 
-@MainActor final class HermesChatRequestTests: XCTestCase {
+@MainActor final class HermesChatRequestTests: HermesChatTestCase {
     func testApprovalStillAnswersWhileItsSummaryIsLoading() async throws {
         let chat = await openChat()
         defer { chat.model.suspendStreamForBackground() }
@@ -1062,32 +1062,19 @@ import XCTest
         return try JSONDecoder().decode(BotJSON.self, from: Data(text.utf8))
     }
 
-    private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
-                                                  username: "user", password: "fixture")
-    private static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/HermesAgent")
-
-    private struct Chat {
+    private struct Chat: HermesChatHarness {
         let model: ChatViewModel
         let turn: HermesChatTurnCoordinator
         let host: BotSocketHost
         let client: BotClient
 
-        @MainActor func receive(_ frame: BotJSON) {
-            client.onEvent?(frame["method"].text == "event" ? frame["params"] : frame)
-        }
-
         @MainActor var requests: HermesChatRequests { turn.requests }
-
-        func writes(_ method: String) -> [[String: BotJSON]] {
-            host.requests.filter { $0["method"].text == method }.compactMap { $0["params"].fields }
-        }
     }
 
     private func openChat(runtime: String = "runtime", openRequests: [BotJSON] = [], info: [String: BotJSON] = [:],
                           pendingConnection: BotJSON? = nil, rpcDeadline: Duration = .seconds(30),
                           canonical prompts: [BotJSON]? = nil) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset(); BotQuestionDrafts.shared.forgetAll() }
+        addTeardownBlock { BotQuestionDrafts.shared.forgetAll() }
         let host = BotSocketHost()
         let runtime = prompts == nil ? runtime : "tip"
         var snapshot = resume(runtime: runtime, openRequests: openRequests, info: info, pendingConnection: pendingConnection)
@@ -1099,18 +1086,8 @@ import XCTest
         }
         host.always("session.resume", .init(result: snapshot))
         host.always("session.events.since", .init(result: replay(runtime: runtime, openRequests: openRequests)))
-        let client = BotClient(http: host.connection(Self.connection, rpcDeadline: rpcDeadline, canonical: prompts != nil))
-        let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
-                                        target: .session(profile: "default", key: "tip"), wire: client)
-        let turn = HermesChatTurnCoordinator(engine: engine, isNetworkAvailable: { true })
-        let model = ChatViewModel(
-            session: SessionSummary(profile: "default"), server: URL(string: "https://hermes.example")!,
-            streamingScrollCoalescingDelayNanoseconds: 0,
-            draftStore: ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60)),
-            backend: .hermes(turn)
-        )
-        await model.loadMessages()
-        XCTAssertEqual(engine.connectionState, .connected)
+        let client = BotClient(http: host.connection(connection, rpcDeadline: rpcDeadline, canonical: prompts != nil))
+        let (turn, model) = await open(conversation(client))
         return Chat(model: model, turn: turn, host: host, client: client)
     }
 
@@ -1119,17 +1096,11 @@ import XCTest
     }
 
     private func canonical(_ name: String) throws -> BotJSON {
-        guard let data = try? Data(contentsOf: Self.fixtures.appendingPathComponent(name + ".json")) else {
-            throw XCTSkip("The source tree is not present (physical device or remote runner).")
-        }
-        return try JSONDecoder().decode(BotJSON.self, from: data)["reply"]
+        try recording(name)["reply"]
     }
 
     private func recorded(_ name: String) throws -> [BotJSON] {
-        guard let data = try? Data(contentsOf: Self.fixtures.appendingPathComponent(name + ".json")) else {
-            throw XCTSkip("The source tree is not present (physical device or remote runner).")
-        }
-        return try XCTUnwrap(try JSONDecoder().decode(BotJSON.self, from: data)["frames"].list)
+        try XCTUnwrap(try recording(name)["frames"].list)
     }
 
     private func approvalRequest(id: String, requestID: String,
@@ -1148,11 +1119,6 @@ import XCTest
 
     private func question(_ qid: String, _ text: String) -> BotJSON {
         .object(["qid": .string(qid), "question": .string(text), "choices": .array([]), "multi_select": .bool(false)])
-    }
-
-    private func event(_ seq: Int, _ type: String, _ payload: [String: BotJSON] = [:], runtime: String = "runtime") -> BotJSON {
-        .object(["session_id": .string(runtime), "seq": .number(Double(seq)), "type": .string(type),
-                 "payload": .object(payload)])
     }
 
     private func request(_ method: String, id: String, _ params: [String: BotJSON] = [:], runtime: String = "runtime") -> BotJSON {
