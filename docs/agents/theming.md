@@ -4,7 +4,7 @@
 
 Settings > Appearance sets a theme for each mode and an optional accent, for all servers. `HermesMobile/Config/AppColor.swift` owns all of it. Default is iOS's system colors and must stay pixel-identical to an app with no themes.
 
-One trait on the window scene (`AppAppearanceTrait`) carries the choice. Color tokens read it when they resolve, so a change recolors SwiftUI, UIKit, sheets and the app lock with no view body re-running. The share extension and Live Activity are separate processes and don't follow it.
+One trait on the window scene (`AppAppearanceTrait`) carries the choice. Color tokens read it when they resolve (ADR 0102). The share extension and Live Activity are separate processes and don't follow it.
 
 ## Coloring new UI
 
@@ -36,7 +36,7 @@ The diff highlighter's contrast adjustment measures against Default's background
 
 Settings > Appearance sets one font for the whole app, across all servers. `HermesMobile/Config/AppFont.swift` owns it. San Francisco is the system font and must stay pixel-identical to an app with no font setting.
 
-A trait can't swap a SwiftUI `Font`, so the tokens read `AppFontSettings.shared.family` when they run. A body that calls a token depends on it through Observation, wherever it's hosted, and only a change of font re-runs those bodies.
+The tokens read `AppFontSettings.shared.family` through Observation when they run, not a trait (ADR 0102).
 
 | Need | Use | Not |
 |---|---|---|

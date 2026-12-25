@@ -10,9 +10,9 @@ Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`
 
 ## Activate the Listen audio session only once audio is in hand
 
-Server speech can be slow or unreachable, and activating the non-mixable playback session before the fetch would silence other audio while Hermex has nothing to play (review on #35). `ChatViewModel` does not activate it when Listen starts; `startListenAudioPlayback` activates it once decodable audio is in hand, immediately before playback, so neither the network wait nor the on-device render holds it. The session routes speech to the speaker, not the earpiece (#252). If `play()` fails, it is released again so other audio resumes while the on-device voice renders, and the loading bar is left untouched.
+Server speech can be slow or unreachable, and activating the non-mixable playback session before the fetch would silence other audio while Hermex has nothing to play (review on #35 and #332). `ChatViewModel` does not activate it when Listen starts; `startListenAudioPlayback` activates it once decodable audio is in hand, immediately before playback, so neither the network wait nor the on-device render holds it. The session routes speech to the speaker, not the earpiece (#252). If `play()` fails, it is released again so other audio resumes while the on-device voice renders, and the loading bar is left untouched. A failed server attempt also hands the session back before the on-device render runs, so other audio isn't held silent and the loading bar never shows the failed audio's length.
 
-Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`
+Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobileTests/ChatViewModelSendTests.swift`
 
 ## Resend Now Playing after a Listen speed change settles
 

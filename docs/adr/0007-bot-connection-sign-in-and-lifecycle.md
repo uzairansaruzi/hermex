@@ -40,6 +40,6 @@ Lives in: `HermesMobile/Networking/Bots/BotClient.swift`, `HermesMobileTests/Bot
 
 ## Keep bot connections through the inactive scene phase
 
-Control Center and notification banners move the scene to `.inactive` (#902). The Bots inbox, a bot room, its profile screen and the bot profile editor keep their connection through that; only `.background` closes it (#533), and a room left on background keeps its loaded history. On return to active, only a connection the background stopped (link idle) reopens or reloads, exactly once.
+Control Center and notification banners move the scene to `.inactive` (#902). The Bots inbox, a bot room, its profile screen and the bot profile editor keep their connection through that; only `.background` closes it (#533), and a room left on background keeps its loaded history. On return to active, only a connection the background stopped (link idle) reopens or reloads, exactly once. `BotProfileEditorView` reloads on return only when the editor holds no connection, and never over unsaved edits.
 
-Lives in: `HermesMobile/Features/Bots/BotsInboxView.swift`, `HermesMobile/Features/Bots/BotRoomView.swift`, `HermesMobile/Features/Bots/BotRoomProfileView.swift`, `HermesMobile/Features/Bots/BotProfileEditor.swift`, `HermesMobileTests/BotInboxTests.swift`, `HermesMobileTests/BotProfileEditorTests.swift`
+Lives in: `HermesMobile/Features/Bots/BotsInboxView.swift`, `HermesMobile/Features/Bots/BotRoomView.swift`, `HermesMobile/Features/Bots/BotRoomProfileView.swift`, `HermesMobile/Features/Bots/BotProfileEditor.swift`, `HermesMobile/Features/Bots/BotProfileEditorView.swift`, `HermesMobileTests/BotInboxTests.swift`, `HermesMobileTests/BotProfileEditorTests.swift`

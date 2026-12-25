@@ -40,12 +40,6 @@ Lives in: `HermesMobile/Features/Chat/ComposerVoiceInputController.swift`
 
 Lives in: `HermesMobile/Features/Chat/ComposerVoiceInputController.swift`
 
-## Treat an empty successful transcript as silence
-
-A Hermes host answers silence with `{ok: true, transcript: ""}` (#1071). When server transcription returns an empty transcript that reports success, `ComposerVoiceInputController` inserts nothing and reports no failure. webui's transcriber drops `ok` from an empty reply, so on webui an empty transcript still takes the failure fallback.
-
-Lives in: `HermesMobile/Features/Chat/ComposerVoiceInputController.swift`
-
 ## Keep Locale.current first when choosing a dictation locale
 
 `ComposerSpeechLocalePolicy` keeps `Locale.current` (app language plus device region) as the first candidate, so users whose dictation already works keep the same recognizer. The user's preferred languages and `en-US` follow to cover regions whose pairing has no on-device model, such as `en_PK`.

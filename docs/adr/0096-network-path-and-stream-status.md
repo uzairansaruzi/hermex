@@ -19,9 +19,3 @@ Lives in: `HermesMobile/Networking/NetworkPathMonitor.swift`
 `NetworkPathSnapshot` counts only `NWPath.Status.unsatisfied` as offline. A `.requiresConnection` path, such as an on-demand VPN, comes up only when something connects, so waiting on it would never end.
 
 Lives in: `HermesMobile/Networking/NetworkPathMonitor.swift`
-
-## Ignore the SSE close that follows cancel or error
-
-webui closes the socket right after sending `cancel` or `error`, and the SSE library reports that close as a transport error. `ChatStreamCoordinator.handleTransportError` returns early once `isTransportFinished`, since a finished run has nothing left to fail.
-
-Lives in: `HermesMobile/Features/Chat/ChatStreamCoordinator.swift`

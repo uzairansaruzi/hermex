@@ -22,9 +22,9 @@ Lives in: `HermesMobile/Networking/Hermes/HermesGateway.swift`, `HermesMobile/Ne
 
 ## Probe the gateway socket after a network path change
 
-A network handover can leave the socket open but dead (#1372). `HermesGateway.probe` sends `gateway.ping`, and any frame within `Options.probeDeadline` (8 s) proves the socket alive; silence ends it as lost, so attached screens hear `.transport` once and reconnect onto one replacement. The ping is sent in its own task beside the deadline rather than before it, so a send that never returns can't hold the deadline off. Calls made while a probe runs wait on it; nothing happens while no socket is open or while it opens, and a leave, background, retirement or fault ends the probe early. `ContentView` calls `HermesConnections.networkPathDidChange` only while the app is not in the background and the path is satisfied: an unsatisfied path alone never closes a healthy socket, and the call never opens a connection or a socket.
+A network handover can leave the socket open but dead (#1372). `HermesGateway.probe` sends `gateway.ping`, and any frame within `Options.probeDeadline` (8 s) proves the socket alive; silence ends it as lost, so attached screens hear `.transport` once and reconnect onto one replacement. The ping is sent in its own task beside the deadline rather than before it, so a send that never returns can't hold the deadline off. Calls made while a probe runs wait on it; nothing happens while no socket is open or while it opens, and a leave, background, retirement or fault ends the probe early. `ContentView` calls `HermesConnections.networkPathDidChange` only while the app is not in the background, which has already closed the socket, and the path is satisfied: an unsatisfied path alone never closes a healthy socket, and the call never opens a connection or a socket.
 
-Lives in: `HermesMobile/Networking/Hermes/HermesGateway.swift`, `HermesMobile/Networking/Hermes/HermesConnection.swift`
+Lives in: `HermesMobile/Networking/Hermes/HermesGateway.swift`, `HermesMobile/Networking/Hermes/HermesConnection.swift`, `HermesMobile/ContentView.swift`
 
 ## Drop the gateway socket after a dashboard restart
 

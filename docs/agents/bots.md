@@ -16,9 +16,8 @@ The prompt discovers the existing backend and asks before changing setup.
 attaches one screen to one Hermes session for a `ConversationTarget`, replays what
 was missed, holds frames while attaching, reconnects, and hands its owner the
 session's frames in `seq` order, with a rebuild signal when some were lost
-(`HermesConversationOwner`). It keeps the stored key, which names a session and keys
-drafts and caches, apart from the runtime id, which keys session-scoped calls and
-`seq`, changes after a reap, and is never kept. The Profile goes on every call.
+(`HermesConversationOwner`). It keeps the stored key and the runtime id
+apart (ADR 0091). The Profile goes on every call.
 Recovery only reads; deliberate writes go through its `write`, which revalidates the
 attach and runtime at the socket write, and nothing is resent. Answers to host requests
 go through its `answer`, which every Hermes chat shares: one `write` per call, and the
@@ -26,10 +25,10 @@ host's verdict (answered, already resolved, or a batch still open). The owner ge
 replay reply and the snapshot whole and restores open requests from them, with its
 own guard against a newer request on screen (see the blocking requests below). Targets:
 - `.canonicalChat(profile)`: the Bot Chat, found by exact title on every attach. Only
-  this target runs the title lookup. A changed root is the host's new Bot Chat: since
-  hermes-agent 0.22.3 a bot delivery moves aside a Bot Chat it can't own (a messaging
-  channel's or an API conversation), retitled `Bot Chat (<platform> <id>)` and unhidden,
-  and makes a new one. The attach follows it: the old chat's turn ends as cancelled, its
+  this target runs the title lookup. A changed root is the host's new Bot Chat
+  (ADR 0005); the old one, a messaging channel's or an API conversation, is
+  retitled `Bot Chat (<platform> <id>)`. The attach follows the new one: the
+  old chat's turn ends as cancelled, its
   `/btw` and background tasks go, and a notice after the new chat's rows says the earlier
   conversation is in Sessions, as it does when the cached copy, shown or not, is of the old
   root. Until that notice shows, a send, rewind, undo, compress or branch is not sent
@@ -40,8 +39,7 @@ own guard against a newer request on screen (see the blocking requests below). T
 - `.new(profile)`: `session.create` with only `profile` (no Bot Chat title, not
   hidden), once; it then becomes `.session` on the `stored_session_id`, so a
   reattach resumes it. The owner moves the `.new` draft to the session's key once the
-  host accepts the first prompt: until then the host keeps no row for the session and
-  reaps it, so a draft typed before leaving stays for the next new session. Bot Chats
+  host accepts the first prompt, never before (ADR 0018). Bot Chats
   are still created only by `BotCreator.ensureChat`.
 
 Each target has its own draft key (`ChatDraftKey.hermesSession` for sessions, which
@@ -91,10 +89,8 @@ directly follow the rows held (ADR 0046), so its rows take their ids in place (p
 older page moves the base back), unless a send or another turn started meanwhile. Background
 cards and local slash output (a goal's notice) are the chat's own: each stays after the row it
 followed, or last when that row was a streamed one.
-A failed read keeps what is shown and sets the chat's load error, whose retry reads again. The turn
-identity is the stored key and the host's `turn_started_at`; a turn starts at
-`message.start` (prompted or not), an accepted send or a running snapshot, and ends once
-`message.complete` and `session.info {running: false}` have both arrived. An `error`
+A failed read keeps what is shown and sets the chat's load error, whose retry reads again. A turn's
+identity, start and end are ADR 0036's. An `error`
 before the turn's `message.start` ends it at once; after it, one with no completion ends
 it failed when the host settles. Busy sends map through `BotPromptMode`: Queue is
 `prompt.submit queued:true` (the host holds one merged slot, restored from the snapshot's
@@ -124,8 +120,7 @@ prompt as it shows, so a `/skill` turn resends its typed line, which the host ex
 They are offered only at a prompt the host saved (it has a `rowID`) in its live history (a row
 compaction archived, REST `active: 0`, is never found and always 4018) with no attachments,
 since a text-only resend would drop them, and on the replies after it.
-Once the host answers `streaming`, the prompt shows where the cut was, the cut rows and their
-cards go, and the turn's end re-reads the newest rows. The dropped rows are soft-archived
+The rows a cut drops (ADR 0046) are soft-archived
 (`active=0`): no client shows them again and no call restores them, so the discard warning says
 so. `/undo` is `session.undo {session_id: <runtime>}` → `{removed}`, then a newest-page read
 replaces the transcript; Send waits until it settles, since a second one would remove another
@@ -146,10 +141,8 @@ against `scripts/local-hermes` on both sides of an in-place compaction and after
 Fork From Here reads every older page first and counts from the first row through the chosen one;
 it is offered on any row the host saved (`rowID`). `/branch` copies everything, under its name or
 the parent's next lineage title. 4008 (nothing to copy yet) asks to send first; any other refusal,
-such as a name in use (5008), shows the host's message. The host's projection is the session's
-whole lineage (`_resume_lineage_ids`): a session that continues another, a legacy compression
-segment or a reset continuation, puts that one's rows first, and its own pages never show them,
-so a fork there would end early. Fork From Here therefore reads the session's own row
+such as a name in use (5008), shows the host's message. The host counts from the first row of the
+session's whole lineage (ADR 0130), so Fork From Here reads the session's own row
 (`GET /api/sessions/{id}?profile=`) first and refuses one with a `parent_session_id` but no
 `_branched_from` (`HermesBranchParent.standsAlone`), pointing at `/branch`; a branch's lineage
 is itself. In-place compaction, the default at the pin, adds no lineage.
@@ -171,18 +164,16 @@ leave the REST page; a cut row is 4018 afterwards; a running turn refuses both c
 <runtime>, profile, focus_topic?}` (`HermesCall.sessionCompress`), never the host's `slash.exec`.
 The composer shows "Compressing context..." until the host answers; a running turn is refused
 locally and a busy host with 4009, both with the wait copy. `{status: "compressed"}` with rows
-`removed` (or no count, from a compute host) starts the history again from the newest page,
-since an in-place compaction archives the middle turns (`active: 0`) and re-inserts the rest
-under new ids, and posts one note built like webui's: "Context compressed." with the summary's
+`removed` (or no count, from a compute host) starts the history again from the newest page
+(ADR 0046) and posts one note built like webui's: "Context compressed." with the summary's
 `headline` and `token_line` and the focus. `compressed` with `removed: 0` (nothing to gain, or a
 summary that would grow the transcript), `aborted`, `pending` (the compute host is still at it)
 and `{compressed: false, lock_held: true}` show the host's `message`, else the summary's `note`
 or `headline`, on the status line and keep the draft. After `pending`, the compute host's late
 answer, `status.update {kind: "compacted"}` (the kind an in-process compaction also emits),
 re-reads the history from the newest page; until it comes, a rebuilding attach starts the
-history again too. A lost or unreadable answer, such as
-one backgrounding drops while the model writes the summary, is never resent (#508): the next
-attach, at once or when the chat returns, reads the history from the newest page and rebuilds.
+history again too. A lost or unreadable answer is never resent (#508); the next
+attach rebuilds the history.
 On a host set to legacy rotation
 (`compression.in_place: false`), a compaction, manual or mid-turn, moves the session to a new
 stored key, which `session.info` (and the compress reply's `info`) reports as
@@ -336,9 +327,8 @@ mode appends Desktop's note to the typed text's mentions and the chat shows the 
 the note, so an attachment never exposes it. A `.canonicalChat`'s turns drive the Bot Live
 Activity (below), which takes the bot's name and avatar again when a roster read lands
 mid-turn, and draws its avatar again when the bot's picture arrives after the activity started. A row opened by its key keeps the session's `hermes:` activity, whose tap is the session link to
-that key (#1165, #1179): the Bot activity's tap looks the chat up by title, which leaves a
-deliberate archive out and finds a replacement instead, and the client cannot tell a deliberate
-archive from a recoverable one. Update sign-in is `HermesUpdateSignInAction`. Rooms never
+that key, never the Bot activity's lookup by title (ADR 0068). Update sign-in is
+`HermesUpdateSignInAction`. Rooms never
 open here: a room's session (`HermesSessionRow.isRoomSession`, hidden and titled `Group: …`)
 is left out of search results and the Archived screen (#1127 decision 7, #1146).
 
@@ -585,8 +575,8 @@ Unexpected remaining questions trigger reconciliation without claiming completio
 Multi-select answers remain JSON array strings. Skip sends an empty `answer`
 without `answers`, the host's cancel-all shape for a batch.
 
-The phone uses the acknowledged `request.answer` proxy for both live and restored
-requests: unlike a bare response frame, it distinguishes `ok` from `expired`.
+Live and restored requests are answered through the `request.answer` proxy on a legacy
+host and with a response frame on a canonical one (ADR 0090).
 `sudo` and `secret` are `BotCredentialRequest`s and send `result: {value}`; an empty
 value is the host's skip or decline. Credential input uses a `SecureField` and passes
 directly to dispatch without storing the value. The field offers Password AutoFill
@@ -872,7 +862,7 @@ Hermex renders Desktop's compatible classic shape and color metadata; blobatars,
 pets and other Desktop renderers remain Desktop-owned. `BotAvatarShape` also has 21
 ready-made avatars (`BotAvatarLibrary.swift`, flat paths and upright eyes from Open Bot
 Avatar, MIT), stored in `shape` like any other. Name-seeded faces only use
-`BotAvatarShape.classic`, so a new avatar never changes a bot nobody customized. Desktop's
+`BotAvatarShape.classic` (ADR 0003). Desktop's
 source draws a circle for a shape it doesn't know, in the bot's color. Drawn faces blink on a
 sparse `BotBlinkSchedule` (shut and open entries every 3 to 5 s, phase seeded by
 Profile name) so nothing repaints between blinks; only the open bot's face in the
@@ -928,8 +918,8 @@ with no name, or a null `sectionId` after a delete, as unfiled. Sections sort
 A–Z (`localizedStandardCompare`, ties by id); unfiled bots and every group room
 follow as one final block, headed "Other chats" only when a named section is on
 screen. With no named sections the list has no headers.
-Rooms are never sectioned: Desktop keeps a room's section on the machine that
-filed it. Section changes arrive with the next roster read (open, pull to
+Rooms are never sectioned (ADR 0013). Section changes arrive with
+the next roster read (open, pull to
 refresh, or a `sessions.changed` reload), as pin and hide changes do.
 
 "Move to Section" files one bot per action, like Desktop's row menu. It offers
@@ -1075,19 +1065,18 @@ All Profiles (#709), the picker's first entry and remembered per server, lists e
 Profile's sessions merged, each row tagged with its Profile, and keeps the pick for New
 Session. The host lists one Profile at a time, so `HermesProfilePages` keeps each Profile's
 pages and holds back every unpinned row older than the oldest one a Profile with more pages
-has read; "Load more" reads the next page of each Profile with more. Every listed Profile is
-named on the socket (`session.most_recent`), and the host keeps watching each store it was
-named. Search asks each Profile, the offline cache is written per Profile and read across
+has read; "Load more" reads the next page of each Profile with more. Every listed
+Profile is named on the socket (`session.most_recent`). Search asks each Profile, the
+offline cache is written per Profile and read across
 all of them, and project lanes and the Archived row, which are one Profile's, are hidden.
 
 The page is `GET /api/sessions?profile=&order=recent&archived=exclude&limit=100&offset=&min_messages=1&exclude_sources=cron,kanban,oneshot,subagent,tool`
 (`HermesREST.sessionList`); every parameter is sent, because the defaults order by creation,
 list empty sessions and keep machine-run sources. `total` is never read: it counts rows the
-list never shows. Each page also appends every pinned row its own rows missed, archived ones
-included, so `HermesSessionPages` keeps a row once by identity (`_lineage_root_id`, which only
-a legacy compression chain carries, else `id`) and drops archived rows. A page shorter than
-its limit ends the list; a longer one can't tell back-filled pins from its own, so it reads on
-unless a whole page of 100 brought no new row. The first hundred comes in two reads: 30 sessions
+list never shows. Each page also appends every pinned row its own rows missed, so
+`HermesSessionPages` keeps a row once by identity (`_lineage_root_id`, which only a legacy
+compression chain carries, else `id`) and drops archived rows; ADR 0133 says which page ends the
+list. The first hundred comes in two reads: 30 sessions
 (`HermesREST.firstSessionLimit`) and the 5 scheduled ones the home shows, then the rest of
 both, and until that lands the cached rows the first read left out stay listed. A row is opened and marked by its `id`, the chain's tip, and an
 unreadable row is skipped without shortening its page. Titles and `preview` (the first prompt,
@@ -1104,11 +1093,11 @@ newest. The first read after a chat closes marks it read again when the host cal
 since the reply that finished while it was open was seen. A session no client has marked reads
 as read.
 
-After it connects, the list sends `session.most_recent {profile}`: the host watches a
-Profile's store for `sessions.changed` only once some call names it, and 4064 (or a list 404)
-means the Profile is gone, so the list moves to the server's pick or the dashboard's `current`.
+After it connects, the list sends `session.most_recent {profile}`, without which the host sends no
+`sessions.changed` for that Profile (ADR 0093); 4064 (or a list 404) means the Profile is gone, so
+the list moves to the server's pick or the dashboard's `current`.
 `sessions.changed` reloads the loaded pages a second later, and at most every ten seconds
-while changes keep coming (ADR 0093; until then a change reads only the live states), one read
+while changes keep coming (until then a change reads only the live states), one read
 in flight and at most one more queued, and only the newest read applies; one whose `profiles`
 (1.0.0) names only known Profiles the list isn't showing is skipped. Each read is followed by
 `session.active_list`, mapped onto listed rows by `session_key`: `waiting` shows Input (an
@@ -1132,15 +1121,13 @@ link opens a row's session from outside the app (below). Each action goes to the
   again once the host answers. An archive shows "Archived · Undo" once the host confirms
   (#865). A rename keeps the host's cleaned title; its refusals (a title in use, over 100
   characters, the canonical Bot Chat's) are 400 `{detail}` and stay in the rename sheet.
-- **Delete** is `session.delete {session_id, profile}`, never REST `DELETE`, which has no
-  live-runtime check. The host refuses (4023) while any runtime in its process holds the
-  session, and keeps a runtime after its screen leaves, so `HermesSessionDeletion` closes this
-  phone's own idle runtimes on the session first (`session.close`): the runtimes a
+- **Delete** is `session.delete {session_id, profile}`, never REST `DELETE`
+  (ADR 0130). `HermesSessionDeletion` closes this phone's own idle runtimes on the
+  session first (`session.close`): the runtimes a
   `session.resume` on the connection reached (`HermesConnection.attachedRuntimes`), as
   `session.active_list` still lists them. A busy one refuses before anything is sent ("Stop the
-  reply first"); a 4023 after that is another app's runtime, and nothing changed. The host
-  can't say who else views a runtime this phone attached, so closing it ends it for them too.
-  The host does not check runtimes in another process, such as Desktop's own gateway.
+  reply first"); a 4023 after that is another app's runtime, and nothing changed. The host does not
+  check runtimes in another process, such as Desktop's own gateway.
 - **Export as JSON** is `GET /api/sessions/{id}/export?profile=`: the session row with every
   message, unredacted (system prompt and host paths included), written to a temp file named
   after the title and offered in the share sheet.
@@ -1183,8 +1170,8 @@ then the automatic per-repository ones (`isAuto`), as Desktop shows them; the "N
 bucket (`isNoProject`) is the unfiltered list. A failed read keeps the last rows. Each row's
 count is the host's `sessionCount`. Picking one filters the list to the rows in that node's
 `sessionIds` (the REST rows, so pinned and unread stay), and pages on until the lane holds every
-listed id or the list ends (`HermesProjectTree`, `fillHermesLane`). `active_id` is Desktop's own
-pick and can name a deleted project, so it is never read.
+listed id or the list ends (`HermesProjectTree`, `fillHermesLane`). `active_id` is
+never read (ADR 0093).
 
 - **New Project** (the Projects + and a row's Move menu) is `projects.create {profile, name,
   folders: [folder], primary_path: folder, color}`. The sheet's required folder field completes
@@ -1291,11 +1278,9 @@ Run Now (#1041) is `POST …/{id}/trigger?profile=`, which runs the job before i
 so it gets the long deadline and goes out on its own task. `TaskDetailViewModel` then
 reads the list every 5 s until the host's outcome: the trigger's job, or a read where the
 Task no longer runs and its `last_run_at` is newer than before the tap. "Running" shows only
-once a read does. A 504, a 524, a timeout or a dropped connection keeps reading without an
-error, since the run outlives its request; a refusal (`{detail}`) shows unless a read right
-after it shows the Task running, as 409 "already running" does. Three failed reads in a row
-end it with the read's error, since the run's state is then unknown. Leaving the screen stops
-the reads, never the run, and nothing is resent. A paused Task asks first, because the trigger
+once a read does. ADR 0153 has which failures keep reading and which show. Three failed reads in a
+row end it with the read's error. Leaving the screen stops the reads, never the run, and nothing
+is resent. A paused Task asks first, because the trigger
 resumes it; a completed one has no Run Now, because the host refuses it. The list's row
 action runs the same machine and shows each list it reads, unless a change or a refresh
 landed on the list while that read was out.
@@ -1343,15 +1328,15 @@ is a 404 `{detail}`. The host sends no tags, and has create and edit routes the 
 use. It is a row on the home's Sessions side (#709).
 
 A skill's linked files (#1070) are the other files in its SKILL.md's folder, the content
-reply's `path` without `/SKILL.md`. That folder is an opaque handle the client keeps in memory,
-never shown, logged or persisted. The detail lists it with `GET /api/fs/list?path=` and each
+reply's `path` without `/SKILL.md`: an opaque handle, never shown, logged or persisted (ADR 0152).
+The detail lists it with `GET /api/fs/list?path=` and each
 folder directly inside it, two levels in all, as one flat sorted list of paths relative to the
 skill, without SKILL.md or dotfiles. A listing the host can't read, including its 200
 `{entries: [], error}`, adds no files and no error. A file opens through
 `GET /api/fs/read-text?path=`; `binary` shows No Preview, and `truncated` (past 512 KiB)
-shows the start with a "Preview truncated" note. `/api/fs/*` takes any host path, so every
-path is the folder joined with names from its own listing, never the listing's `path`, which
-the host resolves (`/private/var/…` on a Mac). A name that is empty, `.`, `..` or holds a
+shows the start with a "Preview truncated" note. Every path is the folder joined
+with names from its own listing, never the listing's `path` (ADR 0179). A name
+that is empty, `.`, `..` or holds a
 separator is refused before any request.
 
 ## Workspace on a Hermes host
@@ -1364,20 +1349,17 @@ reports; a Move to Project changes `cwd`, and the open tree drops everything and
 folder. Files opens the chat's outputs once the session has a stored key and a working folder.
 Output previews use the same session-scoped downloads as transcript media. Workspace can
 browse local and SSH folders. When the shared gateway omits `terminal_backend`, the first
-workspace read establishes which filesystem the Profile uses. Each folder list, text preview
-and download checks that the Profile still uses that backend. Transcript workspace links, the composer's
+workspace read establishes which filesystem the Profile uses, and every later read checks it
+(ADR 0179). Transcript workspace links, the composer's
 `@` panel (#1113) and Git (#1114) still require an explicitly local workspace.
 
-- **Fence.** `/api/fs/*` reads any host path a signed-in client names, so the fence is the
-  client's rule, not a security boundary. Paths across the seam are workspace-relative; only the
+- **Fence.** The fence is the client's rule, not a security boundary (ADR 0179). Paths
+  across the seam are workspace-relative; only the
   Hermes client composes `cwd + "/" + path`, and it refuses an absolute path, a `..` component
   or a path with nothing past the root before any request. A child's path is its folder's plus
-  its `name`, never the listing's `path`, which the host resolves (`/private/var/…` on a Mac) and
-  so may not start with the `cwd` that was asked for. A file's download (`/api/fs/download`)
-  sends its host path with `profile` and no `session_id`: with one, the host 404s until it has
-  stored the session, so Save to Files would fail in a chat before its first message (#1138). A
-  MEDIA path goes as the reply wrote it, with `session_id`, so the host resolves it against the
-  session. Rows, previews and errors show relative paths,
+  its `name`, never the listing's `path`. A file's download (`/api/fs/download`)
+  sends its host path with `profile` and no `session_id` (#1138); a MEDIA path goes as the reply
+  wrote it, with `session_id`. Rows, previews and errors show relative paths,
   and a refusal whose `detail` names a path reads as the generic failure.
 - **ENOENT-as-200.** `GET /api/fs/list` answers a folder it can't read with 200
   `{entries: [], error}`: `ENOENT` or `ENOTDIR` on the root is the folder-missing state, on a
@@ -1416,11 +1398,8 @@ and download checks that the Profile still uses that backend. Transcript workspa
 - **Files search (#1389).** A Files query the `@` panel would send as `@file:name` also asks
   that search, debounced, and lists the host's file hits (never folders) in a Workspace
   section above the loaded tree's matches ("Open Folders"), minus paths the tree already
-  shows. SSH only supports filtering loaded files. Its empty completion response carries no
-  information about unopened folders, so Files skips the request and shows the limited scope
-  without a retry. The legacy gateway uses `cwd`. The shared gateway requires the runtime ID to search
-  the chat's folder. A separate client joins the Profile's socket for one reply and leaves
-  without reattaching the chat. Spaced names work too. One-character and path-shaped queries
+  shows. SSH only supports filtering loaded files. ADR 0179 has what each gateway needs and why the
+  search runs on a client of its own. Spaced names work too. One-character and path-shaped queries
   filter the loaded tree only. The section stays
   up while the root listing loads or fails, under its error bar and Try Again. Opening a hit
   opens its preview without listing or expanding a folder above it. A reply that lands after
@@ -1434,9 +1413,9 @@ and download checks that the Profile still uses that backend. Transcript workspa
   `git/review/diff` all take `path=<root>`, since their paths are root-relative. Rows are
   `review/list`'s (uncapped, sorted) joined by path with `status.files`' flags, which the host
   caps at 200; a row past the cap has no `unstaged` flag and takes untracked and conflicted from
-  its status letter, so the list is never marked truncated. A staged row past the cap may also
-  have worktree edits, so its diff is `git/file-diff` (the whole change against HEAD) instead of
-  the staged half. Before the first commit there is no HEAD and `file-diff` answers `""`, so a
+  its status letter, so the list is never marked truncated. A staged row past the cap gets its
+  diff from `git/file-diff`, the whole change against HEAD (ADR 0178). Before the first commit
+  there is no HEAD and `file-diff` answers `""`, so a
   new (`A`) file there shows its current content from `fs/read-text` as all additions. Tool paths
   are relative to the `cwd` or absolute; the turn-changes card anchors them to the `cwd`,
   collapses `.` and `..`, and maps them to root-relative row paths before joining. `git-root`
@@ -1486,14 +1465,10 @@ and download checks that the Profile still uses that backend. Transcript workspa
   names only the new path). A commit refuses with nothing staged (the host would `git add -A`) or with a
   conflict; push refuses a detached HEAD, which the host skips silently. Discard unstages a staged
   row, then reverts it, which deletes an untracked or newly added file. "Commit selected" is a
-  sequence (the host has no temporary index): unstage all, stage the selection, check something
-  is staged, commit, stage the other staged files again. `git add` restores only whole files, so
-  it is refused up front while a staged file is partly staged, may be (past the cap), or is a
-  rename, while a staged file's path is blank or listed twice, and before the first commit, where
-  the host's file-less unstage fails; a failure before the commit, once any of its writes went
-  out (a lost reply may hide that the reset ran), restores the staged files, and a failed restore
-  is reported (before the commit as
-  its own refusal, after it as "Committed, but some files couldn’t be staged again." with the
+  sequence, because the host has no temporary index: ADR 0177 has its order, when it is refused up
+  front and when it restores the staged files. Before the first commit it is refused because the
+  host's file-less unstage fails there. A failed restore is reported (before the commit as its own
+  refusal, after it as "Committed, but some files couldn’t be staged again." with the
   sha). After a commit `git/review/rev-parse` gives the sha (null before the first commit). Writes
   belong to the chat (`HermesChatTurnCoordinator.gitWriteDispatch`): a write begun while a turn
   runs, a message is sending or the screen shows cached data sends nothing, and each request
@@ -1511,11 +1486,10 @@ and download checks that the Profile still uses that backend. Transcript workspa
   A refusal reads as "Git couldn’t finish this change on your Hermes host.", never git's stderr.
 - **Branches (#1116).** The composer's branch picker lists `GET git/branches?path=<root>` (local
   heads, then remote-tracking refs with no local head) and switches with `POST git/branch/switch
-  {path, branch}`, which runs `git switch`. A remote row goes out by its short name (`origin/x` →
-  `x`), which git turns into a tracking branch. The host rejects `origin/x`, so the remote can't
-  be named: the switch reads the list again and is refused unless that row is the only branch
-  called `x` (another remote's `x` leaves git to refuse or follow `checkout.defaultRemote`). The
-  host rewrites names first, so one it would change (`HermesREST.isBranchName`) is refused. A switch is a write the chat owns, as above, holds
+  {path, branch}`, which runs `git switch`. A remote row goes out by its short name
+  (`origin/x` → `x`), and only while a fresh read of the list has no other branch called
+  `x`; a name the host would rewrite (`HermesREST.isBranchName`) is refused (ADR 0174). A
+  switch is a write the chat owns, as above, holds
   the repository's `GitWriteLock` (the picker is disabled while another write holds it), and any
   uncommitted change, untracked files included, refuses it with "Commit or discard first.":
   there is no stash, and `git switch` would carry the changes across. After a switch the status
@@ -1537,9 +1511,9 @@ and download checks that the Profile still uses that backend. Transcript workspa
 The Memory screen runs on a Hermes host through `HermesMemoryClient` (#1073), the
 `MemoryDataClient` beside webui's `APIClient`, for the Profile the home's Sessions side
 lists (#709). My Notes and User Profile are `<path>/memories/MEMORY.md` and `USER.md`, where
-`path` is the Profile's `profiles.list` row, read on every load and save: the file routes
-accept any absolute path, so no other path is ever built, and the path is never shown, logged
-or kept. They are read with `GET /api/files/read?path=` (404 is empty; a file over 512 KiB or
+`path` is the Profile's `profiles.list` row, read on every load and save; no other path is ever
+built, and it is never shown, logged or kept (ADR 0075). They are read with
+`GET /api/files/read?path=` (404 is empty; a file over 512 KiB or
 not UTF-8 shows the section read-only) and written with `POST /api/files/upload`, which
 creates a missing folder. Not `/api/fs/*`, which since 0.22 follows the dashboard's Profile to
 its SSH terminal machine, where these host paths don't exist (#1566). Agent Soul is
@@ -1553,9 +1527,8 @@ kept, Reload drops it) when it no longer matches what the editor opened with and
 already hold the draft (a retry after a save whose reply was lost is no conflict); notes and the
 user profile are then written by `MemoryCanonicalizer` in the agent's own entry format
 (entries joined by `\n§\n`, trimmed as Python trims, no BOM, CR or empty or repeated entries)
-and read back. Any other text trips the agent's drift check, after which it refuses to
-`replace` or `remove` entries. The agent can still write between the re-read and the write,
-which takes no lock: a window accepted to use the host's public file routes. Project context
+and read back; ADR 0075 has why, and the window in which the agent can still write.
+Project context
 and modified times are webui-only. It is a row on the home's Sessions side (#709).
 
 ## Updating Hermes
@@ -1579,19 +1552,18 @@ then, once the receipt says success, the public `GET /api/health` (`{ok, version
 with no answer (a dropped connection, a proxy's 502, Cloudflare's 530) is the dashboard
 restarting. The receipt summary (`{outcome, started_at, post_version, …}`, also
 `GET /api/hermes/update/receipt`, 404 before any update) is the outcome. Only one that
-differs from the receipt read before the POST counts: a restarted dashboard no longer tracks
-the process (`pid` null) and can report an exit code from an earlier run's receipt. An exit
-code counts only while the status still names the POST's `pid`; a null one keeps waiting.
+differs from the receipt read before the POST counts, and an exit code only while
+the status still names the POST's `pid` (ADR 0144).
 Success is done once health answers on `post_version`; partial and failed show the last
 ✗ or ⚠ line of the update log. No answer for 2 minutes, or 2 minutes on another release,
 ends in "Restart the dashboard on the host" with `hermes dashboard` and Check again, which
 reads once. A wait stops after 10 minutes on what the host last said, unless the run has
-finished and only the release is left to wait for. Both limits count only time the app watched:
-a gap over a minute between reads (suspended, or another server active) counts as one read.
+finished and only the release is left to wait for. Both limits count only time the app watched.
 The status read signs in again on the restarted dashboard's first 401, through
 `HermesConnection`. Once done, the saved version follows (`AuthManager.hermesServerUpdated`)
-and the shared gateway socket is dropped so Bot screens reconnect at once. The wait shares
-`HermesRestartWait` with push's restart. The model is per server and outlives Settings; another server becoming active
+and the shared gateway socket is dropped so Bot screens reconnect at once.
+`HermesUpdateModel.watch` paces the reads itself; `HermesRestartWait` serves push's restart and
+Serve Every Profile. The model is per server and outlives Settings; another server becoming active
 retires its connection and pauses the reads, and Settings picks them up on return.
 
 ## Insights on a Hermes host
@@ -1633,9 +1605,8 @@ Mode gate, the server registry, the destination server's Keychain connection and
 the auth state: Bot Mode off, an unconfigured server, or a removed or replaced
 connection drops the link and the app just opens; signed out holds it until the
 next sign-in; another server activates first, and the rebuilt tree routes it. The
-roster is never waited on to route. `BotsInboxView` resolves the held destination
-once `open()` has settled, and a Profile the server no longer has simply leaves
-the user on that inbox. Opening follows the ordinary canonical resume rules: a
+roster is never waited on to route: `BotsInboxView` resolves the held destination
+(ADR 0015). Opening follows the ordinary canonical resume rules: a
 link never sends a prompt and never auto-continues on its own.
 
 `conversation` is the bot's durable canonical root when the sender knows it. It is
@@ -1674,8 +1645,8 @@ Server; its list pops its chat and pushed screens and closes its sheets and conf
   `profiles.list` marks `is_default`; none reads every Profile at once. One hit opens, none
   says "That chat is no longer on <server>.", two or more say "That chat is in more than one
   Profile. Open it from Sessions." and open nothing, both as the list's `ActionToast`.
-- The host resolves an unknown key to the one session it prefixes, so a reply whose `id` isn't
-  the link's key is no hit. The read doesn't follow a compression chain or name its root, so the
+- A reply whose `id` isn't the link's key is no hit (ADR 0130). The read doesn't
+  follow a compression chain or name its root, so the
   lookup steps up while the parent ended in `compression` (at most 8 parents): the chat opens by
   the link's key and caches under that root (`HermesSessionChat.lineageRoot`), as its row does.
 - The found row opens the way its list row does: a Bot Chat through the bot route (#1146), any
@@ -1919,10 +1890,8 @@ avatar and `BotLiveActivity.countChips` for the work counts.
   stored key mid-turn (`session.info`'s `stored_session_id`) moves the driven
   activity's registration with it (`movePushSession`, #1179): the registrar deletes
   the old route, then puts the token under the new key, so the plugin's progress
-  still reaches it. Attributes cannot change, so the moved key is also kept in the
-  standard defaults (`LiveActivityPushKeys`, scoped by push server and activity
-  identity, dropped at the activity's end and pruned at cold launch); a relaunch
-  matches, re-registers and retires the activity under it. A webui run's compression
+  still reaches it. `LiveActivityPushKeys` keeps the moved key for a relaunch (ADR 0071).
+  A webui run's compression
   still moves its ID out from under the relay. Ending an orphaned webui activity, or finding one finished at cold launch,
   retires its registration so the relay stops holding that session's banners.
   There is no push-to-start.
@@ -1957,8 +1926,8 @@ A Hermes session in the main chat drives the same manager from
 `HermesChatTurnCoordinator` (#1014), starting, updating and ending the activity where
 its turn does, with the webui layouts. The key is `hermes:<profile>:<root>`, the chat's
 identity (the key it opened by), and the stream id the host's `turn_started_at`, so a
-reattach, or the session reopened mid-turn, adopts the turn's activity, also after a legacy
-compression moved the stored key (#1179). Only a session's
+reattach, or the session reopened mid-turn, adopts the turn's activity
+(ADR 0036). Only a session's
 first turn after an attach is sure to learn `turn_started_at` live; a later one uses the
 chat's own turn id, so reopening the session during it replaces the activity. Reply text
 follows the excerpt setting; with it off, the reply still moves the status on to writing. An open approval shows as waiting for approval and any other request
@@ -2093,10 +2062,9 @@ prompt or mutation was executed.
 A Hermes chat's panel, a bot's chat included, is described under Hermes chats below; a
 bot's chat leaves out the commands `HermesChatPolicy` refuses. `BotSlashCatalog` reads a
 `commands.catalog {session_id}` reply: the `skills` keys for which entries are skills and
-the `pairs` rows for their descriptions, **dropping any skill key that also appears in
-`canon` or `commands`**: those are registry, quick or plugin commands, `command.dispatch`
-resolves them ahead of skills, and a `quick_commands` entry of type `exec` runs a shell
-command on the host. Choosing a skill inserts its **slug**, which `ComposerChipCatalog` is
+the `pairs` rows for their descriptions, **dropping any skill key that also
+appears in `canon` or `commands`** (ADR 0005). Choosing a skill inserts its
+**slug**, which `ComposerChipCatalog` is
 keyed by, and the send path resolves the slug back to the host's own key, so a key like
 `/Weekly_Report` completes as `/weekly-report` and still dispatches under its real name.
 
@@ -2181,9 +2149,9 @@ block so its line breaks survive. `send` and `skill` submit `message` through
 the normal send path, so a running turn queues it; `prefill` replaces the draft;
 `alias` runs its target once with the typed argument, and a second alias is
 refused. A refusal shows the host's message and keeps the draft; in a chat with
-nothing sent yet it says to send a message first. A command can run in the
-host's slash worker for up to 45 s, so `slash.exec` waits twice the usual
-deadline and its timeout fails only that command, never the chat's connection.
+nothing sent yet it says to send a message first. `slash.exec` waits
+twice the usual deadline (ADR 0085), and its timeout fails only that
+command, never the chat's connection.
 
 `/yolo` stays Hermex's own because a worker-run `/yolo` changes only the slash
 worker: only `model`, `approvals`, `personality`, `prompt`, `compress`, `fast`,
@@ -2221,9 +2189,8 @@ or re-read the active model. No pending pick gets an active checkmark. The catal
 read on connect and again when a turn ends with a pick still waiting, never polled.
 
 The catalog projection is `HermesModelCatalog` (#1015). A goal and side work read
-`session.control` on their own (`HermesChatSideTasks`). The composer lists `profiles.list`
-in its Profile chip; picking another Profile opens a new chat in it, and the session's
-Profile never changes.
+`session.control` on their own (`HermesChatSideTasks`). Picking another Profile in the
+composer's chip opens a new chat in it (ADR 0028).
 
 Reasoning and fast mode use `config.set` with `{profile, session_id, scope:
 "session", key, value}`. Reasoning sends only `none`, `minimal`, `low`, `medium`,
@@ -2241,8 +2208,8 @@ actually takes; the chip shows it when it differs ("XHigh · sent as High").
 once `session.info` reports `fast`, unless `capabilities[model].fast` is false and Fast is
 off. The attach's `session.resume` info restores effort and Fast when the controls
 reconnect. Personality is the opposite:
-`config.set {key: "personality"}` always writes the Profile's default (the host
-has no session-only personality) and also switches the session, so
+`config.set {key: "personality"}` always writes the Profile's default
+(ADR 0092) and also switches the session, so
 `/personality <name>` asks first and names the Profile. Its list is
 `complete.slash {text: "/personality ", session_id}`.
 
@@ -2433,12 +2400,9 @@ thread and text; ordinary Send in that composer stays disabled while its outcome
 is unresolved, and the reply chip cannot be cancelled. The room keeps one draft and one uncertain send.
 Pending log suppression matches the exact server event identity, not the thread,
 so earlier user messages in a continued thread remain visible.
-Pending commands are invalidated before a room closes or backgrounds. While the
-inbox is alive, leaving a room preserves its draft, caret, reply and unconfirmed send in
-memory. A room list older than the room the inbox holds (lower authority epoch or sequence) never
-replaces it, and a list read overtaken by a create or removal is read again. Reopening the same room can resume them under the same connection and
-authority epoch. Only Retry can resubmit an unconfirmed send. Removing a room or
-changing the connection identity clears the corresponding drafts.
+Pending commands are invalidated before a room closes or backgrounds. What the inbox keeps
+of a room that was left, what a reopened one resumes and when it is dropped is in
+ADR 0042. Only Retry can resubmit an unconfirmed send.
 
 Stop targets every bot in the room without confirmation. Its `cancelled` receipt
 is informational; the status stays Stopping until a subsequent state read reports
@@ -2478,9 +2442,9 @@ The first dispatched attempt freezes its ID and payload. Try Again explicitly
 reuses both, even after a lost reply; it cannot create a second room. Error 4110
 re-reads the active list; a room with the attempted ID, same authority and frozen
 member identities completes creation even if another client renamed it after a
-lost reply. The canonical host refuses an unseatable member before it looks for the room, so
-a Try Again with one reads the active list instead of resending: the room it made opens, or
-the choice unlocks. Other conflicts stay errors. Code 4123 asks for a gateway restart on the Mac.
+lost reply. On the canonical host, a Try Again with an unseatable member reads the
+active list instead of resending (ADR 0011). Other conflicts stay errors. Code 4123
+asks for a gateway restart on the Mac.
 Closing or backgrounding the sheet invalidates late replies. Success opens the
 acknowledged room under the same configured server and connection identity.
 
@@ -2513,8 +2477,7 @@ activity but no current-work start timestamp.
 
 ## Push provisioning
 
-The Hermes connection screen is not behind the Bot Mode gate (#557). Pairing for
-push needs that login, and push serves the server's webui sessions too, so
+The Hermes connection screen is not behind the Bot Mode gate (ADR 0123):
 `SettingsServerPage` links it for every configured server while the Bots inbox
 stays gated. Its copy says "Hermes connection" and why a webui-only user would
 add one.
@@ -2558,10 +2521,8 @@ platform, payload_version, plugin_version}` (`plugin_version` from plugin 0.2.0 
 install takes `{identifier, force, enable, catalog_name, ref}` with no Profile
 parameter, enable and disable are path-only, and only `PUT /api/env` and the
 restart accept one. The install identifier is
-`https://github.com/uzairansaruzi/hermex-push.git/plugin`, sent with `force` true so a
-second run — re-enabling after a disable, or repairing a plugin too old for this build —
-reinstalls instead of refusing. Reinstalling cannot unpair a phone: the plugin keeps its
-key pair in `plugin-data`. The revision is whatever the repository resolves to; pinning a
+`https://github.com/uzairansaruzi/hermex-push.git/plugin`, sent with `force` true (ADR 0122).
+The revision is whatever the repository resolves to; pinning a
 `ref` is an open owner decision.
 
 `POST /api/gateway/restart` restarts only the messaging gateway (`hermes gateway restart`),
@@ -2627,8 +2588,8 @@ only) with the pairing's keys. It rings every iPhone paired with the host and sa
 about the host → relay leg. One tap is one request with no retry. Any 200 is delivered;
 `apns_rejected`, the busy codes (`delivery_retry`, `temporarily_unavailable`,
 `event_limit`), a non-JSON refusal from the relay's hosting (#834), and any other answer
-each get their own message. The button is off while Reply Notifications are off (the relay
-would skip the banner yet answer accepted) or iOS notifications are off for Hermex.
+each get their own message. The button is off while Reply Notifications or
+Hermex's iOS notifications are off (ADR 0123).
 
 Settings also offers a plugin update (#851). `HermexPushPlugin.minimumVersion` is the oldest
 plugin this build works properly with; at or above it, the host's own update check can still
@@ -2644,28 +2605,21 @@ on disk means the update is only waiting for a restart. The answer lives in memo
 update is one confirmed action: `POST /api/dashboard/agent-plugins/hermex-push/disable`, the
 same forced install setup uses (it clones `main` again and turns the plugin back on; the keys
 stay in `plugin-data`, so the phone stays paired), `POST /api/gateway/restart`, then the
-pairing route again. The plugin goes off first because current Hermes asks at a terminal
-before it replaces an enabled plugin that declares Python packages (hermex-push declares
-`cryptography`) and refuses the dashboard's reinstall with a 400; a disabled plugin skips that
-question, and enabling runs Hermes's own dependency admission. Turning a plugin off only edits
-config, so the running gateway keeps it; a failed install turns it back on so the next
-restart keeps push. The hub caches for 5 s and an install clears it, so no rescan is
-needed. The dashboard process that serves the pairing route and runs Bot turns loads plugin
-code only when it starts, so the usual end is "Restart Hermes to finish". A plugin older than
+pairing route again. The plugin goes off first because Hermes refuses the dashboard's
+reinstall of an enabled plugin that declares Python packages (hermex-push declares
+`cryptography`) with a 400, and a failed install turns it back on (ADR 0122). The hub
+caches for 5 s and an install clears it, so no rescan is
+needed. The usual end is "Restart Hermes to finish". A plugin older than
 0.4.0 has no way to restart it: its card asks the user to restart `hermes dashboard` on the
 host, with "Check again", so the first update to 0.4.0 still costs one manual restart. From
 0.4.0 the plugin mounts `POST /api/plugins/hermex-push/restart` (#934): 202, then about a
 second later it re-execs the dashboard with its own command line (same PID, so a supervisor
 keeps tracking it). With 0.4.0 or newer loaded (`HermexPushPlugin.canRestart`), the card's one
 action is "Restart Hermes…", behind a destructive confirmation because running Bot turns stop.
-`restartHermes()` then probes the public `/api/status` for about 60 s and reads the pairing
-route whenever it answers, until the newest plugin is loaded; the old process can still answer
-just after the 202, so an old version keeps it waiting. A connection dropped on the restart
-request counts as the restart; an HTTP error before it ran is "Couldn't restart Hermes" with
-"Try again". Past the wait, the last answer stands: the old plugin (restart offered again), a
-new plugin that failed to import, which leaves its routes unmounted, as "Restart Hermes to
-finish" on the host, a host that answers but fails the plugin read as a failed read, or silence as "Hermes didn't come back" with "Check again", which
-turns into a failed read once the host answers with an error. Without a configured signing secret the
+`restartHermes()` then waits about 60 s for the newest plugin to load; ADR 0122 has the probe and
+what each last answer shows. An HTTP error before the restart ran is "Couldn't restart Hermes" with
+"Try again". Silence is "Hermes didn't come back" with "Check again", which turns into a failed read
+once the host answers with an error. Without a configured signing secret the
 dashboard's basic-auth session key is per process, so the first read after a restart signs in
 again. A version read that fails after the reinstall and restart also offers "Check again",
 never a second reinstall and restart. A failure whose copy says "Update the hermex-push plugin." (keys this build cannot
@@ -2676,7 +2630,7 @@ the release that follows a plugin release (TESTFLIGHT.md's release gates).
 
 Features that call a hermex-push route other than pairing and restart (Git's Fetch, Pull and
 New branch, #1236; provider limits, #1237) gate on what the dashboard has mounted, not on a
-version number: a POST can't be probed without running it. From 0.5.0 the plugin answers `GET
+version number (ADR 0123). From 0.5.0 the plugin answers `GET
 /api/plugins/hermex-push/capabilities` with `{plugin_version, routes}`, each route a method and
 the path below the mount (`"GET /pairing"`), built from its own router so it can't drift. It has
 no side effects and never answers 409, so a host that uses the plugin without push set up can
@@ -2707,8 +2661,7 @@ extension builds the title in the phone's language from `bot_name` and the clear
 for a reply. Without it, or for a kind this build has no label for, the sealed title (the
 plugin's English `<name> · <label>`) stays. On any failure — a null `sealed`, no pairing, a
 wrong key, a tampered blob, running out of time before it opens — the banner stays
-content-free, with only `New activity` localized. Running out of time while donating a bot's
-avatar delivers the opened banner without it. Format and test vector: `hermex-push`
+content-free, with only `New activity` localized. Format and test vector: `hermex-push`
 `plugin/hermex_push_tests/fixtures/sealed_preview.json`.
 
 Target membership is deliberate. The extension compiles `NotificationService.swift`,
@@ -2721,15 +2674,13 @@ group, which it only reads avatars from: no networking, no SwiftData.
 takes the server from the item's `push_pairing::<server URL>` account, so a rename of
 `installKey` or `previewKey` in `PushPairing`, or of that key, breaks previews or avatars.
 
-A bot's banner shows the bot's avatar in place of the app icon, as a communication
-notification (#957). While a paired server's Bots inbox loads its roster and avatars,
+A bot's banner shows the bot's avatar in place of the app icon, as a
+communication notification (#957, ADR 0125). While a paired server's Bots
+inbox loads its roster and avatars,
 `PushAvatarPublisher` renders each bot's photo, or its drawn face on a dark tile, to one
 PNG under `NotificationAvatars/` in the app group, named by digests of the server URL and
-the Profile plus the pairing generation. At launch the app assigns a fresh UUID to
-each older pairing without a generation. Until that write succeeds the extension
-can still open the preview, but skips that pairing for avatar lookup.
-The extension opens only the exact path for the current pairing.
-A new pairing cannot pick up a file left by an older one. A freshly fetched photo
+the Profile plus the pairing generation. The extension opens only the exact
+path for the current pairing. A freshly fetched photo
 replaces the file atomically, even at an unchanged look revision. A failed write
 preserves the last image at that path. Enabling or copying a pairing republishes
 the loaded inbox for that URL if its connection still matches the saved one.
@@ -2745,20 +2696,14 @@ or asset flag, reopening the inbox reuses the in-memory image. The inbox fetches
 the new image after a revision change or after the cache is cleared, for example
 on app restart. Unpairing or forgetting a server requests removal of its files
 before asking iOS to delete that server's donations.
-If the original file or Keychain pairing disappears or changes during donation,
-the extension requests deletion of the late interaction and delivers the ordinary
-opened banner.
 After it opens the preview, the extension looks for the sealed Profile's avatar
 (`default` for the default's `""`) only under URLs sharing the install key and preview
-key that opened the payload. If those records lack a relay URL or disagree about
-the relay, the opened banner stays plain. For a `bot` source with `bot_name` and a file (`webui` and
+key that opened the payload. For a `bot` source with `bot_name` and a file (`webui` and
 `other` banners carry `bot_name` too and stay plain), it donates an incoming
 `INSendMessageIntent` from that bot and delivers `content.updating(from:)`; anything
-else, a failed donation included, delivers the opened banner as before. iOS titles a
-communication banner with the sender's name and drops its subtitle, so the sender is
-named with the banner's title (`<name> · Approval needed`) and the subtitle becomes the
-body's first line. The intent carries no message text, the relay's `thread-id` as the
-conversation, and the server's digest as the donation group. The app target has the Communication Notifications
+else, a failed donation included, delivers the opened banner as before. The sender is named with the
+banner's title (`<name> · Approval needed`), the subtitle becomes the body's first line, and the
+intent carries no message text. The app target has the Communication Notifications
 entitlement, and both targets declare `INSendMessageIntent` in `NSUserActivityTypes`.
 Communication notifications break through a scheduled notification summary by default.
 

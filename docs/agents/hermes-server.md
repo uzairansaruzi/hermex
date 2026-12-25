@@ -29,8 +29,8 @@ omitted id never clears a stored one. In the connection form, a new address or
 username keeps the UUID when the host reports the stored `install_id`; otherwise a
 different endpoint or username gets a new UUID. Password/name edits retain the
 identity. After `.differentHost`, "Connect to this host instead" saves a new UUID
-and discards the old connection's local data. The id is public: it catches an
-address that now reaches another host, not an impostor. Removing the connection
+and discards the old connection's local data. The check is no proof
+against an impostor (ADR 0145). Removing the connection
 deletes its drafts; removing the configured server deletes both its connection and
 all its drafts.
 
@@ -51,10 +51,9 @@ hidden bots and section order and new chat makes a bot or a group chat; on Sessi
 filter picks a Profile or All Profiles and new chat starts a session. Both sides lead with
 webui's header (`SessionsHeader`): HERMEX, and one pill of search and the server's avatar
 (Settings on tap, switching on hold), with no top bar. On Sessions the pill grows into the
-search field; on Bots it opens the search sheet. The home keeps the inbox and the session
-list's view model across the switch, so a switch shows the last roster or rows at once. It
-reopens on the side last shown (`@SceneStorage`), Sessions at first, and a bot link turns it
-to Bots. The two sides keep their own read marks, live states and identities. Without a
+search field; on Bots it opens the search sheet. What the home keeps across a
+switch and which side it opens on are ADR 0132's. The two sides keep their own
+read marks, live states and identities. Without a
 record (after Sign Out, which deletes the record and Bot data but keeps the server) or
 after the host refuses its saved password at the login step, including the one silent
 re-login a signed-in 401 starts (`HermesConnections.onSignInRejected`), the server is
@@ -142,10 +141,9 @@ server's Settings page keeps that warning while its record has no username and n
 browser sign-in (`BotConnection.hasNoCredentials`). Its sign-in reads the dashboard's page
 (`GET /`, public, with the connection's headers), takes the token its script sets as
 `window.__HERMES_SESSION_TOKEN__`, and proves it with a gated read
-(`/api/profiles/active`): at the 0.21.5 pin `/api/auth/me` refuses this mode, since only
-the password gate sets a session. The token is held in memory only and sent as
-`X-Hermes-Session-Token`, never `Authorization: Bearer`, which a proxy's basic auth may
-hold, and a cross-origin redirect drops it. A gateway's open Webapp (`hermes gateway
+(`/api/profiles/active`, never `/api/auth/me`). The token is held in memory only and sent as
+`X-Hermes-Session-Token`, never `Authorization` (ADR 0142), and a cross-origin redirect
+drops it. A gateway's open Webapp (`hermes gateway
 run`, 0.22.1+) serves the same page without the token, since it hands out credentials only
 through one-use launch links (`gateway/run_api.py`), so Hermex doesn't support it; its
 `__HERMES_AUTH_REQUIRED__=false` bootstrap tells it apart from a page that isn't a
@@ -292,10 +290,8 @@ one leaves, so it lives while any Bot screen is connected. Each screen leaves on
 `.background` only, not on `.inactive`: Control Center or a notification banner keeps
 the socket and its frames, which is cheaper than a reconnect and keeps a running turn's
 tool rows in place. On `.background`, `ContentView` also has `HermesConnections` close
-the socket once, silently (`closeForBackground()`), so the host sees a clean close
-rather than a half-open socket the tunnel notices only at its idle cutoff. The chat,
-inbox, rooms and editor reconnect on `.active`, onto one fresh socket with a new ticket
-and one handshake; the creators reconnect on their next Create (#902).
+the socket once, silently (`closeForBackground()`), and the screens reconnect
+onto a fresh one (ADR 0086).
 Screens that connect while it opens wait for that one attempt, so screens
 reconnecting after the same drop make one socket, one ticket and one handshake. A
 reply settles only the call that sent it; every event and server request goes to
@@ -339,11 +335,9 @@ each sign-in with its release, or the step that failed (`status`, `login`, `iden
 status); a drop with its reason and any close code the other end sent; 45 seconds of
 silence; the last screen leaving; the app going to the background; retirement; a reply that matched no open call; and a
 call past its deadline, by method. Lines name connections `c1`, `c2`, … and each
-connection's sockets `s0`, `s1`, …, never the server: interpolate only numbers, step,
-case and method names, the release `/api/status` reports (upstream's package version) and
-`HermesConnectionLog.reason(_:)`, each `.public`, and never a host, address, URL,
-session or runtime id, Profile name, title, message text, ticket, replay epoch or
-install id. Events, deltas and keepalive pongs are never logged. `HermesConversation` logs
+connection's sockets `s0`, `s1`, …, never the server. ADR 0084 lists the only
+values a line may interpolate; nothing that names a host, a session, a Profile or
+its text is ever logged. `HermesConversation` logs
 through the same logger, counts and codes only: each reattach (automatic retries before
 it, and frames held, applied and dropped) and each `session.resume` refusal it retries.
 
@@ -398,13 +392,10 @@ host appends for that source (#1278). The name must also be one a gateway beside
 treats as local: it refuses an edit to a session it hasn't loaded otherwise, so sessions made by
 2.0 builds that sent `hermex` answer 404 `not_found` to pin, archive, unread and rename on that
 topology (#1335). Duplicate makes an editable copy of one. `gui` is the only local name with no
-built-in note, and it has costs. Desktop chats run in-process as `desktop` and never read the
-note, but a Desktop chat the gateway runs in a managed worker (safe mode, or the custom-provider
-opt-in) runs as `gui` and gets Hermex's note (hermes-agent v0.22.5 `agent/managed_worker.py`).
+built-in note, and it has costs (ADR 0090).
 The gateway's session picker and `--source desktop` filters list Hermex's sessions, and one a
 TUI or Desktop resume hands to the gateway runs with Desktop's toolsets and approvals
-(`gateway/session_policy.py` `SURFACES`). On the canonical protocol `gui` means Desktop; revisit
-the name if Hermex moves to it. `HermesConnection.keepPlatformNote` reads the saved config
+(`gateway/session_policy.py` `SURFACES`). `HermesConnection.keepPlatformNote` reads the saved config
 (`GET /api/config?include_defaults=false`, about 1 KB where the merged one is 25 KB) once
 per Profile per sign-in, before the first attach and before a new bot's chat is made, and writes
 the note only when it is missing or different. `PUT /api/config` deep-merges, so nothing else in
@@ -429,9 +420,8 @@ wait for `gateway.ready` (recording `replay_epoch`), then send
 `client.capabilities {server_requests: true}`. From 0.21.4 the host refuses
 every server request (approval withdrawn, clarify answered empty, sudo and
 secret skipped) for a session whose only attached WebSocket clients never sent
-it (`tui_gateway/server_requests.py`, `session_transports.py`). A host older
-than the capability answers -32601; `connect()` ignores any JSON-RPC rejection
-here, as the shared web client does, and connects as before. The host sends no
+it (`tui_gateway/server_requests.py`, `session_transports.py`). `connect()`
+ignores any JSON-RPC rejection here (ADR 0086). The host sends no
 JSON heartbeat of its own (`heartbeat: true` in `gateway.ready` only means the
 socket answers pings), so `HermesGateway` sends `gateway.ping` every 15 seconds
 with string ids that never settle an RPC. Any inbound frame resets the 45-second
@@ -439,11 +429,9 @@ silence deadline; a socket quiet for longer is dropped and reconnects.
 
 A Wi-Fi to cellular handover can leave the socket open but dead, so a network path
 change (`NetworkPathMonitor.changeCount`, satisfied, app not in the background) probes
-the current connection's open socket once (`HermesGateway.probe()`, #1372): one more
-`gateway.ping`, and any frame within 8 seconds proves it alive. Silence, even with the
-ping stuck in its send, drops the socket for every screen, which reconnect onto one
-replacement. One deadline for every route; record slow-tunnel false positives before
-adding per-route policy. The probe never opens a socket.
+the current connection's open socket once (`HermesGateway.probe()`, #1372, ADR 0086). One
+8-second deadline for every route; record slow-tunnel false positives before
+adding per-route policy.
 
 ## The canonical session protocol
 
@@ -477,8 +465,8 @@ Hermex's adapter is `HermesCanonicalProtocol.swift`, where `HermesGateway.send` 
   fails fails that sign-in check, so no socket opens with the old shape, and is retried next time; one finishing after another sign-in is ignored, and an
   unchanged shape keeps the sign-in.
 - Each Profile's chats get a socket of their own on a Webapp or a relayed dashboard
-  (`HermesConnection.gateway(profile:)`): session ids repeat across Profiles and a canonical
-  session's events don't name theirs. The Webapp binds the socket with a Profile ticket
+  (`HermesConnection.gateway(profile:)`, ADR 0086). The Webapp binds the socket with a
+  Profile ticket
   (`/api/webapp/socket-ticket?profile=`); the relay has no such route and takes the plain ticket
   plus `/api/ws?profile=` (`SessionRelay._home_for`). Screens that aren't one session's (the
   inbox, rooms, Settings reads) keep the shared socket.
@@ -526,8 +514,8 @@ publishes no gateway contract. `HermesConnection` compares the leading
 `MAJOR.MINOR.PATCH` (a canary reads as its base release) right after the
 `/api/status` read and refuses an older host with `BotFailure.outdated` before the
 install check and the password, so the form, inbox, chats, rooms and push setup all
-show the "update Hermes" copy. A missing or unreadable version proceeds: the pin
-always reports one, so its absence means a proxy or a fork. At or above the
+show the "update Hermes" copy. A missing or unreadable version proceeds
+(ADR 0087). At or above the
 minimum, sign-in saves and dismisses whatever the release; no version warning is
 shown (#626).
 
@@ -597,8 +585,8 @@ Transient socket loss reconnects silently while the chat is active, with delays
 of 1, 2, 4, 8, 16 and then at most 30 seconds. `session.resume` answering 4007
 (swapping in a replacement runtime) or 4009 (a client-gone interrupt settling)
 is retried the same way for 60 seconds from the first refusal in a row, then
-shows the usual advice. It is matched by code alone: a real "session not found"
-is also 4007, and costs at most that minute. The same codes from other calls
+shows the usual advice. It is matched by code alone (ADR 0091). The
+same codes from other calls
 are not retried. Leaving the screen or backgrounding
 cancels recovery. Foreground/recovery reloads canonical identity, history and
 current state before enabling commands. Authentication, identity and unsupported
@@ -715,13 +703,12 @@ for its next run.
 
 ## Managing plugins
 
-The Plugins screen (Settings → Server → Plugins, #1582) manages one Profile's plugins over
-`plugins.manage`, because the dashboard's REST mutations can't name a Profile and act on the one
-the dashboard runs as. A row's identity is its `key`: names collide across category folders
-(`image_gen/fal`, `video_gen/fal`).
+The Plugins screen (Settings → Server → Plugins, #1582) manages one Profile's plugins
+over `plugins.manage`, never the dashboard's REST mutations (ADR 0089). A row's
+identity is its `key`, never its name.
 
-- A toggle can sync the Profile's Python packages first in either direction, which took 30 s on a
-  fresh host, so it waits three minutes. A refusal is 5026 with the host's message, which can be a
+- A toggle can sync the Profile's Python packages first, so it waits three minutes. A
+  refusal is 5026 with the host's message, which can be a
   long `uv` error. Losing the connection or the deadline leaves the outcome unknown: the screen says
   so, reads the list again and never resends.
 - `restart_required` is true on any disable, and on an enable when no gateway answered. An enable's
@@ -743,13 +730,11 @@ the dashboard runs as. A row's identity is its `key`: names collide across categ
   the marker upstream reads. A required key saved from the install's `missing_env` is written to the
   Profile's `.env`, but `GET /api/env` doesn't list a key its catalog doesn't know.
 - Discover reads `GET /api/dashboard/plugins/catalog`, about 2.9 MB and 1.8 s through a tunnel, once
-  per screen and only in memory. The screen's Installed badges come from `plugins.manage list` on the
-  selected Profile, because this route's own `installed` field reads only the dashboard's Profile.
+  per screen and only in memory. The screen's Installed badges come from `plugins.manage list` on
+  the selected Profile, never this route's own `installed` field.
   `removed` in the same reply is the only source of why Nous took a plugin out, so the catalog is also
   read when a Profile has a user install.
-- Catalog images load directly from GitHub, on a session that refuses Low Data Mode: HTTPS on
-  `github.com`, `githubusercontent.com` or a subdomain, as upstream's Desktop allows. SVGs are skipped
-  and a GIF shows its first frame.
+- Catalog images load directly from GitHub, only over HTTPS and with no sign-in (ADR 0089).
 - `update` re-pins a catalog install or pulls a git one, one plugin at a time. A re-pin that widens
   the plugin answers `consent_required` with `delta_lines`, and a blocked scan answers `scan_blocked`
   with its findings; neither changes anything. Only a caution verdict can be overridden. A git update

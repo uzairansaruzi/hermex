@@ -425,29 +425,20 @@ fallback, and describe the behavior accurately in review notes.
 
 ## External testing and App Store release
 
-With owner authorization, add the tested RC to the Beta Testers, Hermex
-Members, and Hermex Supporters groups, fill What to Test for this release,
-and submit for Beta App Review through the CLI above or App Store Connect.
-Capture any rejection in a GitHub issue and validate the corrected build before
-resubmitting.
+Steps 6 to 9 of the [release runbook](#release-runbook) cover both. Submitting
+for Beta App Review, submitting for App Review, and publishing each need an
+explicit owner request, and all use **the same build**. Capture any rejection
+in a GitHub issue and validate the corrected build before resubmitting.
 
 Invite new testers only after the release gates pass. Provide server
 requirements, known limitations, install instructions, and a feedback contact. Ask for the build number and screenshots or recordings with bug reports.
 Make server exposure and local cache behavior clear before testers connect sensitive
 workspaces.
 
-Check crashes and feedback on day 2 and day 7 after release, and tick each
-check on the release issue. Resolve
-`release-blocker` issues immediately, and never widen access while one is
+Resolve `release-blocker` issues immediately, and never widen access while one is
 open; pause expansion if one appears. Track actionable reports in GitHub Issues and rerun validation for each RC.
 Upstream compatibility is recorded in `UPSTREAM_TESTED_SHA`; server availability
 and quiet-stream disconnections remain part of connection testing.
-
-When the RC is ready for customers, submit **the same build** for App Review
-through the CLI above or the App Store version page, with **Manually release
-this version** selected. After approval and an explicit owner request, release
-it through the CLI or App Store Connect and bump `MARKETING_VERSION` on `master`
-to open the next release train.
 
 ## Exported feedback
 

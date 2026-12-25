@@ -1,5 +1,11 @@
 import Foundation
 
+enum ComposerChipTokenizer {
+    static func fileReferenceCandidates(in text: String) -> [String] {
+        preconditionFailure("The scans never build a WorkspaceFileMention")
+    }
+}
+
 @main
 struct StreamingScansBenchmark {
     static func reply(bytes: Int) -> String {

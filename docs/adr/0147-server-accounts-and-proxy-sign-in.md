@@ -26,18 +26,6 @@ Lives in: `HermesMobile/Features/Shared/CustomHeadersEditor.swift`
 
 Lives in: `HermesMobile/Networking/Hermes/HermesConnection.swift`
 
-## Don't read auth-on, password-off as passkey-only
-
-`is_auth_enabled()` upstream covers password, OIDC and trusted-header, so "auth on, password off" on its own never meant passkeys (#3). `AuthStatusResponse` carries `oidcEnabled` and `trustedAuthEnabled`, and `AuthManager.unsupportedSignInMessage(for:)` returns nil for a server that already signed this client in. Trusted-header deployments, the reverse-proxy setups the custom-header feature exists for, authenticate at the proxy and answer `logged_in: true` with no password auth; reading that as passkeys shut them out of a server they were already signed in to.
-
-Lives in: `HermesMobile/Models/ServerInfo.swift`, `HermesMobile/Auth/AuthManager.swift`, `HermesMobileTests/CustomHeaderInjectionTests.swift`
-
-## Treat a missing password-auth flag as password login
-
-Only an explicit `password_auth_enabled == false` can mark a server as one Hermex can't sign into (#255). An older server that reports `authEnabled` true but omits `passwordAuthEnabled` falls through to password login rather than being blocked as passkey-only.
-
-Lives in: `HermesMobile/Auth/AuthManager.swift`, `HermesMobileTests/CustomHeaderInjectionTests.swift`
-
 ## Mirror server identity to defaults only on switch
 
 When `ServerRegistry.activate(url:kind:serverVersion:)` re-activates an already-registered server, it mirrors that server's (possibly per-server-edited, #17) identity into the global identity defaults, so the existing `@AppStorage`-backed consumers follow the switch. It never mirrors on first insert: a new entry is seeded from those defaults, so writing back would change first-run identity for single-server users.
