@@ -682,7 +682,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private(set) var listenPlaybackDuration: TimeInterval = 0
     private(set) var listenPlaybackScrubTime: TimeInterval?
     private(set) var listenPlaybackSpeed: ListenPlaybackSpeed
-    @ObservationIgnored private var listenPlaybackTicker: Timer?
     private var showsLiveActivityResponseExcerpts: Bool
     private var hasCompletedCurrentResponse: Bool { turn.hasCompletedCurrentResponse }
     private var isStreamConnectionSuspended: Bool { turn.isConnectionSuspended }
@@ -857,7 +856,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         listenPreparationTask?.cancel()
         if let listenInterruption { NotificationCenter.default.removeObserver(listenInterruption) }
         if let listenRouteChange { NotificationCenter.default.removeObserver(listenRouteChange) }
-        listenPlaybackTicker?.invalidate()
         initialSessionPrefetch?.task.cancel()
     }
 
@@ -6276,15 +6274,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         }
     }
 
-    func refreshListenPlaybackProgressAfterSceneActivation() {
-        guard listenPlaybackPhase == .playing || listenPlaybackPhase == .paused else { return }
-
-        updateListenPlaybackProgressFromPlayer()
-        if listenPlaybackPhase == .playing {
-            startListenPlaybackTicker()
-        }
-    }
-
     func suspendStreamForBackground() {
         pauseWaitingSend()
         suspendActiveStreamConnection()
@@ -7358,7 +7347,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         listenPlaybackScrubTime = nil
         listenNowPlayingRefreshTask?.cancel()
         listenNowPlayingRefreshTask = nil
-        stopListenPlaybackTicker()
         if listenAudioPlayer != nil {
             listenAudioPlayer = nil
             listenRemoteControlCenter.clear()
@@ -7394,8 +7382,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         listenAudioPlayer = player
         activeListenPlayerID = playerID
         listenPlaybackPhase = .playing
-        startListenPlaybackTicker()
-        updateListenPlaybackProgressFromPlayer()
         updateListenNowPlaying()
         return true
     }
@@ -7403,9 +7389,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private func pauseListenPlayback() {
         guard listenPlaybackPhase == .playing, let player = listenAudioPlayer else { return }
         player.pause()
-        updateListenPlaybackProgressFromPlayer()
         listenPlaybackPhase = .paused
-        stopListenPlaybackTicker()
         updateListenNowPlaying()
     }
 
@@ -7415,8 +7399,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         listenAudioSession.activate()
         guard player.play() else { return }
         listenPlaybackPhase = .playing
-        startListenPlaybackTicker()
-        updateListenPlaybackProgressFromPlayer()
         updateListenNowPlaying()
     }
 
@@ -7434,23 +7416,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return min(max(0, time), upperBound)
     }
 
-    private func startListenPlaybackTicker() {
-        stopListenPlaybackTicker()
-        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.updateListenPlaybackProgressFromPlayer()
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        listenPlaybackTicker = timer
-    }
-
-    private func stopListenPlaybackTicker() {
-        listenPlaybackTicker?.invalidate()
-        listenPlaybackTicker = nil
-    }
-
-    private func updateListenPlaybackProgressFromPlayer() {
+    func updateListenPlaybackProgressFromPlayer() {
         guard listenPlaybackScrubTime == nil, let player = listenAudioPlayer else { return }
         listenPlaybackElapsedTime = boundedListenPlaybackTime(player.currentTime)
         listenPlaybackDuration = max(0, player.duration)
@@ -7467,6 +7433,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     private func updateListenNowPlaying() {
         guard listenPlaybackPhase == .playing || listenPlaybackPhase == .paused else { return }
+        updateListenPlaybackProgressFromPlayer()
         listenRemoteControlCenter.update(ListenNowPlayingSnapshot(
             title: listenPlaybackTitle,
             duration: listenPlaybackDuration,

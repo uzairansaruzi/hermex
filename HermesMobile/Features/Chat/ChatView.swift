@@ -134,15 +134,17 @@ final class NavigationAppearanceObserverViewController: UIViewController {
 }
 
 private struct ListenPlaybackBar: View {
-    let phase: ListenPlaybackPhase
-    let displayTime: TimeInterval
-    let duration: TimeInterval
-    let speed: ListenPlaybackSpeed
-    let onTogglePlayPause: () -> Void
-    let onStop: () -> Void
-    let onScrub: (TimeInterval) -> Void
-    let onScrubbingChanged: (Bool) -> Void
-    let onSpeedChange: (ListenPlaybackSpeed) -> Void
+    let viewModel: ChatViewModel
+    let commitsSettledScrub: Bool
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var phase: ListenPlaybackPhase { viewModel.listenPlaybackPhase }
+    private var duration: TimeInterval { viewModel.listenPlaybackDuration }
+    private var speed: ListenPlaybackSpeed { viewModel.listenPlaybackSpeed }
+
+    private var followsPlayer: Bool {
+        phase == .playing && scenePhase != .background
+    }
 
     private var isReady: Bool {
         phase == .playing || phase == .paused
@@ -153,7 +155,7 @@ private struct ListenPlaybackBar: View {
     }
 
     private var boundedDisplayTime: TimeInterval {
-        min(max(0, displayTime), max(duration, 0))
+        min(max(0, viewModel.listenPlaybackDisplayTime), max(duration, 0))
     }
 
     private var sliderUpperBound: TimeInterval {
@@ -164,7 +166,7 @@ private struct ListenPlaybackBar: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 if phase == .live {
-                    Button(action: onStop) {
+                    Button(action: viewModel.stopListening) {
                         Label("Stop Listening", systemImage: "speaker.slash")
                             .font(AppFont.subheadline().weight(.medium))
                             .frame(maxWidth: .infinity, minHeight: 44)
@@ -190,6 +192,17 @@ private struct ListenPlaybackBar: View {
         }
         .background(.appMaterial(.regularMaterial))
         .accessibilityElement(children: .contain)
+        .task(id: followsPlayer) {
+            while followsPlayer {
+                viewModel.updateListenPlaybackProgressFromPlayer()
+                guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
+            }
+        }
+        .task(id: viewModel.listenPlaybackScrubTime) {
+            guard commitsSettledScrub, viewModel.listenPlaybackScrubTime != nil else { return }
+            guard (try? await Task.sleep(for: .milliseconds(200))) != nil, !Task.isCancelled else { return }
+            viewModel.setListenPlaybackScrubbing(false)
+        }
     }
 
     @ViewBuilder
@@ -205,7 +218,7 @@ private struct ListenPlaybackBar: View {
             .frame(width: 34, height: 34)
             .accessibilityLabel(String(localized: "Preparing audio"))
         } else {
-            Button(action: onTogglePlayPause) {
+            Button(action: viewModel.toggleListenPlaybackPlayPause) {
                 ZStack {
                     Circle()
                         .fill(Color.accentColor)
@@ -225,10 +238,10 @@ private struct ListenPlaybackBar: View {
         Slider(
             value: Binding(
                 get: { boundedDisplayTime },
-                set: { onScrub($0) }
+                set: { viewModel.scrubListenPlayback(to: $0) }
             ),
             in: 0...sliderUpperBound,
-            onEditingChanged: onScrubbingChanged
+            onEditingChanged: { viewModel.setListenPlaybackScrubbing($0) }
         )
         .tint(Color.accentColor)
         .disabled(!isReady || duration <= 0)
@@ -252,7 +265,7 @@ private struct ListenPlaybackBar: View {
         Menu {
             ForEach(ListenPlaybackSpeed.allCases) { option in
                 Button {
-                    onSpeedChange(option)
+                    viewModel.setListenPlaybackSpeed(option)
                 } label: {
                     HStack {
                         Text(option.title)
@@ -276,7 +289,7 @@ private struct ListenPlaybackBar: View {
     }
 
     private var stopButton: some View {
-        Button(action: onStop) {
+        Button(action: viewModel.stopListening) {
             Image(systemName: "xmark")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.appSecondary)
@@ -1570,33 +1583,8 @@ struct ChatView: View {
     @ViewBuilder
     private var listenPlaybackBar: some View {
         if viewModel.showsListenPlaybackBar {
-            ListenPlaybackBar(
-                phase: viewModel.listenPlaybackPhase,
-                displayTime: viewModel.listenPlaybackDisplayTime,
-                duration: viewModel.listenPlaybackDuration,
-                speed: viewModel.listenPlaybackSpeed,
-                onTogglePlayPause: {
-                    viewModel.toggleListenPlaybackPlayPause()
-                },
-                onStop: {
-                    viewModel.stopListening()
-                },
-                onScrub: { time in
-                    viewModel.scrubListenPlayback(to: time)
-                },
-                onScrubbingChanged: { isScrubbing in
-                    viewModel.setListenPlaybackScrubbing(isScrubbing)
-                },
-                onSpeedChange: { speed in
-                    viewModel.setListenPlaybackSpeed(speed)
-                }
-            )
-            .task(id: viewModel.listenPlaybackScrubTime) {
-                guard isHermesSession, viewModel.listenPlaybackScrubTime != nil else { return }
-                guard (try? await Task.sleep(for: .milliseconds(200))) != nil, !Task.isCancelled else { return }
-                viewModel.setListenPlaybackScrubbing(false)
-            }
-            .transition(viewModel.listenPlaybackPhase == .live ? .identity : ChatMotion.disclosureTransition(reduceMotion: reduceMotion))
+            ListenPlaybackBar(viewModel: viewModel, commitsSettledScrub: isHermesSession)
+                .transition(viewModel.listenPlaybackPhase == .live ? .identity : ChatMotion.disclosureTransition(reduceMotion: reduceMotion))
         }
     }
 
@@ -4120,7 +4108,6 @@ struct ChatView: View {
             }
         case .active:
             scrollToHydratedCompletionIfReady()
-            viewModel.refreshListenPlaybackProgressAfterSceneActivation()
             endResponseCompletionBackgroundTask()
             Task {
                 await viewModel.reconnectStreamIfNeeded(modelContext: modelContext)
