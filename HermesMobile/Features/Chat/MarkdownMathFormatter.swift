@@ -57,7 +57,7 @@ struct MarkdownMathFormatter {
         var exhaustedParens = false
 
         while index < characters.count {
-            if characters[index] == "\n" { exhaustedParens = false }
+            if exhaustedParens, characters[index].isNewline { exhaustedParens = false }
             guard let delimiter = inlineDelimiter(in: characters, at: index, protected: protected),
                   !(delimiter == .parens && exhaustedParens) else {
                 result.append(characters[index])
@@ -180,7 +180,7 @@ struct MarkdownMathFormatter {
     ) -> Int? {
         var index = startIndex
         while index < characters.count {
-            if characters[index] == "\n" {
+            if characters[index].isNewline {
                 return nil
             }
 

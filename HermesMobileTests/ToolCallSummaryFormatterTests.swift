@@ -183,14 +183,16 @@ final class ToolCallSummaryFormatterTests: XCTestCase {
 
     func testPersistedToolCallCarriesTheServerVerdict() throws {
         let json = #"{"name":"terminal","snippet":"boom","tid":"t1","assistant_msg_idx":2,"args":{"command":"x"},"is_error":true,"duration":1.5}"#
-        let persisted = try JSONDecoder().decode(PersistedToolCall.self, from: Data(json.utf8))
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let persisted = try decoder.decode(PersistedToolCall.self, from: Data(json.utf8))
         let toolCall = persisted.toolCall(fallbackIndex: 0)
 
         XCTAssertEqual(toolCall.isError, true)
         XCTAssertEqual(toolCall.duration, 1.5)
         XCTAssertEqual(ToolCallSummaryFormatter.row(for: toolCall, isLive: false)?.status, .failure)
 
-        let legacy = try JSONDecoder().decode(PersistedToolCall.self, from: Data(#"{"name":"terminal","snippet":"ok","tid":"t2"}"#.utf8))
+        let legacy = try decoder.decode(PersistedToolCall.self, from: Data(#"{"name":"terminal","snippet":"ok","tid":"t2"}"#.utf8))
         XCTAssertNil(legacy.isError)
     }
 

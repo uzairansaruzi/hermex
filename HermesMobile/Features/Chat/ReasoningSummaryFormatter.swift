@@ -9,7 +9,7 @@ enum ReasoningSummaryFormatter {
         let prefix = text.prefix(scanLimit)
         if let first = prefix.split(maxSplits: 1, whereSeparator: \.isNewline).first,
            let heading = boldHeading(first) {
-            return oneLine(stripInlineMarkup(heading))
+            return oneLine(heading)
         }
         return oneLine(stripMarkup(prefix))
     }
@@ -19,7 +19,7 @@ enum ReasoningSummaryFormatter {
             .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
 
         if let heading = lines.reversed().lazy.compactMap(boldHeading).first {
-            return oneLine(stripInlineMarkup(heading))
+            return oneLine(heading)
         }
 
         var paragraph: [Substring] = []
@@ -45,26 +45,11 @@ enum ReasoningSummaryFormatter {
         return restart.map { tail[$0...] } ?? tail
     }
 
-    private static func boldHeading(_ line: Substring) -> Substring? {
+    private static func boldHeading(_ line: Substring) -> String? {
         let trimmed = line.drop(while: \.isWhitespace)
-        guard trimmed.hasPrefix("**") else { return nil }
-        let content = trimmed.dropFirst(2)
-        let characters = Array(content)
-        var index = 0
-        while index + 1 < characters.count {
-            switch characters[index] {
-            case "`":
-                let runEnd = characters[index...].firstIndex { $0 != "`" } ?? characters.count
-                let runLength = runEnd - index
-                let close = closingBackticks(in: characters, from: runEnd, length: runLength, limit: characters.count)
-                index = close.map { $0 + runLength } ?? runEnd
-            case "*" where characters[index + 1] == "*":
-                return index > 0 ? content.prefix(index) : nil
-            default:
-                index += 1
-            }
-        }
-        return nil
+        guard trimmed.hasPrefix("**"), let text = parse(trimmed) else { return nil }
+        let bold = text.runs.prefix { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
+        return bold.isEmpty ? nil : plain(text, bold)
     }
 
     private static func sentenceEnd(in text: Substring) -> Substring.Index? {
@@ -110,88 +95,26 @@ enum ReasoningSummaryFormatter {
     }
 
     private static func stripInlineMarkup(_ line: Substring) -> String {
-        let characters = Array(line)
-        var result = ""
-        var linkTargetSkip: (from: Int, to: Int)?
-        var index = 0
-
-        while index < characters.count {
-            if let skip = linkTargetSkip, index == skip.from {
-                index = skip.to
-                linkTargetSkip = nil
-                continue
-            }
-
-            switch characters[index] {
-            case "`":
-                let runEnd = characters[index...].firstIndex { $0 != "`" } ?? characters.count
-                let runLength = runEnd - index
-                let spanLimit = linkTargetSkip?.from ?? characters.count
-                if let close = closingBackticks(in: characters, from: runEnd, length: runLength, limit: spanLimit) {
-                    result.append(contentsOf: characters[runEnd..<close])
-                    index = close + runLength
-                } else {
-                    index = runEnd
-                }
-            case "*":
-                let runEnd = characters[index...].firstIndex { $0 != "*" } ?? characters.count
-                let before = index > 0 ? characters[index - 1] : nil
-                let after = runEnd < characters.count ? characters[runEnd] : nil
-                let isASCIIWord = { (character: Character?) in
-                    character.map { $0.isASCII && ($0.isLetter || $0.isNumber) } == true
-                }
-                let literal = before?.isWhitespace == true && after?.isWhitespace == true
-                    || isASCIIWord(before) && isASCIIWord(after)
-                if literal { result.append(contentsOf: characters[index..<runEnd]) }
-                index = runEnd
-            case "[":
-                if linkTargetSkip == nil,
-                   let labelEnd = characters[(index + 1)...].firstIndex(of: "]"),
-                   labelEnd + 1 < characters.count, characters[labelEnd + 1] == "(",
-                   let targetEnd = closingParenthesis(in: characters, from: labelEnd + 2) {
-                    linkTargetSkip = (labelEnd, targetEnd + 1)
-                } else {
-                    result.append("[")
-                }
-                index += 1
-            default:
-                result.append(characters[index])
-                index += 1
-            }
-        }
-        return result
+        parse(line).map { plain($0, $0.runs) } ?? String(line)
     }
 
-    private static func closingBackticks(
-        in characters: [Character], from start: Int, length: Int, limit: Int
-    ) -> Int? {
-        var index = start
-        while index < limit {
-            guard characters[index] == "`" else {
-                index += 1
-                continue
-            }
-            let runEnd = characters[index..<limit].firstIndex { $0 != "`" } ?? limit
-            if runEnd - index == length { return index }
-            index = runEnd
-        }
-        return nil
+    private static func parse(_ line: Substring) -> AttributedString? {
+        let betweenWords = #"(?<=[A-Za-z0-9]\*{0,2})\*(?=\*{0,2}[A-Za-z0-9])"#
+        let inFilePattern = #"(?<=/\*?)\*(?=\*?/)|(?<=/)\*(?=\.?\w)"#
+        let literal = line.replacingOccurrences(of: "\(betweenWords)|\(inFilePattern)", with: "\u{E001}", options: .regularExpression)
+            .replacingOccurrences(of: "_", with: "\u{E000}")
+        return try? AttributedString(markdown: literal, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
     }
 
-    private static func closingParenthesis(in characters: [Character], from start: Int) -> Int? {
-        var depth = 0
-        for index in start..<characters.count {
-            switch characters[index] {
-            case "(":
-                depth += 1
-            case ")":
-                if depth == 0 { return index }
-                depth -= 1
-            default:
-                break
-            }
+    private static func plain(_ text: AttributedString, _ runs: some Sequence<AttributedString.Runs.Run>) -> String {
+        runs.map { run in
+            let part = String(text.characters[run.range])
+            guard run.inlinePresentationIntent?.contains(.code) != true else { return part }
+            return part.replacingOccurrences(of: #"\*\*|`"#, with: "", options: .regularExpression)
         }
-        return nil
+        .joined()
+        .replacingOccurrences(of: "\u{E000}", with: "_")
+        .replacingOccurrences(of: "\u{E001}", with: "*")
     }
 
     private static func oneLine(_ text: some StringProtocol) -> String {

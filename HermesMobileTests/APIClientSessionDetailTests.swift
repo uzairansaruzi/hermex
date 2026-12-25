@@ -743,6 +743,17 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(groups.first?.toolCalls.first?.isError, true)
     }
 
+    func testEqualNestedArgumentsBuiltInAnotherOrderMergeIntoOneTool() {
+        let options = Dictionary(uniqueKeysWithValues: (0..<12).map { ("key\($0)", JSONValue.number(Double($0))) })
+        var reordered = [String: JSONValue](minimumCapacity: 500)
+        for (key, value) in options.sorted(by: { $0.key > $1.key }) { reordered[key] = value }
+        let group = ToolCallGroup(anchorMessageID: "assistant", toolCalls: [options, reordered].enumerated().map { index, options in
+            ToolCall(id: "live-tool-\(index)", name: "search", preview: nil, args: ["options": .object(options)])
+        })
+
+        XCTAssertEqual(ToolCallGroup.coalescingByAssistantTurn([group], messages: []).first?.toolCalls.count, 1)
+    }
+
     func testToolCallDisplayFormatterParsesTerminalJSONOutput() {
         let display = ToolCallDisplayFormatter.resultDisplay(
             preview: #"{"output":"line one\nline two\n","exit_code":0,"error":null}"#,
