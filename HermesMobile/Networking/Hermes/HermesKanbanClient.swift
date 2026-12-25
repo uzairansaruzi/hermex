@@ -40,7 +40,6 @@ struct HermesKanbanClient: KanbanDataClient {
             } ?? snapshot.columns,
             tenants: snapshot.tenants,
             assignees: snapshot.assignees,
-            filters: snapshot.filters,
             changed: changed,
             latestEventID: snapshot.latestEventID,
             readOnly: snapshot.readOnly
@@ -155,7 +154,7 @@ struct HermesKanbanClient: KanbanDataClient {
         try await write(.kanbanTerminateRun(runID: runID, board: board, reason: "Run stopped from Hermex"))
     }
 
-    func performKanbanBulkAction(_ request: KanbanBulkActionRequest) async throws -> KanbanBulkActionEnvelope {
+    func performKanbanBulkAction(_ request: KanbanBulkActionRequest) async throws -> KanbanWriteReply {
         var body: [String: BotJSON] = ["ids": .array(request.cardIDs.map(BotJSON.string))]
         switch request.action {
         case .changeStatus(let status): body["status"] = .string(status)
@@ -179,25 +178,25 @@ struct HermesKanbanClient: KanbanDataClient {
         return result
     }
 
-    func createKanbanBoard(_ request: KanbanCreateBoardRequest) async throws -> KanbanBoardMutationEnvelope {
+    func createKanbanBoard(_ request: KanbanCreateBoardRequest) async throws -> KanbanWriteReply {
         try await write(.kanbanCreateBoard(body: [
             "slug": .string(request.slug), "name": .string(request.name), "description": .string(request.description),
             "icon": .string(request.icon), "color": .string(request.color)
         ]))
     }
 
-    func editKanbanBoard(_ request: KanbanEditBoardRequest) async throws -> KanbanBoardMutationEnvelope {
+    func editKanbanBoard(_ request: KanbanEditBoardRequest) async throws -> KanbanWriteReply {
         try await write(.kanbanEditBoard(slug: request.slug, body: [
             "name": .string(request.name), "description": .string(request.description),
             "icon": .string(request.icon), "color": .string(request.color)
         ]))
     }
 
-    func archiveKanbanBoard(_ request: KanbanBoardMutationRequest) async throws -> KanbanBoardMutationEnvelope {
+    func archiveKanbanBoard(_ request: KanbanBoardMutationRequest) async throws -> KanbanWriteReply {
         try await write(.kanbanArchiveBoard(slug: request.slug))
     }
 
-    func makeKanbanBoardActive(_ request: KanbanBoardMutationRequest) async throws -> KanbanBoardMutationEnvelope {
+    func makeKanbanBoardActive(_ request: KanbanBoardMutationRequest) async throws -> KanbanWriteReply {
         try await write(.kanbanSwitchBoard(slug: request.slug))
     }
 
@@ -213,7 +212,7 @@ struct HermesKanbanClient: KanbanDataClient {
         guard (200..<300).contains(reply.status) else {
             let detail = (try? JSONDecoder().decode(BotJSON.self, from: reply.body))?["detail"].text
             if reply.status == 400 || reply.status == 409, let detail, !detail.isEmpty {
-                throw KanbanWriteRefusal(status: reply.status, message: detail)
+                throw KanbanWriteRefusal(message: detail)
             }
             throw BotFailure.rejected(reply.status)
         }

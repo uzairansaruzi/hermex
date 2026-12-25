@@ -4,7 +4,7 @@ Area: kanban
 
 ## Read a Card's age from the host's age dict by Status
 
-A Hermes host sends `age` as `{created_age_seconds, started_age_seconds, …}`, and webui forwards the same dict as `age_seconds`. A Running Card reads the started age, every other Status the created age.
+Both servers send `age` as `{created_age_seconds, started_age_seconds, …}`. webui repeats the same dict as `age_seconds`, which the app doesn't read. A Running Card reads the started age, every other Status the created age.
 
 Lives in: `HermesMobile/Models/Kanban.swift`, `HermesMobileTests/KanbanFeatureStateTests.swift`
 

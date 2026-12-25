@@ -2247,7 +2247,6 @@ final class KanbanFeatureState {
             columns: columns,
             tenants: snapshot.tenants,
             assignees: snapshot.assignees,
-            filters: snapshot.filters,
             changed: snapshot.changed,
             latestEventID: snapshot.latestEventID,
             readOnly: snapshot.readOnly
@@ -2274,7 +2273,7 @@ final class KanbanFeatureState {
 
     private func performBoardMutation(
         kind: KanbanBoardMutationKind,
-        write: () async throws -> KanbanBoardMutationEnvelope,
+        write: () async throws -> KanbanWriteReply,
         intendedResult: @escaping (KanbanBoardsResponse) -> Bool
     ) async {
         guard canManageBoards else { return }

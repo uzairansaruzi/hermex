@@ -82,7 +82,7 @@ final class KanbanFeatureStateTests: XCTestCase {
     private func makeBulkClient(
         board: [Result<KanbanBoardSnapshot, Error>],
         boards: [Result<KanbanBoardsResponse, Error>] = [.success(KanbanFixtures.boards)],
-        bulk: [Result<KanbanBulkActionEnvelope, Error>],
+        bulk: [Result<KanbanWriteReply, Error>],
         detail: [String: [Result<KanbanCardDetailEnvelope, Error>]]
     ) -> KanbanFake {
         let client = makeClient(boards: boards, board: board)
@@ -383,7 +383,7 @@ final class KanbanFeatureStateTests: XCTestCase {
             {"id":"webui-running","status":"running","age_seconds":{"created_age_seconds":10,"started_age_seconds":3600},"age":{"created_age_seconds":10,"started_age_seconds":3600}},
             {"id":"not-started","status":"running","age":{"created_age_seconds":90000,"started_age_seconds":null}}]},
           {"name":"ready","tasks":[{"id":"hermes-ready","status":"ready","age":{"created_age_seconds":3600,"started_age_seconds":null}}]},
-          {"name":"blocked","tasks":[{"id":"webui-blocked","status":"blocked","age_seconds":{"created_age_seconds":86400,"started_age_seconds":5}}]},
+          {"name":"blocked","tasks":[{"id":"webui-blocked","status":"blocked","age":{"created_age_seconds":86400,"started_age_seconds":5}}]},
           {"name":"todo","tasks":[{"id":"hermes-todo","status":"todo","age":{"created_age_seconds":999999}}]}
         ]}
         """)

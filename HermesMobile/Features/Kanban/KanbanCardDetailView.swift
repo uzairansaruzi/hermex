@@ -263,9 +263,6 @@ private struct KanbanCardDetailContent: View {
             if let created = KanbanDetailDateFormatter.format(card.createdAt) {
                 LabeledContent("Created") { Text(verbatim: created) }
             }
-            if let updated = KanbanDetailDateFormatter.format(card.updatedAt) {
-                LabeledContent("Updated") { Text(verbatim: updated) }
-            }
             if let skills = card.skills, !skills.isEmpty {
                 LabeledContent("Skills") {
                     Text(verbatim: skills.joined(separator: ", ")).textSelection(.enabled)
@@ -661,11 +658,6 @@ private struct KanbanCardDetailContent: View {
                         if let workerID = nonEmpty(run.workerID) {
                             LabeledContent("Worker ID") { selectable(workerID) }
                         }
-                        if let tail = nonEmpty(run.logTail) {
-                            Text(verbatim: tail)
-                                .font(.body.monospaced())
-                                .textSelection(.enabled)
-                        }
                     }
                 }
             }
@@ -776,17 +768,10 @@ private struct KanbanCardDetailContent: View {
 private enum KanbanDetailDateFormatter {
     static func format(_ value: String?) -> String? {
         guard let value, !value.isEmpty else { return nil }
-        let date: Date?
-        if let seconds = Double(value) {
-            date = Date(timeIntervalSince1970: seconds > 100_000_000_000 ? seconds / 1_000 : seconds)
-        } else {
-            date = iso8601.date(from: value)
-        }
-        guard let date else { return value }
-        return date.formatted(date: .abbreviated, time: .shortened)
+        guard let seconds = Double(value) else { return value }
+        return Date(timeIntervalSince1970: seconds > 100_000_000_000 ? seconds / 1_000 : seconds)
+            .formatted(date: .abbreviated, time: .shortened)
     }
-
-    private static let iso8601 = ISO8601DateFormatter()
 }
 
 private enum KanbanDurationFormatter {

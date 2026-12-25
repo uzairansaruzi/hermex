@@ -11,10 +11,10 @@ protocol KanbanDataClient: Sendable {
     @MainActor func makeEventStream(server: URL) -> any KanbanEventStreamingClient
     func kanbanConfiguration() async throws -> KanbanConfiguration
     func kanbanBoards() async throws -> KanbanBoardsResponse
-    func createKanbanBoard(_ request: KanbanCreateBoardRequest) async throws -> KanbanBoardMutationEnvelope
-    func editKanbanBoard(_ request: KanbanEditBoardRequest) async throws -> KanbanBoardMutationEnvelope
-    func archiveKanbanBoard(_ request: KanbanBoardMutationRequest) async throws -> KanbanBoardMutationEnvelope
-    func makeKanbanBoardActive(_ request: KanbanBoardMutationRequest) async throws -> KanbanBoardMutationEnvelope
+    func createKanbanBoard(_ request: KanbanCreateBoardRequest) async throws -> KanbanWriteReply
+    func editKanbanBoard(_ request: KanbanEditBoardRequest) async throws -> KanbanWriteReply
+    func archiveKanbanBoard(_ request: KanbanBoardMutationRequest) async throws -> KanbanWriteReply
+    func makeKanbanBoardActive(_ request: KanbanBoardMutationRequest) async throws -> KanbanWriteReply
     func dispatchKanban(_ request: KanbanDispatchRequest) async throws -> KanbanDispatchResult
     func kanbanBoard(_ request: KanbanBoardRequest) async throws -> KanbanBoardSnapshot
     func kanbanStats(board: String) async throws -> KanbanStats
@@ -24,7 +24,7 @@ protocol KanbanDataClient: Sendable {
     func kanbanWorkerLog(_ request: KanbanWorkerLogRequest) async throws -> KanbanWorkerLog
     func addKanbanComment(_ request: KanbanAddCommentRequest) async throws -> KanbanAddCommentResponse
     func createKanbanCard(_ request: KanbanCreateCardRequest) async throws -> KanbanCardMutationEnvelope
-    func performKanbanBulkAction(_ request: KanbanBulkActionRequest) async throws -> KanbanBulkActionEnvelope
+    func performKanbanBulkAction(_ request: KanbanBulkActionRequest) async throws -> KanbanWriteReply
     func editKanbanCard(_ request: KanbanEditCardRequest) async throws -> KanbanCardMutationEnvelope
     func setKanbanCardStatus(_ request: KanbanCardStatusRequest) async throws -> KanbanCardMutationEnvelope
     func blockKanbanCard(_ request: KanbanCardActionRequest) async throws -> KanbanCardMutationEnvelope
@@ -54,7 +54,7 @@ extension APIClient: KanbanDataClient {
         try await kanbanJSON(endpoint: .kanbanBoards)
     }
 
-    func createKanbanBoard(_ request: KanbanCreateBoardRequest) async throws -> KanbanBoardMutationEnvelope {
+    func createKanbanBoard(_ request: KanbanCreateBoardRequest) async throws -> KanbanWriteReply {
         try await kanbanJSON(
             endpoint: .kanbanCreateBoard,
             method: "POST",
@@ -62,7 +62,7 @@ extension APIClient: KanbanDataClient {
         )
     }
 
-    func editKanbanBoard(_ request: KanbanEditBoardRequest) async throws -> KanbanBoardMutationEnvelope {
+    func editKanbanBoard(_ request: KanbanEditBoardRequest) async throws -> KanbanWriteReply {
         try await kanbanJSON(
             endpoint: .kanbanEditBoard(request),
             method: "PATCH",
@@ -70,14 +70,14 @@ extension APIClient: KanbanDataClient {
         )
     }
 
-    func archiveKanbanBoard(_ request: KanbanBoardMutationRequest) async throws -> KanbanBoardMutationEnvelope {
+    func archiveKanbanBoard(_ request: KanbanBoardMutationRequest) async throws -> KanbanWriteReply {
         try await kanbanJSON(
             endpoint: .kanbanArchiveBoard(request),
             method: "DELETE"
         )
     }
 
-    func makeKanbanBoardActive(_ request: KanbanBoardMutationRequest) async throws -> KanbanBoardMutationEnvelope {
+    func makeKanbanBoardActive(_ request: KanbanBoardMutationRequest) async throws -> KanbanWriteReply {
         try await kanbanJSON(
             endpoint: .kanbanMakeBoardActive(request),
             method: "POST"
@@ -135,7 +135,7 @@ extension APIClient: KanbanDataClient {
         )
     }
 
-    func performKanbanBulkAction(_ request: KanbanBulkActionRequest) async throws -> KanbanBulkActionEnvelope {
+    func performKanbanBulkAction(_ request: KanbanBulkActionRequest) async throws -> KanbanWriteReply {
         try await kanbanJSON(
             endpoint: .kanbanBulkAction(request),
             method: "POST",

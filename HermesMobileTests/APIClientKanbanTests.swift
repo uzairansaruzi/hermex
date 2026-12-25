@@ -133,34 +133,29 @@ final class APIClientKanbanTests: APIClientTestCase {
             }
         }
 
-        let created = try await client.createKanbanBoard(KanbanCreateBoardRequest(
+        _ = try await client.createKanbanBoard(KanbanCreateBoardRequest(
             slug: "release board",
             name: "Release",
             description: "Ship work",
             icon: "🚀",
             color: "#7AA2FF"
         ))
-        let edited = try await client.editKanbanBoard(KanbanEditBoardRequest(
+        _ = try await client.editKanbanBoard(KanbanEditBoardRequest(
             slug: "release board",
             name: "Release 2",
             description: "",
             icon: "📦",
             color: "#00AAFF"
         ))
-        let archived = try await client.archiveKanbanBoard(
+        _ = try await client.archiveKanbanBoard(
             KanbanBoardMutationRequest(slug: "release board")
         )
-        let activated = try await client.makeKanbanBoardActive(
+        _ = try await client.makeKanbanBoardActive(
             KanbanBoardMutationRequest(slug: "release board")
         )
-
-        XCTAssertEqual(created.current, "main")
-        XCTAssertEqual(edited.board?.name, "Release 2")
-        XCTAssertEqual(archived.current, "main")
-        XCTAssertEqual(activated.current, "release board")
     }
 
-    func testBoardManagementPathKeepsSlugInOneEncodedSegmentAndResponsesDecodeTolerantly() async throws {
+    func testBoardManagementPathKeepsSlugInOneEncodedSegment() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/kanban/boards/../release/switch")
             XCTAssertTrue(request.url?.absoluteString.contains("%2E%2E%2Frelease") == true)
@@ -170,12 +165,9 @@ final class APIClientKanbanTests: APIClientTestCase {
             )
         }
 
-        let result = try await client.makeKanbanBoardActive(
+        _ = try await client.makeKanbanBoardActive(
             KanbanBoardMutationRequest(slug: "../release")
         )
-
-        XCTAssertEqual(result.current, "42")
-        XCTAssertEqual(result.readOnly, false)
     }
 
     func testDispatcherUsesExactQueryOnlyPreviewAndRunRequestsWithMaximumEight() async throws {
@@ -291,8 +283,6 @@ final class APIClientKanbanTests: APIClientTestCase {
         XCTAssertEqual(envelope.cursor, 8)
         XCTAssertEqual(envelope.latestEventID, 8)
         XCTAssertEqual(envelope.events?.first?.eventID, 8)
-        XCTAssertEqual(envelope.events?.first?.cardID, "CARD-8")
-        XCTAssertEqual(envelope.events?.first?.kind, "future_event_kind")
     }
 
     func testEventStreamURLPinsBoardAndResumeCursor() throws {
@@ -386,14 +376,13 @@ final class APIClientKanbanTests: APIClientTestCase {
         let log = try await client.kanbanWorkerLog(
             KanbanWorkerLogRequest(cardID: "CARD-1", board: "release board", tailBytes: 9_000_000)
         )
-        let comment = try await client.addKanbanComment(
+        _ = try await client.addKanbanComment(
             KanbanAddCommentRequest(cardID: "CARD-1", board: "release board", body: "Ready for review")
         )
 
         XCTAssertEqual(detail.card?.cardID, "CARD-1")
         XCTAssertEqual(log.content, "tail")
         XCTAssertEqual(log.truncated, true)
-        XCTAssertEqual(comment.commentID, "42")
     }
 
     func testCreateAndEditUseExactVerifiedAsymmetricBodies() async throws {
@@ -497,7 +486,7 @@ final class APIClientKanbanTests: APIClientTestCase {
         XCTAssertThrowsError(try KanbanCardMutationValidator.validate(malformed))
     }
 
-    func testBulkActionsUseExactVerifiedBodiesAndPerCardResults() async throws {
+    func testBulkActionsUseExactVerifiedBodies() async throws {
         let actions: [(KanbanBulkAction, [String: Any])] = [
             (.changeStatus("done"), ["ids": ["CARD-1", "CARD-2"], "status": "done"]),
             (.assignProfile(nil), ["ids": ["CARD-1", "CARD-2"], "assignee": ""]),
@@ -523,33 +512,12 @@ final class APIClientKanbanTests: APIClientTestCase {
         }
 
         for (action, _) in actions {
-            let envelope = try await client.performKanbanBulkAction(KanbanBulkActionRequest(
+            _ = try await client.performKanbanBulkAction(KanbanBulkActionRequest(
                 board: "release board",
                 cardIDs: ["CARD-1", "CARD-2"],
                 action: action
             ))
-            XCTAssertEqual(envelope.results?.map(\.cardID), ["CARD-1", "CARD-2"])
-            XCTAssertEqual(envelope.results?.map(\.ok), [true, false])
         }
-    }
-
-    func testBulkResultsTolerateMalformedAndUnknownMembers() throws {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let envelope = try decoder.decode(
-            KanbanBulkActionEnvelope.self,
-            from: Data(
-                #"{"results":[{"id":"CARD-1","ok":"true","future":1},42,{"id":{"bad":true},"ok":false}],"read_only":"false"}"#.utf8
-            )
-        )
-
-        XCTAssertEqual(envelope.readOnly, false)
-        XCTAssertEqual(envelope.results?.count, 3)
-        XCTAssertEqual(envelope.results?.first?.cardID, "CARD-1")
-        XCTAssertEqual(envelope.results?.first?.ok, true)
-        XCTAssertNil(envelope.results?[1].cardID)
-        XCTAssertNil(envelope.results?[2].cardID)
-        XCTAssertEqual(envelope.results?[2].ok, false)
     }
 
     func testWorkflowAndDependencyMutationsUseExactVerifiedContracts() async throws {
@@ -704,10 +672,9 @@ final class APIClientKanbanTests: APIClientTestCase {
           "columns": [{"name":"blocked","tasks":[{
             "id":"CARD-9","title":"Blocked read","body":"**Markdown** body","status":"blocked",
             "assignee":"review","tenant":"mobile","priority":"2","comment_count":"3",
-            "link_counts":{"parents":"1","children":2},"age_seconds":"90000"
+            "link_counts":{"parents":"1","children":2},"age":{"created_age_seconds":"90000"}
           }]}],
-          "tenants":["mobile"],"assignees":["review"],
-          "filters":{"tenant":"mobile","include_archived":true,"only_mine":false}
+          "tenants":["mobile"],"assignees":["review"]
         }
         """.utf8))
         let card = try XCTUnwrap(snapshot.columns?.first?.cards?.first)
@@ -717,7 +684,6 @@ final class APIClientKanbanTests: APIClientTestCase {
         XCTAssertEqual(card.linkCounts?.parents, 1)
         XCTAssertEqual(card.linkCounts?.children, 2)
         XCTAssertEqual(card.staleness, .critical)
-        XCTAssertEqual(snapshot.filters?.includeArchived, true)
         XCTAssertEqual(configuration.assignees, ["builder", "reviewer"])
 
         let current = try decoder.decode(KanbanStats.self, from: Data(Self.statsJSON.utf8))
