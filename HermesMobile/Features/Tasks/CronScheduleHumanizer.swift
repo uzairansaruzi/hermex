@@ -45,8 +45,7 @@ struct TaskScheduleSelection: Equatable {
         }
         let fields = expression.split(whereSeparator: \.isWhitespace)
         guard fields.count == 5, fields[2] == "*", fields[3] == "*",
-              let minute = Int(fields[0]), (0...59).contains(minute),
-              let hour = Int(fields[1]), (0...23).contains(hour) else {
+              let clock = Self.clock(minute: fields[0], hour: fields[1]) else {
             kind = .custom
             custom = expression
             return
@@ -54,7 +53,7 @@ struct TaskScheduleSelection: Equatable {
         switch fields[4] {
         case "*": kind = .daily
         case "1-5", "1,2,3,4,5": kind = .weekdays
-        case "0,6", "6,0", "6,7": kind = .weekends
+        case "0,6", "6,0", "6,7", "7,6", "6-7": kind = .weekends
         default:
             guard let day = Int(fields[4]), (0...7).contains(day) else {
                 kind = .custom
@@ -64,7 +63,13 @@ struct TaskScheduleSelection: Equatable {
             kind = .weekly
             weekday = day % 7
         }
-        time = Date(timeIntervalSinceReferenceDate: TimeInterval((hour * 60 + minute) * 60))
+        time = clock
+    }
+
+    static func clock(minute: Substring, hour: Substring) -> Date? {
+        guard let minute = Int(minute), (0...59).contains(minute),
+              let hour = Int(hour), (0...23).contains(hour) else { return nil }
+        return Date(timeIntervalSinceReferenceDate: TimeInterval((hour * 60 + minute) * 60))
     }
 
     func expression(preserving original: String) -> String {
@@ -98,149 +103,61 @@ enum CronScheduleHumanizer {
         calendar: Calendar = .current
     ) -> CronScheduleDescription? {
         guard let expression else { return nil }
-        if expression.contains("T"), let date = CronDateValue.isoDate(from: expression) {
+        let selection = TaskScheduleSelection(expression)
+        guard let kind = selection.kind else { return nil }
+        switch kind {
+        case .once:
             let style = Date.FormatStyle(
                 date: .abbreviated, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone
             )
-            return CronScheduleDescription(recurrence: String(localized: "Once"), sentence: style.format(date))
+            return CronScheduleDescription(recurrence: kind.label, sentence: style.format(selection.runAt))
+        case .daily, .weekdays, .weekends:
+            return description(kind.label, at: selection.time, locale: locale, calendar: calendar)
+        case .weekly:
+            var names = calendar
+            names.locale = locale
+            let day = names.standaloneWeekdaySymbols[selection.weekday]
+            return description(String(localized: "Weekly on \(day)"), at: selection.time, locale: locale, calendar: calendar)
+        case .custom:
+            let fields = expression.split(whereSeparator: \.isWhitespace)
+            guard fields.count == 5, fields[3] == "*", fields[4] == "*" else { return nil }
+            if fields[2] == "*" { return interval(minute: fields[0], hour: fields[1], locale: locale) }
+            guard let day = Int(fields[2]), (1...31).contains(day), let ordinal = ordinalText(day, locale: locale),
+                  let time = TaskScheduleSelection.clock(minute: fields[0], hour: fields[1]) else { return nil }
+            return description(String(localized: "Monthly on the \(ordinal)"), at: time, locale: locale, calendar: calendar)
         }
+    }
 
-        let fields = expression.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard fields.count == 5 else { return nil }
-
-        let (minuteField, hourField, dayOfMonthField, monthField, dayOfWeekField) =
-            (fields[0], fields[1], fields[2], fields[3], fields[4])
-
-        guard monthField == "*" else { return nil }
-
-        if let recurrence = intervalRecurrence(
-            minuteField: minuteField,
-            hourField: hourField,
-            dayOfMonthField: dayOfMonthField,
-            dayOfWeekField: dayOfWeekField,
-            locale: locale
-        ) {
-            return CronScheduleDescription(recurrence: recurrence, sentence: recurrence)
-        }
-
-        guard let minute = fixedValue(minuteField, in: 0...59),
-              let hour = fixedValue(hourField, in: 0...23),
-              let recurrence = calendarRecurrence(
-                  dayOfMonthField: dayOfMonthField,
-                  dayOfWeekField: dayOfWeekField,
-                  locale: locale
-              )
-        else { return nil }
-
-        let time = timeText(hour: hour, minute: minute, locale: locale, calendar: calendar)
+    private static func description(
+        _ recurrence: String, at time: Date, locale: Locale, calendar: Calendar
+    ) -> CronScheduleDescription {
+        let clock = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: .gmt)
         return CronScheduleDescription(
             recurrence: recurrence,
-            sentence: String(localized: "\(recurrence) at \(time)")
+            sentence: String(localized: "\(recurrence) at \(clock.format(time))")
         )
     }
 
-    private static func intervalRecurrence(
-        minuteField: String,
-        hourField: String,
-        dayOfMonthField: String,
-        dayOfWeekField: String,
-        locale: Locale
-    ) -> String? {
-        guard dayOfMonthField == "*", dayOfWeekField == "*" else { return nil }
-
-        if hourField == "*" {
-            if minuteField == "*" { return String(localized: "Every minute") }
-            guard let step = stepValue(minuteField, in: 1...59) else { return nil }
-            guard step > 1 else { return String(localized: "Every minute") }
-            return String(localized: "Every \(durationText(minutes: step, locale: locale))")
+    private static func interval(minute: Substring, hour: Substring, locale: Locale) -> CronScheduleDescription? {
+        let duration: String
+        if hour == "*" {
+            guard let step = minute == "*" ? 1 : stepValue(minute, in: 1...59) else { return nil }
+            guard step > 1 else {
+                let text = String(localized: "Every minute")
+                return CronScheduleDescription(recurrence: text, sentence: text)
+            }
+            duration = durationText(.seconds(step * 60), in: .minutes, locale: locale)
+        } else {
+            guard minute == "0", let step = stepValue(hour, in: 2...23) else { return nil }
+            duration = durationText(.seconds(step * 3600), in: .hours, locale: locale)
         }
-
-        guard minuteField == "0", let step = stepValue(hourField, in: 1...23) else { return nil }
-        guard step > 1 else { return nil }
-        return String(localized: "Every \(durationText(hours: step, locale: locale))")
+        let text = String(localized: "Every \(duration)")
+        return CronScheduleDescription(recurrence: text, sentence: text)
     }
 
-    private static func calendarRecurrence(
-        dayOfMonthField: String,
-        dayOfWeekField: String,
-        locale: Locale
-    ) -> String? {
-        if dayOfMonthField == "*" {
-            if dayOfWeekField == "*" { return String(localized: "Daily") }
-
-            guard let days = dayOfWeekSet(dayOfWeekField) else { return nil }
-            if days == [1, 2, 3, 4, 5] { return String(localized: "Weekdays") }
-            if days == [0, 6] { return String(localized: "Weekends") }
-            guard days.count == 1, let day = days.first else { return nil }
-            return String(localized: "Weekly on \(weekdayName(day, locale: locale))")
-        }
-
-        guard dayOfWeekField == "*",
-              let day = fixedValue(dayOfMonthField, in: 1...31),
-              let ordinal = ordinalText(day, locale: locale)
-        else { return nil }
-
-        return String(localized: "Monthly on the \(ordinal)")
-    }
-
-    private static func fixedValue(_ field: String, in range: ClosedRange<Int>) -> Int? {
-        guard let value = Int(field), range.contains(value) else { return nil }
-        return value
-    }
-
-    private static func stepValue(_ field: String, in range: ClosedRange<Int>) -> Int? {
-        guard field.hasPrefix("*/") else { return nil }
-        guard let step = Int(field.dropFirst(2)), range.contains(step) else { return nil }
+    private static func stepValue(_ field: Substring, in range: ClosedRange<Int>) -> Int? {
+        guard field.hasPrefix("*/"), let step = Int(field.dropFirst(2)), range.contains(step) else { return nil }
         return step
-    }
-
-    private static func dayOfWeekSet(_ field: String) -> Set<Int>? {
-        func normalized(_ token: String) -> Int? {
-            guard let value = Int(token), (0...7).contains(value) else { return nil }
-            return value % 7
-        }
-
-        if field.contains("-") {
-            let bounds = field.split(separator: "-", omittingEmptySubsequences: false)
-            guard bounds.count == 2,
-                  let lower = Int(bounds[0]), let upper = Int(bounds[1]),
-                  (0...7).contains(lower), (0...7).contains(upper),
-                  lower < upper
-            else { return nil }
-            return Set((lower...upper).map { $0 % 7 })
-        }
-
-        let tokens = field.split(separator: ",", omittingEmptySubsequences: false)
-        guard !tokens.isEmpty else { return nil }
-
-        var days: Set<Int> = []
-        for token in tokens {
-            guard let day = normalized(String(token)) else { return nil }
-            days.insert(day)
-        }
-        return days
-    }
-
-    private static func timeText(hour: Int, minute: Int, locale: Locale, calendar: Calendar) -> String {
-        var components = DateComponents()
-        components.year = 2001
-        components.month = 1
-        components.day = 1
-        components.hour = hour
-        components.minute = minute
-
-        guard let date = calendar.date(from: components) else {
-            return String(format: "%02d:%02d", hour, minute)
-        }
-
-        let style = Date.FormatStyle(
-            date: .omitted,
-            time: .shortened,
-            locale: locale,
-            calendar: calendar,
-            timeZone: calendar.timeZone
-        )
-        return style.format(date)
     }
 
     static func countdown(
@@ -267,22 +184,8 @@ enum CronScheduleHumanizer {
         return String(localized: "in \(duration)", comment: "Countdown to a task's next run, e.g. 'in 12h 21m'")
     }
 
-    private static func durationText(minutes: Int, locale: Locale) -> String {
-        Duration.seconds(minutes * 60)
-            .formatted(.units(allowed: [.minutes], width: .wide).locale(locale))
-    }
-
-    private static func durationText(hours: Int, locale: Locale) -> String {
-        Duration.seconds(hours * 3600)
-            .formatted(.units(allowed: [.hours], width: .wide).locale(locale))
-    }
-
-    private static func weekdayName(_ day: Int, locale: Locale) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        let symbols = formatter.standaloneWeekdaySymbols ?? []
-        guard symbols.indices.contains(day) else { return "\(day)" }
-        return symbols[day]
+    private static func durationText(_ duration: Duration, in unit: Duration.UnitsFormatStyle.Unit, locale: Locale) -> String {
+        duration.formatted(.units(allowed: [unit], width: .wide).locale(locale))
     }
 
     private static func ordinalText(_ value: Int, locale: Locale) -> String? {
