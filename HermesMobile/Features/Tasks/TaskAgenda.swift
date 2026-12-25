@@ -180,7 +180,7 @@ extension CronJob {
     }
 
     var shouldResume: Bool {
-        status == .paused || status == .off
+        !isLive
     }
 
     var pauseResumeTitle: String {

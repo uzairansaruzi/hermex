@@ -198,6 +198,7 @@ final class TaskAgendaTests: XCTestCase {
             lastError: "Script exited with code 1"
         )
         XCTAssertEqual(group(pausedFailure, now: now), .needsAttention)
+        XCTAssertTrue(pausedFailure.shouldResume)
 
         let liveFailure = try makeJob(
             nextRunAt: now.addingTimeInterval(3600),

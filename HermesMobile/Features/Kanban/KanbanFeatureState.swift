@@ -430,6 +430,7 @@ final class KanbanFeatureState {
     private var uncertainProtectedCards: [String: KanbanCard] = [:]
     private var pendingDependencyChanges: [String: KanbanPendingDependencyChange] = [:]
     private var archiveUndoTask: Task<Void, Never>?
+    private var archiveUndoInFlight: KanbanArchiveUndo?
     private var selectedCardsByID: [String: KanbanCard] = [:]
     private var boardMutationIntendedResult: ((KanbanBoardsResponse) -> Bool)?
     private var boardMutationGeneration = 0
@@ -859,6 +860,7 @@ final class KanbanFeatureState {
     }
 
     func undoArchive() async {
+        guard archiveUndo != archiveUndoInFlight else { return }
         guard hasAvailableArchiveUndo,
               let undo = archiveUndo,
               let board = selectedBoardSlug else {
@@ -866,10 +868,13 @@ final class KanbanFeatureState {
             return
         }
         archiveUndoTask?.cancel()
+        archiveUndoInFlight = undo
+        defer { if archiveUndoInFlight == undo { archiveUndoInFlight = nil } }
         do {
             let detail = try await client.kanbanCardDetail(
                 KanbanCardDetailRequest(cardID: undo.cardID, board: board)
             )
+            guard selectedBoardSlug == board else { return }
             try KanbanCardDetailValidator.validate(detail, requestedCardID: undo.cardID)
             guard let card = detail.card, card.status?.rawValue == "archived" else {
                 archiveUndo = nil
@@ -891,6 +896,7 @@ final class KanbanFeatureState {
                 archiveUndo = recoveryUndo(from: undo, card: card)
             }
         } catch {
+            guard selectedBoardSlug == board else { return }
             if isNotFound(error) {
                 archiveUndo = nil
                 uncertainProtectedCards[undo.cardID] = nil
@@ -1960,7 +1966,6 @@ final class KanbanFeatureState {
     ) {
         guard let cardID = normalized(authoritative.cardID),
               activeCardMutationIDs[cardID] == mutationID else { return }
-        pendingOptimisticStatuses[cardID] = nil
         settledDetailStatuses[cardID] = authoritative.status?.rawValue
         replaceCardInSnapshot(authoritative)
         finishMutation(cardID: cardID, kind: kind, phase: .succeeded)
@@ -2134,7 +2139,6 @@ final class KanbanFeatureState {
         phase: KanbanCardMutationPhase,
         message: String? = nil
     ) {
-        pendingOptimisticStatuses[cardID] = nil
         settledDetailStatuses[cardID] = nil
         uncertainProtectedCards[cardID] = phase == .outcomeUncertain ? baseline : nil
         replaceCardInSnapshot(baseline)
@@ -2148,6 +2152,7 @@ final class KanbanFeatureState {
         message: String? = nil
     ) {
         activeCardMutationIDs[cardID] = nil
+        pendingOptimisticStatuses[cardID] = nil
         if phase != .outcomeUncertain { uncertainProtectedCards[cardID] = nil }
         cardMutationStates[cardID] = KanbanCardMutationState(kind: kind, phase: phase, message: message)
         detailRefreshRevision &+= 1
