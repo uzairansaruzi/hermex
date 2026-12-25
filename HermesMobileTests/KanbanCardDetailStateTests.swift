@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class KanbanCardDetailStateTests: XCTestCase {
     func testBlankAndDefinitiveFailureNeverBlindlyRetry() async {
-        let client = CardDetailClient(
+        let client = makeClient(
             details: [.success(.baseline)],
             commentResult: .failure(APIError.http(statusCode: 400, body: #"{"error":"body is required"}"#))
         )
@@ -14,18 +14,16 @@ final class KanbanCardDetailStateTests: XCTestCase {
         state.commentDraft = "  \n "
         await state.submitComment(allowsMutation: true)
         XCTAssertEqual(state.commentSubmission, .validationFailed)
-        var calls = await client.commentCallCount
-        XCTAssertEqual(calls, 0)
+        XCTAssertEqual(client.comment.count, 0)
 
         state.commentDraft = "Retry only when asked"
         await state.submitComment(allowsMutation: true)
         XCTAssertEqual(state.commentSubmission, .failed)
-        calls = await client.commentCallCount
-        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(client.comment.count, 1)
     }
 
     func testMissingCommentEndpointDisablesCommentsWithoutTreatingCardAsMissing() async {
-        let client = CardDetailClient(
+        let client = makeClient(
             details: [.success(.baseline)],
             commentResult: .failure(APIError.http(
                 statusCode: 404,
@@ -47,14 +45,13 @@ final class KanbanCardDetailStateTests: XCTestCase {
         XCTAssertEqual(state.loadState, .loaded)
         XCTAssertEqual(state.commentSubmission, .failed)
         XCTAssertEqual(unavailable, [.comments])
-        let boardCalls = await client.boardCallCount
-        XCTAssertEqual(boardCalls, 0)
+        XCTAssertEqual(client.boards.count, 0)
     }
 
     func testAmbiguousCommentOutcomeReconcilesPresentAbsentAndUncertain() async {
         let network = APIError.network(underlying: URLError(.networkConnectionLost))
 
-        let presentClient = CardDetailClient(
+        let presentClient = makeClient(
             details: [.success(.baseline), .success(.withComment)],
             commentResult: .failure(network)
         )
@@ -65,7 +62,7 @@ final class KanbanCardDetailStateTests: XCTestCase {
         XCTAssertEqual(present.commentSubmission, .succeeded)
         XCTAssertEqual(present.commentDraft, "")
 
-        let absentClient = CardDetailClient(
+        let absentClient = makeClient(
             details: [.success(.baseline), .success(.baseline)],
             commentResult: .failure(network)
         )
@@ -76,7 +73,7 @@ final class KanbanCardDetailStateTests: XCTestCase {
         XCTAssertEqual(absent.commentSubmission, .failed)
         XCTAssertEqual(absent.commentDraft, "Ready for review")
 
-        let uncertainClient = CardDetailClient(
+        let uncertainClient = makeClient(
             details: [.success(.baseline), .failure(network), .success(.withComment)],
             commentResult: .failure(network)
         )
@@ -87,8 +84,7 @@ final class KanbanCardDetailStateTests: XCTestCase {
         XCTAssertEqual(uncertain.commentSubmission, .outcomeUncertain)
         XCTAssertFalse(uncertain.canSubmitDraft)
         await uncertain.submitComment(allowsMutation: true)
-        let attempts = await uncertainClient.commentCallCount
-        XCTAssertEqual(attempts, 1)
+        XCTAssertEqual(uncertainClient.comment.count, 1)
         uncertain.commentDraft = "One more point"
         await uncertain.refresh()
         XCTAssertEqual(uncertain.commentSubmission, .succeeded)
@@ -97,7 +93,7 @@ final class KanbanCardDetailStateTests: XCTestCase {
     }
 
     func testCancelledCommentDoesNotSpawnOutcomeOrMissingEntityReads() async {
-        let client = CardDetailClient(
+        let client = makeClient(
             details: [.success(.baseline)],
             commentResult: .failure(APIError.network(underlying: URLError(.cancelled)))
         )
@@ -108,14 +104,12 @@ final class KanbanCardDetailStateTests: XCTestCase {
         await state.submitComment(allowsMutation: true)
 
         XCTAssertEqual(state.commentSubmission, .submitting)
-        let detailCalls = await client.detailCallCount
-        let boardCalls = await client.boardCallCount
-        XCTAssertEqual(detailCalls, 1)
-        XCTAssertEqual(boardCalls, 0)
+        XCTAssertEqual(client.detail.count, 1)
+        XCTAssertEqual(client.boards.count, 0)
     }
 
     func testLiveReconciliationKeepsDetailOpenAndAppliesRemoteStatus() async {
-        let client = CardDetailClient(details: [.success(.baseline), .success(.done)])
+        let client = makeClient(details: [.success(.baseline), .success(.done)])
         let state = makeState(client: client)
 
         await state.load()
@@ -126,15 +120,16 @@ final class KanbanCardDetailStateTests: XCTestCase {
     }
 
     func testRefreshStartedBeforeCommentCannotReplaceNewerDetail() async throws {
-        let client = StaleDetailClient()
+        let client = makeClient(details: [.success(.baseline), .success(.baseline), .success(.withComment)])
+        let staleRead = client.detail.hold(call: 2)
         let state = makeState(client: client)
         await state.load()
 
         let staleRefresh = Task { await state.reconcile(revision: 1) }
-        await fulfillment(of: [client.staleReadStarted], timeout: 5)
+        await fulfillment(of: [staleRead], timeout: 5)
         state.commentDraft = "Ready for review"
         await state.submitComment(allowsMutation: true)
-        await client.finishStaleRead()
+        client.detail.release(call: 2)
         await staleRefresh.value
 
         XCTAssertEqual(state.commentSubmission, .succeeded)
@@ -143,15 +138,16 @@ final class KanbanCardDetailStateTests: XCTestCase {
     }
 
     func testStaleMissingEntityCheckCannotReplaceNewerSuccessfulDetail() async throws {
-        let client = StaleMissingEntityClient()
+        let client = makeClient(details: [.failure(APIError.http(statusCode: 404, body: nil)), .success(.baseline)], boards: .other)
+        let boardRead = client.boards.hold(call: 1)
         let state = makeState(client: client)
 
         let missingLoad = Task { await state.load() }
-        await fulfillment(of: [client.boardReadStarted], timeout: 5)
+        await fulfillment(of: [boardRead], timeout: 5)
         await state.refresh()
         XCTAssertEqual(state.loadState, .loaded)
 
-        await client.finishBoardRead()
+        client.boards.release(call: 1)
         await missingLoad.value
 
         XCTAssertEqual(state.loadState, .loaded)
@@ -160,7 +156,7 @@ final class KanbanCardDetailStateTests: XCTestCase {
 
     func testMissingCardAndBoardUseReconciledExplanatoryStates() async {
         let notFound = APIError.http(statusCode: 404, body: #"{"error":"not found"}"#)
-        let missingCardClient = CardDetailClient(
+        let missingCardClient = makeClient(
             details: [.failure(notFound)],
             boards: .main
         )
@@ -168,7 +164,7 @@ final class KanbanCardDetailStateTests: XCTestCase {
         await missingCard.load()
         XCTAssertEqual(missingCard.loadState, .missingCard)
 
-        let missingBoardClient = CardDetailClient(
+        let missingBoardClient = makeClient(
             details: [.failure(notFound)],
             boards: .other
         )
@@ -178,12 +174,12 @@ final class KanbanCardDetailStateTests: XCTestCase {
     }
 
     func testWorkerLogDistinguishesAbsentTruncatedAndFailed() async {
-        let absentClient = CardDetailClient(logResult: .success(.absent))
+        let absentClient = makeClient(logResult: .success(.absent))
         let absent = makeState(client: absentClient)
         await absent.loadWorkerLog()
         XCTAssertEqual(absent.workerLogState, .absent)
 
-        let truncatedClient = CardDetailClient(logResult: .success(.truncatedFixture))
+        let truncatedClient = makeClient(logResult: .success(.truncatedFixture))
         let truncated = makeState(client: truncatedClient)
         await truncated.loadWorkerLog()
         guard case let .loaded(log) = truncated.workerLogState else {
@@ -191,7 +187,7 @@ final class KanbanCardDetailStateTests: XCTestCase {
         }
         XCTAssertEqual(log.truncated, true)
 
-        let failedClient = CardDetailClient(
+        let failedClient = makeClient(
             logResult: .failure(APIError.network(underlying: URLError(.notConnectedToInternet)))
         )
         let failed = makeState(client: failedClient)
@@ -199,123 +195,22 @@ final class KanbanCardDetailStateTests: XCTestCase {
         XCTAssertEqual(failed.workerLogState, .failed)
     }
 
-    private func makeState(client: any KanbanDataClient) -> KanbanCardDetailState {
-        KanbanCardDetailState(cardID: "CARD-1", board: "main", client: client)
-    }
-}
-
-private actor CardDetailClient: KanbanDataClient {
-    private var details: [Result<KanbanCardDetailEnvelope, Error>]
-    private let boardsResponse: KanbanBoardsResponse
-    private let commentResult: Result<KanbanAddCommentResponse, Error>
-    private let logResult: Result<KanbanWorkerLog, Error>
-    private(set) var submittedBodies: [String] = []
-    private(set) var commentCallCount = 0
-    private(set) var detailCallCount = 0
-    private(set) var boardCallCount = 0
-
-    init(
+    private func makeClient(
         details: [Result<KanbanCardDetailEnvelope, Error>] = [],
         boards: KanbanBoardsResponse = .main,
         commentResult: Result<KanbanAddCommentResponse, Error> = .success(.accepted),
         logResult: Result<KanbanWorkerLog, Error> = .success(.absent)
-    ) {
-        self.details = details
-        boardsResponse = boards
-        self.commentResult = commentResult
-        self.logResult = logResult
+    ) -> KanbanFake {
+        let client = KanbanFake()
+        client.detail.replies(details)
+        client.boards.replies([.success(boards)])
+        client.comment.replies([commentResult])
+        client.log.replies([logResult])
+        return client
     }
 
-    func kanbanConfiguration() -> KanbanConfiguration { decode(#"{"columns":["ready"],"read_only":false}"#) }
-    func kanbanBoards() -> KanbanBoardsResponse {
-        boardCallCount += 1
-        return boardsResponse
-    }
-    func kanbanBoard(_ request: KanbanBoardRequest) -> KanbanBoardSnapshot { decode(#"{"changed":true,"columns":[{"name":"ready","tasks":[]}],"read_only":false}"#) }
-    func kanbanStats(board: String) -> KanbanStats { decode("{}") }
-    func kanbanAssignees(board: String) -> KanbanAssigneeHistory { decode("{}") }
-    func kanbanEvents(_ request: KanbanEventsRequest) -> KanbanEventsEnvelope { decode("{}") }
-
-    func kanbanCardDetail(_ request: KanbanCardDetailRequest) throws -> KanbanCardDetailEnvelope {
-        detailCallCount += 1
-        guard !details.isEmpty else { return .baseline }
-        return try details.removeFirst().get()
-    }
-
-    func kanbanWorkerLog(_ request: KanbanWorkerLogRequest) throws -> KanbanWorkerLog {
-        try logResult.get()
-    }
-
-    func addKanbanComment(_ request: KanbanAddCommentRequest) throws -> KanbanAddCommentResponse {
-        commentCallCount += 1
-        submittedBodies.append(request.body)
-        return try commentResult.get()
-    }
-}
-
-private actor StaleMissingEntityClient: KanbanDataClient {
-    private var detailCallCount = 0
-    private var boardContinuation: CheckedContinuation<KanbanBoardsResponse, Never>?
-    nonisolated let boardReadStarted = XCTestExpectation(description: "the Board read is held")
-
-    func kanbanConfiguration() -> KanbanConfiguration { decode(#"{"columns":["ready"],"read_only":false}"#) }
-    func kanbanBoards() async -> KanbanBoardsResponse {
-        return await withCheckedContinuation {
-            boardContinuation = $0
-            boardReadStarted.fulfill()
-        }
-    }
-    func kanbanBoard(_ request: KanbanBoardRequest) -> KanbanBoardSnapshot { decode(#"{"changed":true,"columns":[{"name":"ready","tasks":[]}],"read_only":false}"#) }
-    func kanbanStats(board: String) -> KanbanStats { decode("{}") }
-    func kanbanAssignees(board: String) -> KanbanAssigneeHistory { decode("{}") }
-    func kanbanEvents(_ request: KanbanEventsRequest) -> KanbanEventsEnvelope { decode("{}") }
-
-    func kanbanCardDetail(_ request: KanbanCardDetailRequest) throws -> KanbanCardDetailEnvelope {
-        detailCallCount += 1
-        if detailCallCount == 1 {
-            throw APIError.http(statusCode: 404, body: nil)
-        }
-        return .baseline
-    }
-
-    func finishBoardRead() {
-        boardContinuation?.resume(returning: .other)
-        boardContinuation = nil
-    }
-}
-
-private actor StaleDetailClient: KanbanDataClient {
-    private var detailCallCount = 0
-    private var staleContinuation: CheckedContinuation<KanbanCardDetailEnvelope, Never>?
-    nonisolated let staleReadStarted = XCTestExpectation(description: "the stale detail read is held")
-
-    func kanbanConfiguration() -> KanbanConfiguration { decode(#"{"columns":["ready"],"read_only":false}"#) }
-    func kanbanBoards() -> KanbanBoardsResponse { .main }
-    func kanbanBoard(_ request: KanbanBoardRequest) -> KanbanBoardSnapshot { decode(#"{"changed":true,"columns":[{"name":"ready","tasks":[]}],"read_only":false}"#) }
-    func kanbanStats(board: String) -> KanbanStats { decode("{}") }
-    func kanbanAssignees(board: String) -> KanbanAssigneeHistory { decode("{}") }
-    func kanbanEvents(_ request: KanbanEventsRequest) -> KanbanEventsEnvelope { decode("{}") }
-
-    func kanbanCardDetail(_ request: KanbanCardDetailRequest) async -> KanbanCardDetailEnvelope {
-        detailCallCount += 1
-        switch detailCallCount {
-        case 1:
-            return .baseline
-        case 2:
-            return await withCheckedContinuation {
-                staleContinuation = $0
-                staleReadStarted.fulfill()
-            }
-        default:
-            return .withComment
-        }
-    }
-
-    func addKanbanComment(_ request: KanbanAddCommentRequest) -> KanbanAddCommentResponse { .accepted }
-
-    func finishStaleRead() {
-        staleContinuation?.resume(returning: .baseline)
-        staleContinuation = nil
+    private func makeState(client: any KanbanDataClient) -> KanbanCardDetailState {
+        KanbanCardDetailState(cardID: "CARD-1", board: "main", client: client)
     }
 }
 
@@ -335,25 +230,19 @@ private extension KanbanCardDetailEnvelope {
 }
 
 private extension KanbanBoardsResponse {
-    static let main: Self = decode(#"{"boards":[{"slug":"main"}],"current":"main","read_only":false}"#)
-    static let other: Self = decode(#"{"boards":[{"slug":"other"}],"current":"other","read_only":false}"#)
+    static let main: Self = kanbanDecode(#"{"boards":[{"slug":"main"}],"current":"main","read_only":false}"#)
+    static let other: Self = kanbanDecode(#"{"boards":[{"slug":"other"}],"current":"other","read_only":false}"#)
 }
 
 private extension KanbanAddCommentResponse {
-    static let accepted: Self = decode(#"{"ok":true,"comment_id":1,"read_only":false}"#)
+    static let accepted: Self = kanbanDecode(#"{"ok":true,"comment_id":1,"read_only":false}"#)
 }
 
 private extension KanbanWorkerLog {
-    static let absent: Self = decode(#"{"task_id":"CARD-1","exists":false,"size_bytes":0,"content":"","truncated":false}"#)
-    static let truncatedFixture: Self = decode(#"{"task_id":"CARD-1","exists":true,"size_bytes":70000,"content":"tail","truncated":true}"#)
+    static let absent: Self = kanbanDecode(#"{"task_id":"CARD-1","exists":false,"size_bytes":0,"content":"","truncated":false}"#)
+    static let truncatedFixture: Self = kanbanDecode(#"{"task_id":"CARD-1","exists":true,"size_bytes":70000,"content":"tail","truncated":true}"#)
 }
 
 private func decodeDetail(_ json: String) -> KanbanCardDetailEnvelope {
-    decode(json)
-}
-
-private func decode<T: Decodable>(_ json: String) -> T {
-    let decoder = JSONDecoder()
-    decoder.keyDecodingStrategy = .convertFromSnakeCase
-    return try! decoder.decode(T.self, from: Data(json.utf8))
+    kanbanDecode(json)
 }

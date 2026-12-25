@@ -11,7 +11,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
 
 
     func testVisibleBoardStartsAtSnapshotCursorAndCoalescesEventBurst() async throws {
-        let client = LiveKanbanClient(boardResults: [.success(.rich), .success(.newer)])
+        let client = makeClient(boardResults: [.success(.rich), .success(.newer)])
         let stream = KanbanStreamSpy()
         let state = makeState(client: client, stream: stream)
 
@@ -26,18 +26,15 @@ final class KanbanLiveUpdateTests: XCTestCase {
 
         await until("the burst's refresh") { state.snapshot?.latestEventID == 13 }
         XCTAssertEqual(state.liveCursor, 13)
-        let requests = await client.boardRequests
-        XCTAssertEqual(requests.count, 2)
-        XCTAssertNil(requests.last?.since)
-        let statsCallCount = await client.statsCallCount
-        let assigneeCallCount = await client.assigneeCallCount
-        XCTAssertEqual(statsCallCount, 1)
-        XCTAssertEqual(assigneeCallCount, 1)
+        XCTAssertEqual(client.board.requests.count, 2)
+        XCTAssertNil(client.board.requests.last?.since)
+        XCTAssertEqual(client.stats.count, 1)
+        XCTAssertEqual(client.assignees.count, 1)
         state.setVisible(false)
     }
 
     func testLiveRefreshOfBoardOnScreenHidesTheLoadingRow() async throws {
-        let client = GatedLiveKanbanClient()
+        let client = makeClient(boardResults: [.success(.rich), .success(.cursor12)], holding: 2...2)
         let stream = KanbanStreamSpy()
         let state = makeState(client: client, stream: stream)
 
@@ -45,19 +42,19 @@ final class KanbanLiveUpdateTests: XCTestCase {
         state.setVisible(true)
         stream.emit(.hello(cursor: 11, board: "main"))
         stream.emit(Self.eventsFrame(cursor: 12, kind: "task.updated"))
-        await fulfillment(of: [client.boardCalls(reaching: 2)], timeout: 5)
+        await fulfillment(of: [client.board.calls(reaching: 2)], timeout: 5)
 
         XCTAssertTrue(state.isRefreshing)
         XCTAssertNotNil(state.snapshot)
         XCTAssertFalse(state.showsBoardLoadingRow)
 
-        await client.release(.cursor12)
+        client.board.release(call: 2)
         await until("the refresh at cursor 12") { state.snapshot?.latestEventID == 12 && !state.isRefreshing }
         state.setVisible(false)
     }
 
     func testBurstDuringLiveRefreshQueuesOneFollowUpInsteadOfCancelling() async throws {
-        let client = GatedLiveKanbanClient()
+        let client = makeClient(boardResults: [.success(.rich), .success(.cursor12), .success(.cursor14)], holding: 2...3)
         let stream = KanbanStreamSpy()
         let probe = RefreshingProbe()
         let state = makeState(client: client, stream: stream, sleep: { duration in
@@ -71,29 +68,26 @@ final class KanbanLiveUpdateTests: XCTestCase {
         state.setVisible(true)
         stream.emit(.hello(cursor: 11, board: "main"))
         stream.emit(Self.eventsFrame(cursor: 12, kind: "task.updated"))
-        await fulfillment(of: [client.boardCalls(reaching: 2)], timeout: 5)
+        await fulfillment(of: [client.board.calls(reaching: 2)], timeout: 5)
 
         stream.emit(Self.eventsFrame(cursor: 13, kind: "task.updated"))
         stream.emit(Self.eventsFrame(cursor: 14, kind: "task.updated"))
-        await client.release(.cursor12)
+        client.board.release(call: 2)
 
-        await fulfillment(of: [client.boardCalls(reaching: 3)], timeout: 5)
+        await fulfillment(of: [client.board.calls(reaching: 3)], timeout: 5)
         XCTAssertEqual(state.snapshot?.latestEventID, 12)
-        await client.release(.cursor14)
+        client.board.release(call: 3)
         await until("the refresh at cursor 14") { state.snapshot?.latestEventID == 14 && !state.isRefreshing }
 
-        let boardCallCount = await client.boardCallCount
-        let statsCallCount = await client.statsCallCount
-        let assigneeCallCount = await client.assigneeCallCount
-        XCTAssertEqual(boardCallCount, 3)
-        XCTAssertEqual(statsCallCount, 1)
-        XCTAssertEqual(assigneeCallCount, 1)
+        XCTAssertEqual(client.board.count, 3)
+        XCTAssertEqual(client.stats.count, 1)
+        XCTAssertEqual(client.assignees.count, 1)
         XCTAssertEqual(probe.refreshingAtEachSleep, [false, false])
         state.setVisible(false)
     }
 
     func testLiveRefreshThatSupersedesAPullFinishesItsStatsAndAssigneeReads() async throws {
-        let client = GatedLiveKanbanClient()
+        let client = makeClient(boardResults: [.success(.rich), .success(.cursor12)], holding: 2...3)
         let stream = KanbanStreamSpy()
         let state = makeState(client: client, stream: stream)
 
@@ -102,22 +96,21 @@ final class KanbanLiveUpdateTests: XCTestCase {
         stream.emit(.hello(cursor: 11, board: "main"))
 
         let pull = Task { await state.refresh() }
-        await fulfillment(of: [client.boardCalls(reaching: 2)], timeout: 5)
+        await fulfillment(of: [client.board.calls(reaching: 2)], timeout: 5)
         stream.emit(Self.eventsFrame(cursor: 12, kind: "task.updated"))
-        await fulfillment(of: [client.boardCalls(reaching: 3)], timeout: 5)
-        await client.release(.cursor12)
+        await fulfillment(of: [client.board.calls(reaching: 3)], timeout: 5)
+        client.board.release(call: 2)
         await pull.value
-        await client.release(.cursor12)
+        client.board.release(call: 3)
 
-        await fulfillment(of: [client.assigneeCalls(reaching: 2)], timeout: 5)
+        await fulfillment(of: [client.assignees.calls(reaching: 2)], timeout: 5)
         await until("the live refresh finishes") { !state.isRefreshing }
-        let statsCallCount = await client.statsCallCount
-        XCTAssertEqual(statsCallCount, 2)
+        XCTAssertEqual(client.stats.count, 2)
         state.setVisible(false)
     }
 
     func testSuspendDuringLiveRefreshDoesNotSwallowTheNextBurst() async throws {
-        let client = GatedLiveKanbanClient()
+        let client = makeClient(boardResults: [.success(.rich), .success(.cursor12), .success(.cursor14), .success(.cursor15)], holding: 2...4)
         let stream = KanbanStreamSpy()
         let state = makeState(client: client, stream: stream)
 
@@ -125,30 +118,28 @@ final class KanbanLiveUpdateTests: XCTestCase {
         state.setVisible(true)
         stream.emit(.hello(cursor: 11, board: "main"))
         stream.emit(Self.eventsFrame(cursor: 12, kind: "task.updated"))
-        await fulfillment(of: [client.boardCalls(reaching: 2)], timeout: 5)
+        await fulfillment(of: [client.board.calls(reaching: 2)], timeout: 5)
 
         state.setVisible(false)
         state.setVisible(true)
         stream.emit(.hello(cursor: 12, board: "main"))
         stream.emit(Self.eventsFrame(cursor: 13, kind: "task.updated"))
 
-        await fulfillment(of: [client.boardCalls(reaching: 3)], timeout: 5)
-        await client.release(.cursor12)
-        await fulfillment(of: [client.resumedFetches(reaching: 1)], timeout: 5)
-        let resumedFetchCount = await client.resumedFetchCount
-        XCTAssertEqual(resumedFetchCount, 1)
+        await fulfillment(of: [client.board.calls(reaching: 3)], timeout: 5)
+        client.board.release(call: 2)
+        await fulfillment(of: [client.board.releases(reaching: 1)], timeout: 5)
 
         stream.emit(Self.eventsFrame(cursor: 15, kind: "task.updated"))
-        await client.release(.cursor14)
-        await fulfillment(of: [client.boardCalls(reaching: 4)], timeout: 5)
+        client.board.release(call: 3)
+        await fulfillment(of: [client.board.calls(reaching: 4)], timeout: 5)
         XCTAssertEqual(state.snapshot?.latestEventID, 14)
-        await client.release(.cursor15)
+        client.board.release(call: 4)
         await until("the refresh at cursor 15") { state.snapshot?.latestEventID == 15 && !state.isRefreshing }
         state.setVisible(false)
     }
 
     func testReturningFromCardResumesStreamFromAdvancedCursorWithoutReload() async throws {
-        let client = LiveKanbanClient(boardResults: [.success(.rich), .success(.newer)])
+        let client = makeClient(boardResults: [.success(.rich), .success(.newer)])
         let stream = KanbanStreamSpy()
         let state = makeState(client: client, stream: stream)
 
@@ -166,13 +157,12 @@ final class KanbanLiveUpdateTests: XCTestCase {
 
         XCTAssertEqual(stream.starts.count, 2)
         XCTAssertEqual(stream.starts.last?.since, 13)
-        let boardCallCount = await client.boardCallCount
-        XCTAssertEqual(boardCallCount, 2)
+        XCTAssertEqual(client.board.count, 2)
         state.setVisible(false)
     }
 
     func testReturningFromCardRefreshesBoardWhenPopCancelledLiveRefresh() async throws {
-        let client = LiveKanbanClient(boardResults: [.success(.rich), .success(.newer)])
+        let client = makeClient(boardResults: [.success(.rich), .success(.newer)])
         let stream = KanbanStreamSpy()
         let state = makeState(
             client: client,
@@ -196,15 +186,14 @@ final class KanbanLiveUpdateTests: XCTestCase {
         state.setVisible(true)
 
         XCTAssertEqual(state.snapshot?.latestEventID, 13)
-        let requests = await client.boardRequests
-        XCTAssertEqual(requests.count, 2)
-        XCTAssertNil(requests.last?.since)
+        XCTAssertEqual(client.board.requests.count, 2)
+        XCTAssertNil(client.board.requests.last?.since)
         XCTAssertEqual(stream.starts.last?.since, 13)
         state.setVisible(false)
     }
 
     func testRepeatedFailuresFallBackToPollingWithoutRequestStorm() async throws {
-        let client = LiveKanbanClient(
+        let client = makeClient(
             boardResults: [.success(.rich), .success(.newer)],
             eventsResult: .success(.events(cursor: 13))
         )
@@ -231,17 +220,16 @@ final class KanbanLiveUpdateTests: XCTestCase {
         stream.failCurrent()
 
         await until("live updates are delayed") { state.liveUpdatesDelayed }
-        await fulfillment(of: [client.boardCalls(reaching: 2)], timeout: 5)
+        await fulfillment(of: [client.board.calls(reaching: 2)], timeout: 5)
         await until("the second polling interval") { polling.intervalsStarted == 2 }
-        let eventCallCount = await client.eventCallCount
-        XCTAssertEqual(eventCallCount, 1)
+        XCTAssertEqual(client.events.count, 1)
         XCTAssertEqual(state.liveCursor, 13)
         XCTAssertEqual(stream.starts.count, 3)
         state.setVisible(false)
     }
 
     func testDisconnectPreservesSnapshotAndFullRefreshRecoversBeforeActionSeam() async {
-        let client = LiveKanbanClient(boardResults: [
+        let client = makeClient(boardResults: [
             .success(.rich),
             .failure(APIError.network(underlying: URLError(.notConnectedToInternet))),
             .success(.newer)
@@ -272,7 +260,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
     }
 
     func testBackgroundSuspendsAndForegroundReconcilesBeforeRestartingStream() async {
-        let client = LiveKanbanClient(boardResults: [.success(.rich), .success(.newer)])
+        let client = makeClient(boardResults: [.success(.rich), .success(.newer)])
         let stream = KanbanStreamSpy()
         let state = makeState(client: client, stream: stream)
 
@@ -287,22 +275,18 @@ final class KanbanLiveUpdateTests: XCTestCase {
 
         await state.setScenePhase(.active)
 
-        let boardRequests = await client.boardRequests
-        let boardsCallCount = await client.boardsCallCount
-        let statsCallCount = await client.statsCallCount
-        let assigneeCallCount = await client.assigneeCallCount
-        XCTAssertEqual(boardRequests.count, 2)
-        XCTAssertEqual(boardRequests.last?.since, 11)
+        XCTAssertEqual(client.board.requests.count, 2)
+        XCTAssertEqual(client.board.requests.last?.since, 11)
         XCTAssertEqual(state.snapshot?.latestEventID, 13)
-        XCTAssertEqual(boardsCallCount, 2)
-        XCTAssertEqual(statsCallCount, 2)
-        XCTAssertEqual(assigneeCallCount, 2)
+        XCTAssertEqual(client.boards.count, 2)
+        XCTAssertEqual(client.stats.count, 2)
+        XCTAssertEqual(client.assignees.count, 2)
         XCTAssertEqual(stream.starts.count, 2)
         state.setVisible(false)
     }
 
     func testInactiveOverlayKeepsStreamAndBoardWithoutRequests() async throws {
-        let client = LiveKanbanClient(boardResults: [.success(.rich), .success(.newer)])
+        let client = makeClient(boardResults: [.success(.rich), .success(.newer)])
         let stream = KanbanStreamSpy()
         let state = makeState(client: client, stream: stream)
 
@@ -314,12 +298,9 @@ final class KanbanLiveUpdateTests: XCTestCase {
         await state.setScenePhase(.inactive)
         await state.setScenePhase(.active)
 
-        let boardCallCount = await client.boardCallCount
-        let boardsCallCount = await client.boardsCallCount
-        let statsCallCount = await client.statsCallCount
-        XCTAssertEqual(boardCallCount, 1)
-        XCTAssertEqual(boardsCallCount, 1)
-        XCTAssertEqual(statsCallCount, 1)
+        XCTAssertEqual(client.board.count, 1)
+        XCTAssertEqual(client.boards.count, 1)
+        XCTAssertEqual(client.stats.count, 1)
         XCTAssertEqual(stream.stopCount, stopCount)
         XCTAssertEqual(stream.starts.count, 1)
         XCTAssertEqual(state.detailRefreshRevision, revision)
@@ -330,7 +311,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
     }
 
     func testForegroundWithoutNewEventsKeepsBoardAndResumesFromCursor() async {
-        let client = LiveKanbanClient(boardResults: [.success(.rich), .success(.unchanged(latest: 11))])
+        let client = makeClient(boardResults: [.success(.rich), .success(.unchanged(latest: 11))])
         let stream = KanbanStreamSpy()
         let state = makeState(client: client, stream: stream)
 
@@ -342,15 +323,11 @@ final class KanbanLiveUpdateTests: XCTestCase {
         await state.setScenePhase(.background)
         await state.setScenePhase(.active)
 
-        let boardRequests = await client.boardRequests
-        let boardsCallCount = await client.boardsCallCount
-        let statsCallCount = await client.statsCallCount
-        let assigneeCallCount = await client.assigneeCallCount
-        XCTAssertEqual(boardRequests.count, 2)
-        XCTAssertEqual(boardRequests.last?.since, 11)
-        XCTAssertEqual(boardsCallCount, 1)
-        XCTAssertEqual(statsCallCount, 1)
-        XCTAssertEqual(assigneeCallCount, 1)
+        XCTAssertEqual(client.board.requests.count, 2)
+        XCTAssertEqual(client.board.requests.last?.since, 11)
+        XCTAssertEqual(client.boards.count, 1)
+        XCTAssertEqual(client.stats.count, 1)
+        XCTAssertEqual(client.assignees.count, 1)
         XCTAssertEqual(state.snapshot, snapshot)
         XCTAssertEqual(state.detailRefreshRevision, revision)
         XCTAssertFalse(state.isRefreshing)
@@ -360,10 +337,8 @@ final class KanbanLiveUpdateTests: XCTestCase {
     }
 
     func testUnchangedForegroundRetriesStatsThatFailedEarlier() async {
-        let client = LiveKanbanClient(
-            boardResults: [.success(.rich), .success(.unchanged(latest: 11))],
-            statsFailures: 1
-        )
+        let client = makeClient(boardResults: [.success(.rich), .success(.unchanged(latest: 11))])
+        client.stats.replies([.failure(APIError.network(underlying: URLError(.timedOut))), .success(kanbanDecode("{}"))])
         let stream = KanbanStreamSpy()
         let state = makeState(client: client, stream: stream)
 
@@ -374,17 +349,15 @@ final class KanbanLiveUpdateTests: XCTestCase {
         await state.setScenePhase(.background)
         await state.setScenePhase(.active)
 
-        let boardRequests = await client.boardRequests
-        let statsCallCount = await client.statsCallCount
-        XCTAssertEqual(boardRequests.last?.since, 11)
-        XCTAssertEqual(statsCallCount, 2)
+        XCTAssertEqual(client.board.requests.last?.since, 11)
+        XCTAssertEqual(client.stats.count, 2)
         XCTAssertNotNil(state.stats)
         XCTAssertFalse(state.capabilityWarnings.contains(.statsUnavailable))
         state.setVisible(false)
     }
 
     func testForegroundAfterFailedFilterRefreshReloadsWithoutCursor() async {
-        let client = LiveKanbanClient(boardResults: [
+        let client = makeClient(boardResults: [
             .success(.rich),
             .failure(APIError.http(statusCode: 500, body: nil)),
             .success(.newer)
@@ -401,17 +374,16 @@ final class KanbanLiveUpdateTests: XCTestCase {
         await state.setScenePhase(.background)
         await state.setScenePhase(.active)
 
-        let boardRequests = await client.boardRequests
-        XCTAssertEqual(boardRequests.count, 3)
-        XCTAssertEqual(boardRequests.last?.tenant, "acme")
-        XCTAssertNil(boardRequests.last?.since)
+        XCTAssertEqual(client.board.requests.count, 3)
+        XCTAssertEqual(client.board.requests.last?.tenant, "acme")
+        XCTAssertNil(client.board.requests.last?.since)
         XCTAssertEqual(state.snapshot?.latestEventID, 13)
         XCTAssertFalse(state.refreshFailed)
         state.setVisible(false)
     }
 
     func testForegroundBoardCollectionFailureStillRefreshesAndRestartsStream() async {
-        let client = LiveKanbanClient(
+        let client = makeClient(
             boardResults: [.success(.rich), .success(.newer)],
             boardsResults: [.success(.single), .success(.incomplete)]
         )
@@ -424,8 +396,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
 
         await state.setScenePhase(.active)
 
-        let boardCallCount = await client.boardCallCount
-        XCTAssertEqual(boardCallCount, 2)
+        XCTAssertEqual(client.board.count, 2)
         XCTAssertEqual(state.snapshot?.latestEventID, 13)
         XCTAssertEqual(stream.starts.count, 2)
         XCTAssertTrue(state.refreshFailed)
@@ -434,7 +405,8 @@ final class KanbanLiveUpdateTests: XCTestCase {
     }
 
     func testForegroundRefreshCannotStopNewBoardStreamAfterBoardSwitch() async throws {
-        let client = ForegroundBoardSwitchClient()
+        let client = makeClient(boards: .multiple, boardResults: [.success(.rich), .success(.newer), .success(.release)])
+        let foregroundRead = client.board.hold(call: 2)
         let stream = KanbanStreamSpy()
         let state = KanbanFeatureState(
             server: URL(string: "https://example.test")!,
@@ -453,11 +425,11 @@ final class KanbanLiveUpdateTests: XCTestCase {
         await state.setScenePhase(.background)
 
         let foreground = Task { await state.setScenePhase(.active) }
-        await fulfillment(of: [client.foregroundRequestHeld], timeout: 5)
+        await fulfillment(of: [foregroundRead], timeout: 5)
         await state.selectBoard("release")
         let stopCountAfterSwitch = stream.stopCount
 
-        await client.finishForegroundRequest()
+        client.board.release(call: 2)
         await foreground.value
 
         XCTAssertEqual(state.selectedBoardSlug, "release")
@@ -467,7 +439,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
     }
 
     func testBoardSwitchTearsDownOldGenerationAndReconnectsPinnedToNewBoard() async throws {
-        let client = LiveKanbanClient(
+        let client = makeClient(
             boards: .multiple,
             boardResults: [.success(.rich), .success(.release), .success(.releaseUpdated)]
         )
@@ -486,13 +458,12 @@ final class KanbanLiveUpdateTests: XCTestCase {
         stream.emit(Self.eventsFrame(cursor: 21, kind: "task.created"))
 
         await until("the new Board's refresh") { state.snapshot?.latestEventID == 21 }
-        let boardCallCount = await client.boardCallCount
-        XCTAssertEqual(boardCallCount, 3)
+        XCTAssertEqual(client.board.count, 3)
         state.setVisible(false)
     }
 
     func testPullToRefreshRetriesDelayedStreamAndNoticeClearsOnlyAfterHello() async throws {
-        let client = LiveKanbanClient(boardResults: [.success(.rich), .success(.newer)])
+        let client = makeClient(boardResults: [.success(.rich), .success(.newer)])
         let stream = KanbanStreamSpy()
         let state = makeState(
             client: client,
@@ -524,7 +495,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
     }
 
     func testPollingDelayDoesNotRetainFeatureState() async throws {
-        let client = LiveKanbanClient(boardResults: [.success(.rich)])
+        let client = makeClient(boardResults: [.success(.rich)])
         let stream = KanbanStreamSpy()
         var state: KanbanFeatureState? = makeState(
             client: client,
@@ -553,7 +524,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
     }
 
     func testThreeHermesFailuresPollTheBoardUntilTheSocketOpensAgain() async {
-        let client = LiveKanbanClient(boardResults: [.success(.rich), .success(.unchanged(latest: 11))], backend: .hermes)
+        let client = makeClient(boardResults: [.success(.rich), .success(.unchanged(latest: 11))], backend: .hermes)
         let stream = KanbanStreamSpy()
         let clock = ScriptedClock(parking: [Self.pollingInterval])
         let state = makeState(client: client, stream: stream, timing: Self.hermesTiming, sleep: clock.sleep)
@@ -569,8 +540,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
 
         clock.resume(Self.pollingInterval)
         await until("the poll's reload, then the next wait") { clock.durations.filter { $0 == Self.pollingInterval }.count == 2 }
-        let boardRequests = await client.boardRequests
-        XCTAssertEqual(boardRequests.map(\.since), [nil, 11], "the poll asks whether the Board moved past the one on screen")
+        XCTAssertEqual(client.board.requests.map(\.since), [nil, 11], "the poll asks whether the Board moved past the one on screen")
         XCTAssertEqual(state.allCards.map(\.cardID), ["CARD-1"], "an unmoved Board stays as it is")
         XCTAssertTrue(state.liveUpdatesDelayed)
 
@@ -582,7 +552,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
     }
 
     func testAHermesPollAfterARefusedForegroundCheckReopensTheSocket() async {
-        let client = LiveKanbanClient(boardResults: [
+        let client = makeClient(boardResults: [
             .success(.rich),
             .failure(BotFailure.rejected(502)),
             .success(.unchanged(latest: 11))
@@ -609,7 +579,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
     }
 
     func testAHermesBoardReloadBelowTheCursorResetsItAndReconnects() async {
-        let client = LiveKanbanClient(boardResults: [.success(.rich), .success(.recreated)], backend: .hermes)
+        let client = makeClient(boardResults: [.success(.rich), .success(.recreated)], backend: .hermes)
         let stream = KanbanStreamSpy()
         let state = makeState(client: client, stream: stream, sleep: ScriptedClock().sleep)
 
@@ -629,7 +599,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
         let host = KanbanSocketHost()
         let socketClock = ScriptedClock(parking: [.seconds(25)])
         let stateClock = ScriptedClock()
-        let client = LiveKanbanClient(boardResults: [.success(.rich), .success(.cursor12)], backend: .hermes)
+        let client = makeClient(boardResults: [.success(.rich), .success(.cursor12)], backend: .hermes)
         let state = KanbanFeatureState(
             server: URL(string: "https://hermes-home.example")!,
             client: client,
@@ -767,6 +737,22 @@ final class KanbanLiveUpdateTests: XCTestCase {
         XCTAssertEqual(events.frames, [.opened, .opened])
         XCTAssertEqual(events.failures, 0)
         client.stop()
+    }
+
+    private func makeClient(
+        boards: KanbanBoardsResponse = .single,
+        boardResults: [Result<KanbanBoardSnapshot, Error>],
+        eventsResult: Result<KanbanEventsEnvelope, Error> = .success(.events(cursor: 11)),
+        boardsResults: [Result<KanbanBoardsResponse, Error>]? = nil,
+        holding held: ClosedRange<Int>? = nil,
+        backend: KanbanBackend = .webui
+    ) -> KanbanFake {
+        let client = KanbanFake(backend: backend)
+        client.boards.replies(boardsResults ?? [.success(boards)])
+        client.board.replies(boardResults)
+        client.events.replies([eventsResult])
+        held?.forEach { client.board.hold(call: $0) }
+        return client
     }
 
     private func makeState(
@@ -1029,75 +1015,6 @@ private final class KanbanSocketEvents {
     var failure: @MainActor () -> Void { { [weak self] in self?.failures += 1 } }
 }
 
-private actor LiveKanbanClient: KanbanDataClient {
-    private var boardsResults: [Result<KanbanBoardsResponse, Error>]
-    private var boardResults: [Result<KanbanBoardSnapshot, Error>]
-    private let eventsResult: Result<KanbanEventsEnvelope, Error>
-    private(set) var boardRequests: [KanbanBoardRequest] = []
-    private(set) var boardsCallCount = 0
-    private(set) var eventCallCount = 0
-    private(set) var statsCallCount = 0
-    private(set) var assigneeCallCount = 0
-    private var statsFailuresRemaining: Int
-    private var boardCallLog = CallCount()
-    nonisolated let backend: KanbanBackend
-
-    init(
-        boards: KanbanBoardsResponse = .single,
-        boardResults: [Result<KanbanBoardSnapshot, Error>],
-        eventsResult: Result<KanbanEventsEnvelope, Error> = .success(.events(cursor: 11)),
-        boardsResults: [Result<KanbanBoardsResponse, Error>]? = nil,
-        statsFailures: Int = 0,
-        backend: KanbanBackend = .webui
-    ) {
-        self.backend = backend
-        self.boardsResults = boardsResults ?? [.success(boards)]
-        self.boardResults = boardResults
-        self.eventsResult = eventsResult
-        statsFailuresRemaining = statsFailures
-    }
-
-    var boardCallCount: Int { boardRequests.count }
-
-    func boardCalls(reaching count: Int) -> XCTestExpectation { boardCallLog.expectation(reaching: count) }
-
-    func kanbanConfiguration() -> KanbanConfiguration { .liveConfiguration }
-    func kanbanBoards() throws -> KanbanBoardsResponse {
-        boardsCallCount += 1
-        guard !boardsResults.isEmpty else { return .single }
-        if boardsResults.count > 1 {
-            return try boardsResults.removeFirst().get()
-        }
-        return try boardsResults[0].get()
-    }
-
-    func kanbanBoard(_ request: KanbanBoardRequest) throws -> KanbanBoardSnapshot {
-        boardRequests.append(request)
-        boardCallLog.record()
-        guard !boardResults.isEmpty else { return .newer }
-        return try boardResults.removeFirst().get()
-    }
-
-    func kanbanStats(board: String) throws -> KanbanStats {
-        statsCallCount += 1
-        if statsFailuresRemaining > 0 {
-            statsFailuresRemaining -= 1
-            throw APIError.network(underlying: URLError(.timedOut))
-        }
-        return .emptyStats
-    }
-
-    func kanbanAssignees(board: String) -> KanbanAssigneeHistory {
-        assigneeCallCount += 1
-        return .emptyHistory
-    }
-
-    func kanbanEvents(_ request: KanbanEventsRequest) throws -> KanbanEventsEnvelope {
-        eventCallCount += 1
-        return try eventsResult.get()
-    }
-}
-
 @MainActor
 private final class RefreshingProbe {
     weak var state: KanbanFeatureState?
@@ -1122,84 +1039,6 @@ private final class PollingProbe {
     }
 }
 
-private actor GatedLiveKanbanClient: KanbanDataClient {
-    private var boardCallLog = CallCount()
-    private(set) var statsCallCount = 0
-    private var assigneeCallLog = CallCount()
-    private var resumedFetchLog = CallCount()
-    private var pending: [CheckedContinuation<KanbanBoardSnapshot, Never>] = []
-
-    var boardCallCount: Int { boardCallLog.value }
-    var assigneeCallCount: Int { assigneeCallLog.value }
-    var resumedFetchCount: Int { resumedFetchLog.value }
-
-    func boardCalls(reaching count: Int) -> XCTestExpectation { boardCallLog.expectation(reaching: count) }
-    func assigneeCalls(reaching count: Int) -> XCTestExpectation { assigneeCallLog.expectation(reaching: count) }
-    func resumedFetches(reaching count: Int) -> XCTestExpectation { resumedFetchLog.expectation(reaching: count) }
-
-    func kanbanConfiguration() -> KanbanConfiguration { .liveConfiguration }
-    func kanbanBoards() -> KanbanBoardsResponse { .single }
-
-    func kanbanBoard(_ request: KanbanBoardRequest) async -> KanbanBoardSnapshot {
-        boardCallLog.record()
-        guard boardCallCount > 1 else { return .rich }
-        let snapshot = await withCheckedContinuation { pending.append($0) }
-        resumedFetchLog.record()
-        return snapshot
-    }
-
-    func release(_ snapshot: KanbanBoardSnapshot) {
-        guard !pending.isEmpty else { return }
-        pending.removeFirst().resume(returning: snapshot)
-    }
-
-    func kanbanStats(board: String) -> KanbanStats {
-        statsCallCount += 1
-        return .emptyStats
-    }
-
-    func kanbanAssignees(board: String) -> KanbanAssigneeHistory {
-        assigneeCallLog.record()
-        return .emptyHistory
-    }
-
-    func kanbanEvents(_ request: KanbanEventsRequest) -> KanbanEventsEnvelope { .events(cursor: 11) }
-}
-
-private actor ForegroundBoardSwitchClient: KanbanDataClient {
-    private var boardCallCount = 0
-    private var foregroundContinuation: CheckedContinuation<Void, Never>?
-    nonisolated let foregroundRequestHeld = XCTestExpectation(description: "the foreground read is held")
-
-    func kanbanConfiguration() -> KanbanConfiguration { .liveConfiguration }
-    func kanbanBoards() -> KanbanBoardsResponse { .multiple }
-
-    func kanbanBoard(_ request: KanbanBoardRequest) async -> KanbanBoardSnapshot {
-        boardCallCount += 1
-        switch boardCallCount {
-        case 1:
-            return .rich
-        case 2:
-            await withCheckedContinuation {
-                foregroundContinuation = $0
-                foregroundRequestHeld.fulfill()
-            }
-            return .newer
-        default:
-            return request.board == "release" ? .release : .newer
-        }
-    }
-
-    func finishForegroundRequest() {
-        foregroundContinuation?.resume()
-        foregroundContinuation = nil
-    }
-
-    func kanbanStats(board: String) -> KanbanStats { .emptyStats }
-    func kanbanAssignees(board: String) -> KanbanAssigneeHistory { .emptyHistory }
-    func kanbanEvents(_ request: KanbanEventsRequest) -> KanbanEventsEnvelope { .events(cursor: 11) }
-}
-
 private extension URL {
     func queryValue(_ name: String) -> String? {
         URLComponents(url: self, resolvingAgainstBaseURL: false)?
@@ -1207,48 +1046,30 @@ private extension URL {
     }
 }
 
-private extension KanbanConfiguration {
-    static let liveConfiguration: Self = decode(#"{"columns":["triage","ready"],"read_only":false}"#)
-}
-
 private extension KanbanBoardsResponse {
-    static let single: Self = decode(#"{"boards":[{"slug":"main","name":"Main"}],"current":"main","read_only":false}"#)
-    static let multiple: Self = decode(#"{"boards":[{"slug":"main","name":"Main"},{"slug":"release","name":"Release"}],"current":"main","read_only":false}"#)
-    static let incomplete: Self = decode(#"{"current":"main","read_only":false}"#)
+    static let single: Self = kanbanDecode(#"{"boards":[{"slug":"main","name":"Main"}],"current":"main","read_only":false}"#)
+    static let multiple: Self = kanbanDecode(#"{"boards":[{"slug":"main","name":"Main"},{"slug":"release","name":"Release"}],"current":"main","read_only":false}"#)
+    static let incomplete: Self = kanbanDecode(#"{"current":"main","read_only":false}"#)
 }
 
 private extension KanbanBoardSnapshot {
-    static let rich: Self = decode(#"{"changed":true,"latest_event_id":11,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-1","status":"ready"}]}]}"#)
-    static let newer: Self = decode(#"{"changed":true,"latest_event_id":13,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-2","status":"ready"}]}]}"#)
-    static let cursor12: Self = decode(#"{"changed":true,"latest_event_id":12,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-1","status":"ready"}]}]}"#)
-    static let cursor14: Self = decode(#"{"changed":true,"latest_event_id":14,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-3","status":"ready"}]}]}"#)
-    static let cursor15: Self = decode(#"{"changed":true,"latest_event_id":15,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-4","status":"ready"}]}]}"#)
-    static let release: Self = decode(#"{"changed":true,"latest_event_id":20,"read_only":false,"columns":[{"name":"triage","tasks":[]}]}"#)
+    static let rich: Self = kanbanDecode(#"{"changed":true,"latest_event_id":11,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-1","status":"ready"}]}]}"#)
+    static let newer: Self = kanbanDecode(#"{"changed":true,"latest_event_id":13,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-2","status":"ready"}]}]}"#)
+    static let cursor12: Self = kanbanDecode(#"{"changed":true,"latest_event_id":12,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-1","status":"ready"}]}]}"#)
+    static let cursor14: Self = kanbanDecode(#"{"changed":true,"latest_event_id":14,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-3","status":"ready"}]}]}"#)
+    static let cursor15: Self = kanbanDecode(#"{"changed":true,"latest_event_id":15,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-4","status":"ready"}]}]}"#)
+    static let release: Self = kanbanDecode(#"{"changed":true,"latest_event_id":20,"read_only":false,"columns":[{"name":"triage","tasks":[]}]}"#)
     static func unchanged(latest: Int) -> Self {
-        decode(#"{"changed":false,"latest_event_id":\#(latest),"read_only":false}"#)
+        kanbanDecode(#"{"changed":false,"latest_event_id":\#(latest),"read_only":false}"#)
     }
-    static let recreated: Self = decode(#"{"changed":true,"latest_event_id":3,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-9","status":"ready"}]}]}"#)
-    static let releaseUpdated: Self = decode(#"{"changed":true,"latest_event_id":21,"read_only":false,"columns":[{"name":"triage","tasks":[{"id":"REL-1","status":"triage"}]}]}"#)
+    static let recreated: Self = kanbanDecode(#"{"changed":true,"latest_event_id":3,"read_only":false,"columns":[{"name":"ready","tasks":[{"id":"CARD-9","status":"ready"}]}]}"#)
+    static let releaseUpdated: Self = kanbanDecode(#"{"changed":true,"latest_event_id":21,"read_only":false,"columns":[{"name":"triage","tasks":[{"id":"REL-1","status":"triage"}]}]}"#)
 }
 
 private extension KanbanEventsEnvelope {
     static func events(cursor: Int) -> Self {
-        decode(#"{"events":[{"id":\#(cursor),"task_id":"CARD-1","kind":"task.updated"}],"cursor":\#(cursor),"latest_event_id":\#(cursor),"read_only":false}"#)
+        kanbanDecode(#"{"events":[{"id":\#(cursor),"task_id":"CARD-1","kind":"task.updated"}],"cursor":\#(cursor),"latest_event_id":\#(cursor),"read_only":false}"#)
     }
-}
-
-private extension KanbanStats {
-    static let emptyStats: Self = decode(#"{"total":0,"by_status":{}}"#)
-}
-
-private extension KanbanAssigneeHistory {
-    static let emptyHistory: Self = decode(#"{"assignees":[]}"#)
-}
-
-private func decode<T: Decodable>(_ json: String) -> T {
-    let decoder = JSONDecoder()
-    decoder.keyDecodingStrategy = .convertFromSnakeCase
-    return try! decoder.decode(T.self, from: Data(json.utf8))
 }
 
 private func expectDeallocation(of object: AnyObject, _ expectation: XCTestExpectation) {
