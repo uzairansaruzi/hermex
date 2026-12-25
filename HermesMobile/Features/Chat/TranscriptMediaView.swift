@@ -693,16 +693,7 @@ struct TranscriptMediaPreviewView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if viewModel.isLoading && viewModel.previewData == nil {
-                    Group {
-                        if viewModel.transferFraction != nil {
-                            transferProgress.padding()
-                        } else {
-                            ProgressView("Loading media...")
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let errorMessage = viewModel.errorMessage, viewModel.previewData == nil {
+                if !viewModel.isLoading, let errorMessage = viewModel.errorMessage, viewModel.previewData == nil {
                     VStack(spacing: 0) {
                         transferProgress
                             .padding()
@@ -718,14 +709,19 @@ struct TranscriptMediaPreviewView: View {
                     }
                 } else if let image = viewModel.previewImage {
                     imageContent(image)
-                } else if let audioData = viewModel.audioData {
-                    audioContent(audioData)
                 } else if let asset = viewModel.videoAsset {
                     videoContent(asset)
                 } else if let videoURL = viewModel.videoFileURL {
                     videoContent(AVURLAsset(url: videoURL))
                 } else {
-                    unavailableContent()
+                    Group {
+                        if viewModel.transferFraction != nil {
+                            transferProgress.padding()
+                        } else {
+                            ProgressView("Loading media...")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .themedPageBackground()
@@ -851,20 +847,6 @@ struct TranscriptMediaPreviewView: View {
         .background(Color(.appCanvas))
     }
 
-    private func audioContent(_ data: Data) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            mediaHeader
-
-            InlineAudioPlayerView(title: item.reference.displayName) {
-                data
-            }
-            .frame(maxWidth: 360)
-        }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(.appCanvas))
-    }
-
     private func videoContent(_ asset: AVURLAsset) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             mediaHeader
@@ -884,36 +866,6 @@ struct TranscriptMediaPreviewView: View {
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(.appCanvas))
-    }
-
-    private func unavailableContent(_ message: String? = nil) -> some View {
-        ContentUnavailableView {
-            Label("No Preview", systemImage: unavailableIconName)
-        } description: {
-            VStack(spacing: 8) {
-                if let message {
-                    Text(message)
-                }
-                Text(item.displayPath ?? item.reference.rawReference)
-                    .font(AppFont.footnote())
-                    .fontDesign(.monospaced)
-                    .foregroundStyle(.appSecondary)
-                    .textSelection(.enabled)
-            }
-        }
-    }
-
-    private var unavailableIconName: String {
-        switch item.reference.mediaKind {
-        case .image:
-            "photo"
-        case .audio:
-            "waveform"
-        case .video:
-            "play.rectangle"
-        case .unsupported:
-            "doc.questionmark"
-        }
     }
 
     private var mediaHeader: some View {

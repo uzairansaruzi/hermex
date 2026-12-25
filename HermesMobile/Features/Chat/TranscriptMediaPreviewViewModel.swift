@@ -24,7 +24,6 @@ final class TranscriptMediaPreviewViewModel {
         didSet { previewImage = previewData.flatMap(UIImage.init(data:)) }
     }
     private(set) var previewImage: UIImage?
-    private(set) var audioData: Data?
     private(set) var videoFileURL: URL?
     private(set) var videoAsset: AVURLAsset?
     var isTransferring: Bool { originalTransfer != nil }
@@ -78,16 +77,10 @@ final class TranscriptMediaPreviewViewModel {
         let generation = loadGeneration
         didLoad = true
         previewData = nil
-        audioData = nil
         originalByteCount = nil
         originalData = nil
         isPastPreviewCap = false
         stopPlayback()
-
-        guard reference.isRasterImageCandidate || reference.isVideoCandidate else {
-            errorMessage = String(localized: "Preview is not available for this media type.")
-            return
-        }
 
         isLoading = true
         errorMessage = nil
@@ -127,8 +120,6 @@ final class TranscriptMediaPreviewViewModel {
                     return
                 }
                 videoFileURL = fileURL
-            } else if reference.isExtensionlessRemoteMediaCandidate, Self.isAudioData(data) {
-                audioData = data
             } else {
                 if let downsampled = await ImagePreviewDownsampler.previewDataAsync(
                     from: data,
@@ -233,7 +224,6 @@ final class TranscriptMediaPreviewViewModel {
     func cleanupTemporaryFiles() {
         loadGeneration += 1
         isLoading = false
-        audioData = nil
         removeTemporaryVideoFile()
         originalGeneration += 1
         originalTransfer?.cancel()
@@ -256,17 +246,9 @@ final class TranscriptMediaPreviewViewModel {
         videoFileURL = nil
     }
 
-    private static func isAudioData(_ data: Data) -> Bool {
-        AttachmentAudioDetection.containerType(of: data) != nil
-    }
-
     private var resolvedExportKind: TranscriptMediaResolvedExportKind? {
         if previewData != nil {
             return .image
-        }
-
-        if audioData != nil {
-            return .audio
         }
 
         if videoFileURL != nil || videoAsset != nil {

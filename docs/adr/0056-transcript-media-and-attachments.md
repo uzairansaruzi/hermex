@@ -20,12 +20,6 @@ A bare `MEDIA:` path ends at the first whitespace unless it starts with `/`, `~/
 
 Lives in: `HermesMobile/Features/Chat/TranscriptMedia.swift`, `HermesMobileTests/TranscriptMediaParserTests.swift`
 
-## Sniff audio before image decode for extensionless media
-
-`TranscriptMediaPreviewViewModel` checks extensionless remote media for audio (`isAudioData`) before the image decode, because a WAV header is a RIFF container, which sends ImageIO looking for a WebP codec.
-
-Lives in: `HermesMobile/Features/Chat/TranscriptMediaPreviewViewModel.swift`
-
 ## Check both attachment name and path for an audio extension
 
 `AttachmentAudioDetection.isAudio` checks the display name's extension first, then falls back to the path's. A human display name like "Voice note" carries no extension even when the path ends in `.m4a`, so a single `name ?? path` candidate would miss it.
