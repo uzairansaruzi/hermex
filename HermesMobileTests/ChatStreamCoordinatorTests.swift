@@ -1608,7 +1608,7 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(
             delegate.titles.last?.title,
             "Casual Greeting Exchange",
-            "late title must actually route to streamCoordinatorUpdateTitle (not silently dropped)"
+            "late title must actually route to updateTitle (not silently dropped)"
         )
     }
 
@@ -1755,7 +1755,7 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
 private final class CoordinatorDelegateSpy: ChatStreamCoordinatorDelegate {
     var streamCoordinatorSessionID: String? = "session-abc"
     var streamCoordinatorDisplayTitle = "Planning"
-    var streamCoordinatorHasRunningLiveToolCall = false
+    var hasRunningLiveToolCall = false
     var streamCoordinatorHasPendingPrompt = false
     var latestServerLoadHadAssistantResponseAfterLatestUser = false
     var streamCoordinatorLatestServerLoadHadAssistantResponseAfterLatestUser: Bool {
@@ -1812,7 +1812,7 @@ private final class CoordinatorDelegateSpy: ChatStreamCoordinatorDelegate {
         saveSnapshotCount += 1
     }
 
-    func streamCoordinatorRestoreSnapshotIfAvailable(streamID: String) -> ChatStreamSnapshotRestoreResult {
+    func restoreActiveStreamSnapshotIfAvailable(streamID: String) -> ChatStreamSnapshotRestoreResult {
         restoredSnapshotStreamIDs.append(streamID)
         return ChatStreamSnapshotRestoreResult(
             didRestoreSnapshot: restoresSnapshot || restoredSnapshotEventID != nil,
@@ -1820,19 +1820,19 @@ private final class CoordinatorDelegateSpy: ChatStreamCoordinatorDelegate {
         )
     }
 
-    func streamCoordinatorRemoveSnapshot(streamID: String?) {
+    func removeActiveStreamSnapshot(streamID: String?) {
         removedSnapshotStreamIDs.append(streamID)
     }
 
-    func streamCoordinatorFlushPinnedLocalNoticesToTranscript() {
+    func flushPinnedLocalNoticesToTranscript() {
         flushedNoticeCount += 1
     }
 
-    func streamCoordinatorDrainQueuedSlashMessageIfIdle() {
+    func drainQueuedSlashMessageIfIdle() {
         drainQueueCount += 1
     }
 
-    func streamCoordinatorRefreshCompletedResponseTitleIfNeeded() {
+    func refreshCompletedResponseTitleIfNeeded() {
         refreshTitleCount += 1
     }
 
@@ -1864,7 +1864,7 @@ private final class CoordinatorDelegateSpy: ChatStreamCoordinatorDelegate {
         resetRecoveryCount += 1
     }
 
-    func streamCoordinatorAppendToken(_ text: String) -> Bool {
+    func appendAssistantToken(_ text: String) -> Bool {
         tokens.append(text)
         return appendTokenResult
     }
@@ -1874,29 +1874,29 @@ private final class CoordinatorDelegateSpy: ChatStreamCoordinatorDelegate {
     private(set) var toolStartedPayloads: [ToolStreamEvent] = []
     private(set) var toolCompletedPayloads: [ToolStreamEvent] = []
 
-    func streamCoordinatorAppendInterimAssistant(_ payload: InterimAssistantStreamEvent) -> Bool {
+    func appendInterimAssistant(_ payload: InterimAssistantStreamEvent) -> Bool {
         interimPayloads.append(payload)
         return payload.text?.isEmpty == false
     }
 
-    func streamCoordinatorAppendReasoning(_ text: String) -> Bool {
+    func appendReasoning(_ text: String) -> Bool {
         reasoningTexts.append(text)
         return !text.isEmpty
     }
 
-    func streamCoordinatorAppendToolCall(_ payload: ToolStreamEvent) -> Bool {
+    func appendToolCall(_ payload: ToolStreamEvent) -> Bool {
         toolStartedPayloads.append(payload)
         return true
     }
 
-    func streamCoordinatorCompleteToolCall(_ payload: ToolStreamEvent) -> Bool {
+    func completeToolCall(_ payload: ToolStreamEvent) -> Bool {
         toolCompletedPayloads.append(payload)
         return true
     }
 
     private(set) var titles: [TitleStreamEvent] = []
 
-    func streamCoordinatorUpdateTitle(_ payload: TitleStreamEvent) -> Bool {
+    func updateTitle(_ payload: TitleStreamEvent) -> Bool {
         titles.append(payload)
         return payload.title?.isEmpty == false
     }

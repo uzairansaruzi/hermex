@@ -2,46 +2,28 @@ import SwiftUI
 import UIKit
 
 struct BotPendingRequestCard: View {
-    static let cornerRadius: CGFloat = 14
-
     let request: BotPendingRequest
     let identity: String
     let isEnabled: Bool
     let canStop: Bool
     let isAnswering: Bool
     let resolution: BotRequestResolution?
-    let onApprove: (BotApprovalRequest.Choice) -> Void
     let onAnswer: ([BotQuestionAnswer]) -> Void
     let onSkip: () -> Void
     let onCredential: (String) -> Void
     let onStop: () -> Void
     let onConnection: (BotConnectionOperation.Answer) -> Void
-    var subject: HermesRequestSubject = .bot
-    var summary: ApprovalSummaryPresentation? = nil
-    var questionDraft: BotQuestionDraft?
+    let questionDraft: BotQuestionDraft
     var compact = false
-    @State private var localQuestionDraft = BotQuestionDraft()
-    @Environment(\.pendingRequestExpansion) private var expansion
 
     var body: some View {
-        if expansion == nil {
-            content.pendingRequestCardSurface(cornerRadius: Self.cornerRadius)
-        } else {
-            content
-        }
-    }
-
-    private var content: some View {
         VStack(alignment: .leading, spacing: compact ? 8 : 14) {
             switch request {
-            case .approval(let approval):
-                BotApprovalRequestBody(
-                    approval: approval, identity: identity, isEnabled: isEnabled,
-                    isAnswering: isAnswering, onApprove: onApprove, summary: summary
-                )
+            case .approval:
+                EmptyView()
             case .question(let question):
                 BotQuestionRequestBody(
-                    question: question, draft: questionDraft ?? localQuestionDraft, compact: compact,
+                    question: question, draft: questionDraft, compact: compact,
                     identity: identity, isEnabled: isEnabled,
                     isAnswering: isAnswering, onAnswer: onAnswer, onSkip: onSkip
                 )
@@ -52,18 +34,18 @@ struct BotPendingRequestCard: View {
                 )
                 .id(credential.requestID)
             case .desktopTask(let task):
-                HermesDesktopTaskRequestBody(task: task, identity: identity, subject: subject, canStop: canStop, onStop: onStop)
+                HermesDesktopTaskRequestBody(task: task, identity: identity, canStop: canStop, onStop: onStop)
             case .connection(let operation):
                 HermesConnectionRequestBody(
-                    operation: operation, identity: identity, subject: subject, isEnabled: isEnabled,
+                    operation: operation, identity: identity, isEnabled: isEnabled,
                     isAnswering: isAnswering, onConnection: onConnection
                 )
                 .id(operation.opID)
             }
             if let resolution {
-                Text(resolution.message(subject))
+                Text(resolution.message)
                     .font(AppFont.caption())
-                    .foregroundStyle(resolution.outcome == .answered ? Color(.appTextSecondary) : Color.red)
+                    .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -78,70 +60,18 @@ struct BotPendingRequestCard: View {
         guard UIAccessibility.isVoiceOverRunning else { return }
         let summary: String
         switch request {
-        case .approval(let approval):
-            summary = approval.target?.name ?? approval.consequence ?? approval.command ?? String(localized: "Approval required")
+        case .approval:
+            return
         case .question(let question):
             summary = question.questions.first?.prompt ?? String(localized: "Input needed")
         case .credential(let credential):
             summary = credential.title
         case .desktopTask(let task):
-            summary = task.kind.title(subject)
+            summary = task.kind.title
         case .connection:
             summary = String(localized: "Connect apps")
         }
         AccessibilityNotification.Announcement(String(localized: "Input needed: \(summary)")).post()
-    }
-}
-
-private struct BotApprovalRequestBody: View {
-    let approval: BotApprovalRequest
-    let identity: String
-    let isEnabled: Bool
-    let isAnswering: Bool
-    let onApprove: (BotApprovalRequest.Choice) -> Void
-    var summary: ApprovalSummaryPresentation? = nil
-    @AppStorage(ApprovalSummaries.enabledKey) private var explainsApprovals = ApprovalSummaries.enabledByDefault
-
-    var body: some View {
-        HermesRequestHeader(
-            systemImage: approval.target?.systemImage ?? "exclamationmark.triangle.fill",
-            tint: .orange,
-            title: approval.target?.title ?? String(localized: "Approval required"), identity: identity
-        )
-        if let target = approval.target {
-            ApprovalTargetDetails(target: target, risk: approval.risk, offersOnce: approval.choices.contains(.once))
-        } else {
-            commandDetails
-        }
-        if let scope = approval.scopeLine {
-            Text(scope)
-                .font(AppFont.caption())
-                .foregroundStyle(.appSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        ApprovalActions(
-            content: approval.requestContent(pendingCount: 1),
-            isResponding: !isEnabled || isAnswering,
-            onChoice: { choice in
-                guard let answer = BotApprovalRequest.Choice(rawValue: choice.rawValue) else { return }
-                onApprove(answer)
-            }
-        )
-    }
-
-    @ViewBuilder private var commandDetails: some View {
-        if let consequence = approval.consequence {
-            Text(consequence)
-                .font(AppFont.subheadline())
-                .foregroundStyle(.appPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        if let command = approval.command {
-            ApprovalCommandText(command: command)
-        }
-        if explainsApprovals, let summary {
-            ApprovalSummaryLine(presentation: summary)
-        }
     }
 }
 

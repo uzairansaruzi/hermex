@@ -216,7 +216,6 @@ import XCTest
         for (method, kind) in expected {
             XCTAssertEqual(BotServerRequest(frame(method))?.pending,
                            .desktopTask(BotDesktopTaskRequest(kind: kind, requestID: "srq-1")))
-            XCTAssertNotEqual(kind.title(.hermes), kind.title(.bot))
         }
     }
 }

@@ -63,7 +63,7 @@ struct ChatRunEnding: Equatable {
 protocol ChatStreamCoordinatorDelegate: AnyObject {
     var streamCoordinatorSessionID: String? { get }
     var streamCoordinatorDisplayTitle: String { get }
-    var streamCoordinatorHasRunningLiveToolCall: Bool { get }
+    var hasRunningLiveToolCall: Bool { get }
     var streamCoordinatorHasPendingPrompt: Bool { get }
     var streamCoordinatorLatestServerLoadHadAssistantResponseAfterLatestUser: Bool { get }
     var streamCoordinatorStreamingAssistantMessageID: String? { get set }
@@ -74,11 +74,11 @@ protocol ChatStreamCoordinatorDelegate: AnyObject {
     func streamCoordinatorStopAuxiliaryMonitoring(clearPrompt: Bool)
     func streamCoordinatorSaveSnapshotIfNeeded()
     @discardableResult
-    func streamCoordinatorRestoreSnapshotIfAvailable(streamID: String) -> ChatStreamSnapshotRestoreResult
-    func streamCoordinatorRemoveSnapshot(streamID: String?)
-    func streamCoordinatorFlushPinnedLocalNoticesToTranscript()
-    func streamCoordinatorDrainQueuedSlashMessageIfIdle()
-    func streamCoordinatorRefreshCompletedResponseTitleIfNeeded()
+    func restoreActiveStreamSnapshotIfAvailable(streamID: String) -> ChatStreamSnapshotRestoreResult
+    func removeActiveStreamSnapshot(streamID: String?)
+    func flushPinnedLocalNoticesToTranscript()
+    func drainQueuedSlashMessageIfIdle()
+    func refreshCompletedResponseTitleIfNeeded()
     func streamCoordinatorDidCompleteCurrentResponse(needsTranscriptRefresh: Bool)
     func streamCoordinatorDidFinishStream()
     func streamCoordinatorDidReceiveErrorMessage(_ message: String)
@@ -88,17 +88,17 @@ protocol ChatStreamCoordinatorDelegate: AnyObject {
     func streamCoordinatorDidResetRecoveryState()
 
     @discardableResult
-    func streamCoordinatorAppendToken(_ text: String) -> Bool
+    func appendAssistantToken(_ text: String) -> Bool
     @discardableResult
-    func streamCoordinatorAppendInterimAssistant(_ payload: InterimAssistantStreamEvent) -> Bool
+    func appendInterimAssistant(_ payload: InterimAssistantStreamEvent) -> Bool
     @discardableResult
-    func streamCoordinatorAppendReasoning(_ text: String) -> Bool
+    func appendReasoning(_ text: String) -> Bool
     @discardableResult
-    func streamCoordinatorAppendToolCall(_ payload: ToolStreamEvent) -> Bool
+    func appendToolCall(_ payload: ToolStreamEvent) -> Bool
     @discardableResult
-    func streamCoordinatorCompleteToolCall(_ payload: ToolStreamEvent) -> Bool
+    func completeToolCall(_ payload: ToolStreamEvent) -> Bool
     @discardableResult
-    func streamCoordinatorUpdateTitle(_ payload: TitleStreamEvent) -> Bool
+    func updateTitle(_ payload: TitleStreamEvent) -> Bool
     @discardableResult
     func streamCoordinatorApplyDone(_ payload: DoneStreamEvent) -> Bool
     func streamCoordinatorApplyApprovalUpdate(_ update: ApprovalPendingResponse)
@@ -115,18 +115,13 @@ protocol ChatTurnCoordinating: AnyObject {
     var latestRunEnding: ChatRunEnding? { get }
     var successfulResponseCompletion: ChatStreamCoordinator.SuccessfulResponseCompletion? { get }
     var liveTokensPerSecond: Double? { get }
-    var hasCompletedCurrentResponse: Bool { get }
     var isConnectionSuspended: Bool { get }
-    var isReplayConnection: Bool { get }
 
     func attach(delegate: any ChatStreamCoordinatorDelegate)
     func setShowsLiveActivityResponseExcerpts(_ shows: Bool)
-    func prepareForNewResponse()
     func suspendActiveStreamConnection()
     func reconnectIfNeeded(modelContext: ModelContext?) async
     func networkPathDidChange(modelContext: ModelContext?) async
-    func recoverStaleStreamIfNeeded(now: Date, modelContext: ModelContext?) async
-    func clearReplayConnection()
 }
 
 extension ChatStreamCoordinator: ChatTurnCoordinating {}
@@ -631,7 +626,7 @@ final class ChatStreamCoordinator {
             return
         }
 
-        let reconnectInterval = delegate?.streamCoordinatorHasRunningLiveToolCall == true
+        let reconnectInterval = delegate?.hasRunningLiveToolCall == true
             ? timing.runningToolReconnectInterval
             : timing.reconnectInterval
         guard let lastProgressDate else {
@@ -716,7 +711,7 @@ final class ChatStreamCoordinator {
         if isTerminalContentFenceActive {
             switch event {
             case .title(let payload):
-                if delegate?.streamCoordinatorUpdateTitle(payload) == true {
+                if delegate?.updateTitle(payload) == true {
                     markProgress()
                 }
                 return
@@ -748,7 +743,7 @@ final class ChatStreamCoordinator {
             if showsLiveActivityResponseExcerpts {
                 liveActivityManager.update(.token(text))
             }
-            if delegate?.streamCoordinatorAppendToken(text) == true {
+            if delegate?.appendAssistantToken(text) == true {
                 markProgress()
             }
         case .interimAssistant(let payload):
@@ -757,26 +752,26 @@ final class ChatStreamCoordinator {
                let text = payload.text {
                 liveActivityManager.update(.interimAssistant(text))
             }
-            if delegate?.streamCoordinatorAppendInterimAssistant(payload) == true {
+            if delegate?.appendInterimAssistant(payload) == true {
                 markProgress()
             }
         case .reasoning(let text):
             liveActivityManager.update(.reasoning)
-            if delegate?.streamCoordinatorAppendReasoning(text) == true {
+            if delegate?.appendReasoning(text) == true {
                 markProgress()
             }
         case .toolStarted(let payload):
             liveActivityManager.update(.toolStarted(name: payload.name))
-            if delegate?.streamCoordinatorAppendToolCall(payload) == true {
+            if delegate?.appendToolCall(payload) == true {
                 markProgress()
             }
         case .toolCompleted(let payload):
             liveActivityManager.update(.toolCompleted)
-            if delegate?.streamCoordinatorCompleteToolCall(payload) == true {
+            if delegate?.completeToolCall(payload) == true {
                 markProgress()
             }
         case .title(let payload):
-            if delegate?.streamCoordinatorUpdateTitle(payload) == true {
+            if delegate?.updateTitle(payload) == true {
                 markProgress()
             }
         case .metering(let payload):
@@ -962,7 +957,7 @@ final class ChatStreamCoordinator {
         runGeneration &+= 1
         invalidateReconnectTask()
         liveActivityManager.end(status: .complete, activity: String(localized: "Response complete"), errorSummary: nil)
-        delegate?.streamCoordinatorRemoveSnapshot(streamID: activeStreamID)
+        delegate?.removeActiveStreamSnapshot(streamID: activeStreamID)
         delegate?.streamCoordinatorStopAuxiliaryMonitoring(clearPrompt: true)
         recordRunEndingIfRunning(.completed)
         if let completedStreamID = completedStreamID ?? activeStreamID {
@@ -983,7 +978,7 @@ final class ChatStreamCoordinator {
 
     private func completeResponseFromRefreshedTranscriptAndFinishStream(streamID completedStreamID: String?) {
         completeCurrentResponse(needsTranscriptRefresh: false, completedStreamID: completedStreamID)
-        delegate?.streamCoordinatorRemoveSnapshot(streamID: completedStreamID)
+        delegate?.removeActiveStreamSnapshot(streamID: completedStreamID)
         finishStream()
     }
 
@@ -1014,8 +1009,8 @@ final class ChatStreamCoordinator {
         recordRunEndingIfRunning(ending)
         streamClient.stop()
         delegate?.streamCoordinatorStopAuxiliaryMonitoring(clearPrompt: true)
-        delegate?.streamCoordinatorFlushPinnedLocalNoticesToTranscript()
-        delegate?.streamCoordinatorRemoveSnapshot(streamID: finishedStreamID)
+        delegate?.flushPinnedLocalNoticesToTranscript()
+        delegate?.removeActiveStreamSnapshot(streamID: finishedStreamID)
         activeStreamID = nil
         hasInMemorySnapshotForActiveStream = false
         lastEventID = nil
@@ -1025,9 +1020,9 @@ final class ChatStreamCoordinator {
         delegate?.streamCoordinatorDidFinishStream()
         isConnectionSuspended = false
         resetRecoveryState()
-        delegate?.streamCoordinatorDrainQueuedSlashMessageIfIdle()
+        delegate?.drainQueuedSlashMessageIfIdle()
         if completedNormally {
-            delegate?.streamCoordinatorRefreshCompletedResponseTitleIfNeeded()
+            delegate?.refreshCompletedResponseTitleIfNeeded()
         }
     }
 
@@ -1177,7 +1172,7 @@ final class ChatStreamCoordinator {
 
     @discardableResult
     private func restoreSnapshotIfAvailable(streamID: String) -> Bool {
-        let result = delegate?.streamCoordinatorRestoreSnapshotIfAvailable(streamID: streamID) ?? .notRestored
+        let result = delegate?.restoreActiveStreamSnapshotIfAvailable(streamID: streamID) ?? .notRestored
         if result.isAheadOfLastEvent {
             isTranscriptAheadOfLastEvent = true
         }

@@ -311,18 +311,13 @@ struct BotDesktopTaskRequest: Equatable {
         case previewRead = "preview.read"
         case previewAct = "preview.act"
 
-        func title(_ subject: HermesRequestSubject) -> String {
-            switch (self, subject) {
-            case (.terminalRead, .bot): return String(localized: "This bot is reading a terminal on the Mac.")
-            case (.windowRead, .bot): return String(localized: "This bot is reading a window on the Mac.")
-            case (.previewRead, .bot): return String(localized: "This bot is reading the preview pane on the Mac.")
-            case (.previewAct, .bot): return String(localized: "This bot is using the preview pane on the Mac.")
-            case (.tour, .bot): return String(localized: "This bot is running a tour in Hermes Desktop.")
-            case (.terminalRead, .hermes): return String(localized: "Hermes is reading a terminal on the Mac.")
-            case (.windowRead, .hermes): return String(localized: "Hermes is reading a window on the Mac.")
-            case (.previewRead, .hermes): return String(localized: "Hermes is reading the preview pane on the Mac.")
-            case (.previewAct, .hermes): return String(localized: "Hermes is using the preview pane on the Mac.")
-            case (.tour, .hermes): return String(localized: "Hermes is running a tour in Hermes Desktop.")
+        var title: String {
+            switch self {
+            case .terminalRead: return String(localized: "Hermes is reading a terminal on the Mac.")
+            case .windowRead: return String(localized: "Hermes is reading a window on the Mac.")
+            case .previewRead: return String(localized: "Hermes is reading the preview pane on the Mac.")
+            case .previewAct: return String(localized: "Hermes is using the preview pane on the Mac.")
+            case .tour: return String(localized: "Hermes is running a tour in Hermes Desktop.")
             }
         }
     }
@@ -513,12 +508,10 @@ struct BotRequestResolution: Equatable {
 
     var blocksFurtherAnswers: Bool { outcome != .uncertain }
 
-    func message(_ subject: HermesRequestSubject) -> String {
-        switch (outcome, subject) {
-        case (.answered, _): return String(localized: "Answer sent.")
-        case (.alreadyResolved, _): return String(localized: "This request was already answered or has expired.")
-        case (.uncertain, .bot): return String(localized: "Answer outcome unknown. Check this bot in Desktop before answering again.")
-        case (.uncertain, .hermes): return String(localized: "Answer outcome unknown. Check Hermes Desktop before answering again.")
+    var message: String {
+        switch outcome {
+        case .answered, .alreadyResolved: return String(localized: "This request was already answered or has expired.")
+        case .uncertain: return String(localized: "Answer outcome unknown. Check Hermes Desktop before answering again.")
         }
     }
 }
