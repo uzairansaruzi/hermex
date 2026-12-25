@@ -36,7 +36,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
 
         XCTAssertEqual(uploadedFilename, "photo.png")
         XCTAssertNil(coordinator.uploadAttachmentErrorMessage)
-        XCTAssertFalse(coordinator.isUploadingAttachment)
+        XCTAssertEqual(coordinator.activeUploadCount, 0)
         let attachment = try XCTUnwrap(coordinator.pendingAttachments.first)
         XCTAssertEqual(attachment.name, "photo.png")
         XCTAssertEqual(attachment.path, "/tmp/workspace/photo.png")
@@ -156,14 +156,14 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
             await coordinator.uploadAttachment(data: Data("one".utf8), filename: "one.txt")
         }
         await fulfillment(of: [firstUploadStarted], timeout: 2)
-        XCTAssertTrue(coordinator.isUploadingAttachment)
+        XCTAssertEqual(coordinator.activeUploadCount, 1)
 
         let secondUpload = Task {
             await coordinator.uploadAttachment(data: Data("two".utf8), filename: "two.txt")
         }
         await secondUpload.value
 
-        XCTAssertTrue(coordinator.isUploadingAttachment)
+        XCTAssertEqual(coordinator.activeUploadCount, 1)
         let finishFirst = try XCTUnwrap(
             uploadState.firstUploadCompletion(),
             "Expected the first upload completion to be deferred."
@@ -171,7 +171,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         finishFirst()
         await firstUpload.value
 
-        XCTAssertFalse(coordinator.isUploadingAttachment)
+        XCTAssertEqual(coordinator.activeUploadCount, 0)
         XCTAssertEqual(coordinator.pendingAttachments.map(\.name).sorted(), ["one.txt", "two.txt"])
     }
 

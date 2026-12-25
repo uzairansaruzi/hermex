@@ -490,7 +490,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private var pendingPhotoBatches = 0
     var isUploadingAttachment: Bool { attachmentUploadCount > 0 || isSendingAttachments }
     var isSendingAttachments: Bool { hermesTurn?.isUploadingAttachments == true }
-    var attachmentUploadCount: Int { pendingPhotoBatches + attachmentCoordinator.uploadInFlightCount }
+    var attachmentUploadCount: Int { pendingPhotoBatches + attachmentCoordinator.activeUploadCount }
     var attachmentUploadGeneration: Int { attachmentCoordinator.uploadStartGeneration }
     var uploadAttachmentErrorMessage: String? { attachmentCoordinator.uploadAttachmentErrorMessage }
     var localAttachmentPreviews: [String: [String: Data]] { attachmentCoordinator.localAttachmentPreviews }
