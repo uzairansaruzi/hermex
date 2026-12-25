@@ -1239,137 +1239,53 @@ struct StreamRecoveryStatusView: View {
 }
 
 struct ChatTranscriptLoadingSkeletonView: View {
-    private let rows = ChatTranscriptSkeletonRowConfiguration.loadingRows
+    private typealias Line = (characters: Int, maxWidth: CGFloat)
+
+    private static let rows: [(isUser: Bool, lines: [Line])] = [
+        (false, [(52, 320), (43, 260)]),
+        (true, [(40, 280)]),
+        (false, [(53, 330), (57, 300), (45, 240)]),
+        (true, [(40, 260)]),
+        (false, [(59, 340), (40, 245)])
+    ]
 
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                ForEach(rows) { row in
-                    ChatTranscriptLoadingSkeletonRow(configuration: row)
+                ForEach(Self.rows.indices, id: \.self) { index in
+                    let row = Self.rows[index]
+                    bars(row.lines, alignment: row.isUser ? .trailing : .leading)
+                        .padding(.horizontal, row.isUser ? 12 : 0)
+                        .padding(.vertical, row.isUser ? 10 : 4)
+                        .background(
+                            row.isUser ? Color(.appFillSecondary) : .clear,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
+                        .foregroundStyle(row.isUser ? AnyShapeStyle(.appPrimary) : AnyShapeStyle(.primary))
+                        .padding(.leading, row.isUser ? 48 : 0)
+                        .frame(maxWidth: .infinity, alignment: row.isUser ? .trailing : .leading)
                 }
-
-                Color.clear
-                    .frame(height: 1)
-                    .accessibilityHidden(true)
             }
             .padding(.horizontal)
             .padding(.top, 16)
         }
+        .redacted(reason: .placeholder)
         .scrollDisabled(true)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading messages")
     }
-}
 
-private struct ChatTranscriptLoadingSkeletonRow: View {
-    let configuration: ChatTranscriptSkeletonRowConfiguration
-
-    var body: some View {
-        switch configuration.role {
-        case .assistant:
-            assistantRow
-        case .user:
-            userRow
-        }
-    }
-
-    private var assistantRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(configuration.lines) { line in
-                skeletonLine(line)
+    private func bars(_ lines: [Line], alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 8) {
+            ForEach(lines.indices, id: \.self) { index in
+                Text(verbatim: String(repeating: "x", count: lines[index].characters))
+                    .font(AppFont.body())
+                    .lineLimit(1)
+                    .frame(maxWidth: lines[index].maxWidth, alignment: Alignment(horizontal: alignment, vertical: .center))
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 4)
-        .redacted(reason: .placeholder)
-        .accessibilityHidden(true)
     }
-
-    private var userRow: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            Spacer(minLength: 48)
-
-            VStack(alignment: .trailing, spacing: 8) {
-                ForEach(configuration.lines) { line in
-                    skeletonLine(line)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(Color(.appFillSecondary))
-            .foregroundStyle(.appPrimary)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .redacted(reason: .placeholder)
-        .accessibilityHidden(true)
-    }
-
-    private func skeletonLine(_ line: ChatTranscriptSkeletonLine) -> some View {
-        Text(verbatim: line.text)
-            .font(AppFont.body())
-            .lineLimit(1)
-            .frame(maxWidth: line.maxWidth, alignment: configuration.role == .user ? .trailing : .leading)
-    }
-}
-
-private struct ChatTranscriptSkeletonRowConfiguration: Identifiable {
-    enum Role {
-        case assistant
-        case user
-    }
-
-    let id: String
-    let role: Role
-    let lines: [ChatTranscriptSkeletonLine]
-
-    static let loadingRows: [ChatTranscriptSkeletonRowConfiguration] = [
-        ChatTranscriptSkeletonRowConfiguration(
-            id: "assistant-intro",
-            role: .assistant,
-            lines: [
-                ChatTranscriptSkeletonLine(id: "a1", text: "Reviewing the latest project context and open tasks.", maxWidth: 320),
-                ChatTranscriptSkeletonLine(id: "a2", text: "Checking recent sessions before continuing.", maxWidth: 260)
-            ]
-        ),
-        ChatTranscriptSkeletonRowConfiguration(
-            id: "user-question",
-            role: .user,
-            lines: [
-                ChatTranscriptSkeletonLine(id: "u1", text: "Summarize the changes from the last run.", maxWidth: 280)
-            ]
-        ),
-        ChatTranscriptSkeletonRowConfiguration(
-            id: "assistant-response",
-            role: .assistant,
-            lines: [
-                ChatTranscriptSkeletonLine(id: "a3", text: "The current branch has focused UI polish in progress.", maxWidth: 330),
-                ChatTranscriptSkeletonLine(id: "a4", text: "Validation is queued after the loading states are updated.", maxWidth: 300),
-                ChatTranscriptSkeletonLine(id: "a5", text: "No server changes are required for this slice.", maxWidth: 240)
-            ]
-        ),
-        ChatTranscriptSkeletonRowConfiguration(
-            id: "user-followup",
-            role: .user,
-            lines: [
-                ChatTranscriptSkeletonLine(id: "u2", text: "Keep the existing empty and error states.", maxWidth: 260)
-            ]
-        ),
-        ChatTranscriptSkeletonRowConfiguration(
-            id: "assistant-outro",
-            role: .assistant,
-            lines: [
-                ChatTranscriptSkeletonLine(id: "a6", text: "Using static placeholders that match the transcript rhythm.", maxWidth: 340),
-                ChatTranscriptSkeletonLine(id: "a7", text: "Rows are noninteractive while data loads.", maxWidth: 245)
-            ]
-        )
-    ]
-}
-
-private struct ChatTranscriptSkeletonLine: Identifiable {
-    let id: String
-    let text: String
-    let maxWidth: CGFloat
 }
 
 struct NotificationOfferRow: View {
