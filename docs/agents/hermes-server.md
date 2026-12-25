@@ -404,7 +404,8 @@ opt-in) runs as `gui` and gets Hermex's note (hermes-agent v0.22.5 `agent/manage
 The gateway's session picker and `--source desktop` filters list Hermex's sessions, and one a
 TUI or Desktop resume hands to the gateway runs with Desktop's toolsets and approvals
 (`gateway/session_policy.py` `SURFACES`). On the canonical protocol `gui` means Desktop; revisit
-the name if Hermex moves to it. `HermesConnection.keepPlatformNote` reads the config once
+the name if Hermex moves to it. `HermesConnection.keepPlatformNote` reads the saved config
+(`GET /api/config?include_defaults=false`, about 1 KB where the merged one is 25 KB) once
 per Profile per sign-in, before the first attach and before a new bot's chat is made, and writes
 the note only when it is missing or different. `PUT /api/config` deep-merges, so nothing else in
 the file changes. The note is read when the host builds an agent, so a runtime the host built

@@ -121,7 +121,7 @@ enum HermesREST: Equatable, Sendable {
     case gitCreatePullRequest(repository: String)
     case filesRead(path: String)
     case filesUpload(path: String, text: String)
-    case config(profile: String)
+    case config(profile: String, includeDefaults: Bool = true)
     case setPlatformNote(profile: String)
     case profileSoul(name: String)
     case setProfileSoul(name: String, content: String)
@@ -515,9 +515,10 @@ enum HermesREST: Equatable, Sendable {
                 "path": .string(path), "overwrite": .bool(true),
                 "data_url": .string("data:text/plain;base64," + Data(text.utf8).base64EncodedString())
             ])
-        case .config(let profile):
+        case .config(let profile, let includeDefaults):
             guard !profile.isEmpty else { throw BotFailure.invalidAddress }
-            return Self.get(try Self.url(base, "api/config", profile: profile))
+            return try Self.pathQuery(base, "api/config", [URLQueryItem(name: "profile", value: profile)]
+                + (includeDefaults ? [] : [URLQueryItem(name: "include_defaults", value: "false")]))
         case .setPlatformNote(let profile):
             guard !profile.isEmpty else { throw BotFailure.invalidAddress }
             let note: BotJSON = .object([HermesCall.source: .object(["append": .string(Self.platformNote)])])
