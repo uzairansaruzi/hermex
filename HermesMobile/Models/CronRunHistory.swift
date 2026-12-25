@@ -17,8 +17,7 @@ struct CronRunHistoryResponse: Decodable, Equatable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         total = container.decodeLossyIntIfPresent(forKey: .total)
-        runs = ((try? container.decodeIfPresent([LossyCronRun].self, forKey: .runs)) ?? nil)?
-            .compactMap(\.run) ?? []
+        runs = container.decodeRowsIfPresent(forKey: .runs) ?? []
     }
 }
 
@@ -128,14 +127,6 @@ struct CronRunDetailResponse: Decodable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         content = try? container.decodeIfPresent(String.self, forKey: .content)
         snippet = try? container.decodeIfPresent(String.self, forKey: .snippet)
-    }
-}
-
-private struct LossyCronRun: Decodable {
-    let run: CronRunHistoryItem?
-
-    init(from decoder: Decoder) throws {
-        run = try? CronRunHistoryItem(from: decoder)
     }
 }
 

@@ -104,8 +104,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         toolCalls = try? container.decodeIfPresent([JSONValue].self, forKey: .toolCalls)
         contentParts = decodedContent.parts
         reasoning = container.decodeLossyStringIfPresent(forKey: .reasoning)
-        let decodedAttachments = Self.decodeAttachmentsTolerantly(from: container)
-        attachments = Self.attachments(decodedAttachments, enrichedByMarkerIn: content)
+        attachments = Self.attachments(container.decodeRowsIfPresent(forKey: .attachments), enrichedByMarkerIn: content)
         attachmentSource = nil
         displayKind = container.decodeLossyStringIfPresent(forKey: .displayKind)
             ?? container.decodeLossyStringIfPresent(forKey: .displayKindSnake)
@@ -246,26 +245,6 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
 
         return text.isEmpty ? nil : text
     }
-
-    private static func decodeAttachmentsTolerantly(
-        from container: KeyedDecodingContainer<CodingKeys>
-    ) -> [MessageAttachment]? {
-        if let direct = try? container.decodeIfPresent([MessageAttachment].self, forKey: .attachments) {
-            return direct
-        }
-
-        guard let jsonValues = try? container.decodeIfPresent([JSONValue].self, forKey: .attachments) else {
-            return nil
-        }
-
-        let itemDecoder = JSONDecoder()
-        itemDecoder.keyDecodingStrategy = .convertFromSnakeCase
-
-        return jsonValues.compactMap { value in
-            guard let data = try? JSONEncoder().encode(value) else { return nil }
-            return try? itemDecoder.decode(MessageAttachment.self, from: data)
-        }
-    }
 }
 
 enum TranscriptTurnClassifier {
@@ -390,7 +369,19 @@ enum TranscriptTurnClassifier {
     }
 }
 
+private struct LossyRow<Row: Decodable>: Decodable {
+    let row: Row?
+
+    init(from decoder: Decoder) throws {
+        row = try? Row(from: decoder)
+    }
+}
+
 extension KeyedDecodingContainer {
+    func decodeRowsIfPresent<Row: Decodable>(forKey key: Key) -> [Row]? {
+        (try? decodeIfPresent([LossyRow<Row>].self, forKey: key))?.compactMap(\.row)
+    }
+
     func decodeLossyStringIfPresent(forKey key: Key) -> String? {
         if let value = try? decodeIfPresent(String.self, forKey: key) {
             return value
