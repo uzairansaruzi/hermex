@@ -8,18 +8,6 @@ A Bots inbox still on screen can save a roster it reads during the awaits of a s
 
 Lives in: `HermesMobile/Auth/AuthManager.swift`
 
-## Probe the shared Bot socket after a network path change
-
-A network handover can leave the shared Bot socket open but dead. When `NetworkPathMonitor.shared.changeCount` changes, `ContentView` calls `HermesConnections.shared.networkPathDidChange()` (only outside the background and when the path is satisfied), and that one probe checks the socket for every Bot screen (#1372). The background has already closed the socket, so there is nothing to probe there.
-
-Lives in: `HermesMobile/ContentView.swift`
-
-## Keep bot connections through the inactive scene phase
-
-Control Center and banners put the scene in `.inactive`, and Bot screens keep their connection through it (#902); only `.background` suspends. `BotProfileEditorView` reloads on return only when the editor holds no connection, and never over unsaved edits.
-
-Lives in: `HermesMobile/Features/Bots/BotProfileEditorView.swift`
-
 ## Re-read the saved connection after painting the cached roster
 
 `BotInbox.open` paints the roster this connection last read while it connects (#1403); that roster claims nothing live, allows no server edit, and the first read replaces it. The connection form may save or remove the record during the cache load without closing the inbox, so the record is re-read before painting or connecting. A refresh token that another client of a browser sign-in rotates meanwhile (`saveRotatedRefreshToken`) is still this connection, opened on the new token.

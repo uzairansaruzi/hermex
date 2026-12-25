@@ -37,9 +37,3 @@ Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`
 `ChatAttachmentCoordinator.replaceStagedPaste` puts the old draft file back into `attachmentLease.files` before flushing the draft. Once the record points at the new copy nothing else references the old one, and an import freeing space could delete it before the save decides whether the edit stands; the failure path restores the original.
 
 Lives in: `HermesMobile/Features/Chat/ChatAttachmentCoordinator.swift`
-
-## Detach the camera preview layer on the session queue
-
-Detaching a preview layer makes `AVCaptureSession` rebuild its graph and wait for it to finish, which takes seconds on device. `CameraPickerView`'s `detachPreviewLayer` sets `layer.session = nil` on `sessionQueue`, so the main thread never blocks on it.
-
-Lives in: `HermesMobile/Features/Chat/CameraPickerView.swift`

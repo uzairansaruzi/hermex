@@ -32,12 +32,6 @@ Lives in: `HermesMobile/Features/Chat/InlineAudioPlayerView.swift`
 
 Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobileTests/ChatViewModelSendTests.swift`
 
-## Activate the Listen audio session only when playback starts
-
-Tapping Listen must not activate the audio session: a slow `/api/tts` fetch, or the on-device render, would otherwise silence other audio while Hermex has nothing to play (review on #35 and #332). Activation belongs to the moment decoded audio is about to play, and the session is never held while the on-device render runs. A failed server attempt hands the session back before the render runs, so other audio isn't held silent and the loading bar never shows the failed audio's length.
-
-Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobileTests/ChatViewModelSendTests.swift`
-
 ## Resend Now Playing after a mid-play rate change
 
 iOS shows Now Playing as Stopped right after a mid-play playback-rate change, so the Lock Screen would offer a dead play button. `ChatViewModel.setListenPlaybackSpeed` sends Now Playing again once that settles (`listenSpeedChangeSettleDelay`).
