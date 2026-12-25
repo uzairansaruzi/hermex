@@ -293,4 +293,13 @@ extension View {
     func adaptiveSoftScrollEdges(_ edges: Edge.Set = [.top, .bottom]) -> some View {
         modifier(AdaptiveSoftScrollEdgeModifier(edges: edges))
     }
+
+    @ViewBuilder
+    func hidesScrollEdgeEffect(_ edges: Edge.Set) -> some View {
+        if #available(iOS 26, *) {
+            scrollEdgeEffectHidden(true, for: edges)
+        } else {
+            self
+        }
+    }
 }
