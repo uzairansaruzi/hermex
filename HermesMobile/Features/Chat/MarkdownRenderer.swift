@@ -653,16 +653,16 @@ enum MarkdownPlainCodeFormatter {
     }
 
     static func rawLines(in code: String) -> [String] {
-        let normalizedCode = code
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
-            .replacingOccurrences(of: "\u{2028}", with: "\n")
-            .replacingOccurrences(of: "\u{2029}", with: "\n")
+        splitLines(code).map(String.init)
+    }
 
-        let lines = normalizedCode
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map(String.init)
-        return lines.isEmpty ? [""] : lines
+    static func splitLines(_ code: String) -> [Substring] {
+        code.split(omittingEmptySubsequences: false) {
+            switch $0 {
+            case "\n", "\r\n", "\r", "\u{2028}", "\u{2029}": true
+            default: false
+            }
+        }
     }
 
     static func segments(in line: String) -> [MarkdownPlainCodeSegment] {
@@ -698,52 +698,14 @@ enum MarkdownAttributedCodeFormatter {
     static let maxSegmentLength = MarkdownPlainCodeFormatter.maxSegmentLength
 
     static func lines(in attributedCode: NSAttributedString) -> [MarkdownAttributedCodeLine] {
-        let string = attributedCode.string as NSString
-        guard string.length > 0 else {
-            return [
-                MarkdownAttributedCodeLine(
-                    id: 0,
-                    segments: [MarkdownAttributedCodeSegment(id: 0, attributedText: NSAttributedString(string: " "))]
-                )
-            ]
-        }
-
-        var lines: [MarkdownAttributedCodeLine] = []
-        var lineStart = 0
-        var index = 0
-
-        while index < string.length {
-            let character = string.character(at: index)
-            if isLineSeparator(character) {
-                lines.append(
-                    MarkdownAttributedCodeLine(
-                        id: lines.count,
-                        segments: segments(in: NSRange(location: lineStart, length: index - lineStart), of: attributedCode)
-                    )
-                )
-
-                if character == 13,
-                   index + 1 < string.length,
-                   string.character(at: index + 1) == 10 {
-                    index += 1
-                }
-                lineStart = index + 1
-            }
-
-            index += 1
-        }
-
-        lines.append(
+        var string = attributedCode.string
+        string.makeContiguousUTF8()
+        return MarkdownPlainCodeFormatter.splitLines(string).enumerated().map { index, line in
             MarkdownAttributedCodeLine(
-                id: lines.count,
-                segments: segments(
-                    in: NSRange(location: lineStart, length: string.length - lineStart),
-                    of: attributedCode
-                )
+                id: index,
+                segments: segments(in: NSRange(line.startIndex..<line.endIndex, in: string), of: attributedCode)
             )
-        )
-
-        return lines
+        }
     }
 
     static func joinedLines(in attributedCode: NSAttributedString) -> [MarkdownAttributedCodeLine] {
@@ -785,15 +747,6 @@ enum MarkdownAttributedCodeFormatter {
 
         return segments
     }
-
-    private static func isLineSeparator(_ character: unichar) -> Bool {
-        switch character {
-        case 10, 13, 0x2028, 0x2029:
-            return true
-        default:
-            return false
-        }
-    }
 }
 
 enum MarkdownContentRenderingPolicy {
@@ -803,7 +756,7 @@ enum MarkdownContentRenderingPolicy {
 
     static func isTooLarge(_ content: String) -> Bool {
         content.count > maxMarkdownCharacterCount
-            || MarkdownHighlightPolicy.lineCount(in: content, stoppingAfter: maxMarkdownLineCount) > maxMarkdownLineCount
+            || MarkdownHighlightPolicy.lineMetrics(of: content).count > maxMarkdownLineCount
     }
 
     static func hasTooManyInlineElements(_ markdown: String) -> Bool {
@@ -881,9 +834,9 @@ enum MarkdownHighlightPolicy {
     ]
 
     static func fitsSizeLimits(_ code: String) -> Bool {
-        code.count <= maxHighlightedCodeCharacterCount
-            && lineCount(in: code, stoppingAfter: maxHighlightedCodeLineCount) <= maxHighlightedCodeLineCount
-            && !containsLineLongerThan(maxHighlightedCodeLineLength, in: code)
+        guard code.count <= maxHighlightedCodeCharacterCount else { return false }
+        let lines = lineMetrics(of: code)
+        return lines.count <= maxHighlightedCodeLineCount && lines.longest <= maxHighlightedCodeLineLength
     }
 
     static func canHighlight(language: String?) -> Bool {
@@ -899,75 +852,25 @@ enum MarkdownHighlightPolicy {
         language?.split(whereSeparator: \.isWhitespace).first?.lowercased()
     }
 
-    static func lineCount(in text: String, stoppingAfter limit: Int? = nil) -> Int {
-        guard !text.isEmpty else { return 0 }
-
+    static func lineMetrics(of text: String) -> (count: Int, longest: Int) {
         var count = 1
-        var index = text.unicodeScalars.startIndex
-
-        while index < text.unicodeScalars.endIndex {
-            let scalar = text.unicodeScalars[index]
-            let nextIndex = text.unicodeScalars.index(after: index)
-
-            if isLineSeparator(scalar) {
+        var longest = 0
+        var length = 0
+        var previous: Unicode.Scalar = "\0"
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\n" where previous == "\r":
+                break
+            case "\n", "\r", "\u{2028}", "\u{2029}":
                 count += 1
-                if let limit, count > limit {
-                    return count
-                }
-
-                if scalar.value == 13,
-                   nextIndex < text.unicodeScalars.endIndex,
-                   text.unicodeScalars[nextIndex].value == 10 {
-                    index = text.unicodeScalars.index(after: nextIndex)
-                } else {
-                    index = nextIndex
-                }
-            } else {
-                index = nextIndex
+                longest = max(longest, length)
+                length = 0
+            default:
+                length += 1
             }
+            previous = scalar
         }
-
-        return count
-    }
-
-    static func containsLineLongerThan(_ maxLength: Int, in text: String) -> Bool {
-        guard maxLength >= 0 else { return true }
-
-        var currentLength = 0
-        var index = text.unicodeScalars.startIndex
-
-        while index < text.unicodeScalars.endIndex {
-            let scalar = text.unicodeScalars[index]
-            let nextIndex = text.unicodeScalars.index(after: index)
-
-            if isLineSeparator(scalar) {
-                currentLength = 0
-                if scalar.value == 13,
-                   nextIndex < text.unicodeScalars.endIndex,
-                   text.unicodeScalars[nextIndex].value == 10 {
-                    index = text.unicodeScalars.index(after: nextIndex)
-                } else {
-                    index = nextIndex
-                }
-            } else {
-                currentLength += 1
-                if currentLength > maxLength {
-                    return true
-                }
-                index = nextIndex
-            }
-        }
-
-        return false
-    }
-
-    private static func isLineSeparator(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
-        case 10, 13, 0x2028, 0x2029:
-            return true
-        default:
-            return false
-        }
+        return (count, max(longest, length))
     }
 }
 
