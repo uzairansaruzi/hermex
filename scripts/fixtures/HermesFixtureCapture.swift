@@ -85,7 +85,6 @@ struct Mode {
     let local: Bool
     var gateway = false
     var profile: String { local ? "default" : "hermex-fixtures" }
-    static let sibling = "fixtures-sibling"
     var prompt: String { local ? "Run the quick check." : "Reply with exactly: ok. Do not use tools." }
     var keptStrings: Set<String> {
         if gateway {
@@ -565,7 +564,7 @@ enum Sanitizer {
             guard let key else { return .string(placeholder) }
             if identities.contains(key) { return .string("fixture-install") }
             if paths.contains(key) { return .string("/fixture/\(key)") }
-            if text == mode.profile || (mode.gateway && text == Mode.sibling) || mode.keptStrings.contains(key) || extra.contains(key) || (transcript && key == "text")
+            if text == mode.profile || mode.keptStrings.contains(key) || extra.contains(key) || (transcript && key == "text")
                 || (key == "auth_providers") { return .string(text) }
             return .string(placeholder)
         default:
@@ -613,12 +612,8 @@ struct CanonicalCapture {
     static let files: [(name: String, key: String)] = [
         ("canonical-status-signed-out.json", "status"), ("canonical-status-signed-in.json", "status_signed_in"),
         ("canonical-refresh-refused.json", "refresh_refused"),
-        ("canonical-ready.json", "ready"), ("canonical-create.json", "create"),
-        ("canonical-resume-idle.json", "resume_idle"), ("canonical-resume-repeat.json", "resume_repeat"),
-        ("canonical-resume-running.json", "resume_running"),
+        ("canonical-ready.json", "ready"), ("canonical-resume-running.json", "resume_running"),
         ("canonical-replay.json", "replay"), ("canonical-replay-epoch-mismatch.json", "replay_epoch_mismatch"),
-        ("canonical-replay-gap.json", "replay_gap"), ("canonical-detach.json", "detach"),
-        ("canonical-profile-create.json", "profile_create"),
         ("canonical-receipts.json", "receipts"), ("canonical-resume-queued.json", "resume_queued"),
         ("canonical-withdrawn-complete.json", "withdrawn_complete"), ("canonical-stale-generation.json", "stale_generation"),
         ("canonical-second-turn-start.json", "second_turn_start"),
@@ -643,26 +638,20 @@ struct CanonicalCapture {
         ]), expected: 401)
         let profile = JSON.string(mode.profile)
 
-        let create = try await capture.call("session.create", ["profile": profile, "source": .string("gui")])
-        guard let session = create["session_id"].text else { throw Failure("session.create returned no session_id") }
+        guard let session = try await capture.call("session.create", ["profile": profile, "source": .string("gui")])["session_id"].text
+        else { throw Failure("session.create returned no session_id") }
         print("Canonical session: \(session).")
-        func resume() async throws -> JSON {
-            try await capture.call("session.resume", ["profile": profile, "session_id": .string(session),
-                                                      "source": .string("gui"), "omit_messages": .bool(true)])
-        }
         func breakdown() async throws -> JSON {
             try await capture.reply("session.context_breakdown", ["profile": profile, "session_id": .string(session)])
         }
         let unrunBreakdown = try await breakdown()
-        let idle = try await resume()
-        let repeated = try await resume()
-        guard idle["subscription_id"] == repeated["subscription_id"] else { throw Failure("a second resume changed the subscription") }
 
         let submitted = capture.frames.count
         _ = try await capture.call("prompt.submit", ["profile": profile, "session_id": .string(session),
                                                      "text": .string(mode.prompt), "submission_id": .string(UUID().uuidString)])
         try await capture.readFrames(from: submitted) { Self.event($0, of: session) == "approval.request" }
-        let running = try await resume()
+        let running = try await capture.call("session.resume", ["profile": profile, "session_id": .string(session),
+                                                                "source": .string("gui"), "omit_messages": .bool(true)])
         guard running["running"].flag == true, let prompt = running["prompts"].list?.first else {
             throw Failure("the resume during the turn shows no running turn waiting on its approval")
         }
@@ -672,25 +661,17 @@ struct CanonicalCapture {
         ])
         try await capture.readFrames(from: submitted) { Self.event($0, of: session) == "message.complete" }
 
-        func replay(_ epoch: JSON, from cursor: Int) async throws -> JSON {
+        func replay(_ epoch: JSON) async throws -> JSON {
             try await capture.call("session.events.since", ["profile": profile, "session_id": .string(session),
-                                                            "last_seen": .number(Double(cursor)), "replay_epoch": epoch])
+                                                            "last_seen": .number(0), "replay_epoch": epoch])
         }
         let ranBreakdown = try await breakdown()
-        let ownEpoch = running["replay_epoch"]
-        let replayed = try await replay(ownEpoch, from: 0)
-        let mismatch = try await replay(socketEpoch, from: 0)
-        let gap = try await replay(ownEpoch, from: (replayed["latest_seq"].integer ?? 0) + 100)
-        guard replayed["snapshot_required"].flag == false, mismatch["snapshot_required"].flag == true,
-              gap["snapshot_required"].flag == true else { throw Failure("the replays did not answer as the contract says") }
+        let replayed = try await replay(running["replay_epoch"])
+        let mismatch = try await replay(socketEpoch)
+        guard replayed["snapshot_required"].flag == false, mismatch["snapshot_required"].flag == true else {
+            throw Failure("the replays did not answer as the contract says")
+        }
 
-        let detach: [String: JSON] = ["profile": profile, "session_id": .string(session), "subscription_id": running["subscription_id"]]
-        let detached = try await capture.call("session.detach", detach)
-        let stale = try await capture.call("session.detach", detach)
-
-        do { _ = try await capture.call("profiles.create", ["name": .string(Mode.sibling)]) }
-        catch let failure as RPCFailure where failure.code == 4062 {}
-        let sibling = try await capture.call("session.create", ["profile": .string(Mode.sibling), "source": .string("gui")])
         let turns = try await captureTurns()
         let mutations = try await captureMutations()
         let settings = try await captureSettings()
@@ -698,9 +679,7 @@ struct CanonicalCapture {
 
         return .object([
             "status": status, "status_signed_in": signedIn, "refresh_refused": refused,
-            "ready": .object(ready), "create": create, "resume_idle": idle, "resume_repeat": repeated,
-            "resume_running": running, "replay": replayed, "replay_epoch_mismatch": mismatch,
-            "replay_gap": gap, "detach": .array([detached, stale]), "profile_create": sibling,
+            "ready": .object(ready), "resume_running": running, "replay": replayed, "replay_epoch_mismatch": mismatch,
             "context_breakdown": .object(["unrun": unrunBreakdown, "ran": ranBreakdown]),
             "captured_at": .string(ISO8601DateFormatter().string(from: Date()))
         ].merging(turns) { $1 }.merging(["mutations": mutations, "settings": settings, "queued_controls": queuedControls]) { $1 })

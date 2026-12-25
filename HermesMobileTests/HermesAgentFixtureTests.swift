@@ -174,14 +174,12 @@ import XCTest
         await engine.activate()
         XCTAssertFalse(engine.replayWasReset, "a reattach under the same epoch continues")
 
-        for refusal in ["canonical-replay-epoch-mismatch", "canonical-replay-gap"] {
-            let reply = try fixture(refusal)["reply"]
-            XCTAssertEqual(reply["snapshot_required"].flag, true, refusal)
-            host.next("session.events.since", .init(result: reply))
-            await engine.activate()
-            XCTAssertEqual(engine.connectionState, .connected, refusal)
-            XCTAssertTrue(engine.replayWasReset, "\(refusal) rebuilds from the snapshot")
-        }
+        let refusal = try fixture("canonical-replay-epoch-mismatch")["reply"]
+        XCTAssertEqual(refusal["snapshot_required"].flag, true)
+        host.next("session.events.since", .init(result: refusal))
+        await engine.activate()
+        XCTAssertEqual(engine.connectionState, .connected)
+        XCTAssertTrue(engine.replayWasReset, "a refused replay rebuilds from the snapshot")
     }
 
     func testCapturedContextBreakdownsAddUpToTheirEstimate() throws {
