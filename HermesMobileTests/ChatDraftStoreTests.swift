@@ -4,6 +4,8 @@ import XCTest
 
 @MainActor
 final class ChatDraftStoreTests: XCTestCase {
+    private let key = ChatDraftKey(serverID: "https://example.com", context: .session("chat-1"))
+
     func testLateRejectedAttachmentsMergeWithoutReplacingNewerDraftWork() async {
         let store = ChatDraftStore(persistence: RecordingChatDraftPersistence(), debounceDuration: .seconds(10))
         let key = ChatDraftKey(serverID: "https://example.com", context: .session("sealed"))
@@ -94,7 +96,6 @@ final class ChatDraftStoreTests: XCTestCase {
             persistence: RecordingChatDraftPersistence(),
             debounceDuration: .seconds(10)
         )
-        let key = ChatDraftKey(serverID: "https://example.com", context: .session("chat-1"))
         let submitted = ComposerDraftContent(
             text: "Question",
             quotes: [ComposerQuote(text: "Original quote")]
@@ -150,7 +151,6 @@ final class ChatDraftStoreTests: XCTestCase {
             persistence: RecordingChatDraftPersistence(),
             debounceDuration: .seconds(10)
         )
-        let key = ChatDraftKey(serverID: "https://example.com", context: .session("chat-1"))
         let submitted = ComposerDraftContent(
             text: "Question",
             quotes: [ComposerQuote(text: "Quoted passage")]
@@ -179,7 +179,6 @@ final class ChatDraftStoreTests: XCTestCase {
             persistence: RecordingChatDraftPersistence(),
             debounceDuration: .seconds(10)
         )
-        let key = ChatDraftKey(serverID: "https://example.com", context: .session("chat-1"))
         let submitted = ComposerDraftContent(
             text: "Follow up",
             quotes: [ComposerQuote(text: "Original passage")]
@@ -217,10 +216,6 @@ final class ChatDraftStoreTests: XCTestCase {
     }
 
     func testTypingDuringHydrationWinsOverPersistedText() async throws {
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
         let persistence = BlockingChatDraftPersistence(initialDrafts: [key: ChatDraft(text: "Persisted")])
         let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
 
@@ -239,11 +234,6 @@ final class ChatDraftStoreTests: XCTestCase {
     func testDebouncedEditsFlushAsOneLatestWrite() async throws {
         let persistence = RecordingChatDraftPersistence()
         let store = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(10))
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
-
         store.setDraft("a", for: key)
         store.setDraft("ab", for: key)
         store.setDraft("abc", for: key)
@@ -277,10 +267,6 @@ final class ChatDraftStoreTests: XCTestCase {
     }
 
     func testLoadSweepsOrphanedAttachmentFilesKeepingReferencedOnes() async {
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
         let referenced = Self.sampleAttachment(file: "referenced-copy.jpg")
         let persistence = RecordingChatDraftPersistence(
             initialDrafts: [key: ChatDraft(text: "Body", attachments: [referenced])]
@@ -395,7 +381,6 @@ final class ChatDraftStoreTests: XCTestCase {
             persistence: RecordingChatDraftPersistence(),
             debounceDuration: .seconds(10)
         )
-        let key = ChatDraftKey(serverID: "https://example.com", context: .session("chat-1"))
         store.setDraft("typed", for: key)
         await store.discardDraft(for: key)
 
@@ -506,17 +491,16 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(HiddenPromptCharacters.removing(from: hiding + kept), "abcdef" + kept)
     }
 
+    private func loadDrafts(_ document: String, in directory: URL) async throws -> [ChatDraftKey: ChatDraft] {
+        let file = directory.appendingPathComponent("ChatDrafts/drafts.json")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(document.utf8).write(to: file, options: [.atomic])
+        return try await ChatDraftFilePersistence(directoryURL: directory).load()
+    }
+
     func testFilePersistenceUsesVersionedLossyDecoding() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let persistence = ChatDraftFilePersistence(directoryURL: directory)
-        let fileURL = directory
-            .appendingPathComponent("ChatDrafts", isDirectory: true)
-            .appendingPathComponent("drafts.json")
-        try FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
         let goodID = UUID()
         let document = """
         {
@@ -549,9 +533,7 @@ final class ChatDraftStoreTests: XCTestCase {
           "futureDocumentField": "ignored"
         }
         """
-        try Data(document.utf8).write(to: fileURL, options: [.atomic])
-
-        let drafts = try await persistence.load()
+        let drafts = try await loadDrafts(document, in: directory)
 
         let draft = try XCTUnwrap(drafts[
             ChatDraftKey(serverID: "https://example.com", context: .session("valid-chat"))
@@ -566,10 +548,6 @@ final class ChatDraftStoreTests: XCTestCase {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let persistence = ChatDraftFilePersistence(directoryURL: directory)
-        let key = ChatDraftKey(
-            serverID: "https://example.com",
-            context: .session("chat-1")
-        )
         let draft = ChatDraft(
             text: "Body",
             quotes: [
@@ -601,14 +579,6 @@ final class ChatDraftStoreTests: XCTestCase {
     func testFilePersistenceIgnoresFutureDocumentVersions() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let persistence = ChatDraftFilePersistence(directoryURL: directory)
-        let fileURL = directory
-            .appendingPathComponent("ChatDrafts", isDirectory: true)
-            .appendingPathComponent("drafts.json")
-        try FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
         let document = """
         {
           "version": 99,
@@ -622,9 +592,7 @@ final class ChatDraftStoreTests: XCTestCase {
           ]
         }
         """
-        try Data(document.utf8).write(to: fileURL, options: [.atomic])
-
-        let drafts = try await persistence.load()
+        let drafts = try await loadDrafts(document, in: directory)
         XCTAssertTrue(drafts.isEmpty)
     }
 

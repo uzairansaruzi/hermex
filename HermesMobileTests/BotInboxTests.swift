@@ -854,16 +854,13 @@ import SwiftUI
     }
 
     func testSignInFailuresTheUserMustFixShowTheirMessageInsteadOfRetrying() async throws {
-        let failures: [BotFailure] = [.blocked, .browserSignIn, .upgradeRefused(403), .outdated("0.21.2"),
+        let failures: [BotFailure] = [.blocked, .browserSignIn, .upgradeRefused(403), .outdated("0.21.2"), .rejected(403),
                                       .rejected(404), .notDashboard, .differentHost, .gatewayListener]
         for failure in failures {
             let wire = BotInboxFixtureWire(roster: [row("triage")])
             wire.connectError = failure
             var spare = 0
-            let inbox = BotInbox(server: server, store: try connectedStore(), unread: BotUnreadStore(defaults: defaults),
-                                 avatarStore: BotAvatarStore(), reloadSpacing: .zero, reconnectDelays: [.zero]) { _ in
-                spare += 1; return wire
-            }
+            let inbox = try makeInbox(wires: [], wireFor: { _ in spare += 1; return wire })
             await inbox.open()
             XCTAssertEqual(inbox.link, .disconnected, "\(failure)")
             XCTAssertNotNil(inbox.errorMessage, "\(failure)")
@@ -943,10 +940,7 @@ import SwiftUI
         let wire = BotInboxFixtureWire(roster: [row("triage")])
         wire.connectError = BotFailure.rejected(401)
         var spare = 0
-        let inbox = BotInbox(server: server, store: store, unread: BotUnreadStore(defaults: defaults),
-                             avatarStore: BotAvatarStore(), reloadSpacing: .zero, reconnectDelays: [.zero]) { _ in
-            spare += 1; return wire
-        }
+        let inbox = try makeInbox(wires: [], store: store, wireFor: { _ in spare += 1; return wire })
         await inbox.open()
         await inbox.open()
         XCTAssertEqual(spare, 1, "the unchanged, rejected record is not sent again")
@@ -969,10 +963,7 @@ import SwiftUI
         let wire = BotInboxFixtureWire(roster: [row("triage")])
         wire.connectError = BotFailure.rejected(401)
         var spare = 0
-        let inbox = BotInbox(server: server, store: try connectedStore(), unread: BotUnreadStore(defaults: defaults),
-                             avatarStore: BotAvatarStore(), reloadSpacing: .zero, reconnectDelays: [.zero]) { _ in
-            spare += 1; return wire
-        }
+        let inbox = try makeInbox(wires: [], wireFor: { _ in spare += 1; return wire })
         await inbox.open()
         wire.connectError = nil
         inbox.signInSaved()
@@ -985,10 +976,7 @@ import SwiftUI
     func testAChatsRejectedPasswordIsNotSentAgainAsTheInboxReturns() async throws {
         let wire = BotInboxFixtureWire(roster: [row("triage")]); wire.serverInstallID = "install-1"
         var spare = 0
-        let inbox = BotInbox(server: server, store: try connectedStore(), unread: BotUnreadStore(defaults: defaults),
-                             avatarStore: BotAvatarStore(), reloadSpacing: .zero, reconnectDelays: [.zero]) { _ in
-            spare += 1; return wire
-        }
+        let inbox = try makeInbox(wires: [], wireFor: { _ in spare += 1; return wire })
         await inbox.open()
         let saved = try XCTUnwrap(inbox.connection)
         XCTAssertEqual(saved.installID, "install-1")

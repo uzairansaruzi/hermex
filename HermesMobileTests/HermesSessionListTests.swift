@@ -2,16 +2,16 @@ import XCTest
 import Observation
 @testable import HermesMobile
 
-@MainActor final class HermesSessionListTests: XCTestCase {
-    private let server = URL(string: "https://hermes.example")!
-    private let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
+@MainActor class HermesSessionListTestCase: XCTestCase {
+    let server = URL(string: "https://hermes.example")!
+    let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
                                            username: "user", password: "secret")
-    private var defaults: UserDefaults!
-    private var suite = ""
+    var defaults: UserDefaults!
+    var suite = ""
 
     override func setUp() {
         super.setUp()
-        suite = "HermesSessionListTests." + UUID().uuidString
+        suite = "HermesSessionListTestCase." + UUID().uuidString
         defaults = UserDefaults(suiteName: suite)
     }
 
@@ -20,6 +20,19 @@ import Observation
         super.tearDown()
     }
 
+    func makeList(_ wire: HermesSessionListWire, profile: String? = "default",
+                  reconnectDelays: [Duration] = [.seconds(3600)], changeSpacing: Duration = .zero,
+                  statusPollInterval: Duration = .seconds(3600),
+                  isNetworkAvailable: @escaping @MainActor () -> Bool = { true }) -> SessionListViewModel {
+        SessionListViewModel(server: server, unreadStore: SessionUnreadStore(defaults: defaults), hermes: HermesSessionListSource(
+            connection: connection, profile: profile, makeWire: { _ in wire }, preferences: defaults,
+            changeDebounce: .zero, changeSpacing: changeSpacing, statusPollInterval: statusPollInterval,
+            reconnectDelays: reconnectDelays, isNetworkAvailable: isNetworkAvailable
+        ))
+    }
+}
+
+@MainActor final class HermesSessionListTests: HermesSessionListTestCase {
     func testFoldingDuringTheFirstPageKeepsTheReplacementListLive() async {
         let wire = HermesSessionListWire()
         wire.pages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "trail")])]
@@ -762,10 +775,7 @@ import Observation
             HermesSessionRow(id: "idle", title: "Row", lastActive: 3)
         ])]
         wire.scheduledPages = ["default": [0: HermesSessionPage(rows: [HermesSessionRow(id: "job", source: "cron")], total: 1)]]
-        wire.projectTree = .object(["projects": .array([.object([
-            "id": .string("p_1"), "label": .string("Launch"), "path": .string("/launch"), "isAuto": .bool(false),
-            "isNoProject": .bool(false), "sessionCount": .number(2), "sessionIds": .array([.string("waiting"), .string("idle")])
-        ])])])
+        wire.projectTree = launchLane(sessionIDs: ["waiting", "idle"])
         wire.active = [live("pinned-waiting", "waiting"), live("working", "working"), live("waiting", "waiting"), live("job", "waiting")]
         let list = makeList(wire)
         defer { list.closeHermes() }
@@ -1026,10 +1036,7 @@ import Observation
         func laneReads() -> Int { wire.requested.filter { $0.method == "projects.tree" }.count }
         XCTAssertEqual(laneReads(), 1)
 
-        wire.projectTree = .object(["projects": .array([.object([
-            "id": .string("p_1"), "label": .string("Launch"), "path": .string("/launch"), "isAuto": .bool(false),
-            "isNoProject": .bool(false), "sessionCount": .number(0), "sessionIds": .array([])
-        ])])])
+        wire.projectTree = launchLane(sessionIDs: [])
         wire.emit("projects.changed")
         wire.emit("projects.changed")
         wire.emit("projects.changed")
@@ -1108,10 +1115,7 @@ import Observation
 
     func testNewSessionStartsInTheSelectedLanesFolderUntilAllProfiles() async {
         let wire = HermesSessionListWire()
-        wire.projectTree = .object(["projects": .array([.object([
-            "id": .string("p_1"), "label": .string("Launch"), "path": .string("/launch"), "isAuto": .bool(false),
-            "isNoProject": .bool(false), "sessionCount": .number(0), "sessionIds": .array([])
-        ])])])
+        wire.projectTree = launchLane(sessionIDs: [])
         let list = makeList(wire)
         await list.openHermes()
 
@@ -1391,17 +1395,6 @@ import Observation
         XCTAssertEqual(wire.unreadWrites.count, 6, "no row is written twice")
     }
 
-    private func makeList(_ wire: HermesSessionListWire, profile: String? = "default",
-                          reconnectDelays: [Duration] = [.seconds(3600)], changeSpacing: Duration = .zero,
-                          statusPollInterval: Duration = .seconds(3600),
-                          isNetworkAvailable: @escaping @MainActor () -> Bool = { true }) -> SessionListViewModel {
-        SessionListViewModel(server: server, unreadStore: SessionUnreadStore(defaults: defaults), hermes: HermesSessionListSource(
-            connection: connection, profile: profile, makeWire: { _ in wire }, preferences: defaults,
-            changeDebounce: .zero, changeSpacing: changeSpacing, statusPollInterval: statusPollInterval,
-            reconnectDelays: reconnectDelays, isNetworkAvailable: isNetworkAvailable
-        ))
-    }
-
     private func page(_ rows: [HermesSessionRow]) -> HermesSessionPage { HermesSessionPage(rows: rows) }
 
     private func rows(_ range: Range<Int>) -> [HermesSessionRow] {
@@ -1419,24 +1412,7 @@ import Observation
     }
 }
 
-@MainActor final class HermesSessionSearchTests: XCTestCase {
-    private let server = URL(string: "https://hermes.example")!
-    private let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
-                                           username: "user", password: "secret")
-    private var defaults: UserDefaults!
-    private var suite = ""
-
-    override func setUp() {
-        super.setUp()
-        suite = "HermesSessionSearchTests." + UUID().uuidString
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
-    }
-
+@MainActor final class HermesSessionSearchTests: HermesSessionListTestCase {
     func testTheSearchAsksForTheQueryInTheListedProfile() throws {
         let request = try HermesREST.sessionSearch(query: "c++ nimb", profile: "research")
             .request(base: URL(string: "https://hermes.example/base")!)
@@ -1724,13 +1700,6 @@ import Observation
 
         XCTAssertEqual(list.hermesProfile, "research")
         XCTAssertEqual(list.visibleSessions(searchText: "old", selectedProjectID: nil), [])
-    }
-
-    private func makeList(_ wire: HermesSessionListWire) -> SessionListViewModel {
-        SessionListViewModel(server: server, unreadStore: SessionUnreadStore(defaults: defaults), hermes: HermesSessionListSource(
-            connection: connection, profile: "default", makeWire: { _ in wire }, preferences: defaults,
-            changeDebounce: .zero, statusPollInterval: .seconds(3600), reconnectDelays: [.seconds(3600)]
-        ))
     }
 }
 

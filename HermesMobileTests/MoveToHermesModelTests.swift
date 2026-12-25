@@ -20,17 +20,8 @@ final class MoveToHermesModelTests: XCTestCase {
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("move-model-\(UUID().uuidString)", isDirectory: true)
         keychain = InMemoryKeychainStore()
-        let preferences = UserDefaults.ephemeral()
         try keychain.save(webui.absoluteString, forKey: .serverURL)
-        auth = AuthManager(
-            keychain: keychain,
-            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
-            headerStore: CustomHeaderStore(),
-            serverRegistry: ServerRegistry(keychain: keychain, identityDefaults: .ephemeral()),
-            hermesConnections: HermesConnections(),
-            preferences: preferences,
-            forgetPush: { _ in }
-        )
+        relaunch()
         host = MoveHermesHost()
         draftFile = ModelDrafts()
         drafts = ChatDraftStore(persistence: draftFile)
@@ -498,16 +489,8 @@ final class MoveToHermesModelTests: XCTestCase {
     }
 
     func testMoveFinishesAndOnlyDoneSwitchesToTheDestination() async throws {
-        MoveWebuiFixture.rows = [row("new", profile: "default")]
-        MoveWebuiFixture.exports = ["new": exportData("new")]
-        let model = makeModel()
-        model.open(.start)
-        await model.settled()
+        let (model, report) = try await finishedMove()
 
-        model.move()
-        await model.settled()
-
-        guard case .finished(let report) = model.screen else { return XCTFail("Expected the report, got \(model.screen)") }
         XCTAssertEqual(report.copied, ["new"])
         XCTAssertEqual(pairingReads, 1, "Read once, after the commit")
         XCTAssertEqual(auth.activeServerID, webui.absoluteString, "Finishing never switches servers")
@@ -524,14 +507,7 @@ final class MoveToHermesModelTests: XCTestCase {
     }
 
     func testMoveNextAcknowledgesTheReportAndWaitsForAHost() async throws {
-        MoveWebuiFixture.rows = [row("new", profile: "default")]
-        MoveWebuiFixture.exports = ["new": exportData("new")]
-        let model = makeModel()
-        model.open(.start)
-        await model.settled()
-        model.move()
-        await model.settled()
-        guard case .finished = model.screen else { return XCTFail("Expected the report, got \(model.screen)") }
+        let (model, _) = try await finishedMove()
         let studio = URL(string: "https://studio.example")!
         try auth.serverRegistry.commit { servers, _ in
             servers.append(ServerAccount(id: studio.absoluteString, urlString: studio.absoluteString, displayName: "Studio",
@@ -570,14 +546,7 @@ final class MoveToHermesModelTests: XCTestCase {
         auth.askAboutMoveIfDue()
         let question = try XCTUnwrap(auth.moveQuestion)
         XCTAssertEqual(question.sourceID, webui.absoluteString)
-        MoveWebuiFixture.rows = [row("new", profile: "default")]
-        MoveWebuiFixture.exports = ["new": exportData("new")]
-        let model = makeModel()
-        model.open(.start)
-        await model.settled()
-        model.move()
-        await model.settled()
-        guard case .finished = model.screen else { return XCTFail("Expected the report, got \(model.screen)") }
+        let (model, _) = try await finishedMove()
         XCTAssertEqual(auth.moveQuestion, question, "The commit doesn't close the sheet it runs in")
 
         let next = try XCTUnwrap(model.moveNext())
@@ -641,14 +610,7 @@ final class MoveToHermesModelTests: XCTestCase {
     }
 
     func testCopyMissingChatsAgainKeepsTheReportUntilMove() async throws {
-        MoveWebuiFixture.rows = [row("new", profile: "default")]
-        MoveWebuiFixture.exports = ["new": exportData("new")]
-        let model = makeModel()
-        model.open(.start)
-        await model.settled()
-        model.move()
-        await model.settled()
-        guard case .finished = model.screen else { return XCTFail("Expected the report, got \(model.screen)") }
+        let (model, _) = try await finishedMove()
 
         MoveWebuiFixture.listingFailure = 503
         model.copyMissingChatsAgain()
@@ -827,6 +789,20 @@ final class MoveToHermesModelTests: XCTestCase {
         environment.registrar = { ModelRegistrar() }
         environment.drafts = { [unowned self] in drafts }
         return environment
+    }
+
+    private func finishedMove() async throws -> (model: MoveToHermesModel, report: MoveToHermesReport) {
+        MoveWebuiFixture.rows = [row("new", profile: "default")]
+        MoveWebuiFixture.exports = ["new": exportData("new")]
+        let model = makeModel()
+        model.open(.start)
+        await model.settled()
+        model.move()
+        await model.settled()
+        guard case .finished(let report) = model.screen else {
+            return try XCTUnwrap(nil, "Expected the report, got \(model.screen)")
+        }
+        return (model, report)
     }
 
     private func relaunch() {
