@@ -196,7 +196,6 @@
 		E1048000000000000000A003 /* HermesSessionActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1048000000000000000A004 /* HermesSessionActionsTests.swift */; };
 		E1052000000000000000A003 /* HermesProjectsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1052000000000000000A004 /* HermesProjectsTests.swift */; };
 		19C1150000000000000000A3 /* CliSessionsSyncModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1150000000000000000A4 /* CliSessionsSyncModelTests.swift */; };
-		C03910000000000000000010 /* APIEndpointContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03900000000000000000010 /* APIEndpointContractTests.swift */; };
 		C03910000000000000000011 /* CronManagementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03900000000000000000011 /* CronManagementTests.swift */; };
 		D600000000000000000012 /* TaskRunHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D600000000000000000011 /* TaskRunHistoryTests.swift */; };
 		D500000000000000000002 /* TaskAgendaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D500000000000000000001 /* TaskAgendaTests.swift */; };
@@ -321,6 +320,7 @@
 		B14050000000000000000003 /* ChatTranscriptRenderBudgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B14050000000000000000004 /* ChatTranscriptRenderBudgetTests.swift */; };
 		C8660A000000000000000003 /* InAppBrowserPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8660A000000000000000004 /* InAppBrowserPolicyTests.swift */; };
 		C87100000000000000000003 /* UserBubbleFoldPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C87100000000000000000004 /* UserBubbleFoldPolicyTests.swift */; };
+		0761F36BEB38BD4D263D053F /* WebuiWireTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02756231B2F1462E77A698B /* WebuiWireTests.swift */; };
 		C0DE22000000000000000001 /* ChatHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE22000000000000000002 /* ChatHaptics.swift */; };
 		C0DE22000000000000000003 /* ChatHapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE22000000000000000004 /* ChatHapticsTests.swift */; };
 		C08730000000000000000B01 /* HorizontalOverflowEdgeFadesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08730000000000000000F01 /* HorizontalOverflowEdgeFadesTests.swift */; };
@@ -999,7 +999,6 @@
 		E1048000000000000000A004 /* HermesSessionActionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesSessionActionsTests.swift; sourceTree = "<group>"; };
 		E1052000000000000000A004 /* HermesProjectsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesProjectsTests.swift; sourceTree = "<group>"; };
 		19C1150000000000000000A4 /* CliSessionsSyncModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CliSessionsSyncModelTests.swift; sourceTree = "<group>"; };
-		C03900000000000000000010 /* APIEndpointContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIEndpointContractTests.swift; sourceTree = "<group>"; };
 		C03900000000000000000011 /* CronManagementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CronManagementTests.swift; sourceTree = "<group>"; };
 		D600000000000000000011 /* TaskRunHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskRunHistoryTests.swift; sourceTree = "<group>"; };
 		D500000000000000000001 /* TaskAgendaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskAgendaTests.swift; sourceTree = "<group>"; };
@@ -1124,6 +1123,7 @@
 		B14050000000000000000004 /* ChatTranscriptRenderBudgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTranscriptRenderBudgetTests.swift; sourceTree = "<group>"; };
 		C8660A000000000000000004 /* InAppBrowserPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InAppBrowserPolicyTests.swift; sourceTree = "<group>"; };
 		C87100000000000000000004 /* UserBubbleFoldPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserBubbleFoldPolicyTests.swift; sourceTree = "<group>"; };
+		D02756231B2F1462E77A698B /* WebuiWireTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebuiWireTests.swift; sourceTree = "<group>"; };
 		C0DE22000000000000000002 /* ChatHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatHaptics.swift; sourceTree = "<group>"; };
 		C0DE22000000000000000004 /* ChatHapticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatHapticsTests.swift; sourceTree = "<group>"; };
 		C08730000000000000000F01 /* HorizontalOverflowEdgeFadesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizontalOverflowEdgeFadesTests.swift; sourceTree = "<group>"; };
@@ -1841,7 +1841,6 @@
 				E1048000000000000000A004 /* HermesSessionActionsTests.swift */,
 				E1052000000000000000A004 /* HermesProjectsTests.swift */,
 				19C1150000000000000000A4 /* CliSessionsSyncModelTests.swift */,
-				C03900000000000000000010 /* APIEndpointContractTests.swift */,
 				C03900000000000000000011 /* CronManagementTests.swift */,
 				D500000000000000000001 /* TaskAgendaTests.swift */,
 				D600000000000000000011 /* TaskRunHistoryTests.swift */,
@@ -1856,6 +1855,7 @@
 				B14050000000000000000004 /* ChatTranscriptRenderBudgetTests.swift */,
 				C8660A000000000000000004 /* InAppBrowserPolicyTests.swift */,
 				C87100000000000000000004 /* UserBubbleFoldPolicyTests.swift */,
+				D02756231B2F1462E77A698B /* WebuiWireTests.swift */,
 				1A2B3C4D5E6F7000000000DD /* SSEClientTests.swift */,
 				C22600000000000000000002 /* ScriptedSSEStreamFixture.swift */,
 				C14040000000000000000002 /* TestWaits.swift */,
@@ -3523,7 +3523,6 @@
 				E1048000000000000000A003 /* HermesSessionActionsTests.swift in Sources */,
 				E1052000000000000000A003 /* HermesProjectsTests.swift in Sources */,
 				19C1150000000000000000A3 /* CliSessionsSyncModelTests.swift in Sources */,
-				C03910000000000000000010 /* APIEndpointContractTests.swift in Sources */,
 				C03910000000000000000011 /* CronManagementTests.swift in Sources */,
 				D500000000000000000002 /* TaskAgendaTests.swift in Sources */,
 				D600000000000000000012 /* TaskRunHistoryTests.swift in Sources */,
@@ -3538,6 +3537,7 @@
 				B14050000000000000000003 /* ChatTranscriptRenderBudgetTests.swift in Sources */,
 				C8660A000000000000000003 /* InAppBrowserPolicyTests.swift in Sources */,
 				C87100000000000000000003 /* UserBubbleFoldPolicyTests.swift in Sources */,
+				0761F36BEB38BD4D263D053F /* WebuiWireTests.swift in Sources */,
 				1A2B3C4D5E6F7000000000DC /* SSEClientTests.swift in Sources */,
 				C22600000000000000000001 /* ScriptedSSEStreamFixture.swift in Sources */,
 				C14040000000000000000001 /* TestWaits.swift in Sources */,

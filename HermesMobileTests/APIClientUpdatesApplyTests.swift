@@ -2,33 +2,6 @@ import XCTest
 @testable import HermesMobile
 
 final class APIClientUpdatesApplyTests: APIClientTestCase {
-    func testApplyUpdateRequestHitsEndpointWithWebuiTargetAndDecodesSuccess() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.httpMethod, "POST")
-            XCTAssertEqual(request.url?.path, "/api/updates/apply")
-
-            let body = apiTestBodyData(from: request)
-            let decodedBody = try XCTUnwrap(body.flatMap {
-                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
-            })
-            XCTAssertEqual(decodedBody["target"] as? String, "webui")
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "message": "webui updated successfully",
-              "target": "webui",
-              "restart_scheduled": true
-            }
-            """, for: request)
-        }
-
-        let response = try await client.applyUpdate()
-
-        XCTAssertEqual(response.ok, true)
-        XCTAssertEqual(response.outcome, .applying)
-    }
-
     func testRestartBlockedResponseIsNotTreatedAsFailure() throws {
         let response = try decodeApply("""
         {

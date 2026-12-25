@@ -7,23 +7,6 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class APIClientSkillEndpointTests: APIClientTestCase {
-    func testToggleSkillPostsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/skills/toggle")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let body = try apiTestJSONBody(from: request)
-            XCTAssertEqual(body["name"] as? String, "swift-refactor")
-            XCTAssertEqual(body["enabled"] as? Bool, false)
-
-            return apiTestJSONResponse("""
-            {"ok": true, "name": "swift-refactor", "enabled": false}
-            """, for: request)
-        }
-
-        _ = try await client.toggleSkill(name: "swift-refactor", enabled: false)
-    }
-
     func testSkillContentBuildsExpectedQueryAndDecodesResponse() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/skills/content")

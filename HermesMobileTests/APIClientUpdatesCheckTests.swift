@@ -7,59 +7,6 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class APIClientUpdatesCheckTests: APIClientTestCase {
-    func testUpdatesCheckRequestHitsEndpointAndDecodesBehindCount() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.httpMethod, "GET")
-            XCTAssertEqual(request.url?.path, "/api/updates/check")
-
-            return apiTestJSONResponse("""
-            {
-              "webui": {
-                "name": "webui",
-                "behind": 3,
-                "current_sha": "abc1234",
-                "latest_sha": "def5678",
-                "branch": "master",
-                "repo_url": "https://github.com/x/hermes-webui",
-                "compare_url": "https://github.com/x/hermes-webui/compare/abc1234...def5678"
-              },
-              "agent": { "name": "agent", "behind": 0 },
-              "checked_at": 1770000000
-            }
-            """, for: request)
-        }
-
-        let response = try await client.updatesCheck()
-
-        XCTAssertEqual(response.webui?.behind, 3)
-        XCTAssertEqual(response.forcedCheckOutcome, .updateAvailable(behind: 3))
-    }
-
-    func testForcedCheckRequestPostsForceTrueAndDecodes() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.httpMethod, "POST")
-            XCTAssertEqual(request.url?.path, "/api/updates/check")
-
-            let body = apiTestBodyData(from: request)
-            let decodedBody = try XCTUnwrap(body.flatMap {
-                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
-            })
-            XCTAssertEqual(decodedBody["force"] as? Bool, true)
-
-            return apiTestJSONResponse("""
-            {
-              "webui": { "name": "webui", "behind": 2 },
-              "checked_at": 1770000000
-            }
-            """, for: request)
-        }
-
-        let response = try await client.updatesCheckForced()
-
-        XCTAssertEqual(response.webui?.behind, 2)
-        XCTAssertEqual(response.forcedCheckOutcome, .updateAvailable(behind: 2))
-    }
-
     func testForcedCheckOutcomeIsUpToDateWhenBehindIsZeroOrNull() throws {
         let zero = try decodeUpdatesCheck("""
         { "webui": { "name": "webui", "behind": 0 } }
