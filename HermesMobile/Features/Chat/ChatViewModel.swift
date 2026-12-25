@@ -3018,7 +3018,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private func hermesSessionList(searching query: String) -> SlashCommandExecutionResult {
-        guard let hermesTurn else { return .unsupported(friendlyMessage: SlashCommandExecutor.unsupportedMessage(for: "sessions")) }
+        guard let hermesTurn else { return .unsupported(friendlyMessage: SlashCommandExecutor.unavailableMessage) }
         return .openedHermesSessionList(HermesSessionListEntry(server: hermesTurn.engine.server, connection: hermesTurn.engine.connection,
                                                                profile: hermesTurn.settings.profile, query: query))
     }
@@ -3786,38 +3786,23 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         args: String = "",
         modelContext: ModelContext? = nil
     ) async -> SlashCommandExecutionResult {
-        switch command.handler {
-        case .clientSide(let action):
-            switch action {
-            case .clear:
-                return await clearConversationFromSlashCommand(modelContext: modelContext)
-            case .stop:
-                await cancelActiveStream()
-                return .executed(message: nil)
-            case .new:
-                if let hermesTurn {
-                    return newHermesSessionChat(profile: hermesTurn.settings.profile).map { .openedHermesSession($0) } ?? .notDelivered
-                }
-                return await createSessionFromSlashCommand()
-            case .help:
-                return .executed(message: Self.slashCommandHelpText)
-            case .sessions:
-                return hermesSessionList(searching: "")
-            case .resume:
-                return await resumeHermesSession(named: args)
+        switch command.action {
+        case .clear:
+            return await clearConversationFromSlashCommand(modelContext: modelContext)
+        case .stop:
+            await cancelActiveStream()
+            return .executed(message: nil)
+        case .new:
+            if let hermesTurn {
+                return newHermesSessionChat(profile: hermesTurn.settings.profile).map { .openedHermesSession($0) } ?? .notDelivered
             }
-        case .serverSide(let action):
-            return await executeServerSideSlashCommand(action, args: args)
-        case .unsupported:
-            return .unsupported(friendlyMessage: SlashCommandExecutor.unsupportedMessage(for: command.name))
-        }
-    }
-
-    private func executeServerSideSlashCommand(
-        _ action: ServerSideAction,
-        args: String
-    ) async -> SlashCommandExecutionResult {
-        switch action {
+            return await createSessionFromSlashCommand()
+        case .help:
+            return .executed(message: Self.slashCommandHelpText)
+        case .sessions:
+            return hermesSessionList(searching: "")
+        case .resume:
+            return await resumeHermesSession(named: args)
         case .model:
             return await switchModelFromSlashCommand(args)
         case .workspace:
@@ -4243,7 +4228,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     private func toggleHermesApprovalBypassFromSlashCommand() async -> SlashCommandExecutionResult {
         guard let requests = hermesRequests else {
-            return .unsupported(friendlyMessage: SlashCommandExecutor.unsupportedMessage(for: "yolo"))
+            return .unsupported(friendlyMessage: String(localized: "YOLO mode is not available in the mobile app."))
         }
         if requests.approvalBypass, !requests.mayTurnOffApprovalBypass {
             return notDelivered(String(localized: "This Hermes host approves every command itself, so approvals can't be turned back on from here."))
@@ -4583,7 +4568,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     private func rollbackFromSlashCommand(_ args: String) async -> SlashCommandExecutionResult {
         guard let hermes = hermesTurn else {
-            return .unsupported(friendlyMessage: SlashCommandExecutor.unsupportedMessage(for: "rollback"))
+            return .unsupported(friendlyMessage: SlashCommandExecutor.unavailableMessage)
         }
         guard let command = HermesRollbackCommand(args) else {
             return .unsupported(friendlyMessage: String(localized: "Usage: /rollback [diff N | N [file]]"))

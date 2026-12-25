@@ -447,27 +447,30 @@ struct MessageComposerView: View {
         ParsedSlashQuery(query: slashQuery ?? "", scope: slashScope)
     }
 
-    private var slashAutocompleteLoadKey: String {
-        guard toolSearch == nil else { return "" }
-        guard showsSlashAutocomplete,
-              let command = parsedSlashQuery.command
-        else {
-            return showsSlashAutocomplete ? "skills" : ""
+    private struct SlashSuggestionLoad: Hashable {
+        enum List: Hashable {
+            case skills
+            case personalities
+            case workspaces(String)
         }
 
-        guard parsedSlashQuery.isSubArgMode else {
-            return "skills"
-        }
+        let list: List?
+        let isOffline: Bool
+    }
+
+    private var slashSuggestionList: SlashSuggestionLoad.List? {
+        guard showsSlashAutocomplete, toolSearch == nil else { return nil }
+        guard parsedSlashQuery.isSubArgMode, let command = parsedSlashQuery.command else { return .skills }
 
         switch command.subArgs {
         case .workspaces:
-            return "workspace:\(parsedSlashQuery.argQuery)"
+            return .workspaces(parsedSlashQuery.argQuery)
         case .personalities:
-            return "personalities"
+            return .personalities
         case .skills:
-            return "skills"
+            return .skills
         case .models, .reasoningLevels, .goalActions, .none:
-            return ""
+            return nil
         }
     }
 
@@ -498,27 +501,7 @@ struct MessageComposerView: View {
                 reasoningLevels: slashScope.isHermes
                     ? supportedReasoningEfforts ?? [] : SlashCommandCatalog.reasoningLevels,
                 hostCompletion: hostSlashCompletion,
-                onSelectCommand: { command in
-                    pickCompletion("/\(command.name) ")
-                },
-                onSelectSkillCommand: { skill in
-                    pickCompletion("/\(skill.slashName) ")
-                },
-                onSelectAgentCommand: { command in
-                    pickCompletion("/\(command.name) ")
-                },
-                onSelectSkillSubArg: { skill in
-                    pickCompletion("/skills \(skill.slashName) ")
-                },
-                onSelectSubArg: { subArg in
-                    pickCompletion("/\(parsedSlashQuery.commandName) \(subArg)")
-                },
-                onSelectHostArgument: { item in
-                    if let completion = hostSlashCompletion, let trigger = slashTrigger,
-                       completion.applies(to: trigger.text) {
-                        pickCompletion(completion.applying(item))
-                    }
-                }
+                onPick: pickCompletion
             )
         }
     }
@@ -707,8 +690,8 @@ struct MessageComposerView: View {
         .task(id: ComposerChipTokenizer.fileReferenceCandidates(in: draftMessage)) {
             await onFileReferenceCandidatesChange(draftMessage)
         }
-        .task(id: [slashAutocompleteLoadKey, access.isOffline ? "offline" : ""]) {
-            await loadSlashAutocompleteSubArgsIfNeeded()
+        .task(id: SlashSuggestionLoad(list: slashSuggestionList, isOffline: access.isOffline)) {
+            await loadSlashSuggestions()
         }
         .task(id: hostSlashArgumentText) {
             await onCompleteHostSlashArgument(hostSlashArgumentText)
@@ -1384,26 +1367,15 @@ struct MessageComposerView: View {
         await onLoadSkillSuggestions()
     }
 
-    private func loadSlashAutocompleteSubArgsIfNeeded() async {
-        guard showsSlashAutocomplete, toolSearch == nil else {
-            return
-        }
-
-        guard parsedSlashQuery.isSubArgMode,
-              let command = parsedSlashQuery.command
-        else {
-            await onLoadSkillSuggestions()
-            return
-        }
-
-        switch command.subArgs {
-        case .workspaces:
-            await onLoadWorkspaceSuggestions(parsedSlashQuery.argQuery)
+    private func loadSlashSuggestions() async {
+        switch slashSuggestionList {
+        case .workspaces(let query):
+            await onLoadWorkspaceSuggestions(query)
         case .personalities:
             await onLoadPersonalitySuggestions()
         case .skills:
             await onLoadSkillSuggestions()
-        case .models, .reasoningLevels, .goalActions, .none:
+        case nil:
             break
         }
     }

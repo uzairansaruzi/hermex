@@ -20,12 +20,7 @@ struct SlashCommandAutocompleteView: View {
     var prioritizesSetup = false
     var reasoningLevels = SlashCommandCatalog.reasoningLevels
     var hostCompletion: HermesSlashCompletion?
-    let onSelectCommand: (SlashCommand) -> Void
-    let onSelectSkillCommand: (SkillSlashSuggestion) -> Void
-    let onSelectAgentCommand: (AgentSlashCommandSuggestion) -> Void
-    let onSelectSkillSubArg: (SkillSlashSuggestion) -> Void
-    let onSelectSubArg: (String) -> Void
-    var onSelectHostArgument: (HermesSlashCompletion.Item) -> Void = { _ in }
+    let onPick: (String) -> Void
 
     @State private var cachedResults: SlashAutocompleteResults?
 
@@ -41,7 +36,7 @@ struct SlashCommandAutocompleteView: View {
             if parsed.isSubArgMode, let command = parsed.command {
                 subArgList(for: command, results: results)
             } else if parsed.isHostArgumentMode {
-                hostArgumentList(hostCompletion?.items ?? [])
+                hostArgumentList
             } else {
                 commandList(results)
             }
@@ -128,7 +123,7 @@ struct SlashCommandAutocompleteView: View {
 
     @ViewBuilder
     private func commandList(_ results: SlashAutocompleteResults) -> some View {
-        if results.hasNoCommandRows {
+        if results.commandRowCount == 0 {
             Group {
                 if browsing {
                     Text("No matches")
@@ -158,72 +153,16 @@ struct SlashCommandAutocompleteView: View {
 
     @ViewBuilder
     private func commandRows(_ results: SlashAutocompleteResults) -> some View {
-        ForEach(results.commands, id: \.id) { command in
-            commandRow(command)
+        ForEach(results.commands) { command in
+            row("/\(command.name)", hint: command.argHint, detail: command.description, picking: "/\(command.name) ")
         }
-        ForEach(results.skills, id: \.id) { skill in
-            skillRow(skill)
+        ForEach(results.skills) { skill in
+            row("/\(skill.slashName)", hint: skill.category, detail: skill.description, style: .skill,
+                icon: "hammer.fill", picking: "/\(skill.slashName) ")
         }
-        ForEach(results.agentCommands, id: \.id) { command in
-            agentCommandRow(command)
+        ForEach(results.agentCommands) { command in
+            row("/\(command.name)", hint: command.argHint, detail: command.description, picking: "/\(command.name) ")
         }
-    }
-
-    private func commandRow(_ command: SlashCommand) -> some View {
-        Button {
-            onSelectCommand(command)
-        } label: {
-            rowContent(
-                name: "/\(command.name)",
-                hint: command.argHint,
-                detail: command.description,
-                style: .command
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func agentCommandRow(_ command: AgentSlashCommandSuggestion) -> some View {
-        Button {
-            onSelectAgentCommand(command)
-        } label: {
-            rowContent(
-                name: "/\(command.name)",
-                hint: command.argHint,
-                detail: command.description,
-                style: .command
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func skillRow(_ skill: SkillSlashSuggestion) -> some View {
-        Button {
-            onSelectSkillCommand(skill)
-        } label: {
-            rowContent(
-                name: "/\(skill.slashName)",
-                hint: skill.category,
-                detail: skill.description,
-                style: .skill,
-                icon: "hammer.fill"
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func skillSubArgRow(_ skill: SkillSlashSuggestion) -> some View {
-        Button {
-            onSelectSkillSubArg(skill)
-        } label: {
-            rowContent(
-                name: skill.name,
-                hint: skill.category,
-                detail: skill.description,
-                style: .skillName
-            )
-        }
-        .buttonStyle(.plain)
     }
 
     private enum RowStyle {
@@ -250,54 +189,58 @@ struct SlashCommandAutocompleteView: View {
         }
     }
 
-    private func rowContent(
-        name: String,
-        hint: String?,
+    private func row(
+        _ name: String,
+        hint: String? = nil,
         detail: String?,
-        style: RowStyle,
-        icon: String? = nil
+        style: RowStyle = .command,
+        icon: String? = nil,
+        picking text: String
     ) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 9) {
-            if let icon, dynamicTypeSize < .accessibility3 {
-                Image(systemName: icon)
-                    .font(AppFont.footnote(weight: .semibold))
-                    .foregroundStyle(Color(.appAccent))
-                    .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: name)
-                        .font(style.nameFont)
-                        .foregroundStyle(.appPrimary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                        .truncationMode(.middle)
-                        .layoutPriority(1)
+        Button { onPick(text) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                if let icon, dynamicTypeSize < .accessibility3 {
+                    Image(systemName: icon)
+                        .font(AppFont.footnote(weight: .semibold))
+                        .foregroundStyle(Color(.appAccent))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: name)
+                            .font(style.nameFont)
+                            .foregroundStyle(.appPrimary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                            .truncationMode(.middle)
+                            .layoutPriority(1)
 
-                    Spacer(minLength: 0)
-                    if let hint, !hint.isEmpty, !dynamicTypeSize.isAccessibilitySize {
-                        ViewThatFits(in: .horizontal) {
-                            Text(verbatim: hint)
-                                .font(style.hintFont)
-                                .foregroundStyle(.appSecondary)
-                                .fixedSize()
-                            Color.clear.frame(width: 0, height: 0)
+                        Spacer(minLength: 0)
+                        if let hint, !hint.isEmpty, !dynamicTypeSize.isAccessibilitySize {
+                            ViewThatFits(in: .horizontal) {
+                                Text(verbatim: hint)
+                                    .font(style.hintFont)
+                                    .foregroundStyle(.appSecondary)
+                                    .fixedSize()
+                                Color.clear.frame(width: 0, height: 0)
+                            }
                         }
                     }
-                }
-                if let detail, !detail.isEmpty {
-                    Text(verbatim: detail)
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
-                        .lineLimit(1)
+                    if let detail, !detail.isEmpty {
+                        Text(verbatim: detail)
+                            .font(AppFont.caption())
+                            .foregroundStyle(.appSecondary)
+                            .lineLimit(1)
+                    }
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .frame(minHeight: rowHeight)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(Text(verbatim: hint ?? ""), isEnabled: dynamicTypeSize.isAccessibilitySize && hint != nil)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .frame(minHeight: rowHeight)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(Text(verbatim: hint ?? ""), isEnabled: dynamicTypeSize.isAccessibilitySize && hint != nil)
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -320,8 +263,9 @@ struct SlashCommandAutocompleteView: View {
         } else {
             ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 0) {
-                    ForEach(filtered, id: \.id) { skill in
-                        skillSubArgRow(skill)
+                    ForEach(filtered) { skill in
+                        row(skill.name, hint: skill.category, detail: skill.description, style: .skillName,
+                            picking: "/skills \(skill.slashName) ")
                     }
                 }
             }
@@ -352,7 +296,7 @@ struct SlashCommandAutocompleteView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(filtered.enumerated()), id: \.offset) { _, item in
                         Button {
-                            onSelectSubArg(item)
+                            onPick("/\(parsed.commandName) \(item)")
                         } label: {
                             HStack(spacing: 12) {
                                 Text(subArgDisplayText(item, for: command))
@@ -362,15 +306,8 @@ struct SlashCommandAutocompleteView: View {
 
                                 Spacer(minLength: 0)
 
-                                if command.subArgs == .models,
-                                   item == selectedModelID {
-                                    Image(systemName: "checkmark")
-                                        .font(AppFont.caption())
-                                        .foregroundStyle(Color.accentColor)
-                                }
-
-                                if command.subArgs == .reasoningLevels,
-                                   item == selectedReasoningEffort {
+                                if (command.subArgs == .models && item == selectedModelID)
+                                    || (command.subArgs == .reasoningLevels && item == selectedReasoningEffort) {
                                     Image(systemName: "checkmark")
                                         .font(AppFont.caption())
                                         .foregroundStyle(Color.accentColor)
@@ -413,16 +350,13 @@ struct SlashCommandAutocompleteView: View {
         }
     }
 
-    private func hostArgumentList(_ items: [HermesSlashCompletion.Item]) -> some View {
-        ScrollView(showsIndicators: false) {
-            LazyVStack(spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    Button {
-                        onSelectHostArgument(item)
-                    } label: {
-                        rowContent(name: item.display, hint: nil, detail: item.meta, style: .command)
+    @ViewBuilder private var hostArgumentList: some View {
+        if let hostCompletion, hostCompletion.applies(to: query) {
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(hostCompletion.items.enumerated()), id: \.offset) { _, item in
+                        row(item.display, detail: item.meta, picking: hostCompletion.applying(item))
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }

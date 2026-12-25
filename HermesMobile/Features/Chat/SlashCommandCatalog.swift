@@ -21,178 +21,150 @@ enum SlashCommandCatalog {
         SlashCommand(
             name: "help",
             description: String(localized: "Show available slash commands"),
-            noEcho: false,
-            handler: .clientSide(.help)
+            action: .help
         ),
         SlashCommand(
             name: "clear",
             description: String(localized: "Clear this conversation on the server"),
-            noEcho: true,
-            handler: .clientSide(.clear)
+            action: .clear
         ),
         SlashCommand(
             name: "model",
             description: String(localized: "Switch the active model"),
             argHint: String(localized: "model_name"),
-            noEcho: true,
-            handler: .serverSide(.model),
+            action: .model,
             subArgs: .models
         ),
         SlashCommand(
             name: "workspace",
             description: String(localized: "Switch the active workspace"),
             argHint: String(localized: "path"),
-            noEcho: true,
-            handler: .serverSide(.workspace),
+            action: .workspace,
             subArgs: .workspaces
         ),
         SlashCommand(
             name: "reasoning",
             description: String(localized: "Set reasoning effort level"),
             argHint: String(localized: "level"),
-            noEcho: true,
-            handler: .serverSide(.reasoning),
+            action: .reasoning,
             subArgs: .reasoningLevels
         ),
         SlashCommand(
             name: "new",
             description: String(localized: "Start a new session"),
-            noEcho: true,
-            handler: .clientSide(.new)
+            action: .new
         ),
         SlashCommand(
             name: "stop",
             description: String(localized: "Stop the current response"),
-            noEcho: true,
-            handler: .clientSide(.stop)
+            action: .stop
         ),
         SlashCommand(
             name: "title",
             description: String(localized: "Rename the current session"),
             argHint: String(localized: "name"),
-            noEcho: false,
-            handler: .serverSide(.title)
+            action: .title
         ),
         SlashCommand(
             name: "personality",
             description: String(localized: "Set the session personality"),
             argHint: String(localized: "name"),
-            noEcho: false,
-            handler: .serverSide(.personality),
+            action: .personality,
             subArgs: .personalities
         ),
         SlashCommand(
             name: "skills",
             description: String(localized: "Search available skills"),
             argHint: String(localized: "query"),
-            noEcho: false,
-            handler: .serverSide(.skills),
+            action: .skills,
             subArgs: .skills
         ),
         SlashCommand(
             name: "compress",
             description: String(localized: "Compress session context"),
             argHint: String(localized: "focus topic"),
-            noEcho: true,
-            handler: .serverSide(.compress)
+            action: .compress
         ),
         SlashCommand(
             name: "compact",
             description: String(localized: "Alias for \("/compress")"),
             argHint: String(localized: "focus topic"),
-            noEcho: true,
-            handler: .serverSide(.compress)
+            action: .compress
         ),
         SlashCommand(
             name: "retry",
             description: String(localized: "Retry the last turn"),
-            noEcho: true,
-            handler: .serverSide(.retry)
+            action: .retry
         ),
         SlashCommand(
             name: "undo",
             description: String(localized: "Undo the last exchange"),
-            noEcho: true,
-            handler: .serverSide(.undo)
+            action: .undo
         ),
         SlashCommand(
             name: "branch",
             description: String(localized: "Fork the conversation"),
             argHint: String(localized: "name"),
-            noEcho: true,
-            handler: .serverSide(.branch)
+            action: .branch
         ),
         SlashCommand(
             name: "fork",
             description: String(localized: "Alias for \("/branch")"),
             argHint: String(localized: "name"),
-            noEcho: true,
-            handler: .serverSide(.branch)
+            action: .branch
         ),
         SlashCommand(
             name: "queue",
             description: String(localized: "Queue a message for the next turn"),
             argHint: String(localized: "message"),
-            noEcho: true,
-            handler: .serverSide(.queue)
+            action: .queue
         ),
         SlashCommand(
             name: "steer",
             description: String(localized: "Steer the active response"),
             argHint: String(localized: "message"),
-            noEcho: true,
-            handler: .serverSide(.steer)
+            action: .steer
         ),
         SlashCommand(
             name: "interrupt",
             description: String(localized: "Stop the response and send a new message"),
             argHint: String(localized: "message"),
-            noEcho: true,
-            handler: .serverSide(.interrupt)
+            action: .interrupt
         ),
         SlashCommand(
             name: "status",
             description: String(localized: "Show session status"),
-            noEcho: false,
-            handler: .serverSide(.status)
+            action: .status
         ),
         SlashCommand(
             name: "goal",
             description: String(localized: "Set or inspect a persistent goal"),
             argHint: "[status|pause|resume|clear|text]",
-            noEcho: true,
-            handler: .serverSide(.goal),
+            action: .goal,
             subArgs: .goalActions
         ),
         SlashCommand(
             name: "btw",
             description: String(localized: "Ask a side question"),
             argHint: String(localized: "question"),
-            noEcho: true,
-            handler: .serverSide(.btw)
+            action: .btw
         ),
         SlashCommand(
             name: "background",
             description: String(localized: "Run a parallel task"),
             argHint: String(localized: "prompt"),
-            noEcho: true,
-            handler: .serverSide(.background)
+            action: .background
         ),
         SlashCommand(
             name: "bg",
             description: String(localized: "Alias for \("/background")"),
             argHint: String(localized: "prompt"),
-            noEcho: true,
-            handler: .serverSide(.background)
+            action: .background
         )
     ]
 
-    static func matching(
-        _ query: String,
-        in commands: [SlashCommand] = allCommands,
-        limit: Int = SlashCommandRanker.resultLimit
-    ) -> [SlashCommand] {
-        SlashCommandRanker.rank(commands, matching: query, limit: limit) { command in
+    static func matching(_ query: String, in commands: [SlashCommand] = allCommands) -> [SlashCommand] {
+        SlashCommandRanker.rank(commands, matching: query) { command in
             SlashRankableFields(name: command.name, description: command.description)
         }
     }
@@ -209,34 +181,29 @@ enum SlashCommandCatalog {
         SlashCommand(
             name: "clear",
             description: String(localized: "Start a new chat with the same model and folder"),
-            noEcho: true,
-            handler: .clientSide(.clear)
+            action: .clear
         ),
         SlashCommand(
             name: "sessions",
             description: String(localized: "Show this Profile’s sessions"),
-            noEcho: true,
-            handler: .clientSide(.sessions)
+            action: .sessions
         ),
         SlashCommand(
             name: "resume",
             description: String(localized: "Open a session by its ID or title"),
             argHint: String(localized: "name"),
-            noEcho: true,
-            handler: .clientSide(.resume)
+            action: .resume
         ),
         SlashCommand(
             name: "yolo",
             description: String(localized: "Skip approvals in this chat, or ask again"),
-            noEcho: true,
-            handler: .serverSide(.yolo)
+            action: .yolo
         ),
         SlashCommand(
             name: "rollback",
             description: String(localized: "List, compare or restore the agent’s file checkpoints"),
             argHint: "[diff N | N [file]]",
-            noEcho: true,
-            handler: .serverSide(.rollback)
+            action: .rollback
         )
     ]
 

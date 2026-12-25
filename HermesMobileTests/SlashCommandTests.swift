@@ -232,7 +232,7 @@ final class SlashCommandTests: XCTestCase {
         let results = input.results()
 
         XCTAssertEqual(results.skillSubArgs.map(\.name), ["skill-001"])
-        XCTAssertTrue(results.hasNoCommandRows)
+        XCTAssertEqual(results.commandRowCount, 0)
     }
 
     func testSkillsOnlyPassOffersSkillsAndNoCommands() {
@@ -249,17 +249,5 @@ final class SlashCommandTests: XCTestCase {
         XCTAssertTrue(results.commands.isEmpty)
         XCTAssertTrue(results.agentCommands.isEmpty)
         XCTAssertTrue(results.skillSubArgs.isEmpty)
-    }
-
-    func testAgentCommandLookupRecognizesVisibleMetadataCommand() {
-        let commands = [
-            AgentCommand(name: "resume", description: "Resume a previously-named session"),
-            AgentCommand(name: "model", description: "Built-in model command"),
-            AgentCommand(name: "browser", description: "CLI only", cliOnly: true)
-        ]
-
-        XCTAssertEqual(AgentSlashCommandSuggestion.command(named: "RESUME", in: commands)?.name, "resume")
-        XCTAssertNil(AgentSlashCommandSuggestion.command(named: "model", in: commands))
-        XCTAssertNil(AgentSlashCommandSuggestion.command(named: "browser", in: commands))
     }
 }
