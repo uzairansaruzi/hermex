@@ -12,8 +12,8 @@ final class WebuiWireTests: APIClientTestCase {
         try await check(reads + sessionWrites + serverWrites + gitWrites + kanbanReads + kanbanWrites)
     }
 
-    func testKanbanChangesOfOneFieldSendNothingElse() async throws {
-        try await check(kanbanSingleChanges, exactly: true)
+    func testChangesOfOneFieldSendNothingElse() async throws {
+        try await check(settingsSingleChanges + kanbanSingleChanges, exactly: true)
     }
 
     private func check(_ rows: [Row], exactly: Bool = false) async throws {
@@ -36,7 +36,7 @@ final class WebuiWireTests: APIClientTestCase {
             }
             if exactly { XCTAssertEqual(json as NSDictionary, fields as NSDictionary, route) }
             if !json.isEmpty { XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json", route) }
-            XCTAssertNil(request.value(forHTTPHeaderField: "Origin") ?? request.value(forHTTPHeaderField: "Referer"), route)
+            for header in ["Origin", "Referer", "Authorization"] { XCTAssertNil(request.value(forHTTPHeaderField: header), "\(route) \(header)") }
         }
     }
 
@@ -252,10 +252,6 @@ final class WebuiWireTests: APIClientTestCase {
         ("POST /api/profile/create", [:], ["name": "work", "clone_config": false, "default_model": unset, "model_provider": unset, "base_url": unset,
           "api_key": unset],
          { try await $0.createProfile(name: "work") }),
-        ("POST /api/settings", [:], ["show_cli_sessions": true, "show_claude_code_sessions": unset],
-         { try await $0.updateSettings(showCliSessions: true) }),
-        ("POST /api/settings", [:], ["show_claude_code_sessions": true, "show_cli_sessions": unset],
-         { try await $0.updateSettings(showClaudeCodeSessions: true) }),
         ("POST /api/updates/check", [:], ["force": true], { try await $0.updatesCheckForced() }),
         ("POST /api/updates/apply", [:], ["target": "webui"], { try await $0.applyUpdate() }),
         ("POST /api/memory/write", [:], ["section": "user", "content": "c"], { try await $0.writeMemory(section: .user, content: "c") }),
@@ -346,6 +342,11 @@ final class WebuiWireTests: APIClientTestCase {
           "status": unset, "workspace_kind": unset, "idempotency_key": unset],
          { try await $0.editKanbanCard(KanbanEditCardRequest(cardID: "C1", board: "b1", title: "T", body: "", tenant: nil, priority: 0,
                                                              assignee: nil, status: nil)) }),
+    ]}
+
+    private var settingsSingleChanges: [Row] {[
+        ("POST /api/settings", [:], ["show_cli_sessions": true], { try await $0.updateSettings(showCliSessions: true) }),
+        ("POST /api/settings", [:], ["show_claude_code_sessions": true], { try await $0.updateSettings(showClaudeCodeSessions: true) }),
     ]}
 
     private var kanbanSingleChanges: [Row] {
