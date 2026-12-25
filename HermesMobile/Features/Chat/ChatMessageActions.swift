@@ -4,12 +4,6 @@ import UIKit
 struct SelectableTextPresentation: Identifiable, Equatable {
     let id: String
     let text: String
-
-    init(id: String, text: String) {
-        self.id = id
-        self.text = text
-    }
-
 }
 
 struct ChatMessageActionItem: Identifiable {

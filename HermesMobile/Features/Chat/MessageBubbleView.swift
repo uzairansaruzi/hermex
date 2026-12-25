@@ -3,7 +3,7 @@ import SwiftUI
 struct MessageBubbleView: View {
     @State private var responseReach = ScrollReach.nearby
     @State private var userBubbleFold: UserBubbleFold?
-    private var promptExpansion = TranscriptDisclosure()
+    var promptExpansion = TranscriptDisclosure()
     @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
     @Environment(\.chatFindMatch) private var chatFindMatch
     @Environment(\.colorScheme) private var colorScheme
@@ -18,61 +18,23 @@ struct MessageBubbleView: View {
     @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
     @AppStorage(ChatTranscriptDisplaySettings.showsResponseSpeedKey) private var showsResponseSpeed = false
 
-    let textOnly: Bool
     let message: ChatMessage
-    let loadAttachmentImage: ((String) async -> Data?)?
-    let attachmentAudio: AttachmentAudioSource?
-    let loadTranscriptMediaImage: TranscriptMediaImageLoader?
-    let loadTranscriptMediaData: ((TranscriptMediaReference) async -> Data?)?
+    var loadAttachmentImage: ((String) async -> Data?)?
+    var attachmentAudio: AttachmentAudioSource?
+    var loadTranscriptMediaImage: TranscriptMediaImageLoader?
+    var loadTranscriptMediaData: ((TranscriptMediaReference) async -> Data?)?
     let transcriptMediaCacheNamespace: String
-    let localAttachmentPreviews: [String: Data]?
-    let onPreviewAttachment: ((MessageAttachmentPreview, [MessageAttachmentPreview]) -> Void)?
-    let onPreviewTranscriptMedia: ((TranscriptMediaReference, [TranscriptMediaReference]) -> Void)?
-    let isStreaming: Bool
-    let liveTokensPerSecond: Double?
-    let onAskHermex: (String) -> Void
-    let contextMenuActions: [ChatMessageActionItem]
-    let contextMenuTime: String?
-    let isQueued: Bool
-    let renderID: String?
-
-    init(
-        message: ChatMessage,
-        loadAttachmentImage: ((String) async -> Data?)? = nil,
-        attachmentAudio: AttachmentAudioSource? = nil,
-        loadTranscriptMediaImage: TranscriptMediaImageLoader? = nil,
-        loadTranscriptMediaData: ((TranscriptMediaReference) async -> Data?)? = nil,
-        transcriptMediaCacheNamespace: String,
-        localAttachmentPreviews: [String: Data]? = nil,
-        onPreviewAttachment: ((MessageAttachmentPreview, [MessageAttachmentPreview]) -> Void)? = nil,
-        onPreviewTranscriptMedia: ((TranscriptMediaReference, [TranscriptMediaReference]) -> Void)? = nil,
-        isStreaming: Bool = false,
-        liveTokensPerSecond: Double? = nil,
-        onAskHermex: @escaping (String) -> Void = { _ in },
-        contextMenuActions: [ChatMessageActionItem] = [],
-        contextMenuTime: String? = nil,
-        textOnly: Bool = false,
-        isQueued: Bool = false,
-        renderID: String? = nil
-    ) {
-        self.textOnly = textOnly
-        self.isQueued = isQueued
-        self.renderID = renderID
-        self.message = message
-        self.loadAttachmentImage = loadAttachmentImage
-        self.attachmentAudio = attachmentAudio
-        self.loadTranscriptMediaImage = loadTranscriptMediaImage
-        self.loadTranscriptMediaData = loadTranscriptMediaData
-        self.transcriptMediaCacheNamespace = transcriptMediaCacheNamespace
-        self.localAttachmentPreviews = localAttachmentPreviews
-        self.onPreviewAttachment = onPreviewAttachment
-        self.onPreviewTranscriptMedia = onPreviewTranscriptMedia
-        self.isStreaming = isStreaming
-        self.liveTokensPerSecond = liveTokensPerSecond
-        self.onAskHermex = onAskHermex
-        self.contextMenuActions = contextMenuActions
-        self.contextMenuTime = contextMenuTime
-    }
+    var localAttachmentPreviews: [String: Data]?
+    var onPreviewAttachment: ((MessageAttachmentPreview, [MessageAttachmentPreview]) -> Void)?
+    var onPreviewTranscriptMedia: ((TranscriptMediaReference, [TranscriptMediaReference]) -> Void)?
+    var isStreaming = false
+    var liveTokensPerSecond: Double?
+    var onAskHermex: (String) -> Void = { _ in }
+    var contextMenuActions: [ChatMessageActionItem] = []
+    var contextMenuTime: String?
+    var textOnly = false
+    var isQueued = false
+    var renderID: String?
 
     var body: some View {
         let _ = RenderProbe.hit(.messageBubble)

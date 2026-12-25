@@ -4,18 +4,11 @@ import UIKit
 struct ReasoningBlockView: View {
     let text: String
     let groupID: String
-    let liveStreamID: String?
+    var liveStreamID: String?
     var startedAt: Date?
 
     @AppStorage(ChatTranscriptDisplaySettings.thinkingAndToolCardsKey) private var thinkingAndToolCards = ThinkingAndToolCards.collapsed
-    private var expansion = TranscriptDisclosure()
-
-    init(text: String, groupID: String, liveStreamID: String? = nil, startedAt: Date? = nil) {
-        self.groupID = groupID
-        self.startedAt = startedAt
-        self.text = text
-        self.liveStreamID = liveStreamID
-    }
+    var expansion = TranscriptDisclosure()
 
     private var isExpanded: Bool {
         ChatTranscriptDisplaySettings.isCardExpanded(
