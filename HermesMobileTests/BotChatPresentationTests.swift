@@ -120,12 +120,14 @@ import XCTest
             description: "Security scan — [medium] Shortened URL: The link hides where it points; recursive delete",
             patternKeys: ["tirith:shortened_url", "recursive delete"]
         )
-        let inset = ApprovalRequestInset(
-            content: ApprovalPromptState(sessionID: "s1", pending: pending, pendingCount: 1).requestContent,
-            maximumExpandedHeight: 600, isResponding: false, isStopping: false, errorMessage: nil,
-            isHapticsEnabled: false, onChoice: { _ in }, onSkipAll: {}, onStop: {},
+        let content = ApprovalPromptState(sessionID: "s1", pending: pending, pendingCount: 1).requestContent
+        let inset = PendingRequestInset(
+            summary: content.barSummary, kind: .approval(pendingCount: 1), maximumExpandedHeight: 600,
+            isStopping: false, isHapticsEnabled: false, onStop: {},
             isComposerFocused: false, onDismissKeyboard: {}, onFootprintChange: { _ in }
-        )
+        ) {
+            ApprovalRequestCard(content: content, isResponding: false, errorMessage: nil, onChoice: { _ in }, onSkipAll: {})
+        }
         let window = try show(VStack { Spacer(); inset }.environment(\.dynamicTypeSize, .accessibility5))
         defer { close(window) }
         await settle(window)

@@ -273,7 +273,7 @@ or a haptic. Nothing is cached: leaving the chat drops them and their timers.
 
 Its host requests are `HermesChatRequests` (#1011, #1141), on the Bot request model below and
 the engine's `answer`. Each takes the clarification's slot above the composer, collapsible
-to its bar while the transcript stays readable. An approval shows as `ApprovalRequestInset`
+to its bar while the transcript stays readable. An approval shows as `ApprovalRequestCard`
 with only the host's choices (`ApprovalScope.Host.hermes`, #1584); a question, a sudo or secret
 prompt, a Desktop task and a connection operation show as the Bot request card, whose copy
 names Hermes, or the bot in a bot's chat (`HermesRequestSubject`; the Desktop-task and

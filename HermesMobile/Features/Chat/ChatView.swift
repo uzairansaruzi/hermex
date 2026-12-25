@@ -936,42 +936,33 @@ struct ChatView: View {
     }
 
     private func webuiApprovalInset(_ prompt: ApprovalPromptState, maximumExpandedHeight: CGFloat) -> some View {
-        ApprovalRequestInset(
-            content: prompt.requestContent,
-            maximumExpandedHeight: maximumExpandedHeight,
-            isResponding: viewModel.isRespondingToApproval,
-            isStopping: viewModel.isCancellingStream,
-            errorMessage: viewModel.approvalErrorMessage,
-            isHapticsEnabled: isHapticsEnabled,
-            onChoice: { choice in
-                Task {
-                    let didRespond = await viewModel.respondToApproval(choice)
-                    if didRespond {
-                        ChatHaptics.approvalSubmitted(choice, isEnabled: isHapticsEnabled)
+        let content = prompt.requestContent
+        return requestInset(
+            id: prompt.id, summary: content.barSummary, kind: .approval(pendingCount: content.pendingCount),
+            maximumExpandedHeight: maximumExpandedHeight
+        ) {
+            ApprovalRequestCard(
+                content: content,
+                isResponding: viewModel.isRespondingToApproval,
+                errorMessage: viewModel.approvalErrorMessage,
+                onChoice: { choice in
+                    Task {
+                        let didRespond = await viewModel.respondToApproval(choice)
+                        if didRespond {
+                            ChatHaptics.approvalSubmitted(choice, isEnabled: isHapticsEnabled)
+                        }
+                    }
+                },
+                onSkipAll: {
+                    Task {
+                        let didSkip = await viewModel.skipApprovalsForCurrentSession()
+                        if didSkip {
+                            ChatHaptics.approvalBypassEnabled(isEnabled: isHapticsEnabled)
+                        }
                     }
                 }
-            },
-            onSkipAll: {
-                Task {
-                    let didSkip = await viewModel.skipApprovalsForCurrentSession()
-                    if didSkip {
-                        ChatHaptics.approvalBypassEnabled(isEnabled: isHapticsEnabled)
-                    }
-                }
-            },
-            onStop: {
-                Task { await cancelStream() }
-            },
-            isComposerFocused: composerIsFocused,
-            onDismissKeyboard: dismissKeyboard,
-            onFootprintChange: { height in
-                clarificationBarHeight = height
-            }
-        )
-        .id(prompt.id)
-        .padding(.horizontal, 16)
-        .padding(.bottom, composerHeight + 8)
-        .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))
+            )
+        }
     }
 
     private func hermesApprovalInset(
@@ -979,44 +970,35 @@ struct ChatView: View {
         requests: HermesChatRequests,
         maximumExpandedHeight: CGFloat
     ) -> some View {
-        ApprovalRequestInset(
-            content: approval.requestContent(pendingCount: requests.approvalCount),
-            maximumExpandedHeight: maximumExpandedHeight,
-            isResponding: !requests.mayAnswer,
-            isStopping: viewModel.isCancellingStream,
-            errorMessage: requests.errorMessage,
-            summary: requests.summaryPresentation(for: approval, workingDirectory: viewModel.hermesWorkspace?.cwd),
-            isHapticsEnabled: isHapticsEnabled,
-            onChoice: { choice in
-                guard let action = requests.prepareAnswer(), action.requestID == approval.requestID,
-                      let answer = BotApprovalRequest.Choice(rawValue: choice.rawValue) else { return }
-                Task {
-                    if await requests.respond(action, choice: answer) {
-                        ChatHaptics.approvalSubmitted(choice, isEnabled: isHapticsEnabled)
+        let content = approval.requestContent(pendingCount: requests.approvalCount)
+        return requestInset(
+            id: approval.requestID, summary: content.barSummary, kind: .approval(pendingCount: content.pendingCount),
+            maximumExpandedHeight: maximumExpandedHeight
+        ) {
+            ApprovalRequestCard(
+                content: content,
+                isResponding: !requests.mayAnswer,
+                errorMessage: requests.errorMessage,
+                onChoice: { choice in
+                    guard let action = requests.prepareAnswer(), action.requestID == approval.requestID,
+                          let answer = BotApprovalRequest.Choice(rawValue: choice.rawValue) else { return }
+                    Task {
+                        if await requests.respond(action, choice: answer) {
+                            ChatHaptics.approvalSubmitted(choice, isEnabled: isHapticsEnabled)
+                        }
                     }
-                }
-            },
-            onSkipAll: {
-                guard let action = requests.prepareAnswer(), action.requestID == approval.requestID else { return }
-                Task {
-                    if await requests.skipApprovals(action) {
-                        ChatHaptics.approvalBypassEnabled(isEnabled: isHapticsEnabled)
+                },
+                onSkipAll: {
+                    guard let action = requests.prepareAnswer(), action.requestID == approval.requestID else { return }
+                    Task {
+                        if await requests.skipApprovals(action) {
+                            ChatHaptics.approvalBypassEnabled(isEnabled: isHapticsEnabled)
+                        }
                     }
-                }
-            },
-            onStop: {
-                Task { await cancelStream() }
-            },
-            isComposerFocused: composerIsFocused,
-            onDismissKeyboard: dismissKeyboard,
-            onFootprintChange: { height in
-                clarificationBarHeight = height
-            }
-        )
-        .id(approval.requestID)
-        .padding(.horizontal, 16)
-        .padding(.bottom, composerHeight + 8)
-        .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))
+                },
+                summary: requests.summaryPresentation(for: approval, workingDirectory: viewModel.hermesWorkspace?.cwd)
+            )
+        }
     }
 
     private var chatScaffold: some View {
@@ -2011,35 +1993,58 @@ struct ChatView: View {
         requests: HermesChatRequests,
         maximumExpandedHeight: CGFloat
     ) -> some View {
-        HermesRequestInset(
-            request: request, questionDraft: requests.questionDraft,
-            identity: viewModel.hermesRequestIdentity ?? "",
-            maximumExpandedHeight: maximumExpandedHeight,
-            isEnabled: requests.mayAnswer,
-            isAnswering: requests.answeringRequestID != nil,
-            isStopping: viewModel.isCancellingStream,
-            resolution: requests.onScreenResolution,
-            isHapticsEnabled: isHapticsEnabled,
-            onAnswer: { answers in
-                guard let action = requests.prepareAnswer() else { return }
-                Task {
-                    if await requests.answerQuestion(action, answers) {
-                        ChatHaptics.clarificationSubmitted(isEnabled: isHapticsEnabled)
+        requestInset(id: request.requestID, summary: request.barSummary, maximumExpandedHeight: maximumExpandedHeight) {
+            BotPendingRequestCard(
+                request: request,
+                identity: viewModel.hermesRequestIdentity ?? "",
+                isEnabled: requests.mayAnswer,
+                canStop: !viewModel.isCancellingStream,
+                isAnswering: requests.answeringRequestID != nil,
+                resolution: requests.onScreenResolution,
+                onApprove: { _ in },
+                onAnswer: { answers in
+                    guard let action = requests.prepareAnswer() else { return }
+                    Task {
+                        if await requests.answerQuestion(action, answers) {
+                            ChatHaptics.clarificationSubmitted(isEnabled: isHapticsEnabled)
+                        }
                     }
-                }
-            },
-            onSkip: {
-                guard let action = requests.prepareAnswer() else { return }
-                Task { await requests.skipQuestion(action) }
-            },
-            onCredential: { value in
-                guard let action = requests.prepareAnswer() else { return }
-                Task { await requests.answerCredential(action, value: value) }
-            },
-            onConnection: { answer in
-                guard let action = requests.prepareAnswer() else { return }
-                Task { await requests.respondToConnection(action, answer) }
-            },
+                },
+                onSkip: {
+                    guard let action = requests.prepareAnswer() else { return }
+                    Task { await requests.skipQuestion(action) }
+                },
+                onCredential: { value in
+                    guard let action = requests.prepareAnswer() else { return }
+                    Task { await requests.answerCredential(action, value: value) }
+                },
+                onStop: {
+                    Task { await cancelStream() }
+                },
+                onConnection: { answer in
+                    guard let action = requests.prepareAnswer() else { return }
+                    Task { await requests.respondToConnection(action, answer) }
+                },
+                subject: .hermes,
+                questionDraft: requests.questionDraft,
+                compact: maximumExpandedHeight < 240
+            )
+        }
+    }
+
+    private func requestInset(
+        id: String,
+        summary: String,
+        kind: ClarificationRequestBar.Kind = .input,
+        maximumExpandedHeight: CGFloat,
+        @ViewBuilder card: () -> some View
+    ) -> some View {
+        PendingRequestInset(
+            summary: summary,
+            kind: kind,
+            maximumExpandedHeight: maximumExpandedHeight,
+            isStopping: viewModel.isCancellingStream,
+            isHapticsEnabled: isHapticsEnabled,
             onStop: {
                 Task { await cancelStream() }
             },
@@ -2047,9 +2052,10 @@ struct ChatView: View {
             onDismissKeyboard: dismissKeyboard,
             onFootprintChange: { height in
                 clarificationBarHeight = height
-            }
+            },
+            card: card
         )
-        .id(request.requestID)
+        .id(id)
         .padding(.horizontal, 16)
         .padding(.bottom, composerHeight + 8)
         .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))

@@ -487,24 +487,17 @@ struct ClarificationRequestCard: View {
     }
 }
 
-struct HermesRequestInset: View {
-    let request: BotPendingRequest
-    let questionDraft: BotQuestionDraft
-    let identity: String
+struct PendingRequestInset<Card: View>: View {
+    let summary: String
+    let kind: ClarificationRequestBar.Kind
     let maximumExpandedHeight: CGFloat
-    let isEnabled: Bool
-    let isAnswering: Bool
     let isStopping: Bool
-    let resolution: BotRequestResolution?
     let isHapticsEnabled: Bool
-    let onAnswer: ([BotQuestionAnswer]) -> Void
-    let onSkip: () -> Void
-    let onCredential: (String) -> Void
-    let onConnection: (BotConnectionOperation.Answer) -> Void
     let onStop: () -> Void
     let isComposerFocused: Bool
     let onDismissKeyboard: () -> Void
     let onFootprintChange: (CGFloat) -> Void
+    @ViewBuilder let card: Card
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var minimumScrollHeight: CGFloat = 88
@@ -517,7 +510,8 @@ struct HermesRequestInset: View {
             summary: summary,
             isStopping: isStopping,
             onExpand: { setExpanded(true) },
-            onStop: onStop
+            onStop: onStop,
+            kind: kind
         )
         .underRequestCard(isExpanded)
         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -527,7 +521,7 @@ struct HermesRequestInset: View {
         }
         .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) {
-                card
+                scrollingCard
                     .offset(y: isExpanded ? 0 : maximumExpandedHeight)
                     .allowsHitTesting(isExpanded)
                     .accessibilityHidden(!isExpanded)
@@ -542,22 +536,16 @@ struct HermesRequestInset: View {
 
     private var canFit: Bool { maximumExpandedHeight >= minimumScrollHeight }
 
-    private var card: some View {
+    private var scrollingCard: some View {
         ScrollViewReader { reader in
             ScrollView {
-                BotPendingRequestCard(
-                    request: request, identity: identity, isEnabled: isEnabled, canStop: !isStopping,
-                    isAnswering: isAnswering, resolution: resolution,
-                    onApprove: { _ in }, onAnswer: onAnswer, onSkip: onSkip, onCredential: onCredential,
-                    onStop: onStop, onConnection: onConnection, subject: .hermes, questionDraft: questionDraft,
-                    compact: maximumExpandedHeight < 240
-                )
-                .environment(\.pendingRequestExpansion, Binding(get: { isExpanded }, set: setExpanded))
-                .onGeometryChange(for: CGFloat.self) { proxy in
-                    proxy.size.height
-                } action: { height in
-                    contentHeight = height
-                }
+                card
+                    .environment(\.pendingRequestExpansion, Binding(get: { isExpanded }, set: setExpanded))
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.size.height
+                    } action: { height in
+                        contentHeight = height
+                    }
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
@@ -580,22 +568,24 @@ struct HermesRequestInset: View {
         .opacity(contentHeight == nil ? 0 : 1)
     }
 
-    private var summary: String {
-        switch request {
-        case .question(let question): return ClarificationRequestBar.summary(for: question.questions.first?.prompt ?? "")
-        case .credential(let credential): return credential.title
-        case .desktopTask(let task): return task.kind.title(.hermes)
-        case .connection: return String(localized: "Connect apps")
-        case .approval: return ""
-        }
-    }
-
     private func setExpanded(_ expanded: Bool) {
         guard expanded != isExpanded else { return }
         onDismissKeyboard()
         ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
         withAnimation(ChatMotion.clarificationToggle(reduceMotion: reduceMotion)) {
             isExpanded = expanded
+        }
+    }
+}
+
+extension BotPendingRequest {
+    var barSummary: String {
+        switch self {
+        case .question(let question): return ClarificationRequestBar.summary(for: question.questions.first?.prompt ?? "")
+        case .credential(let credential): return credential.title
+        case .desktopTask(let task): return task.kind.title(.hermes)
+        case .connection: return String(localized: "Connect apps")
+        case .approval: return ""
         }
     }
 }

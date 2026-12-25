@@ -9,6 +9,12 @@ struct ApprovalRequestContent: Equatable {
     let choices: [ApprovalChoice]
     var target: BotApprovalRequest.Target? = nil
     var risk: String? = nil
+
+    var barSummary: String {
+        [target?.name, command, description]
+            .map { ClarificationRequestBar.summary(for: $0 ?? "") }
+            .first { !$0.isEmpty } ?? ""
+    }
 }
 
 extension ApprovalPromptState {
@@ -105,102 +111,6 @@ struct ApprovalTargetDetails: View {
     }
 }
 
-struct ApprovalRequestInset: View {
-    let content: ApprovalRequestContent
-    let maximumExpandedHeight: CGFloat
-    let isResponding: Bool
-    let isStopping: Bool
-    let errorMessage: String?
-    var summary: ApprovalSummaryPresentation? = nil
-    let isHapticsEnabled: Bool
-    let onChoice: (ApprovalChoice) -> Void
-    let onSkipAll: () -> Void
-    let onStop: () -> Void
-    let isComposerFocused: Bool
-    let onDismissKeyboard: () -> Void
-    let onFootprintChange: (CGFloat) -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .body) private var minimumCardHeight: CGFloat = 88
-    @State private var isExpanded = true
-    @State private var contentHeight: CGFloat?
-
-    var body: some View {
-        ClarificationRequestBar(
-            summary: Self.barSummary(for: content),
-            isStopping: isStopping,
-            onExpand: { setExpanded(true) },
-            onStop: onStop,
-            kind: .approval(pendingCount: content.pendingCount)
-        )
-        .underRequestCard(isExpanded)
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.height
-        } action: { height in
-            onFootprintChange(height)
-        }
-        .overlay(alignment: .bottom) {
-            ZStack(alignment: .bottom) {
-                card
-                    .offset(y: isExpanded ? 0 : maximumExpandedHeight)
-                    .allowsHitTesting(isExpanded)
-                    .accessibilityHidden(!isExpanded)
-            }
-            .clipped()
-        }
-        .onChange(of: canFit, initial: true) { _, canFit in
-            if !canFit, !isComposerFocused { setExpanded(false) }
-        }
-        .collapsesWhileComposing(isComposerFocused, isExpanded: $isExpanded)
-        .onAppear(perform: announceRequest)
-    }
-
-    static func barSummary(for content: ApprovalRequestContent) -> String {
-        [content.target?.name, content.command, content.description]
-            .map { ClarificationRequestBar.summary(for: $0 ?? "") }
-            .first { !$0.isEmpty } ?? ""
-    }
-
-    private var canFit: Bool { maximumExpandedHeight >= minimumCardHeight }
-
-    private var card: some View {
-        let shape = RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous)
-        return ScrollView {
-            ApprovalRequestCard(
-                content: content, isResponding: isResponding, errorMessage: errorMessage,
-                onChoice: onChoice, onSkipAll: onSkipAll, summary: summary,
-                onCollapse: { setExpanded(false) }
-            )
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.height
-            } action: { height in
-                contentHeight = height
-            }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(height: max(0, min(contentHeight ?? maximumExpandedHeight, maximumExpandedHeight)))
-        .clipShape(shape)
-        .pendingRequestCardSurface(cornerRadius: ChatComposerMetrics.cardCornerRadius)
-        .frame(maxWidth: 560)
-        .opacity(contentHeight == nil ? 0 : 1)
-    }
-
-    private func setExpanded(_ expanded: Bool) {
-        guard expanded != isExpanded else { return }
-        onDismissKeyboard()
-        ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
-        withAnimation(ChatMotion.clarificationToggle(reduceMotion: reduceMotion)) {
-            isExpanded = expanded
-        }
-    }
-
-    private func announceRequest() {
-        guard UIAccessibility.isVoiceOverRunning else { return }
-        let announcement = String(localized: "Approval needed: \(Self.barSummary(for: content))")
-        AccessibilityNotification.Announcement(announcement).post()
-    }
-}
-
 struct ApprovalRequestCard: View {
     let content: ApprovalRequestContent
     let isResponding: Bool
@@ -208,7 +118,7 @@ struct ApprovalRequestCard: View {
     let onChoice: (ApprovalChoice) -> Void
     let onSkipAll: () -> Void
     var summary: ApprovalSummaryPresentation? = nil
-    var onCollapse: (() -> Void)? = nil
+    @Environment(\.pendingRequestExpansion) private var expansion
     @AppStorage(ApprovalSummaries.enabledKey) private var explainsApprovals = ApprovalSummaries.enabledByDefault
 
     var body: some View {
@@ -220,6 +130,13 @@ struct ApprovalRequestCard: View {
         .padding(16)
         .frame(maxWidth: 560, alignment: .leading)
         .accessibilityElement(children: .contain)
+        .onAppear(perform: announceRequest)
+    }
+
+    private func announceRequest() {
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        let announcement = String(localized: "Approval needed: \(content.barSummary)")
+        AccessibilityNotification.Announcement(announcement).post()
     }
 
     private var header: some View {
@@ -233,8 +150,8 @@ struct ApprovalRequestCard: View {
 
             Spacer(minLength: 8)
 
-            if let onCollapse {
-                PendingRequestCollapseButton(isApproval: true, action: onCollapse)
+            if let expansion {
+                PendingRequestCollapseButton(isApproval: true) { expansion.wrappedValue = false }
             }
         }
     }
