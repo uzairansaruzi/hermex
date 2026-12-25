@@ -422,11 +422,11 @@ def main():
             finally:
                 # A booted simulator pages a 16 GB Mac for every other lane, so
                 # there it is always shut down. Elsewhere timeouts, setup failures
-                # and a runner that hung twice leave the device up for sim-doctor.
+                # and a runner that hung on the retry leave the device up for sim-doctor.
                 if not args.keep_booted and (small or (booted and finished and not hung)):
                     shut_down(device, run_dir, lock_fds, args.boot_timeout)
             if code:
-                print("FAIL: the test runner hung before connecting, twice; run scripts/sim-doctor." if hung
+                print("FAIL: the test runner hung before connecting, on the retry; run scripts/sim-doctor." if hung
                       else "FAIL: xcodebuild exited {}. No further retry performed.".format(code), flush=True)
                 failure_excerpt(log)
                 return 1
