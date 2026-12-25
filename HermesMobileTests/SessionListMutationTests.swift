@@ -578,7 +578,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(viewModel.activeProfileDisplayName, "work")
         XCTAssertEqual(viewModel.activeProfileModel, "claude-sonnet-4-5")
         XCTAssertEqual(viewModel.activeProfileProvider, "anthropic")
-        XCTAssertFalse(viewModel.isSwitchingActiveProfile)
         XCTAssertNil(viewModel.switchingActiveProfileName)
         XCTAssertNil(viewModel.activeProfileErrorMessage)
     }
@@ -619,7 +618,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(viewModel.activeProfileName, "default")
         XCTAssertEqual(viewModel.activeProfileDisplayName, "Default")
         XCTAssertEqual(viewModel.activeProfileModel, "gpt-5")
-        XCTAssertFalse(viewModel.isSwitchingActiveProfile)
         XCTAssertNil(viewModel.switchingActiveProfileName)
         XCTAssertNotNil(viewModel.activeProfileErrorMessage)
     }

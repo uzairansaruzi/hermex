@@ -1,11 +1,9 @@
 import Foundation
 
-enum SessionNavigationDestination: Hashable, Identifiable {
+enum SessionNavigationDestination: Hashable {
     case session(SessionSummary)
     case newChat(PendingNewChatRoute)
     case utility(SessionListUtilityDestination)
-
-    var id: Self { self }
 
     var selectedSessionID: String? {
         guard case .session(let session) = self else { return nil }

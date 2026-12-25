@@ -140,7 +140,6 @@ final class AvatarServerSwitcherModelTests: XCTestCase {
         XCTAssertEqual(model.entries.map(\.id), ["https://a.test", "https://b.test"])
         XCTAssertEqual(model.entries.map(\.displayName), ["Alpha", "Bravo"])
         XCTAssertEqual(model.entries.map(\.isActive), [false, true])
-        XCTAssertEqual(model.activeID, "https://b.test")
     }
 
     func testFallsBackToHostWhenDisplayNameIsEmpty() {

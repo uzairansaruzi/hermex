@@ -84,8 +84,7 @@ struct SessionListView: View {
     @State private var ratingMoment: RatingPromptMoment = .coldLaunch
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.homeUsesSplit) private var usesSplit
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var viewModel: SessionListViewModel
@@ -107,7 +106,6 @@ struct SessionListView: View {
     @State private var isSearchFocused = false
     @State private var searchChromeIsExpanded = false
     @State private var selectedProjectID: String?
-    @State private var sidebarScrollPosition: String?
     @State private var didCompleteInitialLoad = false
     @State private var returnRefreshID: UUID?
     @State private var opensNotificationSettingsOnReturn = false
@@ -353,7 +351,7 @@ struct SessionListView: View {
                 await openPendingWebuiPush()
             }
             .task(id: remoteSearchTaskID) {
-                await viewModel.searchSessions(query: searchText, content: true, depth: 5)
+                await viewModel.searchSessions(query: searchText)
             }
             .task(id: activeSessionMonitorTaskID) {
                 await monitorActiveSessionRows()
@@ -500,10 +498,6 @@ struct SessionListView: View {
             return
         }
         selectDestination(.bots)
-    }
-
-    private var usesSplit: Bool {
-        HermesHomeLayout.usesSplit(isHome: true, horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
     }
 
     @ViewBuilder
@@ -718,7 +712,6 @@ struct SessionListView: View {
                 retrySearch: { searchRetry += 1 },
                 sessions: groups.ordinary,
                 emptyTitle: emptySessionsTitle,
-                emptyDescription: emptySessionsDescription,
                 isSearchActive: isSearchingSessions,
                 showsMessageCount: showsSessionMessageCount,
                 showsWorkspace: showsSessionWorkspace,
@@ -745,7 +738,6 @@ struct SessionListView: View {
         }
         .environment(\.defaultMinListRowHeight, 0)
         .scrollContentBackground(.hidden)
-        .scrollPosition(id: $sidebarScrollPosition)
         .background(Color(.appCanvas))
         .scrollDismissesKeyboard(.interactively)
         .animation(SessionListMotion.disclosureAnimation(reduceMotion: reduceMotion), value: profilesAreExpanded)
@@ -763,8 +755,7 @@ struct SessionListView: View {
                 servers: AvatarServerSwitcherModel(servers: authManager.servers, activeServerID: authManager.activeServerID),
                 openSettings: { selectDestination(.settings) },
                 switchToServer: { account in authManager.switchActiveServer(to: account) },
-                addServer: { isPresentingAddServer = true },
-                manageServers: { selectDestination(.settings) }
+                addServer: { isPresentingAddServer = true }
             ),
             field: SessionsHeader.Field(
                 isExpanded: searchChromeIsExpanded, text: $searchText, isFocused: $searchFieldIsFocused, close: closeSearch
@@ -796,10 +787,9 @@ struct SessionListView: View {
                     Capsule().fill(fill)
                 }
             }
-            .sessionsChromeGlass(
+            .adaptiveGlass(
                 isInteractive: true,
                 tint: newSessionButtonGlassTint,
-                fallbackMaterial: .regularMaterial,
                 in: Capsule()
             )
         }
@@ -891,10 +881,6 @@ struct SessionListView: View {
         }
 
         return String(localized: "No sessions yet")
-    }
-
-    private var emptySessionsDescription: String? {
-        nil
     }
 
     private var hasActiveSessionFilter: Bool {
@@ -1172,10 +1158,6 @@ struct SessionListView: View {
             profilesAreExpanded = false
         }
 
-        await loadSessions()
-    }
-
-    private func loadSessions() async {
         await loadSessionRows()
         guard !Task.isCancelled else { return }
         await loadProjectsIfLive()
@@ -1653,7 +1635,7 @@ struct PendingNewChatRoute: Identifiable, Hashable {
     }
 }
 
-enum SessionListUtilityDestination: Hashable, Identifiable {
+enum SessionListUtilityDestination: Hashable {
     case settings
     case notificationSettings
     case bots
@@ -1664,8 +1646,6 @@ enum SessionListUtilityDestination: Hashable, Identifiable {
     case insights
     case archived
     case scheduled
-
-    var id: Self { self }
 }
 
 struct ActiveSessionMonitorTaskID: Hashable {

@@ -131,7 +131,6 @@ final class SessionListViewModel {
     private(set) var profileOptions: [ProfileSummary] = []
     private(set) var isSingleProfileMode = false
     private(set) var isLoadingActiveProfile = false
-    private(set) var isSwitchingActiveProfile = false
     private(set) var switchingActiveProfileName: String?
     private(set) var activeProfileErrorMessage: String?
     private(set) var mutatingSessionIDs: Set<String> = []
@@ -477,11 +476,9 @@ final class SessionListViewModel {
             return true
         }
 
-        isSwitchingActiveProfile = true
         switchingActiveProfileName = profileName
         activeProfileErrorMessage = nil
         defer {
-            isSwitchingActiveProfile = false
             switchingActiveProfileName = nil
         }
 
@@ -526,8 +523,6 @@ final class SessionListViewModel {
 
     func searchSessions(
         query rawQuery: String,
-        content: Bool = true,
-        depth: Int = 5,
         debounceNanoseconds: UInt64 = 350_000_000
     ) async {
         guard !Task.isCancelled else { return }
@@ -561,7 +556,7 @@ final class SessionListViewModel {
             if hermes != nil {
                 try await searchHermes(query, request: request)
             } else {
-                let response = try await client.searchSessions(query: query, content: content, depth: depth)
+                let response = try await client.searchSessions(query: query)
 
                 guard !Task.isCancelled, remoteSearchID == request else { return }
 

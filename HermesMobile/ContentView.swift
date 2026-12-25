@@ -222,13 +222,9 @@ struct ContentView: View {
         if let hermes = HermesNewChatDestination.onActiveServer(state: authManager.state, servers: authManager.servers,
                                                                 autoStartsVoiceInput: autoStartsVoiceInput) {
             switchServer(pendingLinks.open(hermes, state: authManager.state, servers: authManager.servers))
-        } else if reachWebuiServer() {
+        } else if enter(WebuiEntryRoute.resolve(active: authManager.state.server, servers: authManager.servers)) {
             pendingLinks.newChatRequest = NewChatRequest(autoStartsVoiceInput: autoStartsVoiceInput)
         }
-    }
-
-    private func reachWebuiServer() -> Bool {
-        enter(WebuiEntryRoute.resolve(active: authManager.state.server, servers: authManager.servers))
     }
 
     private func enter(_ route: WebuiEntryRoute) -> Bool {
@@ -299,7 +295,8 @@ struct SharedImportQueue {
     mutating func reserveNext(in directory: URL?, active: URL?, servers: [ServerAccount]) {
         guard pending == nil, moving == nil, let directory else { return }
         var kinds: SharedImportKinds = reviewing == nil ? .shortcutTexts : []
-        if SharedImportGate.opensNext(afterRouting: hasRouted, active: active, servers: servers) { kinds.insert(.shares) }
+        let isHermes = servers.first { $0.id == active?.absoluteString }?.kind == .hermes
+        if !hasRouted || isHermes { kinds.insert(.shares) }
         guard !kinds.isEmpty else { return refreshWaiting(in: directory) }
         do {
             pending = try HermesShareDraft.reserveNextPendingImport(from: directory, kinds: kinds)
@@ -527,12 +524,6 @@ enum MovedWebuiRoute {
     }
 }
 
-enum SharedImportGate {
-    static func opensNext(afterRouting hasRouted: Bool, active: URL?, servers: [ServerAccount]) -> Bool {
-        !hasRouted || servers.first(where: { $0.id == active?.absoluteString })?.kind == .hermes
-    }
-}
-
 enum HermesSettingsPresentation {
     case sheet, pushed
 
@@ -735,8 +726,7 @@ struct HermesServerHome: View {
             servers: AvatarServerSwitcherModel(servers: authManager.servers, activeServerID: authManager.activeServerID),
             openSettings: { settings = HermesSettingsPresentation(usesSplit: usesSplit) },
             switchToServer: { authManager.switchActiveServer(to: $0) },
-            addServer: { isPresentingAddServer = true },
-            manageServers: { settings = HermesSettingsPresentation(usesSplit: usesSplit) }
+            addServer: { isPresentingAddServer = true }
         )
     }
 }
@@ -796,8 +786,6 @@ struct HermesServerSignIn: View {
                         isShowingSettings = true
                     } addServer: {
                         isPresentingAddServer = true
-                    } manageServers: {
-                        isShowingSettings = true
                     }
                 }
             }
@@ -839,7 +827,6 @@ private struct HermesServerAvatarButton: View {
     let server: URL
     let openSettings: () -> Void
     let addServer: () -> Void
-    let manageServers: () -> Void
 
     var body: some View {
         let identity = HermesServerIdentity(account: authManager.activeServer, server: server)
@@ -848,7 +835,7 @@ private struct HermesServerAvatarButton: View {
                 model: AvatarServerSwitcherModel(servers: authManager.servers, activeServerID: authManager.activeServerID),
                 switchToServer: { authManager.switchActiveServer(to: $0) },
                 addServer: addServer,
-                manageServers: manageServers
+                openSettings: openSettings
             )
         } label: {
             Text(identity.initials)

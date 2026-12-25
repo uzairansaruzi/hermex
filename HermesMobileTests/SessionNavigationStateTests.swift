@@ -961,7 +961,7 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
     private func home(_ tab: HermesHomeTab) -> HermesHome {
         let avatar = SessionsHeader.Avatar(initials: "QA", color: .blue, foreground: .white,
             servers: .init(servers: [], activeServerID: nil), openSettings: {},
-            switchToServer: { _ in }, addServer: {}, manageServers: {})
+            switchToServer: { _ in }, addServer: {})
         return HermesHome(title: "Split test", avatar: avatar, tab: .constant(tab))
     }
 
