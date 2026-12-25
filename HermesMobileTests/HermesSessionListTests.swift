@@ -1065,7 +1065,7 @@ import Observation
         let wire = HermesSessionListWire()
         wire.pages["default"] = [0: page([HermesSessionRow(id: "turn"), HermesSessionRow(id: "background")])]
         let list = makeList(wire, changeSpacing: .seconds(3600))
-        defer { list.closeHermes() }
+        defer { list.closeHermes(); wire.holdsApprovals = false; wire.release() }
         func setWork(_ ids: [String]) {
             wire.active = ids.contains("turn") ? [live("turn", "working")] : []
             wire.roster["default"] = ids.contains("background") ? [rosterEntry("background", background: 1)] : []
@@ -1089,6 +1089,17 @@ import Observation
             wire.emit("sessions.changed")
             await shows(working)
         }
+
+        setWork(["background"])
+        wire.active = [live("turn", "waiting")]
+        wire.approvals["runtime-turn"] = [.object(["request_id": .string("r1")])]
+        wire.holdsApprovals = true
+        wire.emit("sessions.changed")
+        await shows(["background"])
+        await waitUntil("its approval is being checked") { wire.calls.contains { $0.method == "approval.pending" } }
+        wire.emit("sessions.changed")
+        wire.release()
+        await waitUntil("the next change left that check alone") { list.attentionStatesBySessionID["turn"] == .approval }
         XCTAssertEqual(wire.pageReads.count, 2)
 
         list.noteHermesReturn(from: "turn")

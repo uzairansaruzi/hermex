@@ -201,6 +201,7 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesProjectsReadTask: Task<Void, Never>?
     @ObservationIgnored private var hermesProjectsReadWanted = false
     @ObservationIgnored private var hermesStatusTask: Task<Void, Never>?
+    @ObservationIgnored private var hermesIsReadingStatus = false
     @ObservationIgnored private var hermesArchivedCountTask: Task<Void, Never>?
     @ObservationIgnored private let hermesReconnect: BotReconnectSchedule?
     @ObservationIgnored private var hermesReadsStatus = true
@@ -2285,7 +2286,7 @@ final class SessionListViewModel {
     private func noteHermesChange() {
         guard let hermes else { return }
         let wait = hermesNextChangeRead - .now
-        if wait > hermes.changeDebounce, hermesRosterTask == nil, let wire = hermesWire {
+        if wait > hermes.changeDebounce, hermesRosterTask == nil, !hermesIsReadingStatus, let wire = hermesWire {
             startHermesRosterRead(wire, after: hermes.changeDebounce)
             startHermesStatusRead(wire, after: hermes.changeDebounce)
         }
@@ -2356,6 +2357,8 @@ final class SessionListViewModel {
         guard let hermes else { return }
         hermesStatusSerial += 1
         let serial = hermesStatusSerial
+        hermesIsReadingStatus = true
+        defer { if serial == hermesStatusSerial { hermesIsReadingStatus = false } }
         func current() -> Bool { !Task.isCancelled && hermesWire === wire && serial == hermesStatusSerial }
         do {
             let reply = try await wire.call(.sessionActiveList())
