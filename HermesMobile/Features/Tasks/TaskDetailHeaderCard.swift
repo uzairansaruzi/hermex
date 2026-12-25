@@ -149,7 +149,7 @@ struct TaskDetailHeaderCard: View {
             .disabled(isStopping)
         } else {
             footerButton(
-                title: String(localized: "Run now"),
+                title: String(localized: "Run Now"),
                 systemImage: "play.fill",
                 isWaiting: runNowState == .requested,
                 action: runNow

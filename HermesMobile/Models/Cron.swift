@@ -231,7 +231,7 @@ enum CronMissedRuns: Hashable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .serverDefault: String(localized: "Server default")
+        case .serverDefault: String(localized: "Server Default")
         case .runOnce: String(localized: "Run once when back")
         case .skip: String(localized: "Skip")
         }

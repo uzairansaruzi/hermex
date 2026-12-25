@@ -58,7 +58,7 @@ struct ProviderSignInSheet: View {
                     .forcedLeftToRight()
                 Spacer(minLength: 12)
                 Button { copy(signIn) } label: {
-                    Label("Copy Code", systemImage: "doc.on.doc").labelStyle(.iconOnly)
+                    Label("Copy", systemImage: "doc.on.doc").labelStyle(.iconOnly)
                 }
             }
             .padding(20)

@@ -35,7 +35,7 @@ struct GitActionsMenuButton: UIViewRepresentable {
         let button = UIButton(type: .system)
         button.setImage(UIImage(systemName: "arrow.triangle.branch"), for: .normal)
         button.tintColor = .label
-        button.accessibilityLabel = String(localized: "Git actions")
+        button.accessibilityLabel = String(localized: "Git Actions")
         button.showsMenuAsPrimaryAction = true
         let coordinator = context.coordinator
         button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { completion in
@@ -111,7 +111,7 @@ struct GitActionsMenuButton: UIViewRepresentable {
             changes = action("+\(status.totalAdditions)  −\(status.totalDeletions)  \(status.changedCount)",
                              "doc.text.magnifyingglass", enabled: presentation.changesAreEnabled, onChanges)
         } else {
-            changes = action(String(localized: "No changes"), "checkmark.circle", enabled: presentation.changesAreEnabled, onChanges)
+            changes = action(String(localized: "No Changes"), "checkmark.circle", enabled: presentation.changesAreEnabled, onChanges)
         }
         sections.append(UIMenu(title: String(localized: "Changes"), options: .displayInline, children: [
             changes,

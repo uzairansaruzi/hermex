@@ -232,7 +232,7 @@ private struct HermesSharePreview: View {
                 Button {
                     showsAll.toggle()
                 } label: {
-                    if showsAll { Text("Show less") } else { Text("\(files.count - 2) more attachments") }
+                    if showsAll { Text("Show Less") } else { Text("\(files.count - 2) more attachments") }
                 }
                 .buttonStyle(.borderless)
                 .font(AppFont.footnote(weight: .semibold))

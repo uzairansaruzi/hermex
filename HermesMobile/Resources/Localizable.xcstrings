@@ -915,7 +915,6 @@
     "Find in Chat" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "بحث في المحادثة" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Im Chat suchen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Buscar en el chat" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "جستجو در گفتگو" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Rechercher dans la conversation" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "חיפוש בשיחה" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Trova nella chat" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "チャット内を検索" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "채팅에서 찾기" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zoeken in chat" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Znajdź na czacie" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Buscar na conversa" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Найти в чате" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Sohbette bul" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Знайти в чаті" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "چیٹ میں تلاش کریں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "在對話中尋找" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "在聊天中查找" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "在對話中尋找" } } } },
     "Find in Room" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "بحث في الغرفة" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Im Raum suchen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Buscar en la sala" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "جستجو در اتاق" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Rechercher dans le salon" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "חיפוש בחדר" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Trova nella stanza" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ルーム内を検索" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "방에서 찾기" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zoeken in deze ruimte" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Znajdź w pokoju" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Buscar na sala" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Найти в комнате" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Odada bul" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Знайти в кімнаті" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "کمرے میں تلاش کریں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "在聊天室中尋找" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "在房间中查找" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "在聊天室中尋找" } } } },
     "Next match" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "التطابق التالي" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Nächster Treffer" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Coincidencia siguiente" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نتیجهٔ بعدی" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Résultat suivant" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "התוצאה הבאה" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Risultato successivo" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "次の一致箇所" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "다음 검색 결과" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Volgende resultaat" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Następne dopasowanie" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Próximo resultado" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Следующее совпадение" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Sonraki eşleşme" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Наступний збіг" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "اگلا نتیجہ" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "下一個相符結果" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "下一个匹配项" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "下一個符合項目" } } } },
-    "No matches" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "لا توجد نتائج مطابقة" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Keine Treffer" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Sin coincidencias" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نتیجه‌ای پیدا نشد" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Aucun résultat" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "אין התאמות" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Nessun risultato" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "一致なし" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "일치하는 항목 없음" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Geen resultaten" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Brak dopasowań" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Nenhum resultado" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Нет совпадений" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Eşleşme yok" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Збігів немає" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "کوئی نتیجہ نہیں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "沒有相符結果" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "无匹配项" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "沒有符合項目" } } } },
     "Previous match" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "التطابق السابق" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Vorheriger Treffer" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Coincidencia anterior" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نتیجهٔ قبلی" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Résultat précédent" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "התוצאה הקודמת" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Risultato precedente" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "前の一致箇所" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "이전 검색 결과" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Vorig resultaat" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Poprzednie dopasowanie" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Resultado anterior" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Предыдущее совпадение" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Önceki eşleşme" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Попередній збіг" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "پچھلا نتیجہ" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "上一個相符結果" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "上一个匹配项" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "上一個符合項目" } } } },
     "Findings" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "النتائج" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Befunde" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Hallazgos" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "یافته‌ها" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Constats" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "ממצאים" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Risultati" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "検出結果" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "발견 사항" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Bevindingen" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wyniki" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Descobertas" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Результаты" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bulgular" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Висновки" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "نتائج" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "檢測結果" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "检测结果" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "檢測結果" } } } },
     "Finished before it could stop" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Vor dem Stoppen beendet" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Terminó antes de poder detenerse" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "پیش از توقف به پایان رسید" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Terminée avant de pouvoir être arrêtée" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Terminata prima che potesse essere interrotta" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zakończono przed zatrzymaniem" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Terminou antes de poder parar" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Klaar voordat het kon stoppen" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Durdurulmadan önce bitti" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Завершилось до остановки" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "停止する前に完了しました" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "在停止前已完成" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "중지되기 전에 완료됨" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "انتهى قبل أن يتوقف" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "הסתיים לפני שנעצר" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "رکنے سے پہلے مکمل ہو گیا" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "在停止前已完成" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "在停止前已完成" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Завершилося до зупинення" } } } },
@@ -34598,7 +34597,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "نسخ الرمز"
+            "value" : "نسخ التعليمات البرمجية"
           }
         },
         "de" : {
@@ -34628,7 +34627,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "העתקת הקוד"
+            "value" : "העתק קוד"
           }
         },
         "it" : {
@@ -34652,13 +34651,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Kopieer code"
+            "value" : "Code kopiëren"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Skopiuj kod"
+            "value" : "Kopiuj kod"
           }
         },
         "pt-BR" : {
@@ -34670,13 +34669,13 @@
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Скопировать код"
+            "value" : "Копировать код"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Kodu Kopyala"
+            "value" : "Kodu kopyala"
           }
         },
         "uk" : {
@@ -34694,19 +34693,19 @@
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "複製代碼"
+            "value" : "複製程式碼"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "复制代码"
+            "value" : "拷贝代码"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "複製代碼"
+            "value" : "複製程式碼"
           }
         }
       }
@@ -35774,124 +35773,6 @@
       }
     },
     "Custom Endpoint" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "نقطة نهاية مخصصة"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Eigener Endpunkt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Endpoint personalizado"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "نقطه پایانی سفارشی"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Point de terminaison personnalisé"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "נקודת קצה מותאמת אישית"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Endpoint personalizzato"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "カスタムエンドポイント"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "사용자 설정 엔드포인트"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Aangepast endpoint"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Własny punkt końcowy"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Endpoint personalizado"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Собственный эндпоинт"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Özel Uç Nokta"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Власна кінцева точка"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "حسب ضرورت اینڈ پوائنٹ"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "自訂端點"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "自定义端点"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "自訂端點"
-          }
-        }
-      }
-    },
-    "Custom endpoint" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -37788,124 +37669,6 @@
         }
       }
     },
-    "Active profile" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ملف التعريف النشط"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Aktives Profil"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Perfil activo"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "نمایه فعال"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Profil actif"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "פרופיל פעיל"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Profilo attivo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "アクティブなプロファイル"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "활성 프로필"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Actief profiel"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Aktywny profil"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Perfil ativo"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Активный профиль"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Etkin profil"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Активний профіль"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "فعال پروفائل"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "使用中的設定檔"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "当前配置文件"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "使用中的設定檔"
-          }
-        }
-      }
-    },
     "Active workers" : {"localizations":{"de":{"stringUnit":{"state":"needs_review","value":"Aktive Worker"}},"es":{"stringUnit":{"state":"needs_review","value":"Workers activos"}},"fa" : {"stringUnit":{"state":"needs_review","value":"کارگرهای فعال"}},"fr":{"stringUnit":{"state":"needs_review","value":"Workers actifs"}},"it":{"stringUnit":{"state":"needs_review","value":"Worker attivi"}},"pl":{"stringUnit":{"state":"needs_review","value":"Aktywne procesy robocze"}},"pt-BR":{"stringUnit":{"state":"needs_review","value":"Workers ativos"}},"nl":{"stringUnit":{"state":"needs_review","value":"Actieve workers"}},"tr":{"stringUnit":{"state":"needs_review","value":"Etkin worker'lar"}},"ru":{"stringUnit":{"state":"needs_review","value":"Активные воркеры"}},"ja":{"stringUnit":{"state":"needs_review","value":"アクティブなワーカー"}},"zh-Hans":{"stringUnit":{"state":"needs_review","value":"活跃的工作进程"}},"ko":{"stringUnit":{"state":"needs_review","value":"활성 워커"}},"ar":{"stringUnit":{"state":"needs_review","value":"العمليات العاملة النشطة"}},"he":{"stringUnit":{"state":"needs_review","value":"תהליכי עבודה פעילים"}},"ur":{"stringUnit":{"state":"needs_review","value":"فعال ورکرز"}},"zh-Hant":{"stringUnit":{"state":"needs_review","value":"活躍的工作程序"}},"zh-HK":{"stringUnit":{"state":"needs_review","value":"活躍的工作程序"}},"uk":{ "stringUnit":{ "state":"needs_review", "value":"Активні виконавці" } }}},
     "Activity" : {
       "localizations" : {
@@ -38876,124 +38639,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "將自訂模型加入收藏"
-          }
-        }
-      }
-    },
-    "Add header" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "إضافة ترويسة"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Header hinzufügen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Añadir encabezado"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "افزودن سرآیند"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ajouter un en-tête"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "הוסף כותרת"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Aggiungi intestazione"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ヘッダーを追加"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "헤더 추가"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Koptekst toevoegen"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Dodaj nagłówek"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Adicionar cabeçalho"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Добавить заголовок"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Başlık ekle"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Додати заголовок"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ہیڈر شامل کریں"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "新增請求標頭"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "添加请求头"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "新增標頭"
           }
         }
       }
@@ -48790,7 +48435,6 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "檢查結果" } }
       }
     },
-    "Check again" : {"localizations":{"de":{"stringUnit":{"state":"needs_review","value":"Erneut prüfen"}},"es":{"stringUnit":{"state":"needs_review","value":"Comprobar de nuevo"}},"fa" : {"stringUnit":{"state":"needs_review","value":"بررسی دوباره"}},"fr":{"stringUnit":{"state":"needs_review","value":"Vérifier à nouveau"}},"it":{"stringUnit":{"state":"needs_review","value":"Verifica di nuovo"}},"pl":{"stringUnit":{"state":"needs_review","value":"Sprawdź ponownie"}},"pt-BR":{"stringUnit":{"state":"needs_review","value":"Verificar novamente"}},"nl":{"stringUnit":{"state":"needs_review","value":"Opnieuw controleren"}},"tr":{"stringUnit":{"state":"needs_review","value":"Yeniden denetle"}},"ru":{"stringUnit":{"state":"needs_review","value":"Проверить снова"}},"ja":{"stringUnit":{"state":"needs_review","value":"再確認"}},"zh-Hans":{"stringUnit":{"state":"needs_review","value":"重新检查"}},"ko":{"stringUnit":{"state":"needs_review","value":"다시 확인"}},"ar":{"stringUnit":{"state":"needs_review","value":"تحقق مرة أخرى"}},"he":{"stringUnit":{"state":"needs_review","value":"בדיקה חוזרת"}},"ur":{"stringUnit":{"state":"needs_review","value":"دوبارہ جانچیں"}},"zh-Hant":{"stringUnit":{"state":"needs_review","value":"重新檢查"}},"zh-HK":{"stringUnit":{"state":"needs_review","value":"重新檢查"}},"uk":{ "stringUnit":{ "state":"needs_review", "value":"Перевірити ще раз" } }}},
     "Check for updates" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Nach Updates suchen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Buscar actualizaciones" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "بررسی به‌روزرسانی‌ها" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Rechercher des mises à jour" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Verifica aggiornamenti" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Sprawdź aktualizacje" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Verificar atualizações" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zoek naar updates" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Güncellemeleri denetle" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Проверить обновления" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "アップデートを確認" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "检查更新" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "업데이트 확인" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "التحقق من وجود تحديثات" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "בדיקת עדכונים" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "اپ ڈیٹس چیک کریں" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "檢查更新" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "檢查更新" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Перевірити оновлення" } } } },
     "Check that the Hermes server is awake, then try again." : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Prüfe, ob der Hermes-Server aktiv ist, und versuche es dann erneut." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Comprueba que el servidor de Hermes esté activo e inténtalo de nuevo." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "بررسی کنید که سرور Hermes فعال باشد، سپس دوباره تلاش کنید." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Vérifiez que le serveur Hermes est actif, puis réessayez." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Verifica che il server Hermes sia attivo, poi riprova." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Sprawdź, czy serwer Hermes działa, i spróbuj ponownie." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Verifique se o servidor Hermes está ativo e tente novamente." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Controleer of de Hermes-server actief is en probeer het opnieuw." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes sunucusunun çalıştığını kontrol edin ve tekrar deneyin." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Убедитесь, что сервер Hermes работает, и повторите попытку." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermesサーバーが起動していることを確認してから、もう一度お試しください。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "请确认 Hermes 服务器处于唤醒状态，然后重试。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermes 서버가 깨어 있는지 확인한 후 다시 시도하세요." } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "تأكد من أن خادم Hermes يعمل، ثم حاول مرة أخرى." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "יש לוודא ששרת Hermes פעיל ולנסות שוב." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "یقینی بنائیں کہ Hermes سرور چل رہا ہے، پھر دوبارہ کوشش کریں۔" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "請確認 Hermes 伺服器處於喚醒狀態，然後再試一次。" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "請確認 Hermes 伺服器處於喚醒狀態，然後再試一次。" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Переконайтеся, що сервер Hermes не в режимі сну, і спробуйте ще раз." } } } },
     "Check that your Mac is awake and cloudflared is running." : {
@@ -56382,124 +56026,6 @@
         }
       }
     },
-    "Copy code" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "نسخ التعليمات البرمجية"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Code kopieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Copiar código"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "کپی کد"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Copier le code"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "העתק קוד"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Copia codice"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "コードをコピー"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "코드 복사"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Code kopiëren"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Kopiuj kod"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Copiar código"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Копировать код"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Kodu kopyala"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Скопіювати код"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "کوڈ کاپی کریں"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "複製程式碼"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "拷贝代码"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "複製程式碼"
-          }
-        }
-      }
-    },
     "Copy fix prompt" : {"localizations": {"de": {"stringUnit": {"state": "needs_review", "value": "Lösungs-Prompt kopieren"}}, "es": {"stringUnit": {"state": "needs_review", "value": "Copiar prompt de solución"}}, "fa" : {"stringUnit": {"state": "needs_review", "value": "کپی پرامپت رفع مشکل"}}, "fr": {"stringUnit": {"state": "needs_review", "value": "Copier l'invite de correction"}}, "it": {"stringUnit": {"state": "needs_review", "value": "Copia prompt di correzione"}}, "pl": {"stringUnit": {"state": "needs_review", "value": "Kopiuj prompt naprawczy"}}, "pt-BR": {"stringUnit": {"state": "needs_review", "value": "Copiar prompt de correção"}}, "nl": {"stringUnit": {"state": "needs_review", "value": "Herstelprompt kopiëren"}}, "tr": {"stringUnit": {"state": "needs_review", "value": "Düzeltme istemini kopyala"}}, "ru": {"stringUnit": {"state": "needs_review", "value": "Копировать запрос для исправления"}}, "ja": {"stringUnit": {"state": "needs_review", "value": "修正用プロンプトをコピー"}}, "zh-Hans": {"stringUnit": {"state": "needs_review", "value": "拷贝修复提示词"}}, "ko": {"stringUnit": {"state": "needs_review", "value": "수정 프롬프트 복사"}}, "ar": {"stringUnit": {"state": "needs_review", "value": "نسخ مطالبة الإصلاح"}}, "he": {"stringUnit": {"state": "needs_review", "value": "העתק הנחיית תיקון"}}, "ur": {"stringUnit": {"state": "needs_review", "value": "درستی کا پرامپٹ کاپی کریں"}}, "zh-Hant": {"stringUnit": {"state": "needs_review", "value": "複製修復提示詞"}}, "zh-HK": {"stringUnit": {"state": "needs_review", "value": "複製修復提示詞"}}, "uk": { "stringUnit": { "state": "needs_review", "value": "Скопіювати запит на виправлення" } }}},
     "Copy includes every line." : {
       "localizations" : {
@@ -60170,124 +59696,6 @@
       }
     },
     "Could not load media." : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Medien konnten nicht geladen werden." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "No se pudo cargar el contenido multimedia." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "بارگذاری رسانه انجام نشد." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossible de charger le média." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossibile caricare il media." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nie można załadować multimediów." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Não foi possível carregar a mídia." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kan media niet laden." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Medya yüklenemedi." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Не удалось загрузить медиа." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "メディアを読み込めませんでした。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "无法加载媒体。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "미디어를 불러올 수 없습니다." } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "تعذّر تحميل الوسائط." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "לא ניתן לטעון את המדיה." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "میڈیا لوڈ نہیں ہو سکا۔" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "無法載入媒體。" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "無法載入媒體。" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Не вдалося завантажити медіа." } } } },
-    "Could not load profiles" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "تعذّر تحميل ملفات التعريف"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Profile konnten nicht geladen werden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "No se pudieron cargar los perfiles"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "بارگذاری نمایه‌ها انجام نشد"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Impossible de charger les profils"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "לא ניתן לטעון פרופילים"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Impossibile caricare i profili"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "プロファイルを読み込めませんでした"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "프로필을 불러올 수 없음"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Kan profielen niet laden"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Nie można załadować profili"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Não foi possível carregar os perfis"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Не удалось загрузить профили"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Profiller yüklenemedi"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Не вдалося завантажити профілі"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "پروفائلز لوڈ نہ ہو سکیں"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "無法載入設定檔"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "无法加载配置文件"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "無法載入設定檔"
-          }
-        }
-      }
-    },
     "Could not load providers" : {
       "localizations" : {
         "ar" : {
@@ -72615,7 +72023,6 @@
         }
       }
     },
-    "Edit message" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Nachricht bearbeiten" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Editar mensaje" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "ویرایش پیام" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Modifier le message" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Modifica messaggio" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Edytuj wiadomość" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Editar mensagem" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Bericht bewerken" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Mesajı düzenle" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Изменить сообщение" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "メッセージを編集" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "编辑消息" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "메시지 편집" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "تحرير الرسالة" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "עריכת ההודעה" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "پیغام میں ترمیم کریں" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "編輯訊息" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "編輯訊息" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Редагувати повідомлення" } } } },
     "Editing this message will discard %lld later messages." : {
       "localizations" : {
         "ar" : {
@@ -80361,124 +79768,6 @@
       }
     },
     "Git Actions" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Git-Aktionen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Acciones de Git" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "عملیات Git" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Actions Git" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Azioni Git" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Akcje Git" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Ações do Git" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Git-acties" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Git Eylemleri" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Действия Git" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Gitアクション" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "Git 操作" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Git 작업" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "إجراءات Git" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "פעולות Git" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "Git ایکشنز" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "Git 操作" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "Git 操作" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Дії Git" } } } },
-    "Git actions" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Git-Aktionen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "acciones de git"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "عملیات Git"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Actions Git"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Azioni Git"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Działania Gita"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ações Git"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Git-acties"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Git eylemleri"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Действия Git"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Git アクション"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Git 操作"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Git 작업"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "إجراءات جيت"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "פעולות Git"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "گٹ ایکشنز"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Git 操作"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Git 操作"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Дії Git"
-          }
-        }
-      }
-    },
     "Git couldn’t finish this change on your Hermes host." : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Git konnte diese Änderung auf deinem Hermes-Host nicht abschließen." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Git no pudo completar este cambio en tu host de Hermes." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "ابزار Git نتوانست این تغییر را در میزبان Hermes شما به پایان برساند." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Git n’a pas pu terminer cette modification sur votre hôte Hermes." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Git non è riuscito a completare questa modifica sul tuo host Hermes." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Git nie mógł dokończyć tej zmiany na twoim hoście Hermes." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "O Git não conseguiu concluir esta alteração no seu host do Hermes." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Git kon deze wijziging niet voltooien op je Hermes-host." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Git bu değişikliği Hermes sunucunuzda tamamlayamadı." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Git не смог завершить это изменение на вашем хосте Hermes." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Git は Hermes ホストでこの変更を完了できませんでした。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "Git 无法在你的 Hermes 主机上完成此更改。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Git이 Hermes 호스트에서 이 변경을 완료하지 못했습니다." } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "تعذّر على Git إكمال هذا التغيير على مضيف Hermes الخاص بك." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "‏Git לא הצליח להשלים את השינוי הזה במארח Hermes שלך." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "Git آپ کے Hermes ہوسٹ پر یہ تبدیلی مکمل نہیں کر سکا۔" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "Git 無法在你的 Hermes 主機上完成此更改。" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "Git 無法在你的 Hermes 主機上完成此更改。" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Git не вдалося завершити цю зміну на вашому хості Hermes." } } } },
     "Git couldn’t finish this change, and the staged files couldn’t be restored." : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Git konnte diese Änderung nicht abschließen, und die gestagten Dateien konnten nicht wiederhergestellt werden." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Git no pudo completar este cambio y los archivos preparados no se pudieron restaurar." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "ابزار Git نتوانست این تغییر را به پایان برساند و فایل‌های استیج‌شده قابل بازیابی نبودند." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Git n’a pas pu terminer cette modification, et les fichiers indexés n’ont pas pu être restaurés." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Git non è riuscito a completare questa modifica e i file in stage non sono stati ripristinati." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Git nie mógł dokończyć tej zmiany i nie udało się przywrócić plików w indeksie." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "O Git não conseguiu concluir esta alteração, e os arquivos preparados não puderam ser restaurados." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Git kon deze wijziging niet voltooien en de gestagede bestanden konden niet worden hersteld." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Git bu değişikliği tamamlayamadı ve hazırlanan dosyalar geri yüklenemedi." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Git не смог завершить это изменение, и проиндексированные файлы не удалось восстановить." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Git はこの変更を完了できず、ステージ済みのファイルも元に戻せませんでした。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "Git 无法完成此更改，也无法恢复已暂存的文件。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Git이 이 변경을 완료하지 못했고 스테이지된 파일도 복원하지 못했습니다." } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "تعذّر على Git إكمال هذا التغيير، وتعذّرت استعادة الملفات المجهزة." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "‏Git לא הצליח להשלים את השינוי הזה, ולא היה אפשר לשחזר את הקבצים שסומנו." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "Git یہ تبدیلی مکمل نہیں کر سکا، اور اسٹیج کی گئی فائلیں بحال نہیں ہو سکیں۔" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "Git 無法完成此更改，也無法還原已暫存的檔案。" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "Git 無法完成此更改，也無法還原已暫存的檔案。" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Git не вдалося завершити цю зміну, а проіндексовані файли не вдалося відновити." } } } },
     "Go to Chat %lld" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Zu Chat %lld wechseln" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Ir al chat %lld" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "رفتن به گفتگوی %lld" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Aller à la discussion %lld" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Vai alla chat %lld" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Przejdź do czatu %lld" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Ir para o chat %lld" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Ga naar chat %lld" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld. Sohbete Git" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Перейти к чату %lld" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "チャット%lldへ移動" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "前往聊天 %lld" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld번 채팅으로 이동" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "الانتقال إلى المحادثة %lld" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "מעבר לצ׳אט %lld" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "چیٹ %lld پر جائیں" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "前往聊天 %lld" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "前往聊天 %lld" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Перейти до чату %lld" } } } },
@@ -103416,124 +102705,6 @@
         }
       }
     },
-    "Needs attention" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "يحتاج إلى انتباه"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Erfordert Aufmerksamkeit"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Requiere atención"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "نیازمند توجه"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Attention requise"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "דורש תשומת לב"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Richiede attenzione"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "要対応"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "주의 필요"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Vereist aandacht"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Wymaga uwagi"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Requer atenção"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Требует внимания"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Dikkat gerekiyor"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Потребує уваги"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "توجہ درکار ہے"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "需要注意"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "需要关注"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "需要關注"
-          }
-        }
-      }
-    },
     "Needs attention. Answer the request in Hermes Desktop on this same connection." : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Aufmerksamkeit erforderlich. Beantworte die Anfrage in Hermes Desktop über dieselbe Verbindung." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Requiere atención. Responde a la solicitud en Hermes Desktop con esta misma conexión." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نیازمند توجه است. در همین اتصال، به درخواست در Hermes Desktop پاسخ دهید." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Action requise. Répondez à la demande dans Hermes Desktop sur cette même connexion." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Richiede attenzione. Rispondi alla richiesta in Hermes Desktop su questa stessa connessione." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wymaga uwagi. Odpowiedz na prośbę w Hermes Desktop w tym samym połączeniu." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Requer atenção. Responda à solicitação no Hermes Desktop nesta mesma conexão." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Aandacht nodig. Beantwoord het verzoek in Hermes Desktop via dezelfde verbinding." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Dikkat gerekiyor. İsteği aynı bağlantıdaki Hermes Desktop’ta yanıtlayın." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Требуется внимание. Ответьте на запрос в Hermes Desktop через это же подключение." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "対応が必要です。同じ接続のHermes Desktopでリクエストに回答してください。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "需要处理。请在同一连接的 Hermes Desktop 中回应此请求。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "확인이 필요합니다. 같은 연결의 Hermes Desktop에서 요청에 답변하세요." } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "يحتاج إلى انتباه. أجب عن الطلب في Hermes Desktop على الاتصال نفسه." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "נדרשת תשומת לב. יש לענות על הבקשה ב‑Hermes Desktop באותו חיבור." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "توجہ درکار ہے۔ اسی کنکشن پر Hermes Desktop میں درخواست کا جواب دیں۔" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "需要處理。請在同一連線的 Hermes Desktop 中回應此請求。" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "需要處理。請在同一連線的 Hermes Desktop 中回應此請求。" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Потребує уваги. Дайте відповідь на запит у Hermes Desktop через це саме з’єднання." } } } },
     "Needs clarification" : {
       "localizations" : {
@@ -104636,7 +103807,6 @@
         }
       }
     },
-    "New chat" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Neuer Chat" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Nuevo chat" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "گفتگوی جدید" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Nouvelle discussion" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Nuova chat" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nowy czat" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Novo chat" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nieuwe chat" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Yeni sohbet" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Новый чат" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "新規チャット" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "新建聊天" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "새 채팅" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "دردشة جديدة" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "צ׳אט חדש" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "نئی چیٹ" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "新增聊天" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "新增聊天" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Новий чат" } } } },
     "New chat in ${profile}" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Neuer Chat in ${profile}" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Nuevo chat en ${profile}" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "گفتگوی جدید در ${profile}" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Nouvelle discussion dans ${profile}" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Nuova chat in ${profile}" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nowy czat w ${profile}" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Novo chat em ${profile}" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nieuwe chat in ${profile}" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "${profile} profilinde yeni sohbet" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Новый чат в ${profile}" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "${profile}で新規チャット" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "在 ${profile} 中新建聊天" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "${profile}에서 새 채팅" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "دردشة جديدة في ${profile}" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "צ׳אט חדש ב־${profile}" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "${profile} میں نئی چیٹ" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "在 ${profile} 中新增聊天" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "在 ${profile} 中新增聊天" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Новий чат у ${profile}" } } } },
     "Next" : {
       "localizations" : {
@@ -106888,124 +106058,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "無目錄模型"
-          }
-        }
-      }
-    },
-    "No changes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Keine Änderungen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Sin cambios"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "بدون تغییر"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Aucun changement"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Nessun cambiamento"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Żadnych zmian"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Sem alterações"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Geen wijzigingen"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Değişiklik yok"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Никаких изменений"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "変更なし"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "没有变化"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "변경사항 없음"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "لا تغييرات"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "אין שינויים"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "کوئی تبدیلی نہیں۔"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "沒有變化"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "沒有變化"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Змін немає"
           }
         }
       }
@@ -110089,7 +109141,6 @@
         }
       }
     },
-    "Not now" : {"localizations":{"de":{"stringUnit":{"state":"needs_review","value":"Jetzt nicht"}},"es":{"stringUnit":{"state":"needs_review","value":"Ahora no"}},"fa" : {"stringUnit":{"state":"needs_review","value":"فعلاً نه"}},"fr":{"stringUnit":{"state":"needs_review","value":"Pas maintenant"}},"it":{"stringUnit":{"state":"needs_review","value":"Non ora"}},"pl":{"stringUnit":{"state":"needs_review","value":"Nie teraz"}},"pt-BR":{"stringUnit":{"state":"needs_review","value":"Agora não"}},"nl":{"stringUnit":{"state":"needs_review","value":"Nu niet"}},"tr":{"stringUnit":{"state":"needs_review","value":"Şimdi değil"}},"ru":{"stringUnit":{"state":"needs_review","value":"Не сейчас"}},"ja":{"stringUnit":{"state":"needs_review","value":"今はしない"}},"zh-Hans":{"stringUnit":{"state":"needs_review","value":"暂时不用"}},"ko":{"stringUnit":{"state":"needs_review","value":"나중에"}},"ar":{"stringUnit":{"state":"needs_review","value":"ليس الآن"}},"he":{"stringUnit":{"state":"needs_review","value":"לא עכשיו"}},"ur":{"stringUnit":{"state":"needs_review","value":"ابھی نہیں"}},"zh-Hant":{"stringUnit":{"state":"needs_review","value":"暫時不要"}},"zh-HK":{"stringUnit":{"state":"needs_review","value":"暫時不用"}},"uk":{ "stringUnit":{ "state":"needs_review", "value":"Не зараз" } }}},
     "Not responding" : {"localizations":{"de":{"stringUnit":{"state":"needs_review","value":"Reagiert nicht"}},"es":{"stringUnit":{"state":"needs_review","value":"No responde"}},"fa" : {"stringUnit":{"state":"needs_review","value":"پاسخ نمی‌دهد"}},"fr":{"stringUnit":{"state":"needs_review","value":"Ne répond pas"}},"it":{"stringUnit":{"state":"needs_review","value":"Non risponde"}},"pl":{"stringUnit":{"state":"needs_review","value":"Nie odpowiada"}},"pt-BR":{"stringUnit":{"state":"needs_review","value":"Não responde"}},"nl":{"stringUnit":{"state":"needs_review","value":"Reageert niet"}},"tr":{"stringUnit":{"state":"needs_review","value":"Yanıt vermiyor"}},"ru":{"stringUnit":{"state":"needs_review","value":"Не отвечает"}},"ja":{"stringUnit":{"state":"needs_review","value":"応答なし"}},"zh-Hans":{"stringUnit":{"state":"needs_review","value":"无响应"}},"ko":{"stringUnit":{"state":"needs_review","value":"응답 없음"}},"ar":{"stringUnit":{"state":"needs_review","value":"لا يستجيب"}},"he":{"stringUnit":{"state":"needs_review","value":"לא מגיב"}},"ur":{"stringUnit":{"state":"needs_review","value":"جواب نہیں دے رہا"}},"zh-Hant":{"stringUnit":{"state":"needs_review","value":"沒有回應"}},"zh-HK":{"stringUnit":{"state":"needs_review","value":"沒有回應"}},"uk":{ "stringUnit":{ "state":"needs_review", "value":"Не відповідає" } }}},
     "Not scheduled" : {
       "localizations" : {
@@ -131944,124 +130995,6 @@
         }
       }
     },
-    "Run now" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "تشغيل الآن"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Jetzt ausführen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ejecutar ahora"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "هم‌اکنون اجرا کنید"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Exécuter maintenant"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "הפעל כעת"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Esegui ora"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "今すぐ実行"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "지금 실행"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Nu uitvoeren"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Uruchom teraz"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Executar agora"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Запустить сейчас"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Şimdi çalıştır"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Запустити зараз"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ابھی چلائیں"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "立即執行"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "立即运行"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "立即執行"
-          }
-        }
-      }
-    },
     "Running" : {
       "localizations" : {
         "ar" : {
@@ -133036,124 +131969,6 @@
     },
     "Sessions stay; only the project is removed." : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Die Sitzungen bleiben; nur das Projekt wird entfernt." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Las sesiones se conservan; solo se elimina el proyecto." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نشست‌ها باقی می‌مانند؛ فقط پروژه حذف می‌شود." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Les sessions restent ; seul le projet est supprimé." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Le sessioni restano; viene rimosso solo il progetto." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Sesje pozostają; usuwany jest tylko projekt." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "As sessões permanecem; só o projeto é removido." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "De sessies blijven; alleen het project wordt verwijderd." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Oturumlar kalır; yalnızca proje kaldırılır." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Сессии останутся; удаляется только проект." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "セッションは残り、プロジェクトだけが削除されます。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "会话会保留；只删除项目。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "세션은 유지되고 프로젝트만 삭제돼요." } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "تبقى الجلسات؛ يُزال المشروع فقط." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "המפגשים נשארים; רק הפרויקט מוסר." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "سیشنز برقرار رہتے ہیں؛ صرف پروجیکٹ ہٹایا جاتا ہے۔" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "工作階段會保留；只移除專案。" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "工作階段會保留；只移除專案。" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Сеанси залишаться; вилучено буде лише проєкт." } } } },
     "Show this Profile’s sessions" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Sitzungen dieses Profils anzeigen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostrar las sesiones de este perfil" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نمایش نشست‌های این نمایه" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Afficher les sessions de ce profil" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostra le sessioni di questo profilo" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Pokaż sesje tego profilu" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostrar as sessões deste perfil" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Sessies van dit profiel tonen" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bu profilin oturumlarını göster" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Показать сессии этого профиля" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "このプロファイルのセッションを表示" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "显示此个人资料的会话" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "이 프로필의 세션 보기" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "عرض جلسات هذا الملف الشخصي" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "הצגת המפגשים של הפרופיל הזה" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "اس پروفائل کے سیشنز دکھائیں" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "顯示此個人檔案的工作階段" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "顯示此個人檔案的工作階段" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Показати сеанси цього профілю" } } } },
-    "Sign In to Hermes" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "تسجيل الدخول إلى Hermes"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Bei Hermes anmelden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Iniciar sesión en Hermes"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ورود به Hermes"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Se connecter à Hermes"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "התחברות ל‑Hermes"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Accedi a Hermes"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Hermes にサインイン"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Hermes에 로그인"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Inloggen bij Hermes"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Zaloguj się do Hermes"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Entrar no Hermes"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Войти в Hermes"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Hermes’te Oturum Aç"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Увійти в Hermes"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "‏Hermes میں سائن اِن"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "登入 Hermes"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "登录 Hermes"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "登入 Hermes"
-          }
-        }
-      }
-    },
     "Sign In" : {
       "localizations" : {
         "ar" : {
@@ -139023,124 +137838,6 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "伺服器名稱" } }
       }
     },
-    "Server default" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "الإعداد الافتراضي للخادم"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Serverstandard"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Valor por omisión del servidor"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "پیش‌فرض سرور"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Valeur par défaut du serveur"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ברירת המחדל של השרת"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Valore predefinito del server"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "サーバのデフォルト"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "서버 기본값"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Standaard van server"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Domyślne serwera"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Padrão do servidor"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "По умолчанию с сервера"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Sunucu varsayılanı"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Стандартно для сервера"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "سرور ڈیفالٹ"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "伺服器預設"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "服务器默认"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "伺服器預設"
-          }
-        }
-      }
-    },
     "Server first" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Zuerst Server" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Servidor primero" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "ابتدا سرور" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Serveur d’abord" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Prima il server" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Najpierw serwer" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Primeiro o servidor" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Eerst server" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Önce sunucu" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Сначала сервер" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "サーバー優先" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "服务器优先" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "서버 우선" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "الخادم أولًا" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "השרת קודם" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "پہلے سرور" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "伺服器優先" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "伺服器優先" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Спершу сервер" } } } },
     "Server password" : {
       "localizations" : {
@@ -142703,124 +141400,6 @@
       }
     },
     "Show hidden (%lld)" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Ausgeblendete zeigen (%lld)" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostrar ocultos (%lld)" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نمایش موارد پنهان (%lld)" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Afficher les éléments masqués (%lld)" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostra nascosti (%lld)" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Pokaż ukryte (%lld)" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostrar ocultos (%lld)" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Verborgen items tonen (%lld)" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Gizlenenleri göster (%lld)" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Показать скрытые (%lld)" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "非表示の項目を表示（%lld）" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "显示已隐藏项（%lld）" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "숨긴 항목 표시(%lld)" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "إظهار المخفية (%lld)" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "הצגת מוסתרים (%lld)" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "پوشیدہ دکھائیں (%lld)" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "顯示已隱藏項目（%lld）" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "顯示已隱藏項目（%lld）" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Показати приховані (%lld)" } } } },
-    "Show less" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "عرض أقل"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Weniger anzeigen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Mostrar menos"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "نمایش کمتر"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Afficher moins"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "הצג פחות"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Mostra meno"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "表示を減らす"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "간략히 보기"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Minder tonen"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Pokaż mniej"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Mostrar menos"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Показать меньше"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Daha az göster"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Показати менше"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "کم دکھائیں"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "顯示較少"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "收起"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "顯示較少"
-          }
-        }
-      }
-    },
     "Show more" : {
       "localizations" : {
         "ar" : {
@@ -165295,7 +163874,6 @@
         }
       }
     },
-    "Try again" : {"localizations":{"de":{"stringUnit":{"state":"needs_review","value":"Erneut versuchen"}},"es":{"stringUnit":{"state":"needs_review","value":"Reintentar"}},"fa" : {"stringUnit":{"state":"needs_review","value":"تلاش دوباره"}},"fr":{"stringUnit":{"state":"needs_review","value":"Réessayer"}},"it":{"stringUnit":{"state":"needs_review","value":"Riprova"}},"pl":{"stringUnit":{"state":"needs_review","value":"Spróbuj ponownie"}},"pt-BR":{"stringUnit":{"state":"needs_review","value":"Tentar novamente"}},"nl":{"stringUnit":{"state":"needs_review","value":"Probeer opnieuw"}},"tr":{"stringUnit":{"state":"needs_review","value":"Tekrar dene"}},"ru":{"stringUnit":{"state":"needs_review","value":"Повторить"}},"ja":{"stringUnit":{"state":"needs_review","value":"もう一度試す"}},"zh-Hans":{"stringUnit":{"state":"needs_review","value":"重试"}},"ko":{"stringUnit":{"state":"needs_review","value":"다시 시도"}},"ar":{"stringUnit":{"state":"needs_review","value":"حاول مرة أخرى"}},"he":{"stringUnit":{"state":"needs_review","value":"ניסיון נוסף"}},"ur":{"stringUnit":{"state":"needs_review","value":"دوبارہ کوشش کریں"}},"zh-Hant":{"stringUnit":{"state":"needs_review","value":"再試一次"}},"zh-HK":{"stringUnit":{"state":"needs_review","value":"再試一次"}},"uk":{ "stringUnit":{ "state":"needs_review", "value":"Спробувати ще раз" } }}},
     "Try again." : {"localizations": {"de": {"stringUnit": {"state": "needs_review", "value": "Versuche es erneut."}}, "es": {"stringUnit": {"state": "needs_review", "value": "Inténtalo de nuevo."}}, "fa" : {"stringUnit": {"state": "needs_review", "value": "دوباره تلاش کنید."}}, "fr": {"stringUnit": {"state": "needs_review", "value": "Réessayez."}}, "it": {"stringUnit": {"state": "needs_review", "value": "Riprova."}}, "pl": {"stringUnit": {"state": "needs_review", "value": "Spróbuj ponownie."}}, "pt-BR": {"stringUnit": {"state": "needs_review", "value": "Tente novamente."}}, "nl": {"stringUnit": {"state": "needs_review", "value": "Probeer het opnieuw."}}, "tr": {"stringUnit": {"state": "needs_review", "value": "Tekrar deneyin."}}, "ru": {"stringUnit": {"state": "needs_review", "value": "Повторите попытку."}}, "ja": {"stringUnit": {"state": "needs_review", "value": "もう一度お試しください。"}}, "zh-Hans": {"stringUnit": {"state": "needs_review", "value": "请重试。"}}, "ko": {"stringUnit": {"state": "needs_review", "value": "다시 시도하세요."}}, "ar": {"stringUnit": {"state": "needs_review", "value": "حاول مرة أخرى."}}, "he": {"stringUnit": {"state": "needs_review", "value": "יש לנסות שוב."}}, "ur": {"stringUnit": {"state": "needs_review", "value": "دوبارہ کوشش کریں۔"}}, "zh-Hant": {"stringUnit": {"state": "needs_review", "value": "請再試一次。"}}, "zh-HK": {"stringUnit": {"state": "needs_review", "value": "請再試一次。"}}, "uk": { "stringUnit": { "state": "needs_review", "value": "Спробуйте ще раз." } }}},
     "Try again…" : {
       "localizations" : {
@@ -182837,7 +181415,6 @@
     "Report" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "التقرير" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Bericht" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Informe" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "گزارش" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Rapport" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "דוח" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Report" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "レポート" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "보고서" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Rapport" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Raport" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Relatório" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Отчёт" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Rapor" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Звіт" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "رپورٹ" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "報告" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "报告" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "報告" } } } },
     "Sample" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "عيّنة" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Beispiel" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Ejemplo" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نمونه" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Exemple" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "דוגמה" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Esempio" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "サンプル" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "샘플" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Voorbeeld" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Przykład" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Exemplo" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Пример" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Örnek" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Зразок" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "نمونہ" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "範例" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "示例" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "範例" } } } },
     "See What’s Sent" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "اطّلع على ما يُرسَل" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Sieh, was gesendet wird" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Ver qué se envía" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "ببینید چه ارسال می‌شود" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Voir ce qui est envoyé" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "הצגת מה שנשלח" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Vedi cosa viene inviato" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "送信内容を見る" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "전송 내용 보기" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Bekijk wat er wordt verstuurd" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zobacz, co jest wysyłane" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Ver o que é enviado" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Посмотреть, что отправляется" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Neler gönderildiğini gör" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Що надсилається" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "دیکھیں کیا بھیجا جاتا ہے" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "查看傳送的內容" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "查看发送的内容" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "查看傳送的內容" } } } },
-    "See what’s sent" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "اطّلع على ما يُرسَل" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Sieh, was gesendet wird" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Ver qué se envía" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "ببینید چه ارسال می‌شود" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Voir ce qui est envoyé" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "הצגת מה שנשלח" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Vedi cosa viene inviato" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "送信内容を見る" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "전송 내용 보기" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Bekijk wat er wordt verstuurd" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zobacz, co jest wysyłane" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Ver o que é enviado" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Посмотреть, что отправляется" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Neler gönderildiğini gör" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Що надсилається" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "دیکھیں کیا بھیجا جاتا ہے" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "查看傳送的內容" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "查看发送的内容" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "查看傳送的內容" } } } },
     "Send Usage Reports" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "إرسال تقارير الاستخدام" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Nutzungsberichte senden" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Enviar informes de uso" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "ارسال گزارش‌های مصرف" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Envoyer les rapports d’utilisation" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "שליחת דוחות שימוש" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Invia report di utilizzo" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "使用状況レポートを送信" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "사용 보고서 보내기" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Gebruiksrapporten versturen" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wysyłaj raporty użycia" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Enviar relatórios de uso" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Отправлять отчёты об использовании" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Kullanım raporlarını gönder" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Надсилати звіти про використання" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "استعمال کی رپورٹس بھیجیں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "傳送使用情況報告" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "发送使用情况报告" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "傳送使用情況報告" } } } },
     "Send a weekly usage summary to the developer. Never message text, server addresses or file names." : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "أرسل ملخص استخدام أسبوعيًا إلى المطوّر. لا يتضمن أبدًا نصوص الرسائل أو عناوين الخوادم أو أسماء الملفات." } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Sende dem Entwickler eine wöchentliche Nutzungszusammenfassung. Niemals Nachrichtentexte, Serveradressen oder Dateinamen." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Envía al desarrollador un resumen semanal de uso. Nunca el texto de los mensajes, las direcciones de servidor ni los nombres de archivo." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "خلاصهٔ هفتگی مصرف را برای توسعه‌دهنده ارسال کنید. هرگز متن پیام، نشانی سرور یا نام فایل ارسال نمی‌شود." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Envoyez au développeur un résumé hebdomadaire d’utilisation. Jamais le texte des messages, les adresses des serveurs ni les noms de fichiers." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "שליחת סיכום שימוש שבועי למפתח. אף פעם לא טקסט של הודעות, כתובות שרתים או שמות קבצים." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Invia allo sviluppatore un riepilogo settimanale dell’utilizzo. Mai il testo dei messaggi, gli indirizzi dei server o i nomi dei file." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "使用状況の週次サマリーを開発者に送信します。メッセージの本文、サーバのアドレス、ファイル名は送信されません。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "주간 사용 요약을 개발자에게 보냅니다. 메시지 내용, 서버 주소, 파일 이름은 절대 포함되지 않습니다." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Stuur de ontwikkelaar een wekelijks gebruiksoverzicht. Nooit berichttekst, serveradressen of bestandsnamen." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wysyłaj deweloperowi cotygodniowe podsumowanie użycia. Nigdy treść wiadomości, adresy serwerów ani nazwy plików." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Envie ao desenvolvedor um resumo semanal de uso. Nunca o texto das mensagens, endereços de servidor ou nomes de arquivo." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Отправлять разработчику еженедельную сводку об использовании. Никогда — текст сообщений, адреса серверов или имена файлов." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Geliştiriciye haftalık bir kullanım özeti gönderin. Asla mesaj metni, sunucu adresleri veya dosya adları gönderilmez." } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Надсилати розробнику щотижневий підсумок використання. Жодного тексту повідомлень, адрес серверів чи назв файлів." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "ڈویلپر کو استعمال کا ہفتہ وار خلاصہ بھیجیں۔ کبھی پیغام کا متن، سرور کے پتے یا فائلوں کے نام نہیں۔" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "每星期向開發者傳送一份使用情況摘要。絕不包含訊息文字、伺服器位址或檔案名稱。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "每周向开发者发送一份使用情况摘要。绝不包含消息文本、服务器地址或文件名。" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "每週向開發者傳送一份使用情況摘要。絕不包含訊息文字、伺服器位址或檔案名稱。" } } } },
     "Share extension" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "امتداد المشاركة" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Teilen-Erweiterung" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Extensión para compartir" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "افزونهٔ اشتراک‌گذاری" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Extension de partage" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "הרחבת שיתוף" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Estensione di condivisione" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "共有拡張機能" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "공유 확장 프로그램" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Deelextensie" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Rozszerzenie udostępniania" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Extensão de compartilhamento" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Расширение «Поделиться»" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Paylaşım uzantısı" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Розширення «Поширити»" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "شیئر ایکسٹینشن" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "分享延伸功能" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "共享扩展" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "分享延伸功能" } } } },

@@ -273,7 +273,7 @@ private struct ChatCodeBlock: View {
                 .accessibilityLabel(wrapsCodeBlockLines ? "Disable code line wrapping" : "Enable code line wrapping")
 
                 ChatCopyButton(
-                    label: String(localized: "Copy code"),
+                    label: String(localized: "Copy Code"),
                     copiedLabel: String(localized: "Copied code"),
                     size: 36,
                     glyphSize: 18,

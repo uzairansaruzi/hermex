@@ -233,7 +233,7 @@ import SwiftUI
             callout("arrow.clockwise.circle.fill", tint: .orange, title: Text("Restart Hermes to finish"),
                     message: provisioner.servesWebapp ? Text("Restart the Hermes gateway on your host, then check again.")
                         : Text("Restart `hermes dashboard` on your host, then check again."),
-                    action: provisioner.phase == .checkingPlugin ? String(localized: "Checking…") : String(localized: "Check again")) {
+                    action: provisioner.phase == .checkingPlugin ? String(localized: "Checking…") : String(localized: "Check Again")) {
                 Task { await provisioner.checkPluginAgain() }
             }
         case .restarting:
@@ -241,18 +241,18 @@ import SwiftUI
         case .status(.restartTimedOut):
             callout("exclamationmark.triangle.fill", tint: .red, title: Text("Hermes didn’t come back"),
                     message: Text("If it stopped, start `hermes dashboard` on your host."),
-                    action: provisioner.phase == .checkingPlugin ? String(localized: "Checking…") : String(localized: "Check again")) {
+                    action: provisioner.phase == .checkingPlugin ? String(localized: "Checking…") : String(localized: "Check Again")) {
                 Task { await provisioner.checkPluginAgain() }
             }
         case .status(.upToDate):
             callout("checkmark.circle.fill", tint: .green, title: Text("Plugin up to date"))
         case .status(.checkFailed(let failure)):
             callout("exclamationmark.triangle.fill", tint: .red, title: Text(failure.title), message: Text(failure.message),
-                    action: provisioner.phase == .checkingPlugin ? String(localized: "Checking…") : String(localized: "Check again")) {
+                    action: provisioner.phase == .checkingPlugin ? String(localized: "Checking…") : String(localized: "Check Again")) {
                 Task { await provisioner.checkPluginAgain() }
             }
         case .failed(let failure):
-            failureCallout(failure, action: String(localized: "Try again"))
+            failureCallout(failure, action: String(localized: "Try Again"))
         }
     }
 

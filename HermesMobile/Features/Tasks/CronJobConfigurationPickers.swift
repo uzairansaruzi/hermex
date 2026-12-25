@@ -153,7 +153,7 @@ struct CronJobProfilePickerSheet: View {
 
     private var serverDefaultRow: some View {
         PickerSelectionRow(
-            title: String(localized: "Server default"),
+            title: String(localized: "Server Default"),
             isSelected: selectedProfileName.nonEmpty == nil
         ) {
             onSelect(nil)

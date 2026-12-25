@@ -78,7 +78,7 @@ import Observation
                     }
                     if let attempt = setup.failedAttempt { ConnectionAttemptDetails(attempt: attempt) }
                     if setup.offersStatusRetry {
-                        Button("Check again") {
+                        Button("Check Again") {
                             statusCheck?.cancel()
                             statusCheck = Task { await setup.checkStatus() }
                         }
@@ -241,7 +241,7 @@ import Observation
                 }
                 .buttonStyle(.borderless)
             }
-            Button("Check again") {
+            Button("Check Again") {
                 statusCheck?.cancel()
                 statusCheck = Task { await setup.checkStatus() }
             }

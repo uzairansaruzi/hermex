@@ -126,7 +126,7 @@ struct SlashCommandAutocompleteView: View {
         if results.commandRowCount == 0 {
             Group {
                 if browsing {
-                    Text("No matches")
+                    Text("No Matches")
                 } else if skillsOnly {
                     Text("No skills match \"\(parsed.commandName)\".")
                 } else {

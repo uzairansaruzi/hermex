@@ -384,7 +384,7 @@ struct MessageBubbleView: View {
         } label: {
             HStack(spacing: 6) {
                 if userBubbleIsExpanded {
-                    Text("Show less")
+                    Text("Show Less")
                 } else {
                     Text("Show more")
                 }
