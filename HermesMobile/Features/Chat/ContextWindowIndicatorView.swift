@@ -1,23 +1,5 @@
 import SwiftUI
 
-struct ContextWindowIndicatorPresentation: Equatable {
-    let percentage: Double?
-    let loadsBreakdown: Bool
-
-    init(snapshot: ContextWindowSnapshot?, loadsBreakdown: Bool = false) {
-        percentage = snapshot?.percentage.flatMap { $0 >= 0 ? $0 : nil }
-        self.loadsBreakdown = loadsBreakdown
-    }
-
-    var percentageLabel: String? {
-        percentage?.formatted(.percent.precision(.fractionLength(0)).rounded(rule: .towardZero))
-    }
-
-    var isInteractive: Bool {
-        percentage != nil || loadsBreakdown
-    }
-}
-
 struct ContextWindowIndicatorView: View {
     let snapshot: ContextWindowSnapshot?
     var loadBreakdown: (() async -> HermesContextBreakdown?)?
@@ -28,7 +10,7 @@ struct ContextWindowIndicatorView: View {
         Button(action: showContextDetails) {
             LabeledContent {
                 HStack(spacing: 7) {
-                    if let percentage = presentation.percentage, let label = presentation.percentageLabel {
+                    if let percentage, let label = percentageLabel {
                         Text(label)
                             .font(AppFont.subheadline().monospacedDigit())
                         ZStack {
@@ -39,10 +21,10 @@ struct ContextWindowIndicatorView: View {
                                 .rotationEffect(.degrees(-90))
                         }
                         .frame(width: 22, height: 22)
-                    } else if !presentation.isInteractive {
+                    } else if !isInteractive {
                         Text(verbatim: "–")
                     }
-                    if presentation.isInteractive {
+                    if isInteractive {
                         Image(systemName: "chevron.forward")
                             .font(AppFont.caption(weight: .semibold))
                     }
@@ -61,14 +43,14 @@ struct ContextWindowIndicatorView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!presentation.isInteractive)
-        .accessibilityLabel(presentation.isInteractive ? "Context usage" : "Context usage loading")
+        .disabled(!isInteractive)
+        .accessibilityLabel(isInteractive ? "Context usage" : "Context usage loading")
         .accessibilityValue([
-            presentation.percentageLabel,
+            percentageLabel,
             snapshot.map { ContextWindowFormatter.tokensLabel(from: $0) }
         ].compactMap { $0 }.joined(separator: ", "))
         .popover(isPresented: $showPopover) {
-            if presentation.isInteractive {
+            if isInteractive {
                 ContextWindowPopover(snapshot: snapshot, loadBreakdown: loadBreakdown)
                     .presentationCompactAdaptation(.none)
                     .presentationBackground(.clear)
@@ -76,12 +58,18 @@ struct ContextWindowIndicatorView: View {
         }
     }
 
-    private var presentation: ContextWindowIndicatorPresentation {
-        ContextWindowIndicatorPresentation(snapshot: snapshot, loadsBreakdown: loadBreakdown != nil)
+    private var percentage: Double? {
+        snapshot?.percentage.flatMap { $0 >= 0 ? $0 : nil }
     }
 
+    private var percentageLabel: String? {
+        percentage?.formatted(.percent.precision(.fractionLength(0)).rounded(rule: .towardZero))
+    }
+
+    private var isInteractive: Bool { percentage != nil || loadBreakdown != nil }
+
     private func showContextDetails() {
-        guard presentation.isInteractive else { return }
+        guard isInteractive else { return }
         showPopover = true
     }
 }

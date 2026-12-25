@@ -20,10 +20,6 @@ enum HermexAttachmentSource {
 enum HermexAttachmentPickerPolicy {
     static let maximumBotAttachments = 8
     static let maximumSessionImages = 10
-
-    static func availableCapacity(existingCount: Int, maximum: Int = maximumBotAttachments) -> Int {
-        max(0, maximum - existingCount)
-    }
 }
 
 struct HermexAttachmentLifecycleFence {
@@ -196,10 +192,6 @@ private struct HermexAttachmentPickerLayout {
     }
 }
 
-enum HermexAttachmentPickerPresentation {
-    static let overlayHostAccessibilityIdentifier = "HermexAttachmentPickerOverlay"
-}
-
 struct HermexKeyboardRetainingOverlay<Overlay: View>: UIViewControllerRepresentable {
     @Environment(\.scenePhase) private var scenePhase
     let isPresented: Bool
@@ -278,7 +270,7 @@ struct HermexKeyboardRetainingOverlay<Overlay: View>: UIViewControllerRepresenta
             host.view.backgroundColor = .clear
             host.view.translatesAutoresizingMaskIntoConstraints = false
             host.view.accessibilityViewIsModal = true
-            host.view.accessibilityIdentifier = HermexAttachmentPickerPresentation.overlayHostAccessibilityIdentifier
+            host.view.accessibilityIdentifier = "HermexAttachmentPickerOverlay"
 
             container.addSubview(host.view)
             let column = (anchor.parent ?? root).view.safeAreaLayoutGuide

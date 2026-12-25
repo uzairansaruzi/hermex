@@ -1707,15 +1707,14 @@ struct ChatView: View {
         )
     }
 
+    private var showsTurnEndGit: Bool {
+        showsGitControls && gitAvailabilityViewModel.hasRepository
+            && viewModel.activeStreamID == nil && latestTranscriptMessageRole == "assistant"
+    }
+
     private var inlineCommitContext: ChatInlineCommitContext? {
-        guard ChatGitControlsVisibilityPolicy.showsInlineCommitButton(
-            showsGitControls: showsGitControls,
-            hasRepository: gitAvailabilityViewModel.hasRepository,
-            isStreaming: viewModel.activeStreamID != nil,
-            latestMessageRole: latestTranscriptMessageRole,
-            hasCommittableChanges: gitAvailabilityViewModel.hasCommittableChanges,
-            isCommitting: gitAvailabilityViewModel.isCommitting
-        ) else { return nil }
+        guard showsTurnEndGit, gitAvailabilityViewModel.hasCommittableChanges || gitAvailabilityViewModel.isCommitting
+        else { return nil }
         return ChatInlineCommitContext(
             runningPhase: gitAvailabilityViewModel.commitPhase,
             isDisabled: gitWriteAvailability.writesDisabled || gitAvailabilityViewModel.isWriteLocked
@@ -1724,12 +1723,8 @@ struct ChatView: View {
     }
 
     private var turnChangesRecapSummary: TurnFileChangeSummary? {
-        guard ChatGitControlsVisibilityPolicy.showsTurnChangesRecap(
-            showsGitControls: showsGitControls,
-            hasRepository: gitAvailabilityViewModel.hasRepository,
-            isStreaming: viewModel.activeStreamID != nil,
-            latestMessageRole: latestTranscriptMessageRole
-        ), let rows = gitAvailabilityViewModel.turnChangeRows(since: viewModel.hermesTurnBase) else { return nil }
+        guard showsTurnEndGit,
+              let rows = gitAvailabilityViewModel.turnChangeRows(since: viewModel.hermesTurnBase) else { return nil }
         let git = gitAvailabilityViewModel.git
         let summary = TurnFileChangeAggregator.summarize(
             toolCalls: viewModel.latestTurnToolCalls,
@@ -1897,11 +1892,9 @@ struct ChatView: View {
 
     private var composerOffersStop: Bool {
         guard requestInsetID != nil, !session.isSessionReadOnly, !composerHidesStop else { return false }
-        return ChatComposerSendGate.showsStopButton(
-            isWaitingForStream: viewModel.activeStreamID != nil,
-            hasText: !draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            hasQuotes: !draftQuotes.isEmpty
-        ) && (!isHermesSession || viewModel.pendingAttachments.isEmpty)
+        return viewModel.activeStreamID != nil && draftQuotes.isEmpty
+            && draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (!isHermesSession || viewModel.pendingAttachments.isEmpty)
     }
 
     private func clarificationInset(maximumExpandedHeight: CGFloat) -> some View {
@@ -2886,11 +2879,7 @@ struct ChatView: View {
     }
 
     private var showsNewChatControls: Bool {
-        ChatComposerNewChatPolicy.showsControls(
-            hasMessages: !viewModel.messages.isEmpty,
-            serverMessageCount: session.messageCount,
-            isStreaming: viewModel.activeStreamID != nil
-        )
+        viewModel.messages.isEmpty && (session.messageCount ?? 0) == 0 && viewModel.activeStreamID == nil
     }
 
     private func copyTranscriptMessage(_ context: MessageActionContext) {

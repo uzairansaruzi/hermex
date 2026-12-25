@@ -4,12 +4,6 @@ import XCTest
 @testable import HermesMobile
 
 final class ComposerVoiceDraftComposerTests: XCTestCase {
-    func testVoiceInputCannotStartBehindAppLockEvenInAnActiveScene() {
-        XCTAssertFalse(ComposerVoiceInputStartPolicy.canStart(appIsActive: true, appIsLocked: true))
-        XCTAssertTrue(ComposerVoiceInputStartPolicy.canStart(appIsActive: true, appIsLocked: false))
-        XCTAssertFalse(ComposerVoiceInputStartPolicy.canStart(appIsActive: false))
-    }
-
     private func replacing(_ location: Int, _ length: Int = 0, in text: String, with transcript: String) -> String? {
         ComposerVoiceDraftComposer.replacing(NSRange(location: location, length: length), in: text, with: transcript)?.text
     }

@@ -100,7 +100,7 @@ import XCTest
         await settle(window)
         XCTAssertTrue(editor.isFirstResponder, "Opening attachment choices must retain keyboard focus.")
         let overlay = try XCTUnwrap(descendants(window).first {
-            $0.accessibilityIdentifier == HermexAttachmentPickerPresentation.overlayHostAccessibilityIdentifier
+            $0.accessibilityIdentifier == "HermexAttachmentPickerOverlay"
         })
         let rootView = try XCTUnwrap(window.rootViewController?.view)
         XCTAssertTrue(overlay.superview === rootView.superview)
@@ -110,7 +110,7 @@ import XCTest
         await settle(window)
         XCTAssertTrue(editor.isFirstResponder, "Closing attachment choices must retain keyboard focus.")
         XCTAssertFalse(descendants(window).contains {
-            $0.accessibilityIdentifier == HermexAttachmentPickerPresentation.overlayHostAccessibilityIdentifier
+            $0.accessibilityIdentifier == "HermexAttachmentPickerOverlay"
         })
     }
 

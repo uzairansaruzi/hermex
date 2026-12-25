@@ -762,12 +762,9 @@ struct MessageComposerView: View {
     }
 
     private var imageCapacity: Int {
-        HermexAttachmentPickerPolicy.availableCapacity(
-            existingCount: pendingAttachments.count,
-            maximum: uploadsAttachmentsOnSend
-                ? HermexAttachmentPickerPolicy.maximumBotAttachments
-                : HermexAttachmentPickerPolicy.maximumSessionImages
-        )
+        max(0, (uploadsAttachmentsOnSend
+            ? HermexAttachmentPickerPolicy.maximumBotAttachments
+            : HermexAttachmentPickerPolicy.maximumSessionImages) - pendingAttachments.count)
     }
 
     private func importPhotos(_ items: [PhotosPickerItem]) async {
