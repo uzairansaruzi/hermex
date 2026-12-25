@@ -211,6 +211,7 @@ import SwiftUI
             }
             .onDisappear { timeline.scrollReader.disappeared(scrollPosition) }
             .scrollDismissesKeyboard(.interactively)
+            .preparesResponseSelectionAtRest()
             .adaptiveSoftScrollEdges()
             .contentShape(Rectangle())
             .onTapGesture(perform: dismissKeyboard)
@@ -482,7 +483,7 @@ private struct BotRoomEventView: View {
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(ChatTranscriptDisplaySettings.showsAssistantTurnTimestampsKey)
     private var showsTimestamps = ChatTranscriptDisplaySettings.defaultShowsTimestamps
-    @State private var responseIsVisible = false
+    @State private var responseReach = ScrollReach.nearby
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -504,15 +505,15 @@ private struct BotRoomEventView: View {
         } else if event.kind == "message.member" {
             VStack(alignment: .leading, spacing: 6) {
                 sender
-                ResponseTextSelection(identity: messageText, collectsGlyphs: responseIsVisible,
+                ResponseTextSelection(identity: messageText, reach: responseReach,
                                       onReply: canReply ? reply : nil) {
                     MarkdownRenderer(content: messageText)
                         .environment(\.markdownTableEdgeFadeColor, nil)
                 }
-                .onGeometryChange(for: Bool.self) { geometry in
-                    guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else { return true }
-                    return viewport.intersects(CGRect(origin: .zero, size: geometry.size))
-                } action: { responseIsVisible = $0 }
+                .onGeometryChange(for: ScrollReach.self) { geometry in
+                    guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else { return .visible }
+                    return ScrollReach.of(frame: CGRect(origin: .zero, size: geometry.size), viewport: viewport)
+                } action: { responseReach = $0 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(SwipeToReply(isEnabled: canReply, perform: reply))

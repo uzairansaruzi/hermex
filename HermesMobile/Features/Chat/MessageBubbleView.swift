@@ -234,8 +234,7 @@ struct MessageBubbleView: View {
                         loadsMediaData: loadTranscriptMediaData != nil,
                         previewsMedia: onPreviewTranscriptMedia != nil
                     ),
-                    collectsGlyphs: responseReach == .visible,
-                    isFar: responseReach == .far,
+                    reach: responseReach,
                     onAskHermex: onAskHermex
                 ) {
                     assistantContent(
