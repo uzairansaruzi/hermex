@@ -39,9 +39,7 @@ enum HermexPushPlugin {
 
     static func missingRoute(_ body: BotJSON) -> HermexPushRouteMissing? {
         if body["detail"].text == "Plugin not found" { return .pluginOff }
-        if body["detail"].text?.hasPrefix("No such API endpoint") == true
-            || body["error"].text?.hasPrefix("Headless backend") == true { return .notMounted }
-        return nil
+        return body.isMissingRoute ? .notMounted : nil
     }
 
     static func pairing(_ body: BotJSON) throws -> PushPairing {

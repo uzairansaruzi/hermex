@@ -312,7 +312,7 @@ import UIKit
         var hits: [BotChatHit] = []
         for profile in profiles {
             let results = try await client.searchSessions(query: query, profile: profile.id,
-                                                          limit: HermesREST.sessionSearchMaximum)
+                                                          limit: HermesREST.sessionSearchMaximum, scheduled: false)
             guard wire === client else { throw BotFailure.stale }
             try Task.checkCancellation()
             let current = Set([profile.canonicalID, profile.canonicalTipID].compactMap { $0 })

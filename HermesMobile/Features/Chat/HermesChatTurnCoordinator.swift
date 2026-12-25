@@ -694,7 +694,7 @@ struct HermesLostTurn: Equatable {
     func folderChoices() async -> [String] {
         let profile = engine.target.profile, attempt = engine.generation
         let tree = try? await engine.request(.projectsTree(profile: profile), attempt: attempt)
-        let page = try? await engine.wire.sessionPage(profile: profile, offset: 0, limit: HermesREST.sessionPageSize, archived: false)
+        let page = try? await engine.wire.sessionPage(profile: profile, offset: 0, limit: HermesREST.sessionPageSize, archived: false, scheduled: false)
         return HermesFolderCompletion.choices(current: cwd, projects: tree.map(HermesProjectTree.init(reply:)),
                                               sessions: page?.rows ?? [], profile: profile)
     }

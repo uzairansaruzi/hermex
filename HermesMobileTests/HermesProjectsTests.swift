@@ -397,14 +397,8 @@ import Observation
         }
         func connect() async throws { try await inner.connect() }
         func close() { inner.close() }
-        func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
-            try await inner.sessionPage(profile: profile, offset: offset, limit: limit, archived: archived)
-        }
-        func scheduledSessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
-            try await inner.scheduledSessionPage(profile: profile, offset: offset, limit: limit, archived: archived)
-        }
-        func searchScheduledSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult] {
-            try await inner.searchScheduledSessions(query: query, profile: profile, limit: limit)
+        func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage {
+            try await inner.sessionPage(profile: profile, offset: offset, limit: limit, archived: archived, scheduled: scheduled)
         }
         func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
             let reply = try await inner.call(call, validateDispatch: validateDispatch)

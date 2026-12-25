@@ -1950,12 +1950,7 @@ final class SessionListViewModel {
                 try Task.checkCancellation()
                 guard serial == hermesReadSerial, hermesWire === wire else { throw CancellationError() }
                 let offset = pages[profile].nextOffset, limit = pages[profile].nextLimit
-                let page: HermesSessionPage
-                if scheduled {
-                    page = try await wire.scheduledSessionPage(profile: profile, offset: offset, limit: limit, archived: false)
-                } else {
-                    page = try await wire.sessionPage(profile: profile, offset: offset, limit: limit, archived: false)
-                }
+                let page = try await wire.sessionPage(profile: profile, offset: offset, limit: limit, archived: false, scheduled: scheduled)
                 try Task.checkCancellation()
                 guard serial == hermesReadSerial, hermesWire === wire else { throw CancellationError() }
                 pages[profile].append(page)
@@ -2448,7 +2443,7 @@ final class SessionListViewModel {
                 found += try await wire.searchSessions(query: query, profile: profile).map { (profile, $0) }
                 guard !Task.isCancelled, remoteSearchID == request, hermesWire === wire,
                       hermesListedProfiles == profiles else { return }
-                found += try await wire.searchScheduledSessions(query: query, profile: profile, limit: HermesREST.sessionSearchLimit)
+                found += try await wire.searchSessions(query: query, profile: profile, limit: HermesREST.sessionSearchLimit, scheduled: true)
                     .filter { $0.row.archived != true }.map { (profile, $0) }
                 guard !Task.isCancelled, remoteSearchID == request, hermesWire === wire,
                       hermesListedProfiles == profiles else { return }

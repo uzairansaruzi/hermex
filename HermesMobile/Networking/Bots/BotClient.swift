@@ -108,20 +108,13 @@ import Foundation
     }
 
     func deleteProfile(_ name: String) async throws {
-        guard gateway.isAttached(consumerID), BotProfileName.isValid(name) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data = try await http.data(.deleteProfile(name: name), validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        guard (try? JSONDecoder().decode(BotJSON.self, from: data))?["ok"].flag == true else { throw BotFailure.unsupported }
+        guard BotProfileName.isValid(name) else { throw BotFailure.stale }
+        guard try await read(.deleteProfile(name: name), as: BotJSON.self)["ok"].flag == true else { throw BotFailure.unsupported }
     }
 
     func currentProfile() async throws -> String {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data = try await http.data(.profilesActive, validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        guard let profile = (try? JSONDecoder().decode(BotJSON.self, from: data))?["current"].text,
-              !profile.isEmpty else { throw BotFailure.unsupported }
+        guard let profile = try await read(.profilesActive, as: BotJSON.self)["current"].text, !profile.isEmpty
+        else { throw BotFailure.unsupported }
         return profile
     }
 
@@ -140,19 +133,12 @@ import Foundation
     }
 
     private func promptRead(_ request: HermesREST, key: String, profile: String) async throws -> BotJSON {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let reply = try await http.reply(request, validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        let body = try? JSONDecoder().decode(BotJSON.self, from: reply.body)
-        if reply.status == 404 {
-            if body?["detail"].text?.hasPrefix("No such API endpoint") == true
-                || body?["error"].text?.hasPrefix("Headless backend") == true {
-                throw HermesPromptReadError.unavailable
-            }
-            throw HermesPromptReadError.missing
+        let (data, status) = try await reply(request)
+        let body = try? JSONDecoder().decode(BotJSON.self, from: data)
+        if status == 404 {
+            throw body?.isMissingRoute == true ? HermesPromptReadError.unavailable : HermesPromptReadError.missing
         }
-        guard reply.status == 200 else { throw BotFailure.rejected(reply.status) }
+        guard status == 200 else { throw BotFailure.rejected(status) }
         guard let body else { throw BotFailure.unsupported }
         if let owner = body["profile"].text, owner != profile { throw BotFailure.wrongIdentity }
         if let session = body["session_id"].text, session != key { throw BotFailure.wrongIdentity }
@@ -160,20 +146,8 @@ import Foundation
     }
 
     func sessionMessages(_ key: String, profile: String, offset: Int?, limit: Int) async throws -> [BotJSON]? {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data: Data
-        do {
-            data = try await http.data(.sessionMessages(key: key, profile: profile, offset: offset, limit: limit),
-                                       validateDispatch: { try self.checkOwner(attempt) })
-        } catch BotFailure.rejected(404) {
-            try checkOwner(attempt)
-            return nil
-        }
-        try checkOwner(attempt)
-        guard let messages = (try? JSONDecoder().decode(BotJSON.self, from: data))?["messages"].list else {
-            throw BotFailure.unsupported
-        }
+        guard let page = try await found(.sessionMessages(key: key, profile: profile, offset: offset, limit: limit)) else { return nil }
+        guard let messages = page["messages"].list else { throw BotFailure.unsupported }
         return messages
     }
 
@@ -194,152 +168,104 @@ import Foundation
         return NativeBotSocket(task: task, label: "c\(http.serial) speech")
     }
 
-    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data = try await http.data(.sessionList(profile: profile, offset: offset, archived: archived, limit: limit),
-                                       validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        guard let page = try? JSONDecoder().decode(HermesSessionPage.self, from: data) else { throw BotFailure.unsupported }
-        return page
-    }
-
-    func scheduledSessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data = try await http.data(.sessionList(profile: profile, offset: offset, archived: archived, scheduled: true, limit: limit),
-                                       validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        guard let page = try? JSONDecoder().decode(HermesSessionPage.self, from: data) else { throw BotFailure.unsupported }
-        return page
+    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage {
+        try await read(.sessionList(profile: profile, offset: offset, archived: archived, scheduled: scheduled, limit: limit))
     }
 
     func archivedSessionCount(profile: String) async throws -> Int {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data = try await http.data(.sessionList(profile: profile, offset: 0, archived: true, limit: 0),
-                                       validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        guard let total = (try? JSONDecoder().decode(HermesSessionPage.self, from: data))?.total else {
-            throw BotFailure.unsupported
-        }
+        let page = try await sessionPage(profile: profile, offset: 0, limit: 0, archived: true, scheduled: false)
+        guard let total = page.total else { throw BotFailure.unsupported }
         return total
     }
 
-    func searchScheduledSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult] {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data = try await http.data(.sessionSearch(query: query, profile: profile, limit: limit, scheduled: true),
-                                       validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        guard let search = try? JSONDecoder().decode(HermesSessionSearch.self, from: data) else { throw BotFailure.unsupported }
-        return search.results
-    }
-
     func sessionScanPage(profile: String, offset: Int) async throws -> HermesScanPage {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data = try await http.data(.sessionScan(profile: profile, offset: offset),
-                                       validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        guard let page = try? JSONDecoder().decode(HermesScanPage.self, from: data) else { throw BotFailure.unsupported }
-        return page
+        try await read(.sessionScan(profile: profile, offset: offset))
     }
 
     @discardableResult
     func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String? {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
         let attempt = self.attempt
         let identity = try await writeIdentity(key: key, profile: profile, attempt: attempt)
-        let reply = try await http.reply(.updateSession(key: key, profile: profile, change: change, identity: identity),
-                                         validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        let body = try? JSONDecoder().decode(BotJSON.self, from: reply.body)
-        guard reply.status == 200 else {
-            if reply.status == 400, let detail = body?["detail"].text?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !detail.isEmpty {
+        let (data, status) = try await reply(.updateSession(key: key, profile: profile, change: change, identity: identity),
+                                             attempt: attempt)
+        let body = try? JSONDecoder().decode(BotJSON.self, from: data)
+        guard status == 200 else {
+            if status == 400, let detail = body?["detail"].text?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
                 throw HermesSessionRefusal(message: detail)
             }
             if let refusal = HermesSessionFenceRefusal(detail: body?["detail"].text) { throw refusal }
-            throw BotFailure.rejected(reply.status)
+            throw BotFailure.rejected(status)
         }
         return body?["title"].text
     }
 
     private func writeIdentity(key: String, profile: String, attempt: Int) async throws -> HermesSessionWriteIdentity? {
-        let reply = try await http.reply(.sessionMutationSnapshot(key: key, profile: profile),
-                                         validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        let body = try? JSONDecoder().decode(BotJSON.self, from: reply.body)
-        switch reply.status {
-        case 200:
-            guard body?["exists"] != .bool(false) else { throw BotFailure.rejected(404) }
-            guard let revision = body?["runtime_revision"].integer, revision >= 0 else { throw BotFailure.unsupported }
-            return HermesSessionWriteIdentity(expectedRevision: revision)
-        case 404 where body?["detail"].text?.hasPrefix("No such API endpoint") == true
-            || body?["error"].text?.hasPrefix("Headless backend") == true:
-            return nil
-        default:
-            throw BotFailure.rejected(reply.status)
-        }
+        let (data, status) = try await reply(.sessionMutationSnapshot(key: key, profile: profile), attempt: attempt)
+        let body = try? JSONDecoder().decode(BotJSON.self, from: data)
+        if status == 404, body?.isMissingRoute == true { return nil }
+        guard status == 200 else { throw BotFailure.rejected(status) }
+        guard body?["exists"] != .bool(false) else { throw BotFailure.rejected(404) }
+        guard let revision = body?["runtime_revision"].integer, revision >= 0 else { throw BotFailure.unsupported }
+        return HermesSessionWriteIdentity(expectedRevision: revision)
     }
 
     func exportSession(key: String, profile: String) async throws -> Data {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data = try await http.data(.sessionExport(key: key, profile: profile), deadline: .provisioning,
-                                       validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        return data
+        try await body(.sessionExport(key: key, profile: profile), deadline: .provisioning)
     }
 
     func sessionRow(key: String, profile: String) async throws -> BotJSON? {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data: Data
-        do {
-            data = try await http.data(.sessionRow(key: key, profile: profile), validateDispatch: { try self.checkOwner(attempt) })
-        } catch BotFailure.rejected(404) {
-            try checkOwner(attempt)
-            return nil
-        }
-        try checkOwner(attempt)
-        guard let row = try? JSONDecoder().decode(BotJSON.self, from: data), row.fields != nil else { throw BotFailure.unsupported }
+        guard let row = try await found(.sessionRow(key: key, profile: profile)) else { return nil }
+        guard row.fields != nil else { throw BotFailure.unsupported }
         return row
     }
 
     func importSessions(body: Data) async throws -> BotJSON {
-        guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let reply = try await http.reply(.importSessions(body: body, identity: HermesSessionWriteIdentity(expectedRevision: 0)),
-                                         deadline: .provisioning,
-                                         validateDispatch: { try self.checkOwner(attempt) })
-        try checkOwner(attempt)
-        let body = try? JSONDecoder().decode(BotJSON.self, from: reply.body)
-        guard reply.status == 200 else {
+        let request = HermesREST.importSessions(body: body, identity: HermesSessionWriteIdentity(expectedRevision: 0))
+        let (data, status) = try await reply(request, deadline: .provisioning)
+        let body = try? JSONDecoder().decode(BotJSON.self, from: data)
+        guard status == 200 else {
             let entries = (body?["detail"]["errors"].list ?? []).compactMap { error -> HermesSessionRefusal.Entry? in
                 guard let index = error["index"].integer, let reason = error["error"].text else { return nil }
                 return HermesSessionRefusal.Entry(index: index, sessionID: error["session_id"].text, reason: reason)
             }
             let detail = body?["detail"].text ?? entries.first?.reason
-            if reply.status == 400, let detail = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
+            if status == 400, let detail = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
                 throw HermesSessionRefusal(message: detail, entries: entries)
             }
-            if reply.status == 409, let refusal = HermesSessionFenceRefusal(detail: body?["detail"].text) { throw refusal }
-            throw BotFailure.rejected(reply.status)
+            if status == 409, let refusal = HermesSessionFenceRefusal(detail: body?["detail"].text) { throw refusal }
+            throw BotFailure.rejected(status)
         }
         guard let body, body.fields != nil else { throw BotFailure.unsupported }
         return body
     }
 
-    func searchSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult] {
+    func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
+        try await read(.sessionSearch(query: query, profile: profile, limit: limit, scheduled: scheduled), as: HermesSessionSearch.self).results
+    }
+
+    private func reply(_ request: HermesREST, attempt: Int? = nil,
+                       deadline: HermesConnection.Deadline = .standard) async throws -> (body: Data, status: Int) {
         guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
-        let attempt = self.attempt
-        let data = try await http.data(.sessionSearch(query: query, profile: profile, limit: limit),
-                                       validateDispatch: { try self.checkOwner(attempt) })
+        let attempt = attempt ?? self.attempt
+        let reply = try await http.reply(request, deadline: deadline, validateDispatch: { try self.checkOwner(attempt) })
         try checkOwner(attempt)
-        guard let search = try? JSONDecoder().decode(HermesSessionSearch.self, from: data) else { throw BotFailure.unsupported }
-        return search.results
+        return reply
+    }
+
+    private func body(_ request: HermesREST, deadline: HermesConnection.Deadline = .standard) async throws -> Data {
+        let (data, status) = try await reply(request, deadline: deadline)
+        guard status == 200 else { throw BotFailure.rejected(status) }
+        return data
+    }
+
+    private func read<T: Decodable>(_ request: HermesREST, as type: T.Type = T.self) async throws -> T {
+        let data = try await body(request)
+        guard let value = try? JSONDecoder().decode(T.self, from: data) else { throw BotFailure.unsupported }
+        return value
+    }
+
+    private func found(_ request: HermesREST) async throws -> BotJSON? {
+        do { return try await read(request) } catch BotFailure.rejected(404) { return nil }
     }
 
     var attachedRuntimes: Set<String> { http.attachedRuntimes }

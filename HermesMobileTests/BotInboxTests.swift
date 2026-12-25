@@ -1566,7 +1566,7 @@ import SwiftUI
         deleted.append(name)
     }
 
-    func searchSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult] {
+    func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
         searches.append((query, profile, limit))
         return Array((searchResults[profile] ?? []).prefix(limit))
     }
