@@ -289,7 +289,7 @@ import XCTest
         await state.load()
         let todo = try XCTUnwrap(state.allCards.first { $0.cardID == "t_07aac7b2" })
 
-        await state.moveCard(todo, to: "ready")
+        await state.perform(.status("ready"), on: todo)
 
         XCTAssertEqual(state.mutationState(for: "t_07aac7b2"), KanbanCardMutationState(kind: .status("ready"), phase: .failed,
                                                                                        message: detail))

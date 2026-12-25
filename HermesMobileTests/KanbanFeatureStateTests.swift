@@ -621,7 +621,7 @@ final class KanbanFeatureStateTests: XCTestCase {
         let firstCard = try XCTUnwrap(state.allCards.first { $0.cardID == "CARD-1" })
         let secondCard = try XCTUnwrap(state.allCards.first { $0.cardID == "CARD-2" })
 
-        let firstWrite = Task { await state.moveCard(firstCard, to: "ready") }
+        let firstWrite = Task { await state.perform(.status("ready"), on: firstCard) }
         await fulfillment(of: [client.status.calls(reaching: 1)], timeout: 5)
         XCTAssertEqual(state.allCards.first { $0.cardID == "CARD-1" }?.status?.rawValue, "ready")
         XCTAssertEqual(state.mutationState(for: "CARD-1")?.phase, .updating)
@@ -630,7 +630,7 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertEqual(state.allCards.first { $0.cardID == "CARD-1" }?.status?.rawValue, "ready")
 
         let duplicateWrite = Task { await state.completeCard(firstCard) }
-        let unrelatedWrite = Task { await state.moveCard(secondCard, to: "todo") }
+        let unrelatedWrite = Task { await state.perform(.status("todo"), on: secondCard) }
         await fulfillment(of: [client.status.calls(reaching: 2)], timeout: 5)
         XCTAssertEqual(client.status.requests.map(\.cardID), ["CARD-1", "CARD-2"])
 
@@ -712,7 +712,7 @@ final class KanbanFeatureStateTests: XCTestCase {
             #"{"task":{"id":"CARD-1","status":"future"},"read_only":false}"#
         )
         XCTAssertNil(state.makeEditCardEditorState(detail: detail))
-        await state.moveCard(card, to: "running")
+        await state.perform(.status("running"), on: card)
         XCTAssertEqual(client.status.count, 0)
     }
 

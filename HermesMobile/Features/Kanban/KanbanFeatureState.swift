@@ -229,6 +229,16 @@ enum KanbanCardMutationKind: Equatable, Sendable {
     }
 }
 
+struct KanbanPendingCardAction: Equatable {
+    let card: KanbanCard
+    let action: KanbanCardMutationKind
+    var needsNote = false
+
+    var isReclaim: Bool {
+        if case .reclaim = action { true } else { false }
+    }
+}
+
 struct KanbanCardMutationState: Equatable, Sendable {
     let kind: KanbanCardMutationKind
     let phase: KanbanCardMutationPhase
@@ -767,18 +777,46 @@ final class KanbanFeatureState {
         pendingDependencyChanges[cardID] = nil
     }
 
-    func moveCard(
-        _ card: KanbanCard,
-        to status: String,
+    func confirmation(for action: KanbanCardMutationKind, on card: KanbanCard) -> KanbanPendingCardAction? {
+        if action == .complete(nil), completionNeedsResult(card) {
+            return KanbanPendingCardAction(card: card, action: action, needsNote: true)
+        }
+        guard card.status?.rawValue == "running" else { return nil }
+        switch action {
+        case .status, .complete, .block, .archive:
+            return KanbanPendingCardAction(card: card, action: action)
+        case .unblock, .addPrerequisite, .removePrerequisite, .undoArchive, .reclaim, .terminateRun:
+            return nil
+        }
+    }
+
+    func perform(
+        _ action: KanbanCardMutationKind,
+        on card: KanbanCard,
         confirmingRunningExit: Bool = false
     ) async {
-        guard status != "running", moveDestinations(for: card).contains(status) else { return }
-        await performStatusMutation(
-            card,
-            status: status,
-            kind: .status(status),
-            confirmingRunningExit: confirmingRunningExit
-        )
+        switch action {
+        case let .status(status), let .undoArchive(status):
+            await performStatusMutation(
+                card, status: status, kind: action, confirmingRunningExit: confirmingRunningExit
+            )
+        case let .complete(result):
+            await completeCard(card, result: result, confirmingRunningExit: confirmingRunningExit)
+        case let .block(reason):
+            await blockCard(card, reason: reason, confirmingRunningExit: confirmingRunningExit)
+        case .unblock:
+            await unblockCard(card)
+        case let .addPrerequisite(prerequisiteID):
+            await addPrerequisite(prerequisiteID, to: card)
+        case let .removePrerequisite(prerequisiteID):
+            await removePrerequisite(prerequisiteID, from: card)
+        case .archive:
+            await archiveCard(card, confirmingRunningExit: confirmingRunningExit)
+        case .reclaim:
+            await reclaimCard(card)
+        case let .terminateRun(runID):
+            await terminateRun(runID, of: card)
+        }
     }
 
     func completeCard(_ card: KanbanCard, result: String? = nil, confirmingRunningExit: Bool = false) async {
@@ -910,32 +948,6 @@ final class KanbanFeatureState {
             cardMutationStates[undo.cardID] = KanbanCardMutationState(
                 kind: .undoArchive(status: undo.previousStatus), phase: .outcomeUncertain
             )
-        }
-    }
-
-    func retryMutation(for card: KanbanCard) async {
-        guard let cardID = normalized(card.cardID),
-              let mutation = cardMutationStates[cardID],
-              mutation.phase == .failed else { return }
-        switch mutation.kind {
-        case let .status(status):
-            await performStatusMutation(card, status: status, kind: mutation.kind)
-        case let .complete(result):
-            await completeCard(card, result: result)
-        case let .block(reason):
-            await blockCard(card, reason: reason)
-        case .unblock:
-            await unblockCard(card)
-        case let .addPrerequisite(prerequisiteID):
-            await addPrerequisite(prerequisiteID, to: card)
-        case let .removePrerequisite(prerequisiteID):
-            await removePrerequisite(prerequisiteID, from: card)
-        case .archive:
-            await archiveCard(card)
-        case let .undoArchive(status):
-            await performStatusMutation(card, status: status, kind: mutation.kind)
-        case .reclaim, .terminateRun:
-            return
         }
     }
 

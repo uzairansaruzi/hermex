@@ -1,58 +1,78 @@
 import SwiftUI
 
-enum KanbanCardAction: Equatable {
-    case move(String)
-    case block
-    case unblock
-    case complete(result: String?)
-    case archive
-    case reclaim
-    case terminateRun(Int)
-}
-
-struct KanbanPendingCardAction: Identifiable, Equatable {
-    let id = UUID()
-    let card: KanbanCard
-    let action: KanbanCardAction
-
-    static func == (lhs: KanbanPendingCardAction, rhs: KanbanPendingCardAction) -> Bool {
-        lhs.id == rhs.id
-    }
-}
-
 extension View {
-    func kanbanCompletionPrompt(
-        card: Binding<KanbanCard?>,
-        onComplete: @escaping (KanbanCard, String) -> Void
+    func kanbanCardActionPrompts(
+        _ pending: Binding<KanbanPendingCardAction?>,
+        onConfirm: @escaping (KanbanCardMutationKind, KanbanCard) -> Void
     ) -> some View {
-        modifier(KanbanCompletionPrompt(card: card, onComplete: onComplete))
+        modifier(KanbanCardActionPrompts(pending: pending, onConfirm: onConfirm))
     }
 }
 
-private struct KanbanCompletionPrompt: ViewModifier {
-    @Binding var card: KanbanCard?
-    let onComplete: (KanbanCard, String) -> Void
+private struct KanbanCardActionPrompts: ViewModifier {
+    @Binding var pending: KanbanPendingCardAction?
+    let onConfirm: (KanbanCardMutationKind, KanbanCard) -> Void
     @State private var note = ""
 
     func body(content: Content) -> some View {
         content
-            .alert(
-                "Complete Card?",
-                isPresented: Binding(get: { card != nil }, set: { if !$0 { card = nil } }),
-                presenting: card
-            ) { card in
+            .alert("Leave Running?", isPresented: isPresented(needsNote: false), presenting: pending) { pending in
+                Button("Cancel", role: .cancel) {}
+                Button("Continue", role: .destructive) { onConfirm(pending.action, pending.card) }
+            } message: { _ in
+                Text("Leaving Running may clear the Card's claim and worker state.")
+            }
+            .alert("Complete Card?", isPresented: isPresented(needsNote: true), presenting: pending) { pending in
                 TextField("What was done?", text: $note)
                 Button("Cancel", role: .cancel) {}
-                Button("Complete") { onComplete(card, note) }
+                Button("Complete") { onConfirm(.complete(note), pending.card) }
                     .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } message: { card in
-                if card.status?.rawValue == "running" {
+            } message: { pending in
+                if pending.card.status?.rawValue == "running" {
                     Text("Leaving Running may clear the Card's claim and worker state.")
                 }
             }
-            .onChange(of: card?.cardID) { _, cardID in
-                if cardID != nil { note = "" }
+            .onChange(of: pending) { _, pending in
+                if pending != nil { note = "" }
             }
+    }
+
+    private func isPresented(needsNote: Bool) -> Binding<Bool> {
+        Binding(get: { pending?.needsNote == needsNote }, set: { if !$0 { pending = nil } })
+    }
+}
+
+struct KanbanCardActionItems: View {
+    let model: KanbanFeatureState
+    let card: KanbanCard
+    var onReclaim: (() -> Void)?
+    let request: (KanbanCardMutationKind) -> Void
+
+    var body: some View {
+        let status = card.status?.rawValue ?? ""
+        let destinations = model.moveDestinations(for: card)
+        if !destinations.isEmpty {
+            Menu("Move") {
+                ForEach(destinations, id: \.self) { destination in
+                    Button(KanbanStatusPresentation(destination).title) { request(.status(destination)) }
+                }
+            }
+        }
+        if status == "blocked" {
+            Button("Unblock") { request(.unblock) }
+        } else if model.canBlock(card) {
+            Button("Block") { request(.block(nil)) }
+        }
+        if model.canComplete(card) {
+            Button("Complete") { request(.complete(nil)) }
+        }
+        if let onReclaim, model.canStopWorker(card) {
+            Button("Reclaim", action: onReclaim)
+                .accessibilityLabel(Text("Reclaim Card"))
+        }
+        if status != "archived" {
+            Button("Archive", role: .destructive) { request(.archive(previousStatus: status)) }
+        }
     }
 }
 
@@ -164,8 +184,7 @@ struct KanbanStatusFocusView: View {
     @State private var showsBoardManagement = false
     @State private var visibleModel: KanbanFeatureState?
     @State private var cardEditor: KanbanCardEditorState?
-    @State private var pendingRunningAction: KanbanPendingCardAction?
-    @State private var pendingCompletion: KanbanCard?
+    @State private var pendingAction: KanbanPendingCardAction?
     @State private var showsBulkActions = false
     @State private var confirmsBulkArchive = false
     @State private var confirmsRunDispatcher = false
@@ -301,24 +320,8 @@ struct KanbanStatusFocusView: View {
                 focusedCardID = model.visibleCards.contains { $0.cardID == previousCardID } ? previousCardID : nil
             }
         }
-        .alert(
-            "Leave Running?",
-            isPresented: Binding(
-                get: { pendingRunningAction != nil },
-                set: { if !$0 { pendingRunningAction = nil } }
-            ),
-            presenting: pendingRunningAction
-        ) { pending in
-            Button("Cancel", role: .cancel) { pendingRunningAction = nil }
-            Button("Continue", role: .destructive) {
-                pendingRunningAction = nil
-                perform(pending.action, for: pending.card, confirmingRunningExit: true)
-            }
-        } message: { _ in
-            Text("Leaving Running may clear the Card's claim and worker state.")
-        }
-        .kanbanCompletionPrompt(card: $pendingCompletion) { card, note in
-            perform(.complete(result: note), for: card, confirmingRunningExit: true)
+        .kanbanCardActionPrompts($pendingAction) { action, card in
+            perform(action, for: card, confirmingRunningExit: true)
         }
         .alert("Archive Cards", isPresented: $confirmsBulkArchive) {
             Button("Cancel", role: .cancel) {
@@ -1044,27 +1047,7 @@ struct KanbanStatusFocusView: View {
 
     private func cardActionsMenu(_ card: KanbanCard) -> some View {
         Menu {
-            let destinations = model.moveDestinations(for: card)
-            if !destinations.isEmpty {
-                Menu("Move") {
-                    ForEach(destinations, id: \.self) { destination in
-                        Button(KanbanStatusPresentation(destination).title) {
-                            request(.move(destination), for: card)
-                        }
-                    }
-                }
-            }
-            if card.status?.rawValue == "blocked" {
-                Button("Unblock") { request(.unblock, for: card) }
-            } else if model.canBlock(card) {
-                Button("Block") { request(.block, for: card) }
-            }
-            if model.canComplete(card) {
-                Button("Complete") { request(.complete(result: nil), for: card) }
-            }
-            if card.status?.rawValue != "archived" {
-                Button("Archive", role: .destructive) { request(.archive, for: card) }
-            }
+            KanbanCardActionItems(model: model, card: card) { request($0, for: card) }
         } label: {
             Image(systemName: "ellipsis")
                 .font(AppFont.body(weight: .semibold))
@@ -1096,7 +1079,7 @@ struct KanbanStatusFocusView: View {
                         Label("Update failed", systemImage: "exclamationmark.circle")
                             .foregroundStyle(.red)
                         if mutation.kind.offersRetry {
-                            Button("Try Again") { retryMutation(for: card) }
+                            Button("Try Again") { request(mutation.kind, for: card) }
                         }
                     }
                     if let message = mutation.message {
@@ -1116,76 +1099,26 @@ struct KanbanStatusFocusView: View {
         }
     }
 
-    private func request(_ action: KanbanCardAction, for card: KanbanCard) {
-        if action == .complete(result: nil), model.completionNeedsResult(card) {
-            pendingCompletion = card
-        } else if card.status?.rawValue == "running" {
-            pendingRunningAction = KanbanPendingCardAction(card: card, action: action)
-        } else {
-            perform(action, for: card)
-        }
+    private func request(_ action: KanbanCardMutationKind, for card: KanbanCard) {
+        pendingAction = model.confirmation(for: action, on: card)
+        if pendingAction == nil { perform(action, for: card) }
     }
 
     private func perform(
-        _ action: KanbanCardAction,
+        _ action: KanbanCardMutationKind,
         for card: KanbanCard,
         confirmingRunningExit: Bool = false
     ) {
         Task {
-            switch action {
-            case let .move(status):
-                await model.moveCard(card, to: status, confirmingRunningExit: confirmingRunningExit)
-                if model.mutationState(for: card.cardID)?.phase == .succeeded {
-                    model.selectedStatus = model.status(ofCard: card.cardID) ?? status
-                    await Task.yield()
-                    focusedCardID = card.cardID
-                }
-            case .block:
-                await model.blockCard(card, reason: nil, confirmingRunningExit: confirmingRunningExit)
-                if model.mutationState(for: card.cardID)?.phase == .succeeded {
-                    model.selectedStatus = model.status(ofCard: card.cardID) ?? "blocked"
-                    await Task.yield()
-                    focusedCardID = card.cardID
-                }
-            case .unblock:
-                await model.unblockCard(card)
-                if model.mutationState(for: card.cardID)?.phase == .succeeded {
-                    model.selectedStatus = model.status(ofCard: card.cardID) ?? "ready"
-                    await Task.yield()
-                    focusedCardID = card.cardID
-                }
-            case let .complete(result):
-                await model.completeCard(card, result: result, confirmingRunningExit: confirmingRunningExit)
-                if model.mutationState(for: card.cardID)?.phase == .succeeded {
-                    model.selectedStatus = "done"
-                    await Task.yield()
-                    focusedCardID = card.cardID
-                }
-            case .archive:
-                await model.archiveCard(card, confirmingRunningExit: confirmingRunningExit)
-                if model.hasAvailableArchiveUndo {
-                    archiveUndoIsFocused = true
-                }
-            case .reclaim:
-                await model.reclaimCard(card)
-            case let .terminateRun(runID):
-                await model.terminateRun(runID, of: card)
+            await model.perform(action, on: card, confirmingRunningExit: confirmingRunningExit)
+            if case .archive = action {
+                if model.hasAvailableArchiveUndo { archiveUndoIsFocused = true }
+            } else if model.mutationState(for: card.cardID)?.phase == .succeeded,
+                      let status = model.status(ofCard: card.cardID) {
+                model.selectedStatus = status
+                await Task.yield()
+                focusedCardID = card.cardID
             }
-        }
-    }
-
-    private func retryMutation(for card: KanbanCard) {
-        guard card.status?.rawValue == "running",
-              let mutation = model.mutationState(for: card.cardID) else {
-            Task { await model.retryMutation(for: card) }
-            return
-        }
-        switch mutation.kind {
-        case let .status(status): request(.move(status), for: card)
-        case let .complete(result): request(.complete(result: result), for: card)
-        case .block: request(.block, for: card)
-        case .archive: request(.archive, for: card)
-        default: Task { await model.retryMutation(for: card) }
         }
     }
 
