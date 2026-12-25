@@ -793,7 +793,7 @@ final class GitCommitViewModel {
 
     func clearSelection() { selectedPaths.removeAll() }
 
-    private var targetFiles: [GitFile] {
+    var targetFiles: [GitFile] {
         hasSelection ? trackedFiles.filter { selectedPaths.contains($0.id) } : trackedFiles
     }
 

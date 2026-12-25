@@ -69,20 +69,8 @@ private struct GitDiffFileJumpRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(file.fileName)
-                    .font(AppFont.subheadline(weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let parent = file.parentDirectory {
-                    Text(parent)
-                        .font(AppFont.mono(style: .caption2))
-                        .foregroundStyle(.appSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            GitFileName(file: file)
+                .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10) {
                 DiffCountsLabel(additions: file.additions ?? 0, deletions: file.deletions ?? 0)
                 if isViewed {
