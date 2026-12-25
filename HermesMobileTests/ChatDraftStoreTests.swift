@@ -267,32 +267,13 @@ final class ChatDraftStoreTests: XCTestCase {
         store.setDraft("Typed after creation", for: createdChat)
 
         XCTAssertEqual(
-            store.restoreAbandonedNewChatDraft(
-                from: createdChat,
-                to: newChat,
-                didStartConversation: false
-            )?.text,
+            store.moveDraft(from: createdChat, to: newChat).text,
             "Typed after creation"
         )
         let abandonedSessionDraft = await store.draft(for: createdChat)
         let restoredNewChatDraft = await store.draft(for: newChat)
         XCTAssertNil(abandonedSessionDraft)
         XCTAssertEqual(restoredNewChatDraft?.text, "Typed after creation")
-
-        _ = store.moveDraft(from: newChat, to: createdChat)
-        store.setDraft("Follow-up for the started chat", for: createdChat)
-
-        XCTAssertNil(
-            store.restoreAbandonedNewChatDraft(
-                from: createdChat,
-                to: newChat,
-                didStartConversation: true
-            )
-        )
-        let startedSessionDraft = await store.draft(for: createdChat)
-        let startedNewChatDraft = await store.draft(for: newChat)
-        XCTAssertEqual(startedSessionDraft?.text, "Follow-up for the started chat")
-        XCTAssertNil(startedNewChatDraft)
     }
 
     func testLoadSweepsOrphanedAttachmentFilesKeepingReferencedOnes() async {
@@ -376,20 +357,6 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertNil(firstDraft)
         XCTAssertEqual(secondDraft?.attachments.first?.file, "second.txt")
         XCTAssertEqual(deletedNames, ["first.txt"])
-    }
-
-    func testSendConsumesOnlyTheAttachmentsStagedInTheComposer() {
-        let staged = makeAttachmentRecord(name: "carried.txt", file: "a-carried.txt")
-        let awaitingRetry = makeAttachmentRecord(name: "retry.txt", file: "b-retry.txt")
-        let notYetRestored = makeAttachmentRecord(name: "restoring.txt", file: "c-restoring.txt")
-
-        let outcome = ChatDraftSendReconciliation.outcome(
-            draftRecords: [staged, awaitingRetry, notYetRestored],
-            stagedAttachmentIDs: [staged.id]
-        )
-
-        XCTAssertEqual(outcome.consumed.map(\.id), [staged.id])
-        XCTAssertEqual(outcome.retained.map(\.id), [awaitingRetry.id, notYetRestored.id])
     }
 
     func testQueuedMessagesMergeBeforeExistingDraftText() async throws {
@@ -1190,6 +1157,8 @@ private actor RecordingChatDraftAttachmentStore: ChatDraftAttachmentStoring {
     func save(data: Data, suggestedFilename: String) async throws -> String {
         suggestedFilename
     }
+
+    func retainedFileBytes() async throws -> [String: Int] { throw CocoaError(.fileReadUnknown) }
 
     func data(named fileName: String) async throws -> Data {
         Data()

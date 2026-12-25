@@ -10,12 +10,6 @@ protocol ChatDraftAttachmentStoring: Sendable {
     func sweep(keepingReferenced fileNames: Set<String>, olderThan maxAge: TimeInterval) async
 }
 
-extension ChatDraftAttachmentStoring {
-    func retainedFileBytes() async throws -> [String: Int] {
-        throw CocoaError(.fileReadUnknown)
-    }
-}
-
 enum ChatDraftAttachmentReadFailure: Equatable {
     case unrecoverable
     case transient
@@ -46,17 +40,11 @@ actor ChatDraftAttachmentStore: ChatDraftAttachmentStoring {
         category: "ChatDraftAttachmentStore"
     )
 
-    private let fileManager: FileManager
+    private let fileManager = FileManager.default
     private let directoryURL: URL
 
-    init(
-        fileManager: FileManager = .default,
-        directoryURL: URL? = nil
-    ) {
-        self.fileManager = fileManager
-        let baseURL = directoryURL
-            ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        self.directoryURL = baseURL
+    init(directoryURL: URL? = nil) {
+        self.directoryURL = (directoryURL ?? .applicationSupportDirectory)
             .appendingPathComponent("ChatDrafts", isDirectory: true)
             .appendingPathComponent("Attachments", isDirectory: true)
     }

@@ -8358,6 +8358,8 @@ private actor RecordingSendDraftAttachmentStore: ChatDraftAttachmentStoring {
         return fileName
     }
 
+    func retainedFileBytes() async throws -> [String: Int] { throw CocoaError(.fileReadUnknown) }
+
     func data(named fileName: String) async throws -> Data {
         Data()
     }

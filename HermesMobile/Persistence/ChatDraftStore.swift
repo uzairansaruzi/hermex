@@ -86,44 +86,6 @@ extension ChatDraftAttachment: Codable {
     }
 }
 
-enum ChatDraftSendReconciliation {
-    struct Outcome: Equatable {
-        var consumed: [ChatDraftAttachment] = []
-        var retained: [ChatDraftAttachment] = []
-    }
-
-    static func outcome(
-        draftRecords: [ChatDraftAttachment],
-        stagedAttachmentIDs: Set<UUID>
-    ) -> Outcome {
-        var outcome = Outcome()
-        for record in draftRecords {
-            if stagedAttachmentIDs.contains(record.id) {
-                outcome.consumed.append(record)
-            } else {
-                outcome.retained.append(record)
-            }
-        }
-        return outcome
-    }
-}
-
-enum ChatDraftQueueParking {
-    static func merged(
-        _ draft: ChatDraft,
-        queuedTexts: [String],
-        queuedAttachments: [ChatDraftAttachment]
-    ) -> ChatDraft {
-        var merged = draft
-        merged.text = (queuedTexts + [draft.text])
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n\n")
-        var attachmentIDs = Set(draft.attachments.map(\.id))
-        merged.attachments += queuedAttachments.filter { attachmentIDs.insert($0.id).inserted }
-        return merged
-    }
-}
-
 struct ChatDraftKey: Hashable, Sendable {
     enum Context: Hashable, Sendable {
         case session(String)
@@ -339,17 +301,11 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
         category: "ChatDraftStore"
     )
 
-    private let fileManager: FileManager
+    private let fileManager = FileManager.default
     private let fileURL: URL
 
-    init(
-        fileManager: FileManager = .default,
-        directoryURL: URL? = nil
-    ) {
-        self.fileManager = fileManager
-        let baseURL = directoryURL
-            ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        fileURL = baseURL
+    init(directoryURL: URL? = nil) {
+        fileURL = (directoryURL ?? .applicationSupportDirectory)
             .appendingPathComponent("ChatDrafts", isDirectory: true)
             .appendingPathComponent("drafts.json", isDirectory: false)
     }
@@ -556,11 +512,9 @@ final class ChatDraftStore {
             .map(ChatDraftAttachment.init(pending:))
             .filter { $0.file != nil }
         updateDraft(for: key) { draft in
-            draft = ChatDraftQueueParking.merged(
-                draft,
-                queuedTexts: queuedTexts,
-                queuedAttachments: queuedAttachments
-            )
+            draft.text = (queuedTexts + [draft.text]).filter { !$0.isEmpty }.joined(separator: "\n\n")
+            var attachmentIDs = Set(draft.attachments.map(\.id))
+            draft.attachments += queuedAttachments.filter { attachmentIDs.insert($0.id).inserted }
         }
         return drafts[key]
     }
@@ -704,13 +658,7 @@ final class ChatDraftStore {
         guard !draftWasEdited else { return current }
 
         if didStart {
-            if current.isEmpty {
-                updateDraft(for: key) { draft in
-                    draft.text = ""
-                    draft.quotes = []
-                    draft.attachments = []
-                }
-            }
+            if current.isEmpty { setContent(.empty, for: key) }
             return current
         }
 
@@ -813,16 +761,6 @@ final class ChatDraftStore {
         lhs.text == rhs.text && lhs.quotes == rhs.quotes && lhs.attachments == rhs.attachments
     }
 
-    @discardableResult
-    func restoreAbandonedNewChatDraft(
-        from sessionKey: ChatDraftKey,
-        to newChatKey: ChatDraftKey,
-        didStartConversation: Bool
-    ) -> ChatDraft? {
-        guard !didStartConversation else { return nil }
-        return moveDraft(from: sessionKey, to: newChatKey)
-    }
-
     func makeAttachmentLease(key: ChatDraftKey? = nil) -> ChatDraftAttachmentLease {
         retentionLeases.removeAll { $0.value == nil }
         let lease = ChatDraftAttachmentLease(key: key)
@@ -850,12 +788,11 @@ final class ChatDraftStore {
 
     func stageAttachment(
         data: Data, filename: String, lease: ChatDraftAttachmentLease,
-        attachmentID: UUID = UUID(), maximumFileBytes: Int = PendingAttachment.maximumUploadBytes,
-        in fileStore: (any ChatDraftAttachmentStoring)? = nil
+        attachmentID: UUID = UUID(), maximumFileBytes: Int = PendingAttachment.maximumUploadBytes
     ) async throws -> String {
         guard data.count <= maximumFileBytes,
               data.count <= retainedByteLimit,
-              let attachmentStore = fileStore ?? attachmentStore else { throw ChatDraftStorageError.unavailable }
+              let attachmentStore else { throw ChatDraftStorageError.unavailable }
         lease.slotIDs.insert(attachmentID)
         var didStage = false
         defer { if !didStage { lease.slotIDs.remove(attachmentID) } }
@@ -978,12 +915,12 @@ final class ChatDraftStore {
         updateDraft(for: key) { $0.attachments.removeAll { $0.id == id } }
     }
 
-    func deleteAttachmentIfUnreferenced(_ file: String, from fileStore: (any ChatDraftAttachmentStoring)? = nil) async {
+    func deleteAttachmentIfUnreferenced(_ file: String) async {
         uncommittedStagedFiles.remove(file)
         await loadIfNeeded()
         await lockStorage()
         defer { unlockStorage() }
-        guard isLoaded, let attachmentStore = fileStore ?? attachmentStore else { return }
+        guard isLoaded, let attachmentStore else { return }
         do { try await persistence.write(drafts) } catch { return }
         guard !drafts.values.contains(where: { $0.attachments.contains { $0.file == file } }),
               !protectedAttachmentFiles.contains(file) else { return }

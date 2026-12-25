@@ -3278,10 +3278,8 @@ struct ChatView: View {
         defer { if sendingHermesAttachments { isReconcilingAttachmentDraft = false } }
         prepareTranscriptForExplicitSend()
 
-        let sendReconciliation = ChatDraftSendReconciliation.outcome(
-            draftRecords: lastSyncedDraftAttachments,
-            stagedAttachmentIDs: Set(viewModel.pendingAttachments.map(\.id))
-        )
+        let stagedIDs = Set(viewModel.pendingAttachments.map(\.id))
+        let unstagedAttachments = lastSyncedDraftAttachments.filter { !stagedIDs.contains($0.id) }
         draftStore.setContent(submittedContent, for: draftKey)
         draftMessage = ""
         draftQuotes = []
@@ -3290,7 +3288,7 @@ struct ChatView: View {
         let didStart = outcome != .kept
         if outcome == .started { onConversationStarted() }
         if didStart {
-            draftAttachmentsPendingRetry = sendReconciliation.retained
+            draftAttachmentsPendingRetry = unstagedAttachments
             if textOrigin != nil { dismissShortcutNotice() }
         }
         let resolvedContent = draftStore.resolveSubmission(

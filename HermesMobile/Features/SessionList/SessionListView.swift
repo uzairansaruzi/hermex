@@ -1912,12 +1912,8 @@ private struct PendingNewChatView: View {
     }
 
     private func restoreAbandonedDraftIfNeeded() {
-        guard let createdSession else { return }
-        draftMessage = draftStore.restoreAbandonedNewChatDraft(
-            from: .session(server: server, session: createdSession),
-            to: draftKey,
-            didStartConversation: didStartConversation
-        )?.text ?? draftMessage
+        guard let createdSession, !didStartConversation else { return }
+        draftMessage = draftStore.moveDraft(from: .session(server: server, session: createdSession), to: draftKey).text
     }
 
     private func requestPendingComposerFocus() {
