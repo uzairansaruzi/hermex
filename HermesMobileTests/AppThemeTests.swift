@@ -191,7 +191,7 @@ final class ResponseCompletionNotificationServiceTests: XCTestCase {
 
     @MainActor
     func testEnableAsksWhenIOSReportsThePermissionAsNotRequested() async throws {
-        let defaults = try makeDefaults()
+        let defaults = UserDefaults.ephemeral()
         let scheduler = SpyResponseCompletionNotificationScheduler(
             status: .notDetermined, requestAuthorizationResult: true, statusAfterRequest: .authorized)
 
@@ -204,7 +204,7 @@ final class ResponseCompletionNotificationServiceTests: XCTestCase {
 
     @MainActor
     func testEnableStaysOffWhenTheFirstPromptIsRefused() async throws {
-        let defaults = try makeDefaults()
+        let defaults = UserDefaults.ephemeral()
         let scheduler = SpyResponseCompletionNotificationScheduler(
             status: .notDetermined, requestAuthorizationResult: false, statusAfterRequest: .denied)
 
@@ -217,7 +217,7 @@ final class ResponseCompletionNotificationServiceTests: XCTestCase {
 
     @MainActor
     func testEnableTurnsOffWithoutAPromptWhenPermissionIsDenied() async throws {
-        let defaults = try makeDefaults()
+        let defaults = UserDefaults.ephemeral()
         defaults.set(true, forKey: ResponseCompletionNotifications.isEnabledKey)
         let scheduler = SpyResponseCompletionNotificationScheduler(status: .denied, requestAuthorizationResult: true)
 
@@ -230,7 +230,7 @@ final class ResponseCompletionNotificationServiceTests: XCTestCase {
 
     @MainActor
     func testEnableTurnsOnWithoutAPromptWhenAlreadyAllowed() async throws {
-        let defaults = try makeDefaults()
+        let defaults = UserDefaults.ephemeral()
         let scheduler = SpyResponseCompletionNotificationScheduler(status: .authorized)
 
         let status = await ResponseCompletionNotificationService.enable(defaults: defaults, scheduler: scheduler)
@@ -238,13 +238,6 @@ final class ResponseCompletionNotificationServiceTests: XCTestCase {
         XCTAssertEqual(status, .authorized)
         XCTAssertEqual(scheduler.requestAuthorizationCallCount, 0)
         XCTAssertTrue(defaults.bool(forKey: ResponseCompletionNotifications.isEnabledKey))
-    }
-
-    private func makeDefaults() throws -> UserDefaults {
-        let suiteName = "ResponseCompletionNotificationServiceTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suiteName) }
-        return defaults
     }
 }
 
@@ -288,9 +281,7 @@ final class SpyResponseCompletionNotificationScheduler: ResponseCompletionNotifi
 
 final class CodeWrapMigrationTests: XCTestCase {
     func testEitherSettingBeingOnStaysOn() throws {
-        let suite = "CodeWrapMigrationTests"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = UserDefaults.ephemeral()
         let legacyKey = "workspace.sourceViewer.wrapsLines"
 
         defaults.set(true, forKey: legacyKey)

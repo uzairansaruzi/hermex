@@ -2,21 +2,7 @@ import XCTest
 @testable import HermesMobile
 
 final class FileBrowserViewModelTests: APIClientTestCase {
-
-    private var defaults: UserDefaults!
-    private var suiteName: String!
-
-    override func setUp() {
-        super.setUp()
-        suiteName = "FileBrowserViewModelTests.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suiteName)
-        HermesHostFixture.reset()
-        super.tearDown()
-    }
+    private let defaults = UserDefaults.ephemeral()
 
     private final class RequestLog: @unchecked Sendable {
         private let lock = NSLock()

@@ -3,7 +3,7 @@ import SwiftData
 @testable import HermesMobile
 
 @MainActor
-final class SessionListMutationTests: XCTestCase {
+final class SessionListMutationTests: APIClientTestCase {
     func testPushSessionMissingFallsBackWithoutUsingCacheOrAnotherServer() async throws {
         let context = try makeContext()
         let server = URL(string: "https://example.test")!
@@ -15,8 +15,7 @@ final class SessionListMutationTests: XCTestCase {
             requests += 1
             XCTAssertEqual(request.url?.host, "example.test")
             XCTAssertEqual(request.url?.path, "/api/session")
-            return (HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!,
-                    Data(#"{"error":"Session not found"}"#.utf8))
+            return apiTestJSONResponse(#"{"error":"Session not found"}"#, for: request, status: 404)
         }
         let result = await viewModel.loadSessionForDeepLink(id: "missing", modelContext: context, isPush: true)
         XCTAssertNil(result)
@@ -28,7 +27,7 @@ final class SessionListMutationTests: XCTestCase {
         for status in [200, 401, 503] {
             let viewModel = try makeViewModel { request in
                 let body = status == 200 ? #"{"session":{"session_id":"s1","title":"Live"}}"# : #"{"error":"Unavailable"}"#
-                return (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+                return apiTestJSONResponse(body, for: request, status: status)
             }
             let result = await viewModel.loadSessionForDeepLink(id: "s1", isPush: true)
             if status == 200 {
@@ -120,13 +119,7 @@ final class SessionListMutationTests: XCTestCase {
             case "/api/sessions":
                 throw URLError(.timedOut)
             case "/api/sessions/search":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 500,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"boom"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"boom"}"#, for: request, status: 500)
             default:
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
@@ -256,13 +249,7 @@ final class SessionListMutationTests: XCTestCase {
         )
         let viewModel = try makeViewModel { request in
             XCTAssertEqual(request.url?.path, "/api/sessions")
-            let response = HTTPURLResponse(
-                url: try XCTUnwrap(request.url),
-                statusCode: 500,
-                httpVersion: nil,
-                headerFields: ["Content-Type": "application/json"]
-            )
-            return (try XCTUnwrap(response), Data(#"{"error":"boom"}"#.utf8))
+            return apiTestJSONResponse(#"{"error":"boom"}"#, for: request, status: 500)
         }
 
         await viewModel.load(modelContext: context)
@@ -575,13 +562,7 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             case "/api/profile/switch":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 500,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"switch failed"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"switch failed"}"#, for: request, status: 500)
             default:
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
@@ -606,13 +587,7 @@ final class SessionListMutationTests: XCTestCase {
             case "/api/sessions":
                 return apiTestJSONResponse(self.sessionListJSON(forLoadCount: 1), for: request)
             case "/api/profiles":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 500,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"profile failed"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"profile failed"}"#, for: request, status: 500)
             default:
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
@@ -680,13 +655,7 @@ final class SessionListMutationTests: XCTestCase {
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
             case "/api/chat/stream/status":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 401,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"unauthorized"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"unauthorized"}"#, for: request, status: 401)
             default:
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
@@ -872,12 +841,7 @@ final class SessionListMutationTests: XCTestCase {
             XCTFail("Blank session titles should not make network requests: \(request.url?.path ?? "nil")")
             throw URLError(.badURL)
         }
-        let session = try makeSessionSummary(
-            id: "session-abc",
-            title: "Planning",
-            pinned: false,
-            archived: false
-        )
+        let session = SessionSummary(sessionId: "session-abc", title: "Planning", pinned: false, archived: false)
 
         let didRename = await viewModel.rename(session, to: "   ")
 
@@ -896,13 +860,7 @@ final class SessionListMutationTests: XCTestCase {
             case "/api/sessions":
                 return apiTestJSONResponse(self.sessionListJSON(forLoadCount: 1), for: request)
             case "/api/session/rename":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 500,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"rename failed"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"rename failed"}"#, for: request, status: 500)
             default:
                 XCTFail("Unexpected request path: \(path)")
                 throw URLError(.badURL)
@@ -935,13 +893,7 @@ final class SessionListMutationTests: XCTestCase {
                 _ = releaseRename.wait(timeout: .now() + 5)
                 return apiTestJSONResponse(#"{"ok": true}"#, for: request)
             case "/api/session/archive":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 500,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"archive failed"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"archive failed"}"#, for: request, status: 500)
             default:
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
@@ -1042,12 +994,7 @@ final class SessionListMutationTests: XCTestCase {
             XCTFail("Blank project names should not make network requests: \(request.url?.path ?? "nil")")
             throw URLError(.badURL)
         }
-        let session = try makeSessionSummary(
-            id: "session-abc",
-            title: "Planning",
-            pinned: false,
-            archived: false
-        )
+        let session = SessionSummary(sessionId: "session-abc", title: "Planning", pinned: false, archived: false)
 
         let didMove = await viewModel.createProject(
             named: "  ",
@@ -1082,13 +1029,7 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             case "/api/session/move":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 500,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"move failed"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"move failed"}"#, for: request, status: 500)
             default:
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
@@ -1272,13 +1213,7 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             case "/api/projects/rename":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 500,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"rename failed"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"rename failed"}"#, for: request, status: 500)
             default:
                 XCTFail("Unexpected request path: \(path ?? "nil")")
                 throw URLError(.badURL)
@@ -1405,13 +1340,7 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             case "/api/projects/delete":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 500,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"delete failed"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"delete failed"}"#, for: request, status: 500)
             default:
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
@@ -1443,13 +1372,7 @@ final class SessionListMutationTests: XCTestCase {
                     return apiTestJSONResponse(self.sessionListJSON(forLoadCount: 1), for: request)
                 }
 
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 500,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"reload failed"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"reload failed"}"#, for: request, status: 500)
             case "/api/session/archive":
                 let body = try XCTUnwrap(apiTestJSONBody(from: request))
                 XCTAssertEqual(body["session_id"] as? String, "session-abc")
@@ -1513,13 +1436,7 @@ final class SessionListMutationTests: XCTestCase {
             case "/api/sessions":
                 return apiTestJSONResponse(self.archivedSessionListJSON(), for: request)
             case "/api/session/archive":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 400,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"\#(serverMessage)"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"\#(serverMessage)"}"#, for: request, status: 400)
             default:
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
@@ -1600,7 +1517,7 @@ final class SessionListMutationTests: XCTestCase {
         }
         await viewModel.load()
         XCTAssertEqual(viewModel.sessions.count, 0)
-        let archived = try makeSessionSummary(id: "session-abc", title: "Planning", pinned: false, archived: true)
+        let archived = SessionSummary(sessionId: "session-abc", title: "Planning", pinned: false, archived: true)
 
         let didUnarchive = await viewModel.unarchive(archived)
 
@@ -1613,12 +1530,7 @@ final class SessionListMutationTests: XCTestCase {
 
     func testDuplicateInsertsTheCopyWhenTheReloadOmitsIt() async throws {
         var branchCount = 0
-        let source = try makeSessionSummary(
-            id: "session-abc",
-            title: "Planning",
-            pinned: false,
-            archived: false
-        )
+        let source = SessionSummary(sessionId: "session-abc", title: "Planning", pinned: false, archived: false)
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
             case "/api/session/duplicate":
@@ -2098,13 +2010,7 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             case "/api/session/import_cli":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 503,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"Refresh unavailable"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"Refresh unavailable"}"#, for: request, status: 503)
             case "/api/session":
                 return apiTestJSONResponse("""
                 {
@@ -2166,13 +2072,7 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             case "/api/session/import_cli":
-                let response = HTTPURLResponse(
-                    url: try XCTUnwrap(request.url),
-                    statusCode: 403,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]
-                )
-                return (try XCTUnwrap(response), Data(#"{"error":"\#(serverMessage)"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"\#(serverMessage)"}"#, for: request, status: 403)
             case "/api/session":
                 throw URLError(.cannotFindHost)
             default:
@@ -2716,28 +2616,9 @@ final class SessionListMutationTests: XCTestCase {
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) throws -> SessionListViewModel {
         let server = try XCTUnwrap(URL(string: "https://example.test"))
-        let client = try makeClient(server: server, handler: handler)
+        let client = makeClient(handler: handler)
 
         return SessionListViewModel(server: server, client: client)
-    }
-
-    private func makeClient(
-        server: URL? = nil,
-        handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
-    ) throws -> APIClient {
-        MockURLProtocol.requestHandler = handler
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
-        let session = URLSession(configuration: configuration)
-        let resolvedServer: URL
-        if let server {
-            resolvedServer = server
-        } else {
-            resolvedServer = try XCTUnwrap(URL(string: "https://example.test"))
-        }
-
-        return APIClient(baseURL: resolvedServer, session: session)
     }
 
     private func makeContext() throws -> ModelContext {
@@ -2753,15 +2634,8 @@ final class SessionListMutationTests: XCTestCase {
     private func makeArchivedViewModel(
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) throws -> ArchivedSessionsViewModel {
-        MockURLProtocol.requestHandler = handler
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
-        let session = URLSession(configuration: configuration)
         let server = try XCTUnwrap(URL(string: "https://example.test"))
-        let client = APIClient(baseURL: server, session: session)
-
-        return ArchivedSessionsViewModel(server: server, client: client)
+        return ArchivedSessionsViewModel(server: server, client: makeClient(handler: handler))
     }
 
     private func sessionListJSON(forLoadCount loadCount: Int) -> String {
@@ -2858,27 +2732,6 @@ final class SessionListMutationTests: XCTestCase {
           ]
         }
         """
-    }
-
-    private func makeSessionSummary(
-        id: String,
-        title: String,
-        pinned: Bool,
-        archived: Bool
-    ) throws -> SessionSummary {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode(
-            SessionSummary.self,
-            from: Data("""
-            {
-              "session_id": "\(id)",
-              "title": "\(title)",
-              "pinned": \(pinned),
-              "archived": \(archived)
-            }
-            """.utf8)
-        )
     }
 }
 

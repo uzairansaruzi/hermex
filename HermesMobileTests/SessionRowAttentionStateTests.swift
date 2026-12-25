@@ -2,15 +2,8 @@ import XCTest
 @testable import HermesMobile
 
 @MainActor
-final class SessionRowAttentionStateTests: XCTestCase {
-    private let unreadSuite = "SessionRowAttentionStateTests." + UUID().uuidString
-    private lazy var unreadDefaults = UserDefaults(suiteName: unreadSuite)!
-
-    override func tearDown() {
-        MockURLProtocol.requestHandler = nil
-        unreadDefaults.removePersistentDomain(forName: unreadSuite)
-        super.tearDown()
-    }
+final class SessionRowAttentionStateTests: APIClientTestCase {
+    private let unreadDefaults = UserDefaults.ephemeral()
 
     func testApprovalBeatsInputAndWorking() {
         let streaming = SessionSummary(sessionId: "s", activeStreamId: "stream-1")
@@ -453,16 +446,10 @@ final class SessionRowAttentionStateTests: XCTestCase {
         unreadStore: SessionUnreadStore? = nil,
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) throws -> SessionListViewModel {
-        MockURLProtocol.requestHandler = handler
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
-        let session = URLSession(configuration: configuration)
         let server = try XCTUnwrap(URL(string: "https://example.test"))
-
         return SessionListViewModel(
             server: server,
-            client: APIClient(baseURL: server, session: session),
+            client: makeClient(handler: handler),
             unreadStore: unreadStore ?? SessionUnreadStore(defaults: unreadDefaults)
         )
     }

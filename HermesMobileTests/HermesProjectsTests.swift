@@ -5,20 +5,7 @@ import XCTest
     private let server = URL(string: "https://hermes.example")!
     private let record = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
                                        username: "user", password: "secret")
-    private var defaults: UserDefaults!
-    private var suite = ""
-
-    override func setUp() {
-        super.setUp()
-        suite = "HermesProjectsTests." + UUID().uuidString
-        defaults = UserDefaults(suiteName: suite)
-        addTeardownBlock { HermesHostFixture.reset() }
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
-    }
+    private let defaults = UserDefaults.ephemeral()
 
     func testSearchFindsAProjectBeyondThePreviewByPathAndKeepsTheSelectionVisible() {
         let target = ProjectSummary(projectId: "docs", name: "Manuals", color: nil,

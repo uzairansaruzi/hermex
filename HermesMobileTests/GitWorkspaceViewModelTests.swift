@@ -50,8 +50,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             requestCount += 1
             if shouldFail {
                 shouldFail = false
-                let response = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
-                return (response, Data(#"{"error": "boom"}"#.utf8))
+                return apiTestJSONResponse(#"{"error": "boom"}"#, for: request, status: 500)
             }
 
             return apiTestJSONResponse(#"{"git": {"is_git": true, "branch": "main", "files": []}}"#, for: request)
@@ -138,8 +137,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             requestCount += 1
             if shouldFail {
                 shouldFail = false
-                let response = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
-                return (response, Data(#"{"error": "boom"}"#.utf8))
+                return apiTestJSONResponse(#"{"error": "boom"}"#, for: request, status: 500)
             }
 
             return apiTestJSONResponse(#"{"git": {"is_git": true, "branch": "main"}}"#, for: request)
@@ -167,8 +165,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             }
             if statusShouldFail {
                 statusShouldFail = false
-                let response = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
-                return (response, Data(#"{"error": "boom"}"#.utf8))
+                return apiTestJSONResponse(#"{"error": "boom"}"#, for: request, status: 500)
             }
             return apiTestJSONResponse(#"{"git": {"is_git": true, "branch": "main", "files": []}}"#, for: request)
         }
@@ -238,8 +235,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             case "/api/git/branches":
                 return apiTestJSONResponse(#"{"branches":{"is_git":true,"current":"main"}}"#, for: request)
             case "/api/git/checkout":
-                let response = HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil)!
-                return (response, Data(#"{"error":"Checkout blocked","code":"dirty_worktree"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"Checkout blocked","code":"dirty_worktree"}"#, for: request, status: 400)
             default:
                 return apiTestJSONResponse("{}", for: request)
             }
@@ -1317,8 +1313,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
                 return apiTestJSONResponse(#"{"branches":{"is_git":true,"current":"main","local":[],"remote":[]}}"#, for: request)
             case "/api/git/stage":
                 if stageStatus != 200 {
-                    let response = HTTPURLResponse(url: request.url!, statusCode: stageStatus, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
-                    return (response, Data(#"{"error":"Destructive git writes are disabled","code":"destructive_git_disabled"}"#.utf8))
+                    return apiTestJSONResponse(#"{"error":"Destructive git writes are disabled","code":"destructive_git_disabled"}"#, for: request, status: stageStatus)
                 }
                 return apiTestJSONResponse(#"{"ok":true,"git":{"is_git":true,"branch":"main","totals":{"staged":1}}}"#, for: request)
             case "/api/git/commit-message":
@@ -1327,8 +1322,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
                 return apiTestJSONResponse(#"{"ok":true,"commit":"abc1234","status":{"is_git":true,"branch":"main","totals":{"changed":0},"files":[]}}"#, for: request)
             case "/api/git/push":
                 if pushStatus != 200 {
-                    let response = HTTPURLResponse(url: request.url!, statusCode: pushStatus, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
-                    return (response, Data(#"{"error":"Remote rejected the push","code":"push_failed"}"#.utf8))
+                    return apiTestJSONResponse(#"{"error":"Remote rejected the push","code":"push_failed"}"#, for: request, status: pushStatus)
                 }
                 return apiTestJSONResponse(#"{"ok":true,"message":"pushed","status":{"is_git":true,"branch":"main","files":[]}}"#, for: request)
             default:
@@ -1454,8 +1448,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             switch path {
             case "/api/git/push":
                 if pushStatus != 200 {
-                    let response = HTTPURLResponse(url: request.url!, statusCode: pushStatus, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
-                    return (response, Data(#"{"error":"Remote rejected the push","code":"push_failed"}"#.utf8))
+                    return apiTestJSONResponse(#"{"error":"Remote rejected the push","code":"push_failed"}"#, for: request, status: pushStatus)
                 }
                 return apiTestJSONResponse(#"{"ok":true,"message":"pushed","status":{"is_git":true,"branch":"main","files":[]}}"#, for: request)
             case "/api/git/status":
@@ -1472,8 +1465,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
                 return apiTestJSONResponse(#"{"ok":true,"git":{"is_git":true,"branch":"main"}}"#, for: request)
             case "/api/git/discard":
                 if discardStatus != 200 {
-                    let response = HTTPURLResponse(url: request.url!, statusCode: discardStatus, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
-                    return (response, Data(#"{"error":"Destructive git writes are disabled","code":"destructive_git_disabled"}"#.utf8))
+                    return apiTestJSONResponse(#"{"error":"Destructive git writes are disabled","code":"destructive_git_disabled"}"#, for: request, status: discardStatus)
                 }
                 return apiTestJSONResponse(#"{"ok":true,"git":{"is_git":true,"branch":"main","files":[]}}"#, for: request)
             default:

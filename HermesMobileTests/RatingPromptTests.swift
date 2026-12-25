@@ -38,7 +38,7 @@ final class RatingPromptTests: XCTestCase {
     }
 
     func testFirstLaunchRecordedOnceAndBlocksEntireFirstLaunch() throws {
-        let defaults = try makeDefaults()
+        let defaults = UserDefaults.ephemeral()
         let first = RatingPromptState(defaults: defaults, now: now)
         for _ in 0..<10 { first.recordCompletedResponse() }
         XCTAssertFalse(first.canRequest(at: now.addingTimeInterval(4 * RatingPromptPolicy.day)))
@@ -128,16 +128,9 @@ final class RatingPromptTests: XCTestCase {
     }
 
     private func makeEligibleState() throws -> RatingPromptState {
-        let defaults = try makeDefaults()
+        let defaults = UserDefaults.ephemeral()
         defaults.set(Date().addingTimeInterval(-4 * RatingPromptPolicy.day), forKey: RatingPromptSettings.firstLaunchDateKey)
         defaults.set(10, forKey: TipJar.completedResponseCountKey)
         return RatingPromptState(defaults: defaults)
-    }
-
-    private func makeDefaults() throws -> UserDefaults {
-        let suite = "RatingPromptTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        return defaults
     }
 }

@@ -64,9 +64,7 @@ final class AppColorTests: XCTestCase {
     }
 
     func testEachModeReadsItsStoredThemeAndAnUnknownOneFallsBackToDefault() throws {
-        let suite = "AppColorTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = UserDefaults.ephemeral()
         defaults.set("removed-theme", forKey: AppAppearanceSettings.lightThemeKey)
         defaults.set("paper", forKey: AppAppearanceSettings.darkThemeKey)
         let stored = AppAppearanceSettings.stored(in: defaults)

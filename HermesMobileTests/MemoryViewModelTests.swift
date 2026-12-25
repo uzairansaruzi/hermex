@@ -2,7 +2,7 @@ import XCTest
 @testable import HermesMobile
 
 @MainActor
-final class MemoryViewModelTests: XCTestCase {
+final class MemoryViewModelTests: APIClientTestCase {
     func testSaveWritesSelectedSectionAndReloadsMemory() async throws {
         var requestPaths: [String] = []
         let client = makeClient { request in
@@ -219,18 +219,6 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertFalse(saved)
         XCTAssertTrue(client.saves.isEmpty)
         XCTAssertFalse(viewModel.isReadOnly(.soul))
-    }
-
-    private func makeClient(
-        handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
-    ) -> APIClient {
-        MockURLProtocol.requestHandler = handler
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
-        let session = URLSession(configuration: configuration)
-
-        return APIClient(baseURL: URL(string: "https://example.test")!, session: session)
     }
 }
 

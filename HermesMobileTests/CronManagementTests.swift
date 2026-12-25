@@ -142,7 +142,7 @@ final class CronManagementModelTests: XCTestCase {
 }
 
 @MainActor
-final class CronManagementViewModelTests: XCTestCase {
+final class CronManagementViewModelTests: APIClientTestCase {
     func testTasksViewModelCreateInsertsReturnedJob() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/crons/create")
@@ -477,18 +477,6 @@ final class CronManagementViewModelTests: XCTestCase {
 
         XCTAssertTrue(didDelete)
         XCTAssertEqual(viewModel.lastMutation, .delete(jobID: "job123"))
-    }
-
-    private func makeClient(
-        handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
-    ) -> APIClient {
-        MockURLProtocol.requestHandler = handler
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
-        let session = URLSession(configuration: configuration)
-
-        return APIClient(baseURL: URL(string: "https://example.test")!, session: session)
     }
 
     private func decodeCronJob(_ json: String) throws -> CronJob {

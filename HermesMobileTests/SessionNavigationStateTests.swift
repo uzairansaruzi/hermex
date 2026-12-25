@@ -371,9 +371,7 @@ final class SessionNavigationStateTests: XCTestCase {
     }
 
     func testPersistenceUsesIndependentKeysPerServer() throws {
-        let suiteName = "SessionNavigationStateTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = UserDefaults.ephemeral()
         let firstServer = try XCTUnwrap(URL(string: "https://first.example.com"))
         let secondServer = try XCTUnwrap(URL(string: "https://second.example.com"))
 
@@ -818,9 +816,7 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
         let connection = BotConnection(id: UUID(), name: "Fixture", address: server,
                                        username: "fixture", password: "fixture-only")
         let wire = HermesSessionListWire()
-        let suite = "SplitSelection." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = UserDefaults.ephemeral()
         let model = SessionListViewModel(server: server, hermes: HermesSessionListSource(
             connection: connection, profile: "default", makeWire: { _ in wire }, preferences: defaults))
         wire.pages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "chat-1", profile: "default", lineageRootID: "chat-1")])]
@@ -891,9 +887,7 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
                                        username: "fixture", password: "fixture-only")
         let wire = HermesSessionListWire()
         wire.pages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "chat-1", profile: "default")])]
-        let suite = "SplitUndo." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = UserDefaults.ephemeral()
         let model = SessionListViewModel(server: server, hermes: HermesSessionListSource(
             connection: connection, profile: "default", makeWire: { _ in wire }, preferences: defaults))
         await model.openHermes()
