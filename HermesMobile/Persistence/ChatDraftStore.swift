@@ -24,17 +24,12 @@ struct ChatDraftSettings: Codable, Equatable, Sendable {
     }
 
     func normalized() -> ChatDraftSettings {
-        func value(_ raw: String?) -> String? {
-            let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed?.isEmpty == false ? trimmed : nil
-        }
-
         return ChatDraftSettings(
-            modelID: value(modelID),
-            modelProviderID: value(modelProviderID),
-            reasoningEffort: value(reasoningEffort),
-            profileName: value(profileName),
-            workspacePath: value(workspacePath)
+            modelID: modelID?.nonEmpty,
+            modelProviderID: modelProviderID?.nonEmpty,
+            reasoningEffort: reasoningEffort?.nonEmpty,
+            profileName: profileName?.nonEmpty,
+            workspacePath: workspacePath?.nonEmpty
         )
     }
 }

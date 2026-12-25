@@ -62,11 +62,11 @@ final class ProvidersViewModel {
     }
 
     static func displayName(for provider: ProviderSummary) -> String {
-        if let name = trimmedNonEmpty(provider.displayName) {
+        if let name = provider.displayName?.nonEmpty {
             return name
         }
 
-        if let id = trimmedNonEmpty(provider.id) {
+        if let id = provider.id?.nonEmpty {
             return id
         }
 
@@ -97,7 +97,7 @@ final class ProvidersViewModel {
     }
 
     static func authErrorText(for provider: ProviderSummary) -> String? {
-        trimmedNonEmpty(provider.authError)
+        provider.authError?.nonEmpty
     }
 
     static func modelCount(for provider: ProviderSummary) -> Int {
@@ -121,10 +121,5 @@ final class ProvidersViewModel {
         }
 
         return (shown: shown, total: total)
-    }
-
-    private static func trimmedNonEmpty(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }

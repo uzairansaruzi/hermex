@@ -1241,7 +1241,7 @@ struct SessionListView: View {
     }
 
     private func rename(_ session: SessionSummary, to title: String) async -> Bool {
-        let didChangeTitle = normalizedTitle(title) != normalizedTitle(session.title)
+        let didChangeTitle = title.nonEmpty != session.title?.nonEmpty
         let didRename = await viewModel.rename(session, to: title, modelContext: modelContext)
 
         if didRename, didChangeTitle {
@@ -1278,12 +1278,6 @@ struct SessionListView: View {
         if didDelete, selectedProjectID == deletedProjectID {
             selectedProjectID = nil
         }
-    }
-
-    private func normalizedTitle(_ title: String?) -> String? {
-        guard let title else { return nil }
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 
     private func openPendingSharedImportIfNeeded() {

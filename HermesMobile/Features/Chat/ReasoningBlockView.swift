@@ -16,7 +16,7 @@ struct ReasoningBlockView: View {
 
     var body: some View {
         let _ = RenderProbe.hit(.reasoningBlock)
-        if let displayText = ReasoningBlockContent.displayText(from: text) {
+        if let displayText = text.nonEmpty {
             let isLive = liveStreamID != nil
             let detail = isLive
                 ? ReasoningSummaryFormatter.latestThought(in: displayText)
@@ -61,13 +61,6 @@ struct ReasoningBlockView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-}
-
-enum ReasoningBlockContent {
-    static func displayText(from text: String) -> String? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

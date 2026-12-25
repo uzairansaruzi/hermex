@@ -42,20 +42,15 @@ struct BotServerRequest: Equatable {
         } else if let kind = BotCredentialRequest.Kind(rawValue: method) {
             pending = .credential(BotCredentialRequest(
                 kind: kind, requestID: id,
-                envVar: Self.trimmed(params["env_var"]), prompt: Self.trimmed(params["prompt"]),
-                displayName: Self.trimmed(params["display_name"]), origin: Self.trimmed(params["origin"]),
-                site: Self.trimmed(params["site"]), hint: Self.trimmed(params["hint"])
+                envVar: params["env_var"]?.text?.nonEmpty, prompt: params["prompt"]?.text?.nonEmpty,
+                displayName: params["display_name"]?.text?.nonEmpty, origin: params["origin"]?.text?.nonEmpty,
+                site: params["site"]?.text?.nonEmpty, hint: params["hint"]?.text?.nonEmpty
             ))
         } else if let kind = BotDesktopTaskRequest.Kind(rawValue: method) {
             pending = .desktopTask(BotDesktopTaskRequest(kind: kind, requestID: id))
         } else {
             pending = nil
         }
-    }
-
-    private static func trimmed(_ json: BotJSON?) -> String? {
-        let value = json?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return value.isEmpty ? nil : value
     }
 }
 
@@ -99,14 +94,14 @@ struct BotApprovalRequest: Equatable {
     init?(_ json: BotJSON) {
         guard let id = json["request_id"].text, !id.isEmpty else { return nil }
         requestID = id
-        command = Self.trimmed(json["command"])
-        consequence = Self.trimmed(json["description"])
-        workingDirectory = Self.trimmed(json["cwd"])
-        let keys = (json["pattern_keys"].list ?? []).compactMap { Self.trimmed($0) }
-        patternKeys = keys.isEmpty ? Self.trimmed(json["pattern_key"]).map { [$0] } ?? [] : keys
-        toolName = Self.trimmed(json["tool_name"])
+        command = json["command"].text?.nonEmpty
+        consequence = json["description"].text?.nonEmpty
+        workingDirectory = json["cwd"].text?.nonEmpty
+        let keys = (json["pattern_keys"].list ?? []).compactMap { $0.text?.nonEmpty }
+        patternKeys = keys.isEmpty ? json["pattern_key"].text?.nonEmpty.map { [$0] } ?? [] : keys
+        toolName = json["tool_name"].text?.nonEmpty
         target = Self.target(json)
-        risk = target == nil ? nil : Self.trimmed(json["risk"])
+        risk = target == nil ? nil : json["risk"].text?.nonEmpty
         let offered: [Choice]
         let present = json.fields?["choices"]
         if let present, present.list == nil {
@@ -140,12 +135,7 @@ struct BotApprovalRequest: Equatable {
     }
 
     private static func verbatim(_ json: BotJSON) -> String? {
-        trimmed(json) == nil ? nil : json.text
-    }
-
-    private static func trimmed(_ json: BotJSON) -> String? {
-        let value = json.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return value.isEmpty ? nil : value
+        json.text?.nonEmpty == nil ? nil : json.text
     }
 }
 
@@ -192,7 +182,7 @@ struct BotQuestionRequest: Equatable {
         if let rows = json["questions"].list, !rows.isEmpty {
             let parsed: [Question] = rows.compactMap { row in
                 guard let qid = row["qid"].text ?? row["id"].text, !qid.isEmpty,
-                      let prompt = Self.trimmed(row["question"]) else { return nil }
+                      let prompt = row["question"].text?.nonEmpty else { return nil }
                 return Question(
                     wireID: qid, prompt: prompt, choices: Self.choices(row["choices"]),
                     allowsMultipleChoices: row["multi_select"].flag == true,
@@ -204,7 +194,7 @@ struct BotQuestionRequest: Equatable {
             questions = parsed
             return
         }
-        guard let prompt = Self.trimmed(json["question"]) else { return nil }
+        guard let prompt = json["question"].text?.nonEmpty else { return nil }
         requestID = id
         questions = [Question(
             wireID: nil, prompt: prompt, choices: Self.choices(json["choices"]),
@@ -214,14 +204,9 @@ struct BotQuestionRequest: Equatable {
 
     private static func choices(_ json: BotJSON) -> [Choice] {
         (json.list ?? []).enumerated().compactMap { index, row in
-            guard let label = trimmed(row) else { return nil }
+            guard let label = row.text?.nonEmpty else { return nil }
             return Choice(id: index, wireLabel: label)
         }
-    }
-
-    private static func trimmed(_ json: BotJSON) -> String? {
-        let value = json.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return value.isEmpty ? nil : value
     }
 }
 
@@ -345,8 +330,8 @@ struct BotConnectionOperation: Equatable {
             self.name = name
             isRequired = json["required"].flag ?? true
             isSecret = json["secret"].flag ?? true
-            defaultValue = isSecret ? nil : BotConnectionOperation.trimmed(json["default"])
-            prompt = BotConnectionOperation.trimmed(json["prompt"])
+            defaultValue = isSecret ? nil : json["default"].text?.nonEmpty
+            prompt = json["prompt"].text?.nonEmpty
         }
     }
 
@@ -371,14 +356,14 @@ struct BotConnectionOperation: Equatable {
         var id: String { name }
 
         init?(_ json: BotJSON) {
-            guard let name = BotConnectionOperation.trimmed(json["name"]) else { return nil }
+            guard let name = json["name"].text?.nonEmpty else { return nil }
             self.name = name
             kind = json["kind"].text.flatMap(Kind.init(rawValue:))
             action = json["action"].text.flatMap(Action.init(rawValue:))
             state = json["state"].text.flatMap(State.init(rawValue:))
-            detail = BotConnectionOperation.trimmed(json["detail"])
-            instructions = BotConnectionOperation.trimmed(json["instructions"])
-            discoveryError = BotConnectionOperation.trimmed(json["discovery_error"])
+            detail = json["detail"].text?.nonEmpty
+            instructions = json["instructions"].text?.nonEmpty
+            discoveryError = json["discovery_error"].text?.nonEmpty
             connectURL = json["connect_url"].text.flatMap(URL.init(string:))
             requiredEnv = (json["required_env"].list ?? []).compactMap(EnvField.init)
         }
@@ -472,11 +457,6 @@ struct BotConnectionOperation: Equatable {
 
     static func minutesLeft(until deadline: Date, now: Date) -> Int {
         max(1, Int((deadline.timeIntervalSince(now) / 60).rounded(.up)))
-    }
-
-    fileprivate static func trimmed(_ json: BotJSON) -> String? {
-        let value = json.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return value.isEmpty ? nil : value
     }
 }
 

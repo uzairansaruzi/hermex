@@ -163,7 +163,7 @@ struct AgentRunActivityAttributes: ActivityAttributes {
          pushSessionID: String? = nil, requestedPush: Bool? = nil) {
         self.sessionID = sessionID
         self.sessionTitle = AgentRunActivitySanitizer.sessionTitle(sessionTitle)
-        self.streamID = AgentLiveActivityReusePolicy.normalizedStreamID(streamID)
+        self.streamID = streamID?.nonEmpty
         self.startedAt = startedAt
         self.bot = bot
         self.server = server
@@ -373,13 +373,6 @@ enum AgentRunActivitySanitizer {
 }
 
 enum AgentLiveActivityReusePolicy {
-    static func normalizedStreamID(_ streamID: String?) -> String? {
-        guard let streamID else { return nil }
-
-        let normalized = streamID.trimmingCharacters(in: .whitespacesAndNewlines)
-        return normalized.isEmpty ? nil : normalized
-    }
-
     static func canReuseActivity(
         existingSessionID: String,
         existingStreamID: String?,
@@ -387,7 +380,7 @@ enum AgentLiveActivityReusePolicy {
         requestedStreamID: String?
     ) -> Bool {
         existingSessionID == requestedSessionID
-            && normalizedStreamID(existingStreamID) == normalizedStreamID(requestedStreamID)
+            && existingStreamID?.nonEmpty == requestedStreamID?.nonEmpty
     }
 }
 

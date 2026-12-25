@@ -8,13 +8,11 @@ struct GoalSubmissionResponse: Decodable, Equatable {
     let kickoffPrompt: String?
 
     var displayMessage: String? {
-        let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? nil : trimmed
+        message?.nonEmpty
     }
 
     var kickoffPromptText: String? {
-        let trimmed = kickoffPrompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? nil : trimmed
+        kickoffPrompt?.nonEmpty
     }
 
     enum CodingKeys: String, CodingKey {

@@ -343,8 +343,7 @@ private struct SkillRow: View {
     }
 
     private var description: String? {
-        let text = skill.description?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text?.isEmpty == false ? text : nil
+        skill.description?.nonEmpty
     }
 
     private var metadata: String? {

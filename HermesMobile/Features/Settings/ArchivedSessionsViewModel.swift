@@ -57,7 +57,7 @@ final class ArchivedSessionsViewModel {
         do {
             let response = try await client.sessions(includeArchived: true)
             sessions = (response.sessions ?? []).filter {
-                Self.nonEmpty($0.sessionId) != nil && $0.archived == true
+                $0.sessionId?.nonEmpty != nil && $0.archived == true
             }
         } catch {
             if !error.isCancellation {
@@ -69,7 +69,7 @@ final class ArchivedSessionsViewModel {
     }
 
     func unarchive(_ session: SessionSummary) async -> Bool {
-        guard let sessionId = Self.nonEmpty(session.sessionId) else {
+        guard let sessionId = session.sessionId?.nonEmpty else {
             actionErrorMessage = String(localized: "The server did not provide a session ID.")
             return false
         }
@@ -91,7 +91,7 @@ final class ArchivedSessionsViewModel {
 
         do {
             let response = try await client.archiveSession(id: sessionId, archived: false)
-            if let error = Self.nonEmpty(response.error) {
+            if let error = response.error?.nonEmpty {
                 restore(removedSession)
                 actionErrorMessage = error
                 return false
@@ -153,13 +153,13 @@ final class ArchivedSessionsViewModel {
     }
 
     func delete(_ session: SessionSummary, modelContext: ModelContext? = nil) async -> Bool {
-        guard let sessionId = Self.nonEmpty(session.sessionId), !isChanging(session) else { return false }
+        guard let sessionId = session.sessionId?.nonEmpty, !isChanging(session) else { return false }
         deletingSessionIDs.insert(sessionId)
         actionErrorMessage = nil
         defer { deletingSessionIDs.remove(sessionId) }
         dropReads()
         do {
-            guard let wire, let profile = Self.nonEmpty(session.profile) ?? hermesProfile else { throw BotFailure.transport }
+            guard let wire, let profile = session.profile?.nonEmpty ?? hermesProfile else { throw BotFailure.transport }
             let outcome = try await HermesSessionDeletion.delete(key: sessionId, profile: profile, on: wire)
             if let refusal = HermesSessionDeletion.message(for: outcome) {
                 actionErrorMessage = refusal
@@ -245,7 +245,7 @@ final class ArchivedSessionsViewModel {
     }
 
     private func restoreHermes(_ session: SessionSummary, key: String) async -> Bool {
-        guard let wire, let profile = Self.nonEmpty(session.profile) ?? hermesProfile else {
+        guard let wire, let profile = session.profile?.nonEmpty ?? hermesProfile else {
             actionErrorMessage = hermesFailure(BotFailure.transport)
             return false
         }
@@ -309,11 +309,5 @@ final class ArchivedSessionsViewModel {
         }
 
         sessions.insert(removedSession.session, at: min(removedSession.index, sessions.count))
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

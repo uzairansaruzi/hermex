@@ -63,7 +63,7 @@ struct ClarifyResult: Equatable {
         var timedOut = object["timed_out"] == .bool(true)
         for entry in entries {
             guard case .string(let rawQuestion)? = entry["question"],
-                  let question = Self.nonEmpty(rawQuestion),
+                  let question = rawQuestion.nonEmpty,
                   let answers = Self.answers(from: entry["user_response"])
             else {
                 return nil
@@ -80,7 +80,7 @@ struct ClarifyResult: Equatable {
         self.exchanges = exchanges
         self.timedOut = timedOut
         if case .string(let notice)? = object["notice"] {
-            self.notice = Self.nonEmpty(notice)
+            self.notice = notice.nonEmpty
         } else {
             self.notice = nil
         }
@@ -110,21 +110,16 @@ struct ClarifyResult: Equatable {
     private static func answers(from value: JSONValue?) -> [String]? {
         switch value {
         case .string(let answer)?:
-            return nonEmpty(answer).map { [$0] } ?? []
+            return answer.nonEmpty.map { [$0] } ?? []
         case .array(let items)?:
             var answers: [String] = []
             for item in items {
                 guard case .string(let answer) = item else { return nil }
-                if let answer = nonEmpty(answer) { answers.append(answer) }
+                if let answer = answer.nonEmpty { answers.append(answer) }
             }
             return answers
         default:
             return nil
         }
-    }
-
-    private static func nonEmpty(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

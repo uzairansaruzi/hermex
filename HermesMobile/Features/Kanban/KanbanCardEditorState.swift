@@ -157,7 +157,7 @@ final class KanbanCardEditorState: Identifiable {
     }
 
     var needsReadyUnassignedConfirmation: Bool {
-        !isEditing && status == "ready" && normalized(assignee) == nil
+        !isEditing && status == "ready" && assignee?.nonEmpty == nil
     }
 
     var needsRunningExitConfirmation: Bool {
@@ -168,9 +168,9 @@ final class KanbanCardEditorState: Identifiable {
     var hasChanges: Bool {
         if title != (baselineCard?.title ?? "") || body != (baselineCard?.body ?? "") ||
             priorityText != String(baselineCard?.priority ?? 0) || status != statusAtOpen ||
-            assignee != normalized(baselineCard?.assignee) || tenant != (baselineCard?.tenant ?? "") ||
+            assignee != baselineCard?.assignee?.nonEmpty || tenant != (baselineCard?.tenant ?? "") ||
             modelOverride?.favoriteKey != baselineCard.flatMap(Self.modelOverride)?.favoriteKey ||
-            thinking != normalized(baselineCard?.reasoningEffort) {
+            thinking != baselineCard?.reasoningEffort?.nonEmpty {
             return true
         }
         return !isEditing && (workspaceKind != defaultWorkspaceKind || !workspacePath.isEmpty || !skillsText.isEmpty ||
@@ -316,17 +316,17 @@ final class KanbanCardEditorState: Identifiable {
         }
         append(.priority, String(localized: "Priority"), String(current.priority ?? 0), priorityText,
                edited: priorityText != String(opened.priority ?? 0))
-        append(.assignee, String(localized: "Assigned Profile"), normalized(current.assignee), assignee,
-               edited: assignee != normalized(opened.assignee))
+        append(.assignee, String(localized: "Assigned Profile"), current.assignee?.nonEmpty, assignee,
+               edited: assignee != opened.assignee?.nonEmpty)
         if canEditTenant {
-            append(.tenant, String(localized: "Tenant"), normalized(current.tenant), normalized(tenant),
+            append(.tenant, String(localized: "Tenant"), current.tenant?.nonEmpty, tenant.nonEmpty,
                    edited: tenant != (opened.tenant ?? ""))
         }
         if backend == .hermes, current.status?.rawValue != "archived" {
             append(.model, String(localized: "Model"), modelName(Self.modelOverride(of: current)), modelName(modelOverride),
                    edited: modelOverride?.favoriteKey != Self.modelOverride(of: opened)?.favoriteKey)
-            append(.thinking, String(localized: "Thinking"), normalized(current.reasoningEffort).map(Self.thinkingTitle),
-                   thinking.map(Self.thinkingTitle), edited: thinking != normalized(opened.reasoningEffort))
+            append(.thinking, String(localized: "Thinking"), current.reasoningEffort?.nonEmpty.map(Self.thinkingTitle),
+                   thinking.map(Self.thinkingTitle), edited: thinking != opened.reasoningEffort?.nonEmpty)
         }
         return changes
     }
@@ -357,12 +357,12 @@ final class KanbanCardEditorState: Identifiable {
     }
 
     private var invalidField: KanbanCardEditorField? {
-        guard normalized(title) != nil else { return .title }
+        guard title.nonEmpty != nil else { return .title }
         guard let priority = Int(priorityText), (-100...100).contains(priority) else { return .priority }
         guard createStatuses.contains(status) || (isEditing && status == statusAtOpen) else { return .status }
         guard !isEditing else { return nil }
         guard Self.workspaceKinds.contains(workspaceKind) else { return .workspacePath }
-        if offersWorkspacePath, workspaceKind != "scratch", normalized(workspacePath) == nil { return .workspacePath }
+        if offersWorkspacePath, workspaceKind != "scratch", workspacePath.nonEmpty == nil { return .workspacePath }
         if !maximumRuntimeText.isEmpty, Int(maximumRuntimeText).map({ $0 > 0 }) != true { return .maximumRuntime }
         if prerequisiteID.count > 255 { return .prerequisite }
         return nil
@@ -371,18 +371,18 @@ final class KanbanCardEditorState: Identifiable {
     private func createRequest() -> KanbanCreateCardRequest {
         KanbanCreateCardRequest(
             board: board,
-            title: normalized(title)!,
-            body: normalized(body) == nil ? nil : body,
+            title: title.nonEmpty!,
+            body: body.nonEmpty == nil ? nil : body,
             status: status,
             priority: Int(priorityText) == 0 ? nil : Int(priorityText),
-            assignee: normalized(assignee),
-            tenant: normalized(tenant),
+            assignee: assignee?.nonEmpty,
+            tenant: tenant.nonEmpty,
             workspaceKind: backend == .hermes && pickedWorkspaceKind == nil && workspaceKind == "scratch"
                 ? nil : workspaceKind,
-            workspacePath: offersWorkspacePath ? normalized(workspacePath) : nil,
+            workspacePath: offersWorkspacePath ? workspacePath.nonEmpty : nil,
             skills: parsedSkills,
             maxRuntimeSeconds: Int(maximumRuntimeText),
-            prerequisiteID: normalized(prerequisiteID),
+            prerequisiteID: prerequisiteID.nonEmpty,
             idempotencyKey: idempotencyKey,
             modelOverride: modelOverride,
             reasoningEffort: thinking
@@ -394,23 +394,23 @@ final class KanbanCardEditorState: Identifiable {
         return KanbanEditCardRequest(
             cardID: cardID,
             board: board,
-            title: normalized(title)!,
+            title: title.nonEmpty!,
             body: body,
-            tenant: normalized(tenant),
+            tenant: tenant.nonEmpty,
             priority: Int(priorityText)!,
-            assignee: normalized(assignee),
+            assignee: assignee?.nonEmpty,
             status: status == statusAtOpen ? nil : status,
-            changesAssignee: normalized(assignee) != normalized(current?.assignee),
+            changesAssignee: assignee?.nonEmpty != current?.assignee?.nonEmpty,
             modelOverride: modelOverride?.favoriteKey == current.flatMap(Self.modelOverride)?.favoriteKey
                 ? nil : modelOverride.map { .set($0) } ?? .inherit,
-            reasoningEffort: thinking == normalized(current?.reasoningEffort) ? nil : thinking.map { .set($0) } ?? .inherit
+            reasoningEffort: thinking == current?.reasoningEffort?.nonEmpty ? nil : thinking.map { .set($0) } ?? .inherit
         )
     }
 
     private var parsedSkills: [String]? {
         let values = skillsText
             .split(separator: ",")
-            .compactMap { normalized(String($0)) }
+            .compactMap { String($0).nonEmpty }
         return values.isEmpty ? nil : values
     }
 
@@ -459,7 +459,7 @@ final class KanbanCardEditorState: Identifiable {
     }
 
     private func complete(with card: KanbanCard, attemptID: UUID) {
-        guard isCurrent(attemptID), let cardID = normalized(card.cardID) else { return }
+        guard isCurrent(attemptID), let cardID = card.cardID?.nonEmpty else { return }
         baselineCard = card
         remoteCard = nil
         remotePrerequisiteID = nil
@@ -471,28 +471,28 @@ final class KanbanCardEditorState: Identifiable {
         switch intent {
         case let .create(request):
             let hostDecides = backend == .hermes
-            return normalized(card.title) == normalized(request.title)
-                && normalized(card.body) == normalized(request.body)
-                && normalized(card.assignee) == normalized(request.assignee)
-                && (normalized(card.tenant) == normalized(request.tenant) || (hostDecides && request.tenant == nil))
+            return card.title?.nonEmpty == request.title.nonEmpty
+                && card.body?.nonEmpty == request.body?.nonEmpty
+                && card.assignee?.nonEmpty == request.assignee?.nonEmpty
+                && (card.tenant?.nonEmpty == request.tenant?.nonEmpty || (hostDecides && request.tenant == nil))
                 && (card.priority ?? 0) == (request.priority ?? 0)
                 && backend.accepts(card.status?.rawValue, requested: request.status, from: nil)
-                && (normalized(card.workspaceKind) == normalized(request.workspaceKind)
+                && (card.workspaceKind?.nonEmpty == request.workspaceKind?.nonEmpty
                     || (hostDecides && request.workspaceKind == nil))
-                && normalized(card.workspacePath) == normalized(request.workspacePath)
+                && card.workspacePath?.nonEmpty == request.workspacePath?.nonEmpty
                 && (card.skills ?? []) == (request.skills ?? [])
                 && card.maxRuntimeSeconds == request.maxRuntimeSeconds
                 && Self.modelOverride(of: card)?.favoriteKey == request.modelOverride?.favoriteKey
-                && normalized(card.reasoningEffort) == request.reasoningEffort
+                && card.reasoningEffort?.nonEmpty == request.reasoningEffort
         case let .edit(request):
-            return normalized(card.title) == normalized(request.title)
-                && normalized(card.body) == normalized(request.body)
-                && normalized(card.assignee) == normalized(request.assignee)
-                && normalized(card.tenant) == normalized(request.tenant)
+            return card.title?.nonEmpty == request.title.nonEmpty
+                && card.body?.nonEmpty == request.body.nonEmpty
+                && card.assignee?.nonEmpty == request.assignee?.nonEmpty
+                && card.tenant?.nonEmpty == request.tenant?.nonEmpty
                 && (card.priority ?? 0) == request.priority
                 && (request.status.map { backend.accepts(card.status?.rawValue, requested: $0, from: statusAtOpen) } ?? true)
                 && request.modelOverride.map { Self.modelOverride(of: card)?.favoriteKey == $0.value?.favoriteKey } ?? true
-                && request.reasoningEffort.map { normalized(card.reasoningEffort) == $0.value } ?? true
+                && request.reasoningEffort.map { card.reasoningEffort?.nonEmpty == $0.value } ?? true
         }
     }
 
@@ -503,19 +503,19 @@ final class KanbanCardEditorState: Identifiable {
 
     private func fingerprint(_ card: KanbanCard) -> [String] {
         [
-            normalized(card.title) ?? "",
+            card.title?.nonEmpty ?? "",
             card.body ?? "",
-            normalized(card.assignee) ?? "",
-            normalized(card.tenant) ?? "",
+            card.assignee?.nonEmpty ?? "",
+            card.tenant?.nonEmpty ?? "",
             String(card.priority ?? 0),
-            normalized(card.status?.rawValue) ?? "",
-            normalized(card.workspaceKind) ?? "",
-            normalized(card.workspacePath) ?? "",
+            card.status?.rawValue.nonEmpty ?? "",
+            card.workspaceKind?.nonEmpty ?? "",
+            card.workspacePath?.nonEmpty ?? "",
             (card.skills ?? []).joined(separator: "\u{1F}"),
             card.maxRuntimeSeconds.map(String.init) ?? "",
-            normalized(card.modelOverride) ?? "",
-            normalized(card.providerOverride) ?? "",
-            normalized(card.reasoningEffort) ?? ""
+            card.modelOverride?.nonEmpty ?? "",
+            card.providerOverride?.nonEmpty ?? "",
+            card.reasoningEffort?.nonEmpty ?? ""
         ]
     }
 
@@ -525,7 +525,7 @@ final class KanbanCardEditorState: Identifiable {
         statusAtOpen = card.status?.rawValue ?? "triage"
         if !fields.contains(.status) || !createStatuses.contains(status) { status = statusAtOpen }
         if !fields.contains(.priority) { priorityText = String(card.priority ?? 0) }
-        if !fields.contains(.assignee) { assignee = normalized(card.assignee) }
+        if !fields.contains(.assignee) { assignee = card.assignee?.nonEmpty }
         if !fields.contains(.tenant) || !canEditTenant { tenant = card.tenant ?? "" }
         workspaceKind = card.workspaceKind.flatMap { Self.workspaceKinds.contains($0) ? $0 : nil } ?? "scratch"
         workspacePath = card.workspacePath ?? ""
@@ -534,7 +534,7 @@ final class KanbanCardEditorState: Identifiable {
         self.prerequisiteID = prerequisiteID ?? ""
         let keepsOverrides = card.status?.rawValue != "archived"
         if !fields.contains(.model) || !keepsOverrides { modelOverride = Self.modelOverride(of: card) }
-        if !fields.contains(.thinking) || !keepsOverrides { thinking = normalized(card.reasoningEffort) }
+        if !fields.contains(.thinking) || !keepsOverrides { thinking = card.reasoningEffort?.nonEmpty }
     }
 
     private static func modelOverride(of card: KanbanCard) -> ModelCatalogOption? {
@@ -545,11 +545,5 @@ final class KanbanCardEditorState: Identifiable {
 
     private func isCurrent(_ attemptID: UUID) -> Bool {
         activeAttemptID == attemptID && !Task.isCancelled
-    }
-
-    private func normalized(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

@@ -636,7 +636,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private let server: URL
     var hermesSessionLink: HermesSessionDestination? {
         guard let engine = hermesTurn?.engine,
-              let key = HermesDeepLink.normalizedSessionID(engine.storedKey ?? sessionID) else { return nil }
+              let key = (engine.storedKey ?? sessionID)?.nonEmpty else { return nil }
         return HermesSessionDestination(server: server, profile: engine.target.profile, key: key)
     }
 
@@ -975,7 +975,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     func isSelectedProfile(_ profile: ProfileSummary) -> Bool {
         guard let profileName = profile.normalizedName else { return false }
-        return profileName == (Self.nonEmpty(selectedProfileName) ?? Self.nonEmpty(currentProfile))
+        return profileName == (selectedProfileName?.nonEmpty ?? currentProfile?.nonEmpty)
     }
 
     private func scheduleStreamingScrollTrigger() {
@@ -1070,15 +1070,15 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private var requestProfileName: String? {
-        Self.nonEmpty(selectedProfileName) ?? Self.nonEmpty(currentProfile)
+        selectedProfileName?.nonEmpty ?? currentProfile?.nonEmpty
     }
 
     private var requestModelProvider: String? {
-        Self.nonEmpty(currentModelProvider)
+        currentModelProvider?.nonEmpty
     }
 
     private func explicitModelPickForChatStart() -> Bool {
-        pendingExplicitModelPick && Self.nonEmpty(currentModel) != nil
+        pendingExplicitModelPick && currentModel?.nonEmpty != nil
     }
 
     private func completeExplicitModelPickForChatStart(_ explicitModelPick: Bool) {
@@ -1216,7 +1216,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             )
 
             guard self.sessionID == sessionID, !Task.isCancelled else { return false }
-            let previous = Self.nonEmpty(currentModel).map { id in
+            let previous = currentModel?.nonEmpty.map { id in
                 modelCatalogGroups.flatMap(\.allModels).firstMatchingSelection(
                     modelID: id, providerID: currentModelProvider
                 ) ?? ModelCatalogOption(id: id, displayName: id, providerID: currentModelProvider)
@@ -1244,8 +1244,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         let token = reasoningGatingFetchToken
 
         guard let response = try? await client.reasoning(
-            model: Self.nonEmpty(currentModel),
-            provider: Self.nonEmpty(currentModelProvider)
+            model: currentModel?.nonEmpty,
+            provider: currentModelProvider?.nonEmpty
         ) else {
             if token == reasoningGatingFetchToken {
                 supportedReasoningEfforts = nil
@@ -1259,10 +1259,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         supportedReasoningEfforts = response.normalizedSupportedEfforts
         supportsReasoningEffort = response.supportsReasoningEffort
 
-        if let selected = Self.nonEmpty(selectedReasoningEffort)?.lowercased(),
+        if let selected = selectedReasoningEffort?.nonEmpty?.lowercased(),
            let supported = supportedReasoningEfforts,
            !supported.contains(selected),
-           let serverEffort = Self.nonEmpty(response.effectiveEffort) {
+           let serverEffort = response.effectiveEffort?.nonEmpty {
             selectedReasoningEffort = serverEffort
         }
     }
@@ -1523,7 +1523,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
             if let defaultModel = response.defaultModel, !defaultModel.isEmpty {
                 currentModel = defaultModel
-                currentModelProvider = Self.nonEmpty(profile.provider)
+                currentModelProvider = profile.provider?.nonEmpty
             }
             pendingExplicitModelPick = false
 
@@ -3580,7 +3580,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private static func compressionProfile(_ profile: String?) -> String {
-        nonEmpty(profile) ?? "default"
+        profile?.nonEmpty ?? "default"
     }
 
     func submitGoal(args rawArgs: String, modelContext: ModelContext? = nil) async -> Bool {
@@ -6703,7 +6703,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             return false
         }
 
-        if let stableID = payload.stableID?.nonEmptyReplayMatchText,
+        if let stableID = payload.stableID?.nonEmpty,
            liveToolCalls.contains(where: { $0.matchesStableToolID(stableID) }) {
             return false
         }
@@ -6812,7 +6812,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private func duplicateLoadedReplayToolStartIndex(for payload: ToolStreamEvent) -> Int? {
         guard isActiveStreamReplayConnection else { return nil }
 
-        if let stableID = payload.stableID?.nonEmptyReplayMatchText,
+        if let stableID = payload.stableID?.nonEmpty,
            let index = activeStreamReplayLoadedToolCalls.firstIndex(where: { $0.matchesStableToolID(stableID) }) {
             return index
         }
@@ -6829,7 +6829,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         guard isActiveStreamReplayConnection else { return false }
 
         let index: Int?
-        if let stableID = payload.stableID?.nonEmptyReplayMatchText {
+        if let stableID = payload.stableID?.nonEmpty {
             index = activeStreamReplayLoadedToolCalls.firstIndex { $0.matchesStableToolID(stableID) }
         } else if let pendingIndex = activeStreamReplayPendingLoadedToolMatchIndex,
                   pendingIndex < activeStreamReplayLoadedToolCalls.count,
@@ -6872,7 +6872,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private func stableReplayToolIndex(for payload: ToolStreamEvent) -> Int? {
-        guard let stableID = payload.stableID?.nonEmptyReplayMatchText else { return nil }
+        guard let stableID = payload.stableID?.nonEmpty else { return nil }
 
         return liveToolCalls.firstIndex { toolCall in
             toolCall.matchesStableToolID(stableID)
@@ -6880,7 +6880,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private func liveToolCallCompletionIndex(for payload: ToolStreamEvent) -> Int? {
-        if let stableID = payload.stableID?.nonEmptyReplayMatchText,
+        if let stableID = payload.stableID?.nonEmpty,
            let stableIndex = liveToolCalls.lastIndex(where: { toolCall in
                toolCall.matchesStableToolID(stableID)
            }) {
@@ -7289,11 +7289,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             return String(localized: "Untitled Session")
         }
         return trimmedTitle
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 
     private static func compactModelTitle(_ modelID: String) -> String {
@@ -8468,7 +8463,7 @@ extension ChatViewModel {
             return [partsText]
         }
 
-        if let reasoning = nonEmptyReasoningText(message.reasoning) {
+        if let reasoning = message.reasoning?.nonEmpty {
             return [reasoning]
         }
 
@@ -8496,11 +8491,11 @@ extension ChatViewModel {
         }
         .joined(separator: "\n")
 
-        return nonEmptyReasoningText(text)
+        return text.nonEmpty
     }
 
     nonisolated private static func reasoningText(fromContent content: String?) -> String? {
-        guard let content = nonEmptyReasoningText(content) else { return nil }
+        guard let content = content?.nonEmpty else { return nil }
 
         if let text = leadingDelimitedText(in: content, open: "<think>", close: "</think>") {
             return text
@@ -8522,7 +8517,7 @@ extension ChatViewModel {
         }
 
         let text = String(trimmed[trimmed.index(trimmed.startIndex, offsetBy: open.count)..<closeRange.lowerBound])
-        return nonEmptyReasoningText(text)
+        return text.nonEmpty
     }
 
     nonisolated private static func strippedVisibleAssistantEcho(
@@ -8539,7 +8534,7 @@ extension ChatViewModel {
             output = output.replacingOccurrences(of: paragraph, with: "")
         }
 
-        return nonEmptyReasoningText(output)
+        return output.nonEmpty
     }
 
     nonisolated private static func normalizedReasoningKey(_ text: String) -> String {
@@ -8547,11 +8542,6 @@ extension ChatViewModel {
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
-    }
-
-    nonisolated private static func nonEmptyReasoningText(_ text: String?) -> String? {
-        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 
     nonisolated private static func jsonStringValue(_ value: JSONValue?) -> String? {
@@ -8627,16 +8617,16 @@ private extension ToolCall {
     }
 
     private func matchesReplayToolIdentity(_ payload: ToolStreamEvent) -> Bool {
-        if let payloadStableID = payload.stableID?.nonEmptyReplayMatchText,
+        if let payloadStableID = payload.stableID?.nonEmpty,
            let stableID = id.nonEmptyStableToolID {
             return stableID == payloadStableID
         }
 
         var didCompareStableField = false
 
-        if let payloadName = payload.name?.nonEmptyReplayMatchText {
+        if let payloadName = payload.name?.nonEmpty {
             didCompareStableField = true
-            guard name?.nonEmptyReplayMatchText == payloadName else { return false }
+            guard name?.nonEmpty == payloadName else { return false }
         }
 
         if let payloadArgs = payload.args {
@@ -8648,8 +8638,8 @@ private extension ToolCall {
             return true
         }
 
-        guard let payloadPreview = payload.preview?.nonEmptyReplayMatchText,
-              let preview = preview?.nonEmptyReplayMatchText
+        guard let payloadPreview = payload.preview?.nonEmpty,
+              let preview = preview?.nonEmpty
         else {
             return false
         }
@@ -8674,13 +8664,8 @@ private extension ToolCall {
 }
 
 private extension String {
-    var nonEmptyReplayMatchText: String? {
-        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
     var nonEmptyStableToolID: String? {
-        guard let stableID = nonEmptyReplayMatchText,
+        guard let stableID = nonEmpty,
               !stableID.hasPrefix("live-tool-"),
               !stableID.hasPrefix("message-tool-"),
               !stableID.hasPrefix("persisted-tool-")

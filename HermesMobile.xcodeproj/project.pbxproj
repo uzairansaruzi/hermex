@@ -518,6 +518,7 @@
 		1A2B3C4D5E6F70000000202 /* MemoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000203 /* MemoryView.swift */; };
 		1A2B3C4D5E6F70000000204 /* MemoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000205 /* MemoryViewModel.swift */; };
 		1A2B3C4D5E6F70000000210 /* Skills.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000211 /* Skills.swift */; };
+		BC524FF044775554E8908A85 /* String+NonEmpty.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74A6BD53ADB712CBBFA838EC /* String+NonEmpty.swift */; };
 		1A2B3C4D5E6F70000000212 /* SkillsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000213 /* SkillsView.swift */; };
 		1A2B3C4D5E6F70000000214 /* SkillsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000215 /* SkillsViewModel.swift */; };
 		1A2B3C4D5E6F70000000300 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000301 /* PrivacyInfo.xcprivacy */; };
@@ -774,6 +775,7 @@
 		D54C4191484B7E0927A7C9BD /* ScreenControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28ED07BACC5D9828A7439134 /* ScreenControl.swift */; };
 		D5D7BC7A9A48E1E101C20E93 /* ScreenInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E2900E77AEE7D9DEBC0288D /* ScreenInput.swift */; };
 		79EEC8486030DA04A092D557 /* ScreenCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE62D4ED7F12CB894C054390 /* ScreenCanvas.swift */; };
+		3DD902F61016D96B67BD6AA4 /* String+NonEmpty.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74A6BD53ADB712CBBFA838EC /* String+NonEmpty.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1317,6 +1319,7 @@
 		1A2B3C4D5E6F70000000203 /* MemoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryView.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000205 /* MemoryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryViewModel.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000211 /* Skills.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Skills.swift; sourceTree = "<group>"; };
+		74A6BD53ADB712CBBFA838EC /* String+NonEmpty.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "String+NonEmpty.swift"; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000213 /* SkillsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillsView.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000215 /* SkillsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillsViewModel.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000301 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -2085,6 +2088,7 @@
 				D100000000000000000001 /* ANSIEscapes.swift */,
 				1A2B3C4D5E6F70000000201 /* Memory.swift */,
 				1A2B3C4D5E6F70000000211 /* Skills.swift */,
+				74A6BD53ADB712CBBFA838EC /* String+NonEmpty.swift */,
 				C14900000000000000000002 /* Kanban.swift */,
 			);
 			path = Models;
@@ -3354,6 +3358,7 @@
 				1A2B3C4D5E6F70000000202 /* MemoryView.swift in Sources */,
 				1A2B3C4D5E6F70000000204 /* MemoryViewModel.swift in Sources */,
 				1A2B3C4D5E6F70000000210 /* Skills.swift in Sources */,
+				BC524FF044775554E8908A85 /* String+NonEmpty.swift in Sources */,
 				1A2B3C4D5E6F70000000212 /* SkillsView.swift in Sources */,
 				1A2B3C4D5E6F70000000214 /* SkillsViewModel.swift in Sources */,
 				36CD9EF0B0734E5F8C28BB92 /* SlashCommand.swift in Sources */,
@@ -3658,6 +3663,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3DD902F61016D96B67BD6AA4 /* String+NonEmpty.swift in Sources */,
 				A04500000000000000000004 /* AgentRunActivityAttributes.swift in Sources */,
 				A04500000000000000000005 /* HermesDeepLink.swift in Sources */,
 				E2016000000000000000A028 /* DeviceAlarmActivity.swift in Sources */,

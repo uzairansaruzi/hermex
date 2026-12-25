@@ -114,14 +114,14 @@ enum TurnFileChangeAggregator {
         var results: [(path: String, action: TurnFileChange.Action)] = []
 
         for key in ["path", "file_path", "filename"] {
-            if let value = args[key]?.nonEmptyString {
+            if let value = args[key]?.text?.nonEmpty {
                 results.append((path: value, action: action))
             }
         }
 
         if case .array(let items)? = args["paths"] {
             for item in items {
-                if let value = item.nonEmptyString {
+                if let value = item.text?.nonEmpty {
                     results.append((path: value, action: action))
                 }
             }
@@ -129,7 +129,7 @@ enum TurnFileChangeAggregator {
 
         if case .array(let edits)? = args["edits"] {
             for edit in edits {
-                if case .object(let object) = edit, let value = object["path"]?.nonEmptyString {
+                if case .object(let object) = edit, let value = object["path"]?.text?.nonEmpty {
                     results.append((path: value, action: action))
                 }
             }
@@ -141,7 +141,7 @@ enum TurnFileChangeAggregator {
     private static func resolvedPath(of toolCall: ToolCall) -> String? {
         guard let data = toolCall.preview?.data(using: .utf8),
               let result = try? JSONDecoder().decode([String: JSONValue].self, from: data) else { return nil }
-        return result["resolved_path"]?.nonEmptyString
+        return result["resolved_path"]?.text?.nonEmpty
     }
 
     private static func normalizedToolName(_ name: String?) -> String? {

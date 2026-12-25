@@ -152,9 +152,7 @@ private struct MemoryWriteRequest: Encodable {
     }
 
     private static func detail(_ body: Data) -> String? {
-        guard let detail = json(body)?["detail"].text?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !detail.isEmpty else { return nil }
-        return detail
+        json(body)?["detail"].text?.nonEmpty
     }
 
     private static func json(_ body: Data) -> BotJSON? {

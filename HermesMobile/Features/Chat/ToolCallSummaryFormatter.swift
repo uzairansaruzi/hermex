@@ -67,7 +67,7 @@ enum ToolCallSummaryFormatter {
     }
 
     static func row(for toolCall: ToolCall, isLive: Bool) -> ToolCallLogRow? {
-        let name = nonEmpty(toolCall.name)
+        let name = toolCall.name?.nonEmpty
         let toolKind = kind(forToolNamed: name)
         let resultText = resultText(for: toolCall)
         let rowStatus = status(for: toolCall, kind: toolKind, resultText: resultText, isLive: isLive)
@@ -201,7 +201,7 @@ enum ToolCallSummaryFormatter {
     }
 
     static func shortToolName(_ rawName: String?) -> String {
-        guard let name = nonEmpty(rawName) else { return String(localized: "Tool") }
+        guard let name = rawName?.nonEmpty else { return String(localized: "Tool") }
 
         if name.hasPrefix("mcp__") {
             let parts = name.split(separator: "__").map(String.init).filter { !$0.isEmpty }
@@ -268,7 +268,7 @@ enum ToolCallSummaryFormatter {
 
     static func changedPaths(args: [String: JSONValue]) -> [String] {
         var seen = Set<String>()
-        return rawChangedPaths(args: args).compactMap { nonEmpty($0) }.filter { seen.insert($0).inserted }
+        return rawChangedPaths(args: args).compactMap { $0.nonEmpty }.filter { seen.insert($0).inserted }
     }
 
     static func rawChangedPaths(args: [String: JSONValue]) -> [String] {
@@ -381,11 +381,11 @@ enum ToolCallSummaryFormatter {
               let outputRange = Range(match.range(at: 1), in: trimmed),
               let codeRange = Range(match.range(at: 2), in: trimmed)
         else {
-            return (nonEmpty(trimmed), nil)
+            return (trimmed.nonEmpty, nil)
         }
 
         let output = trimmed[outputRange].trimmingCharacters(in: .whitespacesAndNewlines)
-        return (nonEmpty(output), Int(trimmed[codeRange]))
+        return (output.nonEmpty, Int(trimmed[codeRange]))
     }
 
     static func looksLikeFailure(_ text: String) -> Bool {
@@ -461,10 +461,5 @@ enum ToolCallSummaryFormatter {
             }
         }
         return result
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }

@@ -154,10 +154,7 @@ struct WebUIGitClient: GitDataClient {
     }
 
     private static func paths(_ files: [GitFile]) -> [String] {
-        files.compactMap { file in
-            let trimmed = (file.path ?? file.workspacePath)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed?.isEmpty == false ? trimmed : nil
-        }
+        files.compactMap { ($0.path ?? $0.workspacePath)?.nonEmpty }
     }
 }
 

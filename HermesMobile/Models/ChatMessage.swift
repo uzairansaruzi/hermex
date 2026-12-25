@@ -166,7 +166,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
 
         var availableInferred = Array(inferredAttachments.enumerated())
         return decodedAttachments.enumerated().map { index, attachment in
-            guard nonEmptyString(attachment.path) == nil,
+            guard attachment.path?.nonEmpty == nil,
                   let inferred = matchingInferredAttachment(
                     for: attachment,
                     at: index,
@@ -177,8 +177,8 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
             }
 
             return MessageAttachment(
-                name: nonEmptyString(attachment.name) ?? inferred.name,
-                path: nonEmptyString(inferred.path),
+                name: attachment.name?.nonEmpty ?? inferred.name,
+                path: inferred.path?.nonEmpty,
                 mime: attachment.mime ?? inferred.mime,
                 size: attachment.size ?? inferred.size,
                 isImage: attachment.isImage ?? inferred.isImage
@@ -201,11 +201,6 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         }
 
         return availableInferred.remove(at: matchedIndex).element
-    }
-
-    private static func nonEmptyString(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 
     private static func decodeContentTolerantly(
@@ -249,7 +244,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
 
 enum TranscriptTurnClassifier {
     static func anchorID(for message: ChatMessage, at index: Int, messageOffset: Int? = nil) -> String {
-        if let messageID = nonEmpty(message.messageId) {
+        if let messageID = message.messageId?.nonEmpty {
             return messageID
         }
 
@@ -361,11 +356,6 @@ enum TranscriptTurnClassifier {
         }
 
         return message.attachments?.isEmpty == false
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }
 
@@ -479,9 +469,9 @@ extension ChatMessage {
     var failedTurnErrorText: String? {
         guard displayKind == "failed_turn", let metadata = displayMetadata,
               case let .object(surface) = metadata["error_surface"],
-              let layer = Self.nonBlankString(surface["layer"]), Self.errorSurfaceLayers.contains(layer) else { return nil }
-        let error = Self.nonBlankString(metadata["error"])
-        guard let reason = Self.nonBlankString(surface["message"]) ?? error else { return nil }
+              let layer = surface["layer"]?.text?.nonEmpty, Self.errorSurfaceLayers.contains(layer) else { return nil }
+        let error = metadata["error"]?.text?.nonEmpty
+        guard let reason = surface["message"]?.text?.nonEmpty ?? error else { return nil }
         guard let error, error != reason else { return reason }
         return reason + "\n" + error
     }
@@ -490,11 +480,5 @@ extension ChatMessage {
         guard let reason = failedTurnErrorText else { return content ?? "" }
         guard let content, !content.isEmpty else { return reason }
         return reason + "\n\n" + content
-    }
-
-    private static func nonBlankString(_ value: JSONValue?) -> String? {
-        guard case let .string(raw) = value else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

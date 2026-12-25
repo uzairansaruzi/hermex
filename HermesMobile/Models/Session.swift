@@ -357,7 +357,7 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable {
         isStreaming = nil
         isCliSession = detail.isCliSession
         userMessageCount = nil
-        if Self.nonEmpty(detail.pendingUserMessage) != nil || detail.pendingAttachments?.isEmpty == false {
+        if detail.pendingUserMessage?.nonEmpty != nil || detail.pendingAttachments?.isEmpty == false {
             hasPendingUserMessage = true
         } else {
             hasPendingUserMessage = nil
@@ -494,7 +494,7 @@ extension SessionSummary {
         if hermes != nil { return hermesSourceLabel }
         guard requiresExternalImport else { return nil }
 
-        if let label = Self.nonEmpty(sourceLabel), label.lowercased() != "webui" {
+        if let label = sourceLabel?.nonEmpty, label.lowercased() != "webui" {
             return label
         }
 
@@ -565,17 +565,17 @@ extension SessionSummary {
     }
 
     private var hasPlaceholderTitle: Bool {
-        guard let normalizedTitle = Self.nonEmpty(title)?.lowercased() else { return true }
+        guard let normalizedTitle = title?.nonEmpty?.lowercased() else { return true }
         return normalizedTitle == "untitled" || normalizedTitle == "untitled session"
     }
 
     private var hasSidebarState: Bool {
         pinned == true
             || isStreaming == true
-            || Self.nonEmpty(activeStreamId) != nil
+            || activeStreamId?.nonEmpty != nil
             || hasPendingUserMessage == true
             || pendingStartedAt != nil
-            || Self.nonEmpty(worktreePath) != nil
+            || worktreePath?.nonEmpty != nil
     }
 
     private var hasMessageActivity: Bool {
@@ -584,14 +584,8 @@ extension SessionSummary {
         return false
     }
 
-    private static func nonEmpty(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
     private static func normalizedSourceMarker(_ value: String?) -> String? {
-        nonEmpty(value)?.lowercased()
+        value?.nonEmpty?.lowercased()
     }
 }
 

@@ -184,7 +184,7 @@ struct CronJobSkillsPickerSheet: View {
     }
 
     static func details(for skill: SkillSummary) -> String? {
-        CronJobModelSelection.nonEmpty(skill.description ?? "")
-            ?? CronJobModelSelection.nonEmpty(skill.category ?? "")
+        skill.description?.nonEmpty
+            ?? skill.category?.nonEmpty
     }
 }

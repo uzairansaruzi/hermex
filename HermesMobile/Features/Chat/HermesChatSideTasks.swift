@@ -58,15 +58,10 @@ struct HermesGoalDetails: Equatable {
     let subgoals: [String]
 
     init?(_ snapshot: BotJSON) {
-        func text(_ value: BotJSON) -> String? {
-            guard let string = value.text?.trimmingCharacters(in: .whitespacesAndNewlines), !string.isEmpty else { return nil }
-            return string
-        }
-
-        guard let title = text(snapshot["title"]) else { return nil }
-        goal = SubmittedGoal(goal: title, status: text(snapshot["status"]), turnsUsed: snapshot["turns_used"].integer,
-                             maxTurns: snapshot["max_turns"].integer, lastVerdict: text(snapshot["last_verdict"]),
-                             lastReason: text(snapshot["last_reason"]), pausedReason: text(snapshot["paused_reason"]))
+        guard let title = snapshot["title"].text?.nonEmpty else { return nil }
+        goal = SubmittedGoal(goal: title, status: snapshot["status"].text?.nonEmpty, turnsUsed: snapshot["turns_used"].integer,
+                             maxTurns: snapshot["max_turns"].integer, lastVerdict: snapshot["last_verdict"].text?.nonEmpty,
+                             lastReason: snapshot["last_reason"].text?.nonEmpty, pausedReason: snapshot["paused_reason"].text?.nonEmpty)
         let barrier = snapshot["wait_barrier"]
         switch barrier["type"].text {
         case "until":
@@ -78,20 +73,20 @@ struct HermesGoalDetails: Equatable {
         case "pid": wait = .process
         default: wait = nil
         }
-        reason = wait == nil ? nil : text(barrier["reason"])
+        reason = wait == nil ? nil : barrier["reason"].text?.nonEmpty
 
         let contract = snapshot["contract"]
-        outcome = text(contract["outcome"])
-        verification = text(contract["verification"])
-        constraints = text(contract["constraints"])
-        boundaries = text(contract["boundaries"])
-        stopWhen = text(contract["stop_when"])
+        outcome = contract["outcome"].text?.nonEmpty
+        verification = contract["verification"].text?.nonEmpty
+        constraints = contract["constraints"].text?.nonEmpty
+        boundaries = contract["boundaries"].text?.nonEmpty
+        stopWhen = contract["stop_when"].text?.nonEmpty
         checks = (snapshot["gates"].list ?? []).compactMap { gate in
-            guard let command = text(gate["command"]) else { return nil }
+            guard let command = gate["command"].text?.nonEmpty else { return nil }
             return Check(command: command, attempts: gate["attempts"].integer, retries: gate["max_retries"].integer,
                          timeout: gate["timeout_seconds"].integer, exitCode: gate["last_exit_code"].integer)
         }
-        subgoals = (snapshot["subgoals"].list ?? []).compactMap(text)
+        subgoals = (snapshot["subgoals"].list ?? []).compactMap { $0.text?.nonEmpty }
     }
 }
 

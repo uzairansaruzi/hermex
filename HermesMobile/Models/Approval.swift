@@ -89,7 +89,7 @@ struct PendingApproval: Decodable, Equatable, Identifiable {
         patternKey: String? = nil,
         patternKeys: [String]? = nil
     ) {
-        self.approvalId = Self.normalizedApprovalId(approvalId)
+        self.approvalId = approvalId?.nonEmpty
         self.command = command
         self.description = description
         self.patternKey = patternKey
@@ -141,17 +141,12 @@ struct PendingApproval: Decodable, Equatable, Identifiable {
 
     private static func decodeApprovalId(from container: KeyedDecodingContainer<CodingKeys>) -> String? {
         for key in [CodingKeys.approvalId, .approvalIdSnake, .id] {
-            if let value = normalizedApprovalId(container.decodeLossyStringIfPresent(forKey: key)) {
+            if let value = container.decodeLossyStringIfPresent(forKey: key)?.nonEmpty {
                 return value
             }
         }
 
         return nil
-    }
-
-    private static func normalizedApprovalId(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }
 

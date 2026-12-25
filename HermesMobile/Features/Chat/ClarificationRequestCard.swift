@@ -317,7 +317,7 @@ struct ClarificationRequestCard: View {
 
     @ViewBuilder
     private var footer: some View {
-        if let errorMessage = nonEmpty(errorMessage) {
+        if let errorMessage = errorMessage?.nonEmpty {
             Text(errorMessage)
                 .font(AppFont.caption())
                 .foregroundStyle(.red)
@@ -398,7 +398,7 @@ struct ClarificationRequestCard: View {
 
     private var measurements: (fixedContentHeight: CGFloat, bodyContentHeight: CGFloat)? {
         guard let headerHeight, let responseHeight, let bodyContentHeight else { return nil }
-        let hasFooter = nonEmpty(errorMessage) != nil
+        let hasFooter = errorMessage?.nonEmpty != nil
         guard !hasFooter || footerHeight != nil else { return nil }
 
         let visibleSectionCount = hasFooter ? 4 : 3
@@ -478,11 +478,6 @@ struct ClarificationRequestCard: View {
         }
 
         return "\(minutes)m \(seconds)s"
-    }
-
-    private func nonEmpty(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }
 

@@ -278,8 +278,8 @@ struct ToolCallGroup: Identifiable, Equatable {
     private static func toolResultSnippetsByID(from messages: [ChatMessage]) -> [String: String] {
         messages.reduce(into: [String: String]()) { result, message in
             if message.role == "tool",
-               let toolCallID = nonEmpty(message.toolCallId) ?? nonEmpty(message.toolUseId),
-               let content = nonEmpty(message.content) {
+               let toolCallID = message.toolCallId?.nonEmpty ?? message.toolUseId?.nonEmpty,
+               let content = message.content?.nonEmpty {
                 result[toolCallID] = content
             }
 
@@ -314,20 +314,20 @@ struct ToolCallGroup: Identifiable, Equatable {
         guard case .object(let object) = value else { return nil }
 
         let function = object["function"]?.fields
-        let name = nonEmpty(function?["name"]?.stringValue)
-            ?? nonEmpty(object["name"]?.stringValue)
+        let name = function?["name"]?.stringValue?.nonEmpty
+            ?? object["name"]?.stringValue?.nonEmpty
             ?? "tool"
-        let toolID = nonEmpty(object["id"]?.stringValue)
-            ?? nonEmpty(object["call_id"]?.stringValue)
-            ?? nonEmpty(object["tool_call_id"]?.stringValue)
+        let toolID = object["id"]?.stringValue?.nonEmpty
+            ?? object["call_id"]?.stringValue?.nonEmpty
+            ?? object["tool_call_id"]?.stringValue?.nonEmpty
             ?? "message-tool-\(messageIndex)-\(toolIndex)"
         let argumentValue = function?["arguments"]
             ?? object["arguments"]
             ?? object["args"]
             ?? object["input"]
-        let preview = nonEmpty(resultsByToolID[toolID])
-            ?? nonEmpty(object["snippet"]?.stringValue)
-            ?? nonEmpty(object["preview"]?.stringValue)
+        let preview = resultsByToolID[toolID]?.nonEmpty
+            ?? object["snippet"]?.stringValue?.nonEmpty
+            ?? object["preview"]?.stringValue?.nonEmpty
 
         return ToolCall(
             id: toolID,
@@ -350,16 +350,16 @@ struct ToolCallGroup: Identifiable, Equatable {
                 return nil
             }
 
-            let name = nonEmpty(object["name"]?.stringValue) ?? "tool"
-            let toolID = nonEmpty(object["id"]?.stringValue) ?? "message-tool-\(messageIndex)-\(toolIndex)"
+            let name = object["name"]?.stringValue?.nonEmpty ?? "tool"
+            let toolID = object["id"]?.stringValue?.nonEmpty ?? "message-tool-\(messageIndex)-\(toolIndex)"
             let argumentValue = object["input"] ?? object["arguments"] ?? object["args"]
 
             return ToolCall(
                 id: toolID,
                 name: name,
-                preview: nonEmpty(resultsByToolID[toolID])
-                    ?? nonEmpty(object["snippet"]?.stringValue)
-                    ?? nonEmpty(object["preview"]?.stringValue),
+                preview: resultsByToolID[toolID]?.nonEmpty
+                    ?? object["snippet"]?.stringValue?.nonEmpty
+                    ?? object["preview"]?.stringValue?.nonEmpty,
                 args: arguments(from: argumentValue),
                 isCompleted: true
             )
@@ -369,9 +369,9 @@ struct ToolCallGroup: Identifiable, Equatable {
     private static func toolResult(from value: JSONValue) -> (id: String, content: String)? {
         guard case .object(let object) = value,
               object["type"]?.stringValue == "tool_result",
-              let id = nonEmpty(object["tool_use_id"]?.stringValue)
-                ?? nonEmpty(object["tool_call_id"]?.stringValue)
-                ?? nonEmpty(object["id"]?.stringValue),
+              let id = object["tool_use_id"]?.stringValue?.nonEmpty
+                ?? object["tool_call_id"]?.stringValue?.nonEmpty
+                ?? object["id"]?.stringValue?.nonEmpty,
               let content = resultContent(from: object["content"])
         else {
             return nil
@@ -385,7 +385,7 @@ struct ToolCallGroup: Identifiable, Equatable {
 
         switch value {
         case .string(let string):
-            return nonEmpty(string)
+            return string.nonEmpty
         case .array(let values):
             let text = values.compactMap { item -> String? in
                 if case .string(let string) = item {
@@ -397,9 +397,9 @@ struct ToolCallGroup: Identifiable, Equatable {
                     ?? object["content"]?.stringValue
             }
             .joined()
-            return nonEmpty(text)
+            return text.nonEmpty
         case .object, .number, .bool, .null:
-            return value.compactJSONString.flatMap(nonEmpty)
+            return value.compactJSONString?.nonEmpty
         }
     }
 
@@ -555,11 +555,6 @@ struct ToolCallGroup: Identifiable, Equatable {
         }
 
         return object.isEmpty ? nil : object
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 
     private static func toolCallFingerprint(_ toolCall: ToolCall) -> String {

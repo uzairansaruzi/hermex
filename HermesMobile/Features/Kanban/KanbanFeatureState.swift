@@ -574,7 +574,7 @@ final class KanbanFeatureState {
     }
 
     var sharedActiveBoardSlug: String? {
-        normalized(boardsResponse?.current)
+        boardsResponse?.current?.nonEmpty
     }
 
     var requiresBoardSelection: Bool {
@@ -630,14 +630,14 @@ final class KanbanFeatureState {
 
     var selectedBoard: KanbanBoard? {
         guard let selectedBoardSlug else { return nil }
-        return boards.first { normalized($0.slug) == selectedBoardSlug }
+        return boards.first { $0.slug?.nonEmpty == selectedBoardSlug }
     }
 
     var availableStatuses: [String] {
-        var result = configuration?.columns?.compactMap(normalized) ?? Self.liveStatuses
+        var result = configuration?.columns?.compactMap { $0.nonEmpty } ?? Self.liveStatuses
         if includeArchived, !result.contains("archived") { result.append("archived") }
         for column in snapshot?.columns ?? [] {
-            guard let name = normalized(column.name), !result.contains(name) else { continue }
+            guard let name = column.name?.nonEmpty, !result.contains(name) else { continue }
             result.append(name)
         }
         return result
@@ -675,7 +675,7 @@ final class KanbanFeatureState {
     }
 
     var groupedVisibleCards: [(profile: String?, cards: [KanbanCard])] {
-        let groups = Dictionary(grouping: visibleCards, by: { normalized($0.assignee) })
+        let groups = Dictionary(grouping: visibleCards, by: { $0.assignee?.nonEmpty })
         return groups
             .map { (profile: $0.key, cards: $0.value) }
             .sorted {
@@ -704,16 +704,16 @@ final class KanbanFeatureState {
     }
 
     private func acceptsChanges(to card: KanbanCard) -> Bool {
-        normalized(card.cardID) != nil && card.hasSupportedStatus
+        card.cardID?.nonEmpty != nil && card.hasSupportedStatus
     }
 
     func isMutatingCard(_ cardID: String?) -> Bool {
-        guard let cardID = normalized(cardID) else { return false }
+        guard let cardID = cardID?.nonEmpty else { return false }
         return activeCardMutationIDs[cardID] != nil
     }
 
     func mutationState(for cardID: String?) -> KanbanCardMutationState? {
-        guard let cardID = normalized(cardID) else { return nil }
+        guard let cardID = cardID?.nonEmpty else { return nil }
         return cardMutationStates[cardID]
     }
 
@@ -751,7 +751,7 @@ final class KanbanFeatureState {
     }
 
     func status(ofCard cardID: String?) -> String? {
-        normalized(cardID).flatMap(cardInSnapshot)?.status?.rawValue
+        cardID?.nonEmpty.flatMap(cardInSnapshot)?.status?.rawValue
     }
 
     func displayedPrerequisites(for cardID: String, canonical: [String]) -> [String] {
@@ -762,7 +762,7 @@ final class KanbanFeatureState {
     }
 
     func displayedCard(_ canonical: KanbanCard) -> KanbanCard {
-        guard let cardID = normalized(canonical.cardID),
+        guard let cardID = canonical.cardID?.nonEmpty,
               let status = pendingOptimisticStatuses[cardID] ?? settledDetailStatuses[cardID] else {
             return canonical
         }
@@ -770,7 +770,7 @@ final class KanbanFeatureState {
     }
 
     func acknowledgeLoadedCardDetail(_ detail: KanbanCardDetailEnvelope) {
-        guard let cardID = normalized(detail.card?.cardID),
+        guard let cardID = detail.card?.cardID?.nonEmpty,
               activeCardMutationIDs[cardID] == nil,
               cardMutationStates[cardID]?.phase == .succeeded else { return }
         settledDetailStatuses[cardID] = nil
@@ -820,7 +820,7 @@ final class KanbanFeatureState {
     }
 
     func completeCard(_ card: KanbanCard, result: String? = nil, confirmingRunningExit: Bool = false) async {
-        let result = normalized(result)
+        let result = result?.nonEmpty
         guard backend.offersComplete(from: card.status?.rawValue),
               result != nil || !completionNeedsResult(card) else { return }
         await performStatusMutation(
@@ -852,7 +852,7 @@ final class KanbanFeatureState {
         confirmingRunningExit: Bool = false
     ) async {
         guard canBlock(card) else { return }
-        let reason = normalized(reason)
+        let reason = reason?.nonEmpty
         await performStatusMutation(
             card,
             status: "blocked",
@@ -952,7 +952,7 @@ final class KanbanFeatureState {
     }
 
     func checkUncertainMutation(for card: KanbanCard) async {
-        guard let cardID = normalized(card.cardID),
+        guard let cardID = card.cardID?.nonEmpty,
               let mutation = cardMutationStates[cardID],
               mutation.phase == .outcomeUncertain,
               activeCardMutationIDs[cardID] == nil,
@@ -1019,7 +1019,7 @@ final class KanbanFeatureState {
     }
 
     func load() async {
-        let previouslySelectedBoard = normalized(selectedBoardSlug)
+        let previouslySelectedBoard = selectedBoardSlug?.nonEmpty
         let previouslySelectedBoardName = selectedBoard?.name
         invalidateBoardMutation()
         invalidateDispatch()
@@ -1053,12 +1053,12 @@ final class KanbanFeatureState {
             guard isCurrent(loadID) else { return }
             let boardsResponse = try await client.kanbanBoards()
             guard isCurrent(loadID) else { return }
-            guard let currentBoard = normalized(boardsResponse.current) else {
+            guard let currentBoard = boardsResponse.current?.nonEmpty else {
                 throw KanbanContractViolation.missingCurrentBoard
             }
             let availableBoards = boardsResponse.boards ?? []
             if let previouslySelectedBoard,
-               !availableBoards.contains(where: { normalized($0.slug) == previouslySelectedBoard }) {
+               !availableBoards.contains(where: { $0.slug?.nonEmpty == previouslySelectedBoard }) {
                 let validationSnapshot = try await client.kanbanBoard(
                     KanbanBoardRequest(board: currentBoard)
                 )
@@ -1191,7 +1191,7 @@ final class KanbanFeatureState {
               bulkActionPhase == nil,
               !boardMutationBlocksWrites,
               dispatchState?.phase.isInFlight != true,
-              boards.contains(where: { normalized($0.slug) == slug }),
+              boards.contains(where: { $0.slug?.nonEmpty == slug }),
               slug != selectedBoardSlug else { return }
         dispatchState = nil
         clearCardSelection()
@@ -1277,8 +1277,8 @@ final class KanbanFeatureState {
     }
 
     func createBoard(_ request: KanbanCreateBoardRequest) async {
-        guard let slug = normalized(request.slug),
-              let name = normalized(request.name),
+        guard let slug = request.slug.nonEmpty,
+              let name = request.name.nonEmpty,
               canManageBoards else { return }
         let normalizedRequest = KanbanCreateBoardRequest(
             slug: slug,
@@ -1290,14 +1290,14 @@ final class KanbanFeatureState {
         await performBoardMutation(kind: .create(slug: slug)) {
             try await self.client.createKanbanBoard(normalizedRequest)
         } intendedResult: { response in
-            response.boards?.contains(where: { self.normalized($0.slug) == slug }) == true
+            response.boards?.contains(where: { $0.slug?.nonEmpty == slug }) == true
         }
     }
 
     func editBoard(_ request: KanbanEditBoardRequest) async {
-        guard let slug = normalized(request.slug),
-              let name = normalized(request.name),
-              boards.contains(where: { normalized($0.slug) == slug }),
+        guard let slug = request.slug.nonEmpty,
+              let name = request.name.nonEmpty,
+              boards.contains(where: { $0.slug?.nonEmpty == slug }),
               canManageBoards else { return }
         let normalizedRequest = KanbanEditBoardRequest(
             slug: slug,
@@ -1309,36 +1309,36 @@ final class KanbanFeatureState {
         await performBoardMutation(kind: .edit(slug: slug)) {
             try await self.client.editKanbanBoard(normalizedRequest)
         } intendedResult: { response in
-            guard let board = response.boards?.first(where: { self.normalized($0.slug) == slug }) else {
+            guard let board = response.boards?.first(where: { $0.slug?.nonEmpty == slug }) else {
                 return false
             }
-            return self.normalized(board.name) == normalizedRequest.name
-                && self.normalized(board.description) == self.normalized(normalizedRequest.description)
-                && self.normalized(board.icon) == self.normalized(normalizedRequest.icon)
-                && self.normalized(board.color) == self.normalized(normalizedRequest.color)
+            return board.name?.nonEmpty == normalizedRequest.name
+                && board.description?.nonEmpty == normalizedRequest.description.nonEmpty
+                && board.icon?.nonEmpty == normalizedRequest.icon.nonEmpty
+                && board.color?.nonEmpty == normalizedRequest.color.nonEmpty
         }
     }
 
     func archiveBoard(slug: String) async {
-        guard let slug = normalized(slug),
+        guard let slug = slug.nonEmpty,
               slug != "default",
-              boards.contains(where: { normalized($0.slug) == slug }),
+              boards.contains(where: { $0.slug?.nonEmpty == slug }),
               canManageBoards else { return }
         await performBoardMutation(kind: .archive(slug: slug)) {
             try await self.client.archiveKanbanBoard(KanbanBoardMutationRequest(slug: slug))
         } intendedResult: { response in
-            response.boards?.contains(where: { self.normalized($0.slug) == slug }) != true
+            response.boards?.contains(where: { $0.slug?.nonEmpty == slug }) != true
         }
     }
 
     func makeBoardActive(slug: String) async {
-        guard let slug = normalized(slug),
-              boards.contains(where: { normalized($0.slug) == slug }),
+        guard let slug = slug.nonEmpty,
+              boards.contains(where: { $0.slug?.nonEmpty == slug }),
               canManageBoards else { return }
         await performBoardMutation(kind: .makeActive(slug: slug)) {
             try await self.client.makeKanbanBoardActive(KanbanBoardMutationRequest(slug: slug))
         } intendedResult: { response in
-            self.normalized(response.current) == slug
+            response.current?.nonEmpty == slug
         }
     }
 
@@ -1446,19 +1446,19 @@ final class KanbanFeatureState {
     }
 
     func setProfileFilter(_ profile: String?) async {
-        selectedProfile = normalized(profile)
+        selectedProfile = profile?.nonEmpty
         if selectedProfile != nil { onlyMine = false }
         await refreshBoard(usingCursor: false)
     }
 
     func setTenantFilter(_ tenant: String?) async {
-        selectedTenant = normalized(tenant)
+        selectedTenant = tenant?.nonEmpty
         await refreshBoard(usingCursor: false)
     }
 
     func applyFilters(profile: String?, tenant: String?, includeArchived: Bool, onlyMine: Bool) async {
-        selectedProfile = onlyMine ? nil : normalized(profile)
-        selectedTenant = normalized(tenant)
+        selectedProfile = onlyMine ? nil : profile?.nonEmpty
+        selectedTenant = tenant?.nonEmpty
         self.includeArchived = includeArchived
         self.onlyMine = onlyMine
         if !includeArchived, selectedStatus == "archived" { selectedStatus = "triage" }
@@ -1484,7 +1484,7 @@ final class KanbanFeatureState {
     func toggleCardSelection(_ card: KanbanCard) {
         guard isSelectingCards,
               bulkActionPhase == nil,
-              let cardID = normalized(card.cardID) else { return }
+              let cardID = card.cardID?.nonEmpty else { return }
         if selectedCardIDs.remove(cardID) != nil {
             selectedCardsByID[cardID] = nil
         } else {
@@ -1558,7 +1558,7 @@ final class KanbanFeatureState {
         guard canEditCards, canWriteDetail(detail),
               let board = selectedBoardSlug,
               let card = detail.card,
-              let cardID = normalized(card.cardID) else { return nil }
+              let cardID = card.cardID?.nonEmpty else { return nil }
         return KanbanCardEditorState(
             mode: .edit(cardID: cardID),
             board: board,
@@ -1626,7 +1626,7 @@ final class KanbanFeatureState {
             case let .success(detail):
                 guard selectedBoardSlug == board,
                       let authoritative = detail.card,
-                      normalized(authoritative.cardID) == cardID else {
+                      authoritative.cardID?.nonEmpty == cardID else {
                     members.append(bulkMember(
                         cardID: cardID,
                         card: original,
@@ -1710,12 +1710,12 @@ final class KanbanFeatureState {
     private func validate(_ action: KanbanBulkAction) -> Bool {
         switch action {
         case let .changeStatus(status):
-            guard let normalizedStatus = normalized(status) else { return false }
+            guard let normalizedStatus = status.nonEmpty else { return false }
             return bulkStatusOptions.contains(normalizedStatus)
         case let .complete(result):
-            return bulkStatusOptions.contains("done") && normalized(result) != nil
+            return bulkStatusOptions.contains("done") && result.nonEmpty != nil
         case let .assignProfile(profile):
-            guard let profile = normalized(profile) else { return profile == nil }
+            guard let profile = profile?.nonEmpty else { return profile == nil }
             return profileOptions.contains(profile)
         case let .setPriority(priority):
             return (-100...100).contains(priority)
@@ -1727,12 +1727,12 @@ final class KanbanFeatureState {
     private func actionMatches(_ action: KanbanBulkAction, card: KanbanCard, original: KanbanCard?) -> Bool {
         switch action {
         case let .changeStatus(status):
-            guard let status = normalized(status) else { return false }
+            guard let status = status.nonEmpty else { return false }
             return backend.accepts(card.status?.rawValue, requested: status, from: original?.status?.rawValue)
         case .complete:
             return backend.accepts(card.status?.rawValue, requested: "done", from: original?.status?.rawValue)
         case let .assignProfile(profile):
-            return normalized(card.assignee) == normalized(profile)
+            return card.assignee?.nonEmpty == profile?.nonEmpty
         case let .setPriority(priority):
             return (card.priority ?? 0) == priority
         case .archiveCards:
@@ -1747,7 +1747,7 @@ final class KanbanFeatureState {
     ) -> KanbanBulkMemberResult {
         KanbanBulkMemberResult(
             cardID: cardID,
-            cardTitle: normalized(card?.title) ?? cardID,
+            cardTitle: card?.title?.nonEmpty ?? cardID,
             outcome: outcome
         )
     }
@@ -1762,7 +1762,7 @@ final class KanbanFeatureState {
         guard status != "running",
               card.status?.rawValue != "running" || confirmingRunningExit,
               canMutateCard(card),
-              let cardID = normalized(card.cardID),
+              let cardID = card.cardID?.nonEmpty,
               activeCardMutationIDs[cardID] == nil,
               let board = selectedBoardSlug else { return }
 
@@ -1875,7 +1875,7 @@ final class KanbanFeatureState {
         kind: KanbanCardMutationKind,
         mutationID: UUID
     ) {
-        guard let cardID = normalized(authoritative.cardID),
+        guard let cardID = authoritative.cardID?.nonEmpty,
               activeCardMutationIDs[cardID] == mutationID else { return }
         settledDetailStatuses[cardID] = authoritative.status?.rawValue
         replaceCardInSnapshot(authoritative)
@@ -1902,7 +1902,7 @@ final class KanbanFeatureState {
         write: (String, String) async throws -> KanbanWorkerStopResult
     ) async {
         guard canStopWorker(card),
-              let cardID = normalized(card.cardID),
+              let cardID = card.cardID?.nonEmpty,
               activeCardMutationIDs[cardID] == nil,
               let board = selectedBoardSlug else { return }
 
@@ -1931,8 +1931,8 @@ final class KanbanFeatureState {
 
     private func mutatePrerequisite(_ prerequisiteID: String, card: KanbanCard, isAdding: Bool) async {
         guard canMutateCard(card),
-              let cardID = normalized(card.cardID),
-              let prerequisiteID = normalized(prerequisiteID),
+              let cardID = card.cardID?.nonEmpty,
+              let prerequisiteID = prerequisiteID.nonEmpty,
               prerequisiteID != cardID,
               activeCardMutationIDs[cardID] == nil,
               let board = selectedBoardSlug else { return }
@@ -2015,11 +2015,11 @@ final class KanbanFeatureState {
     }
 
     private func offerArchiveUndo(card: KanbanCard, title: String?, previousStatus: String) {
-        guard let cardID = normalized(card.cardID) else { return }
+        guard let cardID = card.cardID?.nonEmpty else { return }
         archiveUndoTask?.cancel()
         let undo = KanbanArchiveUndo(
             cardID: cardID,
-            cardTitle: normalized(title) ?? cardID,
+            cardTitle: title?.nonEmpty ?? cardID,
             previousStatus: previousStatus,
             expiresAt: Date().addingTimeInterval(archiveUndoLifetime),
             card: card
@@ -2084,7 +2084,7 @@ final class KanbanFeatureState {
     }
 
     private func cardInSnapshot(_ cardID: String) -> KanbanCard? {
-        allCards.first { normalized($0.cardID) == cardID }
+        allCards.first { $0.cardID?.nonEmpty == cardID }
     }
 
     private func replaceCardInSnapshot(_ card: KanbanCard) {
@@ -2099,7 +2099,7 @@ final class KanbanFeatureState {
         self.snapshot?.columns = (snapshot.columns ?? []).map { column in
             KanbanColumn(
                 name: column.name,
-                cards: (column.cards ?? []).filter { normalized($0.cardID) != cardID }
+                cards: (column.cards ?? []).filter { $0.cardID?.nonEmpty != cardID }
             )
         }
     }
@@ -2111,7 +2111,7 @@ final class KanbanFeatureState {
         }
         for (cardID, status) in pendingOptimisticStatuses {
             guard let card = (result.columns ?? []).flatMap({ $0.cards ?? [] }).first(where: {
-                normalized($0.cardID) == cardID
+                $0.cardID?.nonEmpty == cardID
             }) ?? cardInSnapshot(cardID) else { continue }
             result = snapshotReplacing(card.replacingStatus(status), in: result)
         }
@@ -2119,11 +2119,11 @@ final class KanbanFeatureState {
     }
 
     private func snapshotReplacing(_ card: KanbanCard, in snapshot: KanbanBoardSnapshot) -> KanbanBoardSnapshot {
-        guard let cardID = normalized(card.cardID),
-              let destination = normalized(card.status?.rawValue) else { return snapshot }
+        guard let cardID = card.cardID?.nonEmpty,
+              let destination = card.status?.rawValue.nonEmpty else { return snapshot }
         var destinationFound = false
         var columns = (snapshot.columns ?? []).map { column in
-            var cards = (column.cards ?? []).filter { normalized($0.cardID) != cardID }
+            var cards = (column.cards ?? []).filter { $0.cardID?.nonEmpty != cardID }
             if column.name == destination {
                 cards.append(card)
                 destinationFound = true
@@ -2199,16 +2199,16 @@ final class KanbanFeatureState {
             let response = try await client.kanbanBoards()
             guard !Task.isCancelled, isCurrent() else { return nil }
             guard let availableBoards = response.boards,
-                  normalized(response.current) != nil else {
+                  response.current?.nonEmpty != nil else {
                 return nil
             }
             let previousBoards = boards
             boardsResponse = response
             boards = availableBoards
             if let selectedBoardSlug,
-               !availableBoards.contains(where: { normalized($0.slug) == selectedBoardSlug }) {
+               !availableBoards.contains(where: { $0.slug?.nonEmpty == selectedBoardSlug }) {
                 let previousName = previousBoards
-                    .first(where: { normalized($0.slug) == selectedBoardSlug })?
+                    .first(where: { $0.slug?.nonEmpty == selectedBoardSlug })?
                     .name
                 handleRemovedBoard(previousName ?? selectedBoardSlug)
             }
@@ -2294,10 +2294,10 @@ final class KanbanFeatureState {
     }
 
     private func restoredBoard(from availableBoards: [KanbanBoard]) -> String? {
-        guard let saved = normalized(KanbanBoardPreference.savedSlug(for: server, in: defaults)) else {
+        guard let saved = KanbanBoardPreference.savedSlug(for: server, in: defaults)?.nonEmpty else {
             return nil
         }
-        if availableBoards.contains(where: { normalized($0.slug) == saved }) { return saved }
+        if availableBoards.contains(where: { $0.slug?.nonEmpty == saved }) { return saved }
         KanbanBoardPreference.save(nil, for: server, in: defaults)
         return nil
     }
@@ -2791,18 +2791,8 @@ final class KanbanFeatureState {
         }
     }
 
-    private func normalized(_ value: String?) -> String? {
-        Self.normalized(value)
-    }
-
-    private static func normalized(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
     private func sortedUnique(_ values: [String]) -> [String] {
-        Array(Set(values.compactMap { normalized($0) }))
+        Array(Set(values.compactMap { $0.nonEmpty }))
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 }

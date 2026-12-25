@@ -52,12 +52,6 @@ enum JSONValue: Codable, Hashable, Sendable {
 }
 
 extension JSONValue {
-    var nonEmptyString: String? {
-        guard case .string(let string) = self else { return nil }
-        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
     var lossyInteger: Int? {
         integer ?? text.flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
@@ -65,6 +59,6 @@ extension JSONValue {
 
 extension [String: JSONValue] {
     func firstString(_ keys: [String]) -> String? {
-        keys.lazy.compactMap { self[$0]?.nonEmptyString }.first
+        keys.lazy.compactMap { self[$0]?.text?.nonEmpty }.first
     }
 }

@@ -434,7 +434,7 @@ struct CronJobEditorDraft: Equatable {
     var missedRuns = CronMissedRuns.serverDefault
 
     var trimmedName: String? {
-        Self.nonEmpty(name)
+        name.nonEmpty
     }
 
     var trimmedPrompt: String {
@@ -446,19 +446,19 @@ struct CronJobEditorDraft: Equatable {
     }
 
     var trimmedDeliver: String? {
-        Self.nonEmpty(deliver)
+        deliver.nonEmpty
     }
 
     var trimmedModel: String? {
-        Self.nonEmpty(model)
+        model.nonEmpty
     }
 
     var trimmedProvider: String? {
-        Self.nonEmpty(provider)
+        provider.nonEmpty
     }
 
     var trimmedProfile: String? {
-        Self.nonEmpty(profile)
+        profile.nonEmpty
     }
 
     var validationMessage: String? {
@@ -500,11 +500,6 @@ struct CronJobEditorDraft: Equatable {
         var next = selection
         next.remove(at: index)
         return next
-    }
-
-    private static func nonEmpty(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

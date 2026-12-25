@@ -19,7 +19,7 @@ enum KanbanStreamFrameDecoder {
             guard let payload = try? decoder.decode(Hello.self, from: Data(data.utf8)),
                   let cursor = payload.cursor,
                   cursor >= 0,
-                  let board = normalized(payload.board) else {
+                  let board = payload.board?.nonEmpty else {
                 return .malformed
             }
             return .hello(cursor: cursor, board: board)
@@ -45,12 +45,6 @@ enum KanbanStreamFrameDecoder {
         guard payload.events != nil || payload.cursor != nil else { return .ignored }
         guard let events = payload.events, let cursor = payload.cursor, cursor >= 0 else { return .malformed }
         return .events(events: events, cursor: cursor, frameID: nil)
-    }
-
-    private static func normalized(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 
     private struct Hello: Decodable {
@@ -152,7 +146,7 @@ final class KanbanEventStreamClient: KanbanEventStreamingClient {
             let frame = KanbanStreamFrameDecoder.decode(
                 eventType: eventType,
                 data: messageEvent.data,
-                frameID: messageEvent.lastEventId.nilIfEmpty
+                frameID: messageEvent.lastEventId.nonEmpty
             )
             Task { @MainActor in onFrame(frame) }
         }
@@ -160,12 +154,5 @@ final class KanbanEventStreamClient: KanbanEventStreamingClient {
         func onError(error: Error) {
             Task { @MainActor in onFailure() }
         }
-    }
-}
-
-private extension String {
-    var nilIfEmpty: String? {
-        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

@@ -898,12 +898,7 @@ struct ChatView: View {
     }
 
     private var transcriptMediaSessionID: String? {
-        guard let sessionID = session.sessionId?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !sessionID.isEmpty
-        else {
-            return nil
-        }
-        return sessionID
+        session.sessionId?.nonEmpty
     }
 
     private var workspaceFiles: (any WorkspaceFileClient)? {
@@ -4461,16 +4456,10 @@ struct ChatToolbarActionSlot<Content: View>: View {
 
 enum ChatToolbarSubtitleResolver {
     static func subtitle(workspacePath: String?, profileTitle: String?) -> String? {
-        let workspace = nonEmpty(workspacePath)?.lastPathComponentFallback
-        let profile = nonEmpty(profileTitle).flatMap { $0 == "Profile" ? nil : $0 }
+        let workspace = workspacePath?.nonEmpty?.lastPathComponentFallback
+        let profile = profileTitle?.nonEmpty.flatMap { $0 == "Profile" ? nil : $0 }
         let parts = [workspace, profile].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

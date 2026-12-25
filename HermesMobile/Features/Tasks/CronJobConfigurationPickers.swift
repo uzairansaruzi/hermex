@@ -6,18 +6,13 @@ enum CronJobModelSelection {
         providerID: String,
         in groups: [ModelCatalogGroup]
     ) -> ModelCatalogOption? {
-        guard let modelID = nonEmpty(modelID) else { return nil }
-        let providerID = nonEmpty(providerID)
+        guard let modelID = modelID.nonEmpty else { return nil }
+        let providerID = providerID.nonEmpty
 
         return groups
             .flatMap(\.allModels)
             .firstMatchingSelection(modelID: modelID, providerID: providerID)
             ?? ModelCatalogOption(id: modelID, displayName: modelID, providerID: providerID)
-    }
-
-    static func nonEmpty(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }
 
@@ -159,7 +154,7 @@ struct CronJobProfilePickerSheet: View {
     private var serverDefaultRow: some View {
         PickerSelectionRow(
             title: String(localized: "Server default"),
-            isSelected: CronJobModelSelection.nonEmpty(selectedProfileName) == nil
+            isSelected: selectedProfileName.nonEmpty == nil
         ) {
             onSelect(nil)
             dismiss()
@@ -181,7 +176,7 @@ struct CronJobProfilePickerSheet: View {
         _ profiles: [ProfileSummary],
         selectedProfileName: String
     ) -> [ProfileSummary] {
-        guard let name = CronJobModelSelection.nonEmpty(selectedProfileName),
+        guard let name = selectedProfileName.nonEmpty,
               !profiles.contains(where: { $0.normalizedName == name }) else { return profiles }
 
         return [
@@ -202,7 +197,7 @@ struct CronJobProfilePickerSheet: View {
             title: profile.displayName,
             details: Self.details(for: profile),
             providerID: profile.provider,
-            isSelected: profile.normalizedName == CronJobModelSelection.nonEmpty(selectedProfileName)
+            isSelected: profile.normalizedName == selectedProfileName.nonEmpty
         ) {
             onSelect(profile.normalizedName)
             dismiss()
@@ -213,11 +208,11 @@ struct CronJobProfilePickerSheet: View {
     static func details(for profile: ProfileSummary) -> String? {
         var details: [String] = []
 
-        if let model = CronJobModelSelection.nonEmpty(profile.model ?? "") {
+        if let model = profile.model?.nonEmpty {
             details.append(model)
         }
 
-        if let provider = CronJobModelSelection.nonEmpty(profile.provider ?? "") {
+        if let provider = profile.provider?.nonEmpty {
             details.append(provider)
         }
 

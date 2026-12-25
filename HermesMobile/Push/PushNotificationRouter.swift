@@ -38,7 +38,7 @@ import UserNotifications
         let payload = PushPayload(userInfo: userInfo)
         let webuiServers = Set(servers.filter { $0.kind == .webui }.map(\.id))
         guard payload.source == "webui",
-              let id = HermesDeepLink.normalizedSessionID(payload.sessionID),
+              let id = payload.sessionID?.nonEmpty,
               let server = self.servers(pairedWith: payload, in: pairings, activeServer: activeServer)
                 .first(where: { webuiServers.contains($0.absoluteString) })
         else { return nil }
@@ -49,7 +49,7 @@ import UserNotifications
                                        servers: [ServerAccount]) -> URL? {
         let payload = PushPayload(userInfo: userInfo)
         let holders = Set(servers.filter { $0.kind == .hermes && !$0.movedWebuiServers.isEmpty }.map(\.id))
-        guard payload.source == "webui", let key = HermesDeepLink.normalizedSessionID(payload.sessionID) else { return nil }
+        guard payload.source == "webui", let key = payload.sessionID?.nonEmpty else { return nil }
         let paired = self.servers(pairedWith: payload, in: pairings, activeServer: nil)
             .filter { holders.contains($0.absoluteString) }
         guard paired.count == 1, let server = paired.first else { return nil }
@@ -68,7 +68,7 @@ import UserNotifications
 
     private static func hermesDestination(userInfo: [AnyHashable: Any], server: URL) -> HermesSessionDestination? {
         let payload = PushPayload(userInfo: userInfo)
-        guard payload.source != "webui", let key = HermesDeepLink.normalizedSessionID(payload.sessionID) else { return nil }
+        guard payload.source != "webui", let key = payload.sessionID?.nonEmpty else { return nil }
         return HermesSessionDestination(server: server, profile: payload.profile, key: key,
                                         opensParent: userInfo["is_subagent"] as? Bool == true)
     }
@@ -125,7 +125,7 @@ struct WebuiPushDestination: Hashable {
         guard let items = HermesDeepLink.items(of: url, host: "webui-push"),
               let rawServer = items["server"],
               let server = try? AuthManager.normalizedServerURL(from: rawServer),
-              let id = HermesDeepLink.normalizedSessionID(items["id"]) else { return nil }
+              let id = items["id"]?.nonEmpty else { return nil }
         self.init(server: server, sessionID: id,
                   opensOnSource: items[Self.onSourceQueryItem] == "1" || AgentRunTapTarget.activityID(from: url) != nil)
     }

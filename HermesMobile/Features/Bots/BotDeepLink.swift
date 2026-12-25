@@ -27,17 +27,17 @@ extension HermesDeepLink {
             serverQueryItem: destination.server.absoluteString,
             connectionQueryItem: destination.connectionID.uuidString,
             profileQueryItem: profile,
-            conversationQueryItem: trimmed(destination.conversation),
+            conversationQueryItem: destination.conversation?.nonEmpty,
             screenQueryItem: destination.opensScreen ? "1" : nil
         ])
     }
 
     static func botDestination(from url: URL) -> BotDestination? {
         guard let items = items(of: url, host: botHost),
-              let rawServer = trimmed(items[serverQueryItem]),
+              let rawServer = items[serverQueryItem]?.nonEmpty,
               let server = linkServer(rawServer),
-              let connectionID = trimmed(items[connectionQueryItem]).flatMap(UUID.init(uuidString:)),
-              let profile = trimmed(items[profileQueryItem])
+              let connectionID = items[connectionQueryItem]?.nonEmpty.flatMap(UUID.init(uuidString:)),
+              let profile = items[profileQueryItem]?.nonEmpty
         else {
             return nil
         }
@@ -46,19 +46,14 @@ extension HermesDeepLink {
             server: server,
             connectionID: connectionID,
             profile: profile,
-            conversation: trimmed(items[conversationQueryItem]),
-            opensScreen: trimmed(items[screenQueryItem]) == "1"
+            conversation: items[conversationQueryItem]?.nonEmpty,
+            opensScreen: items[screenQueryItem]?.nonEmpty == "1"
         )
     }
 
     static func linkServer(_ raw: String) -> URL? {
         guard let address = try? BotConnection.address(raw) else { return nil }
         return address.path.isEmpty ? try? AuthManager.normalizedServerURL(from: raw) : address
-    }
-
-    private static func trimmed(_ rawValue: String?) -> String? {
-        let value = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return value.isEmpty ? nil : value
     }
 }
 

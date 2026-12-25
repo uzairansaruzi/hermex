@@ -78,7 +78,7 @@ enum MoveToHermesReconcile {
         var changes: [Change] = []
         if row.title == nil, let title = fillTitle(target.chat.title) { changes.append(.title(from: nil, to: title)) }
         if target.copied, target.chat.pinned, !row.pinned { changes.append(.pinned(from: false, to: true)) }
-        if row.folder == nil, let folder = nonEmpty(target.chat.workspace) { changes.append(.folder(from: nil, to: folder)) }
+        if row.folder == nil, let folder = target.chat.workspace?.nonEmpty { changes.append(.folder(from: nil, to: folder)) }
         return changes.map { Operation(id: target.chat.id, profile: target.profile, change: $0) }
     }
 
@@ -203,8 +203,8 @@ enum MoveToHermesReconcile {
 
         init(_ row: BotJSON) {
             func flag(_ value: BotJSON) -> Bool { value.flag ?? value.integer.map { $0 != 0 } ?? false }
-            self.init(title: nonEmpty(row["title"].text), pinned: flag(row["pinned"]), hidden: flag(row["hidden"]),
-                      folder: nonEmpty(row["cwd"].text), parent: nonEmpty(row["parent_session_id"].text))
+            self.init(title: row["title"].text?.nonEmpty, pinned: flag(row["pinned"]), hidden: flag(row["hidden"]),
+                      folder: row["cwd"].text?.nonEmpty, parent: row["parent_session_id"].text?.nonEmpty)
         }
     }
 
@@ -305,10 +305,5 @@ enum MoveToHermesReconcile {
 
     private static func trimmingSlash(_ path: String) -> String {
         path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
-    }
-
-    private static func nonEmpty(_ text: String?) -> String? {
-        guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
-        return trimmed
     }
 }
