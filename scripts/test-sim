@@ -22,6 +22,7 @@ import time
 # Same override as scripts/sim-login, for a Config/Local.xcconfig bundle ID.
 APP_BUNDLE_ID = os.environ.get("HERMEX_BUNDLE_ID", "com.uzairansar.hermesmobile")
 RUNNER_HANG = "The test runner hung before establishing connection"
+LAUNCH_FAILURE = "Failed to install or launch the test runner"
 # Build products live inside the checkout, one set per worktree.
 BUILD_DIR = ".build/DerivedData"
 # A terminate that outlasts this means the simulator itself is stuck.
@@ -245,6 +246,15 @@ def runner_hung(summary):
         for failure in summary.get("testFailures", []))
 
 
+def launch_failed(summary):
+    """A simulator that has just booted occasionally loses the app's first
+    launch ("No such process"). No test ran, so the runner reruns once. It does
+    not reboot first: only just-booted simulators have failed this way."""
+    return bool(summary) and not summary.get("passedTests") and any(
+        LAUNCH_FAILURE in text and "No such process" in text
+        for text in (str(failure.get("failureText", "")) for failure in summary.get("testFailures", [])))
+
+
 def handshake_watch():
     """A `run` stall check for one xcodebuild test attempt: true once the build
     is done and its log has been silent for HANDSHAKE_SILENCE seconds
@@ -396,6 +406,10 @@ def main():
                         code, hung = 1, True
                     summary = print_summary(result, run_dir / ("summary" + attempt + ".json"))
                     hung = hung or runner_hung(summary)
+                    if code and not attempt and not hung and launch_failed(summary):
+                        print("RETRY: the simulator lost the app's launch before any test ran; rerunning once.",
+                              flush=True)
+                        continue
                     if not (code and not attempt and hung):
                         break
                     print("RETRY: the test runner hung before connecting; rebooting the simulator "

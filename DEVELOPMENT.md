@@ -179,9 +179,9 @@ and checkout until testing finishes. A competing runner reports the current
 owner immediately; different checkout/device pairs run independently, except
 on a Mac with 16 GB of RAM or less, where they wait their turn on one host build
 lock (up to an hour) because two simulators building at once page memory.
-hermex-flow's `run-sim.sh` takes the same lock. Otherwise these locks
-coordinate this runner only: keep other build/install tools on their
-session's assigned device, and do not run them during its test run.
+hermex-flow's `run-sim.sh` takes the same locks. XcodeBuildMCP and other
+build/install tools do not: keep them on their session's assigned device, and
+do not run them during its test run.
 
 Before each test attempt, a bounded `get_app_container` check skips termination
 if Hermex is not installed (terminating an absent app can hang on iOS 27).
@@ -208,7 +208,7 @@ fails on its own instead of spending the whole run.
 `--boot-timeout` and `--test-timeout` override those limits in seconds when a
 known workload requires it.
 
-It retries in one case only. Xcode sometimes fails with `The test runner hung
+It retries in two cases, once per run. Xcode sometimes fails with `The test runner hung
 before establishing connection` before any test runs: the app launches, but
 XCTest inside it never hears that the simulator's `testmanagerd` is ready, and
 xcodebuild gives up after several minutes. The runner doesn't wait for that:
@@ -219,7 +219,10 @@ logs after the last build step; without that line it waits for xcodebuild. On th
 test passed, the runner reboots that simulator (its own UDID only), stops the app,
 and reruns once within the same test time limit, printing `RETRY:`. The retry
 writes `test-retry.log`, `summary-retry.json`, and `Tests-retry.xcresult` next
-to the first attempt's files. Every other failure is reported without a retry.
+to the first attempt's files. A simulator that has just booted can also lose the
+app's first launch (`Failed to install or launch the test runner`, `No such
+process`). No test ran then either, so the runner reruns the same way, without
+the reboot. Every other failure is reported without a retry.
 
 Exit codes: **0** passed; **1** build/test failure; **2** busy device, setup, or
 result-verification failure; **124** timeout; **130** interrupted. On a busy

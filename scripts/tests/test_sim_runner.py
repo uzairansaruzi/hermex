@@ -36,6 +36,7 @@ class SimulatorRunnerTests(unittest.TestCase):
         self.boot_failed = False
         self.hung_runs = 0
         self.stalled_runs = 0
+        self.lost_launches = 0
         self.xcodebuild_timeout = False
         self.xcodebuild_runs = 0
         self.timeouts = []
@@ -77,7 +78,7 @@ class SimulatorRunnerTests(unittest.TestCase):
                 raise subprocess.TimeoutExpired(command, timeout)
             if self.xcodebuild_runs <= self.stalled_runs:
                 raise runner.HandshakeStall
-            return 65 if self.is_hung_run() else self.exit_code
+            return 65 if self.is_hung_run() or self.is_lost_launch() else self.exit_code
         elif command[:5] == ["xcrun", "xcresulttool", "get", "test-results", "tests"]:
             suites = [dict(nodeType="Test Suite", name=suite, children=[
                 dict(nodeType="Test Case", name=case, nodeIdentifier=suite + "/" + case)
@@ -88,6 +89,10 @@ class SimulatorRunnerTests(unittest.TestCase):
             if self.is_hung_run():
                 summary = dict(passedTests=0, failedTests=1, skippedTests=0, testFailures=[
                     dict(failureText=runner.RUNNER_HANG + ".")])
+            elif self.is_lost_launch():
+                summary = dict(passedTests=0, failedTests=1, skippedTests=0, testFailures=[
+                    dict(failureText=runner.LAUNCH_FAILURE + ". (Underlying Error: Simulator device failed to launch "
+                                     "com.uzairansar.hermesmobile. No such process.)")])
             else:
                 summary = dict(passedTests=5, failedTests=self.failed,
                                skippedTests=1, testFailures=[])
@@ -98,6 +103,9 @@ class SimulatorRunnerTests(unittest.TestCase):
 
     def is_hung_run(self):
         return self.xcodebuild_runs <= self.hung_runs
+
+    def is_lost_launch(self):
+        return self.xcodebuild_runs <= self.lost_launches
 
     def invoke(self, checkout="one/hermex", extra=(), output=None):
         with patch.object(runner, "__file__", str(self.home / checkout / "scripts/test-sim")), \
@@ -310,6 +318,14 @@ class SimulatorRunnerTests(unittest.TestCase):
         self.assertEqual(self.invoke(), 1)
         self.assertEqual(sum(c[0] == "xcodebuild" for c in self.commands), 2)
         self.assertEqual(self.device["state"], "Booted", "Left up for sim-doctor")
+
+    def test_a_lost_app_launch_is_retried_once_without_a_reboot(self):
+        for lost, expected in ((1, 0), (2, 1)):
+            with self.subTest(lost=lost):
+                self.lost_launches, self.xcodebuild_runs, self.commands = lost, 0, []
+                self.assertEqual(self.invoke(), expected)
+                self.assertEqual(sum(c[0] == "xcodebuild" for c in self.commands), 2)
+                self.assertNotIn(["xcrun", "simctl", "shutdown", "SIM-A"], self.commands)
 
     def test_silent_handshake_retries_without_waiting_for_xcodebuild(self):
         self.stalled_runs = 1
