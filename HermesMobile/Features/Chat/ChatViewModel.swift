@@ -2258,7 +2258,11 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     func loadRestOfNewestPage(whenReady ready: () async throws -> Void = {}) async -> Bool {
         guard let hermesTurn, awaitsRestOfNewestPage, !isLoadingOlderMessages else { return false }
         isLoadingOlderMessages = true
-        let loaded = hermesTurn.holdsPartialPage ? await hermesTurn.loadOlderHistory(whenReady: ready) : false
+        var loaded = false, attempt: Int?
+        while hermesTurn.holdsPartialPage, attempt != hermesTurn.engine.generation, !Task.isCancelled {
+            attempt = hermesTurn.engine.generation
+            loaded = await hermesTurn.loadOlderHistory(whenReady: ready)
+        }
         isLoadingOlderMessages = false
         if !Task.isCancelled { awaitsRestOfNewestPage = false }
         return loaded

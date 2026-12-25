@@ -70,7 +70,9 @@ struct HermesTranscriptHistory: Equatable {
 
     static func id(_ row: BotJSON) -> Int? { row["id"].integer }
 
-    static func lastPrompt(in rows: [BotJSON]) -> Int? { rows.last { $0["role"].text == "user" }.flatMap(id) }
+    static func lastPrompt(in rows: [BotJSON]) -> Int? {
+        HermesTranscriptProjection.project(rows, root: "").messages.last { $0.role == "user" }?.rowID
+    }
 }
 
 @MainActor @Observable final class HermesPromptJump {

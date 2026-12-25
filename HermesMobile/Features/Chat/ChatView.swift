@@ -2337,6 +2337,7 @@ struct ChatView: View {
     private func loadRestOfNewestPage() async {
         var transcript: ChatScrollPositionController?
         let loaded = await viewModel.loadRestOfNewestPage {
+            transcript?.cancelPreservation()
             transcript = continuity.reader.visible
             try await transcript?.captureAtRest()
         }

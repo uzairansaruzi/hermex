@@ -46,9 +46,37 @@ import Observation
     }
 
     func testAChatThatEndsInALongTurnOpensWithItsPrompt() async {
-        let turn = (1...100).map { $0 == 60 ? row($0, "user", "Build it") : row($0, "assistant", "Step \($0)") }
+        var turn = (1...100).map { row($0, "assistant", "Step \($0)") }
+        turn[59] = row(60, "user", "Build it")
+        turn[89] = row(90, "user", "[System: Your previous tool call was cut off.]", ["display_kind": .string("hidden")])
         let chat = await openChat(pages: [0: turn], loadsRestOfNewestPage: false)
         XCTAssertTrue(chat.model.messages.contains { $0.content == "Build it" })
+    }
+
+    func testTheRestOfTheNewestPageLoadsAfterAReconnectDuringItsRead() async {
+        let chat = await openChat(pages: [0: (101...200).map(alternating)], loadsRestOfNewestPage: false)
+        let parked = expectation(description: "the rest is on its way")
+        HermesHostFixture.onPark = { parked.fulfill() }
+        _ = HermesHostFixture.configuration { _ in .park }
+        let rest = Task { await chat.model.loadRestOfNewestPage() }
+        await fulfillment(of: [parked], timeout: 2)
+
+        _ = HermesHostFixture.configuration { chat.pages.answer($0) }
+        chat.turn.engine.suspend()
+        await chat.model.reconnectStreamIfNeeded()
+        HermesHostFixture.releaseParked()
+        _ = await rest.value
+
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(101...200))
+    }
+
+    func testAnotherClientsPromptShowsWhileTheChatHoldsOnlyItsNewestRows() async {
+        let rows = (1...40).map(alternating)
+        let chat = await openChat(pages: [0: rows], loadsRestOfNewestPage: false)
+        chat.pages.set(0, rows + [row(41, "user", "From the desktop")])
+        chat.receive(event(1, "message.start"))
+        await waitUntil("the saved prompt shows") { chat.model.messages.last?.content == "From the desktop" }
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(21...41))
     }
 
     func testToolRowsPairWithTheirCallsAndShowTheFullOutput() async throws {

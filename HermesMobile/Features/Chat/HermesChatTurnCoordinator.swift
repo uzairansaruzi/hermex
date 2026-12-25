@@ -1627,7 +1627,8 @@ struct HermesLostTurn: Equatable {
                   self.activeStreamID != nil,
                   let fresh = try? await self.newestRows(attempt: attempt),
                   !Task.isCancelled, attempt == self.engine.generation, turns == self.turnsStarted else { return }
-            let unseen = fresh.rows.filter { HermesTranscriptHistory.id($0).map { !self.history.holds($0) } == true }
+            let held = fresh.rows.lastIndex { HermesTranscriptHistory.id($0).map(self.history.holds) == true }
+            let unseen = Array(fresh.rows[(held.map { $0 + 1 } ?? 0)...])
             let prompts = HermesTranscriptProjection.project(unseen, root: self.engine.storedKey ?? "").messages
                 .filter(TranscriptTurnClassifier.isTurnBoundary)
             guard prompts.count == 1, let prompt = prompts.first, prompt.role == "user" else { return }
