@@ -47,7 +47,7 @@ enum ToolCallDisplayFormatter {
         if errorText(from: object["error"]) != nil {
             return true
         }
-        if let exitCode = exitCode(from: object["exit_code"] ?? object["exitCode"]) {
+        if let exitCode = (object["exit_code"] ?? object["exitCode"])?.integer {
             return exitCode != 0
         }
         return false
@@ -124,7 +124,7 @@ enum ToolCallDisplayFormatter {
             sections.append(String(localized: "Error: \(error)"))
         }
 
-        if let exitCode = exitCode(from: object["exit_code"] ?? object["exitCode"]),
+        if let exitCode = (object["exit_code"] ?? object["exitCode"])?.integer,
            exitCode != 0 || sections.isEmpty {
             sections.append(String(localized: "Exit code: \(exitCode)"))
         }
@@ -236,20 +236,6 @@ enum ToolCallDisplayFormatter {
             return nil
         default:
             return nonEmptyString(from: value)
-        }
-    }
-
-    private static func exitCode(from value: JSONValue?) -> Int? {
-        guard let value else { return nil }
-
-        switch value {
-        case .number(let value):
-            guard value.isFinite else { return nil }
-            return Int(exactly: value.rounded(.towardZero))
-        case .string(let value):
-            return Int(value.trimmingCharacters(in: .whitespacesAndNewlines))
-        case .bool, .object, .array, .null:
-            return nil
         }
     }
 

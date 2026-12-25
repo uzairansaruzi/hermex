@@ -6,6 +6,15 @@ struct ToolCallLogRow: Equatable {
         case failure
         case running
         case interrupted
+
+        var text: String {
+            switch self {
+            case .success: String(localized: "Completed")
+            case .failure: String(localized: "Failed")
+            case .running: String(localized: "Running")
+            case .interrupted: String(localized: "Interrupted")
+            }
+        }
     }
 
     let icon: String
@@ -18,18 +27,9 @@ struct ToolCallLogRow: Equatable {
     var isFailure: Bool { status == .failure }
 
     var accessibilityLabel: String {
-        [summary, detail, diffCounts.map { DiffCountsLabel.spokenText(additions: $0.additions, deletions: $0.deletions) }, statusText]
+        [summary, detail, diffCounts.map { DiffCountsLabel.spokenText(additions: $0.additions, deletions: $0.deletions) }, status.text]
             .compactMap { $0 }
             .joined(separator: ", ")
-    }
-
-    var statusText: String {
-        switch status {
-        case .success: String(localized: "Completed")
-        case .failure: String(localized: "Failed")
-        case .running: String(localized: "Running")
-        case .interrupted: String(localized: "Interrupted")
-        }
     }
 }
 
@@ -43,7 +43,7 @@ struct ToolCallLogEntry: Identifiable, Equatable {
         switch row.status {
         case .success: row.summary
         case .failure: ToolCallSummaryFormatter.failureTitle(for: toolCall)
-        case .interrupted: row.statusText
+        case .interrupted: row.status.text
         case .running: ToolCallSummaryFormatter.runningTitle(for: toolCall)
         }
     }
@@ -219,13 +219,13 @@ enum ToolCallSummaryFormatter {
 
         switch kind {
         case .shell:
-            return firstString(in: args, keys: ["cmd", "command"])
+            return args.firstString(["cmd", "command"])
                 .map(unwrappingShellWrapper)
                 .flatMap(compacted)
         case .skill:
-            return firstString(in: args, keys: ["name", "skill"]).flatMap(compacted)
+            return args.firstString(["name", "skill"]).flatMap(compacted)
         case .memory:
-            return firstString(in: args, keys: ["target", "name", "action"]).flatMap(compacted)
+            return args.firstString(["target", "name", "action"]).flatMap(compacted)
         case .read:
             guard let path = readPath(args: args) else { return nil }
             let fileName = basename(path)
@@ -236,27 +236,26 @@ enum ToolCallSummaryFormatter {
         case .write:
             return changedFilesPreview(args: args)
         case .search, .web:
-            return firstString(in: args, keys: ["query", "pattern", "url", "uri"]).flatMap(compacted)
+            return args.firstString(["query", "pattern", "url", "uri"]).flatMap(compacted)
         case .list, .delegate, .unknown:
-            return firstString(
-                in: args,
-                keys: ["cmd", "command", "path", "file_path", "file", "uri", "url", "query", "pattern", "dir", "task", "name"]
+            return args.firstString(
+                ["cmd", "command", "path", "file_path", "file", "uri", "url", "query", "pattern", "dir", "task", "name"]
             )
             .flatMap(compacted)
         }
     }
 
     private static func readRange(args: [String: JSONValue]) -> String? {
-        guard let offset = integer(args["offset"]), offset > 0 else { return nil }
+        guard let offset = args["offset"]?.integer, offset > 0 else { return nil }
         guard let limitValue = args["limit"] else { return "L\(offset)" }
-        guard let limit = integer(limitValue), limit > 0 else { return nil }
+        guard let limit = limitValue.integer, limit > 0 else { return nil }
         guard limit > 1 else { return "L\(offset)" }
         let (end, overflow) = offset.addingReportingOverflow(limit - 1)
         return overflow ? nil : "L\(offset)-\(end)"
     }
 
     static func readPath(args: [String: JSONValue]) -> String? {
-        firstString(in: args, keys: ["path", "file_path", "file", "target", "name"])
+        args.firstString(["path", "file_path", "file", "target", "name"])
     }
 
     static func changedFilesPreview(args: [String: JSONValue]) -> String? {
@@ -462,30 +461,6 @@ enum ToolCallSummaryFormatter {
             }
         }
         return result
-    }
-
-    private static func firstString(in args: [String: JSONValue], keys: [String]) -> String? {
-        for key in keys {
-            if let value = string(args[key]) { return value }
-        }
-        return nil
-    }
-
-    private static func string(_ value: JSONValue?) -> String? {
-        guard case .string(let string)? = value else { return nil }
-        return nonEmpty(string)
-    }
-
-    private static func integer(_ value: JSONValue?) -> Int? {
-        switch value {
-        case .number(let number)?:
-            guard number.isFinite, number == number.rounded(.towardZero) else { return nil }
-            return Int(exactly: number)
-        case .string(let string)?:
-            return Int(string.trimmingCharacters(in: .whitespacesAndNewlines))
-        default:
-            return nil
-        }
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

@@ -252,7 +252,6 @@ private struct ChatCodeBlock: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCodeBlockLines = false
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
-    @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
     @State private var highlightedCode: NSAttributedString?
     @State private var showsAllDiffLines = false
 
@@ -358,28 +357,9 @@ private struct ChatCodeBlock: View {
         .padding(.bottom, diff.isCollapsible ? 12 : 16)
 
         if diff.isCollapsible {
-            Button {
-                chatDisclosureToggled()
+            ShowAllDiffLinesButton(isExpanded: showsAllDiffLines, lineCount: diff.lines.count) {
                 showsAllDiffLines.toggle()
-            } label: {
-                HStack(spacing: 6) {
-                    if showsAllDiffLines {
-                        Text("Show first \(MarkdownDiffFormatter.collapsedLineLimit) lines")
-                    } else {
-                        Text("Show all \(diff.lines.count) lines")
-                    }
-                    Image(systemName: showsAllDiffLines ? "chevron.up" : "chevron.down")
-                        .accessibilityHidden(true)
-                }
-                .font(AppFont.subheadline(weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.top, 11)
-                .padding(.bottom, 13)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.chatTactile(.compactControl))
-            .foregroundStyle(.tint)
-            .overlay(alignment: .top) { Divider() }
             .accessibilityHint("Copy includes every line.")
         }
     }

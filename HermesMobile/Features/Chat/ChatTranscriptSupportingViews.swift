@@ -1333,6 +1333,34 @@ struct NotificationOfferRow: View {
     }
 }
 
+private extension View {
+    func noticeCard() -> some View {
+        padding(12)
+            .background(.appMaterial(.ultraThinMaterial))
+            .clipShape(RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous)
+                    .stroke(Color(.appSeparator).opacity(0.45), lineWidth: 0.5)
+            )
+    }
+}
+
+private struct NoticeDismissButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(AppFont.footnote(weight: .semibold))
+                .foregroundStyle(.appSecondary)
+                .frame(minWidth: 28, minHeight: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Dismiss")
+    }
+}
+
 struct PinnedLocalNoticeStack: View {
     let notices: [String]
 
@@ -1351,13 +1379,7 @@ struct PinnedLocalNoticeStack: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(12)
-                .background(.appMaterial(.ultraThinMaterial))
-                .clipShape(RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous)
-                        .stroke(Color(.appSeparator).opacity(0.45), lineWidth: 0.5)
-                )
+                .noticeCard()
             }
         }
         .frame(maxWidth: .infinity)
@@ -1392,23 +1414,9 @@ struct HostNoticeRow: View {
                 .accessibilityLabel(accessibilityLabel)
                 .accessibilityValue(waitingCount > 0 ? Text("\(waitingCount) more") : Text(verbatim: ""))
 
-            Button(action: dismiss) {
-                Image(systemName: "xmark")
-                    .font(AppFont.footnote(weight: .semibold))
-                    .foregroundStyle(.appSecondary)
-                    .frame(minWidth: 28, minHeight: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
+            NoticeDismissButton(action: dismiss)
         }
-        .padding(12)
-        .background(.appMaterial(.ultraThinMaterial))
-        .clipShape(RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous)
-                .stroke(Color(.appSeparator).opacity(0.45), lineWidth: 0.5)
-        )
+        .noticeCard()
         .shadow(color: Color.black.opacity(0.12), radius: 10, y: 4)
         .accessibilityElement(children: .contain)
         .alert(Text(verbatim: notice.text), isPresented: $showsDetail) {
@@ -1555,24 +1563,10 @@ struct ShortcutTextNotice: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if origin != nil {
-                Button(action: dismiss) {
-                    Image(systemName: "xmark")
-                        .font(AppFont.footnote(weight: .semibold))
-                        .foregroundStyle(.appSecondary)
-                        .frame(minWidth: 28, minHeight: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss")
+                NoticeDismissButton(action: dismiss)
             }
         }
-        .padding(12)
-        .background(.appMaterial(.ultraThinMaterial))
-        .clipShape(RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous)
-                .stroke(Color(.appSeparator).opacity(0.45), lineWidth: 0.5)
-        )
+        .noticeCard()
         .shadow(color: Color.black.opacity(0.12), radius: 10, y: 4)
         .accessibilityElement(children: .contain)
     }
