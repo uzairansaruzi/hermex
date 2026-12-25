@@ -114,32 +114,16 @@ enum TranscriptLinkPreviewEligibility {
             return nil
         }
 
-        let key = content as NSString
-        if let cached = storage.object(forKey: key) {
-            return cached.url
-        }
-
-        let url = TranscriptLinkPreviewExtractor.firstWebURL(in: content)
-        storage.setObject(Box(url), forKey: key)
-        return url
+        return scans.value(for: content) { TranscriptLinkPreviewExtractor.firstWebURL(in: content) }
     }
 
     static func removeAll() {
-        storage.removeAllObjects()
+        scans.removeAll()
     }
 
     static func hasCachedScan(for content: String) -> Bool {
-        storage.object(forKey: content as NSString) != nil
+        scans.contains(content)
     }
 
-    private final class Box {
-        let url: URL?
-        init(_ url: URL?) { self.url = url }
-    }
-
-    private static let storage: NSCache<NSString, Box> = {
-        let cache = NSCache<NSString, Box>()
-        cache.countLimit = 240
-        return cache
-    }()
+    private static let scans = MemoCache<URL?>(countLimit: 240)
 }

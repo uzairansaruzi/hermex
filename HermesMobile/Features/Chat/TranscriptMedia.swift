@@ -139,66 +139,27 @@ enum TranscriptMediaSegment: Equatable {
 }
 
 enum TranscriptMediaSegmentCache {
-    private static let storage: NSCache<Key, Box> = {
-        let cache = NSCache<Key, Box>()
-        cache.countLimit = 240
-        return cache
-    }()
-
-    private final class Key: NSObject {
-        let markdown: String
-        let workspaceRoot: String?
-        let resolvesBarePaths: Bool
-
-        init(markdown: String, workspaceRoot: String?, resolvesBarePaths: Bool) {
-            self.markdown = markdown
-            self.workspaceRoot = workspaceRoot
-            self.resolvesBarePaths = resolvesBarePaths
-        }
-
-        override var hash: Int {
-            var hasher = Hasher()
-            hasher.combine(markdown)
-            hasher.combine(workspaceRoot)
-            hasher.combine(resolvesBarePaths)
-            return hasher.finalize()
-        }
-
-        override func isEqual(_ object: Any?) -> Bool {
-            guard let other = object as? Key else { return false }
-            return markdown == other.markdown && workspaceRoot == other.workspaceRoot
-                && resolvesBarePaths == other.resolvesBarePaths
-        }
-    }
-
-    private final class Box {
-        let segments: [TranscriptMediaSegment]
-        init(_ segments: [TranscriptMediaSegment]) { self.segments = segments }
-    }
+    private static let cache = MemoCache<[TranscriptMediaSegment]>(countLimit: 240)
 
     static func segments(in markdown: String, workspaceRoot: String?, resolvesBarePaths: Bool = false,
                          isStreaming: Bool) -> [TranscriptMediaSegment] {
-        guard !isStreaming else {
-            return TranscriptMediaParser.segments(in: markdown, workspaceRoot: workspaceRoot, resolvesBarePaths: resolvesBarePaths)
+        func parse() -> [TranscriptMediaSegment] {
+            TranscriptMediaParser.segments(in: markdown, workspaceRoot: workspaceRoot, resolvesBarePaths: resolvesBarePaths)
         }
-
-        let key = Key(markdown: markdown, workspaceRoot: workspaceRoot, resolvesBarePaths: resolvesBarePaths)
-        if let cached = storage.object(forKey: key) {
-            return cached.segments
-        }
-
-        let segments = TranscriptMediaParser.segments(in: markdown, workspaceRoot: workspaceRoot,
-                                                      resolvesBarePaths: resolvesBarePaths)
-        storage.setObject(Box(segments), forKey: key)
-        return segments
+        guard !isStreaming else { return parse() }
+        return cache.value(for: key(markdown, workspaceRoot, resolvesBarePaths), compute: parse)
     }
 
     static func removeAll() {
-        storage.removeAllObjects()
+        cache.removeAll()
     }
 
     static func hasCachedSegments(in markdown: String, workspaceRoot: String?) -> Bool {
-        storage.object(forKey: Key(markdown: markdown, workspaceRoot: workspaceRoot, resolvesBarePaths: false)) != nil
+        cache.contains(key(markdown, workspaceRoot, false))
+    }
+
+    private static func key(_ markdown: String, _ workspaceRoot: String?, _ resolvesBarePaths: Bool) -> String {
+        "\(resolvesBarePaths)|\(workspaceRoot.map { "\($0.utf8.count):\($0)" } ?? "none")|\(markdown)"
     }
 }
 

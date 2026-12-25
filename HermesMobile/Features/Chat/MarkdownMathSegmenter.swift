@@ -303,39 +303,13 @@ extension [MarkdownMathSegment] {
 }
 
 enum MarkdownMathLayoutCache {
-    static let maxCachedCharacterCount = 100_000
-
-    private static let storage: NSCache<NSString, Box> = {
-        let cache = NSCache<NSString, Box>()
-        cache.countLimit = 240
-        return cache
-    }()
-
-    private final class Box {
-        let layout: MarkdownMathLayout
-        init(_ layout: MarkdownMathLayout) { self.layout = layout }
-    }
+    private static let cache = MemoCache<MarkdownMathLayout>(countLimit: 240)
 
     static func layout(for content: String) -> MarkdownMathLayout {
-        guard content.count <= maxCachedCharacterCount else {
-            return computeLayout(for: content)
-        }
-
-        let key = content as NSString
-        if let cached = storage.object(forKey: key) {
-            return cached.layout
-        }
-
-        let layout = computeLayout(for: content)
-        storage.setObject(Box(layout), forKey: key)
-        return layout
+        cache.value(for: content) { uncachedLayout(for: content) }
     }
 
     static func uncachedLayout(for content: String) -> MarkdownMathLayout {
-        computeLayout(for: content)
-    }
-
-    private static func computeLayout(for content: String) -> MarkdownMathLayout {
         if MarkdownMathFormatter.mayContainDisplayMath(content) {
             let segments = MarkdownMathSegmenter.segments(in: content)
             if segments.containsMath { return .segmented(segments) }
@@ -344,10 +318,10 @@ enum MarkdownMathLayoutCache {
     }
 
     static func removeAll() {
-        storage.removeAllObjects()
+        cache.removeAll()
     }
 
     static func hasCachedLayout(for content: String) -> Bool {
-        storage.object(forKey: content as NSString) != nil
+        cache.contains(content)
     }
 }

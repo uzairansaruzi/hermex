@@ -60,23 +60,12 @@ enum MarkdownDiffFormatter {
               languages.contains(normalized)
         else { return nil }
 
-        let key = code as NSString
-        if let cached = cache.object(forKey: key) { return cached.document }
-        let document = !code.isEmpty && MarkdownHighlightPolicy.fitsSizeLimits(code) ? parse(code) : nil
-        if let document { cache.setObject(CacheBox(document), forKey: key) }
-        return document
+        return cache.value(for: code) {
+            !code.isEmpty && MarkdownHighlightPolicy.fitsSizeLimits(code) ? parse(code) : nil
+        }
     }
 
-    private static let cache: NSCache<NSString, CacheBox> = {
-        let cache = NSCache<NSString, CacheBox>()
-        cache.countLimit = 64
-        return cache
-    }()
-
-    private final class CacheBox {
-        let document: MarkdownDiffDocument
-        init(_ document: MarkdownDiffDocument) { self.document = document }
-    }
+    private static let cache = MemoCache<MarkdownDiffDocument?>(countLimit: 64)
 
     static func parse(_ code: String) -> MarkdownDiffDocument {
         var lines: [MarkdownDiffLine] = []
