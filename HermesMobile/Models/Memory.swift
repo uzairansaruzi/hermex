@@ -57,16 +57,16 @@ struct MemoryResponse: Decodable, Equatable {
         memory = try container.decodeIfPresent(String.self, forKey: .memory)
         user = try container.decodeIfPresent(String.self, forKey: .user)
         soul = try container.decodeIfPresent(String.self, forKey: .soul)
-        memoryMtime = try container.decodeFlexibleDoubleIfPresent(forKey: .memoryMtime)
-        userMtime = try container.decodeFlexibleDoubleIfPresent(forKey: .userMtime)
-        soulMtime = try container.decodeFlexibleDoubleIfPresent(forKey: .soulMtime)
+        memoryMtime = container.decodeLossyDoubleIfPresent(forKey: .memoryMtime)
+        userMtime = container.decodeLossyDoubleIfPresent(forKey: .userMtime)
+        soulMtime = container.decodeLossyDoubleIfPresent(forKey: .soulMtime)
         projectContext = try container.decodeIfPresent(String.self, forKey: .projectContext)
         projectContextName = try container.decodeIfPresent(String.self, forKey: .projectContextName)
         projectContextWorkspace = try container.decodeIfPresent(
             String.self,
             forKey: .projectContextWorkspace
         )
-        projectContextMtime = try container.decodeFlexibleDoubleIfPresent(forKey: .projectContextMtime)
+        projectContextMtime = container.decodeLossyDoubleIfPresent(forKey: .projectContextMtime)
         if let flag = try? container.decode(Bool.self, forKey: .projectContextShadowed) {
             projectContextShadowed = flag
         } else if let list = try? container.nestedUnkeyedContainer(forKey: .projectContextShadowed) {

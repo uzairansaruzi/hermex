@@ -56,7 +56,6 @@ final class APIClientCronEndpointTests: APIClientTestCase {
         let lastRunAt = try XCTUnwrap(first.lastRunAt)
         XCTAssertEqual(nextRunAt.date.timeIntervalSince1970, 1_777_978_800, accuracy: 0.1)
         XCTAssertEqual(lastRunAt.date.timeIntervalSince1970, 1_777_892_400, accuracy: 0.1)
-        XCTAssertFalse(nextRunAt.formatted.isEmpty)
         XCTAssertEqual(first.skills, ["summarize", "notify"])
         XCTAssertEqual(first.status, .active)
 
@@ -110,7 +109,7 @@ final class APIClientCronEndpointTests: APIClientTestCase {
                 "job_id": "job-new",
                 "name": "Morning digest",
                 "prompt": "Summarize overnight activity",
-                "schedule": "0 7 * * *",
+                "schedule": {"kind": "cron", "expr": "0 7 * * *"},
                 "enabled": true,
                 "state": "scheduled",
                 "model": "@openai:gpt-5.5",
@@ -209,22 +208,15 @@ final class APIClientCronEndpointTests: APIClientTestCase {
     }
 
     func testCronJobIDMutationsBuildExpectedPathsAndBodies() async throws {
-        var expectedRequests: [(path: String, reason: String?)] = [
-            ("/api/crons/run", nil),
-            ("/api/crons/pause", "Manual pause"),
-            ("/api/crons/resume", nil),
-            ("/api/crons/delete", nil)
-        ]
+        var expectedPaths = ["/api/crons/run", "/api/crons/pause", "/api/crons/resume", "/api/crons/delete"]
 
         let client = makeClient { request in
-            let expected = expectedRequests.removeFirst()
-            XCTAssertEqual(request.url?.path, expected.path)
+            XCTAssertEqual(request.url?.path, expectedPaths.removeFirst())
             XCTAssertEqual(request.httpMethod, "POST")
 
             let data = try XCTUnwrap(apiTestBodyData(from: request))
             let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
             XCTAssertEqual(body?["job_id"] as? String, "job123")
-            XCTAssertEqual(body?["reason"] as? String, expected.reason)
 
             return apiTestJSONResponse("""
             {
@@ -240,7 +232,7 @@ final class APIClientCronEndpointTests: APIClientTestCase {
         }
 
         let runResponse = try await client.runCron(jobID: "job123")
-        let pauseResponse = try await client.pauseCron(jobID: "job123", reason: "Manual pause")
+        let pauseResponse = try await client.pauseCron(jobID: "job123")
         let resumeResponse = try await client.resumeCron(jobID: "job123")
         let deleteResponse = try await client.deleteCron(jobID: "job123")
 
@@ -248,6 +240,6 @@ final class APIClientCronEndpointTests: APIClientTestCase {
         XCTAssertEqual(pauseResponse.job?.jobId, "job123")
         XCTAssertEqual(resumeResponse.job?.jobId, "job123")
         XCTAssertEqual(deleteResponse.job?.jobId, "job123")
-        XCTAssertTrue(expectedRequests.isEmpty)
+        XCTAssertTrue(expectedPaths.isEmpty)
     }
 }

@@ -221,11 +221,9 @@ struct CronJobEditorSheet: View {
                     errorMessage: configuration.skillsErrorMessage,
                     onRetry: { Task { await configuration.loadSkills() } },
                     onToggle: { name in
-                        draft.applySkillSelection(
-                            CronJobEditorDraft.togglingSkill(name, in: draft.skills)
-                        )
+                        draft.skills = CronJobEditorDraft.togglingSkill(name, in: draft.skills)
                     },
-                    onClear: { draft.applySkillSelection([]) }
+                    onClear: { draft.skills = [] }
                 )
             }
             .sheet(isPresented: $isPresentingProfilePicker) {

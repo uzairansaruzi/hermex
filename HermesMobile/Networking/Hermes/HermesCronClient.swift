@@ -56,7 +56,7 @@ import Foundation
         return try Self.job(try await send(.cronUpdate(id: jobID, profile: profile, updates: updates)))
     }
 
-    func pauseCron(jobID: String, profile: String?, reason _: String?) async throws -> CronMutationResponse {
+    func pauseCron(jobID: String, profile: String?) async throws -> CronMutationResponse {
         try Self.job(try await send(.cronPause(id: jobID, profile: profile)))
     }
 

@@ -14,9 +14,9 @@ Lives in: `HermesMobile/Features/Tasks/CronScheduleHumanizer.swift`
 
 Lives in: `HermesMobile/Features/Tasks/CronScheduleHumanizer.swift`
 
-## Pin calendar and time zone when formatting cron times
+## Pin the time zone when formatting cron times
 
-`CronScheduleHumanizer.timeText` formats the clock time with the same calendar and time zone the `DateComponents` were built in, so the rendered time is the one cron will actually fire at.
+`CronScheduleHumanizer` formats the clock time in GMT, the time zone `TaskScheduleSelection.time` is built in, so the rendered time is the one cron will actually fire at.
 
 Lives in: `HermesMobile/Features/Tasks/CronScheduleHumanizer.swift`
 

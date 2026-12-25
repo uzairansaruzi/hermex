@@ -184,9 +184,7 @@ final class TaskDetailViewModel {
         }
     }
 
-    typealias RunOutcome = CronRunOutcome
-
-    func outcome(of run: CronRunHistoryItem) -> RunOutcome? {
+    func outcome(of run: CronRunHistoryItem) -> CronRunOutcome? {
         if run.isRunning { return .running }
         if let recorded = run.recordedOutcome { return recorded }
         let runsAreSessions = client.cronFeatures.runsAreSessions
@@ -309,10 +307,6 @@ final class TaskDetailViewModel {
 
     func clearActionError() {
         actionErrorMessage = nil
-    }
-
-    func clearActionNotice() {
-        actionNotice = nil
     }
 
     enum RunNowState: Equatable { case idle, requested, running }
@@ -530,9 +524,9 @@ final class TaskDetailViewModel {
         return code == .timedOut || code == .networkConnectionLost
     }
 
-    func pause(reason: String? = nil) async -> Bool {
+    func pause() async -> Bool {
         let success = await mutateJob { jobID in
-            try await client.pauseCron(jobID: jobID, profile: job.profile, reason: reason)
+            try await client.pauseCron(jobID: jobID, profile: job.profile)
         }
         if success {
             runningElapsed = nil
