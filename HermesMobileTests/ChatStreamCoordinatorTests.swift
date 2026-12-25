@@ -18,11 +18,11 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         coordinator.start(streamID: "stream-123", replayAfterSeq: 4, recoveryState: .reconnecting)
 
         let url = try XCTUnwrap(streamClient.startedURLs.first)
-        let queryItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let query = apiTestQuery(url)
         XCTAssertEqual(url.path, "/api/chat/stream")
-        XCTAssertEqual(queryItems.first(where: { $0.name == "stream_id" })?.value, "stream-123")
-        XCTAssertEqual(queryItems.first(where: { $0.name == "replay" })?.value, "1")
-        XCTAssertEqual(queryItems.first(where: { $0.name == "after_seq" })?.value, "4")
+        XCTAssertEqual(query["stream_id"], "stream-123")
+        XCTAssertEqual(query["replay"], "1")
+        XCTAssertEqual(query["after_seq"], "4")
         XCTAssertEqual(coordinator.activeStreamID, "stream-123")
         XCTAssertEqual(coordinator.recoveryState, .reconnecting)
         XCTAssertTrue(coordinator.isReplayConnection)
@@ -231,10 +231,9 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
 
         await coordinator.reconnectIfNeeded()
 
-        let resumedURL = try XCTUnwrap(streamClient.startedURLs.last)
-        let queryItems = URLComponents(url: resumedURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertNil(queryItems.first(where: { $0.name == "replay" }))
-        XCTAssertNil(queryItems.first(where: { $0.name == "after_seq" }))
+        let query = apiTestQuery(try XCTUnwrap(streamClient.startedURLs.last))
+        XCTAssertNil(query["replay"])
+        XCTAssertNil(query["after_seq"])
     }
 
     @MainActor
@@ -672,10 +671,9 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
 
         await coordinator.reconnectIfNeeded()
 
-        let replayURL = try XCTUnwrap(streamClient.startedURLs.last)
-        let queryItems = URLComponents(url: replayURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertEqual(queryItems.first(where: { $0.name == "replay" })?.value, "1")
-        XCTAssertEqual(queryItems.first(where: { $0.name == "after_seq" })?.value, "9")
+        let query = apiTestQuery(streamClient.startedURLs.last)
+        XCTAssertEqual(query["replay"], "1")
+        XCTAssertEqual(query["after_seq"], "9")
         XCTAssertFalse(coordinator.isConnectionSuspended)
     }
 
@@ -984,34 +982,19 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         coordinator.start(streamID: "stream-123")
         coordinator.markProgress(now: start)
 
-        let enteredChecking = LockedBox(0)
-        withObservationTracking {
-            _ = coordinator.recoveryState
-        } onChange: {
-            enteredChecking.increment()
-        }
+        let enteredChecking = observedChanges(of: coordinator.recoveryState)
         await coordinator.recoverStaleStreamIfNeeded(now: start.addingTimeInterval(12.1))
         XCTAssertEqual(enteredChecking.value, 1)
         XCTAssertEqual(coordinator.recoveryState, .checking)
         XCTAssertEqual(statusRequests, 1)
 
-        let cooldown = LockedBox(0)
-        withObservationTracking {
-            _ = coordinator.recoveryState
-        } onChange: {
-            cooldown.increment()
-        }
+        let cooldown = observedChanges(of: coordinator.recoveryState)
         await coordinator.recoverStaleStreamIfNeeded(now: start.addingTimeInterval(13))
         XCTAssertEqual(cooldown.value, 0)
         XCTAssertEqual(coordinator.recoveryState, .checking)
         XCTAssertEqual(statusRequests, 1)
 
-        let returnedToIdle = LockedBox(0)
-        withObservationTracking {
-            _ = coordinator.recoveryState
-        } onChange: {
-            returnedToIdle.increment()
-        }
+        let returnedToIdle = observedChanges(of: coordinator.recoveryState)
         coordinator.markProgress(now: start.addingTimeInterval(13))
         XCTAssertEqual(returnedToIdle.value, 1)
         XCTAssertEqual(coordinator.recoveryState, .idle)
@@ -1178,10 +1161,9 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         await fulfillment(of: [reconnected], timeout: 2)
         XCTAssertEqual(streamClient.startedURLs.count, 2)
 
-        let resumedURL = try XCTUnwrap(streamClient.startedURLs.last)
-        let queryItems = URLComponents(url: resumedURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertEqual(queryItems.first(where: { $0.name == "replay" })?.value, "1")
-        XCTAssertEqual(queryItems.first(where: { $0.name == "after_seq" })?.value, "4")
+        let query = apiTestQuery(streamClient.startedURLs.last)
+        XCTAssertEqual(query["replay"], "1")
+        XCTAssertEqual(query["after_seq"], "4")
         XCTAssertTrue(coordinator.isReplayConnection)
         XCTAssertEqual(delegate.saveSnapshotCount, 1)
         XCTAssertEqual(liveActivityManager.markStaleCount, 1)
@@ -1267,10 +1249,9 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
 
         await coordinator.reconnectIfNeeded()
 
-        let resumedURL = try XCTUnwrap(streamClient.startedURLs.last)
-        let queryItems = URLComponents(url: resumedURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertEqual(queryItems.first(where: { $0.name == "stream_id" })?.value, "stream-new")
-        XCTAssertEqual(queryItems.first(where: { $0.name == "after_seq" })?.value, "0")
+        let query = apiTestQuery(streamClient.startedURLs.last)
+        XCTAssertEqual(query["stream_id"], "stream-new")
+        XCTAssertEqual(query["after_seq"], "0")
     }
 
     @MainActor
@@ -1331,12 +1312,7 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
 
         coordinator.start(streamID: "stream-error")
         XCTAssertNil(coordinator.latestRunEnding, "A new run clears the previous ending")
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 12.25,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
+        streamClient.emitMetering(tps: 12.25)
         XCTAssertEqual(coordinator.liveTokensPerSecond, 12.25)
         streamClient.emit(.error("server failed"))
         XCTAssertNil(coordinator.activeStreamID)
@@ -1346,12 +1322,7 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         XCTAssertEqual(coordinator.latestRunEnding?.ending, .failed)
 
         coordinator.start(streamID: "stream-cancel")
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 24.5,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
+        streamClient.emitMetering(tps: 24.5)
         XCTAssertEqual(coordinator.liveTokensPerSecond, 24.5)
         let response = try await coordinator.cancelActiveStream()
         XCTAssertEqual(response?.ok, true)
@@ -1394,63 +1365,25 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         let coordinator = makeCoordinator(streamClient: streamClient, delegate: delegate)
 
         coordinator.start(streamID: "stream-one")
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 12.25,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
+        streamClient.emitMetering(tps: 12.25)
         XCTAssertEqual(coordinator.liveTokensPerSecond, 12.25)
 
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 99,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "another-session"
-        )))
+        streamClient.emitMetering(tps: 99, session: "another-session")
         XCTAssertEqual(coordinator.liveTokensPerSecond, 12.25)
 
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 12.25,
-            isTokensPerSecondAvailable: true,
-            isEstimated: true,
-            sessionId: "session-abc"
-        )))
+        streamClient.emitMetering(tps: 12.25, estimated: true)
         XCTAssertNil(coordinator.liveTokensPerSecond)
 
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 24.5,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
+        streamClient.emitMetering(tps: 24.5)
         _ = coordinator.prepareForSessionLoad()
         XCTAssertNil(coordinator.liveTokensPerSecond)
 
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 24.5,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
+        streamClient.emitMetering(tps: 24.5)
         coordinator.start(streamID: "stream-two")
         XCTAssertNil(coordinator.liveTokensPerSecond)
 
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 36.75,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
-        streamClient.emit(.done(DoneStreamEvent(usage: ContextWindowSnapshot(
-            contextLength: nil,
-            thresholdTokens: nil,
-            lastPromptTokens: nil,
-            inputTokens: nil,
-            outputTokens: nil,
-            estimatedCost: nil,
-            tokensPerSecond: 40.5
-        ))))
+        streamClient.emitMetering(tps: 36.75)
+        streamClient.emit(.done(DoneStreamEvent(usage: usage(tokensPerSecond: 40.5))))
 
         XCTAssertNil(coordinator.liveTokensPerSecond)
         XCTAssertEqual(delegate.donePayloads.last?.usage?.tokensPerSecond, 40.5)
@@ -1463,12 +1396,7 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         let coordinator = makeCoordinator(streamClient: streamClient, delegate: delegate)
 
         coordinator.start(streamID: "stream-one")
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 12.25,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
+        streamClient.emitMetering(tps: 12.25)
         XCTAssertEqual(coordinator.liveTokensPerSecond, 12.25)
 
         streamClient.emit(.transportError("Connection lost"))
@@ -1492,34 +1420,14 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
         streamClient.emit(.done(DoneStreamEvent()))
         XCTAssertTrue(coordinator.hasCompletedCurrentResponse)
 
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 12.5,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
+        streamClient.emitMetering(tps: 12.5)
         XCTAssertEqual(coordinator.liveTokensPerSecond, 12.5)
 
-        let duplicate = LockedBox(0)
-        withObservationTracking {
-            _ = coordinator.liveTokensPerSecond
-        } onChange: {
-            duplicate.increment()
-        }
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 12.5,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "session-abc"
-        )))
+        let duplicate = observedChanges(of: coordinator.liveTokensPerSecond)
+        streamClient.emitMetering(tps: 12.5)
         XCTAssertEqual(duplicate.value, 0)
 
-        streamClient.emit(.metering(MeteringStreamEvent(
-            tokensPerSecond: 99,
-            isTokensPerSecondAvailable: true,
-            isEstimated: false,
-            sessionId: "other-session"
-        )))
+        streamClient.emitMetering(tps: 99, session: "other-session")
         XCTAssertEqual(coordinator.liveTokensPerSecond, 12.5, "foreign session metering ignored")
 
         streamClient.emit(.streamEnd)
@@ -1891,4 +1799,18 @@ private final class CoordinatorDelegateSpy: ChatStreamCoordinatorDelegate {
     func streamCoordinatorEnqueuePendingSteerLeftover(_ text: String) -> Bool {
         true
     }
+}
+
+private extension SpySSEStreamingClient {
+    @MainActor
+    func emitMetering(tps: Double, estimated: Bool = false, session: String = "session-abc") {
+        emit(.metering(MeteringStreamEvent(tokensPerSecond: tps, isTokensPerSecondAvailable: true, isEstimated: estimated,
+                                           sessionId: session)))
+    }
+}
+
+private func observedChanges<Value>(of value: @autoclosure () -> Value) -> LockedBox<Int> {
+    let changes = LockedBox(0)
+    withObservationTracking { _ = value() } onChange: { changes.increment() }
+    return changes
 }

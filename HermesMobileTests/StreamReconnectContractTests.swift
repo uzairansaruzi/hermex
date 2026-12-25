@@ -36,7 +36,7 @@ final class StreamReconnectContractTests: APIClientTestCase {
         await waitUntil("the replay connection starts") { streamClient.startedURLs.count == 2 }
 
         let replayURL = try XCTUnwrap(streamClient.startedURLs.last)
-        let query = queryDictionary(of: replayURL)
+        let query = apiTestQuery(replayURL)
         XCTAssertEqual(replayURL.path, "/api/chat/stream")
         XCTAssertEqual(query["stream_id"], "stream-123")
         XCTAssertEqual(query["replay"], "1")
@@ -115,7 +115,7 @@ final class StreamReconnectContractTests: APIClientTestCase {
         )
         XCTAssertEqual(viewModel.streamingAssistantMessageID, "assistant-existing")
         XCTAssertNil(viewModel.sendErrorMessage)
-        XCTAssertEqual(queryDictionary(of: try XCTUnwrap(streamClient.startedURLs.first))["stream_id"], "stream-existing")
+        XCTAssertEqual(apiTestQuery(try XCTUnwrap(streamClient.startedURLs.first))["stream_id"], "stream-existing")
 
         streamClient.playArmedConnectionScript()
         viewModel.flushPendingStreamingContent()
@@ -190,10 +190,5 @@ final class StreamReconnectContractTests: APIClientTestCase {
     @MainActor
     private func assistantContents(of viewModel: ChatViewModel) -> [String] {
         viewModel.messages.filter { $0.role == "assistant" }.compactMap(\.content)
-    }
-
-    private func queryDictionary(of url: URL) -> [String: String] {
-        let queryItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        return Dictionary(uniqueKeysWithValues: queryItems.map { ($0.name, $0.value ?? "") })
     }
 }
