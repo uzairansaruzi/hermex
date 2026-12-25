@@ -24,11 +24,6 @@ import XCTest
         return try JSONDecoder().decode(BotJSON.self, from: data)
     }
 
-    override func tearDown() {
-        FixtureStatusProtocol.status = nil
-        super.tearDown()
-    }
-
     func testFixturesWereCapturedAtThePin() throws {
         let manifest = try fixture("manifest")
         XCTAssertEqual(manifest["version"].text, HermesCompatibility.testedVersion)
@@ -42,14 +37,14 @@ import XCTest
 
     func testCapturedStatusPassesTheClientAuthGate() async throws {
         let status = try fixture("status")
-        FixtureStatusProtocol.status = try JSONEncoder().encode(status)
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [FixtureStatusProtocol.self]
+        let configuration = HermesHostFixture.configuration { request in
+            request.url?.path == "/api/status" ? .json(200, status) : .json(404, .object([:]))
+        }
         let client = BotClient(connection: BotConnection(id: UUID(), name: "Host", address: URL(string: "https://hermes.example")!,
                                                          username: "user", password: "fixture"),
                                configuration: configuration) { _ in
             XCTFail("The fixture never reaches the socket")
-            return FixtureUnreachableSocket()
+            return BotScriptedSocket()
         }
         do {
             try await client.connect()
@@ -234,25 +229,4 @@ import XCTest
         XCTAssertEqual(events.last?["type"].text, "session.info")
         XCTAssertEqual(events.last?["payload"]["running"].flag, false)
     }
-}
-
-private final class FixtureStatusProtocol: URLProtocol {
-    static var status: Data?
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        let body = request.url?.path == "/api/status" ? Self.status : nil
-        let response = HTTPURLResponse(url: request.url!, statusCode: body == nil ? 404 : 200, httpVersion: nil,
-                                       headerFields: ["Content-Type": "application/json"])!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: body ?? Data("{}".utf8))
-        client?.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
-}
-
-private struct FixtureUnreachableSocket: BotSocket {
-    func receive() async throws -> URLSessionWebSocketTask.Message { throw BotFailure.transport }
-    func send(_ message: URLSessionWebSocketTask.Message) async throws { throw BotFailure.transport }
-    func cancel() {}
 }

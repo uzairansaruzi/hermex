@@ -113,14 +113,15 @@ final class InsightsViewModelTests: XCTestCase {
     }
 
     func testLoadKeepsExistingAnalyticsVisibleWhileTimeframeRefreshes() async throws {
-        let client = DelayedInsightsClient(
-            firstResponse: try decodeInsights("""
+        let client = StubInsightsClient(
+            insightsResult: .success(try decodeInsights("""
             {
               "period_days": 30,
               "total_sessions": 5,
               "total_tokens": 350
             }
-            """)
+            """)),
+            sessionsResult: .failure(StubInsightsError())
         )
         let viewModel = InsightsViewModel(client: client)
 
@@ -129,22 +130,25 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.periodDays, 30)
         XCTAssertFalse(viewModel.isRefreshing, "a first load is not a refresh")
 
+        let held = expectation(description: "the refresh request is held")
+        client.holdNext = held
         viewModel.selectedTimeframe = .last7Days
         let refreshTask = Task { await viewModel.load() }
-        await fulfillment(of: [client.requestHeld], timeout: 5)
+        await fulfillment(of: [held], timeout: 5)
 
         XCTAssertTrue(viewModel.isLoading)
         XCTAssertTrue(viewModel.isRefreshing)
         XCTAssertEqual(viewModel.totalTokens, 350)
         XCTAssertEqual(viewModel.periodDays, 30)
 
-        client.completePendingRequest(with: .success(try decodeInsights("""
+        client.insightsResult = .success(try decodeInsights("""
         {
           "period_days": 7,
           "total_sessions": 2,
           "total_tokens": 125
         }
-        """)))
+        """))
+        client.release()
         await refreshTask.value
 
         XCTAssertEqual(viewModel.totalTokens, 125)
@@ -413,6 +417,8 @@ private final class StubInsightsClient: InsightsDataClient {
     nonisolated let insightsFeatures: InsightsFeatures
     private(set) var requestedDays: [Int] = []
     private(set) var sessionsRequests = 0
+    var holdNext: XCTestExpectation?
+    private var held: CheckedContinuation<Void, Never>?
 
     init(insightsResult: Result<InsightsResponse, Error>, sessionsResult: Result<SessionsResponse, Error>,
          features: InsightsFeatures = .webui) {
@@ -423,8 +429,14 @@ private final class StubInsightsClient: InsightsDataClient {
 
     func insights(days: Int) async throws -> InsightsResponse {
         requestedDays.append(days)
+        if let holding = holdNext {
+            holdNext = nil
+            await withCheckedContinuation { held = $0; holding.fulfill() }
+        }
         return try insightsResult.get()
     }
+
+    func release() { held?.resume(); held = nil }
 
     func sessions() async throws -> SessionsResponse {
         sessionsRequests += 1
@@ -443,46 +455,5 @@ private final class StubInsightsClient: InsightsDataClient {
 private struct StubInsightsError: LocalizedError {
     var errorDescription: String? {
         "Server insights unavailable"
-    }
-}
-
-@MainActor
-private final class DelayedInsightsClient: InsightsDataClient {
-    nonisolated var insightsFeatures: InsightsFeatures { .webui }
-    private var firstResponse: InsightsResponse?
-    private var pendingContinuation: CheckedContinuation<InsightsResponse, Error>?
-    let requestHeld = XCTestExpectation(description: "the refresh request is held")
-
-    init(firstResponse: InsightsResponse) {
-        self.firstResponse = firstResponse
-    }
-
-    func insights(days: Int) async throws -> InsightsResponse {
-        if let response = firstResponse {
-            firstResponse = nil
-            return response
-        }
-
-        return try await withCheckedThrowingContinuation { continuation in
-            pendingContinuation = continuation
-            requestHeld.fulfill()
-        }
-    }
-
-    func sessions() async throws -> SessionsResponse {
-        throw StubInsightsError()
-    }
-
-    func providers() async throws -> ProvidersResponse {
-        throw StubInsightsError()
-    }
-
-    func providerQuota(provider: String, refresh: Bool) async throws -> ProviderQuotaResponse {
-        throw StubInsightsError()
-    }
-
-    func completePendingRequest(with result: Result<InsightsResponse, Error>) {
-        pendingContinuation?.resume(with: result)
-        pendingContinuation = nil
     }
 }

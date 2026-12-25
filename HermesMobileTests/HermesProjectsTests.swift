@@ -119,27 +119,21 @@ import XCTest
         let connection = host.connection(record)
         serve([row("a", cwd: "/Users/me/launch")])
         host.always("projects.tree", .init(result: tree([])))
-        var wire: HeldTreeWire?
-        let list = SessionListViewModel(server: server, unreadStore: SessionUnreadStore(defaults: defaults), hermes: HermesSessionListSource(
-            connection: record, profile: "default", makeWire: { _ in
-                let held = HeldTreeWire(BotClient(http: connection))
-                wire = held
-                return held
-            }, preferences: defaults, changeDebounce: .zero, statusPollInterval: .seconds(3600), reconnectDelays: [.seconds(3600)]
-        ))
+        let list = makeList(connection)
         await list.openHermes()
-        let held = try XCTUnwrap(wire)
 
+        host.withhold("projects.tree")
         let holding = expectation(description: "the reload's lane read is held")
-        held.holdNext = holding
+        host.expect(holding, onNext: "projects.tree")
         let reload = Task { await list.openHermes() }
         await fulfillment(of: [holding], timeout: 5)
+        host.allow("projects.tree")
         host.always("projects.create", .init(result: .object(["project": .object(["id": .string("p_9")])])))
         host.always("projects.tree", .init(result: tree([node("p_9", "Launch", path: "/Users/me/launch", sessions: ["a"])])))
         let created = await list.createHermesProject(named: "Launch", color: "#7cb9ff", folder: "/Users/me/launch")
         XCTAssertEqual(created, "/Users/me/launch")
         XCTAssertEqual(list.projects.map(\.projectId), ["p_9"])
-        held.release()
+        host.releaseWithheld("projects.tree")
         await reload.value
 
         XCTAssertEqual(list.projects.map(\.projectId), ["p_9"])
@@ -363,36 +357,5 @@ import XCTest
 
     private func writes(_ host: BotSocketHost, _ methods: Set<String>) -> [[String: BotJSON]] {
         host.requests.filter { methods.contains($0["method"].text ?? "") }.compactMap { $0["params"].fields }
-    }
-
-    private final class HeldTreeWire: BotTransport {
-        private let inner: BotClient
-        var holdNext: XCTestExpectation?
-        private var held: CheckedContinuation<Void, Never>?
-
-        init(_ inner: BotClient) { self.inner = inner }
-
-        var replayEpoch: String? { inner.replayEpoch }
-        var onEvent: ((BotJSON) -> Void)? {
-            get { inner.onEvent }
-            set { inner.onEvent = newValue }
-        }
-        var onDisconnect: ((Error) -> Void)? {
-            get { inner.onDisconnect }
-            set { inner.onDisconnect = newValue }
-        }
-        func connect() async throws { try await inner.connect() }
-        func close() { inner.close() }
-        func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage {
-            try await inner.sessionPage(profile: profile, offset: offset, limit: limit, archived: archived, scheduled: scheduled)
-        }
-        func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-            let reply = try await inner.call(call, validateDispatch: validateDispatch)
-            guard call.method == "projects.tree", let holding = holdNext else { return reply }
-            holdNext = nil
-            await withCheckedContinuation { held = $0; holding.fulfill() }
-            return reply
-        }
-        func release() { held?.resume(); held = nil }
     }
 }

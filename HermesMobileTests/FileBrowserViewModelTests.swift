@@ -240,15 +240,25 @@ final class FileBrowserViewModelTests: APIClientTestCase {
 
     @MainActor
     func testStaleRootListingNeverOverwritesANewerOne() async throws {
-        let files = HeldFirstRootListing()
-        let viewModel = FileBrowserViewModel(files: files, defaults: defaults)
+        func listing(_ name: String) -> BotJSON {
+            .object(["path": .string("."), "entries": .array([.object(["name": .string(name), "path": .string(name), "type": .string("file")])])])
+        }
+        var requests = 0
+        let configuration = HermesHostFixture.configuration { _ in
+            requests += 1
+            return requests == 1 ? .park : .json(200, listing("new.txt"))
+        }
+        let held = expectation(description: "the first root listing is held")
+        HermesHostFixture.onPark = { held.fulfill() }
+        let server = try XCTUnwrap(URL(string: "https://example.test"))
+        let viewModel = try makeViewModel(client: APIClient(baseURL: server, session: URLSession(configuration: configuration)))
 
         let slowLoad = Task { await viewModel.loadInitialRootIfNeeded() }
-        await fulfillment(of: [files.firstListingHeld], timeout: 5)
+        await fulfillment(of: [held], timeout: 5)
         await viewModel.refresh()
         XCTAssertEqual(viewModel.tree.rootNodes.map(\.name), ["new.txt"])
 
-        await files.releaseFirstListing()
+        HermesHostFixture.releaseParked(.json(200, listing("old.txt")))
         await slowLoad.value
 
         XCTAssertEqual(viewModel.tree.rootNodes.map(\.name), ["new.txt"])
@@ -570,40 +580,5 @@ final class FileBrowserViewModelTests: APIClientTestCase {
         await preview.load()
         guard case .text(let file) = preview.preview else { return XCTFail("Expected a text preview") }
         XCTAssertEqual(file.content, "Selected file")
-    }
-}
-
-private actor HeldFirstRootListing: WorkspaceFileClient {
-    nonisolated let scope = "held-first-root-listing"
-    nonisolated let opensTopLevelFolders = false
-    nonisolated let firstListingHeld = XCTestExpectation(description: "the first root listing is held")
-    private var listings = 0
-    private var held: CheckedContinuation<Void, Never>?
-
-    func directoryList(path: String) async throws -> DirectoryListResponse {
-        listings += 1
-        guard listings == 1 else { return Self.listing("new.txt") }
-        await withCheckedContinuation {
-            held = $0
-            firstListingHeld.fulfill()
-        }
-        return Self.listing("old.txt")
-    }
-
-    func releaseFirstListing() {
-        held?.resume()
-        held = nil
-    }
-
-    func file(path: String) async throws -> FileResponse { throw URLError(.unsupportedURL) }
-    func rawFileData(path: String) async throws -> Data { throw URLError(.unsupportedURL) }
-    func rawFilePreviewData(path: String) async throws -> Data { throw URLError(.unsupportedURL) }
-    func imagePreviewData(path: String) async throws -> Data { throw URLError(.unsupportedURL) }
-    func mediaData(path: String) async throws -> Data { throw URLError(.unsupportedURL) }
-    func mediaExportData(path: String) async throws -> Data { throw URLError(.unsupportedURL) }
-
-    private static func listing(_ name: String) -> DirectoryListResponse {
-        try! JSONDecoder().decode(DirectoryListResponse.self, from: Data(
-            #"{"path": ".", "entries": [{"name": "\#(name)", "path": "\#(name)", "type": "file"}]}"#.utf8))
     }
 }
