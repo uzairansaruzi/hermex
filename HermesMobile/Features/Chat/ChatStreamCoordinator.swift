@@ -38,6 +38,7 @@ enum ChatStreamReconnectBackoff {
 struct ChatStreamLoadPreparation: Equatable {
     let activeStreamIDBeforeLoad: String?
     let shouldPrepareSuspendedStreamResume: Bool
+    let runGeneration: Int
 }
 
 struct ChatStreamSnapshotRestoreResult: Equatable {
@@ -294,8 +295,17 @@ final class ChatStreamCoordinator {
 
         return ChatStreamLoadPreparation(
             activeStreamIDBeforeLoad: activeStreamIDBeforeLoad,
-            shouldPrepareSuspendedStreamResume: activeStreamID == nil || isConnectionSuspended
+            shouldPrepareSuspendedStreamResume: activeStreamID == nil || isConnectionSuspended,
+            runGeneration: runGeneration
         )
+    }
+
+    func isOutdated(_ preparation: ChatStreamLoadPreparation, loadedActiveStreamID: String? = nil) -> Bool {
+        guard let endedStreamID = preparation.activeStreamIDBeforeLoad,
+              activeStreamID != endedStreamID,
+              runGeneration != preparation.runGeneration
+        else { return false }
+        return loadedActiveStreamID?.isEmpty != false || loadedActiveStreamID == endedStreamID
     }
 
     func shouldPreserveLocalOptimisticMessages(

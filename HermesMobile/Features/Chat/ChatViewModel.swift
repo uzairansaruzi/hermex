@@ -1987,6 +1987,9 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             let session = response.session
             let loadedMessages = session?.messages ?? []
             let loadedActiveStreamID = session?.activeStreamId?.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !streamCoordinator.isOutdated(
+                streamLoadPreparation, loadedActiveStreamID: loadedActiveStreamID
+            ) else { throw CancellationError() }
             var reloadedMessages = loadedMessages
             if let modelContext {
                 do {
@@ -2069,7 +2072,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 )
             )
         } catch {
-            guard !error.isCancellation else {
+            guard !error.isCancellation, !streamCoordinator.isOutdated(streamLoadPreparation) else {
                 if renderedCacheFirst {
                     revertCacheFirstPlaceholder(
                         cacheFirstPlaceholder,
