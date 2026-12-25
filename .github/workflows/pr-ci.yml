@@ -170,9 +170,8 @@ jobs:
 
       - name: Test without building
         id: tests
-        # ci/run_ios_tests.py enforces a 22-minute internal budget (with cleanup)
-        # inside this 25-minute hard cap so xcodebuild and the simulator shut down
-        # cleanly before downstream steps run.
+        # ci/run_ios_tests.py enforces a 22-minute internal budget inside this
+        # 25-minute hard cap, so it can still stop xcodebuild itself.
         timeout-minutes: 25
         env:
           SIMULATOR_UDID: ${{ steps.sim.outputs.udid }}

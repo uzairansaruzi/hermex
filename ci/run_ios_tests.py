@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Boot the CI simulator, run XCTest serially, and clean up processes and simulator."""
+"""Boot the CI simulator, run XCTest serially, and clean up its processes."""
 
 from contextlib import suppress
 from dataclasses import dataclass
-import json
 import os
 from pathlib import Path
 import re
@@ -33,10 +32,6 @@ IDLE_TIMEOUT = 360
 TOTAL_BUDGET = 1320
 MIN_RETRY_BUDGET = 300
 SHUTDOWN_TIMEOUT = 75
-SHUTDOWN_WAIT_TIMEOUT = 20
-SHUTDOWN_ALL_TIMEOUT = 45
-ERASE_TIMEOUT = 45
-CLEANUP_BUDGET = 150
 
 
 @dataclass(frozen=True)
@@ -87,115 +82,9 @@ def run_bounded(command: list[str], log_path: Path, timeout: float) -> int:
             kill_group(proc)
 
 
-def simulator_state(udid: str) -> str | None:
-    try:
-        result = subprocess.run(
-            ["xcrun", "simctl", "list", "devices", "--json"],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=True,
-        )
-        devices = json.loads(result.stdout).get("devices", {})
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return None
-    for group in devices.values():
-        for device in group:
-            if device.get("udid") == udid:
-                return device.get("state")
-    return None
-
-
-def wait_for_shutdown(
-    udid: str,
-    timeout: float = SHUTDOWN_WAIT_TIMEOUT,
-    poll_interval: float = 1.0,
-) -> bool:
-    deadline = time.monotonic() + max(0.0, timeout)
-    while True:
-        if simulator_state(udid) == "Shutdown":
-            return True
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return False
-        time.sleep(min(poll_interval, remaining))
-
-
-def _erase_simulator(udid: str, log_path: Path, deadline: float) -> None:
-    remaining = deadline - time.monotonic()
-    if remaining <= 1.0:
-        print(f"WARN: Skipping simctl erase for {udid}; cleanup budget exhausted.", flush=True)
-        return
-    erase_log = log_path.with_name(f"{log_path.stem}-erase{log_path.suffix}")
-    try:
-        code = run_bounded(
-            ["xcrun", "simctl", "erase", udid],
-            erase_log,
-            min(ERASE_TIMEOUT, remaining),
-        )
-        if code != 0:
-            print(f"WARN: simctl erase for {udid} exited with code {code}.", flush=True)
-    except (subprocess.TimeoutExpired, OSError) as error:
-        print(f"WARN: simctl erase for {udid} failed: {error}.", flush=True)
-
-
-def shutdown_simulator(
-    udid: str,
-    log_path: Path,
-    timeout: float = SHUTDOWN_TIMEOUT,
-    *,
-    wait_timeout: float = SHUTDOWN_WAIT_TIMEOUT,
-    allow_fallback: bool = True,
-    erase_on_fallback: bool = False,
-    deadline: float | None = None,
-) -> bool:
-    if simulator_state(udid) == "Shutdown":
-        return True
-
-    cleanup_deadline = time.monotonic() + CLEANUP_BUDGET if deadline is None else deadline
-    remaining = cleanup_deadline - time.monotonic()
-    if remaining <= 0:
-        return simulator_state(udid) == "Shutdown"
-
-    with suppress(subprocess.TimeoutExpired, OSError):
-        if run_bounded(
-            ["xcrun", "simctl", "shutdown", udid],
-            log_path,
-            min(timeout, remaining),
-        ) == 0:
-            return True
-    remaining = cleanup_deadline - time.monotonic()
-    if wait_for_shutdown(udid, timeout=min(wait_timeout, max(0.0, remaining))):
-        return True
-
-    if not allow_fallback:
-        return False
-
-    remaining = cleanup_deadline - time.monotonic()
-    if remaining <= 1.0:
-        return simulator_state(udid) == "Shutdown"
-
-    fallback_log = log_path.with_name(f"{log_path.stem}-all{log_path.suffix}")
-    with suppress(subprocess.TimeoutExpired, OSError):
-        if (
-            run_bounded(
-                ["xcrun", "simctl", "shutdown", "all"],
-                fallback_log,
-                min(SHUTDOWN_ALL_TIMEOUT, remaining),
-            )
-            == 0
-        ):
-            if erase_on_fallback:
-                _erase_simulator(udid, log_path, cleanup_deadline)
-            return True
-
-    remaining = cleanup_deadline - time.monotonic()
-    if wait_for_shutdown(udid, timeout=min(wait_timeout, max(0.0, remaining))):
-        if erase_on_fallback:
-            _erase_simulator(udid, log_path, cleanup_deadline)
-        return True
-
-    return False
+def shutdown_simulator(udid: str, log_path: Path) -> None:
+    with suppress(OSError, subprocess.TimeoutExpired):
+        run_bounded(["xcrun", "simctl", "shutdown", udid], log_path, SHUTDOWN_TIMEOUT)
 
 
 def boot_simulator(udid: str, logs: Path, deadline: float, prefix: str = "boot") -> int:
@@ -214,38 +103,18 @@ def boot_simulator(udid: str, logs: Path, deadline: float, prefix: str = "boot")
             if exit_code == 0:
                 return int(time.monotonic() - start)
         if attempt == 1:
-            if not shutdown_simulator(
-                udid,
-                logs / f"{prefix}-shutdown-{attempt}.log",
-                erase_on_fallback=True,
-                deadline=min(deadline, time.monotonic() + CLEANUP_BUDGET),
-            ):
-                print(
-                    f"WARN: Simulator {udid} did not shut down cleanly after {prefix} attempt 1; retrying boot.",
-                    flush=True,
-                )
+            shutdown_simulator(udid, logs / f"{prefix}-shutdown.log")
     raise RuntimeError(f"Simulator {udid} failed to boot after 2 attempts")
 
 
 def build_command(env: dict[str, str], udid: str, bundle: Path) -> list[str]:
     products_dir = Path(env["DERIVED_DATA_PATH"]) / "Build" / "Products"
-    xctestruns = sorted(products_dir.glob("*.xctestrun"))
-    if xctestruns:
-        head = ["-xctestrun", str(xctestruns[0])]
-    else:
-        head = [
-            "-project",
-            env["PROJECT_PATH"],
-            "-scheme",
-            env["SCHEME"],
-            "-derivedDataPath",
-            env["DERIVED_DATA_PATH"],
-            "-disableAutomaticPackageResolution",
-        ]
-    cmd = [
+    xctestrun = sorted(products_dir.glob("*.xctestrun"))[0]
+    return [
         "xcodebuild",
         "test-without-building",
-        *head,
+        "-xctestrun",
+        str(xctestrun),
         "-destination",
         f"platform=iOS Simulator,id={udid}",
         "-destination-timeout",
@@ -263,9 +132,6 @@ def build_command(env: dict[str, str], udid: str, bundle: Path) -> list[str]:
         "-enableCodeCoverage",
         "NO",
     ]
-    if not xctestruns:
-        cmd.append("CODE_SIGNING_ALLOWED=NO")
-    return cmd
 
 
 def run_attempt(
@@ -428,18 +294,7 @@ def main(env: dict[str, str] | None = None) -> int:
             log_diag(test_log, retry_note)
             summary.append(f"- Infra retry after attempt 1: {reason}")
 
-            if not shutdown_simulator(
-                udid,
-                logs / "reboot-shutdown.log",
-                erase_on_fallback=True,
-                deadline=min(deadline, time.monotonic() + CLEANUP_BUDGET),
-            ):
-                warn_note = (
-                    f"WARN: Simulator {udid} did not reach Shutdown cleanly before retry; "
-                    "continuing with retry."
-                )
-                log_diag(test_log, warn_note)
-                retry_note = f"{retry_note}\n{warn_note}"
+            shutdown_simulator(udid, logs / "reboot-shutdown.log")
             shutil.copyfile(test_log, logs / "tests-attempt1.log")
             boot_total += boot_simulator(udid, logs, deadline, prefix="retry-boot")
 
@@ -449,19 +304,12 @@ def main(env: dict[str, str] | None = None) -> int:
             f"- Test execution: {tests_total}s",
         ]
     except KeyboardInterrupt:
-        log_diag(test_log, "STOP: interrupted; cleaned up xcodebuild and shutting down simulator.")
+        log_diag(test_log, "STOP: interrupted; cleaned up xcodebuild.")
         exit_code = 130
     except RuntimeError as error:
         log_diag(test_log, f"FAIL: {error}")
         exit_code = 1
     finally:
-        if not shutdown_simulator(
-            udid,
-            logs / "shutdown-after.log",
-            deadline=time.monotonic() + CLEANUP_BUDGET,
-        ):
-            log_diag(test_log, f"FAIL: simulator {udid} failed to shut down cleanly after tests.")
-            exit_code = exit_code or 1
         step_summary = env.get("GITHUB_STEP_SUMMARY")
         if summary and step_summary:
             with open(step_summary, "a", encoding="utf-8") as out:

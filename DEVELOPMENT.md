@@ -305,8 +305,8 @@ CI resolves the device UDID, builds for testing with no simulator running
 `NSUnbufferedIO=YES` for live unbuffered logs and silence-based stall
 detection, retries at most once only on clearly identified infrastructure
 failures (never on any failing test case), and always terminates its process
-group and shuts down the simulator before downstream steps run. Earlier hosted
-experiments on Xcode 26 were measured and rejected (details in the closed PRs):
+group. Earlier hosted experiments on Xcode 26 were measured and rejected
+(details in the closed PRs):
 
 - Booting the base device during the build and testing on it serially (#845):
   booting *during* compilation competed with the compiler on the 3-core runner,
