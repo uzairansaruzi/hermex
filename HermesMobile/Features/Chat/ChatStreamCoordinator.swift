@@ -364,7 +364,6 @@ final class ChatStreamCoordinator {
                     delegate?.streamCoordinatorStreamingAssistantMessageID = delegate?.streamCoordinatorLatestAssistantMessageID()
                 }
             }
-            isConnectionSuspended = false
         }
     }
 
@@ -587,7 +586,6 @@ final class ChatStreamCoordinator {
 
             guard delegate?.streamCoordinatorLatestServerLoadHadAssistantResponseAfterLatestUser == true else {
                 activeStreamID = expectedStreamID
-                isConnectionSuspended = false
                 return
             }
 

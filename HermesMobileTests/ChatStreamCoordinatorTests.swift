@@ -1188,6 +1188,57 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
+    func testStreamDroppedDuringSessionLoadStillReconnects() async {
+        let streamClient = CoordinatorSpySSEStreamingClient()
+        let coordinator = makeCoordinator(streamClient: streamClient) { request in
+            apiTestJSONResponse(
+                #"{"active": true, "stream_id": "stream-123", "replay_available": true}"#,
+                for: request
+            )
+        }
+        coordinator.start(streamID: "stream-123")
+        let reconnected = expectation(description: "the stream reconnected")
+        streamClient.onStart = { _ in reconnected.fulfill() }
+
+        let preparation = coordinator.prepareForSessionLoad()
+        streamClient.emit(.transportError("lost connection"))
+        coordinator.reconcileSessionLoad(
+            loadedActiveStreamID: "stream-123",
+            preparation: preparation,
+            usedCacheFallback: false
+        )
+
+        await fulfillment(of: [reconnected], timeout: 2)
+        XCTAssertEqual(coordinator.activeStreamID, "stream-123")
+    }
+
+    @MainActor
+    func testStreamDroppedDuringSteerRefreshStillReconnects() async {
+        let streamClient = CoordinatorSpySSEStreamingClient()
+        let delegate = CoordinatorDelegateSpy()
+        let statusRequestCount = CoordinatorLockedCounter()
+        let coordinator = makeCoordinator(streamClient: streamClient, delegate: delegate) { request in
+            let isFirst = statusRequestCount.increment() == 1
+            return apiTestJSONResponse(
+                #"{"active": \#(!isFirst), "stream_id": "stream-123", "replay_available": true}"#,
+                for: request
+            )
+        }
+        delegate.onLoadMessages = {
+            guard delegate.loadMessagesCount == 1 else { return }
+            streamClient.emit(.transportError("lost connection"))
+        }
+        coordinator.start(streamID: "stream-123")
+        let reconnected = expectation(description: "the stream reconnected")
+        streamClient.onStart = { _ in reconnected.fulfill() }
+
+        await coordinator.refreshTranscriptIfCompleted(streamID: "stream-123")
+
+        await fulfillment(of: [reconnected], timeout: 2)
+        XCTAssertEqual(coordinator.activeStreamID, "stream-123")
+    }
+
+    @MainActor
     func testSessionLoadAdoptingNewStreamDropsPreviousStreamCursor() async throws {
         let streamClient = CoordinatorSpySSEStreamingClient()
         let delegate = CoordinatorDelegateSpy()
