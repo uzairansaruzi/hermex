@@ -10,7 +10,7 @@ struct DeviceAccessView: View {
     init(connection: BotConnection, server: URL) {
         self.connection = connection
         self.server = server
-        _model = State(initialValue: DeviceAccessModel(server: server, client: HermesDeviceAccessClient(saved: connection, server: server)))
+        _model = State(initialValue: DeviceAccessModel(server: server, client: HermesDeviceAccessClient(http: HermesConnections.shared.connection(for: connection, server: server))))
     }
 
     var body: some View {

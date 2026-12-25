@@ -43,6 +43,26 @@ import XCTest
         XCTAssertEqual(served, 1)
     }
 
+    func testTheHostDroppingTheMigrationRequestCountsAsItsRestart() async {
+        var restarted = false
+        let model = Self.model(profile: nil) { request in
+            switch request.url?.path {
+            case "/api/gateway/migrate/plan"?:
+                return .json(200, .object(["blockers": .array([]), "already_multiplexed": .bool(restarted),
+                                           "live_served": .array(restarted ? [.string("default"), .string("dev")] : [])]))
+            case "/api/gateway/migrate"?:
+                restarted = true
+                return .fail(URLError(.networkConnectionLost))
+            default: return nil
+            }
+        }
+
+        await model.reload()
+        await model.migrate()?.value
+
+        XCTAssertEqual(model.phase, .served)
+    }
+
     func testAPlanThatAlreadyServesEveryProfileEndsTheFix() async {
         var restarted = false
         let model = Self.model(profile: nil) { request in

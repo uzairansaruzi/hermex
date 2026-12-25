@@ -445,7 +445,7 @@ final class TaskDetailViewModel {
                 return true
             case .replied(.failure(let error)) where Self.isUnansweredTrigger(error):
                 continue
-            case .replied(.failure(let error)) where error is HermesCronRefusal:
+            case .replied(.failure(let error)) where error is HermesRefusal:
                 refusal = error
                 timer.cancel()
             case .replied(.failure(let error)):

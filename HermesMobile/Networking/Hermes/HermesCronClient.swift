@@ -1,21 +1,15 @@
 import Foundation
 
-@MainActor final class HermesCronClient: CronDataClient {
+@MainActor struct HermesCronClient: CronDataClient {
     nonisolated var cronFeatures: CronFeatures { .hermes }
-    private let http: HermesConnection
-
-    convenience init(saved connection: BotConnection, server: URL) {
-        self.init(http: HermesConnections.shared.connection(for: connection, server: server))
-    }
-
-    init(http: HermesConnection) { self.http = http }
+    let http: HermesConnection
 
     func cronJobs() async throws -> CronJobList {
-        CronJobList(hermesJobs: try Self.decoder.decode([CronJob].self, from: try await send(.cronJobs)))
+        CronJobList(hermesJobs: try JSONDecoder.snakeCase.decode([CronJob].self, from: try await http.body(.cronJobs)))
     }
 
     func cronDeliveryOptions(profile: String?) async throws -> CronDeliveryOptionsResponse {
-        let targets = try Self.json(try await send(.cronDeliveryTargets(profile: profile)))["targets"].list ?? []
+        let targets = try await http.json(.cronDeliveryTargets(profile: profile))["targets"].list ?? []
         return CronDeliveryOptionsResponse(platforms: targets.compactMap { target in
             target["id"].text.map { CronDeliveryOption(value: $0, label: target["name"].text) }
         })
@@ -33,12 +27,12 @@ import Foundation
         if let model { fields["model"] = .string(model) }
         if let provider { fields["provider"] = .string(provider) }
         if let catchUp = missedRuns?.catchUp { fields["catch_up"] = .bool(catchUp) }
-        let answer = try await reply(.cronCreate(profile: profile, fields: fields))
+        let answer = try await http.answer(.cronCreate(profile: profile, fields: fields))
         if answer.status == 424 {
-            let warning = (try? Self.json(answer.body))?["detail"]["error"].text
+            let warning = (try? HermesConnection.decode(BotJSON.self, answer.body))?["detail"]["error"].text
             return CronMutationResponse(ok: true, job: nil, error: nil, warning: warning)
         }
-        return try Self.job(try Self.accepted(answer))
+        return try Self.job(try HermesConnection.accepted(answer))
     }
 
     func updateCron(
@@ -53,29 +47,29 @@ import Foundation
         }
         if let skills { updates["skills"] = .array(skills.map(BotJSON.string)) }
         if let missedRuns { updates["catch_up"] = missedRuns.catchUp.map(BotJSON.bool) ?? .null }
-        return try Self.job(try await send(.cronUpdate(id: jobID, profile: profile, updates: updates)))
+        return try Self.job(try await http.body(.cronUpdate(id: jobID, profile: profile, updates: updates)))
     }
 
     func pauseCron(jobID: String, profile: String?) async throws -> CronMutationResponse {
-        try Self.job(try await send(.cronPause(id: jobID, profile: profile)))
+        try Self.job(try await http.body(.cronPause(id: jobID, profile: profile)))
     }
 
     func resumeCron(jobID: String, profile: String?) async throws -> CronMutationResponse {
-        try Self.job(try await send(.cronResume(id: jobID, profile: profile)))
+        try Self.job(try await http.body(.cronResume(id: jobID, profile: profile)))
     }
 
     func deleteCron(jobID: String, profile: String?) async throws -> CronMutationResponse {
-        let ok = try Self.json(try await send(.cronDelete(id: jobID, profile: profile)))["ok"].flag
+        let ok = try await http.json(.cronDelete(id: jobID, profile: profile))["ok"].flag
         return CronMutationResponse(ok: ok, job: nil, error: nil)
     }
 
     func runCron(jobID: String, profile: String?) async throws -> CronMutationResponse {
-        try Self.job(try Self.accepted(try await reply(.cronTrigger(id: jobID, profile: profile), deadline: .provisioning)))
+        try Self.job(try await http.body(.cronTrigger(id: jobID, profile: profile), deadline: .provisioning))
     }
 
     func cancelCronRun(jobID: String, profile: String?) async throws -> CronCancelResponse {
-        let body = try await send(.cronCancel(id: jobID, profile: profile))
-        do { return try Self.decoder.decode(CronCancelResponse.self, from: body) } catch {
+        let body = try await http.body(.cronCancel(id: jobID, profile: profile))
+        do { return try JSONDecoder.snakeCase.decode(CronCancelResponse.self, from: body) } catch {
             throw APIError.decoding(underlying: error)
         }
     }
@@ -83,19 +77,13 @@ import Foundation
     func cronModelGroups(profile: String?) async throws -> [ModelCatalogGroup] {
         let call: HermesCall
         if let profile, !profile.isEmpty { call = .profileModelOptions(profile: profile) } else { call = .configuredModelOptions }
-        return HermesModelCatalog(try await gateway(call)).groups
+        return HermesModelCatalog(try await http.once(call)).groups
     }
 
-    func cronProfiles() async throws -> [ProfileSummary] {
-        (try await gateway(.profilesList(includeSessions: false))["profiles"].list ?? []).compactMap { row in
-            guard let name = row["name"].text, !name.isEmpty else { return nil }
-            return ProfileSummary(name: name, path: nil, isDefault: row["is_default"].flag, isActive: nil,
-                                  model: row["model"].text, provider: row["provider"].text, skillCount: nil)
-        }
-    }
+    func cronProfiles() async throws -> [ProfileSummary] { try await http.profiles() }
 
     func cronSkills(profile: String?) async throws -> [SkillSummary] {
-        try HermesSkillsClient.skills(try await send(.skills(profile: profile)))
+        try HermesSkillsClient.skills(try await http.body(.skills(profile: profile)))
     }
 
     func cronRecent() async throws -> CronRecentCompletionsResponse { throw BotFailure.unsupported }
@@ -103,71 +91,23 @@ import Foundation
 
     func cronHistory(jobID: String, profile: String?, offset: Int, limit _: Int) async throws -> CronRunHistoryResponse {
         guard offset == 0 else { return CronRunHistoryResponse(runs: [], total: nil) }
-        let page = try await send(.cronRuns(id: jobID, profile: profile, limit: 100))
-        return CronRunHistoryResponse(runs: try Self.decoder.decode(HermesCronRuns.self, from: page).runs, total: nil)
+        let page = try await http.body(.cronRuns(id: jobID, profile: profile, limit: 100))
+        return CronRunHistoryResponse(runs: try JSONDecoder.snakeCase.decode(HermesCronRuns.self, from: page).runs, total: nil)
     }
 
     func cronRunDetail(jobID: String, profile: String?, run: CronRunHistoryItem) async throws -> CronRunDetailResponse {
         if let output = run.scriptOutput {
             return CronRunDetailResponse(content: output, snippet: nil)
         }
-        let answer = try await reply(.sessionMessages(key: run.filename, profile: profile ?? ""))
+        let answer = try await http.answer(.sessionMessages(key: run.filename, profile: profile ?? ""))
         guard answer.status != 404 else { throw HermesCronRunUnavailable() }
-        let messages = try Self.json(try Self.accepted(answer))["messages"].list ?? []
+        let messages = try HermesConnection.decode(BotJSON.self, try HermesConnection.accepted(answer))["messages"].list ?? []
         return CronRunDetailResponse(content: HermesChatSideTasks.result(messages), snippet: nil)
     }
 
-    private func send(_ rest: HermesREST) async throws -> Data {
-        try Self.accepted(try await reply(rest))
-    }
-
-    private func reply(_ rest: HermesREST,
-                       deadline: HermesConnection.Deadline = .standard) async throws -> (body: Data, status: Int) {
-        do { return try await http.reply(rest, deadline: deadline) } catch let error as URLError {
-            throw APIError.network(underlying: error)
-        }
-    }
-
-    private func gateway(_ call: HermesCall) async throws -> BotJSON {
-        let client = BotClient(http: http)
-        defer { client.close() }
-        try await client.connect()
-        return try await client.call(call)
-    }
-
-    static func accepted(_ reply: (body: Data, status: Int)) throws -> Data {
-        switch reply.status {
-        case 200..<300: return reply.body
-        case 502...504, 520...530: throw BotFailure.rejected(reply.status)
-        case 400..<500:
-            if let detail = (try? json(reply.body))?["detail"].text?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !detail.isEmpty {
-                throw HermesCronRefusal(detail: detail)
-            }
-            if reply.status == 403 { throw BotFailure.rejected(403) }
-        default: break
-        }
-        throw APIError.http(statusCode: reply.status, body: String(data: reply.body, encoding: .utf8))
-    }
-
     private static func job(_ body: Data) throws -> CronMutationResponse {
-        CronMutationResponse(ok: true, job: try decoder.decode(CronJob.self, from: body), error: nil)
+        CronMutationResponse(ok: true, job: try JSONDecoder.snakeCase.decode(CronJob.self, from: body), error: nil)
     }
-
-    private static func json(_ body: Data) throws -> BotJSON {
-        do { return try JSONDecoder().decode(BotJSON.self, from: body) } catch { throw APIError.decoding(underlying: error) }
-    }
-
-    private static let decoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return decoder
-    }()
-}
-
-struct HermesCronRefusal: LocalizedError, Equatable {
-    let detail: String
-    var errorDescription: String? { String(localized: "The server rejected the request: \(detail)") }
 }
 
 struct HermesCronRunUnavailable: LocalizedError, Equatable {

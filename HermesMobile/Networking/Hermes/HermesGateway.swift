@@ -279,7 +279,7 @@ import OSLog
                     end(nil)
                 }
                 let refusal = error as? BotFailure
-                if let profile, refusal == .upgradeRefused(403) || refusal == .gatewayUnavailable, await http.opensSharedSocket() {
+                if let profile, refusal == .upgradeRefused(403) || refusal == .gatewayUnavailable, await http.opens() {
                     let serving = try? await HermesProfileServing.read(on: http)
                     throw BotFailure.profileNotServed(profile, serving?.reason)
                 }

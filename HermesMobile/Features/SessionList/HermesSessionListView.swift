@@ -1633,7 +1633,7 @@ struct HermesInsightsEntry: Hashable, Identifiable {
     let limitsScope: ProviderLimitsPublisher.Scope
 
     @MainActor init(server: URL, connection: BotConnection, profile: String) {
-        client = HermesInsightsClient(saved: connection, server: server, profile: profile)
+        client = HermesInsightsClient(http: HermesConnections.shared.connection(for: connection, server: server), profile: profile)
         limitsScope = ProviderLimitsPublisher.Scope(server: server, connectionID: connection.id, profile: profile)
     }
 

@@ -100,10 +100,8 @@ struct HermesMigrationPlan: Equatable, Sendable {
     func unhandling(_ ids: Set<HermesDuplicateBot.ID>) -> HermesMigrationPlan { HermesMigrationPlan(plan, unhandled: ids) }
 }
 
-@MainActor final class HermesGatewayMigrationClient {
-    private let http: HermesConnection
-
-    init(http: HermesConnection) { self.http = http }
+@MainActor struct HermesGatewayMigrationClient {
+    let http: HermesConnection
 
     func plan() async throws -> HermesMigrationPlan {
         HermesMigrationPlan(try JSONDecoder().decode(BotJSON.self, from: try await http.data(.migrationPlan)))
@@ -113,18 +111,12 @@ struct HermesMigrationPlan: Equatable, Sendable {
         for key in bot.keys {
             let reply = try await http.reply(.removeEnvironment(key: key, profile: profile))
             if reply.status == 404 { continue }
-            _ = try HermesCronClient.accepted(reply)
+            _ = try HermesConnection.accepted(reply)
         }
     }
 
     func migrate() async throws {
         let reply = try JSONDecoder().decode(BotJSON.self, from: try await http.data(.migrateGateway))
         guard reply["ok"].flag == true else { throw BotFailure.unsupported }
-    }
-
-    func opens(profile: String) async -> Bool {
-        let probe = BotClient(http: http, profile: profile)
-        defer { probe.close() }
-        return (try? await probe.connect()) != nil
     }
 }

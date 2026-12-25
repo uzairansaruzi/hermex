@@ -181,7 +181,7 @@ import XCTest
                 failures.append("rejected \(status)")
             } catch APIError.network(let underlying as URLError) {
                 failures.append("network \(underlying.code.rawValue)")
-            } catch let refusal as HermesCronRefusal {
+            } catch let refusal as HermesRefusal {
                 failures.append("refused: \(refusal.detail)")
             } catch {
                 XCTFail("\(id): \(error)")
@@ -524,7 +524,7 @@ extension CronManagementViewModelTests {
 
         let run = Task { await viewModel.runNow() }
         await clock.waitUntilSleeping(1)
-        host.answerTrigger(0, .failure(HermesCronRefusal(detail: "Job is already running or was claimed by another scheduler")))
+        host.answerTrigger(0, .failure(HermesRefusal(detail: "Job is already running or was claimed by another scheduler")))
         await clock.waitUntilSleeping(2)
 
         XCTAssertEqual(viewModel.runNowState, .running)
@@ -544,7 +544,7 @@ extension CronManagementViewModelTests {
 
         let run = Task { await viewModel.runNow() }
         await clock.waitUntilSleeping(1)
-        host.answerTrigger(0, .failure(HermesCronRefusal(detail: "Cron provider 'chronos' does not support atomic forced firing of paused jobs")))
+        host.answerTrigger(0, .failure(HermesRefusal(detail: "Cron provider 'chronos' does not support atomic forced firing of paused jobs")))
         let didRun = await run.value
 
         XCTAssertFalse(didRun)

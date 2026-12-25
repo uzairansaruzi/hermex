@@ -232,60 +232,42 @@ struct HermesPluginStakes: Equatable, Sendable {
     }
 }
 
-@MainActor final class HermesPluginsClient {
-    private let http: HermesConnection
-
-    convenience init(saved connection: BotConnection, server: URL) {
-        self.init(http: HermesConnections.shared.connection(for: connection, server: server))
-    }
-
-    init(http: HermesConnection) { self.http = http }
-
-    func profiles() async throws -> (names: [String], initial: String) {
-        try await HermesEnvironmentClient(http: http).profiles()
-    }
+@MainActor struct HermesPluginsClient {
+    let http: HermesConnection
 
     func plugins(profile: String) async throws -> [HermesPlugin] {
-        (try await gateway(.pluginsList(profile: profile))["plugins"].list ?? []).compactMap(HermesPlugin.init)
+        (try await http.once(.pluginsList(profile: profile))["plugins"].list ?? []).compactMap(HermesPlugin.init)
     }
 
     func setPlugin(key: String, enabled: Bool, profile: String) async throws -> HermesPluginChange {
-        HermesPluginChange(try await gateway(.pluginsToggle(profile: profile, key: key, enable: enabled)), enabling: enabled)
+        HermesPluginChange(try await http.once(.pluginsToggle(profile: profile, key: key, enable: enabled)), enabling: enabled)
     }
 
     var hostVersion: String? { http.serverVersion }
 
     func catalog() async throws -> HermesPluginCatalog {
-        let body = try HermesCronClient.accepted(try await http.reply(.pluginCatalog))
+        let body = try HermesConnection.accepted(try await http.reply(.pluginCatalog))
         return try await Task.detached(priority: .userInitiated) { try HermesPluginCatalog(body) }.value
     }
 
     func install(_ source: HermesPluginSource, profile: String, replace: Bool, enable: Bool) async throws -> HermesPluginInstall {
-        guard let install = HermesPluginInstall(try await gateway(.pluginsInstall(profile: profile, source: source, replace: replace, enable: enable)))
+        guard let install = HermesPluginInstall(try await http.once(.pluginsInstall(profile: profile, source: source, replace: replace, enable: enable)))
         else { throw BotFailure.unsupported }
         return install
     }
 
     func remove(key: String, profile: String) async throws -> Bool {
-        try await gateway(.pluginsRemove(profile: profile, key: key))["cleared_memory_provider"].flag == true
+        try await http.once(.pluginsRemove(profile: profile, key: key))["cleared_memory_provider"].flag == true
     }
 
     func update(key: String, profile: String, acceptCapabilities: Bool, acceptCaution: Bool) async throws -> HermesPluginUpdate {
-        let reply = try await gateway(.pluginsUpdate(profile: profile, key: key, acceptCapabilities: acceptCapabilities, acceptCaution: acceptCaution))
+        let reply = try await http.once(.pluginsUpdate(profile: profile, key: key, acceptCapabilities: acceptCapabilities, acceptCaution: acceptCaution))
         guard let update = HermesPluginUpdate(reply) else { throw BotFailure.unsupported }
         return update
     }
 
     func saveSettings(key: String, values: [String: BotJSON], profile: String) async throws -> HermesPlugin? {
-        HermesPlugin(try await gateway(.pluginsSettings(profile: profile, key: key, values: values))["plugin"])
-    }
-
-    func removeKey(_ name: String, profile: String) async throws {
-        try await HermesEnvironmentClient(http: http).remove(name, profile: profile)
-    }
-
-    func saveKey(_ name: String, value: String, profile: String) async throws {
-        try await HermesEnvironmentClient(http: http).set(name, value: value, profile: profile)
+        HermesPlugin(try await http.once(.pluginsSettings(profile: profile, key: key, values: values))["plugin"])
     }
 
     func stakes(profile: String) async -> HermesPluginStakes {
@@ -304,14 +286,7 @@ struct HermesPluginStakes: Equatable, Sendable {
     }
 
     func restartGateway(profile: String) async throws {
-        _ = try HermesCronClient.accepted(try await http.reply(.restartGateway(profile: profile), deadline: .provisioning))
-    }
-
-    private func gateway(_ call: HermesCall) async throws -> BotJSON {
-        let client = BotClient(http: http)
-        defer { client.close() }
-        try await client.connect()
-        return try await client.call(call)
+        _ = try HermesConnection.accepted(try await http.reply(.restartGateway(profile: profile), deadline: .provisioning))
     }
 
     private func optionalRead(_ rest: HermesREST) async -> BotJSON? {

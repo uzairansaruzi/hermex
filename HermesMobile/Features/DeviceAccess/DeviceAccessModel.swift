@@ -58,7 +58,7 @@ import Observation
         let load = loads
         if profile == nil { state = .loading }
         do {
-            let listed = try await client.profiles()
+            let listed = try await client.http.profileNames()
             await access.settle(server: server)
             guard load == loads else { return }
             profiles = listed.names

@@ -7,7 +7,7 @@ struct HermesProvidersView: View {
     @State private var newDefault: ProviderSignInModel.Approval?
 
     init(connection: BotConnection, server: URL, profile: String? = nil) {
-        _model = State(initialValue: HermesProvidersModel(client: HermesProvidersClient(saved: connection, server: server), profile: profile))
+        _model = State(initialValue: HermesProvidersModel(client: HermesProvidersClient(http: HermesConnections.shared.connection(for: connection, server: server)), profile: profile))
     }
 
     var body: some View {

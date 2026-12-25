@@ -69,18 +69,9 @@ struct HermesProviderRefusal: LocalizedError, Equatable {
     var errorDescription: String? { detail }
 }
 
-@MainActor final class HermesProvidersClient {
-    let environment: HermesEnvironmentClient
-    private let http: HermesConnection
-
-    convenience init(saved connection: BotConnection, server: URL) {
-        self.init(http: HermesConnections.shared.connection(for: connection, server: server))
-    }
-
-    init(http: HermesConnection) {
-        self.http = http
-        environment = HermesEnvironmentClient(http: http)
-    }
+@MainActor struct HermesProvidersClient {
+    let http: HermesConnection
+    var environment: HermesEnvironmentClient { HermesEnvironmentClient(http: http) }
 
     func accounts(profile: String) async throws -> [HermesProviderAccount] {
         (try await send(.providerAccounts(profile: profile))["providers"].list ?? []).compactMap(HermesProviderAccount.init)
@@ -136,13 +127,11 @@ struct HermesProviderRefusal: LocalizedError, Equatable {
     }
 
     private func send(_ rest: HermesREST, deadline: HermesConnection.Deadline = .standard) async throws -> BotJSON {
-        let reply: (body: Data, status: Int)
-        do { reply = try await http.reply(rest, deadline: deadline) } catch let error as URLError { throw APIError.network(underlying: error) }
+        let reply = try await http.answer(rest, deadline: deadline)
         if !(200..<300).contains(reply.status),
            let detail = (try? JSONDecoder().decode(BotJSON.self, from: reply.body))?["detail"].text, !detail.isEmpty {
             throw HermesProviderRefusal(detail: detail, status: reply.status)
         }
-        let body = try HermesCronClient.accepted(reply)
-        do { return try JSONDecoder().decode(BotJSON.self, from: body) } catch { throw APIError.decoding(underlying: error) }
+        return try HermesConnection.decode(BotJSON.self, try HermesConnection.accepted(reply))
     }
 }

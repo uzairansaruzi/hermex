@@ -77,7 +77,7 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         do {
             let file = try await workspacePath(path)
             body = try await send(.fsReadText(path: file, profile: context.profile))
-        } catch let refusal as HermesCronRefusal where refusal.detail == "Path points to a directory" {
+        } catch let refusal as HermesRefusal where refusal.detail == "Path points to a directory" {
             throw BotArtifactFailure.folder
         }
         let reply = try Self.json(body)
@@ -147,9 +147,8 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     private func send(_ rest: HermesREST) async throws -> Data {
         var request = try rest.request(base: http.connection.address)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        let reply: (body: Data, status: Int)
-        do { reply = try await http.reply(request) } catch let error as URLError { throw APIError.network(underlying: error) }
-        do { return try HermesCronClient.accepted(reply) } catch let refusal as HermesCronRefusal {
+        let reply = try await http.answer(request)
+        do { return try HermesConnection.accepted(reply) } catch let refusal as HermesRefusal {
             throw refusal.detail.contains(where: { $0 == "/" || $0 == "\\" }) ? BotArtifactFailure.unavailable : refusal
         }
     }
@@ -159,11 +158,11 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         return text.isEmpty || text.utf8.last == 0x0A ? newlines : newlines + 1
     }
 
-    private static func isName(_ name: String) -> Bool {
+    static func isName(_ name: String) -> Bool {
         !name.isEmpty && name != "." && name != ".." && !name.contains { $0 == "/" || $0 == "\\" || $0 == "\0" }
     }
 
     private static func json(_ body: Data) throws -> BotJSON {
-        do { return try JSONDecoder().decode(BotJSON.self, from: body) } catch { throw APIError.decoding(underlying: error) }
+        try HermesConnection.decode(BotJSON.self, body)
     }
 }

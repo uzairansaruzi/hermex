@@ -517,11 +517,8 @@ import Foundation
     private func send(_ rest: HermesREST, deadline: HermesConnection.Deadline = .standard,
                       refusal: (_ detail: String?) -> any Error = { _ in HermesGitUnavailable() },
                       validateDispatch: Dispatch? = nil) async throws -> Data {
-        let reply: (body: Data, status: Int)
-        do { reply = try await http.reply(rest, deadline: deadline, validateDispatch: validateDispatch) } catch let error as URLError {
-            throw APIError.network(underlying: error)
-        }
-        do { return try HermesCronClient.accepted(reply) } catch let refused as HermesCronRefusal {
+        let reply = try await http.answer(rest, deadline: deadline, validateDispatch: validateDispatch)
+        do { return try HermesConnection.accepted(reply) } catch let refused as HermesRefusal {
             throw refusal(refused.detail)
         } catch let error as APIError {
             if case .http = error { throw refusal(nil) }
@@ -530,7 +527,7 @@ import Foundation
     }
 
     private nonisolated static func json(_ body: Data) throws -> BotJSON {
-        do { return try JSONDecoder().decode(BotJSON.self, from: body) } catch { throw APIError.decoding(underlying: error) }
+        try HermesConnection.decode(BotJSON.self, body)
     }
 }
 

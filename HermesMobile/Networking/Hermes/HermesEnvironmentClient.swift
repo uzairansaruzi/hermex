@@ -91,39 +91,23 @@ struct HermesEnvKey: Identifiable, Hashable, Sendable {
     }
 }
 
-@MainActor final class HermesEnvironmentClient {
-    private let http: HermesConnection
-
-    convenience init(saved connection: BotConnection, server: URL) {
-        self.init(http: HermesConnections.shared.connection(for: connection, server: server))
-    }
-
-    init(http: HermesConnection) { self.http = http }
-
-    func profiles() async throws -> (names: [String], initial: String) {
-        let profiles = try await HermesCronClient(http: http).cronProfiles()
-        let names = profiles.compactMap(\.name)
-        return (names, profiles.first { $0.isDefault == true }?.name ?? names.first ?? "default")
-    }
+@MainActor struct HermesEnvironmentClient {
+    let http: HermesConnection
 
     func keys(profile: String) async throws -> [HermesEnvKey] {
-        try Self.keys(try await send(.environment(profile: profile)))
+        try Self.keys(try await http.body(.environment(profile: profile)))
     }
 
     func set(_ name: String, value: String, profile: String) async throws {
-        _ = try await send(.setEnvironment(key: name, value: value, profile: profile))
+        _ = try await http.body(.setEnvironment(key: name, value: value, profile: profile))
     }
 
     func remove(_ name: String, profile: String) async throws {
-        _ = try await send(.removeEnvironment(key: name, profile: profile))
+        _ = try await http.body(.removeEnvironment(key: name, profile: profile))
     }
 
     static func keys(_ body: Data) throws -> [HermesEnvKey] {
-        let rows: [String: BotJSON]
-        do { rows = try JSONDecoder().decode([String: BotJSON].self, from: body) } catch {
-            throw APIError.decoding(underlying: error)
-        }
-        return rows.compactMap { name, row in
+        try HermesConnection.decode([String: BotJSON].self, body).compactMap { name, row in
             guard !name.isEmpty, row["channel_managed"].flag != true else { return nil }
             let label = row["provider_label"].text ?? ""
             let description = row["description"].text ?? ""
@@ -137,14 +121,8 @@ struct HermesEnvKey: Identifiable, Hashable, Sendable {
     }
 
     func refusal(of value: String, for name: String) async throws -> String? {
-        let answer = try JSONDecoder().decode(BotJSON.self, from: try await send(.checkProviderKey(key: name, value: value)))
+        let answer = try await http.json(.checkProviderKey(key: name, value: value))
         guard answer["ok"].flag == false, answer["reachable"].flag == true else { return nil }
         return answer["message"].text ?? ""
-    }
-
-    private func send(_ rest: HermesREST) async throws -> Data {
-        let reply: (body: Data, status: Int)
-        do { reply = try await http.reply(rest) } catch let error as URLError { throw APIError.network(underlying: error) }
-        return try HermesCronClient.accepted(reply)
     }
 }

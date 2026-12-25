@@ -121,7 +121,7 @@ import SwiftUI
     private func confirmServed() async {
         if let profile {
             phase = .working(.checking)
-            let opens = await client.opens(profile: profile)
+            let opens = await client.http.opens(profile: profile)
             guard !Task.isCancelled else { return }
             guard opens else { phase = .unconfirmed; return }
         }
