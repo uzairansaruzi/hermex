@@ -649,16 +649,14 @@ struct HermesServerHome: View {
             self.sharedRoom = nil
             if pendingShare != nil { tab = .sessions; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false }
         }
-        .onChange(of: pendingBotDestination, initial: true) {
-            guard let destination = pendingBotDestination else { return }
+        .onChange(of: pendingBotDestination, initial: true) { _, destination in
+            guard let destination else { return }
             if let sessions, let excerpt = destination.searchMatch?.excerpt,
                destination.server == server, destination.connectionID == sessions.entry.connection.id {
                 sessions.navigation.searchText = excerpt.query
                 sessions.navigation.isSearchExpanded = true
             }
-            tab = .bots
-            settings = nil
-            isShowingNotificationSettings = false
+            tab = .bots; settings = nil; isPresentingAddServer = false; isShowingNotificationSettings = false
         }
         .onChange(of: pendingSessionDestination, initial: true) {
             guard pendingSessionDestination != nil else { return }
