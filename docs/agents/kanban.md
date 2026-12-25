@@ -113,8 +113,8 @@ How Hermex adapts it:
 - **Handshake.** The Board's own Columns stand in for `/config`'s, in the host's order, and
   the Board needs no `changed`. A Card Status outside those Columns still flags.
 - **Writable.** Every reply is marked `read_only: false`: the host has no read-only mode.
-- **No To Do.** The host promotes a To Do Card whose parents are done to Ready on its next
-  dispatcher tick, so To Do never sticks. New Cards start in Triage or Ready, and Move and
+- **No To Do.** To Do never sticks on the host (ADR 0065). New Cards start in
+  Triage or Ready, and Move and
   Undo Archive offer Triage and Ready only; the host itself puts a Card in To Do while a
   prerequisite is open, and the Board shows it there. Only the Bulk Actions also offer
   Scheduled and Review, as webui does (#1677); a Running Card moved there loses its claim
@@ -150,21 +150,19 @@ How Hermex adapts it:
 - **Filters.** The Assigned Profile filter and Only Mine run on the client. Only Mine is the
   Profile the Sessions side lists when Kanban opens, the one New Session opens in, and is
   not offered when none is known (#1677).
-- **Host data never kept.** `workspace_path`, `stored_path`, a log's `path`, `db_path`,
-  `default_workdir`, an archived Board's `new_path`, `worker_pid` and `claim_lock` (on Cards
-  and on runs) are dropped from every reply before it is decoded, so no view or log can show them.
+- **Host data never kept.** Host paths and process data (`HermesKanbanClient.hostOnlyKeys`) are
+  dropped from every reply before it is decoded (ADR 0062).
 - **Errors.** A transport failure is offline, 502–504 and 520–530 are server unavailable,
   and a refused or replaced sign-in reads as signed out. The sign-out itself stays with
   `HermesConnection`, never `onAPIError`.
 - **Live updates.** One socket per open Board, pinned to it, from the Board's
-  `latest_event_id`. Every connect mints a fresh `POST /api/auth/ws-ticket` ticket through
-  `HermesConnection` (never the gateway's) and sends the connection headers on the upgrade,
-  to its own origin only. It offers no subprotocol: the host accepts without echoing one. A
+  `latest_event_id`. Every connect mints a fresh `POST /api/auth/ws-ticket` ticket
+  through `HermesConnection`, never the gateway's (ADR 0066). It offers no
+  subprotocol: the host accepts without echoing one. A
   completed upgrade is live; a frame advances the cursor and triggers the same coalesced
   Board reload as webui's. Leaving the Board, the background and a server switch close it.
-- **Keepalive.** The host sends nothing on a quiet Board, and a dashboard bound to loopback
-  (how a tunneled one runs) sends no protocol pings, so Cloudflare would close the socket at
-  about 100 s. The phone pings every 25 s; a ping with neither its pong nor a frame by the
+- **Keepalive.** The phone pings every 25 s, because a tunnel closes a quiet socket
+  (ADR 0066); a ping with neither its pong nor a frame by the
   next one ends the socket.
 - **Reconnect.** A 403 on the upgrade tries one fresh ticket first. Reconnects wait 1, 2, 5
   and 10 s, then 30 s each. From the third failure the Board shows **Live updates delayed**
@@ -271,11 +269,10 @@ refresh still reading them), and a burst
 that lands mid-refetch queues one debounced follow-up refetch instead of cancelling the
 one in flight. After repeated stream failures, use 30-second event polling
 and show a subtle persistent **Live updates delayed** notice. Pull-to-refresh performs
-a full reload and retries SSE. Suspend live refresh only in the background; `.inactive`
-overlays (Control Center, Notification Center, the app switcher) keep the stream. On
-foreground, fetch the Board with `since` set to the snapshot's cursor: a `changed:false`
-answer keeps the Board, stats, and Board list and resumes SSE from the cursor, and a
-changed Board also reconciles the Board list, stats, and assignee history. Upstream's
+a full reload and retries SSE. Suspend live refresh only in the background,
+never on `.inactive` (ADR 0066). On foreground, fetch the Board with `since`
+set to the snapshot's cursor; a changed Board also reconciles the Board list,
+stats, and assignee history. Upstream's
 `latest_event_id` ignores filters, so send `since` only when the snapshot came from the
 current Board and filters; otherwise fetch in full.
 

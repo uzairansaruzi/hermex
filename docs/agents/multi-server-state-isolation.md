@@ -89,30 +89,20 @@ to `CacheStore`. Two consequences:
 
 ### Hermes rows in the offline cache (`Persistence/CacheStore+Hermes.swift`, #1054)
 
-- A session is keyed `<server>|hermes|<Profile>|<lineage root>` (the list row's
-  identity) and keeps its tip, which it opens by, as `sessionID`. A message is
-  keyed `<server>|hermes|<Profile>|<lineage root>|row|<row id>`, with
-  `hermes|<Profile>|<lineage root>` as its `sessionID`. Each Profile has its
-  own store, so the same id in two Profiles is two rows. webui keys are
+- Sessions and messages are keyed under `<server>|hermes|<Profile>|<lineage root>`
+  (ADR 0119 has the full keys). webui keys are
   unchanged and can't meet these.
-- **No sweep on a partial page.** The list and a transcript arrive a page at a
-  time, so a write only upserts. A session goes when this phone deleted or
-  archived it, when a walk from the list's first page reached its end without
-  it, or by the TTL. A message goes when a newest transcript read no longer
-  holds it inside the part that read covered: after the first of its rows the
-  cache holds, by cached position, or anywhere once it reached the first row (a
-  rewind or undo). Position, not id, since a compaction re-inserts the first
-  rows under higher ids. Otherwise it goes by the TTL or the cap.
+- **No sweep on a partial page.** A write only upserts; ADR 0119 says when
+  a session or a message goes. The part of a transcript a read covered
+  goes by cached position, never by row id (ADR 0046).
 - Read while an empty list or chat connects, and while the host can't be
   reached (`CacheFallbackPolicy`, which also reads a Hermes `BotFailure`): the
   list shows the Profile's cached rows and a chat its newest cached page,
-  read-only, until a read succeeds. Only the unreachable case shows the offline
-  banner. Sign-out, server removal and `clearCache(for:)` take the Hermes rows
-  with the server's others.
-- **A bot's Bot Chat (#1144)** caches its transcript only, never a list row
-  (a webui server's list reads and sweeps every session row of its server),
-  under `hermes-bot|<connection UUID>|<Profile>|<canonical root>`, which a
-  compaction that moves its stored key leaves in place. Its chat shows the
+  read-only, until a read succeeds. Only the unreachable case shows
+  the offline banner.
+- **A bot's Bot Chat (#1144)** caches its transcript only, never a list row,
+  under `hermes-bot|<connection UUID>|<Profile>|<canonical root>`
+  (ADR 0119). Its chat shows the
   newest cached page, read-only, before the attach, until the first newest
   read replaces it; an attach that finds another root than the preview's drops
   it. An archived Bot Chat, opened by its key, keeps its own copy under
@@ -120,8 +110,7 @@ to `CacheStore`. Two consequences:
   legacy compression chain listed under its tip's "Bot Chat (continued)" title,
   and reads its bot's copy of that root while it has none. Each copy's newest
   read drops the rows the host cut from the other copy of the same root too,
-  writing nothing there, so an undo seen in either chat stays undone. It never becomes the
-  bot's preview, and the bot's attach on another root leaves it. Deleting the
+  writing nothing there, so an undo seen in either chat stays undone. Deleting the
   bot, a roster that no longer lists it, or discarding its connection removes both copies, and a clear or removal revokes the writes of chats already
   attached until they attach again (`CacheStore.hermesCacheEpoch`).
   Deleting an archived Bot Chat removes both copies of its root and revokes those writes too.
@@ -206,9 +195,8 @@ Additionally, removing a server (`SettingsServerPage`) purges that server's cach
 via the same scoped call, so a removed server leaves **no orphaned rows**
 (resolves the W2 follow-up deferred from PR #286). This is done in the Settings
 view layer (which holds the SwiftData `modelContext`) rather than in
-`AuthManager`, to avoid coupling auth to persistence. The purge is best-effort:
-because the cache is server-keyed, a leftover row can never surface as another
-server's content even if the purge fails.
+`AuthManager`, to avoid coupling auth to persistence. The purge is
+best-effort (ADR 0119).
 
 ## Where isolation is tested
 

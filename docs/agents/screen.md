@@ -65,8 +65,7 @@ control", and a bot resuming into a half-typed login is the failure to avoid.
 
 - The raw viewer id is a capability, so it lives in the Keychain (`ScreenHoldStore`), per server
   and Profile. The app compares `viewer_hash` against the first 12 hex characters of its SHA-256.
-  It is saved before each acquire goes out, because a phone can suspend after the host took the
-  lease and before the reply.
+  It is saved before each acquire goes out (ADR 0014).
 - Every hand-back names the saved id with `force: true`. `force` only skips the check that this
   connection minted the id; with an id, the host still releases only if that id holds, so it
   can't revoke another person's takeover. It answers success either way, so a hand-back counts
@@ -89,17 +88,16 @@ reconnect. `ScreenInputQueue` replaces a waiting pointer move and sends what pil
 - Direct touch: tap clicks, hold right-clicks, two fingers scroll, pinch zooms, one finger pans.
 - Trackpad panel: swipe moves, tap clicks, hold drags, two fingers scroll or right-click. The
   choice is per server (`BotScreenSettings.trackpadKey`).
-- The iOS keyboard goes through `ScreenKeyField`, which stays empty so nothing typed is kept on the
-  phone. Paste and password AutoFill arrive as text and go out a key at a time, so stock hosts
+- The iOS keyboard goes through `ScreenKeyField`, which stays empty (ADR 0014). Paste and password
+  AutoFill arrive as text and go out a key at a time, so stock hosts
   never need ClientCutText.
 - Modifiers from the key row latch and wrap only the next key or click, so none can stay down on
   the host. A hardware keyboard passes through as it happens (`ScreenHardwareKeys`).
 
 ## Setup on Linux
 
-A screen that isn't running shows one state (`ScreenStatus.settledPhase`), the host's blocker first:
-a sandbox short of its desktop image reports that as well as missing packages, and installing on
-the host wouldn't fix it. That blocker shows in place of Start, in the host's words, as a refused
+A screen that isn't running shows one state (`ScreenStatus.settledPhase`), the host's blocker first
+(ADR 0014). That blocker shows in place of Start, in the host's words, as a refused
 `display.start` does.
 
 The app doesn't install anything or switch a sandbox's image. `display.install` needs `sudo` from
