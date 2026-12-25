@@ -1710,7 +1710,7 @@ the session and uploads each file once (#1012). Leaving without sending keeps it
 Session, and a Profile picked before sending carries the draft into the new Profile's chat
 (#1015), unless a draft already waits there. A webui list opens one share and offers later ones in
 its Open Next banner; the Hermes home has none, so it opens each share as it arrives
-(`SharedImportGate`), and each adds to whatever the same Profile's draft already holds.
+(`SharedImportQueue.reserveNext`), and each adds to whatever the same Profile's draft already holds.
 
 A share (not a Shortcut text) first opens the Share To sheet over the list (#1915,
 `HermesShareDestinationSheet`); New Session is the path above. An existing session, or a Bot Chat
@@ -1733,7 +1733,7 @@ server and, optionally, one Profile; it opens only there, switching servers or w
 (`SharedImportQueue.shortcutRoute`). A named Profile is checked with a fresh `profiles.list` before
 the move (`confirmingProfile`), since a chat over the list pauses its updates. While a Shortcut
 text's chat shows, later Shortcut texts wait behind it (`SharedImportQueue.reviewing`), whatever
-`SharedImportGate` says about shares, until that chat's notice offers Open Next or Discard or the
+`SharedImportQueue.reserveNext` says about shares, until that chat's notice offers Open Next or Discard or the
 chat closes.
 
 ## Bot lifecycle

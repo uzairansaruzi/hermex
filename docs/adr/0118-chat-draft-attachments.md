@@ -4,7 +4,7 @@ Area: persistence-cache
 
 ## Reconcile a send against the staged attachments only
 
-`ChatView.sendStandardMessage` computes `ChatDraftSendReconciliation.outcome` from the composer's actually staged attachment IDs, not the draft's whole record set (`lastSyncedDraftAttachments`). A record that is not staged, because it awaits a re-upload retry or an in-flight restore has not reached it yet, was never carried by this send, so its durable copy must survive; it stays in `draftAttachmentsPendingRetry`.
+`ChatView.sendStandardMessage` decides what a send carried from the composer's actually staged attachment IDs, read before the send empties the composer, not from the draft's whole record set (`lastSyncedDraftAttachments`). A record that is not staged, because it awaits a re-upload retry or an in-flight restore has not reached it yet, was never carried by this send, so its durable copy must survive; it stays in `draftAttachmentsPendingRetry`.
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`
 

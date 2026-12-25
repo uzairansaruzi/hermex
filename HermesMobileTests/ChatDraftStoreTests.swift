@@ -267,32 +267,13 @@ final class ChatDraftStoreTests: XCTestCase {
         store.setDraft("Typed after creation", for: createdChat)
 
         XCTAssertEqual(
-            store.restoreAbandonedNewChatDraft(
-                from: createdChat,
-                to: newChat,
-                didStartConversation: false
-            )?.text,
+            store.moveDraft(from: createdChat, to: newChat).text,
             "Typed after creation"
         )
         let abandonedSessionDraft = await store.draft(for: createdChat)
         let restoredNewChatDraft = await store.draft(for: newChat)
         XCTAssertNil(abandonedSessionDraft)
         XCTAssertEqual(restoredNewChatDraft?.text, "Typed after creation")
-
-        _ = store.moveDraft(from: newChat, to: createdChat)
-        store.setDraft("Follow-up for the started chat", for: createdChat)
-
-        XCTAssertNil(
-            store.restoreAbandonedNewChatDraft(
-                from: createdChat,
-                to: newChat,
-                didStartConversation: true
-            )
-        )
-        let startedSessionDraft = await store.draft(for: createdChat)
-        let startedNewChatDraft = await store.draft(for: newChat)
-        XCTAssertEqual(startedSessionDraft?.text, "Follow-up for the started chat")
-        XCTAssertNil(startedNewChatDraft)
     }
 
     func testLoadSweepsOrphanedAttachmentFilesKeepingReferencedOnes() async {
@@ -378,20 +359,6 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(deletedNames, ["first.txt"])
     }
 
-    func testSendConsumesOnlyTheAttachmentsStagedInTheComposer() {
-        let staged = makeAttachmentRecord(name: "carried.txt", file: "a-carried.txt")
-        let awaitingRetry = makeAttachmentRecord(name: "retry.txt", file: "b-retry.txt")
-        let notYetRestored = makeAttachmentRecord(name: "restoring.txt", file: "c-restoring.txt")
-
-        let outcome = ChatDraftSendReconciliation.outcome(
-            draftRecords: [staged, awaitingRetry, notYetRestored],
-            stagedAttachmentIDs: [staged.id]
-        )
-
-        XCTAssertEqual(outcome.consumed.map(\.id), [staged.id])
-        XCTAssertEqual(outcome.retained.map(\.id), [awaitingRetry.id, notYetRestored.id])
-    }
-
     func testQueuedMessagesMergeBeforeExistingDraftText() async throws {
         let store = ChatDraftStore(
             persistence: RecordingChatDraftPersistence(),
@@ -467,14 +434,7 @@ final class ChatDraftStoreTests: XCTestCase {
     func testAddedTextNoticeSurvivesARelaunchWithItsOriginUntilCleared() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let folder = directory.appendingPathComponent("ChatDrafts")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let json = #"{"version":4,"drafts":[{"serverID":"https://example.com","context":"newChat","text":"From Shortcuts","fromShortcut":true}]}"#
-        try Data(json.utf8).write(to: folder.appendingPathComponent("drafts.json"))
         let persistence = ChatDraftFilePersistence(directoryURL: directory)
-        let legacy = try await persistence.load()[ChatDraftKey(serverID: "https://example.com", context: .newChat)]
-        XCTAssertEqual(legacy?.textOrigin, .shortcut)
-
         let key = ChatDraftKey(serverID: "https://studio.example", context: .newChat)
         var draft = ChatDraft(text: "From Troubleshooting")
         draft.textOrigin = .troubleshooting
@@ -557,7 +517,7 @@ final class ChatDraftStoreTests: XCTestCase {
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        let goodID = UUID(), escapingID = UUID()
+        let goodID = UUID()
         let document = """
         {
           "version": 1,
@@ -569,7 +529,6 @@ final class ChatDraftStoreTests: XCTestCase {
               "text": "Keep this",
               "attachments": [
                 {"id": "\(goodID)", "name": "photo.jpg", "mime": "image/jpeg", "file": "abc-photo.jpg"},
-                {"id": "\(escapingID)", "name": "escape.jpg", "mime": "image/jpeg", "file": "../drafts.json"},
                 {"id": 42, "name": "broken"},
                 "not an object"
               ],
@@ -598,8 +557,8 @@ final class ChatDraftStoreTests: XCTestCase {
             ChatDraftKey(serverID: "https://example.com", context: .session("valid-chat"))
         ])
         XCTAssertEqual(draft.text, "Keep this")
-        XCTAssertEqual(draft.attachments.map(\.id), [goodID, escapingID])
-        XCTAssertEqual(draft.attachments.map(\.file), ["abc-photo.jpg", nil])
+        XCTAssertEqual(draft.attachments.map(\.id), [goodID])
+        XCTAssertEqual(draft.attachments.map(\.file), ["abc-photo.jpg"])
         XCTAssertEqual(drafts.count, 1)
     }
 
@@ -1198,6 +1157,8 @@ private actor RecordingChatDraftAttachmentStore: ChatDraftAttachmentStoring {
     func save(data: Data, suggestedFilename: String) async throws -> String {
         suggestedFilename
     }
+
+    func retainedFileBytes() async throws -> [String: Int] { throw CocoaError(.fileReadUnknown) }
 
     func data(named fileName: String) async throws -> Data {
         Data()

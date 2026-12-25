@@ -279,34 +279,17 @@ struct SessionRowView: View {
             .accessibilityHidden(true)
     }
 
-    @ViewBuilder
     private var supplementalArea: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let profileTag {
-                        SessionProfileTag(profile: profileTag)
-                    }
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let labels = isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 7))
 
-                    if !visibleStateBadges.isEmpty {
-                        stateBadgesRow
-                    }
-
-                    if let metadataLabel {
-                        metadataText(metadataLabel)
-                    }
-                }
-
-                Spacer(minLength: 8)
-
-                if let sourceLabel = session.sourceDisplayLabel {
-                    SessionSourceBadge(label: sourceLabel)
-                }
-            }
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
+        return HStack(alignment: isLarge ? .top : .firstTextBaseline, spacing: isLarge ? 8 : 7) {
+            labels {
                 if let profileTag {
-                    SessionProfileTag(profile: profileTag)
+                    SessionRowBadge(title: profileTag, tint: Color(.appTextSecondary))
+                        .lineLimit(1)
                 }
 
                 if !visibleStateBadges.isEmpty {
@@ -316,12 +299,12 @@ struct SessionRowView: View {
                 if let metadataLabel {
                     metadataText(metadataLabel)
                 }
+            }
 
-                Spacer(minLength: 8)
+            Spacer(minLength: 8)
 
-                if let sourceLabel = session.sourceDisplayLabel {
-                    SessionSourceBadge(label: sourceLabel)
-                }
+            if let sourceLabel = session.sourceDisplayLabel {
+                SessionRowBadge(title: sourceLabel, tint: .accentColor)
             }
         }
     }
@@ -329,7 +312,7 @@ struct SessionRowView: View {
     private var stateBadgesRow: some View {
         HStack(spacing: 5) {
             ForEach(visibleStateBadges) { badge in
-                SessionRowStateBadge(badge: badge)
+                SessionRowBadge(title: badge.title, tint: badge.tint)
             }
         }
     }
@@ -541,45 +524,17 @@ private enum SessionRowStateBadgeKind: String, Identifiable {
     }
 }
 
-private struct SessionSourceBadge: View {
-    let label: String
+private struct SessionRowBadge: View {
+    let title: String
+    let tint: Color
 
     var body: some View {
-        Text(label)
+        Text(verbatim: title)
             .font(AppFont.caption2(weight: .semibold))
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(tint)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
-            .background(Color.accentColor.opacity(0.12), in: Capsule())
-            .accessibilityHidden(true)
-    }
-}
-
-private struct SessionProfileTag: View {
-    let profile: String
-
-    var body: some View {
-        Text(verbatim: profile)
-            .font(AppFont.caption2(weight: .semibold))
-            .foregroundStyle(.appSecondary)
-            .lineLimit(1)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 2)
-            .background(Color(.appTextSecondary).opacity(0.12), in: Capsule())
-            .accessibilityHidden(true)
-    }
-}
-
-private struct SessionRowStateBadge: View {
-    let badge: SessionRowStateBadgeKind
-
-    var body: some View {
-        Text(badge.title)
-            .font(AppFont.caption2(weight: .semibold))
-            .foregroundStyle(badge.tint)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 2)
-            .background(badge.tint.opacity(0.12), in: Capsule())
+            .background(tint.opacity(0.12), in: Capsule())
             .accessibilityHidden(true)
     }
 }

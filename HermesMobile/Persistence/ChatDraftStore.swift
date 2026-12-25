@@ -12,7 +12,7 @@ struct ChatDraftAttachment: Equatable, Sendable {
     var isClipboardPaste = false
 }
 
-struct ChatDraftSettings: Equatable, Sendable {
+struct ChatDraftSettings: Codable, Equatable, Sendable {
     var modelID: String?
     var modelProviderID: String?
     var reasoningEffort: String?
@@ -20,31 +20,10 @@ struct ChatDraftSettings: Equatable, Sendable {
     var workspacePath: String?
 
     var isEmpty: Bool {
-        let normalized = normalized()
-        return normalized.modelID == nil
-            && normalized.modelProviderID == nil
-            && normalized.reasoningEffort == nil
-            && normalized.profileName == nil
-            && normalized.workspacePath == nil
+        normalized() == ChatDraftSettings()
     }
 
     func normalized() -> ChatDraftSettings {
-        Self.normalized(
-            modelID: modelID,
-            modelProviderID: modelProviderID,
-            reasoningEffort: reasoningEffort,
-            profileName: profileName,
-            workspacePath: workspacePath
-        )
-    }
-
-    private static func normalized(
-        modelID: String?,
-        modelProviderID: String?,
-        reasoningEffort: String?,
-        profileName: String?,
-        workspacePath: String?
-    ) -> ChatDraftSettings {
         func value(_ raw: String?) -> String? {
             let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed?.isEmpty == false ? trimmed : nil
@@ -82,7 +61,18 @@ struct ChatDraft: Equatable, Sendable {
     }
 }
 
-extension ChatDraftAttachment {
+extension ChatDraftAttachment: Codable {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        mime = try container.decode(String.self, forKey: .mime)
+        size = try container.decodeIfPresent(Int.self, forKey: .size)
+        isImage = try container.decodeIfPresent(Bool.self, forKey: .isImage) ?? false
+        file = try container.decodeIfPresent(String.self, forKey: .file)
+        isClipboardPaste = try container.decodeIfPresent(Bool.self, forKey: .isClipboardPaste) ?? false
+    }
+
     init(pending: PendingAttachment) {
         self.init(
             id: pending.id,
@@ -93,44 +83,6 @@ extension ChatDraftAttachment {
             file: pending.draftFileName,
             isClipboardPaste: pending.isClipboardPaste
         )
-    }
-}
-
-enum ChatDraftSendReconciliation {
-    struct Outcome: Equatable {
-        var consumed: [ChatDraftAttachment] = []
-        var retained: [ChatDraftAttachment] = []
-    }
-
-    static func outcome(
-        draftRecords: [ChatDraftAttachment],
-        stagedAttachmentIDs: Set<UUID>
-    ) -> Outcome {
-        var outcome = Outcome()
-        for record in draftRecords {
-            if stagedAttachmentIDs.contains(record.id) {
-                outcome.consumed.append(record)
-            } else {
-                outcome.retained.append(record)
-            }
-        }
-        return outcome
-    }
-}
-
-enum ChatDraftQueueParking {
-    static func merged(
-        _ draft: ChatDraft,
-        queuedTexts: [String],
-        queuedAttachments: [ChatDraftAttachment]
-    ) -> ChatDraft {
-        var merged = draft
-        merged.text = (queuedTexts + [draft.text])
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n\n")
-        var attachmentIDs = Set(draft.attachments.map(\.id))
-        merged.attachments += queuedAttachments.filter { attachmentIDs.insert($0.id).inserted }
-        return merged
     }
 }
 
@@ -147,6 +99,11 @@ struct ChatDraftKey: Hashable, Sendable {
 
     static func session(server: URL, sessionID: String) -> Self {
         Self(serverID: server.absoluteString, context: .session(sessionID))
+    }
+
+    static func session(server: URL, session: SessionSummary) -> Self {
+        let sessionID = session.sessionId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return .session(server: server, sessionID: sessionID.isEmpty ? session.id : sessionID)
     }
 
     static func bot(server: URL, connectionID: UUID, profile: String) -> Self {
@@ -180,182 +137,28 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
 
     private struct Document: Codable {
         let version: Int?
-        let drafts: [FailableRecord]?
-
-        init(version: Int, records: [Record]) {
-            self.version = version
-            drafts = records.map { FailableRecord(value: $0) }
-        }
+        let drafts: [Lossy<Record>]?
     }
 
-    private struct FailableRecord: Codable {
-        let value: Record?
+    private struct Lossy<Value: Codable>: Codable {
+        let value: Value?
 
-        init(value: Record?) {
+        init(_ value: Value) {
             self.value = value
         }
 
         init(from decoder: Decoder) throws {
-            value = try? Record(from: decoder)
+            value = try? Value(from: decoder)
         }
 
         func encode(to encoder: Encoder) throws {
-            guard let value else {
-                var container = encoder.singleValueContainer()
-                try container.encodeNil()
-                return
-            }
-            try value.encode(to: encoder)
-        }
-    }
-
-    private struct FailableAttachment: Codable {
-        let value: AttachmentRecord?
-
-        init(value: AttachmentRecord?) {
-            self.value = value
-        }
-
-        init(from decoder: Decoder) throws {
-            value = try? AttachmentRecord(from: decoder)
-        }
-
-        func encode(to encoder: Encoder) throws {
-            guard let value else {
-                var container = encoder.singleValueContainer()
-                try container.encodeNil()
-                return
-            }
-            try value.encode(to: encoder)
-        }
-    }
-
-    private struct FailableQuote: Codable {
-        let value: QuoteRecord?
-
-        init(value: QuoteRecord?) {
-            self.value = value
-        }
-
-        init(from decoder: Decoder) throws {
-            value = try? QuoteRecord(from: decoder)
-        }
-
-        func encode(to encoder: Encoder) throws {
-            guard let value else {
-                var container = encoder.singleValueContainer()
-                try container.encodeNil()
-                return
-            }
-            try value.encode(to: encoder)
+            try value?.encode(to: encoder)
         }
     }
 
     private struct QuoteRecord: Codable {
-        let id: String?
-        let text: String?
-
-        init(_ quote: ComposerQuote) {
-            id = quote.id.uuidString
-            text = quote.text
-        }
-
-        var quote: ComposerQuote? {
-            guard
-                let idString = id?.trimmingCharacters(in: .whitespacesAndNewlines),
-                let id = UUID(uuidString: idString),
-                let text,
-                !text.isEmpty
-            else {
-                return nil
-            }
-            return ComposerQuote(id: id, text: text)
-        }
-    }
-
-    private struct AttachmentRecord: Codable {
-        let id: String?
-        let name: String?
-        let mime: String?
-        let size: Int?
-        let isImage: Bool?
-        let file: String?
-        let isClipboardPaste: Bool?
-
-        init(_ attachment: ChatDraftAttachment) {
-            id = attachment.id.uuidString
-            name = attachment.name
-            mime = attachment.mime
-            size = attachment.size
-            isImage = attachment.isImage
-            file = attachment.file
-            isClipboardPaste = attachment.isClipboardPaste
-        }
-
-        var attachment: ChatDraftAttachment? {
-            guard
-                let idString = id?.trimmingCharacters(in: .whitespacesAndNewlines),
-                let id = UUID(uuidString: idString),
-                let name = Self.nonEmpty(name),
-                let mime = Self.nonEmpty(mime)
-            else {
-                return nil
-            }
-
-            let sanitizedFile = file.flatMap { rawFile -> String? in
-                let trimmed = rawFile.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty,
-                      trimmed != ".",
-                      trimmed != "..",
-                      trimmed == URL(fileURLWithPath: trimmed).lastPathComponent
-                else {
-                    return nil
-                }
-                return trimmed
-            }
-
-            return ChatDraftAttachment(
-                id: id,
-                name: name,
-                mime: mime,
-                size: size,
-                isImage: isImage ?? false,
-                file: sanitizedFile,
-                isClipboardPaste: isClipboardPaste ?? false
-            )
-        }
-
-        private static func nonEmpty(_ raw: String?) -> String? {
-            let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed?.isEmpty == false ? trimmed : nil
-        }
-    }
-
-    private struct SettingsRecord: Codable {
-        let modelID: String?
-        let modelProviderID: String?
-        let reasoningEffort: String?
-        let profileName: String?
-        let workspacePath: String?
-
-        init(_ settings: ChatDraftSettings) {
-            modelID = settings.modelID
-            modelProviderID = settings.modelProviderID
-            reasoningEffort = settings.reasoningEffort
-            profileName = settings.profileName
-            workspacePath = settings.workspacePath
-        }
-
-        var settings: ChatDraftSettings? {
-            let normalized = ChatDraftSettings(
-                modelID: modelID,
-                modelProviderID: modelProviderID,
-                reasoningEffort: reasoningEffort,
-                profileName: profileName,
-                workspacePath: workspacePath
-            ).normalized()
-            return normalized.isEmpty ? nil : normalized
-        }
+        let id: UUID
+        let text: String
     }
 
     private struct Record: Codable {
@@ -363,15 +166,14 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
         let context: String?
         let sessionID: String?
         let text: String?
-        let quotes: [FailableQuote]?
-        let attachments: [FailableAttachment]?
-        let settings: SettingsRecord?
+        let quotes: [Lossy<QuoteRecord>]?
+        let attachments: [Lossy<ChatDraftAttachment>]?
+        let settings: ChatDraftSettings?
         var connectionID: UUID?
         var profile: String?
         var cwd: String?
         var botSubmissionUncertain: Bool?
         var sharedImportIDs: [String]?
-        var fromShortcut: Bool?
         var textOrigin: String?
         var waitingSendText: String?
         var waitingSendCreatedAt: Date?
@@ -385,7 +187,7 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
             case text
             case quotes
             case attachments
-            case settings, connectionID, profile, cwd, botSubmissionUncertain, lastUsedAt, sharedImportIDs, fromShortcut, textOrigin
+            case settings, connectionID, profile, cwd, botSubmissionUncertain, lastUsedAt, sharedImportIDs, textOrigin
             case waitingSendText, waitingSendCreatedAt
         }
 
@@ -413,9 +215,9 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
             lastUsedAt = draft.lastUsedAt
             botSubmissionUncertain = draft.botSubmissionUncertain
             text = draft.text
-            quotes = draft.quotes.map { FailableQuote(value: QuoteRecord($0)) }
-            attachments = draft.attachments.map { FailableAttachment(value: AttachmentRecord($0)) }
-            settings = draft.settings.map { SettingsRecord($0) }
+            quotes = draft.quotes.map { Lossy(QuoteRecord(id: $0.id, text: $0.text)) }
+            attachments = draft.attachments.map { Lossy($0) }
+            settings = draft.settings
             sharedImportIDs = draft.sharedImportIDs.isEmpty ? nil : draft.sharedImportIDs.sorted()
             textOrigin = draft.textOrigin?.rawValue
             waitingSendText = draft.waitingSend?.text
@@ -434,11 +236,10 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
             botSubmissionUncertain = (try? container.decodeIfPresent(Bool.self, forKey: .botSubmissionUncertain))
                 ?? (["bot", "hermesSession"].contains(context) && container.contains(.botSubmissionUncertain))
             text = (try? container.decodeIfPresent(String.self, forKey: .text)) ?? nil
-            quotes = (try? container.decodeIfPresent([FailableQuote].self, forKey: .quotes)) ?? nil
-            attachments = (try? container.decodeIfPresent([FailableAttachment].self, forKey: .attachments)) ?? nil
-            settings = (try? container.decodeIfPresent(SettingsRecord.self, forKey: .settings)) ?? nil
+            quotes = (try? container.decodeIfPresent([Lossy<QuoteRecord>].self, forKey: .quotes)) ?? nil
+            attachments = (try? container.decodeIfPresent([Lossy<ChatDraftAttachment>].self, forKey: .attachments)) ?? nil
+            settings = (try? container.decodeIfPresent(ChatDraftSettings.self, forKey: .settings)) ?? nil
             sharedImportIDs = (try? container.decodeIfPresent([String].self, forKey: .sharedImportIDs)) ?? nil
-            fromShortcut = (try? container.decodeIfPresent(Bool.self, forKey: .fromShortcut)) ?? nil
             textOrigin = (try? container.decodeIfPresent(String.self, forKey: .textOrigin)) ?? nil
             waitingSendText = (try? container.decodeIfPresent(String.self, forKey: .waitingSendText)) ?? nil
             waitingSendCreatedAt = (try? container.decodeIfPresent(Date.self, forKey: .waitingSendCreatedAt)) ?? nil
@@ -479,13 +280,13 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
 
             let draft = ChatDraft(
                 text: text ?? "",
-                quotes: (quotes ?? []).compactMap(\.value?.quote),
-                attachments: (attachments ?? []).compactMap(\.value?.attachment),
-                settings: settings?.settings,
+                quotes: (quotes ?? []).compactMap(\.value).map { ComposerQuote(id: $0.id, text: $0.text) },
+                attachments: (attachments ?? []).compactMap(\.value),
+                settings: settings,
                 botSubmissionUncertain: ["bot", "hermesSession"].contains(context) && (botSubmissionUncertain ?? false),
                 lastUsedAt: lastUsedAt,
                 sharedImportIDs: Set(sharedImportIDs ?? []),
-                textOrigin: textOrigin.flatMap(ImportedTextOrigin.init(rawValue:)) ?? (fromShortcut == true ? .shortcut : nil),
+                textOrigin: textOrigin.flatMap(ImportedTextOrigin.init(rawValue:)),
                 waitingSend: waitingSendText.flatMap { $0.isEmpty ? nil : .init(text: $0, createdAt: waitingSendCreatedAt ?? .distantPast) }
             )
             guard !draft.isEmpty else { return nil }
@@ -500,17 +301,11 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
         category: "ChatDraftStore"
     )
 
-    private let fileManager: FileManager
+    private let fileManager = FileManager.default
     private let fileURL: URL
 
-    init(
-        fileManager: FileManager = .default,
-        directoryURL: URL? = nil
-    ) {
-        self.fileManager = fileManager
-        let baseURL = directoryURL
-            ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        fileURL = baseURL
+    init(directoryURL: URL? = nil) {
+        fileURL = (directoryURL ?? .applicationSupportDirectory)
             .appendingPathComponent("ChatDrafts", isDirectory: true)
             .appendingPathComponent("drafts.json", isDirectory: false)
     }
@@ -543,7 +338,7 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
                 return lhs < rhs
             }
         let data = try JSONEncoder().encode(
-            Document(version: Self.currentVersion, records: records)
+            Document(version: Self.currentVersion, drafts: records.map { Lossy($0) })
         )
         let directoryURL = fileURL.deletingLastPathComponent()
 
@@ -717,11 +512,9 @@ final class ChatDraftStore {
             .map(ChatDraftAttachment.init(pending:))
             .filter { $0.file != nil }
         updateDraft(for: key) { draft in
-            draft = ChatDraftQueueParking.merged(
-                draft,
-                queuedTexts: queuedTexts,
-                queuedAttachments: queuedAttachments
-            )
+            draft.text = (queuedTexts + [draft.text]).filter { !$0.isEmpty }.joined(separator: "\n\n")
+            var attachmentIDs = Set(draft.attachments.map(\.id))
+            draft.attachments += queuedAttachments.filter { attachmentIDs.insert($0.id).inserted }
         }
         return drafts[key]
     }
@@ -865,13 +658,7 @@ final class ChatDraftStore {
         guard !draftWasEdited else { return current }
 
         if didStart {
-            if current.isEmpty {
-                updateDraft(for: key) { draft in
-                    draft.text = ""
-                    draft.quotes = []
-                    draft.attachments = []
-                }
-            }
+            if current.isEmpty { setContent(.empty, for: key) }
             return current
         }
 
@@ -974,16 +761,6 @@ final class ChatDraftStore {
         lhs.text == rhs.text && lhs.quotes == rhs.quotes && lhs.attachments == rhs.attachments
     }
 
-    @discardableResult
-    func restoreAbandonedNewChatDraft(
-        from sessionKey: ChatDraftKey,
-        to newChatKey: ChatDraftKey,
-        didStartConversation: Bool
-    ) -> ChatDraft? {
-        guard !didStartConversation else { return nil }
-        return moveDraft(from: sessionKey, to: newChatKey)
-    }
-
     func makeAttachmentLease(key: ChatDraftKey? = nil) -> ChatDraftAttachmentLease {
         retentionLeases.removeAll { $0.value == nil }
         let lease = ChatDraftAttachmentLease(key: key)
@@ -1011,12 +788,11 @@ final class ChatDraftStore {
 
     func stageAttachment(
         data: Data, filename: String, lease: ChatDraftAttachmentLease,
-        attachmentID: UUID = UUID(), maximumFileBytes: Int = PendingAttachment.maximumUploadBytes,
-        in fileStore: (any ChatDraftAttachmentStoring)? = nil
+        attachmentID: UUID = UUID(), maximumFileBytes: Int = PendingAttachment.maximumUploadBytes
     ) async throws -> String {
         guard data.count <= maximumFileBytes,
               data.count <= retainedByteLimit,
-              let attachmentStore = fileStore ?? attachmentStore else { throw ChatDraftStorageError.unavailable }
+              let attachmentStore else { throw ChatDraftStorageError.unavailable }
         lease.slotIDs.insert(attachmentID)
         var didStage = false
         defer { if !didStage { lease.slotIDs.remove(attachmentID) } }
@@ -1139,12 +915,12 @@ final class ChatDraftStore {
         updateDraft(for: key) { $0.attachments.removeAll { $0.id == id } }
     }
 
-    func deleteAttachmentIfUnreferenced(_ file: String, from fileStore: (any ChatDraftAttachmentStoring)? = nil) async {
+    func deleteAttachmentIfUnreferenced(_ file: String) async {
         uncommittedStagedFiles.remove(file)
         await loadIfNeeded()
         await lockStorage()
         defer { unlockStorage() }
-        guard isLoaded, let attachmentStore = fileStore ?? attachmentStore else { return }
+        guard isLoaded, let attachmentStore else { return }
         do { try await persistence.write(drafts) } catch { return }
         guard !drafts.values.contains(where: { $0.attachments.contains { $0.file == file } }),
               !protectedAttachmentFiles.contains(file) else { return }

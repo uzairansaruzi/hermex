@@ -391,32 +391,9 @@ enum AgentLiveActivityReusePolicy {
     }
 }
 
-enum AgentRunActivityStateReducer {
-    static func updatingSessionTitle(
-        _ title: String,
-        state: AgentRunActivityAttributes.ContentState,
-        now: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
-        AgentRunActivityAttributes.ContentState(
-            sessionID: state.sessionID,
-            sessionTitle: title,
-            status: state.status,
-            currentActivity: state.currentActivity,
-            responseExcerpt: state.responseExcerpt,
-            startedAt: state.startedAt,
-            updatedAt: now,
-            isStale: state.isStale,
-            isFinal: state.isFinal,
-            errorSummary: state.errorSummary
-        )
-    }
-
-    static func initialState(
-        sessionID: String,
-        sessionTitle: String,
-        startedAt: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
-        AgentRunActivityAttributes.ContentState(
+extension AgentRunActivityAttributes.ContentState {
+    static func initial(sessionID: String, sessionTitle: String, startedAt: Date = Date()) -> Self {
+        Self(
             sessionID: sessionID,
             sessionTitle: sessionTitle,
             status: .starting,
@@ -426,150 +403,49 @@ enum AgentRunActivityStateReducer {
         )
     }
 
-    static func settingInterimAssistant(
-        _ text: String,
-        on state: AgentRunActivityAttributes.ContentState,
-        now: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
-        let excerpt = AgentRunActivitySanitizer.responseExcerpt(text)
-        guard !excerpt.isEmpty else { return state }
-        return AgentRunActivityAttributes.ContentState(
-            sessionID: state.sessionID,
-            sessionTitle: state.sessionTitle,
-            status: .responding,
-            currentActivity: String(localized: "Writing response"),
-            responseExcerpt: excerpt,
-            startedAt: state.startedAt,
-            updatedAt: now
-        )
+    func changed(_ change: (inout Self) -> Void) -> Self {
+        var next = self
+        change(&next)
+        next.updatedAt = Date()
+        next.updateTimeIsKnown = true
+        return next
     }
 
-    static func clearingResponseExcerpt(
-        state: AgentRunActivityAttributes.ContentState,
-        now: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
-        AgentRunActivityAttributes.ContentState(
-            sessionID: state.sessionID,
-            sessionTitle: state.sessionTitle,
-            status: state.status,
-            currentActivity: state.currentActivity,
-            responseExcerpt: "",
-            startedAt: state.startedAt,
-            updatedAt: now,
-            isStale: state.isStale,
-            isFinal: state.isFinal,
-            errorSummary: state.errorSummary
-        )
+    mutating func show(_ status: AgentRunActivityStatus, _ activity: String? = nil) {
+        schemaVersion = 1
+        toolCalls = nil
+        self.status = status
+        currentActivity = AgentRunActivitySanitizer.activityLine(activity ?? status.title)
+        isStale = false
     }
 
-    static func reasoning(
-        _ text: String,
-        state: AgentRunActivityAttributes.ContentState,
-        now: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
-        let activity = String(localized: "Thinking")
-        return statusState(.thinking, activity: activity, state: state, now: now)
-    }
-
-    static func toolStarted(
-        name: String?,
-        state: AgentRunActivityAttributes.ContentState,
-        now: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
+    mutating func showTool(_ name: String?) {
         switch AgentRunActivitySanitizer.toolKind(name: name) {
-        case .command:
-            return statusState(.runningCommand, activity: String(localized: "Running command"), state: state, now: now)
-        case .search:
-            return statusState(.searchingFiles, activity: String(localized: "Searching files"), state: state, now: now)
-        case .files:
-            return statusState(.readingFiles, activity: String(localized: "Reading files"), state: state, now: now)
-        case .generic(let label):
-            return statusState(.usingTool, activity: String(localized: "Using \(label)"), state: state, now: now)
+        case .command: show(.runningCommand)
+        case .search: show(.searchingFiles)
+        case .files: show(.readingFiles)
+        case .generic(let label): show(.usingTool, String(localized: "Using \(label)"))
         }
     }
 
-    static func toolCompleted(
-        state: AgentRunActivityAttributes.ContentState,
-        now: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
-        statusState(.responding, activity: String(localized: "Processing result"), state: state, now: now)
+    mutating func showExcerpt(_ text: String) {
+        let excerpt = AgentRunActivitySanitizer.responseExcerpt(text)
+        guard !excerpt.isEmpty else { return }
+        show(.responding, String(localized: "Writing response"))
+        responseExcerpt = excerpt
     }
 
-    static func responding(
-        state: AgentRunActivityAttributes.ContentState,
-        now: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
-        statusState(.responding, activity: String(localized: "Writing response"), state: state, now: now)
+    mutating func goStale() {
+        if currentActivity.isEmpty { currentActivity = String(localized: "Latest status shown") }
+        isStale = true
     }
 
-    static func waitingForApproval(
-        state: AgentRunActivityAttributes.ContentState,
-        now: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
-        statusState(.waitingForApproval, activity: String(localized: "Waiting for approval"), state: state, now: now)
-    }
-
-    static func waitingForClarification(
-        state: AgentRunActivityAttributes.ContentState,
-        now: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
-        statusState(.waitingForClarification, activity: String(localized: "Needs clarification"), state: state, now: now)
-    }
-
-    static func stale(
-        state: AgentRunActivityAttributes.ContentState,
-        now: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
-        AgentRunActivityAttributes.ContentState(
-            sessionID: state.sessionID,
-            sessionTitle: state.sessionTitle,
-            status: state.status,
-            currentActivity: state.currentActivity.isEmpty ? String(localized: "Latest status shown") : state.currentActivity,
-            responseExcerpt: state.responseExcerpt,
-            startedAt: state.startedAt,
-            updatedAt: now,
-            isStale: true,
-            isFinal: state.isFinal,
-            errorSummary: state.errorSummary
-        )
-    }
-
-    static func final(
-        status: AgentRunActivityStatus,
-        activity: String,
-        state: AgentRunActivityAttributes.ContentState,
-        errorSummary: String? = nil,
-        now: Date = Date()
-    ) -> AgentRunActivityAttributes.ContentState {
-        AgentRunActivityAttributes.ContentState(
-            sessionID: state.sessionID,
-            sessionTitle: state.sessionTitle,
-            status: status,
-            currentActivity: activity,
-            responseExcerpt: state.responseExcerpt,
-            startedAt: state.startedAt,
-            updatedAt: now,
-            isStale: false,
-            isFinal: true,
-            errorSummary: errorSummary
-        )
-    }
-
-    private static func statusState(
-        _ status: AgentRunActivityStatus,
-        activity: String,
-        state: AgentRunActivityAttributes.ContentState,
-        now: Date
-    ) -> AgentRunActivityAttributes.ContentState {
-        AgentRunActivityAttributes.ContentState(
-            sessionID: state.sessionID,
-            sessionTitle: state.sessionTitle,
-            status: status,
-            currentActivity: activity,
-            responseExcerpt: state.responseExcerpt,
-            startedAt: state.startedAt,
-            updatedAt: now
-        )
+    func final(_ status: AgentRunActivityStatus, _ activity: String, errorSummary: String? = nil) -> Self {
+        changed { state in
+            state.show(status, activity)
+            state.isFinal = true
+            state.errorSummary = errorSummary.map(AgentRunActivitySanitizer.activityLine)
+        }
     }
 }
 

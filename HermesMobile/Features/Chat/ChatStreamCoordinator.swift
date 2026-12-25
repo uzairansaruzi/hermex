@@ -761,7 +761,7 @@ final class ChatStreamCoordinator {
                 markProgress()
             }
         case .reasoning(let text):
-            liveActivityManager.update(.reasoning(text))
+            liveActivityManager.update(.reasoning)
             if delegate?.streamCoordinatorAppendReasoning(text) == true {
                 markProgress()
             }

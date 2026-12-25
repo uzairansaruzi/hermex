@@ -75,14 +75,10 @@ struct BotWidgetDestination: Hashable, Sendable {
     let profile: String
 
     var url: URL? {
-        var components = URLComponents()
-        components.scheme = HermesDeepLink.scheme
-        components.host = Self.host
-        components.queryItems = [
-            URLQueryItem(name: HermesDeepLink.serverQueryItem, value: serverKey),
-            URLQueryItem(name: HermesDeepLink.profileQueryItem, value: profile)
-        ]
-        return components.url
+        HermesDeepLink.url(Self.host, [
+            HermesDeepLink.serverQueryItem: serverKey,
+            HermesDeepLink.profileQueryItem: profile
+        ])
     }
 
     init(serverKey: String, profile: String) {
@@ -91,10 +87,9 @@ struct BotWidgetDestination: Hashable, Sendable {
     }
 
     init?(url: URL) {
-        guard url.scheme?.lowercased() == HermesDeepLink.scheme, url.host?.lowercased() == Self.host,
-              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              let key = items.first(where: { $0.name == HermesDeepLink.serverQueryItem })?.value, !key.isEmpty,
-              let profile = items.first(where: { $0.name == HermesDeepLink.profileQueryItem })?.value, !profile.isEmpty
+        guard let items = HermesDeepLink.items(of: url, host: Self.host),
+              let key = items[HermesDeepLink.serverQueryItem], !key.isEmpty,
+              let profile = items[HermesDeepLink.profileQueryItem], !profile.isEmpty
         else { return nil }
         self.init(serverKey: key, profile: profile)
     }

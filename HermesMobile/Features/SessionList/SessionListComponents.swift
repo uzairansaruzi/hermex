@@ -2,11 +2,6 @@ import SwiftUI
 import UIKit
 
 enum HermesHomeLayout {
-    static func usesSplit(isHome: Bool, horizontalSizeClass: UserInterfaceSizeClass?,
-                          verticalSizeClass: UserInterfaceSizeClass?) -> Bool {
-        isHome && horizontalSizeClass == .regular && verticalSizeClass != .compact
-    }
-
     static func resolvedSplit(preferred: Bool, held: Bool?, settings: HermesSettingsPresentation?) -> Bool {
         if settings == .pushed { return false }
         return held ?? preferred
@@ -18,9 +13,7 @@ extension EnvironmentValues {
     @Entry var homeSplitOverride: Bool?
 
     var homeUsesSplit: Bool {
-        homeSplitOverride ?? HermesHomeLayout.usesSplit(
-            isHome: true, horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass
-        )
+        homeSplitOverride ?? (horizontalSizeClass == .regular && verticalSizeClass != .compact)
     }
 }
 
@@ -300,10 +293,6 @@ enum SessionListMotion {
     static func sessionRowTransition(reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top))
     }
-
-    static func disclosureContentTransition(reduceMotion: Bool) -> AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top))
-    }
 }
 
 extension EnvironmentValues {
@@ -428,7 +417,6 @@ struct SessionsHeader: View {
         let openSettings: () -> Void
         let switchToServer: (ServerAccount) -> Void
         let addServer: () -> Void
-        let manageServers: () -> Void
     }
 
     private static let iconVisualSize: CGFloat = 36
@@ -527,7 +515,7 @@ struct SessionsHeader: View {
         }
         .padding(.vertical, 2)
         .frame(maxWidth: isExpanded ? .infinity : nil, alignment: .trailing)
-        .sessionsChromeGlass(isInteractive: true, in: Capsule())
+        .adaptiveGlass(isInteractive: true, fallbackMaterial: .ultraThinMaterial, in: Capsule())
         .clipShape(Capsule())
         .contentShape(Capsule())
     }
@@ -606,7 +594,7 @@ struct SessionsHeader: View {
                     model: avatar.servers,
                     switchToServer: avatar.switchToServer,
                     addServer: avatar.addServer,
-                    manageServers: avatar.manageServers
+                    openSettings: avatar.openSettings
                 )
             }
         }
@@ -750,7 +738,7 @@ struct SessionSidebarUtilityRows: View {
             .padding(.horizontal, 24)
             .padding(.top, Self.rowSpacing)
             .sessionsScreenListRow()
-            .transition(SessionListMotion.disclosureContentTransition(reduceMotion: reduceMotion))
+            .transition(SessionListMotion.sessionRowTransition(reduceMotion: reduceMotion))
     }
 
     @ViewBuilder private var utilityLinks: some View {
@@ -855,7 +843,7 @@ struct SessionSidebarUtilityRows: View {
                     ActiveProfilePickerRow(
                         profile: profile,
                         isSelected: profileIsActive,
-                        isSwitching: viewModel.isSwitchingActiveProfile
+                        isSwitching: viewModel.switchingActiveProfileName != nil
                             && viewModel.switchingActiveProfileName == profile.normalizedName
                     ) {
                         guard !profileIsActive else { return }
@@ -863,7 +851,7 @@ struct SessionSidebarUtilityRows: View {
                     }
                     .disabled(
                         viewModel.isViewingCachedData
-                            || viewModel.isSwitchingActiveProfile
+                            || viewModel.switchingActiveProfileName != nil
                             || profile.normalizedName == nil
                     )
                 }
@@ -1223,7 +1211,7 @@ struct SessionListRowsSection: View {
     let retrySearch: () -> Void
     let sessions: [SessionSummary]
     let emptyTitle: String
-    let emptyDescription: String?
+    var emptyDescription: String?
     let isSearchActive: Bool
     let showsMessageCount: Bool
     let showsWorkspace: Bool
@@ -1558,7 +1546,7 @@ struct ScheduledSessionsDisclosure: View {
                     actions: actions,
                     searchText: searchText
                 )
-                .transition(SessionListMotion.disclosureContentTransition(reduceMotion: reduceMotion))
+                .transition(SessionListMotion.sessionRowTransition(reduceMotion: reduceMotion))
             }
 
             if !isSearchActive && groups.hasAdditionalScheduledSessions {
@@ -1579,7 +1567,7 @@ struct ScheduledSessionsDisclosure: View {
                 }
                 .buttonStyle(.plain)
                 .sessionsScreenListRow()
-                .transition(SessionListMotion.disclosureContentTransition(reduceMotion: reduceMotion))
+                .transition(SessionListMotion.sessionRowTransition(reduceMotion: reduceMotion))
             }
         }
     }
@@ -1942,8 +1930,6 @@ struct AvatarServerSwitcherModel: Equatable {
 
     let entries: [Entry]
 
-    var activeID: String? { entries.first(where: \.isActive)?.id }
-
     init(servers: [ServerAccount], activeServerID: String?) {
         entries = servers.map { account in
             let hostFallback = URL(string: account.urlString)?.host ?? account.urlString
@@ -1962,7 +1948,7 @@ struct AvatarServerSwitcherMenu: View {
     let model: AvatarServerSwitcherModel
     let switchToServer: (ServerAccount) -> Void
     let addServer: () -> Void
-    let manageServers: () -> Void
+    let openSettings: () -> Void
 
     var body: some View {
         Section("Servers") {
@@ -1989,7 +1975,7 @@ struct AvatarServerSwitcherMenu: View {
             }
 
             Button {
-                manageServers()
+                openSettings()
             } label: {
                 Label("Manage Servers", systemImage: "gearshape")
             }
@@ -2009,21 +1995,6 @@ extension View {
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             .zIndex(1)
-    }
-
-    func sessionsChromeGlass<S: InsettableShape>(
-        isInteractive: Bool = false,
-        tint: Color? = nil,
-        fallbackMaterial: Material = .ultraThinMaterial,
-        in shape: S
-    ) -> some View {
-        adaptiveGlass(
-            .regular,
-            isInteractive: isInteractive,
-            tint: tint,
-            fallbackMaterial: fallbackMaterial,
-            in: shape
-        )
     }
 }
 
@@ -2173,32 +2144,6 @@ struct SidebarSelectedSubrowIndicator: View {
     }
 }
 
-struct SidebarSubrowSelectionStyle: ViewModifier {
-    let isSelected: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .padding(.leading, 18)
-            .padding(.trailing, 10)
-            .background {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.accentColor.opacity(0.10))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(Color.accentColor.opacity(0.20), lineWidth: 1)
-                        }
-                }
-            }
-    }
-}
-
-extension View {
-    func sidebarSubrowSelectionStyle(isSelected: Bool) -> some View {
-        modifier(SidebarSubrowSelectionStyle(isSelected: isSelected))
-    }
-}
-
 struct ActiveProfilePickerRow: View {
     let profile: ProfileSummary
     let isSelected: Bool
@@ -2235,7 +2180,18 @@ struct ActiveProfilePickerRow: View {
                 }
             }
             .frame(minHeight: 44)
-            .sidebarSubrowSelectionStyle(isSelected: isSelected)
+            .padding(.leading, 18)
+            .padding(.trailing, 10)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.10))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(Color.accentColor.opacity(0.20), lineWidth: 1)
+                        }
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

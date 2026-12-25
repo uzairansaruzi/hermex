@@ -1,11 +1,9 @@
 import Foundation
 
-enum SessionNavigationDestination: Hashable, Identifiable {
+enum SessionNavigationDestination: Hashable {
     case session(SessionSummary)
     case newChat(PendingNewChatRoute)
     case utility(SessionListUtilityDestination)
-
-    var id: Self { self }
 
     var selectedSessionID: String? {
         guard case .session(let session) = self else { return nil }
@@ -36,23 +34,11 @@ struct SessionNavigationState: Equatable {
         return newChatSessionID == nil
     }
 
-    mutating func select(_ session: SessionSummary) {
+    mutating func select(_ selection: SessionNavigationDestination) {
         rootRevision += 1
         newChatSessionID = nil
-        destination = .session(session)
-        remember(session)
-    }
-
-    mutating func select(_ route: PendingNewChatRoute) {
-        rootRevision += 1
-        newChatSessionID = nil
-        destination = .newChat(route)
-    }
-
-    mutating func select(_ utility: SessionListUtilityDestination) {
-        rootRevision += 1
-        newChatSessionID = nil
-        destination = .utility(utility)
+        destination = selection
+        if case .session(let session) = selection { remember(session) }
     }
 
     mutating func remember(_ session: SessionSummary) {

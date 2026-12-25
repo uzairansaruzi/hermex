@@ -18,7 +18,7 @@ final class SessionNavigationStateTests: XCTestCase {
     func testPushFallbackStaysOnListInsteadOfRestoringPreviousChat() {
         let previous = SessionSummary(sessionId: "old", title: "Old")
         var state = SessionNavigationState(lastSelectedSessionID: "old")
-        state.select(previous)
+        state.select(.session(previous))
         let oldRevision = state.rootRevision
         state.openSessionList()
         state.restoreIfNeeded(from: [previous])
@@ -151,7 +151,7 @@ final class SessionNavigationStateTests: XCTestCase {
     func testExplicitNewChatRouteOverridesStoredSelection() {
         let route = PendingNewChatRoute(initialDraft: "Shared draft")
         var state = SessionNavigationState(lastSelectedSessionID: "session-1")
-        state.select(route)
+        state.select(.newChat(route))
 
         state.restoreIfNeeded(from: [SessionSummary(sessionId: "session-1")])
 
@@ -163,7 +163,7 @@ final class SessionNavigationStateTests: XCTestCase {
         let route = PendingNewChatRoute(initialDraft: "Shared draft")
         let created = SessionSummary(sessionId: "created-session")
         var state = SessionNavigationState()
-        state.select(route)
+        state.select(.newChat(route))
         XCTAssertTrue(state.isCreatingNewChat)
 
         state.remember(created)
@@ -178,10 +178,10 @@ final class SessionNavigationStateTests: XCTestCase {
         let firstRoute = PendingNewChatRoute()
         let secondRoute = PendingNewChatRoute()
         var state = SessionNavigationState()
-        state.select(firstRoute)
+        state.select(.newChat(firstRoute))
         state.remember(SessionSummary(sessionId: "created-session"))
 
-        state.select(secondRoute)
+        state.select(.newChat(secondRoute))
 
         XCTAssertEqual(state.destination, .newChat(secondRoute))
         XCTAssertNil(state.selectedSessionID)
@@ -191,7 +191,7 @@ final class SessionNavigationStateTests: XCTestCase {
     func testReturningFromContentfulNewChatSuppressesPlaceholdersThenRefreshesSessions() {
         let route = PendingNewChatRoute()
         var state = SessionNavigationState()
-        state.select(route)
+        state.select(.newChat(route))
         state.remember(SessionSummary(sessionId: "created-session"))
         let oldDestination = state.destination
         state.clearDestination()
@@ -224,7 +224,7 @@ final class SessionNavigationStateTests: XCTestCase {
 
     func testReturningFromSessionRefreshesSessionsWithoutSuppressingPlaceholders() {
         var state = SessionNavigationState()
-        state.select(SessionSummary(sessionId: "session-1"))
+        state.select(.session(SessionSummary(sessionId: "session-1")))
         let oldDestination = state.destination
         state.clearDestination()
         var events: [DestinationReturnEvent] = []
@@ -341,7 +341,7 @@ final class SessionNavigationStateTests: XCTestCase {
     func testRemovingSelectedSessionClearsDestinationAndRestorationID() {
         let session = SessionSummary(sessionId: "session-1")
         var state = SessionNavigationState()
-        state.select(session)
+        state.select(.session(session))
 
         state.remove(sessionID: "session-1")
 
@@ -351,7 +351,7 @@ final class SessionNavigationStateTests: XCTestCase {
 
     func testRemovingRememberedSessionPreservesDifferentVisibleDestination() {
         var state = SessionNavigationState(lastSelectedSessionID: "session-1")
-        state.select(SessionListUtilityDestination.tasks)
+        state.select(.utility(.tasks))
 
         state.remove(sessionID: "session-1")
 
@@ -361,10 +361,10 @@ final class SessionNavigationStateTests: XCTestCase {
 
     func testReselectingRootDestinationAdvancesNavigationRevision() {
         var state = SessionNavigationState()
-        state.select(SessionListUtilityDestination.skills)
+        state.select(.utility(.skills))
         let firstRevision = state.rootRevision
 
-        state.select(SessionListUtilityDestination.skills)
+        state.select(.utility(.skills))
 
         XCTAssertEqual(state.destination, .utility(.skills))
         XCTAssertGreaterThan(state.rootRevision, firstRevision)
@@ -961,7 +961,7 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
     private func home(_ tab: HermesHomeTab) -> HermesHome {
         let avatar = SessionsHeader.Avatar(initials: "QA", color: .blue, foreground: .white,
             servers: .init(servers: [], activeServerID: nil), openSettings: {},
-            switchToServer: { _ in }, addServer: {}, manageServers: {})
+            switchToServer: { _ in }, addServer: {})
         return HermesHome(title: "Split test", avatar: avatar, tab: .constant(tab))
     }
 

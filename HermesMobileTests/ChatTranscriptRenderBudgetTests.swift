@@ -694,7 +694,7 @@ final class ChatTranscriptReflowTests: XCTestCase {
         continuity.didLoadMessages = true
         let avatar = SessionsHeader.Avatar(initials: "QA", color: .blue, foreground: .white,
             servers: .init(servers: [], activeServerID: nil), openSettings: {},
-            switchToServer: { _ in }, addServer: {}, manageServers: {})
+            switchToServer: { _ in }, addServer: {})
         let home = HermesHome(title: "Width test", avatar: avatar, tab: .constant(.sessions))
         let container = try ModelContainer(for: CachedSession.self, CachedMessage.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))

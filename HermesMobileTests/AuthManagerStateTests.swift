@@ -23,7 +23,7 @@ final class AuthManagerStateTests: XCTestCase {
         }
     }
 
-    func testSignOutClearsLocalAuthWhenServerLogoutFails() async throws {
+    func testRemovalCompletesWhenServerLogoutFails() async throws {
         let keychain = InMemoryKeychainStore()
         let client = MockAuthAPIClient(
             authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false),
@@ -35,14 +35,14 @@ final class AuthManagerStateTests: XCTestCase {
             client: client
         )
 
-        await manager.signOut()
+        await manager.removeServer(try XCTUnwrap(manager.activeServer))
 
         XCTAssertEqual(manager.state, .unconfigured)
         XCTAssertNil(keychain.savedValues[.serverURL])
         XCTAssertEqual(client.logoutCallCount, 1)
     }
 
-    func testSignOutCompletesWhenServerLogoutHangs() async throws {
+    func testRemovalCompletesWhenServerLogoutHangs() async throws {
         let keychain = InMemoryKeychainStore()
         let client = MockAuthAPIClient(
             authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false),
@@ -55,14 +55,14 @@ final class AuthManagerStateTests: XCTestCase {
             logoutTimeout: .milliseconds(50)
         )
 
-        await manager.signOut()
+        await manager.removeServer(try XCTUnwrap(manager.activeServer))
 
         XCTAssertEqual(manager.state, .unconfigured)
         XCTAssertNil(keychain.savedValues[.serverURL])
         XCTAssertEqual(client.logoutCallCount, 1)
     }
 
-    func testSignOutClearsOnlyActiveServerCookies() async throws {
+    func testRemovalClearsOnlyTheActiveServersCookies() async throws {
         let keychain = InMemoryKeychainStore()
         let serverA = try XCTUnwrap(URL(string: "https://a.test"))
         let serverB = try XCTUnwrap(URL(string: "https://b.test"))
@@ -70,7 +70,7 @@ final class AuthManagerStateTests: XCTestCase {
         HTTPCookieStorage.shared.setCookie(try makeSessionCookie(for: serverA, value: "a-cookie"))
         HTTPCookieStorage.shared.setCookie(try makeSessionCookie(for: serverB, value: "b-cookie"))
 
-        await manager.signOut()
+        await manager.removeServer(try XCTUnwrap(manager.activeServer))
 
         XCTAssertTrue(HTTPCookieStorage.shared.cookies(for: serverA)?.isEmpty ?? true)
         XCTAssertEqual(HTTPCookieStorage.shared.cookies(for: serverB)?.map(\.value), ["b-cookie"])
@@ -97,7 +97,7 @@ final class AuthManagerStateTests: XCTestCase {
         XCTAssertEqual(HTTPCookieStorage.shared.cookies(for: serverB)?.map(\.value), ["b-cookie"])
     }
 
-    func testSignOutLeavesOtherServerHeadersAndRegistryIntact() async throws {
+    func testRemovalLeavesOtherServerHeadersAndRegistryIntact() async throws {
         let keychain = InMemoryKeychainStore()
         let registry = ServerRegistry.inMemory()
         let serverB = try XCTUnwrap(URL(string: "https://b.test"))
@@ -119,7 +119,7 @@ final class AuthManagerStateTests: XCTestCase {
         )
         XCTAssertNotNil(keychain.scopedValue(.customHeaders, scope: "https://a.test"))
 
-        await manager.signOut()
+        await manager.removeServer(try XCTUnwrap(manager.activeServer))
 
         XCTAssertNil(keychain.scopedValue(.customHeaders, scope: "https://a.test"))
         XCTAssertNotNil(keychain.scopedValue(.customHeaders, scope: "https://b.test"))
@@ -186,7 +186,6 @@ final class AuthManagerStateTests: XCTestCase {
         headerless.headers = nil
         let changes: [(String, Bool, (AuthManager, ServerAccount, ServerAccount, BotConnectionStore) async throws -> Void)] = [
             ("server switch", true, { manager, _, b, _ in manager.switchActiveServer(to: b) }),
-            ("sign-out", true, { manager, _, _, _ in await manager.signOut() }),
             ("server removal", true, { manager, a, _, _ in await manager.removeServer(a) }),
             ("replaced credentials", true, { _, _, _, store in try store.save(rotated, server: serverA) }),
             ("removed credentials", true, { _, _, _, store in try store.remove(server: serverA) }),
@@ -206,10 +205,10 @@ final class AuthManagerStateTests: XCTestCase {
         }
     }
 
-    func testSignOutAndServerRemovalClearOnlyTheirUnreadMarks() async throws {
+    func testServerRemovalClearsOnlyItsUnreadMarks() async throws {
         let keychain = InMemoryKeychainStore()
         let registry = ServerRegistry.inMemory(keychain: keychain)
-        let (manager, _, bAccount) = try await makeTwoServerManager(keychain: keychain, registry: registry)
+        let (manager, aAccount, bAccount) = try await makeTwoServerManager(keychain: keychain, registry: registry)
         let first = try XCTUnwrap(URL(string: "https://a.test"))
         let second = try XCTUnwrap(URL(string: "https://b.test"))
         let store = SessionUnreadStore()
@@ -220,7 +219,7 @@ final class AuthManagerStateTests: XCTestCase {
         store.save(["same": 100], for: first)
         store.save(["same": 200], for: second)
 
-        await manager.signOut()
+        await manager.removeServer(aAccount)
         XCTAssertTrue(store.load(for: first).isEmpty)
         XCTAssertEqual(store.load(for: second), ["same": 200])
 
@@ -510,13 +509,14 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testSignOutAndRemovalLeaveNoCachedBotRoster() async throws {
+        let removeActive: (AuthManager) async -> Void = { manager in
+            guard let active = manager.activeServer else { return }
+            await manager.removeServer(active)
+        }
         let paths: [(String, URL, (AuthManager) async -> Void)] = [
             ("Hermes sign-out", hermesServer, { await $0.signOut() }),
-            ("Hermes removal", hermesServer, { manager in
-                guard let active = manager.activeServer else { return }
-                await manager.removeServer(active)
-            }),
-            ("webui sign-out", webuiServer, { await $0.signOut() })
+            ("Hermes removal", hermesServer, removeActive),
+            ("webui removal", webuiServer, removeActive)
         ]
         for (path, server, leave) in paths {
             let keychain = InMemoryKeychainStore()

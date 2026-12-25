@@ -10,17 +10,10 @@ struct HermexSceneActions {
     var openScreen: (() -> Void)?
 }
 
-private struct HermexSceneActionsKey: FocusedValueKey {
-    typealias Value = HermexSceneActions
-}
-
 extension FocusedValues {
     @Entry var findInChat: ChatFind?
 
-    var hermexSceneActions: HermexSceneActions? {
-        get { self[HermexSceneActionsKey.self] }
-        set { self[HermexSceneActionsKey.self] = newValue }
-    }
+    @Entry var hermexSceneActions: HermexSceneActions?
 }
 
 struct HermexCommands: Commands {
@@ -118,22 +111,17 @@ struct HermesMobileApp: App {
 
     var body: some Scene {
         WindowGroup {
-            #if DEBUG
             ContentView(authManager: authManager)
                 .preferredColorScheme(AppTheme.storedValue(appThemeRawValue).colorScheme)
                 .background(WindowBackgroundPainter())
                 .appRootFont()
+                #if DEBUG
                 .task(id: authManager.state) { await DevAutoLogin.run(authManager: authManager) }
                 .overlay(alignment: .topLeading) {
                     if HitchMeter.isEnabled {
                         HitchMeterOverlay()
                     }
                 }
-            #else
-            ContentView(authManager: authManager)
-                .preferredColorScheme(AppTheme.storedValue(appThemeRawValue).colorScheme)
-                .background(WindowBackgroundPainter())
-                .appRootFont()
             #endif
         }
         .modelContainer(cacheContainer)

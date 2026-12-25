@@ -10,7 +10,7 @@ Lives in: `HermesMobile/LiveActivities/AgentLiveActivityManager.swift`
 
 ## Keep relay-provided tool counts on local Live Activity writes
 
-The app's local reducers never count a webui run's tools; only the push relay does (#644). `ContentState.keepingCounts(from:)` and `AgentLiveActivityManager.keepingRelayCounts` therefore copy the counts the activity already shows onto a local write that has none, rather than dropping them. A bot's feed owns its own chips, so bot activities are left as written.
+The app never counts a webui run's tools itself; only the push relay does (#644). `ContentState.keepingCounts(from:)` and `AgentLiveActivityManager.keepingRelayCounts` therefore copy the counts the activity already shows onto a local write that has none, rather than dropping them. A bot's feed owns its own chips, so bot activities are left as written.
 
 Lives in: `HermesMobile/LiveActivities/AgentLiveActivityManager.swift`
 

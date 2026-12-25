@@ -21,7 +21,7 @@ enum AgentLiveActivityEvent: Equatable {
     case token(String)
     case interimAssistant(String)
     case clearResponseExcerpt
-    case reasoning(String)
+    case reasoning
     case toolStarted(name: String?)
     case toolCompleted
     case waitingForApproval
@@ -261,18 +261,8 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             }
             if let activity { observePush(activity) }
             updateCurrentState { state in
-                AgentRunActivityAttributes.ContentState(
-                    sessionID: state.sessionID,
-                    sessionTitle: state.sessionTitle,
-                    status: state.status,
-                    currentActivity: state.currentActivity,
-                    responseExcerpt: state.responseExcerpt,
-                    startedAt: min(state.startedAt, startedAt),
-                    updatedAt: Date(),
-                    isStale: false,
-                    isFinal: false,
-                    errorSummary: nil
-                )
+                state.startedAt = min(state.startedAt, startedAt)
+                state.isStale = false
             }
             if activity == nil, activityTask == nil, let currentState {
                 prepareActivity(attributes, state: currentState)
@@ -292,7 +282,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         drivenPushSessionID = pushSessionID ?? bot?.pushSessionID
         drivenPushServer = server ?? bot.flatMap { HermesDeepLink.botDestination(from: $0.destinationURL)?.server }
         rememberPushKey()
-        let state = AgentRunActivityStateReducer.initialState(
+        let state = AgentRunActivityAttributes.ContentState.initial(
             sessionID: normalizedSessionID,
             sessionTitle: sessionTitle,
             startedAt: startedAt
@@ -346,7 +336,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         switch event {
         case .sessionTitle(let title):
             updateCurrentState { state in
-                AgentRunActivityStateReducer.updatingSessionTitle(title, state: state)
+                state.sessionTitle = AgentRunActivitySanitizer.sessionTitle(title)
             }
         case .token(let text):
             guard !text.isEmpty else { return }
@@ -360,51 +350,50 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
                 return
             }
             updateCurrentState(immediate: false) { state in
-                AgentRunActivityStateReducer.settingInterimAssistant(rawResponseText, on: state)
+                state.showExcerpt(rawResponseText)
             }
         case .interimAssistant(let text):
             let excerpt = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !excerpt.isEmpty else { return }
             rawResponseText = rawResponseText.isEmpty ? excerpt : rawResponseText
             updateCurrentState { state in
-                AgentRunActivityStateReducer.settingInterimAssistant(excerpt, on: state)
+                state.showExcerpt(excerpt)
             }
         case .clearResponseExcerpt:
             rawResponseText = ""
             updateCurrentState { state in
-                AgentRunActivityStateReducer.clearingResponseExcerpt(state: state)
+                state.responseExcerpt = ""
             }
-        case .reasoning(let text):
+        case .reasoning:
             let alreadyShown = currentState?.status == .thinking && currentState?.isStale == false
             updateCurrentState(immediate: !alreadyShown) { state in
-                AgentRunActivityStateReducer.reasoning(text, state: state)
+                state.show(.thinking)
             }
         case .toolStarted(let name):
             updateCurrentState { state in
-                AgentRunActivityStateReducer.toolStarted(name: name, state: state)
+                state.showTool(name)
             }
         case .toolCompleted:
             updateCurrentState { state in
-                AgentRunActivityStateReducer.toolCompleted(state: state)
+                state.show(.responding, String(localized: "Processing result"))
             }
         case .waitingForApproval:
             updateCurrentState { state in
-                AgentRunActivityStateReducer.waitingForApproval(state: state)
+                state.show(.waitingForApproval)
             }
         case .waitingForClarification:
             updateCurrentState { state in
-                AgentRunActivityStateReducer.waitingForClarification(state: state)
+                state.show(.waitingForClarification)
             }
         case .responding:
             guard currentState?.status != .responding else { return }
             updateCurrentState { state in
-                AgentRunActivityStateReducer.responding(state: state)
+                state.show(.responding, String(localized: "Writing response"))
             }
         case .workSummary(let chips):
             let sanitized = AgentRunActivitySanitizer.chips(chips)
             guard currentState?.chips ?? [] != sanitized else { return }
-            currentState?.chips = sanitized
-            updateCurrentState(immediate: false) { $0 }
+            updateCurrentState(immediate: false) { $0.chips = sanitized }
         }
     }
 
@@ -423,7 +412,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         }
 
         updateCurrentState { state in
-            AgentRunActivityStateReducer.stale(state: state)
+            state.goStale()
         }
     }
 
@@ -446,7 +435,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             }
         }
         guard backgroundTask != .invalid else {
-            updateCurrentState { state in AgentRunActivityStateReducer.stale(state: state) }
+            updateCurrentState { state in state.goStale() }
             return
         }
         pushHandoffTask = Task { [weak self] in
@@ -460,8 +449,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
             guard let self, !Task.isCancelled, updateGeneration == generation, lifecycleGeneration == lifecycle,
                   pushOwner.map(registrar.isRegistered) != true,
                   let state = currentState, !state.isFinal else { return }
-            var stale = AgentRunActivityStateReducer.stale(state: state)
-            stale.chips = state.chips
+            let stale = state.changed { $0.goStale() }
             currentState = stale
             endBackgroundTask()
             await sendUpdate(stale, staleDate: staleDate(for: stale), generation: nextUpdateGeneration())
@@ -482,13 +470,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         pendingUpdateTask = nil
         pendingAlertStatus = nil
 
-        var finalState = AgentRunActivityStateReducer.final(
-            status: status,
-            activity: activityLine,
-            state: currentState,
-            errorSummary: errorSummary
-        )
-        finalState.chips = currentState.chips
+        let finalState = currentState.final(status, activityLine, errorSummary: errorSummary)
         self.currentState = finalState
         let endingActivity = activity
         let endingIdentity = drivenPushIdentity
@@ -727,11 +709,8 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
 
     private func finishPersisted(_ persisted: Activity<AgentRunActivityAttributes>,
                                  status: AgentRunActivityStatus, activity activityLine: String) async {
-        let finalState = Self.keepingRelayCounts(AgentRunActivityStateReducer.final(
-            status: status,
-            activity: activityLine,
-            state: persisted.content.state
-        ), on: persisted)
+        var finalState = persisted.content.state.final(status, activityLine)
+        if persisted.attributes.bot != nil { finalState.chips = nil }
         await persisted.end(ActivityContent(state: finalState, staleDate: nil), dismissalPolicy: dismissalPolicy(for: status))
     }
 
@@ -797,12 +776,11 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
 
     private func updateCurrentState(
         immediate: Bool = true,
-        _ transform: (AgentRunActivityAttributes.ContentState) -> AgentRunActivityAttributes.ContentState
+        _ change: (inout AgentRunActivityAttributes.ContentState) -> Void
     ) {
         guard let currentState else { return }
 
-        var updatedState = transform(currentState)
-        updatedState.chips = currentState.chips
+        let updatedState = currentState.changed(change)
         self.currentState = updatedState
         if immediate { immediateWriteCountForTesting += 1 }
 

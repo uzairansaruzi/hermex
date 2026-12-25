@@ -1179,7 +1179,7 @@ struct HermesLostTurn: Equatable {
         case "reasoning.delta":
             guard let text = payload["text"].text, !text.isEmpty else { return }
             ensureTurn()
-            drivenLiveActivity?.update(.reasoning(text))
+            drivenLiveActivity?.update(.reasoning)
             delegate?.streamCoordinatorAppendReasoning(text)
         case "tool.start":
             ensureTurn()

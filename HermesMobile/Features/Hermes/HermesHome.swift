@@ -163,7 +163,7 @@ private struct HermesHomeAvatarMenu: View {
     var body: some View {
         Menu {
             AvatarServerSwitcherMenu(model: avatar.servers, switchToServer: avatar.switchToServer,
-                                     addServer: avatar.addServer, manageServers: avatar.manageServers)
+                                     addServer: avatar.addServer, openSettings: avatar.openSettings)
         } label: {
             Text(avatar.initials)
                 .font(AppFont.caption(weight: .semibold))

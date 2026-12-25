@@ -22,6 +22,6 @@ Lives in: `HermesMobile/Auth/AuthManager.swift`
 
 ## Log out server-side before deleting the session cookie
 
-`AuthManager.attemptBestEffortServerLogout` runs while the session cookie still exists, so a reachable server is logged out server-side before `clearLocalAuth()` deletes the cookie (#249). The request is best-effort and bounded by `logoutTimeout`; failure, timeout, or cancellation is ignored so an unreachable or slow server never blocks local sign-out and the caller can always return to onboarding.
+`AuthManager.attemptBestEffortServerLogout` runs while the session cookie still exists, so a reachable server is logged out server-side before `removeServer` deletes the cookie (#249). The request is best-effort and bounded by `logoutTimeout`; failure, timeout, or cancellation is ignored so an unreachable or slow server never blocks the removal and the caller can always return to onboarding.
 
 Lives in: `HermesMobile/Auth/AuthManager.swift`
