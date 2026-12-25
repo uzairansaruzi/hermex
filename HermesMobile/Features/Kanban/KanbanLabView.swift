@@ -10,20 +10,6 @@ enum KanbanCardAction: Equatable {
     case terminateRun(Int)
 }
 
-enum KanbanCardRowPrimaryAction: Equatable {
-    case openDetail(String)
-    case toggleSelection(String)
-
-    static func resolve(for card: KanbanCard, isSelecting: Bool) -> Self? {
-        guard let cardID = card.cardID else { return nil }
-        return isSelecting ? .toggleSelection(cardID) : .openDetail(cardID)
-    }
-
-    static func focusTarget(afterDismissing cardID: String, visibleCards: [KanbanCard]) -> String? {
-        visibleCards.contains { $0.cardID == cardID } ? cardID : nil
-    }
-}
-
 struct KanbanPendingCardAction: Identifiable, Equatable {
     let id = UUID()
     let card: KanbanCard
@@ -70,53 +56,7 @@ private struct KanbanCompletionPrompt: ViewModifier {
     }
 }
 
-enum KanbanDispatcherPresentation {
-    static func hasResult(_ state: KanbanDispatchState?) -> Bool {
-        guard let state, state.result != nil else { return false }
-        switch state.phase {
-        case .succeeded, .outcomeUncertain:
-            return true
-        case .submitting, .reconciling, .refused, .failed, .boardUnavailable:
-            return false
-        }
-    }
-
-    static func requiresAttention(_ state: KanbanDispatchState?) -> Bool {
-        state?.phase == .outcomeUncertain && state?.result == nil
-    }
-
-    static func toolbarSystemImage(for state: KanbanDispatchState?) -> String {
-        if requiresAttention(state) {
-            return "exclamationmark.circle.fill"
-        }
-        if hasResult(state) {
-            return "bolt.horizontal.circle.fill"
-        }
-        return "bolt.horizontal.circle"
-    }
-
-    static func toolbarAccessibilityLabel(for state: KanbanDispatchState?) -> String {
-        if requiresAttention(state) {
-            return String(localized: "Dispatcher, attention required")
-        }
-        if hasResult(state) {
-            return String(localized: "Dispatcher, result available")
-        }
-        return String(localized: "Dispatcher")
-    }
-}
-
 enum KanbanHeaderPresentation {
-    static func overflowSystemImage(hasActiveFilters: Bool) -> String {
-        hasActiveFilters ? "ellipsis.circle.fill" : "ellipsis.circle"
-    }
-
-    static func cardFiltersSystemImage(hasActiveFilters: Bool) -> String {
-        hasActiveFilters
-            ? "line.3.horizontal.decrease.circle.fill"
-            : "line.3.horizontal.decrease.circle"
-    }
-
     static func boardPickerMaxWidth(barWidth: CGFloat, trailingGroupWidth: CGFloat) -> CGFloat {
         let leadingReserve: CGFloat = 72
         let trailingReserve = min(trailingGroupWidth, 168 * 1.4) + 28
@@ -358,10 +298,7 @@ struct KanbanStatusFocusView: View {
             guard currentCardID == nil, let previousCardID else { return }
             Task { @MainActor in
                 await Task.yield()
-                focusedCardID = KanbanCardRowPrimaryAction.focusTarget(
-                    afterDismissing: previousCardID,
-                    visibleCards: model.visibleCards
-                )
+                focusedCardID = model.visibleCards.contains { $0.cardID == previousCardID } ? previousCardID : nil
             }
         }
         .alert(
@@ -1095,15 +1032,13 @@ struct KanbanStatusFocusView: View {
     }
 
     private func activateCard(_ card: KanbanCard) {
-        switch KanbanCardRowPrimaryAction.resolve(for: card, isSelecting: model.isSelectingCards) {
-        case let .openDetail(cardID):
-            focusedCardID = cardID
-            presentedCardID = cardID
-        case .toggleSelection:
+        guard let cardID = card.cardID else { return }
+        if model.isSelectingCards {
             model.toggleCardSelection(card)
             selectionControlsAreFocused = true
-        case nil:
-            break
+        } else {
+            focusedCardID = cardID
+            presentedCardID = cardID
         }
     }
 
@@ -1306,6 +1241,15 @@ struct KanbanStatusFocusView: View {
         )
     }
 
+    private var dispatcherButton: (systemImage: String, label: LocalizedStringKey) {
+        let dispatch = model.dispatchState
+        return switch (dispatch?.phase, dispatch?.result) {
+        case (.outcomeUncertain, nil): ("exclamationmark.circle.fill", "Dispatcher, attention required")
+        case (.succeeded, .some), (.outcomeUncertain, .some): ("bolt.horizontal.circle.fill", "Dispatcher, result available")
+        default: ("bolt.horizontal.circle", "Dispatcher")
+        }
+    }
+
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .principal) {
@@ -1369,15 +1313,11 @@ struct KanbanStatusFocusView: View {
             } label: {
                 Label(
                     "Dispatcher",
-                    systemImage: KanbanDispatcherPresentation.toolbarSystemImage(
-                        for: model.dispatchState
-                    )
+                    systemImage: dispatcherButton.systemImage
                 )
             }
             .frame(minWidth: 44, minHeight: 44)
-            .accessibilityLabel(
-                Text(KanbanDispatcherPresentation.toolbarAccessibilityLabel(for: model.dispatchState))
-            )
+            .accessibilityLabel(dispatcherButton.label)
             .accessibilityFocused($dispatcherButtonIsFocused)
 
             if model.isSelectingCards {
@@ -1404,17 +1344,13 @@ struct KanbanStatusFocusView: View {
                     } label: {
                         Label(
                             "Card Filters",
-                            systemImage: KanbanHeaderPresentation.cardFiltersSystemImage(
-                                hasActiveFilters: model.hasActiveFilters
-                            )
+                            systemImage: model.hasActiveFilters
+                                ? "line.3.horizontal.decrease.circle.fill"
+                                : "line.3.horizontal.decrease.circle"
                         )
                     }
                 } label: {
-                    Image(
-                        systemName: KanbanHeaderPresentation.overflowSystemImage(
-                            hasActiveFilters: model.hasActiveFilters
-                        )
-                    )
+                    Image(systemName: model.hasActiveFilters ? "ellipsis.circle.fill" : "ellipsis.circle")
                 }
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel(Text("More"))
@@ -2219,16 +2155,8 @@ enum KanbanBoardAccessibility {
             parts.append(description)
         }
         parts.append(KanbanCountFormatter.cards(board.total ?? 0))
-        let status = statusValue(isBrowsing: false, isActive: isActive)
-        if !status.isEmpty { parts.append(status) }
+        if isActive { parts.append(String(localized: "Active")) }
         return parts.joined(separator: ", ")
-    }
-
-    static func statusValue(isBrowsing: Bool, isActive: Bool) -> String {
-        var statuses: [String] = []
-        if isBrowsing { statuses.append(String(localized: "Browsing")) }
-        if isActive { statuses.append(String(localized: "Active")) }
-        return statuses.joined(separator: ", ")
     }
 }
 
@@ -2283,9 +2211,8 @@ struct KanbanBoardRowPresentation: Equatable {
 
 enum KanbanBulkAccessibility {
     static func selectionLabel(_ card: KanbanCard, isSelected: Bool) -> String {
-        var parts = [KanbanCardAccessibility.summary(card)]
-        if isSelected { parts.append(String(localized: "Selected")) }
-        return parts.joined(separator: ", ")
+        let summary = KanbanCardAccessibility.summary(card)
+        return isSelected ? "\(summary), \(String(localized: "Selected"))" : summary
     }
 
     static func resultLabel(_ summary: KanbanBulkActionSummary) -> String {
