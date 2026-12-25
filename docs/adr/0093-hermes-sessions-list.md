@@ -14,6 +14,14 @@ Lives in: `HermesMobile/Networking/Hermes/HermesCall.swift`, `HermesMobile/Featu
 
 Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
 
+## Show the newest sessions before the rest of the first page
+
+The list used to wait for 100 sessions and 100 scheduled ones, though the home opens on about a screenful and five scheduled rows. The first read asks for 30 (`HermesREST.firstSessionLimit`) and 5 (`ScheduledSessionGroups.previewLimit`) and shows them, then the rest of each hundred loads, so the same rows end up listed and saved offline. A reload reads the same windows again, so a host that sends an `ETag` can answer each unchanged one with a 304.
+
+Until the rest lands, `hermesHeldRows` keeps the cached rows the first read left out. Without them a cached list would shrink to 30 rows and grow back at every launch. For the same reason an unread mark or a returned-from row is settled only by a read that brought its row, and live states are read again once the rest is listed.
+
+Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Networking/Hermes/HermesSessionPage.swift`
+
 ## Delete sessions over RPC, never REST `DELETE`
 
 `HermesCall.sessionDelete` deletes that exact stored session and its messages under `profile` (#1048). The host refuses with 4023 while a runtime in its process holds the session; REST `DELETE` has no such check, so it is never used.

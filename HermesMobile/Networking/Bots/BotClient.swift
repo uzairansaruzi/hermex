@@ -194,20 +194,20 @@ import Foundation
         return NativeBotSocket(task: task, label: "c\(http.serial) speech")
     }
 
-    func sessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage {
+    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
         guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
         let attempt = self.attempt
-        let data = try await http.data(.sessionList(profile: profile, offset: offset, archived: archived),
+        let data = try await http.data(.sessionList(profile: profile, offset: offset, archived: archived, limit: limit),
                                        validateDispatch: { try self.checkOwner(attempt) })
         try checkOwner(attempt)
         guard let page = try? JSONDecoder().decode(HermesSessionPage.self, from: data) else { throw BotFailure.unsupported }
         return page
     }
 
-    func scheduledSessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage {
+    func scheduledSessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
         guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
         let attempt = self.attempt
-        let data = try await http.data(.sessionList(profile: profile, offset: offset, archived: archived, scheduled: true),
+        let data = try await http.data(.sessionList(profile: profile, offset: offset, archived: archived, scheduled: true, limit: limit),
                                        validateDispatch: { try self.checkOwner(attempt) })
         try checkOwner(attempt)
         guard let page = try? JSONDecoder().decode(HermesSessionPage.self, from: data) else { throw BotFailure.unsupported }

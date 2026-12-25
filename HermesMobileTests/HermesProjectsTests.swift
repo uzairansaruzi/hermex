@@ -36,7 +36,7 @@ import Observation
     func testLanesAreTheHostsProjectsWithoutNoProject() async throws {
         let host = BotSocketHost()
         let connection = host.connection(record)
-        serve([0: [row("a"), row("b"), row("c")]])
+        serve([row("a"), row("b"), row("c")])
         host.always("projects.tree", .init(result: tree([
             node(HermesProjectTree.noProjectID, "Home", path: nil, sessions: ["c"], isNoProject: true),
             node("p_1a2b3c4d", "Launch", path: "/Users/me/launch", sessions: ["a"], color: "#7cb9ff"),
@@ -62,9 +62,7 @@ import Observation
     func testALanePagesUntilItHoldsEverySessionTheHostNamed() async {
         let host = BotSocketHost()
         let connection = host.connection(record)
-        serve([0: (0..<100).map { row("s\($0)", lastActive: Double(1_000 - $0)) },
-               100: (100..<200).map { row("s\($0)", lastActive: Double(1_000 - $0)) },
-               200: (200..<210).map { row("s\($0)", lastActive: Double(1_000 - $0)) }])
+        serve((0..<210).map { row("s\($0)", lastActive: Double(1_000 - $0)) })
         host.always("projects.tree", .init(result: tree([node("p_1", "Launch", path: "/Users/me/launch", sessions: ["s5", "s150"])])))
         let list = makeList(connection)
         await list.openHermes()
@@ -76,20 +74,13 @@ import Observation
         XCTAssertEqual(lane("p_1", in: list), ["s5", "s150"])
         XCTAssertFalse(list.hermesLaneIsShort("p_1"))
         XCTAssertTrue(list.hasMoreSessions, "the list itself goes on")
-        XCTAssertEqual(pageOffsets(), [0, 100])
+        XCTAssertEqual(pageOffsets(), [0, 30, 100])
     }
 
     func testALoadMoreDuringTheLaneReadKeepsPagingHeldUntilItsPageLands() async {
         let host = BotSocketHost()
         let connection = host.connection(record)
-        let firstPage = BotJSON.object(["sessions": .array((0..<100).map { row("s\($0)") })])
-        _ = HermesHostFixture.configuration { request in
-            if let empty = HermesHostFixture.emptyScheduledPage(request) { return empty }
-            guard request.httpMethod == "GET", let url = request.url, url.path == "/api/sessions" else { return nil }
-            let offset = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-                .first { $0.name == "offset" }?.value.flatMap(Int.init) ?? 0
-            return offset == 0 ? .json(200, firstPage) : .park
-        }
+        serve((0..<100).map { row("s\($0)") }, parksFrom: 100)
         host.always("projects.tree", .init(result: tree([])))
         let list = makeList(connection)
         await list.openHermes()
@@ -110,13 +101,13 @@ import Observation
         HermesHostFixture.releaseParked(.json(200, .object(["sessions": .array([])])))
         await more.value
         XCTAssertFalse(list.isLoadingMoreSessions)
-        XCTAssertEqual(pageOffsets(), [0, 0, 100])
+        XCTAssertEqual(pageOffsets(), [0, 30, 0, 30, 100])
     }
 
     func testCreateSendsItsFolderAndADuplicateFolderShowsTheHostsWords() async throws {
         let host = BotSocketHost()
         let connection = host.connection(record)
-        serve([0: [row("a", cwd: "/Users/me/launch")]])
+        serve([row("a", cwd: "/Users/me/launch")])
         host.always("projects.tree", .init(result: tree([])))
         let list = makeList(connection)
         await list.openHermes()
@@ -140,7 +131,7 @@ import Observation
     func testAnOlderLaneReadAnsweringLastKeepsTheCreatedProject() async throws {
         let host = BotSocketHost()
         let connection = host.connection(record)
-        serve([0: [row("a", cwd: "/Users/me/launch")]])
+        serve([row("a", cwd: "/Users/me/launch")])
         host.always("projects.tree", .init(result: tree([])))
         var wire: HeldTreeWire?
         let list = SessionListViewModel(server: server, unreadStore: SessionUnreadStore(defaults: defaults), hermes: HermesSessionListSource(
@@ -172,7 +163,7 @@ import Observation
     func testRenameAndDeleteChangeOnlyTheProject() async throws {
         let host = BotSocketHost()
         let connection = host.connection(record)
-        serve([0: [row("a")]])
+        serve([row("a")])
         host.always("projects.tree", .init(result: tree([node("p_1", "Launch", path: "/Users/me/launch", sessions: ["a"])])))
         host.always("projects.update", .init(result: .object(["project": .object(["id": .string("p_1")])])))
         host.always("projects.delete", .init(result: .object(["projects": .array([]), "active_id": .string("p_1")])))
@@ -203,7 +194,7 @@ import Observation
     func testMoveNamesTheFolderAndAMissingFolderSaysSo() async throws {
         let host = BotSocketHost()
         let connection = host.connection(record)
-        serve([0: [row("a", cwd: "/Users/me/old", profile: "research")]])
+        serve([row("a", cwd: "/Users/me/old", profile: "research")])
         host.always("projects.tree", .init(result: tree([])))
         host.next("session.workspace.move", .init(error: 4017, message: "working directory does not exist: /Users/me/gone"))
         let list = makeList(connection)
@@ -223,7 +214,7 @@ import Observation
         let connection = host.connection(record)
         let before = tree([node("p_1", "Launch", path: "/Users/me/launch", sessions: [])])
         let after = tree([node("p_1", "Launch", path: "/Users/me/launch", sessions: ["a"])])
-        serve([0: [row("a", cwd: "/Users/me/old")]])
+        serve([row("a", cwd: "/Users/me/old")])
         host.always("projects.tree", .init(result: before))
         host.always("session.workspace.move", .init(result: .object([
             "cwd": .string("/Users/me/launch"), "branch": .null, "git_repo_root": .null
@@ -339,13 +330,14 @@ import Observation
         ))
     }
 
-    private func serve(_ pages: [Int: [BotJSON]]) {
+    private func serve(_ rows: [BotJSON], parksFrom parked: Int = .max) {
         _ = HermesHostFixture.configuration { request in
             if let empty = HermesHostFixture.emptyScheduledPage(request) { return empty }
             guard request.httpMethod == "GET", let url = request.url, url.path == "/api/sessions" else { return nil }
-            let offset = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-                .first { $0.name == "offset" }?.value.flatMap(Int.init) ?? 0
-            return .json(200, .object(["sessions": .array(pages[offset] ?? [])]))
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+            let number = { (name: String) in items?.first { $0.name == name }?.value.flatMap(Int.init) ?? 0 }
+            if number("offset") >= parked { return .park }
+            return .json(200, .object(["sessions": .array(Array(rows.dropFirst(number("offset")).prefix(number("limit"))))]))
         }
     }
 
@@ -405,11 +397,11 @@ import Observation
         }
         func connect() async throws { try await inner.connect() }
         func close() { inner.close() }
-        func sessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage {
-            try await inner.sessionPage(profile: profile, offset: offset, archived: archived)
+        func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
+            try await inner.sessionPage(profile: profile, offset: offset, limit: limit, archived: archived)
         }
-        func scheduledSessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage {
-            try await inner.scheduledSessionPage(profile: profile, offset: offset, archived: archived)
+        func scheduledSessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
+            try await inner.scheduledSessionPage(profile: profile, offset: offset, limit: limit, archived: archived)
         }
         func searchScheduledSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult] {
             try await inner.searchScheduledSessions(query: query, profile: profile, limit: limit)

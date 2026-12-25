@@ -11,6 +11,7 @@ enum HermesREST: Equatable, Sendable {
         """
 
     static let sessionPageSize = 100
+    static let firstSessionLimit = 30
     static let transcriptPageSize = 100
     static let promptPageSize = 120
     static let sessionSearchLimit = 50

@@ -259,6 +259,7 @@ struct HermesSessionSearchResult: Decodable, Equatable {
 
 struct HermesSessionPages: Equatable {
     let archived: Bool
+    private let firstLimit: Int
     private(set) var rows: [HermesSessionRow] = []
     private(set) var nextOffset = 0
     private(set) var hasMore = true
@@ -266,19 +267,28 @@ struct HermesSessionPages: Equatable {
     private(set) var total: Int?
     var totalCount: Int { total ?? rows.count }
 
-    init(archived: Bool = false) {
+    init(archived: Bool = false, firstLimit: Int = HermesREST.sessionPageSize) {
         self.archived = archived
+        self.firstLimit = firstLimit
     }
 
+    var nextLimit: Int {
+        guard firstLimit < HermesREST.sessionPageSize, nextOffset <= firstLimit else { return HermesREST.sessionPageSize }
+        return nextOffset == 0 ? firstLimit : HermesREST.sessionPageSize - nextOffset
+    }
+
+    var isPartial: Bool { hasMore && nextOffset < HermesREST.sessionPageSize }
+
     mutating func append(_ page: HermesSessionPage) {
+        let limit = nextLimit
         total = page.total
         var added = 0
         for row in page.rows where (row.archived == true) == archived && identities.insert(row.identity).inserted {
             added += 1
             if !row.isRoomSession { rows.append(row) }
         }
-        nextOffset += HermesREST.sessionPageSize
-        hasMore = page.count >= HermesREST.sessionPageSize && added > 0
+        nextOffset += limit
+        hasMore = page.count >= limit && added > 0
     }
 
     func row(_ id: String) -> HermesSessionRow? { rows.first { $0.id == id } }
@@ -312,14 +322,21 @@ struct HermesSessionPages: Equatable {
 }
 
 struct HermesProfilePages: Equatable {
+    static let ordinary = HermesProfilePages(firstLimit: HermesREST.firstSessionLimit)
+    static let scheduled = HermesProfilePages(firstLimit: ScheduledSessionGroups.previewLimit)
+
+    private let firstLimit: Int
     private var pages: [String: HermesSessionPages] = [:]
 
+    private init(firstLimit: Int) { self.firstLimit = firstLimit }
+
     subscript(profile: String) -> HermesSessionPages {
-        get { pages[profile] ?? HermesSessionPages() }
+        get { pages[profile] ?? HermesSessionPages(firstLimit: firstLimit) }
         set { pages[profile] = newValue }
     }
 
     var hasMore: Bool { pages.values.contains(where: \.hasMore) }
+    var isPartial: Bool { pages.values.contains(where: \.isPartial) }
     var totalCount: Int { pages.values.reduce(0) { $0 + $1.totalCount } }
 
     var rows: [(profile: String, row: HermesSessionRow)] {

@@ -1081,8 +1081,10 @@ list empty sessions and keep machine-run sources. `total` is never read: it coun
 list never shows. Each page also appends every pinned row its own rows missed, archived ones
 included, so `HermesSessionPages` keeps a row once by identity (`_lineage_root_id`, which only
 a legacy compression chain carries, else `id`) and drops archived rows. A page shorter than
-100 ends the list; a longer one can't tell back-filled pins from its own, so it reads on
-unless it brought no new row. A row is opened and marked by its `id`, the chain's tip, and an
+its limit ends the list; a longer one can't tell back-filled pins from its own, so it reads on
+unless it brought no new row. The first hundred comes in two reads: 30 sessions
+(`HermesREST.firstSessionLimit`) and the 5 scheduled ones the home shows, then the rest of
+both, and until that lands the cached rows the first read left out stay listed. A row is opened and marked by its `id`, the chain's tip, and an
 unreadable row is skipped without shortening its page. Titles and `preview` (the first prompt,
 flattened and cut at 60 with `...`) drop the reference lines a Hermex send appends, whole or
 cut off (`MessageAttachment.hermesTitle`); the host's instant title cuts a photo's line at 48

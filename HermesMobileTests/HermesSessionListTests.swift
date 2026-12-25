@@ -68,14 +68,14 @@ import Observation
         wire.holdsPages = true
         wire.emit("sessions.changed")
         await waitUntil("refresh has read scheduled rows while ordinary is parked") {
-            wire.pageReads.count == 2 && wire.scheduledReads.count == 2
+            wire.pageReads.count == 2 && wire.scheduledReads.count == 4
         }
         await list.loadMoreHermesScheduledSessions()
         XCTAssertEqual(list.sessions.count, 101)
         wire.holdsPages = false
         wire.release()
-        await waitUntil("refresh has extended to the newly loaded page") { wire.scheduledReads.count == 4 }
-        await waitUntil("refresh applied") { wire.calls.filter { $0.method == "session.active_list" }.count == 2 }
+        await waitUntil("refresh has extended to the newly loaded page") { wire.scheduledReads.count == 6 }
+        await waitUntil("refresh applied") { wire.calls.filter { $0.method == "projects.tree" }.count == 2 }
         XCTAssertEqual(list.sessions.count, 101)
         await list.openHermes()
         XCTAssertEqual(list.sessions.count, 101)
@@ -99,7 +99,6 @@ import Observation
         XCTAssertTrue(groups.showsDisclosure(isSearchActive: false))
         await list.selectHermesProfile("research")
         XCTAssertEqual(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).scheduled.compactMap(\.sessionId), ["research-job"])
-        XCTAssertEqual(wire.scheduledReads.map(\.profile), ["default", "research"])
         await list.selectHermesProfile("empty")
         XCTAssertFalse(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).showsDisclosure(isSearchActive: false))
     }
@@ -161,7 +160,7 @@ import Observation
 
         wire.holdsScheduledPages = true
         let more = Task { await list.loadMoreHermesScheduledSessions() }
-        await waitUntil("scheduled page parked") { wire.scheduledReads.count == 2 }
+        await waitUntil("scheduled page parked") { wire.scheduledReads.count == 3 }
         wire.pageFailure = .rejected(500)
         wire.emit("sessions.changed")
         await waitUntil("list read failed") { list.errorMessage != nil }
@@ -244,9 +243,30 @@ import Observation
         await list.loadMoreHermesSessions()
         await list.loadMoreHermesSessions()
 
-        XCTAssertEqual(wire.pageReads.map(\.offset), [0, 100])
+        XCTAssertEqual(wire.pageReads.map(\.offset), [0, 30, 100])
         XCTAssertEqual(list.sessions.count, 130)
         XCTAssertFalse(list.hasMoreSessions)
+    }
+
+    func testARowTheFirstReadLeftOutGetsItsStateOnceItLoads() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: page(rows(0..<40))]
+        wire.active = [live("s35", "waiting")]
+        wire.holdsPages = true
+        let list = makeList(wire)
+        let open = Task { await list.openHermes() }
+        await waitUntil("the first page is in flight") { wire.pageReads.count == 1 }
+        wire.release()
+        await waitUntil("states were read while the rest is in flight") {
+            wire.pageReads.count == 2 && wire.calls.contains { $0.method == "session.active_list" }
+        }
+        XCTAssertEqual(list.sessions.count, 30)
+
+        wire.holdsPages = false
+        wire.release()
+        await open.value
+
+        await waitUntil("the new row's state was read") { list.attentionStatesBySessionID["s35"] == .input }
     }
 
     func testPinnedBackFillShowsOnceAndArchivedPinnedRowsNever() async {
@@ -275,16 +295,16 @@ import Observation
 
         wire.holdsPages = true
         let more = Task { await list.loadMoreHermesSessions() }
-        await waitUntil("next page parked") { wire.pageReads.count == 2 }
+        await waitUntil("next page parked") { wire.pageReads.count == 3 }
         wire.emit("sessions.changed")
-        await waitUntil("list read parked") { wire.pageReads.count == 3 }
+        await waitUntil("list read parked") { wire.pageReads.count == 4 }
         XCTAssertTrue(list.isLoadingMoreSessions, "the next page is still on its way")
         wire.holdsPages = false
         wire.release()
         await more.value
         await waitUntil("both pages applied") { !list.isLoadingMoreSessions }
 
-        XCTAssertEqual(wire.pageReads.map(\.offset), [0, 100, 0, 100])
+        XCTAssertEqual(wire.pageReads.map(\.offset), [0, 30, 100, 0, 30, 100])
         XCTAssertEqual(list.sessions.count, 130)
         XCTAssertFalse(list.hasMoreSessions)
     }
@@ -1759,10 +1779,18 @@ import Observation
 
     func currentProfile() async throws -> String { current }
 
-    func sessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage {
+    private static func reply(from pages: [Int: HermesSessionPage]?, offset: Int, limit: Int) -> HermesSessionPage {
+        let start = offset / HermesREST.sessionPageSize * HermesREST.sessionPageSize
+        guard let stored = pages?[start] else { return HermesSessionPage(rows: []) }
+        let own = stored.rows.dropFirst(offset - start).prefix(limit)
+        let missedPins = stored.rows.filter { $0.pinned == true && !own.contains($0) }
+        return HermesSessionPage(rows: own + missedPins, total: stored.total)
+    }
+
+    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
         guard attached else { throw BotFailure.stale }
         pageReads.append((profile, offset))
-        let reply = pages[profile]?[offset] ?? HermesSessionPage(rows: [])
+        let reply = Self.reply(from: pages[profile], offset: offset, limit: limit)
         if holdsPages { try await parkPage() }
         answeredPages += 1
         if let failure = pageFailure { pageFailure = nil; throw failure }
@@ -1770,10 +1798,10 @@ import Observation
         return reply
     }
 
-    func scheduledSessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage {
+    func scheduledSessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
         guard attached else { throw BotFailure.stale }
         scheduledReads.append((profile, offset))
-        let reply = scheduledPages[profile]?[offset] ?? HermesSessionPage(rows: [])
+        let reply = Self.reply(from: scheduledPages[profile], offset: offset, limit: limit)
         if holdsScheduledPages { try await parkPage() }
         if let failure = pageFailure { pageFailure = nil; throw failure }
         return reply

@@ -4,7 +4,7 @@ import SwiftData
 import SwiftUI
 
 struct ScheduledSessionGroups: Equatable {
-    private static let previewLimit = 5
+    static let previewLimit = 5
     let needsYou: [SessionSummary]
     let ordinary: [SessionSummary]
     let scheduled: [SessionSummary]
@@ -183,8 +183,9 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesWire: (any BotTransport)?
     @ObservationIgnored private var hermesConnectingWire: (any BotTransport)?
     @ObservationIgnored private var hermesIsListening = false
-    @ObservationIgnored private var hermesPages = HermesProfilePages()
-    @ObservationIgnored private var hermesScheduledPages = HermesProfilePages()
+    @ObservationIgnored private var hermesPages = HermesProfilePages.ordinary
+    @ObservationIgnored private var hermesScheduledPages = HermesProfilePages.scheduled
+    @ObservationIgnored private var hermesHeldRows: [SessionSummary] = []
     @ObservationIgnored private var hermesReadSerial = 0
     @ObservationIgnored private var hermesProjectsSerial = 0
     @ObservationIgnored private var hermesStatusSerial = 0
@@ -1865,42 +1866,37 @@ final class SessionListViewModel {
         return hermesShowsAllProfiles && !hermesProfiles.isEmpty ? hermesProfiles : [hermesProfile]
     }
 
-    func loadMoreHermesSessions() async {
-        guard hasMoreSessions, !isLoadingMoreSessions, let wire = hermesWire, wire !== hermesConnectingWire else { return }
-        let serial = hermesReadSerial
-        isLoadingMoreSessions = true
-        defer { if serial == hermesReadSerial { isLoadingMoreSessions = false } }
-        do {
-            var pages = hermesPages
-            for profile in hermesListedProfiles where pages[profile].hasMore {
-                let page = try await wire.sessionPage(profile: profile, offset: pages[profile].nextOffset, archived: false)
-                guard serial == hermesReadSerial, hermesWire === wire else { return }
-                pages[profile].append(page)
-            }
-            applyHermes(pages, readSerial: serial)
-        } catch {
-            guard serial == hermesReadSerial, hermesWire === wire, !Task.isCancelled else { return }
-            showHermesFailure(error)
-        }
-    }
+    func loadMoreHermesSessions() async { await loadMoreHermes(ordinary: true, scheduled: false) }
 
-    func loadMoreHermesScheduledSessions() async {
-        guard hasMoreScheduledSessions, !isLoadingMoreScheduledSessions, let wire = hermesWire,
-              wire !== hermesConnectingWire else { return }
-        let serial = hermesReadSerial
-        isLoadingMoreScheduledSessions = true
-        defer { if serial == hermesReadSerial { isLoadingMoreScheduledSessions = false } }
-        do {
-            var pages = hermesScheduledPages
-            for profile in hermesListedProfiles where pages[profile].hasMore {
-                let page = try await wire.scheduledSessionPage(profile: profile, offset: pages[profile].nextOffset, archived: false)
-                guard serial == hermesReadSerial, hermesWire === wire else { return }
-                pages[profile].append(page)
+    func loadMoreHermesScheduledSessions() async { await loadMoreHermes(ordinary: false, scheduled: true) }
+
+    private func loadMoreHermes(ordinary: Bool, scheduled: Bool) async {
+        let ordinary = ordinary && hasMoreSessions && !isLoadingMoreSessions
+        let scheduled = scheduled && hasMoreScheduledSessions && !isLoadingMoreScheduledSessions
+        guard ordinary || scheduled, let wire = hermesWire, wire !== hermesConnectingWire else { return }
+        let serial = hermesReadSerial, profiles = hermesListedProfiles
+        let loaded = hermesPages, loadedScheduled = hermesScheduledPages
+        if ordinary { isLoadingMoreSessions = true }
+        if scheduled { isLoadingMoreScheduledSessions = true }
+        defer {
+            if serial == hermesReadSerial {
+                if ordinary { isLoadingMoreSessions = false }
+                if scheduled { isLoadingMoreScheduledSessions = false }
             }
-            applyHermesScheduled(pages)
-            showHermesPages(hermesPages, animation: nil)
-            cacheHermesRows(hermesPages)
-            if errorMessage != nil || sessionLoadError != nil { errorMessage = nil; sessionLoadError = nil }
+        }
+        do {
+            async let next = !ordinary ? loaded : readHermesPages(
+                wire, previous: loaded, loadingMore: true, scheduled: false, profiles: profiles, serial: serial, starting: loaded
+            )
+            async let nextScheduled = !scheduled ? loadedScheduled : readHermesPages(
+                wire, previous: loadedScheduled, loadingMore: true, scheduled: true, profiles: profiles, serial: serial,
+                starting: loadedScheduled
+            )
+            let (pages, scheduledPages) = try await (next, nextScheduled)
+            guard serial == hermesReadSerial, hermesWire === wire else { return }
+            if scheduled { applyHermesScheduled(scheduledPages) }
+            applyHermes(ordinary ? pages : hermesPages, readSerial: serial)
+            startHermesStatusRead(wire)
         } catch {
             guard serial == hermesReadSerial, hermesWire === wire, !Task.isCancelled else { return }
             showHermesFailure(error)
@@ -1957,6 +1953,7 @@ final class SessionListViewModel {
             if isLoadingMoreScheduledSessions { isLoadingMoreScheduledSessions = false }
             startHermesRosterRead(wire)
             startHermesStatusRead(wire)
+            async let rest: Void = loadMoreHermes(ordinary: pages.isPartial, scheduled: scheduled.isPartial)
             if !hermesShowsAllProfiles {
                 await readHermesProjects(wire, readSerial: serial)
                 startHermesArchivedCountRead(wire, readSerial: serial)
@@ -1964,6 +1961,7 @@ final class SessionListViewModel {
                 archivedCount = nil
             }
             await runAwaitedHermesSearch()
+            await rest
         } catch {
             guard serial == hermesReadSerial, hermesWire === wire, !Task.isCancelled else { return }
             if error as? BotFailure == .stale { return dropHermes(error) }
@@ -1984,21 +1982,20 @@ final class SessionListViewModel {
 
     private func readHermesPages(
         _ wire: any BotTransport, previous: HermesProfilePages, loadingMore: Bool,
-        scheduled: Bool, profiles: [String], serial: Int, starting: HermesProfilePages = HermesProfilePages()
+        scheduled: Bool, profiles: [String], serial: Int, starting: HermesProfilePages? = nil
     ) async throws -> HermesProfilePages {
-        let pageSize = HermesREST.sessionPageSize
-        var pages = starting
+        var pages = starting ?? (scheduled ? .scheduled : .ordinary)
         for profile in profiles {
-            let wanted = max(previous[profile].nextOffset + (loadingMore ? pageSize : 0), pageSize)
+            let wanted = max(previous[profile].nextOffset + (loadingMore ? previous[profile].nextLimit : 0), 1)
             while pages[profile].hasMore, pages[profile].nextOffset < wanted {
                 try Task.checkCancellation()
                 guard serial == hermesReadSerial, hermesWire === wire else { throw CancellationError() }
-                let offset = pages[profile].nextOffset
+                let offset = pages[profile].nextOffset, limit = pages[profile].nextLimit
                 let page: HermesSessionPage
                 if scheduled {
-                    page = try await wire.scheduledSessionPage(profile: profile, offset: offset, archived: false)
+                    page = try await wire.scheduledSessionPage(profile: profile, offset: offset, limit: limit, archived: false)
                 } else {
-                    page = try await wire.sessionPage(profile: profile, offset: offset, archived: false)
+                    page = try await wire.sessionPage(profile: profile, offset: offset, limit: limit, archived: false)
                 }
                 try Task.checkCancellation()
                 guard serial == hermesReadSerial, hermesWire === wire else { throw CancellationError() }
@@ -2011,14 +2008,22 @@ final class SessionListViewModel {
     private func applyHermes(_ pages: HermesProfilePages, readSerial: Int) {
         hermesPages = pages
         if hasMoreSessions != pages.hasMore { hasMoreSessions = pages.hasMore }
-        let marks = hermesUnreadMarks.filter { $0.value.settledBefore.map { $0 > readSerial } ?? true }
-        if marks.count != hermesUnreadMarks.count { hermesUnreadMarks = marks }
-        let rows = hermesRows(pages) + hermesRows(hermesScheduledPages)
-        if isViewingCachedData { isViewingCachedData = false }
-        for row in rows where row.sessionId.map(hermesReturnedFrom.contains) == true && row.hermes?.unread == true {
+        if isViewingCachedData { hermesHeldRows = sessions; isViewingCachedData = false }
+        let live = hermesRows(pages) + hermesRows(hermesScheduledPages)
+        for row in live where row.sessionId.map(hermesReturnedFrom.contains) == true && row.hermes?.unread == true {
             setHermesUnread(false, row)
         }
-        hermesReturnedFrom = []
+        if pages.isPartial || hermesScheduledPages.isPartial {
+            let listed = Set(live.map(\.id))
+            hermesHeldRows.removeAll { listed.contains($0.id) }
+            hermesReturnedFrom.subtract(live.compactMap(\.sessionId))
+        } else {
+            hermesHeldRows = []
+            hermesReturnedFrom = []
+            let marks = hermesUnreadMarks.filter { $0.value.settledBefore.map { $0 > readSerial } ?? true }
+            if marks.count != hermesUnreadMarks.count { hermesUnreadMarks = marks }
+        }
+        let rows = live + hermesHeldRows
         if sessions != rows { sessions = rows }
         if !hasReadHermes { hasReadHermes = true }
         errorMessage = nil; sessionLoadError = nil
@@ -2075,6 +2080,7 @@ final class SessionListViewModel {
     }
 
     private func forgetCachedHermesSession(_ session: SessionSummary) {
+        hermesHeldRows.removeAll { $0.id == session.id }
         guard let hermesCache, let root = session.hermes?.lineageRoot, let profile = Self.nonEmpty(session.profile) else { return }
         do {
             try CacheStore.removeHermesSession(lineageRoot: root, profile: profile, serverURL: server, in: hermesCache)
@@ -2143,8 +2149,9 @@ final class SessionListViewModel {
 
     private func showHermesProfile(_ profile: String) async {
         hermesProfile = profile
-        hermesPages = HermesProfilePages()
-        applyHermesScheduled(HermesProfilePages())
+        hermesPages = .ordinary
+        applyHermesScheduled(.scheduled)
+        hermesHeldRows = []
         isLoadingMoreScheduledSessions = false
         hermesReadSerial += 1
         sessions = []; hasMoreSessions = false; isLoadingMoreSessions = false; isViewingCachedData = false
@@ -2181,8 +2188,9 @@ final class SessionListViewModel {
               saved != hermesProfile, hermesProfiles.contains(saved) else { return false }
         hermesProfile = saved
         guard !hermesShowsAllProfiles else { return false }
-        hermesPages = HermesProfilePages()
-        applyHermesScheduled(HermesProfilePages())
+        hermesPages = .ordinary
+        applyHermesScheduled(.scheduled)
+        hermesHeldRows = []
         isLoadingMoreScheduledSessions = false
         sessions = []; hasMoreSessions = false; isViewingCachedData = false
         hermesUnreadMarks = [:]; hermesReturnedFrom = []
@@ -2646,7 +2654,7 @@ final class SessionListViewModel {
 
     private func showHermesPages(_ pages: HermesProfilePages, scheduled: Bool = false, animation: Animation?) {
         if scheduled { applyHermesScheduled(pages) } else { hermesPages = pages }
-        let rows = hermesRows(hermesPages) + hermesRows(hermesScheduledPages)
+        let rows = hermesRows(hermesPages) + hermesRows(hermesScheduledPages) + hermesHeldRows
         guard rows != sessions else { return }
         if let animation { withAnimation(animation) { sessions = rows } } else { sessions = rows }
     }
