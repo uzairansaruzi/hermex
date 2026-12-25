@@ -646,7 +646,7 @@ struct KanbanStatusFocusView: View {
     private var bulkProgressBanner: some View {
         HStack(spacing: 8) {
             ProgressView()
-            Text(model.bulkActionPhase == .submitting ? "Updating task..." : "Checking Result")
+            Text(model.bulkActionPhase == .submitting ? "Updating…" : "Checking Result")
                 .font(AppFont.footnote())
             Spacer()
         }
@@ -655,7 +655,7 @@ struct KanbanStatusFocusView: View {
         .background(.secondary.opacity(0.1))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            Text(model.bulkActionPhase == .submitting ? "Updating task..." : "Checking Result")
+            Text(model.bulkActionPhase == .submitting ? "Updating…" : "Checking Result")
         )
     }
 
@@ -771,7 +771,7 @@ struct KanbanStatusFocusView: View {
         case .incompatible: String(localized: "Unavailable")
         case .readOnly: String(localized: "Read-only")
         case .refreshing: String(localized: "The Board is refreshing.")
-        case .boardBusy: String(localized: "Updating task...")
+        case .boardBusy: String(localized: "Updating…")
         case .invalidSelection: String(localized: "The selection is no longer available. Refresh the Board and select the Cards again.")
         case .unknownStatus: String(localized: "Unknown Status")
         }

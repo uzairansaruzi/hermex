@@ -858,6 +858,53 @@ final class KanbanFeatureStateTests: XCTestCase {
         )
     }
 
+    func testUndoArchiveRunsOnceAndNeverWritesToAnotherBoard() async throws {
+        let client = ImmediateMutationClient(
+            boards: mutationDecode(#"{"boards":[{"slug":"main"},{"slug":"release"}],"current":"main","read_only":false}"#),
+            statusResults: [
+                .success(mutationDecode(#"{"task":{"id":"CARD-1","status":"archived"}}"#)),
+                .success(mutationDecode(#"{"task":{"id":"CARD-1","status":"todo"}}"#))
+            ],
+            detailResults: [
+                .success(mutationDecode(#"{"task":{"id":"CARD-1","status":"archived"}}"#)),
+                .success(mutationDecode(#"{"task":{"id":"CARD-1","status":"todo"}}"#))
+            ],
+            holdsFirstDetail: true
+        )
+        let state = KanbanFeatureState(server: URL(string: "https://example.test")!, client: client)
+        await state.load()
+        let card = try XCTUnwrap(state.allCards.first { $0.cardID == "CARD-1" })
+        await state.archiveCard(card)
+
+        let firstTap = Task { await state.undoArchive() }
+        await fulfillment(of: [client.detailHeld], timeout: 5)
+        await state.undoArchive()
+        await state.selectBoard("release")
+        await client.resumeDetail()
+        await firstTap.value
+
+        let detailRequestCount = await client.detailRequestCount
+        XCTAssertEqual(detailRequestCount, 1)
+        let statusRequestCount = await client.statusRequestCount
+        XCTAssertEqual(statusRequestCount, 1, "The restore must not reach the Board chosen meanwhile.")
+        XCTAssertNil(state.mutationState(for: card.cardID))
+    }
+
+    func testACardThatReappearsAfterAnUnclearWriteShowsItsOwnStatus() async throws {
+        let client = ImmediateMutationClient(
+            statusResults: [.failure(APIError.network(underlying: URLError(.networkConnectionLost)))],
+            detailResults: [.failure(APIError.http(statusCode: 404, body: nil))]
+        )
+        let state = KanbanFeatureState(server: URL(string: "https://example.test")!, client: client)
+        await state.load()
+        let card = try XCTUnwrap(state.allCards.first { $0.cardID == "CARD-1" })
+
+        await state.completeCard(card)
+        await state.refresh()
+
+        XCTAssertEqual(state.allCards.first { $0.cardID == card.cardID }?.status?.rawValue, "todo")
+    }
+
     func testUndoArchiveNotFoundDuringPrefetchClearsRecoveryOffer() async throws {
         let client = ImmediateMutationClient(
             statusResults: [
@@ -1812,6 +1859,9 @@ private actor ImmediateMutationClient: KanbanDataClient {
     private(set) var detailRequestCount = 0
     private(set) var dependencyRequestCount = 0
     private(set) var reclaimRequestCount = 0
+    private let holdsFirstDetail: Bool
+    private var detailContinuation: CheckedContinuation<Void, Never>?
+    nonisolated let detailHeld = XCTestExpectation(description: "the Card read is held")
 
     init(
         snapshot: KanbanBoardSnapshot = mutationSnapshot(),
@@ -1824,8 +1874,10 @@ private actor ImmediateMutationClient: KanbanDataClient {
             mutationDecode(#"{"ok":true,"parent_id":"CARD-2","child_id":"CARD-1"}"#)
         ),
         reclaimResult: Result<KanbanWorkerStopResult, Error> = .success(mutationDecode(#"{"ok":true}"#)),
+        holdsFirstDetail: Bool = false,
         backend: KanbanBackend = .webui
     ) {
+        self.holdsFirstDetail = holdsFirstDetail
         self.snapshot = snapshot
         self.boards = boards
         self.statusResults = statusResults
@@ -1845,9 +1897,21 @@ private actor ImmediateMutationClient: KanbanDataClient {
     func kanbanStats(board: String) -> KanbanStats { mutationDecode("{}") }
     func kanbanAssignees(board: String) -> KanbanAssigneeHistory { mutationDecode("{}") }
 
-    func kanbanCardDetail(_ request: KanbanCardDetailRequest) throws -> KanbanCardDetailEnvelope {
+    func kanbanCardDetail(_ request: KanbanCardDetailRequest) async throws -> KanbanCardDetailEnvelope {
         detailRequestCount += 1
-        return try detailResults.removeFirst().get()
+        let result = detailResults.removeFirst()
+        if holdsFirstDetail, detailRequestCount == 1 {
+            await withCheckedContinuation {
+                detailContinuation = $0
+                detailHeld.fulfill()
+            }
+        }
+        return try result.get()
+    }
+
+    func resumeDetail() {
+        detailContinuation?.resume()
+        detailContinuation = nil
     }
 
     func setKanbanCardStatus(_ request: KanbanCardStatusRequest) throws -> KanbanCardMutationEnvelope {
