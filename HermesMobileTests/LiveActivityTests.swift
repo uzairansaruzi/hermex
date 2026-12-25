@@ -148,8 +148,8 @@ final class LiveActivityTests: XCTestCase {
     @MainActor
     private final class Run {
         let viewModel: ChatViewModel
-        let stream = LiveActivitySpySSEClient()
-        let manager = SpyAgentLiveActivityManager()
+        let stream = SpySSEStreamingClient()
+        let manager = SpyLiveActivityManager()
         var paths: [String] = []
 
         init(title: String, server: URL, excerpts: Bool) {
@@ -158,8 +158,8 @@ final class LiveActivityTests: XCTestCase {
                 server: server,
                 client: APIClient(baseURL: server, session: LiveActivityURLProtocol.makeSession()),
                 streamClient: stream,
-                approvalStreamClient: LiveActivitySpySSEClient(),
-                clarifyStreamClient: LiveActivitySpySSEClient(),
+                approvalStreamClient: SpySSEStreamingClient(),
+                clarifyStreamClient: SpySSEStreamingClient(),
                 liveActivityManager: manager,
                 showsLiveActivityResponseExcerpts: excerpts
             )
@@ -198,7 +198,7 @@ final class LiveActivityTests: XCTestCase {
 
     private static let question = #"{"role":"user","content":"Keep working","timestamp":1770000100,"message_id":"user-1"}"#
     private static let answer = #"{"role":"assistant","content":"Completed.","timestamp":1770000110,"message_id":"assistant-1"}"#
-    private static let complete = SpyAgentLiveActivityManager.End(
+    private static let complete = SpyLiveActivityManager.End(
         status: .complete, activity: "Response complete", errorSummary: nil
     )
 
@@ -206,7 +206,7 @@ final class LiveActivityTests: XCTestCase {
         ToolStreamEvent(name: "shell_command", preview: nil, args: nil, duration: duration, isError: isError)
     }
 
-    private func start(stream number: Int) -> SpyAgentLiveActivityManager.Start {
+    private func start(stream number: Int) -> SpyLiveActivityManager.Start {
         .init(sessionID: "session-abc", sessionTitle: "Live work", streamID: "stream-\(number)")
     }
 
@@ -309,7 +309,7 @@ final class LiveActivityTests: XCTestCase {
 
         await run.viewModel.reconnectStreamIfNeeded()
 
-        XCTAssertTrue(run.manager.didMarkStale)
+        XCTAssertGreaterThan(run.manager.markStaleCount, 0)
         XCTAssertEqual(run.manager.ends, [Self.complete])
         XCTAssertNil(run.viewModel.activeStreamID)
         XCTAssertEqual(run.stream.stopCount, 2)
@@ -325,7 +325,7 @@ final class LiveActivityTests: XCTestCase {
         await run.viewModel.reconnectStreamIfNeeded()
 
         XCTAssertEqual(run.manager.ends, [
-            SpyAgentLiveActivityManager.End(status: .failed, activity: "Response failed", errorSummary: nil)
+            SpyLiveActivityManager.End(status: .failed, activity: "Response failed", errorSummary: nil)
         ])
         XCTAssertNil(run.viewModel.activeStreamID)
         XCTAssertEqual(run.viewModel.runEndTrigger, 1)
@@ -795,64 +795,6 @@ final class LiveActivityTests: XCTestCase {
         await manager.waitForActivityTasks()
         XCTAssertEqual(savedKey(turn: "2000.0"), "tip", "a superseded turn releases its key")
         XCTAssertEqual(savedKey(turn: "3000.0"), "tip-4", "the newer driven turn keeps its key")
-    }
-}
-
-@MainActor
-private final class SpyAgentLiveActivityManager: AgentLiveActivityManaging {
-    struct Start: Equatable {
-        let sessionID: String
-        let sessionTitle: String
-        let streamID: String?
-    }
-
-    struct End: Equatable {
-        let status: AgentRunActivityStatus
-        let activity: String
-        let errorSummary: String?
-    }
-
-    private(set) var starts: [Start] = []
-    private(set) var updates: [AgentLiveActivityEvent] = []
-    private(set) var didMarkStale = false
-    private(set) var ends: [End] = []
-
-    func start(sessionID: String, server: URL, sessionTitle: String, streamID: String?, startedAt: Date) {
-        starts.append(Start(sessionID: sessionID, sessionTitle: sessionTitle, streamID: streamID))
-    }
-
-    func update(_ event: AgentLiveActivityEvent) {
-        updates.append(event)
-    }
-
-    func markStale() {
-        didMarkStale = true
-    }
-
-    func end(status: AgentRunActivityStatus, activity: String, errorSummary: String?) {
-        ends.append(End(status: status, activity: activity, errorSummary: errorSummary))
-    }
-}
-
-private final class LiveActivitySpySSEClient: SSEStreamingClient {
-    private var onEvent: (@MainActor (SSEEvent) -> Void)?
-    private(set) var startedURLs: [URL] = []
-    private(set) var stopCount = 0
-    private(set) var lastEventID: String?
-
-    func start(url: URL, onEvent: @escaping @MainActor (SSEEvent) -> Void) {
-        startedURLs.append(url)
-        lastEventID = nil
-        self.onEvent = onEvent
-    }
-
-    func stop() {
-        stopCount += 1
-    }
-
-    @MainActor
-    func emit(_ event: SSEEvent) {
-        onEvent?(event)
     }
 }
 
