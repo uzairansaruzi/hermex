@@ -8007,6 +8007,10 @@ extension ChatViewModel: HermesChatTurnDelegate {
         let next = added + kept
         messagesOffset = Self.hermesMessagesOffset(keeping: kept, at: messagesOffset + start, in: next)
         hermesCachedWorkAnchorIDs = []
+        performanceSignposter.emitEvent(
+            "Older Rows Added",
+            "added=\(added.count, privacy: .public) messages=\(next.count, privacy: .public)"
+        )
         messages = next
         hermesHeldRowIDs = []
         awaitsRestOfNewestPage = false

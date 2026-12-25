@@ -81,6 +81,7 @@ struct StreamingMarkdownRenderer: View {
                 await Task.yield()
                 guard !Task.isCancelled else { return }
                 guard displayedContent != content else { return }
+                performanceSignposter.emitEvent("Streaming Text Shown", "bytes=\(content.utf8.count, privacy: .public)")
                 displayedContent = content
             }
     }
