@@ -149,6 +149,11 @@ struct ChatDraftKey: Hashable, Sendable {
         Self(serverID: server.absoluteString, context: .session(sessionID))
     }
 
+    static func session(server: URL, session: SessionSummary) -> Self {
+        let sessionID = session.sessionId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return .session(server: server, sessionID: sessionID.isEmpty ? session.id : sessionID)
+    }
+
     static func bot(server: URL, connectionID: UUID, profile: String) -> Self {
         Self(serverID: server.absoluteString, context: .bot(connectionID: connectionID, profile: profile))
     }

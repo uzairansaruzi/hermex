@@ -85,11 +85,11 @@ struct ArchivedSessionsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if viewModel.isLoading && viewModel.sessions.isEmpty {
-                    ArchivedStatusRow(title: String(localized: "Loading archived sessions..."), systemImage: "archivebox")
+                    CompactStatusRow(title: String(localized: "Loading archived sessions..."), systemImage: "archivebox")
                         .padding(.horizontal, 24)
                 } else if let errorMessage = viewModel.errorMessage, viewModel.sessions.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        ArchivedStatusRow(title: String(localized: "Could not load archived sessions"), systemImage: "exclamationmark.triangle")
+                        CompactStatusRow(title: String(localized: "Could not load archived sessions"), systemImage: "exclamationmark.triangle")
 
                         Text(errorMessage)
                             .font(AppFont.footnote())
@@ -104,11 +104,11 @@ struct ArchivedSessionsView: View {
                     }
                     .padding(.horizontal, 24)
                 } else if viewModel.sessions.isEmpty && !viewModel.hasMore {
-                    ArchivedStatusRow(title: String(localized: "No archived sessions"), systemImage: "archivebox")
+                    CompactStatusRow(title: String(localized: "No archived sessions"), systemImage: "archivebox")
                         .padding(.horizontal, 24)
                 } else {
                     if sessions.isEmpty && !viewModel.hasMore {
-                        ArchivedStatusRow(title: String(localized: "No matching sessions"), systemImage: "magnifyingglass")
+                        CompactStatusRow(title: String(localized: "No matching sessions"), systemImage: "magnifyingglass")
                             .padding(.horizontal, 24)
                     }
                     VStack(spacing: 2) {
@@ -220,28 +220,5 @@ struct ArchivedSessionsView: View {
 
     private func load() async {
         await viewModel.load()
-    }
-}
-
-private struct ArchivedStatusRow: View {
-    let title: String
-    let systemImage: String
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: systemImage)
-                .font(AppFont.body())
-                .foregroundStyle(.appSecondary)
-                .frame(width: 24)
-                .accessibilityHidden(true)
-
-            Text(title)
-                .font(AppFont.subheadline())
-                .foregroundStyle(.appSecondary)
-                .lineLimit(2)
-
-            Spacer(minLength: 0)
-        }
-        .frame(minHeight: 42)
     }
 }

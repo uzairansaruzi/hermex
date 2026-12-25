@@ -485,7 +485,7 @@ struct SessionListView: View {
 
     private func showNotificationSettings() {
         guard !usesSplit, navigationState.destination != nil else {
-            selectDestination(.notificationSettings)
+            selectDestination(.utility(.notificationSettings))
             return
         }
         opensNotificationSettingsOnReturn = true
@@ -497,7 +497,7 @@ struct SessionListView: View {
               navigationState.destination != .utility(.bots) else {
             return
         }
-        selectDestination(.bots)
+        selectDestination(.utility(.bots))
     }
 
     @ViewBuilder
@@ -517,7 +517,7 @@ struct SessionListView: View {
                     .onAppear {
                         guard opensNotificationSettingsOnReturn else { return }
                         opensNotificationSettingsOnReturn = false
-                        selectDestination(.notificationSettings)
+                        selectDestination(.utility(.notificationSettings))
                     }
             }
         }
@@ -678,7 +678,7 @@ struct SessionListView: View {
                     selectedProjectID: $selectedProjectID,
                     projectPendingDeletion: $projectPendingDeletion,
                     projectPendingRename: $projectPendingRename,
-                    openDestination: selectDestination,
+                    openDestination: { selectDestination(.utility($0)) },
                     switchActiveProfile: { profile in
                         Task { await switchActiveProfile(profile) }
                     },
@@ -701,7 +701,7 @@ struct SessionListView: View {
                         : nil,
                     userIsExpanded: $scheduledSessionsAreExpanded,
                     actions: sessionRowActions(),
-                    viewAll: { selectDestination(.scheduled) }
+                    viewAll: { selectDestination(.utility(.scheduled)) }
                 )
             }
 
@@ -753,7 +753,7 @@ struct SessionListView: View {
                 color: selectedHeaderLogoColor,
                 foreground: initialsAvatarForegroundColor,
                 servers: AvatarServerSwitcherModel(servers: authManager.servers, activeServerID: authManager.activeServerID),
-                openSettings: { selectDestination(.settings) },
+                openSettings: { selectDestination(.utility(.settings)) },
                 switchToServer: { account in authManager.switchActiveServer(to: account) },
                 addServer: { isPresentingAddServer = true }
             ),
@@ -836,7 +836,7 @@ struct SessionListView: View {
 
     private var archivedEntryRow: some View {
         HapticButton {
-            selectDestination(.archived)
+            selectDestination(.utility(.archived))
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "archivebox")
@@ -1249,16 +1249,10 @@ struct SessionListView: View {
         )
 
         if didDelete {
-            await draftStore.discardDraft(for: draftKey(for: session))
+            await draftStore.discardDraft(for: .session(server: server, session: session))
             removeSessionFromNavigation(session)
             SessionHaptics.sessionDeleted(isEnabled: isHapticsEnabled)
         }
-    }
-
-    private func draftKey(for session: SessionSummary) -> ChatDraftKey {
-        let normalizedSessionID = session.sessionId?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sessionID = normalizedSessionID.flatMap { $0.isEmpty ? nil : $0 } ?? session.id
-        return .session(server: server, sessionID: sessionID)
     }
 
     private func rename(_ session: SessionSummary, to title: String) async -> Bool {
@@ -1320,11 +1314,11 @@ struct SessionListView: View {
         }
 
         selectDestination(
-            PendingNewChatRoute(
+            .newChat(PendingNewChatRoute(
                 initialDraft: draft,
                 initialAttachments: sharedImport.attachments,
                 shareNotice: SharedSkipsNotice(sharedImport.skipped)
-            )
+            ))
         )
         didRoutePendingSharedImport(reservation)
     }
@@ -1380,35 +1374,25 @@ struct SessionListView: View {
         guard let request = requestedNewChat else { return }
         requestedNewChat = nil
         selectDestination(
-            PendingNewChatRoute(
+            .newChat(PendingNewChatRoute(
                 autoStartsVoiceInput: request.autoStartsVoiceInput,
                 profileName: request.profileName
-            )
+            ))
         )
     }
 
     private func openNewChat() {
-        selectDestination(PendingNewChatRoute(projectID: selectedProjectID))
+        selectDestination(.newChat(PendingNewChatRoute(projectID: selectedProjectID)))
     }
 
     private func selectSession(_ session: SessionSummary) {
-        selectDestination(session)
+        selectDestination(.session(session))
         persistLastSelectedSession()
     }
 
-    private func selectDestination(_ session: SessionSummary) {
+    private func selectDestination(_ destination: SessionNavigationDestination) {
         viewModel.invalidateSessionOpening()
-        navigationState.select(session)
-    }
-
-    private func selectDestination(_ route: PendingNewChatRoute) {
-        viewModel.invalidateSessionOpening()
-        navigationState.select(route)
-    }
-
-    private func selectDestination(_ utility: SessionListUtilityDestination) {
-        viewModel.invalidateSessionOpening()
-        navigationState.select(utility)
+        navigationState.select(destination)
     }
 
     private func startOpeningSession(_ session: SessionSummary) {
@@ -1858,7 +1842,7 @@ private struct PendingNewChatView: View {
         guard !Task.isCancelled else { return }
 
         if let session {
-            let sessionKey = draftKey(for: session)
+            let sessionKey = ChatDraftKey.session(server: server, session: session)
             draftStore.setDraft(draftMessage, for: draftKey)
             let movedDraft = draftStore.moveDraft(from: draftKey, to: sessionKey)
             draftMessage = movedDraft.text
@@ -1883,12 +1867,6 @@ private struct PendingNewChatView: View {
 
     private var draftKey: ChatDraftKey {
         .newChat(server: server)
-    }
-
-    private func draftKey(for session: SessionSummary) -> ChatDraftKey {
-        let normalizedSessionID = session.sessionId?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sessionID = normalizedSessionID.flatMap { $0.isEmpty ? nil : $0 } ?? session.id
-        return .session(server: server, sessionID: sessionID)
     }
 
     private var persistedDraftBinding: Binding<String> {
@@ -1936,7 +1914,7 @@ private struct PendingNewChatView: View {
     private func restoreAbandonedDraftIfNeeded() {
         guard let createdSession else { return }
         draftMessage = draftStore.restoreAbandonedNewChatDraft(
-            from: draftKey(for: createdSession),
+            from: .session(server: server, session: createdSession),
             to: draftKey,
             didStartConversation: didStartConversation
         )?.text ?? draftMessage
