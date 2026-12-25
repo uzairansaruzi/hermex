@@ -235,10 +235,7 @@ struct MessageComposerView: View {
     let onHeightChange: (_ height: CGFloat, _ isResting: Bool) -> Void
     let onPhotoMediaSelected: ([HermexPickedMedia]) -> Void
     let onFileURLsSelected: ([URL]) -> Void
-    let onPasteFileProviders: ([NSItemProvider]) -> Void
-    let onPasteFileURLs: ([URL]) -> Void
-    let onPasteImageProviders: ([NSItemProvider]) -> Void
-    let onPasteImages: ([UIImage]) -> Void
+    let onAttach: (ComposerDropRoute) -> Void
     let onRemoveAttachment: (UUID) -> Void
     let onPreviewAttachment: (PendingAttachment) -> Void
     let onDismissUploadAttachmentError: () -> Void
@@ -1111,10 +1108,7 @@ struct MessageComposerView: View {
                     chipFilePaths: chipFilePaths,
                     chipBots: botMentions?.chipReferences(avatars: mentionAvatars) ?? [:],
                     quotes: quotes,
-                    onPasteFileProviders: onPasteFileProviders,
-                    onPasteFileURLs: onPasteFileURLs,
-                    onPasteImageProviders: onPasteImageProviders,
-                    onPasteImages: onPasteImages,
+                    onAttach: onAttach,
                     onTapChip: { token in
                         guard let path = token.filePath else { return }
                         onOpenFileReference(path)

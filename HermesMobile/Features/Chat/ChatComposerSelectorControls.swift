@@ -55,7 +55,20 @@ struct ComposerProfileSelectorMenu: View {
     }
 
     private var profileMenu: some View {
-        ChatUIKitMenuButton {
+        Menu {
+            if profileOptions.isEmpty {
+                Text("No profiles available")
+            } else {
+                Section("Profile") {
+                    ForEach(profileOptions, id: \.self) { profile in
+                        Toggle(profile.displayName, isOn: Binding(
+                            get: { profile.name == selectedProfileName },
+                            set: { _ in onSelectProfile(profile) }
+                        ))
+                    }
+                }
+            }
+        } label: {
             ComposerInlineControlLabel(
                 title: selectedProfileTitle,
                 systemImage: "person.crop.circle",
@@ -63,41 +76,12 @@ struct ComposerProfileSelectorMenu: View {
                 controlFont: controlFont,
                 chevronFont: chevronFont
             )
-        } menu: {
-            makeMenu()
         }
+        .buttonStyle(.chatTactile(.compactControl))
         .tint(color)
         .disabled(isDisabled)
         .accessibilityLabel("Choose profile")
         .accessibilityValue(selectedProfileTitle)
-    }
-
-    func makeMenu() -> UIMenu {
-        guard !profileOptions.isEmpty else {
-            return UIMenu(children: [
-                UIAction(
-                    title: String(localized: "No profiles available"),
-                    attributes: .disabled
-                ) { _ in }
-            ])
-        }
-
-        return UIMenu(children: [
-            UIMenu(
-                title: String(localized: "Profile"),
-                options: [.displayInline],
-                children: profileOptions.map { profile in
-                    UIAction(
-                        title: profile.displayName,
-                        state: profile.name == selectedProfileName ? .on : .off
-                    ) { _ in
-                        Task { @MainActor in
-                            onSelectProfile(profile)
-                        }
-                    }
-                }
-            )
-        ])
     }
 }
 

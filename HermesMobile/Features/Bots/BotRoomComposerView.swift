@@ -43,9 +43,7 @@ struct BotRoomComposerView: View {
                         keyboardCommands: ComposerKeyboardCommands(send: reader.maySend
                             ? .init(title: String(localized: "Send Message"), perform: send) : nil),
                         verticalPadding: 10, chipSkills: [], chipFilePaths: [], chipBots: chipBots, quotes: [],
-                        onPasteFileProviders: { _ in }, onPasteFileURLs: { _ in },
-                        onPasteImageProviders: { _ in }, onPasteImages: { _ in },
-                        onTapChip: { _ in }, onTapQuote: { _ in }, onRemoveQuote: { _ in },
+                        onAttach: { _ in }, onTapChip: { _ in }, onTapQuote: { _ in }, onRemoveQuote: { _ in },
                         placeholder: String(localized: "Message \(reader.room.name)"), acceptsAttachments: false,
                         collapsedHorizontalPadding: expanded ? 10 : 4, fillsViewport: expanded
                     )

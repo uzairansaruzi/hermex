@@ -46,10 +46,7 @@ struct ComposerTextInputView: View {
     let chipFilePaths: Set<String>
     var chipBots: [String: ComposerBotReference] = [:]
     let quotes: [ComposerQuote]
-    let onPasteFileProviders: ([NSItemProvider]) -> Void
-    let onPasteFileURLs: ([URL]) -> Void
-    let onPasteImageProviders: ([NSItemProvider]) -> Void
-    let onPasteImages: ([UIImage]) -> Void
+    let onAttach: (ComposerDropRoute) -> Void
     let onTapChip: (ComposerChipToken) -> Void
     let onTapQuote: (ComposerQuote) -> Void
     let onRemoveQuote: (UUID) -> Void
@@ -101,10 +98,7 @@ struct ComposerTextInputView: View {
                 onRemoveQuote: onRemoveQuote,
                 recallLastSentText: recallLastSentText,
                 onHeightChange: updateMeasuredHeight,
-                onPasteFileProviders: onPasteFileProviders,
-                onPasteFileURLs: onPasteFileURLs,
-                onPasteImageProviders: onPasteImageProviders,
-                onPasteImages: onPasteImages,
+                onAttach: onAttach,
                 onPasteLargeText: onPasteLargeText,
                 acceptsAttachments: acceptsAttachments,
                 accessibilityLabel: placeholder
@@ -253,10 +247,7 @@ private struct ComposerTextView: UIViewRepresentable {
     let onRemoveQuote: (UUID) -> Void
     let recallLastSentText: (() -> String?)?
     let onHeightChange: (CGFloat) -> Void
-    let onPasteFileProviders: ([NSItemProvider]) -> Void
-    let onPasteFileURLs: ([URL]) -> Void
-    let onPasteImageProviders: ([NSItemProvider]) -> Void
-    let onPasteImages: ([UIImage]) -> Void
+    let onAttach: (ComposerDropRoute) -> Void
     let onPasteLargeText: ((String) -> Void)?
 
     let acceptsAttachments: Bool
@@ -286,17 +277,6 @@ private struct ComposerTextView: UIViewRepresentable {
         textView.textContainer.lineFragmentPadding = 0
         textView.textContentType = .none
         textView.allowsEditingTextAttributes = false
-        textView.keyboardCommands = keyboardCommands
-        textView.returnSends = returnSends
-        textView.recallLastSentText = recallLastSentText
-        textView.onPasteFileProviders = onPasteFileProviders
-        textView.onPasteFileURLs = onPasteFileURLs
-        textView.onPasteImageProviders = onPasteImageProviders
-        textView.onPasteImages = onPasteImages
-        textView.onPasteLargeText = onPasteLargeText
-        textView.onTapChip = onTapChip
-        textView.onTapQuote = onTapQuote
-        textView.onRemoveQuote = onRemoveQuote
         return textView
     }
 
@@ -323,10 +303,7 @@ private struct ComposerTextView: UIViewRepresentable {
         textView.keyboardCommands = keyboardCommands
         textView.returnSends = returnSends
         textView.recallLastSentText = recallLastSentText
-        textView.onPasteFileProviders = onPasteFileProviders
-        textView.onPasteFileURLs = onPasteFileURLs
-        textView.onPasteImageProviders = onPasteImageProviders
-        textView.onPasteImages = onPasteImages
+        textView.onAttach = onAttach
         textView.onPasteLargeText = onPasteLargeText
         textView.onTapChip = onTapChip
         textView.onTapQuote = onTapQuote
@@ -335,8 +312,7 @@ private struct ComposerTextView: UIViewRepresentable {
         textView.chipSkills = chipSkills
         textView.chipFilePaths = chipFilePaths
         textView.chipBots = chipBots
-        context.coordinator.onDropFileProviders = onPasteFileProviders
-        context.coordinator.onDropImageProviders = onPasteImageProviders
+        context.coordinator.onAttach = onAttach
         context.coordinator.applyBoundText(text, generation: selection.publishGeneration, to: textView)
         context.coordinator.syncSelection(selection, to: textView, expecting: text)
         context.coordinator.applyingBoundValue { textView.refreshChipsIfNeeded() }
@@ -354,8 +330,7 @@ private struct ComposerTextView: UIViewRepresentable {
         var onHeightChange: (CGFloat) -> Void
         var acceptsAttachments = true
         var fontFamily = AppFontFamily.sanFrancisco
-        var onDropFileProviders: ([NSItemProvider]) -> Void = { _ in }
-        var onDropImageProviders: ([NSItemProvider]) -> Void = { _ in }
+        var onAttach: (ComposerDropRoute) -> Void = { _ in }
         private var heightUpdatePending = false
         private var pendingFocusTarget: Bool?
         private var pendingEditingTarget: Bool?
@@ -435,7 +410,7 @@ private struct ComposerTextView: UIViewRepresentable {
             guard selection.revision == appliedSelectionRevision else {
                 appliedSelectionRevision = selection.revision
 
-                let clamped = Self.clamp(selection.range, toLengthOf: expectedText)
+                let clamped = ComposerChipTextView.clamp(selection.range, toLengthOf: expectedText)
                 if textView.sourceSelection != clamped {
                     applyingBoundValue { textView.sourceSelection = clamped }
                 }
@@ -459,12 +434,6 @@ private struct ComposerTextView: UIViewRepresentable {
                 }
                 self.selection.range = range
             }
-        }
-
-        static func clamp(_ selection: NSRange, toLengthOf text: String) -> NSRange {
-            let length = (text as NSString).length
-            let location = min(max(0, selection.location), length)
-            return NSRange(location: location, length: min(max(0, selection.length), length - location))
         }
 
         private func markedRange(of textView: UITextView, marked: UITextRange) -> NSRange {
@@ -628,12 +597,7 @@ private struct ComposerTextView: UIViewRepresentable {
                 return
             }
 
-            if !route.files.isEmpty {
-                onDropFileProviders(route.files)
-            }
-            if !route.images.isEmpty {
-                onDropImageProviders(route.images)
-            }
+            onAttach(route)
         }
 
         func reportHeight(for textView: ComposerChipTextView) {
@@ -655,7 +619,9 @@ private struct ComposerTextView: UIViewRepresentable {
 struct ComposerDropRoute {
     let files: [NSItemProvider]
     let images: [NSItemProvider]
+}
 
+extension ComposerDropRoute {
     init?(providers: [NSItemProvider]) {
         guard !providers.isEmpty else { return nil }
 

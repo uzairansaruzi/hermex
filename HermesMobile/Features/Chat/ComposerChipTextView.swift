@@ -86,10 +86,7 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         }
     }
     var recallLastSentText: (() -> String?)?
-    var onPasteFileProviders: ([NSItemProvider]) -> Void = { _ in }
-    var onPasteFileURLs: ([URL]) -> Void = { _ in }
-    var onPasteImageProviders: ([NSItemProvider]) -> Void = { _ in }
-    var onPasteImages: ([UIImage]) -> Void = { _ in }
+    var onAttach: (ComposerDropRoute) -> Void = { _ in }
     var onPasteLargeText: ((String) -> Void)?
     var pasteboard = UIPasteboard.general
     var onTapChip: (ComposerChipToken) -> Void = { _ in }
@@ -510,7 +507,7 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         return ComposerQuoteAttachment(quote: quote, image: image, baselineOffset: metrics.baselineOffset)
     }
 
-    private static func clamp(_ range: NSRange, toLengthOf text: String) -> NSRange {
+    static func clamp(_ range: NSRange, toLengthOf text: String) -> NSRange {
         let length = (text as NSString).length
         let location = min(max(0, range.location), length)
         return NSRange(location: location, length: min(max(0, range.length), length - location))
@@ -643,7 +640,7 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
             return isEditable && pasteboard.hasStrings
         }
 
-        if action == #selector(paste(_:)), hasPasteboardContent {
+        if action == #selector(paste(_:)), pasteboard.hasStrings || pasteboardRoute != nil {
             return true
         }
 
@@ -715,28 +712,8 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
             super.insertText(text)
             return
         }
-        let fileProviders = pasteboardFileProviders
-
-        if !fileProviders.isEmpty {
-            onPasteFileProviders(fileProviders)
-            return
-        }
-
-        let fileURLs = pasteboardFileURLs
-        if !fileURLs.isEmpty {
-            onPasteFileURLs(fileURLs)
-            return
-        }
-
-        let imageProviders = pasteboardImageProviders
-        if !imageProviders.isEmpty {
-            onPasteImageProviders(imageProviders)
-            return
-        }
-
-        let images = pasteboard.images ?? []
-        if !images.isEmpty {
-            onPasteImages(images)
+        if let route = pasteboardRoute {
+            onAttach(route)
             return
         }
 
@@ -758,27 +735,11 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         super.insertText(text)
     }
 
-    private var hasPasteboardContent: Bool {
-        return pasteboard.hasStrings
-            || !pasteboardFileProviders.isEmpty
-            || !pasteboardFileURLs.isEmpty
-            || !pasteboardImageProviders.isEmpty
-            || !(pasteboard.images?.isEmpty ?? true)
-    }
-
-    private var pasteboardFileProviders: [NSItemProvider] {
-        pasteboard.itemProviders.filter {
-            $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
-        }
-    }
-
-    private var pasteboardFileURLs: [URL] {
-        pasteboard.urls?.filter(\.isFileURL) ?? []
-    }
-
-    private var pasteboardImageProviders: [NSItemProvider] {
-        pasteboard.itemProviders.filter {
-            $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
-        }
+    private var pasteboardRoute: ComposerDropRoute? {
+        let providers = pasteboard.itemProviders
+        let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard files.isEmpty else { return ComposerDropRoute(files: files, images: []) }
+        let images = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+        return images.isEmpty ? nil : ComposerDropRoute(files: [], images: images)
     }
 }

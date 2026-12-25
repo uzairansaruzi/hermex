@@ -595,10 +595,7 @@ private struct ComposerPresentationHarness: View {
             chipSkills: [],
             chipFilePaths: [],
             quotes: [],
-            onPasteFileProviders: { _ in },
-            onPasteFileURLs: { _ in },
-            onPasteImageProviders: { _ in },
-            onPasteImages: { _ in },
+            onAttach: { _ in },
             onTapChip: { _ in },
             onTapQuote: { _ in },
             onRemoveQuote: { _ in }

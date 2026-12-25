@@ -1,3 +1,4 @@
+import QuickLookThumbnailing
 import SwiftUI
 import UIKit
 
@@ -95,26 +96,26 @@ struct ComposerAttachmentStripView: View {
     }
 }
 
-private struct ComposerDocumentThumbnail<Content: View>: View {
-    let attachment: PendingAttachment
-    @ViewBuilder let content: (UIImage?) -> Content
+private struct ComposerDocumentThumbnail<Icon: View>: View {
+    let fileName: String?
+    let icon: Icon
 
     @Environment(\.displayScale) private var displayScale
-    @State private var loaded: UIImage?
+    @State private var page: UIImage?
 
     var body: some View {
-        content(loaded ?? ComposerDocumentThumbnails.shared.cachedThumbnail(for: attachment))
-            .task(id: attachment.draftFileName) {
-                let image = await ComposerDocumentThumbnails.shared.thumbnail(
-                    for: attachment,
-                    size: documentBadgeSize,
-                    scale: displayScale
-                )
-                guard !Task.isCancelled, image !== loaded else { return }
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { loaded = image }
-            }
+        ZStack {
+            if let page { Image(uiImage: page).resizable().scaledToFill() } else { icon }
+        }
+        .task(id: fileName) {
+            guard let fileName,
+                  let url = try? await ChatDraftAttachmentStore.shared.fileURL(named: fileName) else { return }
+            let request = QLThumbnailGenerator.Request(
+                fileAt: url, size: documentBadgeSize, scale: displayScale, representationTypes: .thumbnail
+            )
+            let image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).uiImage
+            if !Task.isCancelled { page = image }
+        }
     }
 }
 
@@ -221,13 +222,7 @@ private struct ComposerAttachmentPreview: View, Equatable {
         } else if attachment.mime.hasPrefix("text/") {
             fileIcon
         } else {
-            ComposerDocumentThumbnail(attachment: attachment) { image in
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    fileIcon
-                }
-            }
+            ComposerDocumentThumbnail(fileName: attachment.draftFileName, icon: fileIcon)
         }
     }
 
