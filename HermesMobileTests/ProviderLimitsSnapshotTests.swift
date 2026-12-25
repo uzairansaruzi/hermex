@@ -18,7 +18,7 @@ import XCTest
 
     private func card(_ id: String, updatedAt: Date?, rows: [(String, Double, Date?)]) -> ProviderLimitCard {
         ProviderLimitCard(id: id, title: id.capitalized, plan: nil, rows: rows.map { label, percent, reset in
-            ProviderLimitRow(id: "\(id)-\(label)", label: label, amount: nil, fraction: percent / 100,
+            ProviderLimitRow(id: "\(id)-\(label)", label: label, amount: nil,
                              remainingPercent: percent, resetAt: reset, note: nil)
         }, updatedAt: updatedAt)
     }

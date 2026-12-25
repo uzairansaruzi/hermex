@@ -22,7 +22,7 @@ Lives in: `HermesMobile/Features/Insights/InsightsViewModel.swift`
 
 ## Drop fractional seconds before parsing quota dates
 
-`providerQuotaDate` parses upstream's `reset_at` and `fetched_at`, which appear live both as whole seconds (`2026-09-06T07:55:41Z`) and with microsecond precision (`2026-09-06T02:56:37.848820Z`). Microseconds are more precise than `ISO8601DateFormatter` accepts, so the fraction is dropped and the value re-parsed rather than failing the row.
+`providerQuotaDate` parses upstream's `reset_at` and `fetched_at`, which appear live both as whole seconds (`2026-09-06T07:55:41Z`) and with microsecond precision (`2026-09-06T02:56:37.848820Z`). Microseconds are more precise than `ISO8601DateFormatter` accepts, so every fraction is dropped before parsing rather than failing the row.
 
 Lives in: `HermesMobile/Features/Insights/InsightsModels.swift`
 
