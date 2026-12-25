@@ -273,7 +273,7 @@ struct BotCredentialRequest: Equatable {
         case .sudo:
             return String(localized: "A command on this Mac needs an administrator password to run.")
         case .secret:
-            return prompt ?? String(localized: "This bot needs a secret value to carry on.")
+            return prompt ?? String(localized: "Hermes needs a secret value to carry on.")
         case .vaultCode:
             return hint
         case .vaultUnlock, .vaultSaveLogin:
@@ -284,12 +284,12 @@ struct BotCredentialRequest: Equatable {
     var handling: String? {
         switch kind {
         case .sudo:
-            return String(localized: "Sent to this bot's Mac to run this command. Hermex never saves it.")
+            return String(localized: "Sent to the host to run this command. Hermex never saves it.")
         case .secret:
             guard let envVar else {
-                return String(localized: "Saved on this bot's Mac. Hermex never saves it.")
+                return String(localized: "Saved on the host. Hermex never saves it.")
             }
-            return String(localized: "Saved on this bot's Mac as \(envVar). Hermex never saves it.")
+            return String(localized: "Saved on the host as \(envVar). Hermex never saves it.")
         case .vaultUnlock, .vaultSaveLogin, .vaultCode:
             return nil
         }
@@ -579,11 +579,11 @@ struct BotRequestWithdrawal: Equatable {
         case (.approval, .stopped): return String(localized: "Approval withdrawn because the work stopped.")
         case (.approval, .shutdown): return String(localized: "Approval withdrawn because Hermes shut down.")
         case (.approval, .other): return String(localized: "Approval withdrawn.")
-        case (.question, .timeout): return String(localized: "Question timed out. The bot carried on without an answer.")
+        case (.question, .timeout): return String(localized: "Question timed out. Hermes carried on without an answer.")
         case (.question, .stopped): return String(localized: "Question withdrawn because the work stopped.")
         case (.question, .shutdown): return String(localized: "Question withdrawn because Hermes shut down.")
         case (.question, .other): return String(localized: "Question withdrawn.")
-        case (.other, .timeout): return String(localized: "Request timed out. The bot carried on without it.")
+        case (.other, .timeout): return String(localized: "Request timed out. Hermes carried on without it.")
         case (.other, .stopped): return String(localized: "Request withdrawn because the work stopped.")
         case (.other, .shutdown): return String(localized: "Request withdrawn because Hermes shut down.")
         case (.other, .other): return String(localized: "Request withdrawn.")

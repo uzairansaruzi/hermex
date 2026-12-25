@@ -120,7 +120,7 @@ struct ToolCallDetailBodyView: View {
 
     private var statusText: String {
         guard status == .success, let duration = toolCall.duration else { return status.text }
-        return "Completed in \(duration.formatted(.number.precision(.fractionLength(1))))s"
+        return String(localized: "Completed in \(duration.formatted(.number.precision(.fractionLength(1))))s")
     }
 
     private func shouldShowStatusDetail(displayContent: ToolCallDisplayContent) -> Bool {

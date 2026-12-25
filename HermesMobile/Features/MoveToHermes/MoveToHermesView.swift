@@ -546,7 +546,7 @@ private struct MoveToHermesReportView: View {
                     MoveToHermesStep(state: .attention, title: String(localized: "\(unchecked) chats unchecked"), detail: uncheckedDetail)
                 }
                 if report.changesApplied > 0 {
-                    MoveToHermesStep(state: .done, title: String(localized: "\(report.changesApplied) titles, pins and archives applied"))
+                    MoveToHermesStep(state: .done, title: String(localized: "\(report.changesApplied) titles, pins and folders applied"))
                 }
                 if notApplied > 0 {
                     MoveToHermesStep(state: .attention, title: String(localized: "\(notApplied) titles, pins or folders not applied"))
