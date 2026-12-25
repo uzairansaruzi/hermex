@@ -901,7 +901,9 @@ private final class RefusingKeychain: KeychainStoring {
 final class HermesHostFixture: URLProtocol {
     enum Reply { case json(Int, BotJSON), body(Int, Data), fail(URLError), redirect(URL), park }
 
+    private static let runHeader = "X-Hermes-Host-Fixture-Run"
     private static let lock = NSLock()
+    nonisolated(unsafe) private static var run = UUID().uuidString
     nonisolated(unsafe) private static var answer: ((URLRequest) -> Reply?)?
     nonisolated(unsafe) private static var log: [URLRequest] = []
     nonisolated(unsafe) private static var waiting: [HermesHostFixture] = []
@@ -909,9 +911,10 @@ final class HermesHostFixture: URLProtocol {
     private var stopped = false
 
     static func configuration(_ answer: @escaping (URLRequest) -> Reply?) -> URLSessionConfiguration {
-        lock.withLock { self.answer = answer }
+        let run = lock.withLock { self.answer = answer; return self.run }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [HermesHostFixture.self]
+        configuration.httpAdditionalHeaders = [runHeader: run]
         return configuration
     }
 
@@ -936,7 +939,7 @@ final class HermesHostFixture: URLProtocol {
     }
 
     static func reset() {
-        lock.withLock { answer = nil; log = []; waiting = [] }
+        lock.withLock { run = UUID().uuidString; answer = nil; log = []; waiting = [] }
         onPark = nil
     }
 
@@ -944,7 +947,8 @@ final class HermesHostFixture: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        let reply = Self.lock.withLock {
+        let reply = Self.lock.withLock { () -> Reply? in
+            guard request.value(forHTTPHeaderField: Self.runHeader) == Self.run else { return .fail(URLError(.cancelled)) }
             Self.log.append(request)
             return Self.answer?(request)
         } ?? Self.ordinary(request)
