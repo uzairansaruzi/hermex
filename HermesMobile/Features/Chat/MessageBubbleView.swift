@@ -4,7 +4,6 @@ struct MessageBubbleView: View {
     @State private var responseReach = ScrollReach.nearby
     @State private var userBubbleFold: UserBubbleFold?
     private var promptExpansion = TranscriptDisclosure()
-    @State private var settledReplyMedia = SettledReplyMedia()
     @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
     @Environment(\.chatFindMatch) private var chatFindMatch
     @Environment(\.colorScheme) private var colorScheme
@@ -202,9 +201,6 @@ struct MessageBubbleView: View {
             resolvesBarePaths: resolvesBareMediaPaths,
             isStreaming: isStreaming
         )
-        let onPreviewTranscriptMedia = onPreviewTranscriptMedia.map { preview in
-            { (reference: TranscriptMediaReference) in preview(reference, segments.mediaReferences) }
-        }
 
         return VStack(alignment: .leading, spacing: 6) {
             if showsAssistantTurnHeaderForThisMessage {
@@ -212,37 +208,19 @@ struct MessageBubbleView: View {
             }
 
             if isStreaming {
-                assistantContent(
-                    segments: segments,
-                    loadMediaImage: loadTranscriptMediaImage,
-                    loadMediaData: loadTranscriptMediaData,
-                    onPreviewMedia: onPreviewTranscriptMedia
-                )
+                assistantContent(segments: segments)
             } else {
-                let media = settledReplyMedia.refreshed(
-                    loadImage: loadTranscriptMediaImage,
-                    loadData: loadTranscriptMediaData,
-                    preview: onPreviewTranscriptMedia
-                )
                 ResponseTextSelection(
                     identity: message.assistantDisplayText,
                     inputs: SettledReplyInputs(
                         workspaceRoot: chatWorkspaceRoot,
                         resolvesBarePaths: resolvesBareMediaPaths,
-                        cacheNamespace: transcriptMediaCacheNamespace,
-                        loadsMediaImages: loadTranscriptMediaImage != nil,
-                        loadsMediaData: loadTranscriptMediaData != nil,
-                        previewsMedia: onPreviewTranscriptMedia != nil
+                        cacheNamespace: transcriptMediaCacheNamespace
                     ),
                     reach: responseReach,
                     onAskHermex: onAskHermex
                 ) {
-                    assistantContent(
-                        segments: segments,
-                        loadMediaImage: media.loadImage,
-                        loadMediaData: media.loadData,
-                        onPreviewMedia: media.preview
-                    )
+                    assistantContent(segments: segments)
                 }
                 .onGeometryChange(for: ScrollReach.self) { geometry in
                     guard let viewport = geometry.bounds(of: .scrollView(axis: .vertical)) else { return .visible }
@@ -256,12 +234,7 @@ struct MessageBubbleView: View {
     }
 
     @ViewBuilder
-    private func assistantContent(
-        segments: [TranscriptMediaSegment],
-        loadMediaImage: TranscriptMediaImageLoader?,
-        loadMediaData: ((TranscriptMediaReference) async -> Data?)?,
-        onPreviewMedia: ((TranscriptMediaReference) -> Void)?
-    ) -> some View {
+    private func assistantContent(segments: [TranscriptMediaSegment]) -> some View {
         if let reason = message.failedTurnErrorText {
             VStack(alignment: .leading, spacing: 12) {
                 Text(verbatim: reason)
@@ -270,29 +243,24 @@ struct MessageBubbleView: View {
                     .foregroundStyle(.appPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .responseTextSelectionPolicy()
-                assistantBody(segments: segments, loadMediaImage: loadMediaImage,
-                              loadMediaData: loadMediaData, onPreviewMedia: onPreviewMedia)
+                assistantBody(segments: segments)
             }
         } else {
-            assistantBody(segments: segments, loadMediaImage: loadMediaImage,
-                          loadMediaData: loadMediaData, onPreviewMedia: onPreviewMedia)
+            assistantBody(segments: segments)
         }
     }
 
     @ViewBuilder
-    private func assistantBody(
-        segments: [TranscriptMediaSegment],
-        loadMediaImage: TranscriptMediaImageLoader?,
-        loadMediaData: ((TranscriptMediaReference) async -> Data?)?,
-        onPreviewMedia: ((TranscriptMediaReference) -> Void)?
-    ) -> some View {
+    private func assistantBody(segments: [TranscriptMediaSegment]) -> some View {
         if segments.containsTranscriptMedia {
             TranscriptMediaContentView(
                 segments: segments,
                 cacheNamespace: transcriptMediaCacheNamespace,
-                loadMediaImage: loadMediaImage,
-                loadMediaData: loadMediaData,
-                onPreviewMedia: onPreviewMedia,
+                loadMediaImage: loadTranscriptMediaImage,
+                loadMediaData: loadTranscriptMediaData,
+                onPreviewMedia: onPreviewTranscriptMedia.map { preview in
+                    { preview($0, segments.mediaReferences) }
+                },
                 isStreaming: isStreaming
             )
         } else {
@@ -996,33 +964,4 @@ private struct SettledReplyInputs: Hashable {
     let workspaceRoot: String?
     let resolvesBarePaths: Bool
     let cacheNamespace: String
-    let loadsMediaImages: Bool
-    let loadsMediaData: Bool
-    let previewsMedia: Bool
-}
-
-@MainActor
-private final class SettledReplyMedia {
-    private var loadImage: TranscriptMediaImageLoader?
-    private var loadData: ((TranscriptMediaReference) async -> Data?)?
-    private var preview: ((TranscriptMediaReference) -> Void)?
-
-    func refreshed(
-        loadImage: TranscriptMediaImageLoader?,
-        loadData: ((TranscriptMediaReference) async -> Data?)?,
-        preview: ((TranscriptMediaReference) -> Void)?
-    ) -> (
-        loadImage: TranscriptMediaImageLoader?,
-        loadData: ((TranscriptMediaReference) async -> Data?)?,
-        preview: ((TranscriptMediaReference) -> Void)?
-    ) {
-        self.loadImage = loadImage
-        self.loadData = loadData
-        self.preview = preview
-        return (
-            loadImage.map { _ in { @MainActor reference in try await self.loadImage?(reference) ?? nil } },
-            loadData.map { _ in { @MainActor reference in await self.loadData?(reference) ?? nil } },
-            preview.map { _ in { self.preview?($0) } }
-        )
-    }
 }
