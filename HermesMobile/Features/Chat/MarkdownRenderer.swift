@@ -924,6 +924,7 @@ enum MarkdownHighlightPolicy {
     static let maxHighlightedCodeCharacterCount = 80_000
     static let maxHighlightedCodeLineCount = 2_000
     static let maxHighlightedCodeLineLength = 4_000
+    private static let maxSplashLineLength = 200
 
     private static let splashSwiftLanguages: Set<String> = ["swift"]
     private static let highRiskLanguages: Set<String> = [
@@ -1014,7 +1015,8 @@ enum MarkdownHighlightPolicy {
         }
 
         if splashSwiftLanguages.contains(normalizedLanguage) {
-            return .highlight(language: normalizedLanguage, engine: .splashSwift)
+            let engine: MarkdownHighlightEngine = containsLineLongerThan(maxSplashLineLength, in: code) ? .highlightr : .splashSwift
+            return .highlight(language: normalizedLanguage, engine: engine)
         }
 
         if highlightrLanguages.contains(normalizedLanguage) {
