@@ -1,4 +1,3 @@
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -130,97 +129,6 @@ class RunIOSTestsUnitTests(unittest.TestCase):
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(pid_file2.read_text(encoding="utf-8")), 0)
 
-    def test_shutdown_simulator_waits_for_state_and_falls_back_to_shutdown_all_and_erase(self):
-        with tempfile.TemporaryDirectory() as directory:
-            tmp = Path(directory)
-            shutdown_json = json.dumps({"devices": {"iOS": [{"udid": "U1", "state": "Shutdown"}]}})
-            booted_json = json.dumps({"devices": {"iOS": [{"udid": "U1", "state": "Booted"}]}})
-
-            states = [
-                subprocess.CompletedProcess([], 0, booted_json, ""),
-                subprocess.CompletedProcess([], 0, shutdown_json, ""),
-            ]
-            with (
-                patch.object(runner, "run_bounded", return_value=149),
-                patch.object(subprocess, "run", side_effect=states),
-            ):
-                self.assertTrue(runner.shutdown_simulator("U1", tmp / "s1.log", wait_timeout=0))
-
-            commands = []
-
-            def fake_bounded(cmd, _log_path, _timeout):
-                commands.append(cmd)
-                if cmd == ["xcrun", "simctl", "shutdown", "U1"]:
-                    raise subprocess.TimeoutExpired(cmd, 1)
-                return 0
-
-            with (
-                patch.object(runner, "run_bounded", side_effect=fake_bounded),
-                patch.object(runner, "simulator_state", return_value="Shutting Down"),
-            ):
-                self.assertTrue(
-                    runner.shutdown_simulator(
-                        "U1",
-                        tmp / "s2.log",
-                        wait_timeout=0,
-                        erase_on_fallback=True,
-                    )
-                )
-            self.assertEqual(
-                commands,
-                [
-                    ["xcrun", "simctl", "shutdown", "U1"],
-                    ["xcrun", "simctl", "shutdown", "all"],
-                    ["xcrun", "simctl", "erase", "U1"],
-                ],
-            )
-
-            with (
-                patch.object(
-                    runner,
-                    "run_bounded",
-                    side_effect=subprocess.TimeoutExpired("simctl", 1),
-                ),
-                patch.object(runner, "simulator_state", return_value="Booted"),
-            ):
-                self.assertFalse(runner.shutdown_simulator("U1", tmp / "s3.log", wait_timeout=0))
-
-            with (
-                patch.object(runner, "run_bounded") as mock_bounded,
-                patch.object(runner, "simulator_state", return_value="Booted"),
-            ):
-                self.assertFalse(
-                    runner.shutdown_simulator(
-                        "U1",
-                        tmp / "s4.log",
-                        deadline=time.monotonic() - 1,
-                    )
-                )
-                mock_bounded.assert_not_called()
-
-            env = {
-                "PROJECT_PATH": "P",
-                "SCHEME": "S",
-                "DERIVED_DATA_PATH": str(tmp),
-                "SIMULATOR_UDID": "U1",
-                "CI_LOG_DIR": str(tmp / "logs"),
-                "RESULT_BUNDLE_PATH": str(tmp / "R.xcresult"),
-            }
-            with (
-                patch.object(runner, "boot_simulator", return_value=3),
-                patch.object(
-                    runner,
-                    "run_attempt",
-                    return_value=runner.AttemptResult(0, None, 10, 20),
-                ),
-                patch.object(runner, "shutdown_simulator", return_value=False),
-            ):
-                self.assertEqual(runner.main(env), 1)
-            self.assertIn(
-                "failed to shut down",
-                (tmp / "logs" / "tests.log").read_text(encoding="utf-8"),
-            )
-
     def test_main_retries_once_even_if_pre_retry_shutdown_fails_and_skips_retry_on_test_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
@@ -229,8 +137,6 @@ class RunIOSTestsUnitTests(unittest.TestCase):
             xctestrun = products / "HermesMobile.xctestrun"
             xctestrun.write_text("plist", encoding="utf-8")
             env = {
-                "PROJECT_PATH": "HermesMobile.xcodeproj",
-                "SCHEME": "HermesMobile",
                 "DERIVED_DATA_PATH": str(tmp / "dd"),
                 "SIMULATOR_UDID": "UDID-1",
                 "CI_LOG_DIR": str(tmp / "logs"),
@@ -256,18 +162,17 @@ class RunIOSTestsUnitTests(unittest.TestCase):
                         log.write("Test Suite 'All tests' passed.\n")
                 return result
 
-            shutdown_results = [False, True]
             with (
                 patch.object(runner, "boot_simulator", return_value=4) as mock_boot,
                 patch.object(runner, "run_attempt", side_effect=fake_run),
                 patch.object(
                     runner,
-                    "shutdown_simulator",
-                    side_effect=shutdown_results,
-                ) as mock_shutdown,
+                    "run_bounded",
+                    side_effect=subprocess.TimeoutExpired("simctl", 1),
+                ),
             ):
                 self.assertEqual(runner.main(env), 0)
-            self.assertEqual((mock_boot.call_count, mock_shutdown.call_count), (2, 2))
+            self.assertEqual(mock_boot.call_count, 2)
             self.assertIn(
                 "INFRA RETRY:",
                 (tmp / "logs" / "tests-attempt1.log").read_text(encoding="utf-8"),
@@ -284,7 +189,6 @@ class RunIOSTestsUnitTests(unittest.TestCase):
             with (
                 patch.object(runner, "boot_simulator", return_value=2) as mock_boot2,
                 patch.object(runner, "run_attempt", side_effect=fake_test_failure) as mock_run2,
-                patch.object(runner, "shutdown_simulator", return_value=True),
             ):
                 self.assertEqual(runner.main(env), 65)
             self.assertEqual((mock_boot2.call_count, mock_run2.call_count), (1, 1))

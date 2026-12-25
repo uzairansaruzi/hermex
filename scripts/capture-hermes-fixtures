@@ -23,7 +23,7 @@
 #
 # --local --gateway records the canonical session protocol (#1341) from
 # `scripts/local-hermes --gateway` instead, on 127.0.0.1:9121 unless
-# HERMEX_LOCAL_HERMES_PORT says otherwise: attach, replay and detach replies and one
+# HERMEX_LOCAL_HERMES_PORT says otherwise: attach and replay replies and one
 # approved turn, and session.context_breakdown before and after that turn, as
 # HermesMobileTests/Fixtures/HermesAgent/canonical-*.json. Only those files are written.
 #

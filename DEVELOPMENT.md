@@ -305,8 +305,8 @@ CI resolves the device UDID, builds for testing with no simulator running
 `NSUnbufferedIO=YES` for live unbuffered logs and silence-based stall
 detection, retries at most once only on clearly identified infrastructure
 failures (never on any failing test case), and always terminates its process
-group and shuts down the simulator before downstream steps run. Earlier hosted
-experiments on Xcode 26 were measured and rejected (details in the closed PRs):
+group. Earlier hosted experiments on Xcode 26 were measured and rejected
+(details in the closed PRs):
 
 - Booting the base device during the build and testing on it serially (#845):
   booting *during* compilation competed with the compiler on the 3-core runner,
@@ -461,10 +461,6 @@ Debug builds count the body evaluations of the transcript's heavy views in memor
 ### Watching the Bot connection log
 
 `HermesConnection` logs Bot sign-ins and the gateway socket's lifecycle under the bundle ID as subsystem and the category `HermesConnection` (`docs/agents/hermes-server.md`). In Console.app, select a cabled iPhone, start streaming, and filter `subsystem:com.uzairansar.hermesmobile category:HermesConnection` (`com.uzairansar.hermesmobile.branch` for Hermex Branch). Check it on a device: the simulator's `log show` doesn't show these lines.
-
-## Swift File-Size Policy
-
-`scripts/check-swift-file-sizes` warns on production app Swift files (`HermesMobile/`) over 500 LOC; tests, generated files, preview files, the share extension, and the live activity widget are exempt. It exits successfully even with warnings — it makes drift visible without blocking current work. Override the threshold for local experiments with `HERMES_SWIFT_FILE_SIZE_LIMIT=300 scripts/check-swift-file-sizes`.
 
 ## Raw xcodebuild Fallback
 

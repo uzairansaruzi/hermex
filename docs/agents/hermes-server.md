@@ -542,9 +542,8 @@ nothing if the output still holds the host, the account, the socket ticket, a
 home path, the install id or another Profile's name. `--keep-raw` and
 `--from-raw` re-sanitize one capture without another live session. `--local --gateway` records
 the canonical session protocol (#1341) from `scripts/local-hermes --gateway` into
-`canonical-*.json`: `gateway.ready`, a create, idle, repeated and running resumes, a
-replay under the session's own epoch, its epoch mismatch and gap, a detach and its stale
-repeat, a session on a second Profile, and a turn's admission receipts, two queued
+`canonical-*.json`: `gateway.ready`, a running resume, a replay under the session's own
+epoch and its epoch mismatch, and a turn's admission receipts, two queued
 sends, a withdrawn one's `message.complete`, a `stale_generation` stop, the next
 turn's start under the next generation, a clarify prompt's lifecycle, and the
 `session.mutate` edits (rename, a revision conflict, a stale-generation rewind, a
