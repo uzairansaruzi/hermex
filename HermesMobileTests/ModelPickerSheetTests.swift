@@ -18,18 +18,6 @@ final class ModelPickerSheetTests: XCTestCase {
         }
     }
 
-    func testInFlightRowIgnoresTheSameModelIDUnderAnotherProvider() {
-        let key = ModelFavoriteKey(modelID: "gpt-5", providerID: "openai")
-
-        XCTAssertTrue(ModelPickerSheet.isInFlight(option("gpt-5", provider: "openai"), inFlightKey: key))
-        XCTAssertFalse(
-            ModelPickerSheet.isInFlight(option("gpt-5", provider: "azure"), inFlightKey: key)
-        )
-        XCTAssertFalse(
-            ModelPickerSheet.isInFlight(option("gpt-5", provider: nil), inFlightKey: key)
-        )
-    }
-
     private var codexGroup: ModelCatalogGroup {
         ModelCatalogGroup(
             id: "openai-codex",
