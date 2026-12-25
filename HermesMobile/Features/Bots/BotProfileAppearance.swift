@@ -116,9 +116,6 @@ enum BotAvatarShape: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// The rest expression of a drawn face: eye size, lean and spacing, after Bloub's
-/// measured catalogue (MIT, jeremy-prt/bloub). Values are in Bloub's units of body
-/// radius and degrees; `BotAvatarMarkView` scales them onto the mark.
 enum BotAvatarExpression: String, CaseIterable, Identifiable, Sendable {
     case neutral, attentive, surprised, excited, happy, laughing, angry, sad
     case scared, wary, confused, curious, proud, shy, bored, sleepy

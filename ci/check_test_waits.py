@@ -59,7 +59,7 @@ def mask(source):
 
 def scan(source):
     """`mask`, plus the (start, end) index range of every comment. ci/check_comments.py
-    counts and strips comments from those ranges."""
+    reports comments from those ranges."""
     out = list(source)
     comments = {}
     spans = []
@@ -243,7 +243,7 @@ def closes_repeat(code, index):
 def findings(source):
     """Yield (line, kinds, reason, annotated) for every line that waits; `reason` is its
     annotation's, "" for one without a reason, or None, and `annotated` the line the
-    annotation is on. ci/check_comments.py keeps the comments on those lines."""
+    annotation is on. ci/check_comments.py allows the comments on those lines."""
     code, comments = mask(source)
     lines = code.split("\n")
     line_of = line_finder(code)

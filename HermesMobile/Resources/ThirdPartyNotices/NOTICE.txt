@@ -11,7 +11,7 @@ with the iOS app.
   See Splash-LICENSE.txt.
 - Highlightr 2.3.0
   See Highlightr-LICENSE.txt.
-- SwiftMath 1.7.3
+- SwiftMath 1.8.0
   See SwiftMath-LICENSE.txt.
 - KeychainAccess 4.2.2
   See KeychainAccess-LICENSE.txt.
@@ -25,6 +25,10 @@ with the iOS app.
   See Pele-LICENSE.txt.
 - Open Bot Avatar (avatar paths and eye positions, design prompt adapted)
   See OpenBotAvatar-LICENSE.txt.
+- Bloub (eye shapes of the drawn bot faces, from its measured catalogue)
+  See Bloub-LICENSE.txt.
+- T3 Code (diff canvas, ported from T3ReviewDiffView.swift; some file icons)
+  See T3Code-LICENSE.txt.
 - DM Sans (font, unmodified)
   See DMSans-LICENSE.txt.
 - Lora (font, unmodified)

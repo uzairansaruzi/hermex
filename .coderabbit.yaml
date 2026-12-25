@@ -18,6 +18,6 @@ reviews:
         for non-obvious consequences (destructive actions, privacy limits,
         billing, or error/blocked states).
   pre_merge_checks:
-    # Swift source carries no comments; ci/check_comments.py enforces zero additions (AGENTS.md § Taste).
+    # Swift source carries no comments; ci/check_comments.py enforces it (AGENTS.md § Taste).
     docstrings:
       mode: "off"
