@@ -26,6 +26,12 @@ On the iOS 27.2 simulator a drag on a long WAV delivered `onEditingChanged(true)
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
 
+## Tick Listen progress in the playback bar, only while the app is open
+
+`ListenPlaybackBar` reads the playback position itself and samples the player five times a second from its own task, which runs only while a reply plays and the app is not in the background. The chat screen builds the transcript and the composer in the closure that places the bar, so a position read there re-ran both on every tick. Audio keeps the app running behind the Lock Screen, where a timer in `ChatViewModel` kept firing with nothing on screen, and every path that starts playback, the Lock Screen's play button included, would have had to know not to start it. Now Playing therefore can't rely on the tick: `updateListenNowPlaying` samples the player before it reports the position.
+
+Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
+
 ## End Listen on an AVAudioPlayer decode error
 
 A mid-playback decode error fires `audioPlayerDecodeErrorDidOccur` instead of, or as well as, the finish callback; without handling it the Listen state stays stuck "listening" forever. `ListenAudioPlayer` routes it to `onFinish` too. A double fire is harmless because the completion handler drops callbacks from a player that is no longer active.

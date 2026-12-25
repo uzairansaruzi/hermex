@@ -258,10 +258,12 @@ final class ChatViewModelSendTests: XCTestCase {
         viewModel.setListenPlaybackSpeed(.oneAndHalf)
         await settle.waitForRegistrationCount(1)
         let sentBeforeSettling = remoteControlCenter.snapshots.count
+        player.currentTime = 12
         await settle.resumeNext()
         await viewModel.listenNowPlayingRefreshTask?.value
 
         XCTAssertEqual(remoteControlCenter.snapshots.count, sentBeforeSettling + 1)
+        XCTAssertEqual(remoteControlCenter.snapshots.last?.elapsedTime, 12)
         XCTAssertEqual(remoteControlCenter.snapshots.last?.isPlaying, true)
         XCTAssertEqual(remoteControlCenter.snapshots.last?.speed, .oneAndHalf)
     }
