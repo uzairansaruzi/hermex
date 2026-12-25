@@ -61,7 +61,7 @@ struct PersistedToolCall: Decodable, Equatable {
         case assistantMsgIdx
         case assistantMsgIdxSnake = "assistant_msg_idx"
         case args
-        case isError = "is_error"
+        case isError
         case duration
     }
 
