@@ -7,7 +7,6 @@ struct SettingsNotificationsPage: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(ResponseCompletionNotifications.isEnabledKey) private var isResponseCompletionNotificationsEnabled = false
-    @AppStorage(AgentRunLiveActivityPrivacy.showsResponseExcerptsKey) private var showsLiveActivityResponseExcerpts = false
     @State private var notificationPermissionStatus: UNAuthorizationStatus?
 
     var body: some View {
@@ -20,12 +19,7 @@ struct SettingsNotificationsPage: View {
                     )
                 }
 
-                Toggle(isOn: $showsLiveActivityResponseExcerpts) {
-                    SettingsLabel(
-                        title: String(localized: "Live Activity Excerpts"),
-                        systemImage: "lock"
-                    )
-                }
+                SettingsToggle(AgentRunLiveActivityPrivacy.showsResponseExcerptsKey, default: false, "Live Activity Excerpts", systemImage: "lock")
             } header: {
                 Text("On this iPhone · All servers")
             } appFooter: {

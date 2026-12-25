@@ -4,9 +4,6 @@ struct WebuiServerSections: View {
     @Bindable var authManager: AuthManager
     @Bindable var model: WebuiServerSettingsModel
 
-    @AppStorage(SessionRowDisplaySettings.showSubagentSessionsKey)
-    private var showsSubagentSessions = SessionRowDisplaySettings.defaultShowsSubagentSessions
-
     private var server: URL { model.server }
 
     var body: some View {
@@ -51,9 +48,9 @@ struct WebuiServerSections: View {
                 SettingsLabel(title: String(localized: "Archived Sessions"), systemImage: "archivebox")
             }
 
-            SessionRowDisplayToggles()
-
-            CronSessionsToggle()
+            SettingsToggle(SessionRowDisplaySettings.showMessageCountKey, default: true, "Message Count", systemImage: "number")
+            SettingsToggle(SessionRowDisplaySettings.showWorkspaceKey, default: true, "Workspace", systemImage: "folder")
+            SettingsToggle(SessionRowDisplaySettings.showCronSessionsKey, default: true, "Cron Sessions", systemImage: "clock.arrow.2.circlepath")
 
             Toggle(isOn: Binding(
                 get: { model.cliSessionsSync.showsCliSessions },
@@ -70,9 +67,8 @@ struct WebuiServerSections: View {
             }
             .disabled(!model.cliSessionsSync.showsCliSessions)
 
-            Toggle(isOn: $showsSubagentSessions) {
-                SettingsLabel(title: String(localized: "Subagent Sessions"), systemImage: "arrow.triangle.branch")
-            }
+            SettingsToggle(SessionRowDisplaySettings.showSubagentSessionsKey, default: SessionRowDisplaySettings.defaultShowsSubagentSessions,
+                           "Subagent Sessions", systemImage: "arrow.triangle.branch")
         } header: {
             Text("Sessions")
         } appFooter: {
