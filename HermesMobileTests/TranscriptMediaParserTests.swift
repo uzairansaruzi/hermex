@@ -265,6 +265,13 @@ final class TranscriptMediaParserTests: XCTestCase {
         XCTAssertFalse(TranscriptMediaSegmentCache.hasCachedSegments(in: markdown, workspaceRoot: nil))
     }
 
+    func testAStrayBacktickRunDoesNotHideCodeWrappedMedia() {
+        XCTAssertEqual(
+            TranscriptMediaParser.segments(in: "`` a `MEDIA:/x.png`"),
+            [.text("`` a "), .media(TranscriptMediaReference(rawReference: "/x.png"))]
+        )
+    }
+
     func testWorkspaceRootIsPartOfTheSegmentCacheKey() {
         TranscriptMediaSegmentCache.removeAll()
         let markdown = "![](./shots/login.png)"

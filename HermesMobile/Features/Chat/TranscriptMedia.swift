@@ -211,31 +211,12 @@ enum TranscriptMediaParser {
         }
 
         var segments = SegmentBuilder()
-        var index = markdown.startIndex
-        var isInFence = false
-        var fenceCharacter: Character?
-
-        while index < markdown.endIndex {
-            let lineRange = markdown.lineRange(for: index..<index)
-            let line = String(markdown[lineRange])
-
-            if isInFence {
-                segments.appendText(line)
-                if fenceMarker(in: line) == fenceCharacter {
-                    isInFence = false
-                    fenceCharacter = nil
-                }
-            } else if let marker = fenceMarker(in: line) {
-                segments.appendText(line)
-                isInFence = true
-                fenceCharacter = marker
-            } else if mayContainMedia(line) {
-                appendMediaSegments(in: line, to: &segments, workspaceRoot: workspaceRoot, resolvesBarePaths: resolvesBarePaths)
+        for line in MarkdownCodeScanner.lines(in: markdown) {
+            if !line.isFenced, mayContainMedia(line.text) {
+                appendMediaSegments(in: line.text, to: &segments, workspaceRoot: workspaceRoot, resolvesBarePaths: resolvesBarePaths)
             } else {
-                segments.appendText(line)
+                segments.appendText(line.text)
             }
-
-            index = lineRange.upperBound
         }
 
         return segments.finish()
@@ -249,7 +230,7 @@ enum TranscriptMediaParser {
     ) {
         var cursor = line.startIndex
         var textStart = cursor
-        let inlineCodeRanges = inlineCodeRanges(in: line)
+        let inlineCodeRanges = MarkdownCodeScanner.inlineCodeRanges(in: line)
 
         while cursor < line.endIndex {
             if line[cursor...].hasPrefix(markdownImageMarker),
@@ -686,44 +667,6 @@ enum TranscriptMediaParser {
         return schemeStripped.removingPercentEncoding ?? schemeStripped
     }
 
-    private static func inlineCodeRanges(in line: String) -> [Range<String.Index>] {
-        var ranges: [Range<String.Index>] = []
-        var cursor = line.startIndex
-
-        while cursor < line.endIndex {
-            guard line[cursor] == "`" else {
-                cursor = line.index(after: cursor)
-                continue
-            }
-
-            let openingStart = cursor
-            let openingEnd = backtickRunEnd(in: line, from: cursor)
-            let delimiterLength = line.distance(from: openingStart, to: openingEnd)
-            var search = openingEnd
-            var closingEnd: String.Index?
-
-            while search < line.endIndex {
-                guard line[search] == "`" else {
-                    search = line.index(after: search)
-                    continue
-                }
-
-                let candidateEnd = backtickRunEnd(in: line, from: search)
-                if line.distance(from: search, to: candidateEnd) == delimiterLength {
-                    closingEnd = candidateEnd
-                    break
-                }
-                search = candidateEnd
-            }
-
-            guard let closingEnd else { break }
-            ranges.append(openingStart..<closingEnd)
-            cursor = closingEnd
-        }
-
-        return ranges
-    }
-
     private static func codeWrappedMediaReference(in span: Substring) -> String? {
         let content = span.dropFirst().dropLast()
         guard content.hasPrefix("MEDIA:") else { return nil }
@@ -731,33 +674,6 @@ enum TranscriptMediaParser {
         let reference = content.dropFirst("MEDIA:".count)
         guard !reference.contains(where: \.isWhitespace), isMediaPathAnchored(reference) else { return nil }
         return String(reference)
-    }
-
-    private static func backtickRunEnd(in line: String, from start: String.Index) -> String.Index {
-        var end = start
-        while end < line.endIndex, line[end] == "`" {
-            end = line.index(after: end)
-        }
-        return end
-    }
-
-    private static func fenceMarker(in line: String) -> Character? {
-        var index = line.startIndex
-        var leadingSpaces = 0
-
-        while index < line.endIndex, line[index] == " ", leadingSpaces < 4 {
-            leadingSpaces += 1
-            index = line.index(after: index)
-        }
-
-        guard leadingSpaces <= 3 else { return nil }
-        if line[index...].hasPrefix("```") {
-            return "`"
-        }
-        if line[index...].hasPrefix("~~~") {
-            return "~"
-        }
-        return nil
     }
 
     private static let trailingPunctuation: Set<Character> = [".", ",", ";", ":", "!", "?"]
