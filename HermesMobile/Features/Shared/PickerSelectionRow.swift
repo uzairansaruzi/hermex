@@ -5,7 +5,9 @@ struct PickerSelectionRow: View {
     var details: String?
     var detailsLineLimit = 2
     var providerID: String?
+    var badge: String?
     let isSelected: Bool
+    var isBusy = false
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -18,9 +20,15 @@ struct PickerSelectionRow: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: title)
-                        .font(AppFont.body())
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    HStack(spacing: 6) {
+                        Text(verbatim: title)
+                            .font(AppFont.body())
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+
+                        if let badge {
+                            badgeLabel(badge)
+                        }
+                    }
 
                     if let details {
                         Text(verbatim: details)
@@ -32,7 +40,11 @@ struct PickerSelectionRow: View {
 
                 Spacer(minLength: 0)
 
-                if isSelected {
+                if isBusy {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(isSelected ? Color(.appCanvas) : Color(.appText))
+                } else if isSelected {
                     Image(systemName: "checkmark")
                         .font(AppFont.body(weight: .semibold))
                         .accessibilityHidden(true)
@@ -44,6 +56,19 @@ struct PickerSelectionRow: View {
         .buttonStyle(.plain)
         .pickerSelectionPill(isSelected: isSelected)
         .accessibilityLabel([title, details].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(badge ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func badgeLabel(_ badge: String) -> some View {
+        Text(verbatim: badge)
+            .font(AppFont.caption2(weight: .semibold))
+            .foregroundStyle(isSelected ? Color(.appCanvas) : Color.accentColor)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(
+                isSelected ? Color(.appCanvas).opacity(0.22) : Color.accentColor.opacity(0.12),
+                in: Capsule(style: .continuous)
+            )
     }
 }
