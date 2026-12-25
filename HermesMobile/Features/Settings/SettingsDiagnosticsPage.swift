@@ -100,38 +100,14 @@ struct SettingsDiagnosticsPage: View {
                     Task { await model.delete(id: entry.id) }
                 }
             } label: {
-                DiagnosticRowLabel(
-                    title: report.kind.title,
-                    systemImage: report.kind.systemImage,
-                    detail: report.windowDescription
-                )
+                SettingsLabel(title: report.kind.title, systemImage: report.kind.systemImage, note: report.windowDescription)
             }
         } else {
-            DiagnosticRowLabel(
+            SettingsLabel(
                 title: String(localized: "Report unavailable"),
                 systemImage: "exclamationmark.triangle",
-                detail: entry.received.formatted(date: .abbreviated, time: .omitted)
+                note: entry.received.formatted(date: .abbreviated, time: .omitted)
             )
-        }
-    }
-}
-
-private struct DiagnosticRowLabel: View {
-    let title: String
-    let systemImage: String
-    let detail: String
-
-    var body: some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(detail)
-                    .font(AppFont.footnote())
-                    .foregroundStyle(.appSecondary)
-            }
-        } icon: {
-            Image(systemName: systemImage)
-                .foregroundStyle(.appSecondary)
         }
     }
 }
@@ -142,18 +118,43 @@ private struct DiagnosticReportPage: View {
     let onDelete: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        CopyableReportText(text: text)
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .bottomBar) {
+                    Button(String(localized: "Delete"), systemImage: "trash", role: .destructive) {
+                        onDelete()
+                        dismiss()
+                    }
+                }
+            }
+    }
+}
+
+struct CopyableReportText: View {
+    let text: String
+    var note: LocalizedStringKey?
+
     @State private var isCopied = false
 
     var body: some View {
         ScrollView {
-            Text(verbatim: text)
-                .font(AppFont.footnote().monospaced())
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+            VStack(alignment: .leading, spacing: 16) {
+                Text(verbatim: text)
+                    .font(AppFont.footnote().monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let note {
+                    Text(note)
+                        .font(AppFont.footnote())
+                        .foregroundStyle(.appSecondary)
+                }
+            }
+            .padding()
         }
         .themedPageBackground()
-        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -163,13 +164,8 @@ private struct DiagnosticReportPage: View {
                     AccessibilityNotification.Announcement(String(localized: "Copied")).post()
                 }
             }
-            ToolbarItem(placement: .bottomBar) {
-                Button(String(localized: "Delete"), systemImage: "trash", role: .destructive) {
-                    onDelete()
-                    dismiss()
-                }
-            }
         }
+        .onChange(of: text) { isCopied = false }
     }
 }
 

@@ -117,14 +117,7 @@ import SwiftUI
     }
 
     func applyServerUpdate() async {
-        guard !isCheckingForUpdates else { return }
-
-        switch updateApplyPhase {
-        case .idle, .blocked, .failed:
-            break
-        case .applying, .recovering:
-            return
-        }
+        guard !isCheckingForUpdates, !isUpdateApplyInFlight else { return }
 
         updateApplyPhase = .applying
         updateApplyMessage = nil

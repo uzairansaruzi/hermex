@@ -308,11 +308,7 @@ struct SettingsServerPage: View {
     private func remove() async {
         let wasActive = isActive
         isRemoving = true
-        if let server {
-            try? CacheStore.clearCache(for: server, in: modelContext)
-            await ChatDraftStore.shared.discardDrafts(for: server)
-        }
-        await authManager.removeServer(account)
+        await MoveToHermesRemoval.remove(account, auth: authManager, modelContext: modelContext)
         if !wasActive {
             isRemoving = false
             dismiss()

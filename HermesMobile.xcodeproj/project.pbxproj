@@ -330,6 +330,7 @@
 		C09500000000000000000001 /* AdaptiveGlassModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09500000000000000000002 /* AdaptiveGlassModifier.swift */; };
 		C0366000000000000000001 /* ModelPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0366000000000000000002 /* ModelPickerSheet.swift */; };
 		17E3911E837AE43535C1E5D7 /* PickerSelectionRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07D8FAC5AFF961BE71C2B9A5 /* PickerSelectionRow.swift */; };
+		A00922BA8F491533F0BE4B7D /* PresentationBinding.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE001279C5F2C63096C761BF /* PresentationBinding.swift */; };
 		C0366000000000000000003 /* ModelPickerConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0366000000000000000004 /* ModelPickerConfiguration.swift */; };
 		031031031031031031031001 /* MarkdownMathSegmenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031031031031031031031002 /* MarkdownMathSegmenter.swift */; };
 		031031031031031031031005 /* MarkdownMathFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031031031031031031031006 /* MarkdownMathFormatter.swift */; };
@@ -1131,6 +1132,7 @@
 		C09500000000000000000002 /* AdaptiveGlassModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveGlassModifier.swift; sourceTree = "<group>"; };
 		C0366000000000000000002 /* ModelPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPickerSheet.swift; sourceTree = "<group>"; };
 		07D8FAC5AFF961BE71C2B9A5 /* PickerSelectionRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickerSelectionRow.swift; sourceTree = "<group>"; };
+		EE001279C5F2C63096C761BF /* PresentationBinding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationBinding.swift; sourceTree = "<group>"; };
 		C0366000000000000000004 /* ModelPickerConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPickerConfiguration.swift; sourceTree = "<group>"; };
 		031031031031031031031002 /* MarkdownMathSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownMathSegmenter.swift; sourceTree = "<group>"; };
 		031031031031031031031006 /* MarkdownMathFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownMathFormatter.swift; sourceTree = "<group>"; };
@@ -2208,6 +2210,7 @@
 				C0FF000000000000000000B2 /* CustomHeadersEditor.swift */,
 				C0366000000000000000002 /* ModelPickerSheet.swift */,
 				07D8FAC5AFF961BE71C2B9A5 /* PickerSelectionRow.swift */,
+				EE001279C5F2C63096C761BF /* PresentationBinding.swift */,
 				C0366000000000000000004 /* ModelPickerConfiguration.swift */,
 				BEF2D92C50F8A34C5CD199B1 /* EditReview.swift */,
 				C0DE512E0000000000000203 /* SectionCard.swift */,
@@ -3193,6 +3196,7 @@
 				C09500000000000000000001 /* AdaptiveGlassModifier.swift in Sources */,
 				C0366000000000000000001 /* ModelPickerSheet.swift in Sources */,
 				17E3911E837AE43535C1E5D7 /* PickerSelectionRow.swift in Sources */,
+				A00922BA8F491533F0BE4B7D /* PresentationBinding.swift in Sources */,
 				C0366000000000000000003 /* ModelPickerConfiguration.swift in Sources */,
 					1A2B3C4D5E6F7000000000A7 /* SessionListView.swift in Sources */,
 					531000000000000000000101 /* SessionListCards.swift in Sources */,

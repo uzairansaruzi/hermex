@@ -26,6 +26,15 @@ struct AppFilterStrip<Option: Hashable>: View {
     }
 }
 
+extension View {
+    func filterStripListRow() -> some View {
+        scrollClipDisabled()
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
 struct AppFilterChip: View {
     let title: String
     let isSelected: Bool

@@ -80,7 +80,7 @@ struct APIKeyForm: View {
         } message: {
             Text("Chats on Profile “\(profile)” that use it stop working until a key is set again.")
         }
-        .alert("Couldn't Update Key", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+        .alert("Couldn't Update Key", isPresented: Binding(isPresenting: $failure)) {
             Button("OK") {}
         } message: {
             Text(verbatim: failure ?? "")

@@ -28,7 +28,7 @@ struct ConnectedAppsView: View {
         .scrollDismissesKeyboard(.immediately)
         .task { await model.load() }
         .refreshable { await model.load() }
-        .alert("Couldn't Update Connected Apps", isPresented: Binding(get: { model.actionError != nil }, set: { if !$0 { model.actionError = nil } })) {
+        .alert("Couldn't Update Connected Apps", isPresented: Binding(isPresenting: $model.actionError)) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(verbatim: model.actionError ?? "")
@@ -58,7 +58,7 @@ struct ConnectedAppsView: View {
             ContentUnavailableView {
                 Label(deadEnd.title, systemImage: deadEnd.systemImage)
             } description: {
-                Text(deadEnd.explanation)
+                Text(verbatim: deadEnd.explanation)
             } actions: {
                 Button("Refresh") { Task { await model.load() } }
             }
@@ -78,18 +78,9 @@ struct ConnectedAppsView: View {
             }
         }
         if !model.categories.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    AppFilterChip(title: String(localized: "All"), isSelected: model.category == nil) { model.category = nil }
-                    ForEach(model.categories, id: \.self) { category in
-                        AppFilterChip(title: category, isSelected: model.category == category) { model.category = category }
-                    }
-                }
-            }
-            .scrollClipDisabled()
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            AppFilterStrip(options: [nil] + model.categories, selection: model.category,
+                           title: { $0 ?? String(localized: "All") }, pick: { model.category = $0 })
+                .filterStripListRow()
         }
         ForEach(available) { section in
             Section {
@@ -280,7 +271,7 @@ private struct ConnectedAppDetailView: View {
             }
         }
         .settingsPage(name)
-        .alert(Text("Disconnect \(name)?"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+        .alert(Text("Disconnect \(name)?"), isPresented: Binding(isPresenting: $removing),
                presenting: removing) { account in
             Button("Disconnect", role: .destructive) {
                 guard let app else { return }
@@ -302,14 +293,6 @@ private extension HermesConnectedAppsDeadEnd {
         case .hostTooOld: "This Hermes Is Too Old"
         case .unavailable: "Connected Apps Aren't Available"
         case .needsNousSignIn: "Nous Sign-In Needed"
-        }
-    }
-
-    var explanation: LocalizedStringKey {
-        switch self {
-        case .hostTooOld: "Connected apps need a newer Hermes release. Update Hermes on your server, then refresh."
-        case .unavailable: "They are turned off on this server, or this Profile's Nous account doesn't include them."
-        case .needsNousSignIn: "This Profile isn't signed in to Nous Portal. Sign in on the server, then refresh."
         }
     }
 

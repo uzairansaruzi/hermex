@@ -256,15 +256,8 @@ struct WebuiServerSections: View {
     }
 
     private func updateMessageRow(systemImage: String, tint: Color) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: systemImage)
-                .foregroundStyle(tint)
-
-            Text(model.updateApplyMessage ?? String(localized: "The update could not be applied."))
-                .font(AppFont.footnote())
-                .foregroundStyle(.appSecondary)
-        }
-        .accessibilityElement(children: .combine)
+        updateNoteRow(systemImage: systemImage, tint: tint,
+                      text: model.updateApplyMessage ?? String(localized: "The update could not be applied."))
     }
 }
 
