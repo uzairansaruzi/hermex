@@ -187,6 +187,7 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesScheduledPages = HermesProfilePages.scheduled
     @ObservationIgnored private var hermesHeldRows: [SessionSummary] = []
     @ObservationIgnored private var hermesReadSerial = 0
+    @ObservationIgnored private var hermesPagesSerial = 0
     @ObservationIgnored private var hermesProjectsSerial = 0
     @ObservationIgnored private var hermesStatusSerial = 0
     @ObservationIgnored private var hermesRosterSerial = 0
@@ -1895,7 +1896,7 @@ final class SessionListViewModel {
             let (pages, scheduledPages) = try await (next, nextScheduled)
             guard serial == hermesReadSerial, hermesWire === wire else { return }
             if scheduled { applyHermesScheduled(scheduledPages) }
-            applyHermes(ordinary ? pages : hermesPages, readSerial: serial)
+            applyHermes(ordinary ? pages : hermesPages)
             startHermesStatusRead(wire)
         } catch {
             guard serial == hermesReadSerial, hermesWire === wire, !Task.isCancelled else { return }
@@ -1943,8 +1944,9 @@ final class SessionListViewModel {
                 (pages, scheduled) = try await (moreOrdinary, moreCron)
             }
             guard serial == hermesReadSerial, hermesWire === wire, !Task.isCancelled else { return }
+            hermesPagesSerial = serial
             applyHermesScheduled(scheduled)
-            applyHermes(pages, readSerial: serial)
+            applyHermes(pages)
             setHermesReconnecting(false)
             hermesReconnect?.succeeded()
             holdsPaging = false
@@ -2005,7 +2007,8 @@ final class SessionListViewModel {
         return pages
     }
 
-    private func applyHermes(_ pages: HermesProfilePages, readSerial: Int) {
+    private func applyHermes(_ pages: HermesProfilePages) {
+        let isFromNewestRead = hermesPagesSerial == hermesReadSerial
         hermesPages = pages
         if hasMoreSessions != pages.hasMore { hasMoreSessions = pages.hasMore }
         if isViewingCachedData {
@@ -2019,12 +2022,14 @@ final class SessionListViewModel {
         if pages.isPartial || hermesScheduledPages.isPartial {
             let listed = Set(live.map(\.id))
             hermesHeldRows.removeAll { listed.contains($0.id) }
-            hermesReturnedFrom.subtract(live.compactMap(\.sessionId))
+            if isFromNewestRead { hermesReturnedFrom.subtract(live.compactMap(\.sessionId)) }
         } else {
             hermesHeldRows = []
-            hermesReturnedFrom = []
-            let marks = hermesUnreadMarks.filter { $0.value.settledBefore.map { $0 > readSerial } ?? true }
-            if marks.count != hermesUnreadMarks.count { hermesUnreadMarks = marks }
+            if isFromNewestRead {
+                hermesReturnedFrom = []
+                let marks = hermesUnreadMarks.filter { $0.value.settledBefore.map { $0 > hermesPagesSerial } ?? true }
+                if marks.count != hermesUnreadMarks.count { hermesUnreadMarks = marks }
+            }
         }
         let rows = live + hermesHeldRows
         if sessions != rows { sessions = rows }
