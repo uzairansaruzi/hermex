@@ -50,6 +50,28 @@ enum KanbanWriteCapability: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+extension Error {
+    var isDefinitiveWriteFailure: Bool {
+        guard let apiError = self as? APIError else {
+            return self is KanbanRequestError || self is KanbanWriteRefusal
+        }
+        switch apiError {
+        case .unauthorized, .invalidServerURL:
+            return true
+        case let .http(statusCode, _):
+            return (400..<500).contains(statusCode) && statusCode != 408
+        case .network, .decoding:
+            return false
+        }
+    }
+
+    var isNotFound: Bool {
+        if case .rejected(404)? = self as? BotFailure { return true }
+        guard case let .http(statusCode, _)? = self as? APIError else { return false }
+        return statusCode == 404
+    }
+}
+
 enum KanbanEndpointCompatibility {
     static func isMissingCapability(_ error: Error) -> Bool {
         if case BotFailure.rejected(405) = error { return true }
@@ -95,29 +117,11 @@ enum KanbanDispatchPhase: Equatable, Sendable {
 struct KanbanDispatchState: Equatable, Sendable {
     let mode: KanbanDispatchMode
     let boardSlug: String
-    let phase: KanbanDispatchPhase
-    let result: KanbanDispatchResult?
-    let completedAt: Date?
     let boardActivityGeneration: Int
-    let canAcknowledgeUncertainOutcome: Bool
-
-    init(
-        mode: KanbanDispatchMode,
-        boardSlug: String,
-        phase: KanbanDispatchPhase,
-        result: KanbanDispatchResult?,
-        completedAt: Date?,
-        boardActivityGeneration: Int,
-        canAcknowledgeUncertainOutcome: Bool = false
-    ) {
-        self.mode = mode
-        self.boardSlug = boardSlug
-        self.phase = phase
-        self.result = result
-        self.completedAt = completedAt
-        self.boardActivityGeneration = boardActivityGeneration
-        self.canAcknowledgeUncertainOutcome = canAcknowledgeUncertainOutcome
-    }
+    var phase = KanbanDispatchPhase.submitting
+    var result: KanbanDispatchResult?
+    var completedAt: Date?
+    var canAcknowledgeUncertainOutcome = false
 }
 
 enum KanbanDispatchAccessibility {
@@ -185,11 +189,6 @@ enum KanbanDispatcherAvailability: Equatable, Sendable {
     case readOnly
     case refreshing
     case refreshFailed
-}
-
-private enum KanbanBoardCollectionExpectation {
-    case boardMutation(generation: Int)
-    case dispatch(generation: Int, board: String, mode: KanbanDispatchMode)
 }
 
 private enum KanbanBoardRefreshOutcome {
@@ -897,7 +896,7 @@ final class KanbanFeatureState {
             }
         } catch {
             guard selectedBoardSlug == board else { return }
-            if isNotFound(error) {
+            if error.isNotFound {
                 archiveUndo = nil
                 uncertainProtectedCards[undo.cardID] = nil
                 removeCardFromSnapshot(undo.cardID)
@@ -995,14 +994,14 @@ final class KanbanFeatureState {
             detailRefreshRevision &+= 1
         } catch {
             guard activeCardMutationIDs[cardID] == checkID, selectedBoardSlug == board else { return }
-            if isNotFound(error) {
+            if error.isNotFound {
                 uncertainProtectedCards[cardID] = nil
                 removeCardFromSnapshot(cardID)
                 if case .undoArchive = mutation.kind { archiveUndo = nil }
             }
             cardMutationStates[cardID] = KanbanCardMutationState(
                 kind: mutation.kind,
-                phase: isNotFound(error) ? .failed : .outcomeUncertain
+                phase: error.isNotFound ? .failed : .outcomeUncertain
             )
         }
     }
@@ -1228,23 +1227,9 @@ final class KanbanFeatureState {
               activeCardMutationIDs.isEmpty,
               !boardMutationBlocksWrites else { return }
         dispatchGeneration &+= 1
-        let generation = dispatchGeneration
-        dispatchState = KanbanDispatchState(
-            mode: .run,
-            boardSlug: dispatch.boardSlug,
-            phase: .reconciling,
-            result: dispatch.result,
-            completedAt: dispatch.completedAt,
-            boardActivityGeneration: boardActivityGeneration
-        )
-        await reconcileRun(
-            board: dispatch.boardSlug,
-            generation: generation,
-            result: dispatch.result,
-            completedAt: dispatch.completedAt ?? now(),
-            requestOutcomeIsUncertain: dispatch.result == nil,
-            allowsAcknowledgementAfterSuccessfulRefresh: true
-        )
+        dispatchState?.phase = .reconciling
+        dispatchState?.canAcknowledgeUncertainOutcome = false
+        await reconcileRun(generation: dispatchGeneration, allowsAcknowledgement: true)
     }
 
     func dismissBoardMutationResult() {
@@ -1261,9 +1246,7 @@ final class KanbanFeatureState {
         boardMutationGeneration &+= 1
         let mutationGeneration = boardMutationGeneration
         boardMutationState = KanbanBoardMutationState(kind: mutation.kind, phase: .checkingResult)
-        let response = await fetchBoardCollection(
-            expectation: .boardMutation(generation: mutationGeneration)
-        )
+        let response = await fetchBoardCollection { mutationGeneration == self.boardMutationGeneration }
         guard continueBoardMutation(mutationGeneration, kind: mutation.kind) else {
             clearBoardMutationIfCurrent(mutationGeneration)
             return
@@ -1355,52 +1338,23 @@ final class KanbanFeatureState {
         }
         dispatchGeneration &+= 1
         let generation = dispatchGeneration
-        let startingBoardActivityGeneration = boardActivityGeneration
         dispatchState = KanbanDispatchState(
             mode: mode,
             boardSlug: board,
-            phase: .submitting,
-            result: nil,
-            completedAt: nil,
-            boardActivityGeneration: startingBoardActivityGeneration
+            boardActivityGeneration: boardActivityGeneration
         )
 
         do {
             let result = try await client.dispatchKanban(
                 KanbanDispatchRequest(board: board, dryRun: mode == .preview)
             )
-            guard continueDispatch(generation, board: board, mode: mode) else { return }
-            let completedAt = now()
-            if mode == .preview {
-                dispatchState = KanbanDispatchState(
-                    mode: .preview,
-                    boardSlug: board,
-                    phase: .succeeded,
-                    result: result,
-                    completedAt: completedAt,
-                    boardActivityGeneration: startingBoardActivityGeneration
-                )
-                return
-            }
-            dispatchState = KanbanDispatchState(
-                mode: .run,
-                boardSlug: board,
-                phase: .reconciling,
-                result: result,
-                completedAt: completedAt,
-                boardActivityGeneration: boardActivityGeneration
-            )
-            await reconcileRun(
-                board: board,
-                generation: generation,
-                result: result,
-                completedAt: completedAt,
-                requestOutcomeIsUncertain: false
-            )
+            guard continueDispatch(generation) else { return }
+            dispatchState?.result = result
+            dispatchState?.phase = mode == .preview ? .succeeded : .reconciling
         } catch {
-            guard continueDispatch(generation, board: board, mode: mode) else { return }
-            if Task.isCancelled || error.isCancellation {
-                clearDispatchIfCurrent(generation)
+            guard continueDispatch(generation) else { return }
+            if error.isCancellation {
+                dispatchState = nil
                 return
             }
             markOfflineIfNeeded(error)
@@ -1408,85 +1362,30 @@ final class KanbanFeatureState {
                 dispatcherCapabilityIsIncompatible = true
                 updatePartialState()
             }
-            let completedAt = now()
-            if isDefinitiveWriteFailure(error) {
-                dispatchState = KanbanDispatchState(
-                    mode: mode,
-                    boardSlug: board,
-                    phase: .refused,
-                    result: nil,
-                    completedAt: completedAt,
-                    boardActivityGeneration: boardActivityGeneration
-                )
-            } else if mode == .preview {
-                dispatchState = KanbanDispatchState(
-                    mode: .preview,
-                    boardSlug: board,
-                    phase: .failed,
-                    result: nil,
-                    completedAt: completedAt,
-                    boardActivityGeneration: startingBoardActivityGeneration
-                )
+            if error.isDefinitiveWriteFailure {
+                dispatchState?.phase = .refused
             } else {
-                dispatchState = KanbanDispatchState(
-                    mode: .run,
-                    boardSlug: board,
-                    phase: .reconciling,
-                    result: nil,
-                    completedAt: completedAt,
-                    boardActivityGeneration: boardActivityGeneration
-                )
-                await reconcileRun(
-                    board: board,
-                    generation: generation,
-                    result: nil,
-                    completedAt: completedAt,
-                    requestOutcomeIsUncertain: true
-                )
+                dispatchState?.phase = mode == .preview ? .failed : .reconciling
             }
+        }
+        dispatchState?.completedAt = now()
+        if dispatchState?.phase == .reconciling {
+            await reconcileRun(generation: generation)
         }
     }
 
-    private func reconcileRun(
-        board: String,
-        generation: Int,
-        result: KanbanDispatchResult?,
-        completedAt: Date,
-        requestOutcomeIsUncertain: Bool,
-        allowsAcknowledgementAfterSuccessfulRefresh: Bool = false
-    ) async {
-        guard continueDispatch(generation, board: board, mode: .run) else { return }
-        let collectionSucceeded = await reconcileBoardCollection(
-            expectation: .dispatch(generation: generation, board: board, mode: .run)
-        )
-        guard continueDispatch(generation, board: board, mode: .run) else { return }
-        guard selectedBoardSlug == board else {
-            dispatchState = KanbanDispatchState(
-                mode: .run,
-                boardSlug: board,
-                phase: .boardUnavailable,
-                result: result,
-                completedAt: completedAt,
-                boardActivityGeneration: boardActivityGeneration
-            )
+    private func reconcileRun(generation: Int, allowsAcknowledgement: Bool = false) async {
+        let collectionSucceeded = await fetchBoardCollection { self.continueDispatch(generation) } != nil
+        guard continueDispatch(generation), let dispatch = dispatchState else { return }
+        guard selectedBoardSlug == dispatch.boardSlug else {
+            dispatchState?.phase = .boardUnavailable
             return
         }
         let boardSucceeded = await refreshBoard(usingCursor: false, refreshSupplementary: true).succeeded
-        guard continueDispatch(generation, board: board, mode: .run) else { return }
-        dispatchState = KanbanDispatchState(
-            mode: .run,
-            boardSlug: board,
-            phase: requestOutcomeIsUncertain || !collectionSucceeded || !boardSucceeded
-                ? .outcomeUncertain
-                : .succeeded,
-            result: result,
-            completedAt: completedAt,
-            boardActivityGeneration: boardActivityGeneration,
-            canAcknowledgeUncertainOutcome: requestOutcomeIsUncertain
-                && collectionSucceeded
-                && boardSucceeded
-                && allowsAcknowledgementAfterSuccessfulRefresh
-        )
+        guard continueDispatch(generation) else { return }
+        let refreshed = collectionSucceeded && boardSucceeded
+        dispatchState?.phase = refreshed && dispatch.result != nil ? .succeeded : .outcomeUncertain
+        dispatchState?.canAcknowledgeUncertainOutcome = refreshed && dispatch.result == nil && allowsAcknowledgement
     }
 
     func setVisible(_ visible: Bool) {
@@ -1891,7 +1790,7 @@ final class KanbanFeatureState {
                 return
             }
             markCapabilityUnavailableIfNeeded(.cardWorkflow, error: error)
-            if isDefinitiveWriteFailure(error) {
+            if error.isDefinitiveWriteFailure {
                 restoreFailedOptimisticMutation(
                     cardID: cardID,
                     baseline: baseline,
@@ -1944,7 +1843,7 @@ final class KanbanFeatureState {
             }
         } catch {
             guard activeCardMutationIDs[cardID] == mutationID else { return }
-            if isNotFound(error) {
+            if error.isNotFound {
                 removeCardFromSnapshot(cardID)
                 finishMutation(cardID: cardID, kind: kind, phase: .failed)
             } else {
@@ -2008,7 +1907,7 @@ final class KanbanFeatureState {
             finishMutation(cardID: cardID, kind: kind, phase: .succeeded)
         } catch {
             guard activeCardMutationIDs[cardID] == mutationID else { return }
-            if isDefinitiveWriteFailure(error) {
+            if error.isDefinitiveWriteFailure {
                 finishMutation(cardID: cardID, kind: kind, phase: .failed, message: KanbanWriteRefusal.message(for: error))
             } else {
                 finishMutation(cardID: cardID, kind: kind, phase: .outcomeUncertain)
@@ -2059,7 +1958,7 @@ final class KanbanFeatureState {
         } catch {
             guard activeCardMutationIDs[cardID] == mutationID else { return }
             markCapabilityUnavailableIfNeeded(.cardWorkflow, error: error)
-            if isDefinitiveWriteFailure(error) {
+            if error.isDefinitiveWriteFailure {
                 pendingDependencyChanges[cardID] = nil
                 finishMutation(cardID: cardID, kind: kind, phase: .failed, message: KanbanWriteRefusal.message(for: error))
             } else {
@@ -2098,7 +1997,7 @@ final class KanbanFeatureState {
             finishMutation(
                 cardID: cardID,
                 kind: kind,
-                phase: isNotFound(error) ? .failed : .outcomeUncertain
+                phase: error.isNotFound ? .failed : .outcomeUncertain
             )
         }
     }
@@ -2177,34 +2076,20 @@ final class KanbanFeatureState {
     }
 
     private func replaceCardInSnapshot(_ card: KanbanCard) {
-        guard let snapshot, let cardID = normalized(card.cardID),
-              let destination = normalized(card.status?.rawValue) else { return }
+        guard let snapshot else { return }
         markBoardActivity()
-        var destinationFound = false
-        var columns = (snapshot.columns ?? []).map { column in
-            var cards = (column.cards ?? []).filter { normalized($0.cardID) != cardID }
-            if column.name == destination {
-                cards.append(card)
-                destinationFound = true
-            }
-            return KanbanColumn(name: column.name, cards: cards)
-        }
-        if !destinationFound, destination != "archived" || includeArchived {
-            columns.append(KanbanColumn(name: destination, cards: [card]))
-        }
-        self.snapshot = snapshotReplacingColumns(snapshot, columns: columns)
+        self.snapshot = snapshotReplacing(card, in: snapshot)
     }
 
     private func removeCardFromSnapshot(_ cardID: String) {
         guard let snapshot else { return }
         markBoardActivity()
-        let columns = (snapshot.columns ?? []).map { column in
+        self.snapshot?.columns = (snapshot.columns ?? []).map { column in
             KanbanColumn(
                 name: column.name,
                 cards: (column.cards ?? []).filter { normalized($0.cardID) != cardID }
             )
         }
-        self.snapshot = snapshotReplacingColumns(snapshot, columns: columns)
     }
 
     private func applyingPendingOptimism(to response: KanbanBoardSnapshot) -> KanbanBoardSnapshot {
@@ -2236,45 +2121,14 @@ final class KanbanFeatureState {
         if !destinationFound, destination != "archived" || includeArchived {
             columns.append(KanbanColumn(name: destination, cards: [card]))
         }
-        return snapshotReplacingColumns(snapshot, columns: columns)
-    }
-
-    private func snapshotReplacingColumns(
-        _ snapshot: KanbanBoardSnapshot,
-        columns: [KanbanColumn]
-    ) -> KanbanBoardSnapshot {
-        KanbanBoardSnapshot(
-            columns: columns,
-            tenants: snapshot.tenants,
-            assignees: snapshot.assignees,
-            filters: snapshot.filters,
-            changed: snapshot.changed,
-            latestEventID: snapshot.latestEventID,
-            readOnly: snapshot.readOnly
-        )
-    }
-
-    private func isDefinitiveWriteFailure(_ error: Error) -> Bool {
-        guard let apiError = error as? APIError else { return error is KanbanRequestError || error is KanbanWriteRefusal }
-        switch apiError {
-        case .unauthorized, .invalidServerURL:
-            return true
-        case let .http(statusCode, _):
-            return (400..<500).contains(statusCode) && statusCode != 408
-        case .network, .decoding:
-            return false
-        }
-    }
-
-    private func isNotFound(_ error: Error) -> Bool {
-        if case BotFailure.rejected(404) = error { return true }
-        guard case let APIError.http(statusCode, _) = error else { return false }
-        return statusCode == 404
+        var copy = snapshot
+        copy.columns = columns
+        return copy
     }
 
     private func performBoardMutation(
         kind: KanbanBoardMutationKind,
-        write: () async throws -> KanbanBoardMutationEnvelope,
+        write: () async throws -> KanbanWriteReply,
         intendedResult: @escaping (KanbanBoardsResponse) -> Bool
     ) async {
         guard canManageBoards else { return }
@@ -2294,7 +2148,7 @@ final class KanbanFeatureState {
             }
             guard continueBoardMutation(mutationGeneration, kind: kind) else { return }
             markCapabilityUnavailableIfNeeded(.boardManagement, error: error)
-            definitiveFailure = isDefinitiveWriteFailure(error)
+            definitiveFailure = error.isDefinitiveWriteFailure
             refusal = KanbanWriteRefusal.message(for: error)
         }
         guard continueBoardMutation(mutationGeneration, kind: kind) else {
@@ -2305,9 +2159,7 @@ final class KanbanFeatureState {
         if !definitiveFailure {
             boardMutationState = KanbanBoardMutationState(kind: kind, phase: .checkingResult)
         }
-        let response = await fetchBoardCollection(
-            expectation: .boardMutation(generation: mutationGeneration)
-        )
+        let response = await fetchBoardCollection { mutationGeneration == self.boardMutationGeneration }
         guard continueBoardMutation(mutationGeneration, kind: kind) else {
             clearBoardMutationIfCurrent(mutationGeneration)
             return
@@ -2325,19 +2177,15 @@ final class KanbanFeatureState {
     }
 
     @discardableResult
-    private func reconcileBoardCollection(
-        expectation: KanbanBoardCollectionExpectation? = nil
-    ) async -> Bool {
-        await fetchBoardCollection(expectation: expectation) != nil
+    private func reconcileBoardCollection() async -> Bool {
+        await fetchBoardCollection() != nil
     }
 
-    private func fetchBoardCollection(
-        expectation: KanbanBoardCollectionExpectation? = nil
-    ) async -> KanbanBoardsResponse? {
-        guard boardCollectionExpectationIsCurrent(expectation) else { return nil }
+    private func fetchBoardCollection(isCurrent: () -> Bool = { true }) async -> KanbanBoardsResponse? {
+        guard !Task.isCancelled, isCurrent() else { return nil }
         do {
             let response = try await client.kanbanBoards()
-            guard boardCollectionExpectationIsCurrent(expectation) else { return nil }
+            guard !Task.isCancelled, isCurrent() else { return nil }
             guard let availableBoards = response.boards,
                   normalized(response.current) != nil else {
                 return nil
@@ -2355,23 +2203,9 @@ final class KanbanFeatureState {
             isOffline = false
             return response
         } catch {
-            guard boardCollectionExpectationIsCurrent(expectation) else { return nil }
+            guard !Task.isCancelled, isCurrent() else { return nil }
             markOfflineIfNeeded(error)
             return nil
-        }
-    }
-
-    private func boardCollectionExpectationIsCurrent(
-        _ expectation: KanbanBoardCollectionExpectation?
-    ) -> Bool {
-        guard !Task.isCancelled else { return false }
-        switch expectation {
-        case nil:
-            return true
-        case let .boardMutation(generation):
-            return generation == boardMutationGeneration
-        case let .dispatch(generation, board, mode):
-            return continueDispatch(generation, board: board, mode: mode)
         }
     }
 
@@ -2387,20 +2221,8 @@ final class KanbanFeatureState {
         boardActivityGeneration &+= 1
     }
 
-    private func continueDispatch(
-        _ generation: Int,
-        board: String,
-        mode: KanbanDispatchMode
-    ) -> Bool {
-        generation == dispatchGeneration
-            && dispatchState?.boardSlug == board
-            && dispatchState?.mode == mode
-            && !Task.isCancelled
-    }
-
-    private func clearDispatchIfCurrent(_ generation: Int) {
-        guard generation == dispatchGeneration else { return }
-        dispatchState = nil
+    private func continueDispatch(_ generation: Int) -> Bool {
+        generation == dispatchGeneration && !Task.isCancelled
     }
 
     private func invalidateDispatch() {
@@ -2538,7 +2360,7 @@ final class KanbanFeatureState {
             return .failed
         } catch {
             guard isCurrentBoardLoad(boardLoadID, board: board) else { return .failed }
-            if isNotFound(error) {
+            if error.isNotFound {
                 _ = await reconcileBoardCollection()
                 if selectedBoardSlug == nil { return .failed }
             }

@@ -30,7 +30,7 @@ struct HermesHomeChrome<Filter: View, NewChat: View>: ViewModifier {
             let detailOwnsRail = home.isSidebar && detailHasVerticalBar
             content
                 .modifier(RailTopInset(isActive: ownsRail))
-                .modifier(HiddenBottomScrollEdge())
+                .hidesScrollEdgeEffect(.bottom)
                 .themedPageBackground()
                 .navigationTitle(ownsRail ? "" : home.title)
                 .navigationBarTitleDisplayMode(.inline)
@@ -185,16 +185,6 @@ private struct RailTopInset: ViewModifier {
         content
             .contentMargins(.top, isActive ? 24 : 0, for: .scrollContent)
             .ignoresSafeArea(.container, edges: isActive ? .top : [])
-    }
-}
-
-private struct HiddenBottomScrollEdge: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content.scrollEdgeEffectHidden(true, for: .bottom)
-        } else {
-            content
-        }
     }
 }
 

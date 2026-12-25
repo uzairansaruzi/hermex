@@ -18,41 +18,7 @@ struct KanbanBulkActionRequest: Equatable, Sendable {
     }
 }
 
-struct KanbanBulkActionEnvelope: Decodable, Equatable, Sendable {
-    let results: [KanbanBulkActionResult]?
-    let readOnly: Bool?
-
-    enum CodingKeys: String, CodingKey { case results, readOnly }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        results = try? container.decodeIfPresent([KanbanBulkActionResult].self, forKey: .results)
-        readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
-    }
-}
-
-struct KanbanBulkActionResult: Decodable, Equatable, Sendable {
-    let cardID: String?
-    let ok: Bool?
-    let error: String?
-
-    enum CodingKeys: String, CodingKey {
-        case cardID = "id"
-        case ok, error
-    }
-
-    init(from decoder: Decoder) throws {
-        guard let container = try? decoder.container(keyedBy: CodingKeys.self) else {
-            cardID = nil
-            ok = nil
-            error = nil
-            return
-        }
-        cardID = container.decodeLossyStringIfPresent(forKey: .cardID)
-        ok = container.decodeLossyBoolIfPresent(forKey: .ok)
-        error = container.decodeLossyStringIfPresent(forKey: .error)
-    }
-}
+struct KanbanWriteReply: Decodable, Equatable, Sendable {}
 
 enum KanbanOverrideChange<Value: Equatable & Sendable>: Equatable, Sendable {
     case set(Value)
@@ -215,25 +181,13 @@ struct KanbanEventsEnvelope: Decodable, Equatable, Sendable {
 
 struct KanbanEvent: Decodable, Equatable, Sendable {
     let eventID: Int?
-    let cardID: String?
-    let runID: String?
-    let kind: String?
-    let createdAt: Int?
 
     enum CodingKeys: String, CodingKey {
         case eventID = "id"
-        case cardID = "taskId"
-        case runID = "runId"
-        case kind, createdAt
     }
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        eventID = container.decodeLossyIntIfPresent(forKey: .eventID)
-        cardID = container.decodeLossyStringIfPresent(forKey: .cardID)
-        runID = container.decodeLossyStringIfPresent(forKey: .runID)
-        kind = container.decodeLossyStringIfPresent(forKey: .kind)
-        createdAt = container.decodeLossyIntIfPresent(forKey: .createdAt)
+        eventID = try decoder.container(keyedBy: CodingKeys.self).decodeLossyIntIfPresent(forKey: .eventID)
     }
 }
 
@@ -241,25 +195,9 @@ struct KanbanBoardRequest: Equatable, Sendable {
     let board: String
     var tenant: String?
     var assignee: String?
-    var includeArchived: Bool
-    var onlyMine: Bool
+    var includeArchived = false
+    var onlyMine = false
     var since: Int?
-
-    init(
-        board: String,
-        tenant: String? = nil,
-        assignee: String? = nil,
-        includeArchived: Bool = false,
-        onlyMine: Bool = false,
-        since: Int? = nil
-    ) {
-        self.board = board
-        self.tenant = tenant
-        self.assignee = assignee
-        self.includeArchived = includeArchived
-        self.onlyMine = onlyMine
-        self.since = since
-    }
 
     var queryItems: [URLQueryItem] {
         var items = [URLQueryItem(name: "board", value: board)]
@@ -282,7 +220,7 @@ struct KanbanBoardRequest: Equatable, Sendable {
     }
 }
 
-struct KanbanCreateBoardRequest: Equatable, Sendable {
+struct KanbanCreateBoardRequest: Encodable, Equatable, Sendable {
     let slug: String
     let name: String
     let description: String
@@ -290,12 +228,14 @@ struct KanbanCreateBoardRequest: Equatable, Sendable {
     let color: String
 }
 
-struct KanbanEditBoardRequest: Equatable, Sendable {
+struct KanbanEditBoardRequest: Encodable, Equatable, Sendable {
     let slug: String
     let name: String
     let description: String
     let icon: String
     let color: String
+
+    private enum CodingKeys: CodingKey { case name, description, icon, color }
 }
 
 struct KanbanBoardMutationRequest: Equatable, Sendable {
@@ -377,16 +317,12 @@ enum KanbanDispatchResponseError: Error, Equatable, Sendable {
 }
 
 struct KanbanConfiguration: Decodable, Equatable, Sendable {
-    let columns: [String]?
+    var columns: [String]?
     let assignees: [String]?
-    let defaultTenant: String?
-    let laneByProfile: Bool?
-    let includeArchivedByDefault: Bool?
-    let renderMarkdown: Bool?
     let readOnly: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case columns, assignees, defaultTenant, laneByProfile, includeArchivedByDefault, renderMarkdown, readOnly
+        case columns, assignees, readOnly
     }
 
     init(from decoder: Decoder) throws {
@@ -396,25 +332,13 @@ struct KanbanConfiguration: Decodable, Equatable, Sendable {
             [KanbanAssigneeValue].self,
             forKey: .assignees
         ))?.compactMap(\.name)
-        defaultTenant = container.decodeLossyStringIfPresent(forKey: .defaultTenant)
-        laneByProfile = container.decodeLossyBoolIfPresent(forKey: .laneByProfile)
-        includeArchivedByDefault = container.decodeLossyBoolIfPresent(forKey: .includeArchivedByDefault)
-        renderMarkdown = container.decodeLossyBoolIfPresent(forKey: .renderMarkdown)
         readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
     }
 
-    private init(copying configuration: KanbanConfiguration, columns: [String]) {
-        self.columns = columns
-        assignees = configuration.assignees
-        defaultTenant = configuration.defaultTenant
-        laneByProfile = configuration.laneByProfile
-        includeArchivedByDefault = configuration.includeArchivedByDefault
-        renderMarkdown = configuration.renderMarkdown
-        readOnly = configuration.readOnly
-    }
-
     func adoptingColumns(of snapshot: KanbanBoardSnapshot) -> KanbanConfiguration {
-        KanbanConfiguration(copying: self, columns: (snapshot.columns ?? []).compactMap(\.name))
+        var copy = self
+        copy.columns = (snapshot.columns ?? []).compactMap(\.name)
+        return copy
     }
 }
 
@@ -458,14 +382,12 @@ struct KanbanBoard: Decodable, Equatable, Sendable {
     let description: String?
     let icon: String?
     let color: String?
-    let isCurrent: Bool?
     let total: Int?
-    let counts: [String: Int]?
     let readOnly: Bool?
     let defaultWorkspaceKind: String?
 
     enum CodingKeys: String, CodingKey {
-        case slug, name, description, icon, color, isCurrent, total, counts, readOnly, defaultWorkspaceKind
+        case slug, name, description, icon, color, total, readOnly, defaultWorkspaceKind
     }
 
     init(from decoder: Decoder) throws {
@@ -475,61 +397,23 @@ struct KanbanBoard: Decodable, Equatable, Sendable {
         description = container.decodeLossyStringIfPresent(forKey: .description)
         icon = container.decodeLossyStringIfPresent(forKey: .icon)
         color = container.decodeLossyStringIfPresent(forKey: .color)
-        isCurrent = container.decodeLossyBoolIfPresent(forKey: .isCurrent)
         total = container.decodeLossyIntIfPresent(forKey: .total)
-        counts = try? container.decodeIfPresent([String: Int].self, forKey: .counts)
         readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
         defaultWorkspaceKind = container.decodeLossyStringIfPresent(forKey: .defaultWorkspaceKind)
     }
 }
 
-struct KanbanBoardMutationEnvelope: Decodable, Equatable, Sendable {
-    let board: KanbanBoard?
-    let current: String?
-    let readOnly: Bool?
-
-    enum CodingKeys: String, CodingKey {
-        case board, current, readOnly
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        board = try? container.decodeIfPresent(KanbanBoard.self, forKey: .board)
-        current = container.decodeLossyStringIfPresent(forKey: .current)
-        readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
-    }
-}
-
 struct KanbanBoardSnapshot: Decodable, Equatable, Sendable {
-    let columns: [KanbanColumn]?
+    var columns: [KanbanColumn]?
     let tenants: [String]?
     let assignees: [String]?
-    let filters: KanbanAppliedFilters?
-    let changed: Bool?
+    var changed: Bool?
     let latestEventID: Int?
     let readOnly: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case columns, tenants, assignees, filters, changed, readOnly
+        case columns, tenants, assignees, changed, readOnly
         case latestEventID = "latestEventId"
-    }
-
-    init(
-        columns: [KanbanColumn]?,
-        tenants: [String]?,
-        assignees: [String]?,
-        filters: KanbanAppliedFilters?,
-        changed: Bool?,
-        latestEventID: Int?,
-        readOnly: Bool?
-    ) {
-        self.columns = columns
-        self.tenants = tenants
-        self.assignees = assignees
-        self.filters = filters
-        self.changed = changed
-        self.latestEventID = latestEventID
-        self.readOnly = readOnly
     }
 
     init(from decoder: Decoder) throws {
@@ -537,7 +421,6 @@ struct KanbanBoardSnapshot: Decodable, Equatable, Sendable {
         columns = try? container.decodeIfPresent([KanbanColumn].self, forKey: .columns)
         tenants = try? container.decodeIfPresent([String].self, forKey: .tenants)
         assignees = try? container.decodeIfPresent([String].self, forKey: .assignees)
-        filters = try? container.decodeIfPresent(KanbanAppliedFilters.self, forKey: .filters)
         changed = container.decodeLossyBoolIfPresent(forKey: .changed)
         latestEventID = container.decodeLossyIntIfPresent(forKey: .latestEventID)
         readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
@@ -568,7 +451,7 @@ struct KanbanColumn: Decodable, Equatable, Sendable {
 struct KanbanCard: Decodable, Equatable, Sendable {
     let cardID: String?
     let title: String?
-    let status: KanbanStatus?
+    var status: KanbanStatus?
     let assignee: String?
     let body: String?
     let tenant: String?
@@ -577,80 +460,29 @@ struct KanbanCard: Decodable, Equatable, Sendable {
     let linkCounts: KanbanLinkCounts?
     let age: KanbanCardAge?
     let createdAt: String?
-    let updatedAt: String?
     let workspaceKind: String?
     let workspacePath: String?
     let skills: [String]?
     let maxRuntimeSeconds: Int?
-    let currentRunID: String?
-    let claimLock: String?
-    let claimExpires: String?
-    let workerID: String?
+    var currentRunID: String?
+    var claimLock: String?
+    var claimExpires: String?
+    var workerID: String?
     let modelOverride: String?
     let providerOverride: String?
     let reasoningEffort: String?
 
     enum CodingKeys: String, CodingKey {
         case cardID = "id"
-        case title, body, tenant, priority, commentCount, linkCounts, age, ageSeconds
+        case title, body, tenant, priority, commentCount, linkCounts, age
         case modelOverride, providerOverride, reasoningEffort
         case status
         case assignee
-        case createdAt, updatedAt, workspaceKind, workspacePath, skills, maxRuntimeSeconds
+        case createdAt, workspaceKind, workspacePath, skills, maxRuntimeSeconds
         case currentRunID = "currentRunId"
         case claimLock, claimExpires
         case workerID = "workerPid"
         case startedAt, currentRunStartedAt
-    }
-
-    init(
-        cardID: String?,
-        title: String?,
-        status: KanbanStatus?,
-        assignee: String?,
-        body: String?,
-        tenant: String?,
-        priority: Int?,
-        commentCount: Int?,
-        linkCounts: KanbanLinkCounts?,
-        age: KanbanCardAge?,
-        createdAt: String?,
-        updatedAt: String?,
-        workspaceKind: String?,
-        workspacePath: String?,
-        skills: [String]?,
-        maxRuntimeSeconds: Int?,
-        currentRunID: String?,
-        claimLock: String?,
-        claimExpires: String?,
-        workerID: String?,
-        modelOverride: String? = nil,
-        providerOverride: String? = nil,
-        reasoningEffort: String? = nil
-    ) {
-        self.cardID = cardID
-        self.title = title
-        self.status = status
-        self.assignee = assignee
-        self.body = body
-        self.tenant = tenant
-        self.priority = priority
-        self.commentCount = commentCount
-        self.linkCounts = linkCounts
-        self.age = age
-        self.createdAt = createdAt
-        self.updatedAt = updatedAt
-        self.workspaceKind = workspaceKind
-        self.workspacePath = workspacePath
-        self.skills = skills
-        self.maxRuntimeSeconds = maxRuntimeSeconds
-        self.currentRunID = currentRunID
-        self.claimLock = claimLock
-        self.claimExpires = claimExpires
-        self.workerID = workerID
-        self.modelOverride = modelOverride
-        self.providerOverride = providerOverride
-        self.reasoningEffort = reasoningEffort
     }
 
     init(from decoder: Decoder) throws {
@@ -664,12 +496,10 @@ struct KanbanCard: Decodable, Equatable, Sendable {
         priority = container.decodeLossyIntIfPresent(forKey: .priority)
         commentCount = container.decodeLossyIntIfPresent(forKey: .commentCount)
         linkCounts = try? container.decodeIfPresent(KanbanLinkCounts.self, forKey: .linkCounts)
-        age = (KanbanCardAge.decode(from: container, forKey: .age)
-            ?? KanbanCardAge.decode(from: container, forKey: .ageSeconds))?
+        age = (try? container.decodeIfPresent(KanbanCardAge.self, forKey: .age))?
             .sinceCurrentRun(firstStart: container.decodeLossyDoubleIfPresent(forKey: .startedAt),
                              currentRunStart: container.decodeLossyDoubleIfPresent(forKey: .currentRunStartedAt))
         createdAt = container.decodeLossyStringIfPresent(forKey: .createdAt)
-        updatedAt = container.decodeLossyStringIfPresent(forKey: .updatedAt)
         workspaceKind = container.decodeLossyStringIfPresent(forKey: .workspaceKind)
         workspacePath = container.decodeLossyStringIfPresent(forKey: .workspacePath)
         skills = try? container.decodeIfPresent([String].self, forKey: .skills)
@@ -702,39 +532,23 @@ struct KanbanCard: Decodable, Equatable, Sendable {
     }
 
     func replacingStatus(_ status: String) -> KanbanCard {
-        KanbanCard(
-            cardID: cardID,
-            title: title,
-            status: KanbanStatus(rawValue: status),
-            assignee: assignee,
-            body: body,
-            tenant: tenant,
-            priority: priority,
-            commentCount: commentCount,
-            linkCounts: linkCounts,
-            age: age,
-            createdAt: createdAt,
-            updatedAt: updatedAt,
-            workspaceKind: workspaceKind,
-            workspacePath: workspacePath,
-            skills: skills,
-            maxRuntimeSeconds: maxRuntimeSeconds,
-            currentRunID: status == "running" ? currentRunID : nil,
-            claimLock: status == "running" ? claimLock : nil,
-            claimExpires: status == "running" ? claimExpires : nil,
-            workerID: status == "running" ? workerID : nil,
-            modelOverride: modelOverride,
-            providerOverride: providerOverride,
-            reasoningEffort: reasoningEffort
-        )
+        var copy = self
+        copy.status = KanbanStatus(rawValue: status)
+        if status != "running" {
+            copy.currentRunID = nil
+            copy.claimLock = nil
+            copy.claimExpires = nil
+            copy.workerID = nil
+        }
+        return copy
     }
 }
 
-struct KanbanCardAge: Equatable, Sendable {
+struct KanbanCardAge: Decodable, Equatable, Sendable {
     let createdSeconds: Double?
     let startedSeconds: Double?
 
-    private enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey {
         case createdSeconds = "createdAgeSeconds"
         case startedSeconds = "startedAgeSeconds"
     }
@@ -744,21 +558,13 @@ struct KanbanCardAge: Equatable, Sendable {
         return KanbanCardAge(createdSeconds: createdSeconds,
                              startedSeconds: max(0, startedSeconds - (currentRunStart - firstStart)))
     }
+}
 
-    static func decode<Key: CodingKey>(
-        from container: KeyedDecodingContainer<Key>,
-        forKey key: Key
-    ) -> KanbanCardAge? {
-        if let values = try? container.nestedContainer(keyedBy: CodingKeys.self, forKey: key) {
-            let age = KanbanCardAge(
-                createdSeconds: values.decodeLossyDoubleIfPresent(forKey: .createdSeconds),
-                startedSeconds: values.decodeLossyDoubleIfPresent(forKey: .startedSeconds)
-            )
-            return age.createdSeconds == nil && age.startedSeconds == nil ? nil : age
-        }
-        return container.decodeLossyDoubleIfPresent(forKey: key).map {
-            KanbanCardAge(createdSeconds: $0, startedSeconds: $0)
-        }
+extension KanbanCardAge {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        createdSeconds = container.decodeLossyDoubleIfPresent(forKey: .createdSeconds)
+        startedSeconds = container.decodeLossyDoubleIfPresent(forKey: .startedSeconds)
     }
 }
 
@@ -788,31 +594,27 @@ struct KanbanCardDetailEnvelope: Decodable, Equatable, Sendable {
 
 struct KanbanCardMutationEnvelope: Decodable, Equatable, Sendable {
     let card: KanbanCard?
-    let readOnly: Bool?
     let warning: String?
 
     enum CodingKeys: String, CodingKey {
         case card = "task"
-        case readOnly, warning
+        case warning
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         card = try? container.decodeIfPresent(KanbanCard.self, forKey: .card)
-        readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
         warning = container.decodeLossyStringIfPresent(forKey: .warning)
     }
 }
 
 struct KanbanDependencyMutationEnvelope: Decodable, Equatable, Sendable {
     let ok: Bool?
-    let changed: Bool?
     let prerequisiteID: String?
     let dependentID: String?
-    let readOnly: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case ok, changed, readOnly
+        case ok
         case prerequisiteID = "parentId"
         case dependentID = "childId"
     }
@@ -820,10 +622,8 @@ struct KanbanDependencyMutationEnvelope: Decodable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         ok = container.decodeLossyBoolIfPresent(forKey: .ok)
-        changed = container.decodeLossyBoolIfPresent(forKey: .changed)
         prerequisiteID = container.decodeLossyStringIfPresent(forKey: .prerequisiteID)
         dependentID = container.decodeLossyStringIfPresent(forKey: .dependentID)
-        readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
     }
 }
 
@@ -963,31 +763,24 @@ struct KanbanDispatchRun: Decodable, Equatable, Sendable {
     let startedAt: String?
     let finishedAt: String?
     let workerID: String?
-    let logTail: String?
 
     enum CodingKeys: String, CodingKey {
         case runID = "id"
-        case alternateRunID = "runId"
-        case status, outcome, summary, error, startedAt, finishedAt, endedAt
-        case workerID = "worker"
-        case workerPID = "workerPid"
-        case logTail
+        case status, outcome, summary, error, startedAt
+        case finishedAt = "endedAt"
+        case workerID = "workerPid"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         runID = container.decodeLossyStringIfPresent(forKey: .runID)
-            ?? container.decodeLossyStringIfPresent(forKey: .alternateRunID)
         status = container.decodeLossyStringIfPresent(forKey: .status)
         outcome = container.decodeLossyStringIfPresent(forKey: .outcome)
         summary = container.decodeLossyStringIfPresent(forKey: .summary)
         error = container.decodeLossyStringIfPresent(forKey: .error)
         startedAt = container.decodeLossyStringIfPresent(forKey: .startedAt)
-        finishedAt = container.decodeLossyStringIfPresent(forKey: .endedAt)
-            ?? container.decodeLossyStringIfPresent(forKey: .finishedAt)
-        workerID = container.decodeLossyStringIfPresent(forKey: .workerPID)
-            ?? container.decodeLossyStringIfPresent(forKey: .workerID)
-        logTail = container.decodeLossyStringIfPresent(forKey: .logTail)
+        finishedAt = container.decodeLossyStringIfPresent(forKey: .finishedAt)
+        workerID = container.decodeLossyStringIfPresent(forKey: .workerID)
     }
 
     var presentationID: String {
@@ -1003,20 +796,18 @@ struct KanbanDispatchRun: Decodable, Equatable, Sendable {
 struct KanbanWorkerLog: Decodable, Equatable, Sendable {
     let cardID: String?
     let exists: Bool?
-    let sizeBytes: Int?
     let content: String?
     let truncated: Bool?
 
     enum CodingKeys: String, CodingKey {
         case cardID = "taskId"
-        case exists, sizeBytes, content, truncated
+        case exists, content, truncated
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         cardID = container.decodeLossyStringIfPresent(forKey: .cardID)
         exists = container.decodeLossyBoolIfPresent(forKey: .exists)
-        sizeBytes = container.decodeLossyIntIfPresent(forKey: .sizeBytes)
         content = container.decodeLossyStringIfPresent(forKey: .content)
         truncated = container.decodeLossyBoolIfPresent(forKey: .truncated)
     }
@@ -1034,19 +825,11 @@ struct KanbanWorkerStopResult: Decodable, Equatable, Sendable {
 
 struct KanbanAddCommentResponse: Decodable, Equatable, Sendable {
     let ok: Bool?
-    let commentID: String?
-    let readOnly: Bool?
 
-    enum CodingKeys: String, CodingKey {
-        case ok, readOnly
-        case commentID = "commentId"
-    }
+    enum CodingKeys: String, CodingKey { case ok }
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        ok = container.decodeLossyBoolIfPresent(forKey: .ok)
-        commentID = container.decodeLossyStringIfPresent(forKey: .commentID)
-        readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
+        ok = try decoder.container(keyedBy: CodingKeys.self).decodeLossyBoolIfPresent(forKey: .ok)
     }
 }
 
@@ -1076,25 +859,6 @@ struct KanbanLinkCounts: Decodable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         parents = container.decodeLossyIntIfPresent(forKey: .parents)
         children = container.decodeLossyIntIfPresent(forKey: .children)
-    }
-}
-
-struct KanbanAppliedFilters: Decodable, Equatable, Sendable {
-    let tenant: String?
-    let assignee: String?
-    let includeArchived: Bool?
-    let onlyMine: Bool?
-    let profile: String?
-
-    enum CodingKeys: String, CodingKey { case tenant, assignee, includeArchived, onlyMine, profile }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        tenant = container.decodeLossyStringIfPresent(forKey: .tenant)
-        assignee = container.decodeLossyStringIfPresent(forKey: .assignee)
-        includeArchived = container.decodeLossyBoolIfPresent(forKey: .includeArchived)
-        onlyMine = container.decodeLossyBoolIfPresent(forKey: .onlyMine)
-        profile = container.decodeLossyStringIfPresent(forKey: .profile)
     }
 }
 
@@ -1178,7 +942,6 @@ enum KanbanCapabilityError: Error, Equatable, Sendable {
 }
 
 struct KanbanWriteRefusal: Error, Equatable, LocalizedError, Sendable {
-    let status: Int
     let message: String
 
     var errorDescription: String? { message }

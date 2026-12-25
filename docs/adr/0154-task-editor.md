@@ -10,7 +10,7 @@ Lives in: `HermesMobile/Models/Cron.swift`, `HermesMobile/Features/Tasks/CronJob
 
 ## Pick Task Profiles from the list, never free text
 
-`CronJobProfileRow` offers only the Profiles `/api/profiles` returns, replaced by an inline load failure and retry when that list will not load. Upstream answers 400 for an unknown profile name, so free text would have exactly one failure mode the user cannot predict. A locked row only names the Profile, since a Hermes host cannot move an existing Task to another Profile (#1040).
+The Profile row offers only the Profiles `/api/profiles` returns, replaced by an inline load failure and retry when that list will not load. Upstream answers 400 for an unknown profile name, so free text would have exactly one failure mode the user cannot predict. A locked row only names the Profile, since a Hermes host cannot move an existing Task to another Profile (#1040).
 
 Lives in: `HermesMobile/Features/Tasks/CronJobConfigurationPickers.swift`
 

@@ -286,7 +286,7 @@ final class KanbanCardEditorState: Identifiable {
             if KanbanEndpointCompatibility.isMissingCapability(error) {
                 onCapabilityUnavailable(isEditing ? .editCard : .createCard)
             }
-            if isDefinitiveWriteFailure(error) {
+            if error.isDefinitiveWriteFailure {
                 failureMessage = KanbanWriteRefusal.message(for: error)
                 submission = .failed
                 activeAttemptID = nil
@@ -545,18 +545,6 @@ final class KanbanCardEditorState: Identifiable {
 
     private func isCurrent(_ attemptID: UUID) -> Bool {
         activeAttemptID == attemptID && !Task.isCancelled
-    }
-
-    private func isDefinitiveWriteFailure(_ error: Error) -> Bool {
-        guard let apiError = error as? APIError else { return error is KanbanWriteRefusal }
-        switch apiError {
-        case .unauthorized, .invalidServerURL:
-            return true
-        case let .http(statusCode, _):
-            return (400..<500).contains(statusCode) && statusCode != 408
-        case .network, .decoding:
-            return false
-        }
     }
 
     private func normalized(_ value: String?) -> String? {

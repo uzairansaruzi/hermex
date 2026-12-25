@@ -65,16 +65,16 @@ final class KanbanFake: KanbanDataClient {
     let stats = KanbanScript<String, KanbanStats> { _, _ in kanbanDecode("{}") }
     let assignees = KanbanScript<String, KanbanAssigneeHistory> { _, _ in kanbanDecode("{}") }
     let events = KanbanScript<KanbanEventsRequest, KanbanEventsEnvelope>()
-    let createBoard = KanbanScript<KanbanCreateBoardRequest, KanbanBoardMutationEnvelope>()
-    let editBoard = KanbanScript<KanbanEditBoardRequest, KanbanBoardMutationEnvelope>()
-    let archiveBoard = KanbanScript<KanbanBoardMutationRequest, KanbanBoardMutationEnvelope>()
-    let makeBoardActive = KanbanScript<KanbanBoardMutationRequest, KanbanBoardMutationEnvelope>()
+    let createBoard = KanbanScript<KanbanCreateBoardRequest, KanbanWriteReply>()
+    let editBoard = KanbanScript<KanbanEditBoardRequest, KanbanWriteReply>()
+    let archiveBoard = KanbanScript<KanbanBoardMutationRequest, KanbanWriteReply>()
+    let makeBoardActive = KanbanScript<KanbanBoardMutationRequest, KanbanWriteReply>()
     let dispatch = KanbanScript<KanbanDispatchRequest, KanbanDispatchResult>()
     let detail = KanbanScript<KanbanCardDetailRequest, KanbanCardDetailEnvelope>()
     let log = KanbanScript<KanbanWorkerLogRequest, KanbanWorkerLog>()
     let comment = KanbanScript<KanbanAddCommentRequest, KanbanAddCommentResponse>()
     let createCard = KanbanScript<KanbanCreateCardRequest, KanbanCardMutationEnvelope>()
-    let bulk = KanbanScript<KanbanBulkActionRequest, KanbanBulkActionEnvelope>()
+    let bulk = KanbanScript<KanbanBulkActionRequest, KanbanWriteReply>()
     let editCard = KanbanScript<KanbanEditCardRequest, KanbanCardMutationEnvelope>()
     let status = KanbanScript<KanbanCardStatusRequest, KanbanCardMutationEnvelope>()
     let block = KanbanScript<KanbanCardActionRequest, KanbanCardMutationEnvelope>()
@@ -89,10 +89,10 @@ final class KanbanFake: KanbanDataClient {
 
     func kanbanConfiguration() async throws -> KanbanConfiguration { try await configuration.answer(()) }
     func kanbanBoards() async throws -> KanbanBoardsResponse { try await boards.answer(()) }
-    func createKanbanBoard(_ request: KanbanCreateBoardRequest) async throws -> KanbanBoardMutationEnvelope { try await createBoard.answer(request) }
-    func editKanbanBoard(_ request: KanbanEditBoardRequest) async throws -> KanbanBoardMutationEnvelope { try await editBoard.answer(request) }
-    func archiveKanbanBoard(_ request: KanbanBoardMutationRequest) async throws -> KanbanBoardMutationEnvelope { try await archiveBoard.answer(request) }
-    func makeKanbanBoardActive(_ request: KanbanBoardMutationRequest) async throws -> KanbanBoardMutationEnvelope { try await makeBoardActive.answer(request) }
+    func createKanbanBoard(_ request: KanbanCreateBoardRequest) async throws -> KanbanWriteReply { try await createBoard.answer(request) }
+    func editKanbanBoard(_ request: KanbanEditBoardRequest) async throws -> KanbanWriteReply { try await editBoard.answer(request) }
+    func archiveKanbanBoard(_ request: KanbanBoardMutationRequest) async throws -> KanbanWriteReply { try await archiveBoard.answer(request) }
+    func makeKanbanBoardActive(_ request: KanbanBoardMutationRequest) async throws -> KanbanWriteReply { try await makeBoardActive.answer(request) }
     func dispatchKanban(_ request: KanbanDispatchRequest) async throws -> KanbanDispatchResult { try await dispatch.answer(request) }
     func kanbanBoard(_ request: KanbanBoardRequest) async throws -> KanbanBoardSnapshot { try await board.answer(request) }
     func kanbanStats(board: String) async throws -> KanbanStats { try await stats.answer(board) }
@@ -102,7 +102,7 @@ final class KanbanFake: KanbanDataClient {
     func kanbanWorkerLog(_ request: KanbanWorkerLogRequest) async throws -> KanbanWorkerLog { try await log.answer(request) }
     func addKanbanComment(_ request: KanbanAddCommentRequest) async throws -> KanbanAddCommentResponse { try await comment.answer(request) }
     func createKanbanCard(_ request: KanbanCreateCardRequest) async throws -> KanbanCardMutationEnvelope { try await createCard.answer(request) }
-    func performKanbanBulkAction(_ request: KanbanBulkActionRequest) async throws -> KanbanBulkActionEnvelope { try await bulk.answer(request) }
+    func performKanbanBulkAction(_ request: KanbanBulkActionRequest) async throws -> KanbanWriteReply { try await bulk.answer(request) }
     func editKanbanCard(_ request: KanbanEditCardRequest) async throws -> KanbanCardMutationEnvelope { try await editCard.answer(request) }
     func setKanbanCardStatus(_ request: KanbanCardStatusRequest) async throws -> KanbanCardMutationEnvelope { try await status.answer(request) }
     func blockKanbanCard(_ request: KanbanCardActionRequest) async throws -> KanbanCardMutationEnvelope { try await block.answer(request) }

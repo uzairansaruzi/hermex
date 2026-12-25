@@ -23,8 +23,6 @@ final class KanbanEventStreamClientTests: XCTestCase {
         XCTAssertEqual(cursor, 8)
         XCTAssertEqual(frameID, 8)
         XCTAssertEqual(events.first?.eventID, 8)
-        XCTAssertEqual(events.first?.cardID, "CARD-8")
-        XCTAssertEqual(events.first?.kind, "future_kind")
     }
 
     func testMalformedKnownFramesDoNotAdvanceAndUnknownTypesAreIgnored() {
@@ -53,7 +51,6 @@ final class KanbanEventStreamClientTests: XCTestCase {
         XCTAssertEqual(cursor, 2)
         XCTAssertNil(frameID)
         XCTAssertEqual(events.map(\.eventID), [2])
-        XCTAssertEqual(events.first?.cardID, "t_8aa1b5e6")
 
         XCTAssertEqual(KanbanStreamFrameDecoder.decodeSocketFrame(Data(#"{"type":"hello"}"#.utf8)), .ignored)
         for malformed in [#"{"events":[],"cursor":-1}"#, #"{"events":[]}"#, #"{"cursor":"2"}"#, "not json"] {

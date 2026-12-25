@@ -12,7 +12,6 @@ struct DefaultProfilePickerView: View {
     let onSave: (DefaultProfileSelection) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isLoading = false
@@ -151,77 +150,20 @@ struct DefaultProfilePickerView: View {
 
     private func profileRow(_ profile: ProfileSummary) -> some View {
         let selected = isSelected(profile)
-        let inFlight = isSaving && selectedProfileName == profile.normalizedName
 
-        return Button {
+        return PickerSelectionRow(
+            title: profile.displayName,
+            details: profileDetails(profile),
+            providerID: profile.provider,
+            badge: selected
+                ? String(localized: "Selected")
+                : profile.isDefault == true ? String(localized: "Server Default") : nil,
+            isSelected: selected,
+            isBusy: isSaving && selectedProfileName == profile.normalizedName
+        ) {
             Task { await save(profile) }
-        } label: {
-            HStack(spacing: 12) {
-                if ProviderGlyphKind.resolve(providerID: profile.provider) != nil {
-                    ProviderGlyph(providerID: profile.provider)
-                        .frame(width: 17, height: 17)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(profile.displayName)
-                            .font(AppFont.body())
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-
-                        if selected {
-                            ProfileStatusBadge(title: String(localized: "Selected"), isInverted: true)
-                        } else if profile.isDefault == true {
-                            ProfileStatusBadge(title: String(localized: "Server Default"), isInverted: false)
-                        }
-                    }
-
-                    if let details = profileDetails(profile) {
-                        Text(details)
-                            .font(AppFont.caption())
-                            .foregroundStyle(
-                                selected ? Color(.appCanvas).opacity(0.7) : Color(.appTextSecondary)
-                            )
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                    }
-                }
-
-                Spacer(minLength: 0)
-
-                if inFlight {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(selected ? Color(.appCanvas) : Color(.appText))
-                } else if selected {
-                    Image(systemName: "checkmark")
-                        .font(AppFont.body(weight: .semibold))
-                        .accessibilityHidden(true)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: PickerRowMetrics.minHeight, alignment: .leading)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .pickerSelectionPill(isSelected: selected)
         .disabled(isSaving || profile.normalizedName == nil)
-        .accessibilityLabel(profileAccessibilityLabel(for: profile))
-        .accessibilityValue(profileAccessibilityValue(for: profile))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func profileAccessibilityLabel(for profile: ProfileSummary) -> String {
-        guard let details = profileDetails(profile) else {
-            return profile.displayName
-        }
-
-        return "\(profile.displayName), \(details)"
-    }
-
-    private func profileAccessibilityValue(for profile: ProfileSummary) -> String {
-        if isSelected(profile) {
-            return String(localized: "Selected")
-        }
-
-        return profile.isDefault == true ? String(localized: "Server Default") : ""
     }
 
     private func isSelected(_ profile: ProfileSummary) -> Bool {
@@ -461,22 +403,5 @@ private struct CreateProfileSheet: View {
         } catch {
             errorMessage = error.localizedDescription
         }
-    }
-}
-
-private struct ProfileStatusBadge: View {
-    let title: String
-    let isInverted: Bool
-
-    var body: some View {
-        Text(title)
-            .font(AppFont.caption2(weight: .semibold))
-            .foregroundStyle(isInverted ? Color(.appCanvas) : Color.accentColor)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(
-                isInverted ? Color(.appCanvas).opacity(0.22) : Color.accentColor.opacity(0.12),
-                in: Capsule(style: .continuous)
-            )
     }
 }

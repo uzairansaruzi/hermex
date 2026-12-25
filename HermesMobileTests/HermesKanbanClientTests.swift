@@ -206,7 +206,6 @@ import XCTest
         ))
 
         XCTAssertEqual(envelope.card?.cardID, "t_5ff898b1")
-        XCTAssertEqual(envelope.readOnly, false)
         XCTAssertEqual(writes(), ["POST /api/plugins/kanban/tasks?board=default"])
         XCTAssertEqual(body(of: "POST /api/plugins/kanban/tasks"), .object([
             "title": .string("Shape the next slice"), "assignee": .null, "tenant": .string("app"),
@@ -332,7 +331,6 @@ import XCTest
 
         XCTAssertNoThrow(try KanbanDependencyMutationValidator.validate(envelope, request: request))
         XCTAssertEqual([envelope.prerequisiteID, envelope.dependentID], ["t_017edf3a", "t_9b1c2d3e"])
-        XCTAssertEqual(envelope.readOnly, false)
         XCTAssertEqual(writes(), ["DELETE /api/plugins/kanban/links?board=default&parent_id=t_017edf3a&child_id=t_9b1c2d3e"])
     }
 
@@ -479,9 +477,9 @@ import XCTest
     func testARefusalCarriesTheHostsDetail() async {
         let rows: [(reply: HermesHostFixture.Reply, error: Error)] = [
             (.json(409, .object(["detail": .string("status transition to 'blocked' not valid from current state")])),
-             KanbanWriteRefusal(status: 409, message: "status transition to 'blocked' not valid from current state")),
+             KanbanWriteRefusal(message: "status transition to 'blocked' not valid from current state")),
             (.json(400, .object(["detail": .string("unknown status: bogus")])),
-             KanbanWriteRefusal(status: 400, message: "unknown status: bogus")),
+             KanbanWriteRefusal(message: "unknown status: bogus")),
             (.json(409, .object([:])), BotFailure.rejected(409)),
             (.json(500, .object(["detail": .string("boom")])), BotFailure.rejected(500))
         ]
@@ -510,7 +508,7 @@ import XCTest
             _ = try await client.terminateKanbanRun(runID: 2, board: "default")
             XCTFail("an ended run is refused")
         } catch {
-            XCTAssertEqual(error as? KanbanWriteRefusal, KanbanWriteRefusal(status: 409, message: "run 2 already ended"))
+            XCTAssertEqual(error as? KanbanWriteRefusal, KanbanWriteRefusal(message: "run 2 already ended"))
         }
 
         XCTAssertEqual(reclaimed.ok, true)

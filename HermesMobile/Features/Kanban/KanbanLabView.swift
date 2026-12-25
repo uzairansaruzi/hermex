@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 enum KanbanCardAction: Equatable {
     case move(String)
@@ -9,20 +8,6 @@ enum KanbanCardAction: Equatable {
     case archive
     case reclaim
     case terminateRun(Int)
-}
-
-enum KanbanCardRowPrimaryAction: Equatable {
-    case openDetail(String)
-    case toggleSelection(String)
-
-    static func resolve(for card: KanbanCard, isSelecting: Bool) -> Self? {
-        guard let cardID = card.cardID else { return nil }
-        return isSelecting ? .toggleSelection(cardID) : .openDetail(cardID)
-    }
-
-    static func focusTarget(afterDismissing cardID: String, visibleCards: [KanbanCard]) -> String? {
-        visibleCards.contains { $0.cardID == cardID } ? cardID : nil
-    }
 }
 
 struct KanbanPendingCardAction: Identifiable, Equatable {
@@ -71,53 +56,7 @@ private struct KanbanCompletionPrompt: ViewModifier {
     }
 }
 
-enum KanbanDispatcherPresentation {
-    static func hasResult(_ state: KanbanDispatchState?) -> Bool {
-        guard let state, state.result != nil else { return false }
-        switch state.phase {
-        case .succeeded, .outcomeUncertain:
-            return true
-        case .submitting, .reconciling, .refused, .failed, .boardUnavailable:
-            return false
-        }
-    }
-
-    static func requiresAttention(_ state: KanbanDispatchState?) -> Bool {
-        state?.phase == .outcomeUncertain && state?.result == nil
-    }
-
-    static func toolbarSystemImage(for state: KanbanDispatchState?) -> String {
-        if requiresAttention(state) {
-            return "exclamationmark.circle.fill"
-        }
-        if hasResult(state) {
-            return "bolt.horizontal.circle.fill"
-        }
-        return "bolt.horizontal.circle"
-    }
-
-    static func toolbarAccessibilityLabel(for state: KanbanDispatchState?) -> String {
-        if requiresAttention(state) {
-            return String(localized: "Dispatcher, attention required")
-        }
-        if hasResult(state) {
-            return String(localized: "Dispatcher, result available")
-        }
-        return String(localized: "Dispatcher")
-    }
-}
-
 enum KanbanHeaderPresentation {
-    static func overflowSystemImage(hasActiveFilters: Bool) -> String {
-        hasActiveFilters ? "ellipsis.circle.fill" : "ellipsis.circle"
-    }
-
-    static func cardFiltersSystemImage(hasActiveFilters: Bool) -> String {
-        hasActiveFilters
-            ? "line.3.horizontal.decrease.circle.fill"
-            : "line.3.horizontal.decrease.circle"
-    }
-
     static func boardPickerMaxWidth(barWidth: CGFloat, trailingGroupWidth: CGFloat) -> CGFloat {
         let leadingReserve: CGFloat = 72
         let trailingReserve = min(trailingGroupWidth, 168 * 1.4) + 28
@@ -154,6 +93,66 @@ struct KanbanFiltersDraft {
             includeArchived: includesArchived,
             onlyMine: onlyMine
         )
+    }
+}
+
+private struct KanbanStatusStrip: View {
+    let model: KanbanFeatureState
+    let counts: [String: Int]
+    @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = 56
+
+    var body: some View {
+        let statuses = model.availableStatuses
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(statuses, id: \.self) { status in
+                        chip(status, count: counts[status, default: 0])
+                    }
+                }
+                .padding(.horizontal)
+                .frame(height: height)
+            }
+            .frame(height: height)
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
+            .hidesScrollEdgeEffect(.top)
+            .onChange(of: model.selectedStatus, initial: true) { proxy.scrollTo(model.selectedStatus) }
+            .onChange(of: statuses) { proxy.scrollTo(model.selectedStatus) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in
+                proxy.scrollTo(model.selectedStatus)
+            }
+        }
+    }
+
+    private func chip(_ status: String, count: Int) -> some View {
+        let presentation = KanbanStatusPresentation(status)
+        let isSelected = model.selectedStatus == status
+        return Button {
+            model.selectedStatus = status
+        } label: {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(isSelected || count > 0 ? presentation.color : Color(.appFill))
+                    .frame(width: 8, height: 8)
+                Text(verbatim: presentation.title)
+                    .font(AppFont.subheadline(weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(Color(isSelected || count > 0 ? .appText : .appTextSecondary))
+                Text(count, format: .number)
+                    .font(AppFont.footnote(weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(Color(isSelected ? .appText : .appTextSecondary))
+            }
+            .padding(.horizontal, 10)
+            .frame(height: max(44, height - 12))
+            .background(isSelected ? Color(.appFillSecondary) : .clear, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String.localizedStringWithFormat(
+            String(localized: "%@, %@"), presentation.title, KanbanCountFormatter.cards(count)
+        ))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .id(status)
     }
 }
 
@@ -299,10 +298,7 @@ struct KanbanStatusFocusView: View {
             guard currentCardID == nil, let previousCardID else { return }
             Task { @MainActor in
                 await Task.yield()
-                focusedCardID = KanbanCardRowPrimaryAction.focusTarget(
-                    afterDismissing: previousCardID,
-                    visibleCards: model.visibleCards
-                )
+                focusedCardID = model.visibleCards.contains { $0.cardID == previousCardID } ? previousCardID : nil
             }
         }
         .alert(
@@ -918,7 +914,7 @@ struct KanbanStatusFocusView: View {
     private var statusSelector: some View {
         let counts = model.statusCounts
         return HStack(spacing: 0) {
-            KanbanStatusSelector(model: model, counts: counts)
+            KanbanStatusStrip(model: model, counts: counts)
             Menu {
                 Picker("Status", selection: $model.selectedStatus) {
                     ForEach(model.availableStatuses, id: \.self) { status in
@@ -935,253 +931,6 @@ struct KanbanStatusFocusView: View {
             }
             .accessibilityLabel("Status")
             .accessibilityValue(KanbanStatusPresentation(model.selectedStatus).title)
-        }
-    }
-
-    private struct KanbanStatusSelector: UIViewRepresentable {
-        @Bindable var model: KanbanFeatureState
-        let counts: [String: Int]
-        @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = 56
-
-        func makeCoordinator() -> Coordinator {
-            Coordinator(parent: self)
-        }
-
-        func makeUIView(context: Context) -> UIScrollView {
-            let scrollView = KanbanStatusScrollView()
-            scrollView.alwaysBounceHorizontal = false
-            scrollView.alwaysBounceVertical = false
-            scrollView.delaysContentTouches = false
-            scrollView.isDirectionalLockEnabled = true
-            scrollView.showsHorizontalScrollIndicator = false
-            scrollView.showsVerticalScrollIndicator = false
-            scrollView.refreshControl = nil
-            scrollView.accessibilityIdentifier = "KanbanStatusSelector"
-            context.coordinator.install(in: scrollView)
-            return scrollView
-        }
-
-        func updateUIView(_ scrollView: UIScrollView, context: Context) {
-            context.coordinator.parent = self
-            context.coordinator.update(height: height, dynamicTypeSize: context.environment.dynamicTypeSize)
-        }
-
-        @MainActor
-        final class KanbanStatusScrollView: UIScrollView {
-            weak var selection: UIView? {
-                didSet {
-                    guard oldValue !== selection else { return }
-                    revealedWidth = nil
-                    setNeedsLayout()
-                }
-            }
-            private var revealedWidth: CGFloat?
-
-            override func layoutSubviews() {
-                super.layoutSubviews()
-                guard let selection, !selection.bounds.isEmpty, bounds.width > 0, revealedWidth != bounds.width else { return }
-                revealedWidth = bounds.width
-                let frame = selection.convert(selection.bounds, to: self)
-                scrollRectToVisible(frame.insetBy(dx: -8, dy: 0), animated: false)
-            }
-
-            override func touchesShouldCancel(in view: UIView) -> Bool {
-                true
-            }
-        }
-
-        func sizeThatFits(
-            _ proposal: ProposedViewSize,
-            uiView: UIScrollView,
-            context: Context
-        ) -> CGSize? {
-            CGSize(width: proposal.width ?? uiView.intrinsicContentSize.width, height: height)
-        }
-
-        @MainActor
-        final class Coordinator: NSObject {
-            var parent: KanbanStatusSelector
-            private let stackView = UIStackView()
-            private var controls: [String: KanbanStatusControl] = [:]
-            private var orderedStatuses: [String] = []
-
-            init(parent: KanbanStatusSelector) {
-                self.parent = parent
-            }
-
-            func install(in scrollView: UIScrollView) {
-                stackView.axis = .horizontal
-                stackView.alignment = .center
-                stackView.spacing = 4
-                stackView.translatesAutoresizingMaskIntoConstraints = false
-                scrollView.addSubview(stackView)
-                let tapRecognizer = UITapGestureRecognizer(
-                    target: self,
-                    action: #selector(selectStatus(at:))
-                )
-                tapRecognizer.cancelsTouchesInView = false
-                scrollView.addGestureRecognizer(tapRecognizer)
-
-                NSLayoutConstraint.activate([
-                    stackView.leadingAnchor.constraint(
-                        equalTo: scrollView.contentLayoutGuide.leadingAnchor,
-                        constant: 16
-                    ),
-                    stackView.trailingAnchor.constraint(
-                        equalTo: scrollView.contentLayoutGuide.trailingAnchor,
-                        constant: -16
-                    ),
-                    stackView.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
-                    stackView.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
-                    stackView.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
-                ])
-            }
-
-            func update(height: CGFloat, dynamicTypeSize: DynamicTypeSize) {
-                let statuses = parent.model.availableStatuses
-                if statuses != orderedStatuses {
-                    rebuild(statuses)
-                }
-
-                let controlHeight = max(44, height - 12)
-                for status in statuses {
-                    let presentation = KanbanStatusPresentation(status)
-                    controls[status]?.update(
-                        title: presentation.title,
-                        count: parent.counts[status, default: 0],
-                        color: UIColor(presentation.color),
-                        isSelected: parent.model.selectedStatus == status,
-                        height: controlHeight,
-                        dynamicTypeSize: dynamicTypeSize
-                    )
-                }
-                let scrollView = stackView.superview as? KanbanStatusScrollView
-                scrollView?.selection = controls[parent.model.selectedStatus]
-            }
-
-            private func rebuild(_ statuses: [String]) {
-                orderedStatuses = statuses
-                for view in stackView.arrangedSubviews {
-                    stackView.removeArrangedSubview(view)
-                    view.removeFromSuperview()
-                }
-                controls.removeAll()
-
-                for status in statuses {
-                    let control = KanbanStatusControl()
-                    control.status = status
-                    control.addTarget(
-                        self,
-                        action: #selector(selectStatus(_:)),
-                        for: [.touchUpInside, .primaryActionTriggered]
-                    )
-                    stackView.addArrangedSubview(control)
-                    controls[status] = control
-                }
-            }
-
-            @objc
-            private func selectStatus(_ sender: KanbanStatusControl) {
-                parent.model.selectedStatus = sender.status
-            }
-
-            @objc
-            private func selectStatus(at recognizer: UITapGestureRecognizer) {
-                guard recognizer.state == .ended else { return }
-                let location = recognizer.location(in: stackView)
-                guard let control = stackView.arrangedSubviews
-                    .compactMap({ $0 as? KanbanStatusControl })
-                    .first(where: { $0.frame.contains(location) })
-                else { return }
-                parent.model.selectedStatus = control.status
-            }
-        }
-
-        @MainActor
-        final class KanbanStatusControl: UIControl {
-            var status = ""
-            private let dotView = UIView()
-            private let titleLabel = UILabel()
-            private let countLabel = UILabel()
-            private let stackView = UIStackView()
-            private var heightConstraint: NSLayoutConstraint?
-
-            override init(frame: CGRect) {
-                super.init(frame: frame)
-                isAccessibilityElement = true
-                layer.cornerCurve = .continuous
-
-                dotView.translatesAutoresizingMaskIntoConstraints = false
-                dotView.layer.cornerRadius = 4
-                NSLayoutConstraint.activate([
-                    dotView.widthAnchor.constraint(equalToConstant: 8),
-                    dotView.heightAnchor.constraint(equalToConstant: 8)
-                ])
-
-                titleLabel.adjustsFontForContentSizeCategory = true
-                titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-                countLabel.adjustsFontForContentSizeCategory = true
-                countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-                stackView.axis = .horizontal
-                stackView.alignment = .center
-                stackView.spacing = 6
-                stackView.translatesAutoresizingMaskIntoConstraints = false
-                stackView.addArrangedSubview(dotView)
-                stackView.addArrangedSubview(titleLabel)
-                stackView.addArrangedSubview(countLabel)
-                addSubview(stackView)
-
-                NSLayoutConstraint.activate([
-                    stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-                    stackView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-                    stackView.centerYAnchor.constraint(equalTo: centerYAnchor)
-                ])
-            }
-
-            @available(*, unavailable)
-            required init?(coder: NSCoder) {
-                fatalError("init(coder:) has not been implemented")
-            }
-
-            func update(
-                title: String,
-                count: Int,
-                color: UIColor,
-                isSelected: Bool,
-                height: CGFloat,
-                dynamicTypeSize: DynamicTypeSize
-            ) {
-                titleLabel.text = title
-                let preferredTitleFont = UIFont.preferredFont(forTextStyle: .subheadline, at: dynamicTypeSize)
-                titleLabel.font = .app(
-                    size: preferredTitleFont.pointSize,
-                    weight: isSelected ? .semibold : .regular
-                )
-                titleLabel.textColor = isSelected || count > 0 ? .appText : .appTextSecondary
-                countLabel.font = .app(
-                    size: UIFont.preferredFont(forTextStyle: .footnote, at: dynamicTypeSize).pointSize,
-                    weight: isSelected ? .semibold : .regular
-                )
-                countLabel.textColor = isSelected ? .appText : .appTextSecondary
-                countLabel.text = count.formatted()
-                dotView.backgroundColor = isSelected || count > 0 ? color : .appFill
-                self.isSelected = isSelected
-                backgroundColor = isSelected ? .appFillSecondary : .clear
-                layer.cornerRadius = height / 2
-                accessibilityLabel = String.localizedStringWithFormat(
-                    String(localized: "%@, %@"),
-                    title,
-                    KanbanCountFormatter.cards(count)
-                )
-                accessibilityTraits = isSelected ? [.button, .selected] : .button
-
-                if heightConstraint?.constant != height {
-                    heightConstraint?.isActive = false
-                    heightConstraint = heightAnchor.constraint(equalToConstant: height)
-                    heightConstraint?.isActive = true
-                }
-            }
         }
     }
 
@@ -1283,15 +1032,13 @@ struct KanbanStatusFocusView: View {
     }
 
     private func activateCard(_ card: KanbanCard) {
-        switch KanbanCardRowPrimaryAction.resolve(for: card, isSelecting: model.isSelectingCards) {
-        case let .openDetail(cardID):
-            focusedCardID = cardID
-            presentedCardID = cardID
-        case .toggleSelection:
+        guard let cardID = card.cardID else { return }
+        if model.isSelectingCards {
             model.toggleCardSelection(card)
             selectionControlsAreFocused = true
-        case nil:
-            break
+        } else {
+            focusedCardID = cardID
+            presentedCardID = cardID
         }
     }
 
@@ -1494,6 +1241,15 @@ struct KanbanStatusFocusView: View {
         )
     }
 
+    private var dispatcherButton: (systemImage: String, label: LocalizedStringKey) {
+        let dispatch = model.dispatchState
+        return switch (dispatch?.phase, dispatch?.result) {
+        case (.outcomeUncertain, nil): ("exclamationmark.circle.fill", "Dispatcher, attention required")
+        case (.succeeded, .some), (.outcomeUncertain, .some): ("bolt.horizontal.circle.fill", "Dispatcher, result available")
+        default: ("bolt.horizontal.circle", "Dispatcher")
+        }
+    }
+
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .principal) {
@@ -1557,15 +1313,11 @@ struct KanbanStatusFocusView: View {
             } label: {
                 Label(
                     "Dispatcher",
-                    systemImage: KanbanDispatcherPresentation.toolbarSystemImage(
-                        for: model.dispatchState
-                    )
+                    systemImage: dispatcherButton.systemImage
                 )
             }
             .frame(minWidth: 44, minHeight: 44)
-            .accessibilityLabel(
-                Text(KanbanDispatcherPresentation.toolbarAccessibilityLabel(for: model.dispatchState))
-            )
+            .accessibilityLabel(dispatcherButton.label)
             .accessibilityFocused($dispatcherButtonIsFocused)
 
             if model.isSelectingCards {
@@ -1592,17 +1344,13 @@ struct KanbanStatusFocusView: View {
                     } label: {
                         Label(
                             "Card Filters",
-                            systemImage: KanbanHeaderPresentation.cardFiltersSystemImage(
-                                hasActiveFilters: model.hasActiveFilters
-                            )
+                            systemImage: model.hasActiveFilters
+                                ? "line.3.horizontal.decrease.circle.fill"
+                                : "line.3.horizontal.decrease.circle"
                         )
                     }
                 } label: {
-                    Image(
-                        systemName: KanbanHeaderPresentation.overflowSystemImage(
-                            hasActiveFilters: model.hasActiveFilters
-                        )
-                    )
+                    Image(systemName: model.hasActiveFilters ? "ellipsis.circle.fill" : "ellipsis.circle")
                 }
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel(Text("More"))
@@ -2407,16 +2155,8 @@ enum KanbanBoardAccessibility {
             parts.append(description)
         }
         parts.append(KanbanCountFormatter.cards(board.total ?? 0))
-        let status = statusValue(isBrowsing: false, isActive: isActive)
-        if !status.isEmpty { parts.append(status) }
+        if isActive { parts.append(String(localized: "Active")) }
         return parts.joined(separator: ", ")
-    }
-
-    static func statusValue(isBrowsing: Bool, isActive: Bool) -> String {
-        var statuses: [String] = []
-        if isBrowsing { statuses.append(String(localized: "Browsing")) }
-        if isActive { statuses.append(String(localized: "Active")) }
-        return statuses.joined(separator: ", ")
     }
 }
 
@@ -2471,9 +2211,8 @@ struct KanbanBoardRowPresentation: Equatable {
 
 enum KanbanBulkAccessibility {
     static func selectionLabel(_ card: KanbanCard, isSelected: Bool) -> String {
-        var parts = [KanbanCardAccessibility.summary(card)]
-        if isSelected { parts.append(String(localized: "Selected")) }
-        return parts.joined(separator: ", ")
+        let summary = KanbanCardAccessibility.summary(card)
+        return isSelected ? "\(summary), \(String(localized: "Selected"))" : summary
     }
 
     static func resultLabel(_ summary: KanbanBulkActionSummary) -> String {

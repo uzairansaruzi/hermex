@@ -134,27 +134,40 @@ struct CronJobEditorSheet: View {
                 }
 
                 Section {
-                    CronJobSkillsRow(
-                        selection: draft.skills,
+                    CronJobPickerRow(
+                        title: "Skills",
+                        value: draft.skills.isEmpty ? String(localized: "None") : draft.skills.joined(separator: ", "),
+                        isPlaceholder: draft.skills.isEmpty,
+                        hint: "Opens the task skills picker.",
                         errorMessage: configuration.skillsErrorMessage,
-                        isLoading: configuration.isLoadingSkills,
-                        action: { isPresentingSkillsPicker = true },
-                        onRetry: { Task { await configuration.loadSkills() } }
+                        onRetry: { Task { await configuration.loadSkills() } },
+                        action: { isPresentingSkillsPicker = true }
                     )
 
-                    CronJobModelRow(selection: modelSelection) {
-                        isPresentingModelPicker = true
+                    CronJobPickerRow(
+                        title: "Model",
+                        value: modelSelection.map { ModelDisplayNames.displayLabel(for: $0.id, displayName: $0.displayName) }
+                            ?? String(localized: "Server default"),
+                        detail: modelSelection?.providerID,
+                        hint: "Opens the task model picker.",
+                        action: { isPresentingModelPicker = true }
+                    )
+
+                    if locksProfile {
+                        LabeledContent("Profile") {
+                            Text(verbatim: profileTitle)
+                                .lineLimit(2)
+                        }
+                    } else {
+                        CronJobPickerRow(
+                            title: "Profile",
+                            value: profileTitle,
+                            hint: "Opens the task profile picker.",
+                            errorMessage: configuration.profilesErrorMessage,
+                            onRetry: { Task { await configuration.loadProfiles() } },
+                            action: { isPresentingProfilePicker = true }
+                        )
                     }
-
-                    CronJobProfileRow(
-                        profileName: draft.profile,
-                        profiles: configuration.profiles,
-                        errorMessage: configuration.profilesErrorMessage,
-                        isLoading: configuration.isLoadingProfiles,
-                        isLocked: locksProfile,
-                        action: { isPresentingProfilePicker = true },
-                        onRetry: { Task { await configuration.loadProfiles() } }
-                    )
                 } header: {
                     Text("Configuration")
                 }
@@ -346,6 +359,11 @@ struct CronJobEditorSheet: View {
                 draft.schedule = selection.expression(preserving: initialDraft.schedule)
             }
         }
+    }
+
+    private var profileTitle: String {
+        guard let name = draft.trimmedProfile else { return String(localized: "Server default") }
+        return configuration.profiles.first { $0.normalizedName == name }?.displayName ?? name
     }
 
     private var modelSelection: ModelCatalogOption? {

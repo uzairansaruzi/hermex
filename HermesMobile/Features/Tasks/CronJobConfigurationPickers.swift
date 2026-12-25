@@ -21,20 +21,25 @@ enum CronJobModelSelection {
     }
 }
 
-struct CronJobModelRow: View {
-    let selection: ModelCatalogOption?
+struct CronJobPickerRow: View {
+    let title: LocalizedStringKey
+    let value: String
+    var detail: String?
+    var isPlaceholder = false
+    let hint: LocalizedStringKey
+    var errorMessage: String?
+    var onRetry: () -> Void = {}
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            LabeledContent {
+            LabeledContent(title) {
                 HStack(spacing: 6) {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text(title)
-                            .foregroundStyle(.appPrimary)
-
-                        if let providerID = selection?.providerID {
-                            Text(verbatim: providerID)
+                        Text(verbatim: value)
+                            .foregroundStyle(isPlaceholder ? .appSecondary : .appPrimary)
+                        if let detail {
+                            Text(verbatim: detail)
                                 .font(AppFont.caption())
                                 .foregroundStyle(.appSecondary)
                         }
@@ -42,75 +47,20 @@ struct CronJobModelRow: View {
                     .multilineTextAlignment(.trailing)
                     .lineLimit(2)
 
-                    CronJobPickerChevron()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(AppFont.caption2(weight: .semibold))
+                        .foregroundStyle(.appTertiary)
+                        .accessibilityHidden(true)
                 }
-            } label: {
-                Text("Model")
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Model"))
-        .accessibilityValue(accessibilityValue)
-        .accessibilityHint("Opens the task model picker.")
-    }
+        .accessibilityLabel(title)
+        .accessibilityValue([value, detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityHint(hint)
 
-    private var title: String {
-        selection.map { ModelDisplayNames.displayLabel(for: $0.id, displayName: $0.displayName) } ?? String(localized: "Server default")
-    }
-
-    private var accessibilityValue: Text {
-        guard let selection else { return Text("Server default") }
-        let modelLabel = ModelDisplayNames.displayLabel(for: selection.id, displayName: selection.displayName)
-        guard let providerID = selection.providerID else { return Text(verbatim: modelLabel) }
-        return Text(verbatim: "\(modelLabel), \(providerID)")
-    }
-}
-
-struct CronJobProfileRow: View {
-    let profileName: String
-    let profiles: [ProfileSummary]
-    let errorMessage: String?
-    let isLoading: Bool
-    var isLocked = false
-    let action: () -> Void
-    let onRetry: () -> Void
-
-    var body: some View {
-        if isLocked {
-            LabeledContent {
-                Text(verbatim: title)
-                    .lineLimit(2)
-            } label: {
-                Text("Profile")
-            }
-        } else {
-            picker
-        }
-    }
-
-    @ViewBuilder
-    private var picker: some View {
-        Button(action: action) {
-            LabeledContent {
-                HStack(spacing: 6) {
-                    Text(title)
-                        .foregroundStyle(.appPrimary)
-                        .lineLimit(2)
-
-                    CronJobPickerChevron()
-                }
-            } label: {
-                Text("Profile")
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("Profile"))
-        .accessibilityValue(Text(verbatim: title))
-        .accessibilityHint("Opens the task profile picker.")
-
-        if let errorMessage, !isLoading {
+        if let errorMessage {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(verbatim: errorMessage)
                     .font(AppFont.caption())
@@ -125,23 +75,6 @@ struct CronJobProfileRow: View {
             }
         }
     }
-
-    private var title: String {
-        guard let name = CronJobModelSelection.nonEmpty(profileName) else {
-            return String(localized: "Server default")
-        }
-
-        return profiles.first { $0.normalizedName == name }?.displayName ?? name
-    }
-}
-
-struct CronJobPickerChevron: View {
-    var body: some View {
-        Image(systemName: "chevron.up.chevron.down")
-            .font(AppFont.caption2(weight: .semibold))
-            .foregroundStyle(.appTertiary)
-            .accessibilityHidden(true)
-    }
 }
 
 struct CronJobProfilePickerSheet: View {
@@ -153,7 +86,6 @@ struct CronJobProfilePickerSheet: View {
     let onSelect: (String?) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var searchText = ""
 
@@ -225,31 +157,13 @@ struct CronJobProfilePickerSheet: View {
     }
 
     private var serverDefaultRow: some View {
-        let selected = CronJobModelSelection.nonEmpty(selectedProfileName) == nil
-
-        return Button {
+        PickerSelectionRow(
+            title: String(localized: "Server default"),
+            isSelected: CronJobModelSelection.nonEmpty(selectedProfileName) == nil
+        ) {
             onSelect(nil)
             dismiss()
-        } label: {
-            HStack(spacing: 12) {
-                Text("Server default")
-                    .font(AppFont.body())
-                    .lineLimit(2)
-
-                Spacer(minLength: 0)
-
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(AppFont.body(weight: .semibold))
-                        .accessibilityHidden(true)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: PickerRowMetrics.minHeight, alignment: .leading)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .pickerSelectionPill(isSelected: selected)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var trimmedSearchQuery: String {
@@ -284,49 +198,16 @@ struct CronJobProfilePickerSheet: View {
     }
 
     private func profileRow(_ profile: ProfileSummary) -> some View {
-        let selected = profile.normalizedName == CronJobModelSelection.nonEmpty(selectedProfileName)
-
-        return Button {
+        PickerSelectionRow(
+            title: profile.displayName,
+            details: Self.details(for: profile),
+            providerID: profile.provider,
+            isSelected: profile.normalizedName == CronJobModelSelection.nonEmpty(selectedProfileName)
+        ) {
             onSelect(profile.normalizedName)
             dismiss()
-        } label: {
-            HStack(spacing: 12) {
-                if ProviderGlyphKind.resolve(providerID: profile.provider) != nil {
-                    ProviderGlyph(providerID: profile.provider)
-                        .frame(width: 17, height: 17)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(profile.displayName)
-                        .font(AppFont.body())
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-
-                    if let details = Self.details(for: profile) {
-                        Text(details)
-                            .font(AppFont.caption())
-                            .foregroundStyle(
-                                selected ? Color(.appCanvas).opacity(0.7) : Color(.appTextSecondary)
-                            )
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                    }
-                }
-
-                Spacer(minLength: 0)
-
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(AppFont.body(weight: .semibold))
-                        .accessibilityHidden(true)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: PickerRowMetrics.minHeight, alignment: .leading)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .pickerSelectionPill(isSelected: selected)
         .disabled(profile.normalizedName == nil)
-        .accessibilityLabel(Self.details(for: profile).map { "\(profile.displayName), \($0)" } ?? profile.displayName)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     static func details(for profile: ProfileSummary) -> String? {
