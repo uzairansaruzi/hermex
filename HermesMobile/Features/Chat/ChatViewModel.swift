@@ -267,6 +267,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     @ObservationIgnored private var patchesStreamingReplyInPlace = false
     private(set) var isLoading = false
     private(set) var isLoadingOlderMessages = false
+    private(set) var awaitsRestOfNewestPage = false {
+        didSet { if awaitsRestOfNewestPage { restOfNewestPageRequest += 1 } }
+    }
+    private(set) var restOfNewestPageRequest = 0
     var earlierHistoryOffset: Int { hermesTurn?.earlierHistoryOffset ?? 0 }
     private(set) var isStartingChat = false
     private(set) var isSendingVoiceNote = false
@@ -2254,11 +2258,26 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     @discardableResult
+    func loadRestOfNewestPage(whenReady ready: () async throws -> Void = {}) async -> Bool {
+        guard let hermesTurn, awaitsRestOfNewestPage, !isLoadingOlderMessages else { return false }
+        let attempt = hermesTurn.engine.generation
+        isLoadingOlderMessages = true
+        let loaded = hermesTurn.holdsPartialPage ? await hermesTurn.loadOlderHistory(whenReady: ready) : false
+        isLoadingOlderMessages = false
+        let wasCutShort = Task.isCancelled || attempt != hermesTurn.engine.generation
+        awaitsRestOfNewestPage = wasCutShort && hermesTurn.holdsPartialPage
+        return loaded
+    }
+
+    @discardableResult
     func loadOlderMessages(modelContext: ModelContext? = nil) async -> Bool {
         if let hermesTurn {
             guard !isLoadingOlderMessages, hasOlderMessages else { return false }
             isLoadingOlderMessages = true
-            defer { isLoadingOlderMessages = false }
+            defer {
+                isLoadingOlderMessages = false
+                if awaitsRestOfNewestPage { restOfNewestPageRequest += 1 }
+            }
             return await hermesTurn.loadOlderHistory()
         }
         guard let sessionID else {
@@ -6093,7 +6112,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private func updateHermesRewindableMessageIDs() {
         var ids = Set<String>()
         var rewindable = false
-        for message in messages {
+        for message in messages where message.messageId.map(hermesHeldRowIDs.contains) != true {
             if Self.opensHermesTurn(message) { rewindable = Self.isHermesRewindable(message) }
             if rewindable, message.role == "assistant" || Self.opensHermesTurn(message) { ids.insert(message.id) }
         }
@@ -7541,6 +7560,9 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     @ObservationIgnored private var hermesHistoryGroupIDs: Set<String> = []
     private(set) var hermesCachedWorkAnchorIDs: Set<String> = []
+    @ObservationIgnored private var hermesHeldRowIDs: Set<String> = [] {
+        didSet { if hermesHeldRowIDs != oldValue { updateHermesRewindableMessageIDs() } }
+    }
     @ObservationIgnored private var hermesUnpromptedTurnStart: (index: Int, revision: Int)?
 
     static let hermesTranscriptBase = 1_000_000
@@ -7959,21 +7981,28 @@ extension ChatViewModel: HermesChatTurnDelegate {
     }
 
     func hermesReplaceTranscript(_ transcript: HermesChatTranscript) {
+        var held: [ChatMessage] = []
         if isViewingCachedData {
             let isBotChat = if case .canonicalChat = hermesTurn?.engine.target { true } else { false }
             guard transcript.newestCoverage != nil || isCachedCopyProvisional && !isBotChat else { return }
+            if hermesTurn?.holdsPartialPage == true, let first = transcript.messages.first?.messageId,
+               let index = messages.firstIndex(where: { $0.messageId == first }) {
+                held = Array(messages[..<index])
+            }
             isViewingCachedData = false
         }
-        hermesCachedWorkAnchorIDs = []
+        let heldIDs = Set(held.compactMap(\.messageId))
+        hermesCachedWorkAnchorIDs.formIntersection(heldIDs)
         resetPendingStreamingContentBuffers()
         let transcript = hermesKeepingResponseSpeeds(in: transcript)
-        let next = Self.hermesKeepingOwnRows(of: messages, in: transcript.messages + transcript.live)
+        let next = Self.hermesKeepingOwnRows(of: messages, in: held + transcript.messages + transcript.live)
             + (transcript.streamingReply.map { [$0] } ?? [])
         if let streamingAssistantMessageID, let resumed = transcript.streamingReply?.messageId {
             replySpeech?.replaceMessageID(streamingAssistantMessageID, with: resumed)
         }
         messagesOffset = Self.hermesMessagesOffset(keeping: messages, at: messagesOffset, in: next)
         messages = next
+        hermesHeldRowIDs = heldIDs
         transcriptRevision &+= 1
         hasOlderMessages = transcript.hasOlder
         setCompletedToolCallGroups(transcript.toolCallGroups)
@@ -8004,15 +8033,20 @@ extension ChatViewModel: HermesChatTurnDelegate {
 
     func hermesPrependHistory(_ transcript: HermesChatTranscript) {
         let transcript = hermesKeepingResponseSpeeds(in: transcript)
-        let shown = Set(messages.compactMap(\.messageId))
+        let start = messages.firstIndex { $0.messageId.map(hermesHeldRowIDs.contains) != true } ?? messages.endIndex
+        let kept = Array(messages[start...])
+        let shown = Set(kept.compactMap(\.messageId))
         let added = Array(transcript.messages.prefix { $0.messageId.map(shown.contains) != true })
-        let next = added + messages
-        messagesOffset = Self.hermesMessagesOffset(keeping: messages, at: messagesOffset, in: next)
+        let next = added + kept
+        messagesOffset = Self.hermesMessagesOffset(keeping: kept, at: messagesOffset + start, in: next)
+        hermesCachedWorkAnchorIDs = []
         messages = next
+        hermesHeldRowIDs = []
+        awaitsRestOfNewestPage = false
         let revisionBeforePrepend = transcriptRevision
         transcriptRevision &+= 1
-        if let start = hermesUnpromptedTurnStart, start.revision == revisionBeforePrepend {
-            hermesUnpromptedTurnStart = (start.index + added.count, transcriptRevision)
+        if let turn = hermesUnpromptedTurnStart, turn.revision == revisionBeforePrepend {
+            hermesUnpromptedTurnStart = (turn.index - start + added.count, transcriptRevision)
         } else {
             hermesUnpromptedTurnStart = nil
         }
@@ -8211,6 +8245,7 @@ extension ChatViewModel: HermesChatTurnDelegate {
 
     func hermesConnectionDidChange(failure: String?, unserved: HermesUnservedProfile?, mayRetry: Bool) {
         guard let failure else {
+            awaitsRestOfNewestPage = hermesTurn?.holdsPartialPage == true
             if errorMessage != nil { errorMessage = nil }
             if sendErrorIsFromStreamRecovery { sendErrorMessage = nil }
             releaseSubmissionMark()

@@ -22,6 +22,12 @@ Text and attachment layout can settle over several run-loop passes after older r
 
 Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
 
+## Capture the reader's place just before rows arrive above them unasked
+
+Prepend compensation adds the height growth to the offset it captured, and a finger or momentum overrides it. Load earlier is a tap, so it captures before the read starts. The rest of a chat's newest page (ADR 0046) loads while the reader may be scrolling, so `ChatScrollPositionController.captureAtRest` waits until the transcript is still and captures right before those rows go in. Capturing when the read starts, as Load earlier does, made a reader who scrolled meanwhile jump to older messages.
+
+Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`, `HermesMobile/Features/Chat/ChatView.swift`
+
 ## Keep the live edge steady as a reply starts and ends
 
 Automatic follow and SwiftUI's size-change anchor both target the bottom of the transcript. The last user message can sit above a working row or queued messages. Scrolling to that message while SwiftUI follows the bottom moves the viewport twice. Only an explicit jump to the latest content can animate.

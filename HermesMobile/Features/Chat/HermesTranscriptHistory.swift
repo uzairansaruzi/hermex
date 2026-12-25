@@ -7,9 +7,11 @@ struct HermesTranscriptHistory: Equatable {
     private var ids: Set<Int> = []
     private var newer = 0
     private(set) var needsRecount = false
+    private(set) var isPartial = false
     private(set) var newestCoverage: HermesNewestCoverage?
 
     var nextOffset: Int { rows.count + newer }
+    var nextLimit: Int { HermesREST.transcriptPageSize - (isPartial ? rows.count : 0) }
 
     func reaches(_ rows: [BotJSON]) -> Bool {
         ids.isEmpty || rows.contains { Self.id($0).map(ids.contains) == true }
@@ -18,6 +20,7 @@ struct HermesTranscriptHistory: Equatable {
     func holds(_ id: Int) -> Bool { ids.contains(id) }
 
     mutating func mergeNewest(_ fresh: [BotJSON], reachedStart: Bool) {
+        isPartial = !reachedStart && fresh.count < HermesREST.transcriptPageSize
         var seen = Set<Int>()
         let fresh = fresh.filter { Self.id($0).map { seen.insert($0).inserted } == true }
         let freshIDs = fresh.compactMap(Self.id)
@@ -46,9 +49,11 @@ struct HermesTranscriptHistory: Equatable {
         var seen = ids
         let older = page.prefix { Self.id($0).map(ids.contains) != true }
             .filter { row in Self.id(row).map { seen.insert($0).inserted } == true }
+        hasOlder = page.count >= nextLimit
         replace(with: older + rows)
-        hasOlder = page.count >= HermesREST.transcriptPageSize
         needsRecount = hasOlder && older.isEmpty
+        if isPartial { newestCoverage = hasOlder ? .from(rowIDs: rows.compactMap(Self.id)) : .all }
+        isPartial = false
         return !older.isEmpty
     }
 
@@ -64,6 +69,10 @@ struct HermesTranscriptHistory: Equatable {
     }
 
     static func id(_ row: BotJSON) -> Int? { row["id"].integer }
+
+    static func lastPrompt(in rows: [BotJSON]) -> Int? {
+        rows.last(where: HermesTranscriptProjection.isPrompt).flatMap(id)
+    }
 }
 
 @MainActor @Observable final class HermesPromptJump {
@@ -460,7 +469,7 @@ enum HermesTranscriptProjection {
                 }
                 let text = Self.text(row)
                 guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                      role == "assistant" || !text.drop(while: \.isWhitespace).hasPrefix("[System:") else { continue }
+                      role == "assistant" || !isHostNotice(text) else { continue }
                 let id = "\(root)/row-\(rowID)"
                 flush(anchor: id)
                 let isDelegationCompletion = kind == HermesDelegationCompletion.displayKind
@@ -516,6 +525,14 @@ enum HermesTranscriptProjection {
             }
         }
         return open
+    }
+
+    static func isPrompt(_ row: BotJSON) -> Bool {
+        row["role"].text == "user" && row["display_kind"].text != "hidden" && !isHostNotice(text(row))
+    }
+
+    private static func isHostNotice(_ text: String) -> Bool {
+        text.drop(while: \.isWhitespace).hasPrefix("[System:")
     }
 
     private static func text(_ row: BotJSON) -> String {

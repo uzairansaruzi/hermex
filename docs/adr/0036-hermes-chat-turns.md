@@ -12,7 +12,8 @@ engine drops repeated frames by `seq`, appends never deduplicate by text. Each p
 redirect and stop is one `write`, never resent; a Send or Queue uploads its staged files
 first (#1012).
 
-Settled history comes from REST transcript pages (#1047), 100 rows at a time, newest first.
+Settled history comes from REST transcript pages (#1047), at most 100 rows at a time, newest
+first; a settled chat opens on fewer (ADR 0046).
 An attach's rebuild signal (a gap, a reset replay, a new runtime) re-reads the newest rows,
 back to the rows held, and lays the snapshot's in-flight turn after them; a turn the host
 saved in full re-reads them so its rows take their durable ids, as does a turn's end after a

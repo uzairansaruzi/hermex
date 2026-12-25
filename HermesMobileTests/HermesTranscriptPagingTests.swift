@@ -7,7 +7,7 @@ import Observation
         let chat = await openChat(pages: [0: [row(1, "user", "Hi"), row(2, "assistant", "Hello.")]])
         let read = try XCTUnwrap(HermesHostFixture.requests.first { $0.url?.path == Self.path })
         XCTAssertEqual(read.httpMethod, "GET")
-        XCTAssertEqual(read.url?.query, "profile=default&order=latest&limit=100&offset=0&include_compacted=true")
+        XCTAssertEqual(read.url?.query, "profile=default&order=latest&limit=20&offset=0&include_compacted=true")
         XCTAssertEqual(chat.host.transcriptReads(since: 0), [false, false], "both resumes omit the transcript")
         XCTAssertEqual(chat.model.messages.map(\.content), ["Hi", "Hello."])
         XCTAssertEqual(chat.model.messages.map(\.messageId), ["tip/row-1", "tip/row-2"])
@@ -20,9 +20,14 @@ import Observation
             0: (101...200).map(alternating),
             100: (3...102).map(alternating),
             198: (1...2).map(alternating)
-        ])
-        XCTAssertEqual(chat.model.messages.count, 100)
+        ], loadsRestOfNewestPage: false)
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(181...200), "a settled chat opens on its newest rows")
+        let opened = renderID(of: "tip/row-181", in: chat.model)
+
+        await chat.model.loadRestOfNewestPage()
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(101...200))
         XCTAssertTrue(chat.model.hasOlderMessages)
+        XCTAssertEqual(renderID(of: "tip/row-181", in: chat.model), opened, "the rows on screen keep their place")
         let shown = renderID(of: "tip/row-101", in: chat.model)
 
         let first = await chat.model.loadOlderMessages()
@@ -34,10 +39,54 @@ import Observation
         XCTAssertTrue(second)
         XCTAssertFalse(chat.model.hasOlderMessages, "a short page reached the first row")
         XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(1...200))
-        XCTAssertEqual(chat.pages.offsets, [0, 100, 198])
+        XCTAssertEqual(chat.pages.offsets, [0, 20, 100, 198])
         let done = await chat.model.loadOlderMessages()
         XCTAssertFalse(done)
-        XCTAssertEqual(chat.pages.offsets, [0, 100, 198], "nothing more is read")
+        XCTAssertEqual(chat.pages.offsets, [0, 20, 100, 198], "nothing more is read")
+    }
+
+    func testAChatThatEndsInALongTurnOpensWithItsPrompt() async {
+        var turn = (1...100).map { row($0, "assistant", "Step \($0)") }
+        turn[59] = row(60, "user", "Build it")
+        turn[89] = row(90, "user", "[System: Your previous tool call was cut off.]", ["display_kind": .string("hidden")])
+        turn[94] = row(95, "user", "[System: The model was switched to fast.]", ["display_kind": .string("model_switch")])
+        let chat = await openChat(pages: [0: turn], loadsRestOfNewestPage: false)
+        XCTAssertTrue(chat.model.messages.contains { $0.content == "Build it" })
+    }
+
+    func testTheRestOfTheNewestPageIsAskedForAgainWhenItsReadIsCutShort() async {
+        let chat = await openChat(pages: [0: (101...200).map(alternating)], loadsRestOfNewestPage: false)
+        for (manual, reconnects) in [(false, false), (false, true), (true, true)] {
+            let parked = expectation(description: "the rest is on its way")
+            HermesHostFixture.onPark = { parked.fulfill() }
+            _ = HermesHostFixture.configuration { _ in .park }
+            let rest = Task { manual ? await chat.model.loadOlderMessages() : await chat.model.loadRestOfNewestPage() }
+            await fulfillment(of: [parked], timeout: 2)
+
+            _ = HermesHostFixture.configuration { chat.pages.answer($0) }
+            if reconnects {
+                chat.turn.engine.suspend()
+                await chat.model.reconnectStreamIfNeeded()
+            } else {
+                rest.cancel()
+            }
+            let asked = chat.model.restOfNewestPageRequest
+            HermesHostFixture.releaseParked()
+            _ = await rest.value
+            XCTAssertGreaterThan(chat.model.restOfNewestPageRequest, asked, "manual: \(manual), reconnects: \(reconnects)")
+        }
+
+        await chat.model.loadRestOfNewestPage()
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(101...200))
+    }
+
+    func testAnotherClientsPromptShowsWhileTheChatHoldsOnlyItsNewestRows() async {
+        let rows = (1...40).map(alternating)
+        let chat = await openChat(pages: [0: rows], loadsRestOfNewestPage: false)
+        chat.pages.set(0, rows + [row(41, "user", "From the desktop")])
+        chat.receive(event(1, "message.start"))
+        await waitUntil("the saved prompt shows") { chat.model.messages.last?.content == "From the desktop" }
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(21...41))
     }
 
     func testToolRowsPairWithTheirCallsAndShowTheFullOutput() async throws {
@@ -365,7 +414,7 @@ import Observation
         let first = await chat.model.loadOlderMessages()
         XCTAssertTrue(first)
         XCTAssertTrue(chat.model.hasOlderMessages, "a full page")
-        XCTAssertEqual(chat.pages.offsets, [0, 0, 100, 200], "the newest rows back to the rows held, then the page before them")
+        XCTAssertEqual(chat.pages.offsets, [0, 20, 0, 100, 200], "the newest rows back to the rows held, then the page before them")
         XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(1...300))
         XCTAssertEqual(chat.model.messages.count, 301, "each saved row once and the notice, without the streamed reply")
         XCTAssertEqual(renderID(of: "tip/row-101", in: chat.model), shown, "the rows on screen keep their place")
@@ -375,7 +424,7 @@ import Observation
         let done = await chat.model.loadOlderMessages()
         XCTAssertFalse(done)
         XCTAssertFalse(chat.model.hasOlderMessages, "an empty page is the first row")
-        XCTAssertEqual(chat.pages.offsets, [0, 0, 100, 200, 300])
+        XCTAssertEqual(chat.pages.offsets, [0, 20, 0, 100, 200, 300])
     }
 
     func testAnOlderPageThatAddsNothingRecountsNextTime() async {
@@ -390,7 +439,7 @@ import Observation
 
         let loaded = await chat.model.loadOlderMessages()
         XCTAssertTrue(loaded)
-        XCTAssertEqual(chat.pages.offsets, [0, 100, 0, 100, 200])
+        XCTAssertEqual(chat.pages.offsets, [0, 20, 100, 0, 100, 200])
         XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(1...300))
     }
 
@@ -406,7 +455,7 @@ import Observation
 
         let loaded = await chat.model.loadOlderMessages()
         XCTAssertTrue(loaded)
-        XCTAssertEqual(chat.pages.offsets, [0, 0, 100, 250])
+        XCTAssertEqual(chat.pages.offsets, [0, 20, 0, 100, 250])
         chat.model.flushPendingStreamingContent()
         XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(1...200))
         XCTAssertEqual(chat.model.messages.last?.content, "Working", "the running turn shows as it streams")
@@ -949,13 +998,16 @@ import Observation
         func answer(_ request: URLRequest) -> HermesHostFixture.Reply? {
             guard request.url?.path == HermesTranscriptPagingTests.path,
                   let query = request.url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) })?.queryItems,
-                  let offset = query.first(where: { $0.name == "offset" })?.value.flatMap(Int.init) else { return nil }
+                  let offset = query.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
+                  let limit = query.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
             return lock.withLock {
                 asked.append(offset)
-                guard let rows = pages[offset] else { return .json(500, .object(["detail": .string("unavailable")])) }
+                guard let start = pages.keys.filter({ $0 <= offset && offset < $0 + 100 }).max(), let page = pages[start]
+                else { return .json(500, .object(["detail": .string("unavailable")])) }
+                let rows = Array(page.dropLast(offset - start).suffix(limit))
                 return .json(200, .object([
                     "session_id": .string("tip"), "profile": .string("default"), "messages": .array(rows),
-                    "pagination": .object(["limit": .number(100), "offset": .number(Double(offset)),
+                    "pagination": .object(["limit": .number(Double(limit)), "offset": .number(Double(offset)),
                                            "order": .string("latest"), "returned": .number(Double(rows.count))])
                 ]))
             }
@@ -972,7 +1024,7 @@ import Observation
         @MainActor func receive(_ frame: BotJSON) { client.onEvent?(frame) }
     }
 
-    private func openChat(pages: [Int: [BotJSON]]) async -> Chat {
+    private func openChat(pages: [Int: [BotJSON]], loadsRestOfNewestPage: Bool = true) async -> Chat {
         addTeardownBlock { HermesHostFixture.reset() }
         let host = BotSocketHost()
         host.always("session.resume", .init(result: resume(running: false)))
@@ -994,6 +1046,7 @@ import Observation
             backend: .hermes(turn)
         )
         await model.loadMessages()
+        if loadsRestOfNewestPage { await model.loadRestOfNewestPage() }
         XCTAssertEqual(engine.connectionState, .connected)
         return Chat(model: model, turn: turn, host: host, client: client, pages: script)
     }

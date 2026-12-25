@@ -2334,6 +2334,19 @@ struct ChatView: View {
         }
     }
 
+    private func loadRestOfNewestPage() async {
+        var transcript: ChatScrollPositionController?
+        let loaded = await viewModel.loadRestOfNewestPage {
+            transcript = continuity.reader.visible
+            try await transcript?.captureAtRest()
+        }
+        if loaded, !shouldFollowLatestMessage {
+            transcript?.restoreAfterPrepend()
+        } else {
+            transcript?.cancelPreservation()
+        }
+    }
+
     private func showChatOutput(_ item: ChatOutputs.Item) {
         guard showsChatFiles else { return }
         if let pageID = item.pageID {
@@ -2707,6 +2720,9 @@ struct ChatView: View {
         }
         .task(id: session.sessionId) {
             await resolveForkOrigin()
+        }
+        .task(id: viewModel.restOfNewestPageRequest) {
+            await loadRestOfNewestPage()
         }
         .task(id: turnReviewKey) { [turnReviewKey] in
             await turnReviewKey.git.loadTurnReview(since: turnReviewKey.base)

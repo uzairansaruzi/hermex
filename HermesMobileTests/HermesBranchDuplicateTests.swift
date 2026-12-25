@@ -63,12 +63,13 @@ import Observation
     func testForkInALongSessionReadsTheOlderPagesFirst() async throws {
         let chat = await openChat(pages: [0: (101...200).map(alternating), 100: (1...100).map(alternating), 200: []])
         chat.host.always("session.branch", .init(result: branched("fork")))
+        await chat.model.loadRestOfNewestPage()
         let reply = try XCTUnwrap(chat.model.messages.firstIndex { $0.rowID == 150 })
         let context = try XCTUnwrap(chat.model.actionContext(for: chat.model.messages[reply], visibleIndex: reply))
 
         _ = await chat.model.forkHermesSession(from: context)
 
-        XCTAssertEqual(chat.pages.offsets, [0, 100, 200])
+        XCTAssertEqual(chat.pages.offsets, [0, 20, 100, 200])
         XCTAssertEqual(chat.writes("session.branch"), [["session_id": .string("runtime"), "count": .number(150)]])
     }
 
@@ -374,11 +375,13 @@ import Observation
         func answer(_ request: URLRequest) -> HermesHostFixture.Reply? {
             guard request.url?.path == "/api/sessions/tip/messages",
                   let query = request.url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) })?.queryItems,
-                  let offset = query.first(where: { $0.name == "offset" })?.value.flatMap(Int.init) else { return nil }
+                  let offset = query.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
+                  let limit = query.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
             return lock.withLock {
                 asked.append(offset)
+                let page = pages[offset / 100 * 100] ?? []
                 return .json(200, .object(["session_id": .string("tip"), "profile": .string("default"),
-                                           "messages": .array(pages[offset] ?? [])]))
+                                           "messages": .array(page.dropLast(offset % 100).suffix(limit))]))
             }
         }
     }

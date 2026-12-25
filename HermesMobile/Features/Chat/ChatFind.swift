@@ -604,6 +604,7 @@ struct ChatFindDriver: View {
         let streamingID = model.streamingAssistantMessageID
         let failed = model.messages.isEmpty && model.errorMessage != nil
         let awaitingTranscript = model.messages.isEmpty && (!ready || model.isLoading || failed)
+            || find.pendingExcerpt != nil && model.awaitsRestOfNewestPage
         let input = Input(request: find.request, first: rows.first?.renderID, last: rows.last?.renderID,
                           count: rows.count, stream: streamingID, hidesPaths: hidesAttachmentPaths, awaiting: awaitingTranscript)
         Color.clear
