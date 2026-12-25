@@ -232,8 +232,8 @@ def delete_home(home):
     try:
         shutil.rmtree(home)
     except OSError as error:
-        print("Warning: deleting %s failed: %s" % (home, error), file=sys.stderr)
         shutil.rmtree(home, ignore_errors=True)
+        print("Warning: deleting %s failed: %s" % (home, error), file=sys.stderr)
 
 
 def pinned_commit():
