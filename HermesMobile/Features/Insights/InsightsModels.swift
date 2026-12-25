@@ -1,6 +1,6 @@
 import Foundation
 
-struct InsightsResponse: Decodable, Equatable {
+struct InsightsResponse: Codable, Equatable {
     let periodDays: Int?
     let totalSessions: Int?
     let totalMessages: Int?
@@ -14,22 +14,6 @@ struct InsightsResponse: Decodable, Equatable {
     let dailyTokens: [InsightsDailyToken]?
     let activityByDay: [InsightsActivityByDay]?
     let activityByHour: [InsightsActivityByHour]?
-
-    enum CodingKeys: String, CodingKey {
-        case periodDays
-        case totalSessions
-        case totalMessages
-        case totalInputTokens
-        case totalOutputTokens
-        case totalTokens
-        case totalCost
-        case totalCacheReadTokens
-        case totalCacheHitPercent
-        case models
-        case dailyTokens
-        case activityByDay
-        case activityByHour
-    }
 }
 
 extension InsightsResponse {
@@ -51,7 +35,7 @@ extension InsightsResponse {
     }
 }
 
-struct InsightsModelBreakdown: Decodable, Equatable {
+struct InsightsModelBreakdown: Codable, Equatable {
     let model: String?
     let provider: String?
     let sessions: Int?
@@ -64,21 +48,6 @@ struct InsightsModelBreakdown: Decodable, Equatable {
     let sessionShare: Int?
     let tokenShare: Int?
     let costShare: Int?
-
-    enum CodingKeys: String, CodingKey {
-        case model
-        case provider
-        case sessions
-        case inputTokens
-        case outputTokens
-        case cacheReadTokens
-        case totalTokens
-        case cost
-        case cacheHitPercent
-        case sessionShare
-        case tokenShare
-        case costShare
-    }
 }
 
 extension InsightsModelBreakdown {
@@ -99,22 +68,13 @@ extension InsightsModelBreakdown {
     }
 }
 
-struct InsightsDailyToken: Decodable, Equatable {
+struct InsightsDailyToken: Codable, Equatable {
     let date: String?
     let inputTokens: Int?
     let outputTokens: Int?
     let cacheReadTokens: Int?
     let sessions: Int?
     let cost: Double?
-
-    enum CodingKeys: String, CodingKey {
-        case date
-        case inputTokens
-        case outputTokens
-        case cacheReadTokens
-        case sessions
-        case cost
-    }
 }
 
 extension InsightsDailyToken {
@@ -129,14 +89,9 @@ extension InsightsDailyToken {
     }
 }
 
-struct InsightsActivityByDay: Decodable, Equatable {
+struct InsightsActivityByDay: Codable, Equatable {
     let day: String?
     let sessions: Int?
-
-    enum CodingKeys: String, CodingKey {
-        case day
-        case sessions
-    }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -145,14 +100,9 @@ struct InsightsActivityByDay: Decodable, Equatable {
     }
 }
 
-struct InsightsActivityByHour: Decodable, Equatable {
+struct InsightsActivityByHour: Codable, Equatable {
     let hour: Int?
     let sessions: Int?
-
-    enum CodingKeys: String, CodingKey {
-        case hour
-        case sessions
-    }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -163,25 +113,9 @@ struct InsightsActivityByHour: Decodable, Equatable {
 
 private extension KeyedDecodingContainer {
     func decodeLossyCurrencyDoubleIfPresent(forKey key: Key) -> Double? {
-        if let value = try? decodeIfPresent(Double.self, forKey: key) {
-            return value
+        decodeLossyDoubleIfPresent(forKey: key) ?? decodeLossyStringIfPresent(forKey: key).flatMap {
+            Double($0.trimmingCharacters(in: .whitespacesAndNewlines).filter { $0 != "$" && $0 != "," })
         }
-
-        if let value = try? decodeIfPresent(Int.self, forKey: key) {
-            return Double(value)
-        }
-
-        guard let stringValue = try? decodeIfPresent(String.self, forKey: key) else {
-            return nil
-        }
-
-        let normalized = stringValue
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "$", with: "")
-            .replacingOccurrences(of: ",", with: "")
-
-        guard !normalized.isEmpty else { return nil }
-        return Double(normalized)
     }
 }
 
