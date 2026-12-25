@@ -8,7 +8,7 @@ struct TaskRunHistorySection: View {
     let canLoadMore: Bool
     let remainingCount: Int
     let errorMessage: String?
-    let outcome: (CronRunHistoryItem) -> TaskDetailViewModel.RunOutcome?
+    let outcome: (CronRunHistoryItem) -> CronRunOutcome?
     let selectRun: (CronRunHistoryItem) -> Void
     let retry: () -> Void
     let loadMore: () -> Void
@@ -99,7 +99,7 @@ struct TaskRunHistorySection: View {
 
 struct TaskRunHistoryRow: View {
     let run: CronRunHistoryItem
-    let outcome: TaskDetailViewModel.RunOutcome?
+    let outcome: CronRunOutcome?
 
     var body: some View {
         HStack(spacing: 10) {

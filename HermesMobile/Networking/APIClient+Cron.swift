@@ -15,7 +15,7 @@ protocol CronDataClient: Sendable {
     ) async throws -> CronMutationResponse
     func runCron(jobID: String, profile: String?) async throws -> CronMutationResponse
     func cancelCronRun(jobID: String, profile: String?) async throws -> CronCancelResponse
-    func pauseCron(jobID: String, profile: String?, reason: String?) async throws -> CronMutationResponse
+    func pauseCron(jobID: String, profile: String?) async throws -> CronMutationResponse
     func resumeCron(jobID: String, profile: String?) async throws -> CronMutationResponse
     func deleteCron(jobID: String, profile: String?) async throws -> CronMutationResponse
     func cronOutput(jobID: String, limit: Int?) async throws -> CronOutputResponse
@@ -94,8 +94,8 @@ extension APIClient: CronDataClient {
                              toastNotifications: toastNotifications)
     }
 
-    func pauseCron(jobID: String, profile _: String?, reason: String?) async throws -> CronMutationResponse {
-        try await pauseCron(jobID: jobID, reason: reason)
+    func pauseCron(jobID: String, profile _: String?) async throws -> CronMutationResponse {
+        try await pauseCron(jobID: jobID)
     }
 
     func resumeCron(jobID: String, profile _: String?) async throws -> CronMutationResponse {
@@ -202,7 +202,7 @@ extension APIClient {
         try await send(
             endpoint: .cronDelete,
             method: "POST",
-            body: CronJobIDRequest(jobId: jobID, reason: nil)
+            body: CronJobIDRequest(jobId: jobID)
         )
     }
 
@@ -210,15 +210,15 @@ extension APIClient {
         try await send(
             endpoint: .cronRun,
             method: "POST",
-            body: CronJobIDRequest(jobId: jobID, reason: nil)
+            body: CronJobIDRequest(jobId: jobID)
         )
     }
 
-    func pauseCron(jobID: String, reason: String? = nil) async throws -> CronMutationResponse {
+    func pauseCron(jobID: String) async throws -> CronMutationResponse {
         try await send(
             endpoint: .cronPause,
             method: "POST",
-            body: CronJobIDRequest(jobId: jobID, reason: reason)
+            body: CronJobIDRequest(jobId: jobID)
         )
     }
 
@@ -226,7 +226,7 @@ extension APIClient {
         try await send(
             endpoint: .cronResume,
             method: "POST",
-            body: CronJobIDRequest(jobId: jobID, reason: nil)
+            body: CronJobIDRequest(jobId: jobID)
         )
     }
 
@@ -274,6 +274,5 @@ private struct CronUpdateRequest: Encodable {
 
 private struct CronJobIDRequest: Encodable {
     let jobId: String
-    let reason: String?
 }
 

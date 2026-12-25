@@ -90,8 +90,8 @@ struct CronJobSkillsPickerSheet: View {
     }
 
     private var customSkillEntry: some View {
-        let name = customSkillName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let isArmed = !name.isEmpty && !selection.contains(name)
+        let names = Self.newSkillNames(in: customSkillName, selection: selection)
+        let isArmed = !names.isEmpty
 
         return VStack(spacing: 6) {
             TextField("Skill name", text: $customSkillName)
@@ -106,7 +106,7 @@ struct CronJobSkillsPickerSheet: View {
                 )
 
             Button {
-                onToggle(name)
+                names.forEach(onToggle)
                 customSkillName = ""
             } label: {
                 HStack {
@@ -149,6 +149,14 @@ struct CronJobSkillsPickerSheet: View {
         guard !missing.isEmpty else { return skills }
 
         return missing.map { SkillSummary(name: $0, category: nil, description: nil, path: nil) } + skills
+    }
+
+    static func newSkillNames(in text: String, selection: [String]) -> [String] {
+        text.split(separator: ",").reduce(into: []) { names, part in
+            let name = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, !selection.contains(name), !names.contains(name) else { return }
+            names.append(name)
+        }
     }
 
     static func filteredSkills(_ skills: [SkillSummary], query: String) -> [SkillSummary] {

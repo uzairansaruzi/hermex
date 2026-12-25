@@ -106,7 +106,7 @@ import XCTest
 
         for row in replies {
             do {
-                _ = try await client.pauseCron(jobID: row.id, profile: "research", reason: nil)
+                _ = try await client.pauseCron(jobID: row.id, profile: "research")
                 XCTFail("\(row.id): expected a failure")
             } catch {
                 XCTAssertEqual(error.localizedDescription, row.expected, row.id)
@@ -146,7 +146,7 @@ import XCTest
             }
         }
 
-        let paused = try await client.pauseCron(jobID: "a1", profile: "research", reason: "Manual")
+        let paused = try await client.pauseCron(jobID: "a1", profile: "research")
         let resumed = try await client.resumeCron(jobID: "a1", profile: "research")
         let deleted = try await client.deleteCron(jobID: "a1", profile: "research")
 
@@ -269,9 +269,9 @@ import XCTest
     }
 
     func testAPickedProfileKeepsOnlyTheChoicesItOffers() {
-        let earlier = CronJobEditorDraft(deliver: "telegram,discord:123", skillsText: "arxiv, web-search")
+        let earlier = CronJobEditorDraft(deliver: "telegram,discord:123", skills: ["arxiv", "web-search"])
         var draft = earlier
-        draft.applySkillSelection(earlier.skills + ["my-custom"])
+        draft.skills = earlier.skills + ["my-custom"]
 
         draft.keepChoices(madeBefore: earlier, offeredTargets: ["local", "discord"], offeredSkills: ["web-search"])
         XCTAssertEqual(draft.deliver, "discord:123")
@@ -984,7 +984,7 @@ extension CronManagementViewModelTests {
                     toastNotifications _: Bool?, missedRuns _: CronMissedRuns?) async throws -> CronMutationResponse {
         throw BotFailure.unsupported
     }
-    func pauseCron(jobID _: String, profile _: String?, reason _: String?) async throws -> CronMutationResponse {
+    func pauseCron(jobID _: String, profile _: String?) async throws -> CronMutationResponse {
         throw BotFailure.unsupported
     }
     func resumeCron(jobID _: String, profile _: String?) async throws -> CronMutationResponse { throw BotFailure.unsupported }

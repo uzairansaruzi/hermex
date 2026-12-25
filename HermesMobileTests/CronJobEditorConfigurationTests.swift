@@ -193,6 +193,13 @@ final class CronJobSkillsPickerTests: APIClientTestCase {
         XCTAssertEqual(CronJobSkillsPickerSheet.filteredSkills(skills, query: "  ").count, 2)
     }
 
+    func testATypedCommaListAddsEachNewSkillOnce() {
+        XCTAssertEqual(
+            CronJobSkillsPickerSheet.newSkillNames(in: "a, b, a,, writing", selection: ["writing", "x, y"]),
+            ["a", "b"]
+        )
+    }
+
     @MainActor
     func testAFailedSkillListKeepsTheSavedSkillsAndRetriesSuccessfully() async {
         var shouldFailSkills = true
@@ -204,7 +211,7 @@ final class CronJobSkillsPickerTests: APIClientTestCase {
             return apiTestJSONResponse(#"{"skills": [{"name": "writing"}]}"#, for: request)
         }
 
-        var draft = CronJobEditorDraft(skillsText: "writing")
+        var draft = CronJobEditorDraft(skills: ["writing"])
         let loader = CronJobEditorConfigurationLoader(server: URL(string: "https://example.test")!, client: client)
         await loader.loadSkills()
 
@@ -218,7 +225,7 @@ final class CronJobSkillsPickerTests: APIClientTestCase {
             ["writing"]
         )
 
-        draft.applySkillSelection(CronJobEditorDraft.togglingSkill("research", in: draft.skills))
+        draft.skills = CronJobEditorDraft.togglingSkill("research", in: draft.skills)
         XCTAssertEqual(draft.skills, ["writing", "research"])
 
         shouldFailSkills = false

@@ -119,7 +119,7 @@ struct CronJob: Decodable, Equatable, Identifiable {
             liveExecution = (try? container.decodeNil(forKey: .liveExecution)) == false ? .inFlight : .idle
         }
         catchUp = container.decodeLossyBoolIfPresent(forKey: .catchUp)
-        schedulerHeartbeatAge = (try? container.decodeFlexibleDoubleIfPresent(forKey: .schedulerHeartbeatAge)) ?? nil
+        schedulerHeartbeatAge = container.decodeLossyDoubleIfPresent(forKey: .schedulerHeartbeatAge)
     }
 
     var profileLabel: String? {
@@ -140,11 +140,11 @@ struct CronJob: Decodable, Equatable, Identifiable {
     }
 
     var scheduleText: String? {
-        scheduleDisplay ?? schedule?.displayText
+        scheduleDisplay ?? schedule?.expr ?? schedule?.runAt
     }
 
     var editableScheduleText: String? {
-        schedule?.expression ?? schedule?.expr ?? schedule?.runAt ?? schedule?.every ?? scheduleDisplay
+        schedule?.expr ?? schedule?.runAt ?? scheduleDisplay
     }
 
     var status: CronJobStatus {
@@ -184,41 +184,8 @@ struct CronJob: Decodable, Equatable, Identifiable {
 
 struct CronSchedule: Decodable, Equatable {
     let kind: String?
-    let expression: String?
     let expr: String?
     let runAt: String?
-    let every: String?
-
-    enum CodingKeys: String, CodingKey {
-        case kind
-        case expression
-        case expr
-        case runAt
-        case every
-    }
-
-    init(from decoder: Decoder) throws {
-        if let container = try? decoder.singleValueContainer(),
-           let value = try? container.decode(String.self) {
-            kind = nil
-            expression = value
-            expr = nil
-            runAt = nil
-            every = nil
-            return
-        }
-
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        kind = container.decodeLossyStringIfPresent(forKey: .kind)
-        expression = container.decodeLossyStringIfPresent(forKey: .expression)
-        expr = container.decodeLossyStringIfPresent(forKey: .expr)
-        runAt = container.decodeLossyStringIfPresent(forKey: .runAt)
-        every = container.decodeLossyStringIfPresent(forKey: .every)
-    }
-
-    var displayText: String? {
-        expression ?? expr ?? runAt ?? every ?? kind
-    }
 }
 
 struct CronRepeat: Decodable, Equatable {
@@ -276,12 +243,9 @@ struct CronCancelResponse: Decodable, Equatable {
     let detail: String?
 
     enum CodingKeys: String, CodingKey { case cancelled, detail }
+}
 
-    init(cancelled: Bool, detail: String?) {
-        self.cancelled = cancelled
-        self.detail = detail
-    }
-
+extension CronCancelResponse {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         cancelled = container.decodeLossyBoolIfPresent(forKey: .cancelled) ?? false
@@ -458,55 +422,16 @@ enum CronJobStatus: Equatable {
 }
 
 struct CronJobEditorDraft: Equatable {
-    var name: String
-    var prompt: String
-    var schedule: String
-    var deliver: String
-    var skillsText: String
-    var model: String
-    var provider: String
-    var profile: String
-    var toastNotifications: Bool
-    var missedRuns: CronMissedRuns
-
-    init(
-        name: String = "",
-        prompt: String = "",
-        schedule: String = "",
-        deliver: String = "local",
-        skillsText: String = "",
-        model: String = "",
-        provider: String = "",
-        profile: String = "",
-        toastNotifications: Bool = true,
-        missedRuns: CronMissedRuns = .serverDefault
-    ) {
-        self.name = name
-        self.prompt = prompt
-        self.schedule = schedule
-        self.deliver = deliver
-        self.skillsText = skillsText
-        self.model = model
-        self.provider = provider
-        self.profile = profile
-        self.toastNotifications = toastNotifications
-        self.missedRuns = missedRuns
-    }
-
-    init(job: CronJob) {
-        self.init(
-            name: job.name ?? "",
-            prompt: job.prompt ?? "",
-            schedule: job.editableScheduleText ?? "",
-            deliver: job.deliver ?? "local",
-            skillsText: job.skills?.joined(separator: ", ") ?? "",
-            model: job.model ?? "",
-            provider: job.provider ?? "",
-            profile: job.profile ?? "",
-            toastNotifications: job.toastNotifications ?? true,
-            missedRuns: CronMissedRuns(catchUp: job.catchUp)
-        )
-    }
+    var name = ""
+    var prompt = ""
+    var schedule = ""
+    var deliver = "local"
+    var skills: [String] = []
+    var model = ""
+    var provider = ""
+    var profile = ""
+    var toastNotifications = true
+    var missedRuns = CronMissedRuns.serverDefault
 
     var trimmedName: String? {
         Self.nonEmpty(name)
@@ -536,15 +461,6 @@ struct CronJobEditorDraft: Equatable {
         Self.nonEmpty(profile)
     }
 
-    var skills: [String] {
-        skillsText
-            .split { character in
-                character == "," || character == "\n"
-            }
-            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-    }
-
     var validationMessage: String? {
         if trimmedPrompt.isEmpty {
             return String(localized: "Prompt is required.")
@@ -566,10 +482,6 @@ struct CronJobEditorDraft: Equatable {
         profile = profileName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
-    mutating func applySkillSelection(_ names: [String]) {
-        skillsText = names.joined(separator: ", ")
-    }
-
     mutating func keepChoices(madeBefore earlier: CronJobEditorDraft, offeredTargets: [String]?,
                               offeredSkills: [String]?) {
         if let offeredTargets, deliver == earlier.deliver {
@@ -578,7 +490,7 @@ struct CronJobEditorDraft: Equatable {
             deliver = kept.isEmpty ? "local" : kept.joined(separator: ",")
         }
         if let offeredSkills {
-            applySkillSelection(skills.filter { offeredSkills.contains($0) || !earlier.skills.contains($0) })
+            skills = skills.filter { offeredSkills.contains($0) || !earlier.skills.contains($0) }
         }
     }
 
@@ -593,6 +505,23 @@ struct CronJobEditorDraft: Equatable {
     private static func nonEmpty(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+extension CronJobEditorDraft {
+    init(job: CronJob) {
+        self.init(
+            name: job.name ?? "",
+            prompt: job.prompt ?? "",
+            schedule: job.editableScheduleText ?? "",
+            deliver: job.deliver ?? "local",
+            skills: job.skills ?? [],
+            model: job.model ?? "",
+            provider: job.provider ?? "",
+            profile: job.profile ?? "",
+            toastNotifications: job.toastNotifications ?? true,
+            missedRuns: CronMissedRuns(catchUp: job.catchUp)
+        )
     }
 }
 
@@ -624,10 +553,6 @@ struct CronDateValue: Decodable, Equatable {
         )
     }
 
-    var formatted: String {
-        Self.displayFormatter.string(from: date)
-    }
-
     static func isoDate(from value: String) -> Date? {
         isoFormatter.date(from: value) ?? fractionalISOFormatter.date(from: value)
     }
@@ -643,29 +568,4 @@ struct CronDateValue: Decodable, Equatable {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter
     }()
-
-    private static let displayFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter
-    }()
-}
-
-extension KeyedDecodingContainer {
-    func decodeFlexibleDoubleIfPresent(forKey key: Key) throws -> Double? {
-        if let value = try? decodeIfPresent(Double.self, forKey: key) {
-            return value
-        }
-
-        if let value = try? decodeIfPresent(Int.self, forKey: key) {
-            return Double(value)
-        }
-
-        if let stringValue = try? decodeIfPresent(String.self, forKey: key) {
-            return Double(stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-
-        return nil
-    }
 }

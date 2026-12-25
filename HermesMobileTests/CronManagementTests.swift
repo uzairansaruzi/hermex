@@ -21,7 +21,7 @@ final class CronManagementModelTests: XCTestCase {
                 "job_id": "job-aliased",
                 "name": "Aliased task",
                 "prompt": 42,
-                "schedule": "0 9 * * *",
+                "schedule": {"kind": "cron", "expr": "0 9 * * *"},
                 "enabled": "true",
                 "state": "scheduled",
                 "model": "@openai:gpt-5.5",
@@ -51,7 +51,7 @@ final class CronManagementModelTests: XCTestCase {
             {
               "id": "job-legacy",
               "prompt": "Run it",
-              "schedule": "0 7 * * *",
+              "schedule": {"kind": "cron", "expr": "0 7 * * *"},
               "deliver": "legacy-target",
               "provider": "openai"
             }
