@@ -110,10 +110,9 @@ struct WebuiPushDestination: Hashable {
     static let onSourceQueryItem = "onSource"
 
     var url: URL? {
-        guard let url = HermesDeepLink.webuiSessionURL(server: server, sessionID: sessionID) else { return nil }
-        guard opensOnSource, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
-        components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: Self.onSourceQueryItem, value: "1")]
-        return components.url
+        HermesDeepLink.url("webui-push", [
+            "server": server.absoluteString, "id": sessionID, Self.onSourceQueryItem: opensOnSource ? "1" : nil
+        ])
     }
 
     init(server: URL, sessionID: String, opensOnSource: Bool = false) {
@@ -123,15 +122,12 @@ struct WebuiPushDestination: Hashable {
     }
 
     init?(url: URL) {
-        guard url.scheme?.lowercased() == HermesDeepLink.scheme.lowercased(), url.host?.lowercased() == "webui-push",
-              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              let rawServer = items.first(where: { $0.name == "server" })?.value,
+        guard let items = HermesDeepLink.items(of: url, host: "webui-push"),
+              let rawServer = items["server"],
               let server = try? AuthManager.normalizedServerURL(from: rawServer),
-              let id = items.first(where: { $0.name == "id" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !id.isEmpty else { return nil }
-        let onSource = items.contains { $0.name == Self.onSourceQueryItem && $0.value == "1" }
+              let id = HermesDeepLink.normalizedSessionID(items["id"]) else { return nil }
         self.init(server: server, sessionID: id,
-                  opensOnSource: onSource || AgentRunTapTarget.activityID(from: url) != nil)
+                  opensOnSource: items[Self.onSourceQueryItem] == "1" || AgentRunTapTarget.activityID(from: url) != nil)
     }
 
     enum Route: Equatable {

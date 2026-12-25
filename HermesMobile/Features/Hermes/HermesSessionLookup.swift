@@ -2,17 +2,13 @@ import Foundation
 
 extension HermesSessionDestination {
     init?(url: URL) {
-        guard url.scheme?.lowercased() == HermesDeepLink.scheme.lowercased(),
-              url.host?.lowercased() == HermesDeepLink.sessionHost else { return nil }
-        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        guard let rawServer = items.first(where: { $0.name == "server" })?.value,
-              let server = HermesDeepLink.linkServer(rawServer),
-              let key = HermesDeepLink.normalizedSessionID(items.first(where: { $0.name == "id" })?.value)
+        guard let items = HermesDeepLink.items(of: url, host: HermesDeepLink.sessionHost),
+              let server = items["server"].flatMap(HermesDeepLink.linkServer),
+              let key = HermesDeepLink.normalizedSessionID(items["id"])
         else { return nil }
-        let profile = items.first { $0.name == HermesDeepLink.profileQueryItem }
-            .map { ($0.value ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
-        let opensParent = items.contains { $0.name == HermesDeepLink.subagentQueryItem && $0.value == "1" }
-        self.init(server: server, profile: profile, key: key, opensParent: opensParent)
+        self.init(server: server,
+                  profile: items[HermesDeepLink.profileQueryItem]?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  key: key, opensParent: items[HermesDeepLink.subagentQueryItem] == "1")
     }
 }
 

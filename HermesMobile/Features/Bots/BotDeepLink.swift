@@ -23,34 +23,21 @@ extension HermesDeepLink {
         let profile = destination.profile.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !profile.isEmpty else { return nil }
 
-        var components = URLComponents()
-        components.scheme = scheme
-        components.host = botHost
-        var items = [
-            URLQueryItem(name: serverQueryItem, value: destination.server.absoluteString),
-            URLQueryItem(name: connectionQueryItem, value: destination.connectionID.uuidString),
-            URLQueryItem(name: profileQueryItem, value: profile)
-        ]
-        if let conversation = trimmed(destination.conversation) {
-            items.append(URLQueryItem(name: conversationQueryItem, value: conversation))
-        }
-        if destination.opensScreen { items.append(URLQueryItem(name: screenQueryItem, value: "1")) }
-        components.queryItems = items
-        return components.url
+        return url(botHost, [
+            serverQueryItem: destination.server.absoluteString,
+            connectionQueryItem: destination.connectionID.uuidString,
+            profileQueryItem: profile,
+            conversationQueryItem: trimmed(destination.conversation),
+            screenQueryItem: destination.opensScreen ? "1" : nil
+        ])
     }
 
     static func botDestination(from url: URL) -> BotDestination? {
-        guard url.scheme?.lowercased() == scheme, url.host?.lowercased() == botHost else { return nil }
-
-        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        func value(_ name: String) -> String? {
-            trimmed(items.first { $0.name == name }?.value)
-        }
-
-        guard let rawServer = value(serverQueryItem),
+        guard let items = items(of: url, host: botHost),
+              let rawServer = trimmed(items[serverQueryItem]),
               let server = linkServer(rawServer),
-              let connectionID = value(connectionQueryItem).flatMap(UUID.init(uuidString:)),
-              let profile = value(profileQueryItem)
+              let connectionID = trimmed(items[connectionQueryItem]).flatMap(UUID.init(uuidString:)),
+              let profile = trimmed(items[profileQueryItem])
         else {
             return nil
         }
@@ -59,8 +46,8 @@ extension HermesDeepLink {
             server: server,
             connectionID: connectionID,
             profile: profile,
-            conversation: value(conversationQueryItem),
-            opensScreen: value(screenQueryItem) == "1"
+            conversation: trimmed(items[conversationQueryItem]),
+            opensScreen: trimmed(items[screenQueryItem]) == "1"
         )
     }
 

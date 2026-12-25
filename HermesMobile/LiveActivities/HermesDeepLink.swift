@@ -16,30 +16,34 @@ enum HermesDeepLink {
 
     static let newChatHost = "new-chat"
 
-    static var newChatURL: URL? {
+    static func url(_ host: String, _ items: KeyValuePairs<String, String?> = [:]) -> URL? {
         var components = URLComponents()
         components.scheme = scheme
-        components.host = newChatHost
+        components.host = host
+        if !items.isEmpty {
+            components.queryItems = items.compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } }
+        }
         return components.url
     }
 
+    static func items(of url: URL, host: String) -> [String: String]? {
+        guard url.scheme?.lowercased() == scheme, url.host?.lowercased() == host else { return nil }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return Dictionary(items.map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { first, _ in first })
+    }
+
+    static var newChatURL: URL? { url(newChatHost) }
+
     static func isNewChatURL(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == scheme
-            && url.host?.lowercased() == newChatHost
+        items(of: url, host: newChatHost) != nil
     }
 
     static let newChatVoiceHost = "new-chat-voice"
 
-    static var newChatVoiceURL: URL? {
-        var components = URLComponents()
-        components.scheme = scheme
-        components.host = newChatVoiceHost
-        return components.url
-    }
+    static var newChatVoiceURL: URL? { url(newChatVoiceHost) }
 
     static func isNewChatVoiceURL(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == scheme
-            && url.host?.lowercased() == newChatVoiceHost
+        items(of: url, host: newChatVoiceHost) != nil
     }
 
     static let controlSourceItem = URLQueryItem(name: "source", value: "control")
@@ -64,98 +68,44 @@ enum HermesDeepLink {
     static func newChatInProfileURL(profileName: String, server: URL? = nil) -> URL? {
         let trimmed = profileName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-
-        var components = URLComponents()
-        components.scheme = scheme
-        components.host = newChatInProfileHost
-        components.queryItems = (server.map { [URLQueryItem(name: serverQueryItem, value: $0.absoluteString)] } ?? [])
-            + [URLQueryItem(name: profileQueryItem, value: trimmed)]
-        return components.url
+        return url(newChatInProfileHost, [serverQueryItem: server?.absoluteString, profileQueryItem: trimmed])
     }
 
     static func isNewChatInProfileURL(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == scheme
-            && url.host?.lowercased() == newChatInProfileHost
+        items(of: url, host: newChatInProfileHost) != nil
     }
 
     static func isWebuiNewChatInProfileURL(_ url: URL) -> Bool {
-        isNewChatInProfileURL(url)
-            && URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-                .contains(where: { $0.name == serverQueryItem }) != true
+        guard let items = items(of: url, host: newChatInProfileHost) else { return false }
+        return items[serverQueryItem] == nil
     }
 
     static func profileName(fromNewChatInProfile url: URL) -> String? {
-        guard isNewChatInProfileURL(url) else { return nil }
-
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        guard let raw = components?.queryItems?.first(where: { $0.name == profileQueryItem })?.value
-        else {
-            return nil
-        }
-
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        normalizedSessionID(items(of: url, host: newChatInProfileHost)?[profileQueryItem])
     }
 
     static func webuiSessionURL(server: URL, sessionID: String) -> URL? {
-        var components = URLComponents()
-        components.scheme = scheme
-        components.host = "webui-push"
-        components.queryItems = [
-            URLQueryItem(name: "server", value: server.absoluteString),
-            URLQueryItem(name: "id", value: sessionID)
-        ]
-        return components.url
+        url("webui-push", ["server": server.absoluteString, "id": sessionID])
     }
 
     static func sessionURL(for destination: HermesSessionDestination) -> URL? {
         guard let key = normalizedSessionID(destination.key) else { return nil }
-        var components = URLComponents()
-        components.scheme = scheme
-        components.host = sessionHost
-        var items = [URLQueryItem(name: "server", value: destination.server.absoluteString)]
-        if let profile = destination.profile {
-            items.append(URLQueryItem(name: profileQueryItem, value: profile.trimmingCharacters(in: .whitespacesAndNewlines)))
-        }
-        items.append(URLQueryItem(name: "id", value: key))
-        if destination.opensParent { items.append(URLQueryItem(name: subagentQueryItem, value: "1")) }
-        components.queryItems = items
-        return components.url
+        return url(sessionHost, [
+            "server": destination.server.absoluteString,
+            profileQueryItem: destination.profile?.trimmingCharacters(in: .whitespacesAndNewlines),
+            "id": key,
+            subagentQueryItem: destination.opensParent ? "1" : nil
+        ])
     }
 
     static func sessionURL(sessionID: String) -> URL? {
-        guard !sessionID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return nil
-        }
-
-        var components = URLComponents()
-        components.scheme = scheme
-        components.host = sessionHost
-        components.queryItems = [
-            URLQueryItem(name: "id", value: sessionID)
-        ]
-        return components.url
+        guard normalizedSessionID(sessionID) != nil else { return nil }
+        return url(sessionHost, ["id": sessionID])
     }
 
     static func sessionID(from url: URL) -> String? {
-        guard url.scheme?.lowercased() == scheme,
-              url.host?.lowercased() == sessionHost
-        else {
-            return nil
-        }
-
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        guard components?.queryItems?.contains(where: { $0.name == "server" }) != true else { return nil }
-        if let id = components?.queryItems?.first(where: { item in
-            item.name == "id" || item.name == "session_id"
-        })?.value {
-            return normalizedSessionID(id)
-        }
-
-        let pathID = url.pathComponents
-            .filter { $0 != "/" }
-            .first
-        return normalizedSessionID(pathID)
+        guard let items = items(of: url, host: sessionHost), items["server"] == nil else { return nil }
+        return normalizedSessionID(items["id"] ?? items["session_id"] ?? url.pathComponents.first { $0 != "/" })
     }
 
     static func normalizedSessionID(_ rawValue: String?) -> String? {

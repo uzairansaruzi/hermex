@@ -115,15 +115,11 @@ struct HermesUsageDestination: Hashable, Sendable {
     let profile: String
 
     var url: URL? {
-        var components = URLComponents()
-        components.scheme = HermesDeepLink.scheme
-        components.host = HermesDeepLink.usageHost
-        components.queryItems = [
-            URLQueryItem(name: HermesDeepLink.serverQueryItem, value: serverKey),
-            URLQueryItem(name: "connection", value: connectionID.uuidString),
-            URLQueryItem(name: HermesDeepLink.profileQueryItem, value: profile)
-        ]
-        return components.url
+        HermesDeepLink.url(HermesDeepLink.usageHost, [
+            HermesDeepLink.serverQueryItem: serverKey,
+            "connection": connectionID.uuidString,
+            HermesDeepLink.profileQueryItem: profile
+        ])
     }
 
     init(serverKey: String, connectionID: UUID, profile: String) {
@@ -133,11 +129,10 @@ struct HermesUsageDestination: Hashable, Sendable {
     }
 
     init?(url: URL) {
-        guard url.scheme?.lowercased() == HermesDeepLink.scheme, url.host?.lowercased() == HermesDeepLink.usageHost,
-              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              let key = items.first(where: { $0.name == HermesDeepLink.serverQueryItem })?.value, !key.isEmpty,
-              let connection = items.first(where: { $0.name == "connection" })?.value.flatMap(UUID.init(uuidString:)),
-              let profile = items.first(where: { $0.name == HermesDeepLink.profileQueryItem })?.value
+        guard let items = HermesDeepLink.items(of: url, host: HermesDeepLink.usageHost),
+              let key = items[HermesDeepLink.serverQueryItem], !key.isEmpty,
+              let connection = items["connection"].flatMap(UUID.init(uuidString:)),
+              let profile = items[HermesDeepLink.profileQueryItem]
         else { return nil }
         self.init(serverKey: key, connectionID: connection, profile: profile)
     }
