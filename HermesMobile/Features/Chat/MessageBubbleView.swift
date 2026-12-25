@@ -431,57 +431,25 @@ struct MessageBubbleView: View {
         let allItems = attachmentsWithPreviews
         let audioItems = allItems.filter { attachmentAudio?.playsInline($0.attachment) == true }
         let gridItems = allItems.filter { attachmentAudio?.playsInline($0.attachment) != true }
-        let columns = 2
         let spacing: CGFloat = 8
         let cellSize: CGFloat = 118
-        let contentWidth = CGFloat(columns) * cellSize + CGFloat(columns - 1) * spacing
 
         return VStack(alignment: .trailing, spacing: spacing) {
             ForEach(audioItems.indices, id: \.self) { index in
                 let attachment = audioItems[index].attachment
                 inlineAudioPlayer(for: attachment, localData: audioItems[index].localData)
                 .id(attachment.path ?? attachment.name ?? "\(index)")
-                .frame(width: contentWidth, alignment: .trailing)
             }
 
-            if !gridItems.isEmpty {
-                attachmentGrid(
-                    items: gridItems,
-                    onPreview: onPreviewAttachment.map { preview in
-                        { attachment, localData in preview((attachment, localData), gridItems) }
-                    },
-                    columns: columns,
-                    cellSize: cellSize,
-                    spacing: spacing,
-                    width: contentWidth
-                )
-            }
-        }
-        .chatMessageContextMenu(contextMenuActions, title: contextMenuTime)
-        .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-
-    private func attachmentGrid(
-        items: [MessageAttachmentPreview],
-        onPreview: ((MessageAttachment, Data?) -> Void)?,
-        columns: Int,
-        cellSize: CGFloat,
-        spacing: CGFloat,
-        width: CGFloat
-    ) -> some View {
-        VStack(alignment: .trailing, spacing: spacing) {
-            ForEach(0..<rowCount(items: items, columns: columns), id: \.self) { row in
+            ForEach(Array(stride(from: 0, to: gridItems.count, by: 2)), id: \.self) { start in
                 HStack(spacing: spacing) {
-                    let start = row * columns
-                    let end = min(start + columns, items.count)
-                    ForEach(start..<end, id: \.self) { index in
-                        let item = items[index]
+                    ForEach(start..<min(start + 2, gridItems.count), id: \.self) { index in
                         GridAttachmentCell(
-                            attachment: item.attachment,
-                            localData: item.localData,
+                            attachment: gridItems[index].attachment,
+                            localData: gridItems[index].localData,
                             cacheNamespace: transcriptMediaCacheNamespace,
                             loadAttachmentImage: loadAttachmentImage,
-                            onPreviewAttachment: onPreview,
+                            onPreviewAttachment: onPreviewAttachment.map { preview in { preview(($0, $1), gridItems) } },
                             size: cellSize
                         )
                         .frame(width: cellSize, height: cellSize)
@@ -489,25 +457,14 @@ struct MessageBubbleView: View {
                 }
             }
         }
-        .frame(width: width, alignment: .trailing)
-    }
-
-    private func audioDisplayName(for attachment: MessageAttachment) -> String {
-        if let name = attachment.name?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !name.isEmpty {
-            return name
-        }
-        if let path = attachment.path?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !path.isEmpty {
-            let lastPathComponent = URL(fileURLWithPath: path).lastPathComponent
-            return lastPathComponent.isEmpty ? path : lastPathComponent
-        }
-        return String(localized: "Audio")
+        .frame(width: 2 * cellSize + spacing, alignment: .trailing)
+        .chatMessageContextMenu(contextMenuActions, title: contextMenuTime)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     func inlineAudioPlayer(for attachment: MessageAttachment, localData: Data?) -> InlineAudioPlayerView {
         InlineAudioPlayerView(
-            title: audioDisplayName(for: attachment),
+            title: attachment.displayName ?? String(localized: "Audio"),
             load: audioLoader(for: attachment),
             loadKey: attachmentAudio?.loadKey,
             onOpen: attachmentAudio?.openAction(
@@ -519,20 +476,11 @@ struct MessageBubbleView: View {
     }
 
     private func audioLoader(for attachment: MessageAttachment) -> () async -> Data? {
-        let resolvedPath: String? = {
-            if let path = attachment.path, !path.isEmpty { return path }
-            if let name = attachment.name, !name.isEmpty { return name }
-            return nil
-        }()
         let load = attachmentAudio?.load
         return {
-            guard let resolvedPath, let load else { return nil }
+            guard let resolvedPath = attachment.resolvedPath, let load else { return nil }
             return await load(resolvedPath)
         }
-    }
-
-    private func rowCount(items: [MessageAttachmentPreview], columns: Int) -> Int {
-        (items.count + columns - 1) / columns
     }
 
     private var attachmentsWithPreviews: [MessageAttachmentPreview] {
@@ -668,12 +616,6 @@ private struct GridAttachmentCell: View {
     let onPreviewAttachment: ((MessageAttachment, Data?) -> Void)?
     let size: CGFloat
 
-    private var resolvedPath: String? {
-        if let path = attachment.path, !path.isEmpty { return path }
-        if let name = attachment.name, !name.isEmpty { return name }
-        return nil
-    }
-
     var body: some View {
         if let onPreviewAttachment {
             Button {
@@ -690,20 +632,11 @@ private struct GridAttachmentCell: View {
 
     @ViewBuilder
     private var cellContent: some View {
-        if inferredIsImage {
+        if attachment.inferredIsImage {
             imageCell
         } else {
             fileCell
         }
-    }
-
-    private var inferredIsImage: Bool {
-        if attachment.isImage == true { return true }
-
-        if let mime = attachment.mime?.lowercased(), mime.hasPrefix("image/") { return true }
-
-        let ext = URL(fileURLWithPath: attachment.name ?? resolvedPath ?? "").pathExtension.lowercased()
-        return ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff", "tif"].contains(ext)
     }
 
     @ViewBuilder
@@ -715,7 +648,7 @@ private struct GridAttachmentCell: View {
                     .scaledToFill()
                     .frame(width: size, height: size)
                     .clipped()
-            } else if let path = resolvedPath, let loadAttachmentImage {
+            } else if let path = attachment.resolvedPath, let loadAttachmentImage {
                 RemoteAttachmentImage(
                     path: path,
                     cacheNamespace: cacheNamespace,
@@ -724,7 +657,7 @@ private struct GridAttachmentCell: View {
                 .frame(width: size, height: size)
                 .clipped()
             } else {
-                fallbackImage
+                AttachmentPlaceholder()
             }
         }
         .frame(width: size, height: size)
@@ -743,9 +676,10 @@ private struct GridAttachmentCell: View {
                 .fill(Color(.appSurface))
 
             VStack(spacing: 5) {
-                Image(systemName: fileIconName)
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(fileBadgeColor)
+                FileIcon.resolve(attachment.name ?? "").image
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 28, height: 28)
 
                 Text(fileDisplayName)
                     .font(AppFont.caption2(weight: .medium))
@@ -757,7 +691,7 @@ private struct GridAttachmentCell: View {
 
                 Text(fileExtensionLabel)
                     .font(AppFont.fixed(size: 11, weight: .bold))
-                    .foregroundStyle(fileBadgeColor)
+                    .foregroundStyle(.appSecondary)
                     .lineLimit(1)
             }
         }
@@ -770,66 +704,33 @@ private struct GridAttachmentCell: View {
         .accessibilityLabel("File attachment \(fileDisplayName), \(fileExtensionLabel)")
     }
 
-    private var fallbackImage: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(Color(.appFill))
-            .overlay(
-                Image(systemName: "photo")
-                    .font(.system(size: 34, weight: .regular))
-                    .foregroundStyle(Color(.appTextTertiary))
-            )
-    }
-
     private var fileExtensionLabel: String {
         let ext = URL(fileURLWithPath: attachment.name ?? "").pathExtension.uppercased()
         return ext.isEmpty ? String(localized: "FILE") : String(ext.prefix(5))
     }
 
     private var fileDisplayName: String {
-        if let name = attachment.name?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !name.isEmpty {
-            return name
-        }
-
-        if let path = attachment.path?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !path.isEmpty {
-            let lastPathComponent = URL(fileURLWithPath: path).lastPathComponent
-            return lastPathComponent.isEmpty ? path : lastPathComponent
-        }
-
-        return String(localized: "File")
+        attachment.displayName ?? String(localized: "File")
     }
 
     private var attachmentAccessibilityName: String {
         fileDisplayName == String(localized: "File") ? String(localized: "image") : fileDisplayName
     }
+}
 
-    private var fileIconName: String {
-        switch URL(fileURLWithPath: attachment.name ?? "").pathExtension.lowercased() {
-        case "csv", "tsv", "xls", "xlsx":
-            "tablecells"
-        case "json", "md", "txt", "log", "xml", "yaml", "yml":
-            "doc.text"
-        case "pdf":
-            "doc.richtext"
-        case "zip", "tar", "gz", "tgz":
-            "archivebox"
-        default:
-            "doc"
-        }
-    }
+private struct AttachmentPlaceholder: View {
+    var isLoading = false
 
-    private var fileBadgeColor: Color {
-        switch URL(fileURLWithPath: attachment.name ?? "").pathExtension.lowercased() {
-        case "csv", "tsv", "xls", "xlsx":
-            Color.green
-        case "pdf":
-            Color.red
-        case "json", "md", "txt", "log", "xml", "yaml", "yml":
-            Color.blue
-        default:
-            Color.accentColor
-        }
+    var body: some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(Color(.appFill))
+            .overlay {
+                if isLoading {
+                    ProgressView().tint(Color(.appTextTertiary))
+                } else {
+                    Image(systemName: "photo").font(.system(size: 24)).foregroundStyle(Color(.appTextTertiary))
+                }
+            }
     }
 }
 
@@ -847,10 +748,8 @@ private struct RemoteAttachmentImage: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-            } else if !didAttempt {
-                placeholderImage
             } else {
-                fallbackImage
+                AttachmentPlaceholder(isLoading: !didAttempt)
             }
         }
         .loadsOnceVisible(id: imageCacheKey) { admittedImageKey = $0 }
@@ -863,34 +762,13 @@ private struct RemoteAttachmentImage: View {
                 await loadAttachmentImage(path)
             }
             guard !Task.isCancelled else { return }
-            await MainActor.run {
-                self.image = loaded
-                self.didAttempt = true
-            }
+            image = loaded
+            didAttempt = true
         }
     }
 
     private var imageCacheKey: AttachmentImageCacheKey {
         AttachmentImageCacheKey(namespace: cacheNamespace, path: path)
-    }
-
-    private var fallbackImage: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(Color(.appFill))
-            .overlay(
-                Image(systemName: "photo")
-                    .font(.system(size: 24, weight: .regular))
-                    .foregroundStyle(Color(.appTextTertiary))
-            )
-    }
-
-    private var placeholderImage: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(Color(.appFill))
-            .overlay(
-                ProgressView()
-                    .tint(Color(.appTextTertiary))
-            )
     }
 }
 

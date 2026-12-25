@@ -32,18 +32,8 @@ struct ChatAttachmentPreviewItem: Identifiable, Equatable {
     }
 
     var displayName: String {
-        if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !name.isEmpty {
-            return name
-        }
-
-        if let path = path?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !path.isEmpty {
-            let lastPathComponent = URL(fileURLWithPath: path).lastPathComponent
-            return lastPathComponent.isEmpty ? path : lastPathComponent
-        }
-
-        return inferredIsImage ? String(localized: "Image") : String(localized: "File")
+        MessageAttachment.displayName(name: name, path: path)
+            ?? (inferredIsImage ? String(localized: "Image") : String(localized: "File"))
     }
 
     var displayPath: String {

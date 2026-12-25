@@ -175,6 +175,6 @@ Hermex is funded by its members. Thank you.
 
 MIT. See [LICENSE](LICENSE).
 
-The file-type icons in the workspace tree are [Pierre](https://pierre.computer)'s `@pierre/trees` icons (Apache-2.0), with a few additions from [T3 Code](https://github.com/pingdotgg/t3code) (MIT).
+The file-type icons in the workspace tree are [Pierre](https://pierre.computer)'s `@pierre/trees` icons (Apache-2.0), with a few additions from [T3 Code](https://github.com/pingdotgg/t3code) (MIT). The PDF, Word and Excel icons are adapted from Pierre's.
 
 Hermex is an independent client. It isn't affiliated with Nous Research, Hermes Agent, or the [hermes-webui](https://github.com/nesquena/hermes-webui) project. Apple, the Apple logo, and App Store are trademarks of Apple Inc.
