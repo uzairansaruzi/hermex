@@ -2,31 +2,21 @@ import XCTest
 @testable import HermesMobile
 
 final class SlashCommandExecutorTests: XCTestCase {
-    func testParseBranchWithTitle() {
-        let parsed = SlashCommandExecutor.parse("/branch Planning Copy")
-        XCTAssertEqual(parsed?.command?.name, "branch")
-        XCTAssertEqual(parsed?.commandName, "branch")
-        XCTAssertEqual(parsed?.argQuery, "Planning Copy")
-
-        let alias = SlashCommandExecutor.parse("/fork Planning Copy")
-        XCTAssertEqual(alias?.command?.name, "fork")
-        XCTAssertEqual(alias?.command?.action, .branch)
-        XCTAssertEqual(alias?.commandName, "fork")
-        XCTAssertEqual(alias?.argQuery, "Planning Copy")
-    }
-
-    func testParseBusyInputCommands() {
-        XCTAssertEqual(SlashCommandExecutor.parse("/btw explain this")?.command?.action, .btw)
-        XCTAssertEqual(SlashCommandExecutor.parse("/bg audit this")?.command?.action, .background)
-    }
-
-    func testEmptyArgsHandlingTrimsWhitespace() {
-        let parsed = SlashCommandExecutor.parse("  /model   ")
-        XCTAssertEqual(parsed?.command?.name, "model")
-        XCTAssertEqual(parsed?.argQuery, "")
-    }
-
-    func testNonSlashTextReturnsNil() {
+    func testParseSplitsACommandFromItsArguments() {
+        let rows: [(text: String, name: String, action: SlashCommandAction, args: String)] = [
+            ("/branch Planning Copy", "branch", .branch, "Planning Copy"),
+            ("/fork Planning Copy", "fork", .branch, "Planning Copy"),
+            ("/btw explain this", "btw", .btw, "explain this"),
+            ("/bg audit this", "bg", .background, "audit this"),
+            ("  /model   ", "model", .model, "")
+        ]
+        for row in rows {
+            let parsed = SlashCommandExecutor.parse(row.text)
+            XCTAssertEqual(parsed?.command?.name, row.name, row.text)
+            XCTAssertEqual(parsed?.command?.action, row.action, row.text)
+            XCTAssertEqual(parsed?.commandName, row.name, row.text)
+            XCTAssertEqual(parsed?.argQuery, row.args, row.text)
+        }
         XCTAssertNil(SlashCommandExecutor.parse("hello"))
     }
 }

@@ -2,7 +2,7 @@ import XCTest
 import Observation
 @testable import HermesMobile
 
-@MainActor final class HermesChatLiveActivityTests: XCTestCase {
+@MainActor final class HermesChatLiveActivityTests: HermesChatTestCase {
     private static let startedAt = 1_790_000_000.5
 
     func testATurnStartsOneActivityAndAReattachAdoptsIt() async throws {
@@ -172,10 +172,10 @@ import Observation
         chat.receive(event(2, "message.start"))
         chat.receive(event(3, "tool.start", ["name": .string("terminal"), "tool_id": .string("t1")]))
 
-        let destination = BotDestination(server: Self.server, connectionID: Self.connection.id, profile: "default",
+        let destination = BotDestination(server: Self.server, connectionID: connection.id, profile: "default",
                                          conversation: "root")
         let url = try XCTUnwrap(HermesDeepLink.botURL(for: destination))
-        XCTAssertEqual(chat.spy.botStarts, [.init(key: "bot:\(Self.connection.id.uuidString):default", destinationURL: url,
+        XCTAssertEqual(chat.spy.botStarts, [.init(key: "bot:\(connection.id.uuidString):default", destinationURL: url,
                                                   pushSessionID: "tip", title: "Hermes", turn: "1790000000.5",
                                                   startedAt: Date(timeIntervalSince1970: Self.startedAt))])
         XCTAssertEqual(chat.spy.starts, [], "never the hermes: session identity")
@@ -191,7 +191,7 @@ import Observation
     }
 
     func testAMovedKeySurvivesAnotherRunTakingTheActivityBeforeAReattach() async throws {
-        var bot = try XCTUnwrap(AgentRunActivityBot(BotDestination(server: Self.server, connectionID: Self.connection.id,
+        var bot = try XCTUnwrap(AgentRunActivityBot(BotDestination(server: Self.server, connectionID: connection.id,
                                                                    profile: "default", conversation: "root")))
         bot.pushSessionID = "tip"
         let cases: [(target: ConversationTarget, attributes: AgentRunActivityAttributes)] = [
@@ -393,7 +393,7 @@ import Observation
     func testAnArchivedBotChatsActivityTapsBackToItsKey() async throws {
         let row = HermesSessionRow(id: "tip", title: "Bot Chat", archived: true, hidden: true, profile: "inbox-triage",
                                    lineageRootID: "root").summary(in: "default")
-        let opened = try XCTUnwrap(row.hermesChat(on: Self.server, connection: Self.connection, listedIn: "default"))
+        let opened = try XCTUnwrap(row.hermesChat(on: Self.server, connection: connection, listedIn: "default"))
         let excluded = BotJSON.object(["sessions": .array([])])
         let replaced = BotJSON.object(["sessions": .array([.object(["id": .string("newer"), "resolved_id": .string("newer")])])])
         for lookup in [excluded, replaced] {
@@ -447,19 +447,12 @@ import Observation
     private static func link(profile: String, key: String) throws -> URL {
         try XCTUnwrap(HermesDeepLink.sessionURL(for: HermesSessionDestination(server: server, profile: profile, key: key)))
     }
-    private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
-                                                  username: "user", password: "fixture")
-
-    private struct Chat {
+    private struct Chat: HermesChatHarness {
         let model: ChatViewModel
         let turn: HermesChatTurnCoordinator
         let host: BotSocketHost
         let client: BotClient
         let spy: Spy
-
-        @MainActor func receive(_ frame: BotJSON) {
-            client.onEvent?(frame["method"].text == "event" ? frame["params"] : frame)
-        }
     }
 
     private func openChat(snapshot: BotJSON? = nil, excerpts: Bool = false,
@@ -467,8 +460,7 @@ import Observation
                           botChatRoot: String? = nil, roster: BotJSON? = nil, subagents: [BotJSON]? = nil,
                           pictures: Bool = false, manager: AgentLiveActivityManager? = nil,
                           rest: @escaping (URLRequest) -> HermesHostFixture.Reply? = { _ in nil }) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset() }
-        BotAvatarStore.shared.removeAll(connectionID: Self.connection.id)
+        BotAvatarStore.shared.removeAll(connectionID: connection.id)
         let host = BotSocketHost()
         host.always("session.resume", .init(result: snapshot ?? resume(running: false)))
         host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
@@ -477,8 +469,8 @@ import Observation
         if pictures {
             host.always("profiles.get_asset", .init(result: .object(["found": .bool(true), "data": .string(botAvatarDataURL(side: 4))])))
         }
-        let client = BotClient(http: host.connection(Self.connection, rest: rest))
-        let engine = HermesConversation(server: Self.server, connection: Self.connection,
+        let client = BotClient(http: host.connection(connection, rest: rest))
+        let engine = HermesConversation(server: Self.server, connection: connection,
                                         target: target, wire: client,
                                         reconnectDelay: { _ in throw CancellationError() })
         let spy = Spy()
@@ -494,11 +486,6 @@ import Observation
         await model.loadMessages()
         XCTAssertEqual(engine.connectionState, .connected)
         return Chat(model: model, turn: turn, host: host, client: client, spy: spy)
-    }
-
-    private func event(_ seq: Int, _ type: String, _ payload: [String: BotJSON] = [:]) -> BotJSON {
-        .object(["session_id": .string("runtime"), "seq": .number(Double(seq)), "type": .string(type),
-                 "payload": .object(payload)])
     }
 
     private func request(_ method: String, id: String, _ params: [String: BotJSON]) -> BotJSON {

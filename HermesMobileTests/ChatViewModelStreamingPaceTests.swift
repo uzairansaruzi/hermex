@@ -2,15 +2,10 @@ import SwiftUI
 import XCTest
 @testable import HermesMobile
 
-final class ChatViewModelStreamingPaceTests: XCTestCase {
-    override func tearDown() {
-        MockURLProtocol.requestHandler = nil
-        super.tearDown()
-    }
-
+final class ChatViewModelStreamingPaceTests: APIClientTestCase {
     @MainActor
     func testHeldFragmentShowsOnTheNextTick() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
         let ticks = ManualRevealTicks()
         let viewModel = try makeViewModel(streamClient: streamClient, revealTick: ticks.tick)
 
@@ -39,7 +34,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
     @MainActor
     func testCompletionFlushesTheHeldFragmentImmediately() async throws {
         for completion in [SSEEvent.done(DoneStreamEvent()), .cancelled] {
-            let streamClient = PacingSpySSEStreamingClient()
+            let streamClient = SpySSEStreamingClient()
             let ticks = ManualRevealTicks()
             let viewModel = try makeViewModel(streamClient: streamClient, revealTick: ticks.tick)
 
@@ -65,7 +60,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
 
     @MainActor
     func testCancelledTickReturningLateLeavesTheNewerTickInCharge() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
         let ticks = ManualRevealTicks()
         let viewModel = try makeViewModel(streamClient: streamClient, revealTick: ticks.tick)
 
@@ -103,7 +98,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
 
     @MainActor
     func testLargeNormalStreamConvergesByteIdenticalWithoutReplayState() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
         let ticks = ManualRevealTicks()
         let viewModel = try makeViewModel(streamClient: streamClient, revealTick: ticks.tick)
 
@@ -146,7 +141,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
 
     @MainActor
     func testTextOnlyTicksPatchTheReplyWithoutReDerivingTheTranscript() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
         let ticks = ManualRevealTicks()
         let viewModel = try makeViewModel(streamClient: streamClient, revealTick: ticks.tick, history: Self.settledTurns(3))
         await viewModel.loadMessages()
@@ -177,7 +172,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
 
     @MainActor
     func testATickThatCompletesInTextReasoningReDerivesTheTranscript() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
         let ticks = ManualRevealTicks()
         let viewModel = try makeViewModel(streamClient: streamClient, revealTick: ticks.tick, history: Self.settledTurns(2))
         await viewModel.loadMessages()
@@ -200,7 +195,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
 
     @MainActor
     func testInterleavedActivityClosesPendingThinkingAtEachToolStartAndArchivesInOrder() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
         let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
         let started = await viewModel.sendMessage("Inspect both")
         XCTAssertTrue(started)
@@ -249,7 +244,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
 
     @MainActor
     func testPartialDuplicateCompletionPreservesMetadataAndAllowsExplicitUpdates() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
         let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
         _ = await viewModel.sendMessage("Run the check")
 
@@ -284,7 +279,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
 
     @MainActor
     func testCompletionWithoutAStartDoesNotMoveExistingConcurrentTools() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
         let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
         _ = await viewModel.sendMessage("Inspect")
         streamClient.emit(.reasoning(""))
@@ -303,7 +298,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
 
     @MainActor
     func testReplayedWebUIRoundsKeepTheirSegmentsAndAppendOnlyNewActivity() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
         let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})
         _ = await viewModel.sendMessage("Inspect")
         for (text, id) in [("First.", "first"), ("Second.", "second")] {
@@ -365,11 +360,11 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
 
     @MainActor
     private func makeViewModel(
-        streamClient: PacingSpySSEStreamingClient,
+        streamClient: SpySSEStreamingClient,
         revealTick: @escaping @Sendable () async throws -> Void,
         history: String = "[]"
     ) throws -> ChatViewModel {
-        MockURLProtocol.requestHandler = { request in
+        let client = makeClient { request in
             switch request.url?.path {
             case "/api/chat/start":
                 return apiTestJSONResponse(
@@ -388,11 +383,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
             }
         }
 
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
-        let urlSession = URLSession(configuration: configuration)
         let server = try XCTUnwrap(URL(string: "https://example.test"))
-        let client = APIClient(baseURL: server, session: urlSession)
 
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -408,8 +399,8 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
             server: server,
             client: client,
             streamClient: streamClient,
-            approvalStreamClient: PacingSpySSEStreamingClient(),
-            clarifyStreamClient: PacingSpySSEStreamingClient(),
+            approvalStreamClient: SpySSEStreamingClient(),
+            clarifyStreamClient: SpySSEStreamingClient(),
             streamingScrollCoalescingDelayNanoseconds: 1_000_000,
             streamingRevealTick: revealTick
         )
@@ -516,22 +507,5 @@ final class ManualRevealTicks {
         }
         returned.insert(number)
         returnExpectations.removeValue(forKey: number)?.fulfill()
-    }
-}
-
-final class PacingSpySSEStreamingClient: SSEStreamingClient {
-    private(set) var lastEventID: String?
-    private var onEvent: (@MainActor (SSEEvent) -> Void)?
-
-    func start(url: URL, onEvent: @escaping @MainActor (SSEEvent) -> Void) {
-        lastEventID = nil
-        self.onEvent = onEvent
-    }
-
-    func stop() {}
-
-    @MainActor
-    func emit(_ event: SSEEvent) {
-        onEvent?(event)
     }
 }

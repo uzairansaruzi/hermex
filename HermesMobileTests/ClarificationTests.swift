@@ -1,12 +1,7 @@
 import XCTest
 @testable import HermesMobile
 
-final class ClarificationTests: XCTestCase {
-    override func tearDown() {
-        ClarificationMockURLProtocol.requestHandler = nil
-        super.tearDown()
-    }
-
+final class ClarificationTests: APIClientTestCase {
     func testClarificationPendingDecodesUpstreamShapeTolerantly() throws {
         let response = try JSONDecoder().decode(
             ClarificationPendingResponse.self,
@@ -41,9 +36,9 @@ final class ClarificationTests: XCTestCase {
 
     @MainActor
     func testClarificationStale409DismissesPromptWithFriendlyExpiredMessage() async throws {
-        let streamClient = ClarificationSpySSEStreamingClient()
-        let approvalStreamClient = ClarificationSpySSEStreamingClient()
-        let clarifyStreamClient = ClarificationSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
+        let approvalStreamClient = SpySSEStreamingClient()
+        let clarifyStreamClient = SpySSEStreamingClient()
         var didRefreshPendingAfterStale = false
         let viewModel = try makeViewModel(
             streamClient: streamClient,
@@ -52,16 +47,16 @@ final class ClarificationTests: XCTestCase {
         ) { request in
             switch request.url?.path {
             case "/api/chat/start":
-                return jsonResponse(#"{"session_id": "session-abc", "stream_id": "stream-123"}"#, for: request)
+                return apiTestJSONResponse(#"{"session_id": "session-abc", "stream_id": "stream-123"}"#, for: request)
             case "/api/clarify/respond":
-                return jsonResponse(
+                return apiTestJSONResponse(
                     #"{"ok": false, "error": "Clarification prompt expired or not found. The agent may have already proceeded.", "stale": true}"#,
-                    statusCode: 409,
-                    for: request
+                    for: request,
+                    status: 409
                 )
             case "/api/clarify/pending":
                 didRefreshPendingAfterStale = true
-                return jsonResponse(#"{"pending": null}"#, for: request)
+                return apiTestJSONResponse(#"{"pending": null}"#, for: request)
             default:
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
@@ -141,9 +136,9 @@ final class ClarificationTests: XCTestCase {
 
     @MainActor
     func testChatViewModelClarificationStreamPublishesPromptAndResponds() async throws {
-        let streamClient = ClarificationSpySSEStreamingClient()
-        let approvalStreamClient = ClarificationSpySSEStreamingClient()
-        let clarifyStreamClient = ClarificationSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
+        let approvalStreamClient = SpySSEStreamingClient()
+        let clarifyStreamClient = SpySSEStreamingClient()
         var respondBody: [String: Any]?
         var didFetchPendingAfterResponse = false
         let viewModel = try makeViewModel(
@@ -153,13 +148,13 @@ final class ClarificationTests: XCTestCase {
         ) { request in
             switch request.url?.path {
             case "/api/chat/start":
-                return jsonResponse(#"{"session_id": "session-abc", "stream_id": "stream-123"}"#, for: request)
+                return apiTestJSONResponse(#"{"session_id": "session-abc", "stream_id": "stream-123"}"#, for: request)
             case "/api/clarify/respond":
-                respondBody = try XCTUnwrap(jsonBody(from: request))
-                return jsonResponse(#"{"ok": true, "response": "Use main"}"#, for: request)
+                respondBody = try XCTUnwrap(apiTestJSONBody(from: request))
+                return apiTestJSONResponse(#"{"ok": true, "response": "Use main"}"#, for: request)
             case "/api/clarify/pending":
                 didFetchPendingAfterResponse = true
-                return jsonResponse(#"{"pending": null}"#, for: request)
+                return apiTestJSONResponse(#"{"pending": null}"#, for: request)
             default:
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
@@ -212,9 +207,9 @@ final class ClarificationTests: XCTestCase {
 
     @MainActor
     func testClarificationResponseFailureKeepsPromptAndPublishesActionError() async throws {
-        let streamClient = ClarificationSpySSEStreamingClient()
-        let approvalStreamClient = ClarificationSpySSEStreamingClient()
-        let clarifyStreamClient = ClarificationSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
+        let approvalStreamClient = SpySSEStreamingClient()
+        let clarifyStreamClient = SpySSEStreamingClient()
         let viewModel = try makeViewModel(
             streamClient: streamClient,
             approvalStreamClient: approvalStreamClient,
@@ -222,7 +217,7 @@ final class ClarificationTests: XCTestCase {
         ) { request in
             switch request.url?.path {
             case "/api/chat/start":
-                return jsonResponse(#"{"session_id": "session-abc", "stream_id": "stream-123"}"#, for: request)
+                return apiTestJSONResponse(#"{"session_id": "session-abc", "stream_id": "stream-123"}"#, for: request)
             case "/api/clarify/respond":
                 throw URLError(.timedOut)
             default:
@@ -255,7 +250,7 @@ final class ClarificationTests: XCTestCase {
     func testClarificationForDifferentSessionDoesNotRenderOverCurrentChat() async throws {
         let viewModel = try makeViewModel { request in
             XCTAssertEqual(request.url?.path, "/api/chat/start")
-            return jsonResponse(#"{"session_id": "session-abc", "stream_id": "stream-123"}"#, for: request)
+            return apiTestJSONResponse(#"{"session_id": "session-abc", "stream_id": "stream-123"}"#, for: request)
         }
 
         let didStart = await viewModel.sendMessage("Continue")
@@ -297,22 +292,17 @@ final class ClarificationTests: XCTestCase {
         clarifyStreamClient: SSEStreamingClient? = nil,
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) throws -> ChatViewModel {
-        ClarificationMockURLProtocol.requestHandler = handler
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [ClarificationMockURLProtocol.self]
-        let urlSession = URLSession(configuration: configuration)
         let server = try XCTUnwrap(URL(string: "https://example.test"))
-        let client = APIClient(baseURL: server, session: urlSession)
+        let client = makeClient(handler: handler)
         let session = try makeSession()
 
         return ChatViewModel(
             session: session,
             server: server,
             client: client,
-            streamClient: streamClient ?? ClarificationSpySSEStreamingClient(),
-            approvalStreamClient: approvalStreamClient ?? ClarificationSpySSEStreamingClient(),
-            clarifyStreamClient: clarifyStreamClient ?? ClarificationSpySSEStreamingClient()
+            streamClient: streamClient ?? SpySSEStreamingClient(),
+            approvalStreamClient: approvalStreamClient ?? SpySSEStreamingClient(),
+            clarifyStreamClient: clarifyStreamClient ?? SpySSEStreamingClient()
         )
     }
 
@@ -331,103 +321,4 @@ final class ClarificationTests: XCTestCase {
             """.utf8)
         )
     }
-}
-
-private final class ClarificationSpySSEStreamingClient: SSEStreamingClient {
-    private(set) var startedURLs: [URL] = []
-    private(set) var stopCount = 0
-    private(set) var lastEventID: String?
-    private var onEvent: (@MainActor (SSEEvent) -> Void)?
-
-    func start(url: URL, onEvent: @escaping @MainActor (SSEEvent) -> Void) {
-        startedURLs.append(url)
-        lastEventID = nil
-        self.onEvent = onEvent
-    }
-
-    func stop() {
-        stopCount += 1
-    }
-
-    @MainActor
-    func emit(_ event: SSEEvent) {
-        onEvent?(event)
-    }
-}
-
-private final class ClarificationMockURLProtocol: URLProtocol {
-    static var requestHandler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
-
-    override class func canInit(with request: URLRequest) -> Bool {
-        true
-    }
-
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
-        request
-    }
-
-    override func startLoading() {
-        guard let handler = Self.requestHandler else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
-            return
-        }
-
-        do {
-            let (response, data) = try handler(request)
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: data)
-            client?.urlProtocolDidFinishLoading(self)
-        } catch {
-            client?.urlProtocol(self, didFailWithError: error)
-        }
-    }
-
-    override func stopLoading() {}
-}
-
-private func jsonResponse(_ json: String, statusCode: Int = 200, for request: URLRequest) -> (HTTPURLResponse, Data) {
-    let url = request.url ?? URL(string: "https://example.test")!
-    let response = HTTPURLResponse(
-        url: url,
-        statusCode: statusCode,
-        httpVersion: nil,
-        headerFields: ["Content-Type": "application/json"]
-    )!
-    return (response, Data(json.utf8))
-}
-
-private func jsonBody(from request: URLRequest) throws -> [String: Any] {
-    let data = try XCTUnwrap(bodyData(from: request))
-    return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-}
-
-private func bodyData(from request: URLRequest) -> Data? {
-    if let httpBody = request.httpBody {
-        return httpBody
-    }
-
-    guard let stream = request.httpBodyStream else {
-        return nil
-    }
-
-    stream.open()
-    defer { stream.close() }
-
-    var data = Data()
-    let bufferSize = 1024
-    let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
-    defer { buffer.deallocate() }
-
-    while stream.hasBytesAvailable {
-        let count = stream.read(buffer, maxLength: bufferSize)
-        if count < 0 {
-            return nil
-        }
-        if count == 0 {
-            break
-        }
-        data.append(buffer, count: count)
-    }
-
-    return data
 }

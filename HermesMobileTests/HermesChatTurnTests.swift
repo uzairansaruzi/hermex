@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 @testable import HermesMobile
 
-@MainActor final class HermesChatTurnTests: XCTestCase {
+@MainActor final class HermesChatTurnTests: HermesChatTestCase {
     func testAnApprovalSummaryUsesTheSameChatsRuntimeAndSurvivesReattach() async throws {
         let chat = await openChat()
         defer { chat.model.suspendStreamForBackground() }
@@ -692,7 +692,7 @@ import SwiftUI
             let chat = await openChat(key: key, target: .new(profile: "default"))
             defer { chat.model.suspendStreamForNavigation() }
             let opened = HermesSessionChat(server: URL(string: "https://hermes.example")!,
-                                           connection: Self.connection, target: .new(profile: "default"))
+                                           connection: connection, target: .new(profile: "default"))
             var covers = HermesSessionListCovers()
             covers.chat = opened
             var identified: ChatDraftKey?
@@ -712,9 +712,8 @@ import SwiftUI
     }
 
     func testANewSessionKeepsItsDraftUntilItsFirstPromptIsAccepted() async throws {
-        let drafts = ChatDraftStore(persistence: InMemoryDraftPersistence(), debounceDuration: .seconds(60))
-        let server = URL(string: "https://hermes.example")!
-        let newKey = ChatDraftKey.hermesSession(server: server, connectionID: Self.connection.id, profile: "default", key: nil)
+        let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60))
+        let newKey = ChatDraftKey.hermesSession(server: server, connectionID: connection.id, profile: "default", key: nil)
         drafts.setDraft("Plan the release", for: newKey)
         let chat = await openChat(key: "fresh", target: .new(profile: "default"), drafts: drafts)
         XCTAssertEqual(chat.model.hermesDraftKey, newKey, "created, but nothing sent")
@@ -730,7 +729,7 @@ import SwiftUI
 
         chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
         _ = await chat.model.sendMessage("Plan the release")
-        let sessionKey = ChatDraftKey.hermesSession(server: server, connectionID: Self.connection.id, profile: "default", key: "fresh")
+        let sessionKey = ChatDraftKey.hermesSession(server: server, connectionID: connection.id, profile: "default", key: "fresh")
         XCTAssertEqual(chat.model.hermesDraftKey, sessionKey)
         let moved = await drafts.draft(for: sessionKey)
         XCTAssertEqual(moved?.text, "Plan the release")
@@ -741,10 +740,9 @@ import SwiftUI
     }
 
     func testEverySegmentOfACompressionChainSharesOneDraft() async {
-        let drafts = ChatDraftStore(persistence: InMemoryDraftPersistence(), debounceDuration: .seconds(60))
-        let server = URL(string: "https://hermes.example")!
+        let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60))
         func draftKey(_ key: String) -> ChatDraftKey {
-            .hermesSession(server: server, connectionID: Self.connection.id, profile: "default", key: key)
+            .hermesSession(server: server, connectionID: connection.id, profile: "default", key: key)
         }
         drafts.setDraft("Ship the notes", for: draftKey("tip"))
 
@@ -765,12 +763,11 @@ import SwiftUI
     }
 
     func testOpeningAnEarlierSegmentFirstAdoptsTheDraftSavedUnderTheResolvedTip() async {
-        let server = URL(string: "https://hermes.example")!
         func draftKey(_ key: String) -> ChatDraftKey {
-            .hermesSession(server: server, connectionID: Self.connection.id, profile: "default", key: key)
+            .hermesSession(server: server, connectionID: connection.id, profile: "default", key: key)
         }
         for segment in ["root", "middle"] {
-            let drafts = ChatDraftStore(persistence: InMemoryDraftPersistence(), debounceDuration: .seconds(60))
+            let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60))
             drafts.setDraft("Ship the notes", for: draftKey("tip"))
             let chat = await openChat(key: segment, drafts: drafts, lineageRoot: "root",
                                       snapshot: resume(running: false, key: "tip"))
@@ -784,10 +781,9 @@ import SwiftUI
     }
 
     func testAnExistingChainDraftIsNeverReplacedByTheResolvedTipDraft() async {
-        let drafts = ChatDraftStore(persistence: InMemoryDraftPersistence(), debounceDuration: .seconds(60))
-        let server = URL(string: "https://hermes.example")!
+        let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60))
         func draftKey(_ key: String) -> ChatDraftKey {
-            .hermesSession(server: server, connectionID: Self.connection.id, profile: "default", key: key)
+            .hermesSession(server: server, connectionID: connection.id, profile: "default", key: key)
         }
         drafts.setDraft("Newer root draft", for: draftKey("root"))
         drafts.setDraft("Ship the notes", for: draftKey("tip"))
@@ -1571,8 +1567,7 @@ import SwiftUI
 
     func testCurrentProfileIsTheDashboardsScopedProfile() async throws {
         let host = BotSocketHost()
-        let client = BotClient(http: host.connection(Self.connection))
-        addTeardownBlock { HermesHostFixture.reset() }
+        let client = BotClient(http: host.connection(connection))
         _ = HermesHostFixture.configuration { request in
             guard request.url?.path == "/api/profiles/active" else { return nil }
             return .json(200, .object(["active": .string("work"), "current": .string("inbox-triage")]))
@@ -2056,10 +2051,7 @@ import SwiftUI
     }
 
     func testOpeningTheContextPopoverReadsTheBreakdownOnceAndSeedsAChatWithoutUsage() async throws {
-        guard let data = try? Data(contentsOf: Self.fixtures.appendingPathComponent("context-breakdown.json")) else {
-            throw XCTSkip("The source tree is not present (physical device or remote runner).")
-        }
-        let reply = try JSONDecoder().decode(BotJSON.self, from: data)["reopened"]["result"]
+        let reply = try recording("context-breakdown")["reopened"]["result"]
         let chat = await openChat()
         chat.host.always("session.context_breakdown", .init(result: reply))
         XCTAssertNil(chat.model.contextWindowSnapshot)
@@ -2091,25 +2083,11 @@ import SwiftUI
         XCTAssertEqual(chat.model.contextWindowSnapshot?.percentage, 0.05)
     }
 
-    private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
-                                                  username: "user", password: "fixture")
-    private static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/HermesAgent")
-
-    private struct Chat {
+    private struct Chat: HermesChatHarness {
         let model: ChatViewModel
         let turn: HermesChatTurnCoordinator
         let host: BotSocketHost
         let client: BotClient
-        let liveActivity: TitleRecordingLiveActivity
-
-        @MainActor func receive(_ frame: BotJSON) {
-            client.onEvent?(frame["method"].text == "event" ? frame["params"] : frame)
-        }
-
-        func writes(_ method: String) -> [[String: BotJSON]] {
-            host.requests.filter { $0["method"].text == method }.compactMap { $0["params"].fields }
-        }
     }
 
     private static func savedTurn(prompt: Int, reply: Int) -> BotJSON {
@@ -2127,7 +2105,6 @@ import SwiftUI
                           botChatRoot: String? = nil, ratingPromptState: RatingPromptState? = nil,
                           replay: BotJSON? = nil, noticeTimer: HermesHostNotices.Timer? = nil,
                           create: BotSocketHost.Reply? = nil, webapp: Bool = false) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset() }
         let host = BotSocketHost()
         host.always("subagent.list", .init(result: .object(["subagents": .array(subagents), "delegations": .array([])])))
         host.always("process.list", .init(result: .object(["processes": .array([])])))
@@ -2144,26 +2121,25 @@ import SwiftUI
                 return nil
             }
         }
-        let client = BotClient(http: host.connection(Self.connection, rpcDeadline: rpcDeadline,
+        let client = BotClient(http: host.connection(connection, rpcDeadline: rpcDeadline,
                                                      callDeadline: callDeadline, canonical: canonical))
         serveHistory(history, key: key, webapp: webapp)
-        let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
+        let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: connection,
                                         target: target ?? .session(profile: profile, key: key), wire: client)
         let turn = HermesChatTurnCoordinator(engine: engine, botChatRoot: botChatRoot, lineageRoot: lineageRoot,
                                              isNetworkAvailable: { true },
                                              ratingPromptState: ratingPromptState ?? isolatedRatingState(),
                                              noticeTimer: noticeTimer)
-        let liveActivity = TitleRecordingLiveActivity()
         let model = ChatViewModel(
             session: SessionSummary(profile: profile), server: URL(string: "https://hermes.example")!,
-            liveActivityManager: liveActivity, streamingScrollCoalescingDelayNanoseconds: 0,
-            draftStore: drafts ?? ChatDraftStore(persistence: InMemoryDraftPersistence(), debounceDuration: .seconds(60)),
+            liveActivityManager: SpyLiveActivityManager(), streamingScrollCoalescingDelayNanoseconds: 0,
+            draftStore: drafts ?? ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60)),
             backend: .hermes(turn)
         )
         await model.loadMessages()
         addTeardownBlock { @MainActor in model.suspendStreamForBackground() }
         if create == nil { XCTAssertEqual(engine.connectionState, .connected) }
-        return Chat(model: model, turn: turn, host: host, client: client, liveActivity: liveActivity)
+        return Chat(model: model, turn: turn, host: host, client: client)
     }
 
     private func isolatedRatingState() -> RatingPromptState {
@@ -2284,10 +2260,7 @@ import SwiftUI
     }
 
     private func canonical(_ name: String) throws -> BotJSON {
-        guard let data = try? Data(contentsOf: Self.fixtures.appendingPathComponent(name + ".json")) else {
-            throw XCTSkip("The source tree is not present (physical device or remote runner).")
-        }
-        return try JSONDecoder().decode(BotJSON.self, from: data)["reply"]
+        try recording(name)["reply"]
     }
 
     private func canonicalSnapshot(running: Bool = false, generation: Int = 1, pending: [BotJSON] = [],
@@ -2312,16 +2285,8 @@ import SwiftUI
     }
 
     private func recorded(_ name: String, key: String = "frames") throws -> [BotJSON] {
-        guard let data = try? Data(contentsOf: Self.fixtures.appendingPathComponent(name + ".json")) else {
-            throw XCTSkip("The source tree is not present (physical device or remote runner).")
-        }
-        let capture = try JSONDecoder().decode(BotJSON.self, from: data)
+        let capture = try recording(name)
         return try XCTUnwrap(capture.list ?? capture[key].list)
-    }
-
-    private func event(_ seq: Int, _ type: String, _ payload: [String: BotJSON] = [:], runtime: String = "runtime") -> BotJSON {
-        .object(["session_id": .string(runtime), "seq": .number(Double(seq)), "type": .string(type),
-                 "payload": .object(payload)])
     }
 
     private func completions(_ rows: KeyValuePairs<String, String>) -> BotJSON {
@@ -2398,22 +2363,6 @@ import SwiftUI
     }
 
     func fire(_ index: Int) { expiries[index]() }
-}
-
-private final class TitleRecordingLiveActivity: AgentLiveActivityManaging {
-    private(set) var titles: [String] = []
-    func start(sessionID: String, server: URL, sessionTitle: String, streamID: String?, startedAt: Date) {}
-    func update(_ event: AgentLiveActivityEvent) {
-        if case .sessionTitle(let title) = event { titles.append(title) }
-    }
-    func markStale() {}
-    func end(status: AgentRunActivityStatus, activity: String, errorSummary: String?) {}
-}
-
-private actor InMemoryDraftPersistence: ChatDraftPersisting {
-    private var values: [ChatDraftKey: ChatDraft] = [:]
-    func load() -> [ChatDraftKey: ChatDraft] { values }
-    func write(_ drafts: [ChatDraftKey: ChatDraft]) { values = drafts }
 }
 
 private extension BotJSON {

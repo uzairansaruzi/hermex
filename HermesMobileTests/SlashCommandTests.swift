@@ -21,20 +21,13 @@ final class SlashCommandTests: XCTestCase {
         XCTAssertEqual(lower?.name, upper?.name)
     }
 
-    func testParsedQueryMultipleSpaces() {
-        let parsed = ParsedSlashQuery(query: "/model   gpt-4")
-        XCTAssertEqual(parsed.commandName, "model")
-        XCTAssertEqual(parsed.argQuery, "gpt-4")
-    }
-
-    func testParsedQueryIsNotSubArgModeWithoutSpace() {
-        let parsed = ParsedSlashQuery(query: "/model")
-        XCTAssertFalse(parsed.isSubArgMode)
-    }
-
-    func testParsedQueryIsSubArgModeWithTrailingSpace() {
-        let parsed = ParsedSlashQuery(query: "/model ")
-        XCTAssertTrue(parsed.isSubArgMode)
+    func testParsedQueryTakesArgumentsAfterASpace() {
+        for (query, isSubArgMode, args) in [("/model", false, ""), ("/model ", true, ""), ("/model   gpt-4", true, "gpt-4")] {
+            let parsed = ParsedSlashQuery(query: query)
+            XCTAssertEqual(parsed.commandName, "model", query)
+            XCTAssertEqual(parsed.isSubArgMode, isSubArgMode, query)
+            XCTAssertEqual(parsed.argQuery, args, query)
+        }
     }
 
     func testParsedQueryTreatsGoalActionsAsSubArgs() {

@@ -4,19 +4,14 @@ import XCTest
 @testable import HermesMobile
 
 @MainActor
-final class TranscriptMediaPreviewViewModelTests: XCTestCase {
-    override func tearDown() {
-        TranscriptMediaPreviewMockURLProtocol.requestHandler = nil
-        super.tearDown()
-    }
-
+final class TranscriptMediaPreviewViewModelTests: APIClientTestCase {
     func testLoadLocalImageUsesMediaEndpointAndCachesOriginalData() async throws {
-        let recorder = TranscriptMediaPreviewRequestRecorder()
-        let imageData = try XCTUnwrap(Self.imageData())
+        let recorder = LockedBox([URLRequest]())
+        let imageData = try XCTUnwrap(ChatAttachmentCoordinatorTests.imageData())
         let mediaPath = "/Users/hermes/.hermes/browser_screenshots/example.png"
         let sessionID = "session-123"
-        let client = makeClient { request in
-            recorder.record(request)
+        let client = makeMediaClient { request in
+            recorder.mutate { $0.append(request) }
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.url?.path, "/api/media")
             return self.response(statusCode: 200, data: imageData, for: request)
@@ -38,7 +33,7 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.canSaveMediaToPhotos)
         XCTAssertTrue(viewModel.canExportMedia)
 
-        let queryItems = queryItems(for: try XCTUnwrap(recorder.firstURL))
+        let queryItems = queryItems(for: try XCTUnwrap(recorder.value.first?.url))
         XCTAssertEqual(queryItems["session_id"], sessionID)
         XCTAssertEqual(queryItems["path"], mediaPath)
 
@@ -48,16 +43,16 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertEqual(payload.contentType, .png)
         XCTAssertTrue(payload.isImage)
         XCTAssertFalse(payload.isVideo)
-        XCTAssertEqual(recorder.requestCount, 1)
+        XCTAssertEqual(recorder.value.count, 1)
     }
 
     func testLoadSameServerRemoteImageUsesAuthenticatedSession() async throws {
-        let recorder = TranscriptMediaPreviewRequestRecorder()
-        let imageData = try XCTUnwrap(Self.imageData())
+        let recorder = LockedBox([URLRequest]())
+        let imageData = try XCTUnwrap(ChatAttachmentCoordinatorTests.imageData())
         let remoteURL = try XCTUnwrap(URL(string: "https://example.test/generated/media/image.png?variant=full"))
 
-        let client = makeClient { request in
-            recorder.record(request)
+        let client = makeMediaClient { request in
+            recorder.mutate { $0.append(request) }
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.url, remoteURL)
             XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "*/*")
@@ -77,19 +72,19 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertNotNil(viewModel.previewData)
         XCTAssertEqual(viewModel.originalByteCount, imageData.count)
         XCTAssertTrue(viewModel.canExportMedia)
-        XCTAssertEqual(recorder.requestCount, 1)
+        XCTAssertEqual(recorder.value.count, 1)
     }
 
     func testLoadExternalRemoteImageDoesNotSendHermesCookies() async throws {
-        let recorder = TranscriptMediaPreviewRequestRecorder()
-        let imageData = try XCTUnwrap(Self.imageData())
+        let recorder = LockedBox([URLRequest]())
+        let imageData = try XCTUnwrap(ChatAttachmentCoordinatorTests.imageData())
         let externalURL = try XCTUnwrap(URL(string: "https://cdn.example.test/output/image.png"))
         let cookieStorage = HTTPCookieStorage()
         let cookie = try XCTUnwrap(Self.hermesCookie(domain: ".example.test"))
         cookieStorage.setCookie(cookie)
 
-        let client = makeClient(cookieStorage: cookieStorage) { request in
-            recorder.record(request)
+        let client = makeMediaClient(cookieStorage: cookieStorage) { request in
+            recorder.mutate { $0.append(request) }
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.url, externalURL)
             XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "*/*")
@@ -110,13 +105,13 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertNotNil(viewModel.previewData)
         XCTAssertEqual(viewModel.originalByteCount, imageData.count)
         XCTAssertTrue(viewModel.canExportMedia)
-        XCTAssertEqual(recorder.requestCount, 1)
+        XCTAssertEqual(recorder.value.count, 1)
     }
 
     func testUnsupportedMediaSetsUnavailableStateWithoutRequest() async {
-        let recorder = TranscriptMediaPreviewRequestRecorder()
-        let client = makeClient { request in
-            recorder.record(request)
+        let recorder = LockedBox([URLRequest]())
+        let client = makeMediaClient { request in
+            recorder.mutate { $0.append(request) }
             return self.response(statusCode: 200, data: Data(), for: request)
         }
         let viewModel = TranscriptMediaPreviewViewModel(
@@ -134,13 +129,13 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.canSaveImageToPhotos)
         XCTAssertFalse(viewModel.canSaveMediaToPhotos)
         XCTAssertFalse(viewModel.canExportMedia)
-        XCTAssertEqual(recorder.requestCount, 0)
+        XCTAssertEqual(recorder.value.count, 0)
     }
 
     func testLoadLocalImageWithoutSessionIDDoesNotRequestMediaEndpoint() async {
-        let recorder = TranscriptMediaPreviewRequestRecorder()
-        let client = makeClient { request in
-            recorder.record(request)
+        let recorder = LockedBox([URLRequest]())
+        let client = makeMediaClient { request in
+            recorder.mutate { $0.append(request) }
             return self.response(statusCode: 200, data: Data(), for: request)
         }
         let viewModel = TranscriptMediaPreviewViewModel(
@@ -155,14 +150,14 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isLoading)
         XCTAssertNil(viewModel.previewData)
         XCTAssertNotNil(viewModel.errorMessage)
-        XCTAssertEqual(recorder.requestCount, 0)
+        XCTAssertEqual(recorder.value.count, 0)
     }
 
     func testAHermesChatDownloadsMediaThroughItsHost() async throws {
         defer { HermesHostFixture.reset() }
-        let webui = TranscriptMediaPreviewRequestRecorder()
-        let client = makeClient { request in
-            webui.record(request)
+        let webui = LockedBox([URLRequest]())
+        let client = makeMediaClient { request in
+            webui.mutate { $0.append(request) }
             return self.response(statusCode: 404, data: Data(), for: request)
         }
         let files = HermesWorkspaceFileClientTests.client { request in
@@ -185,7 +180,7 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
             URLQueryItem(name: "path", value: "/tmp/hermes/recording.mp4"), URLQueryItem(name: "profile", value: "research"),
             URLQueryItem(name: "session_id", value: "20261008_101500_abc123")
         ])
-        XCTAssertEqual(webui.requestCount, 0)
+        XCTAssertEqual(webui.value.count, 0)
         viewModel.cleanupTemporaryFiles()
     }
 
@@ -199,7 +194,7 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
             server: Self.baseURL,
             files: files,
             reference: .init(rawReference: "/tmp/hermes/huge.png"),
-            apiClient: makeClient { self.response(statusCode: 404, data: Data(), for: $0) }
+            apiClient: makeMediaClient { self.response(statusCode: 404, data: Data(), for: $0) }
         )
 
         await viewModel.load()
@@ -216,11 +211,11 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
     }
 
     func testExtensionlessRemoteMediaFallsBackToVideoFileWhenImageDecodeFails() async throws {
-        let recorder = TranscriptMediaPreviewRequestRecorder()
+        let recorder = LockedBox([URLRequest]())
         let videoData = Data("video-bytes".utf8)
         let remoteURL = try XCTUnwrap(URL(string: "https://cdn.example.test/media/abc123"))
-        let client = makeClient { request in
-            recorder.record(request)
+        let client = makeMediaClient { request in
+            recorder.mutate { $0.append(request) }
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.url, remoteURL)
             XCTAssertEqual(request.value(forHTTPHeaderField: "X-Hermes-Test-Session"), "public")
@@ -245,7 +240,7 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.originalByteCount, videoData.count)
         XCTAssertTrue(viewModel.canSaveVideoToPhotos)
         XCTAssertTrue(viewModel.canSaveMediaToPhotos)
-        XCTAssertEqual(recorder.requestCount, 1)
+        XCTAssertEqual(recorder.value.count, 1)
 
         let payload = try await viewModel.exportPayload()
         XCTAssertEqual(payload.data, videoData)
@@ -259,11 +254,11 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
     }
 
     func testExtensionlessRemoteAudioUsesAudioPreviewInsteadOfVideoFallback() async throws {
-        let recorder = TranscriptMediaPreviewRequestRecorder()
+        let recorder = LockedBox([URLRequest]())
         let audioData = Self.wavData()
         let remoteURL = try XCTUnwrap(URL(string: "https://cdn.example.test/media/voice123"))
-        let client = makeClient { request in
-            recorder.record(request)
+        let client = makeMediaClient { request in
+            recorder.mutate { $0.append(request) }
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.url, remoteURL)
             XCTAssertEqual(request.value(forHTTPHeaderField: "X-Hermes-Test-Session"), "public")
@@ -286,7 +281,7 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.originalByteCount, audioData.count)
         XCTAssertFalse(viewModel.canSaveMediaToPhotos)
         XCTAssertTrue(viewModel.canExportMedia)
-        XCTAssertEqual(recorder.requestCount, 1)
+        XCTAssertEqual(recorder.value.count, 1)
 
         let payload = try await viewModel.exportPayload()
         XCTAssertEqual(payload.data, audioData)
@@ -302,14 +297,14 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         sessionID.map { WebUIWorkspaceFileClient(sessionID: $0, workspace: nil, server: baseURL, apiClient: client) }
     }
 
-    private func makeClient(
+    private func makeMediaClient(
         cookieStorage: HTTPCookieStorage = HTTPCookieStorage(),
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) -> APIClient {
-        TranscriptMediaPreviewMockURLProtocol.requestHandler = handler
+        MockURLProtocol.requestHandler = handler
 
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [TranscriptMediaPreviewMockURLProtocol.self]
+        configuration.protocolClasses = [MockURLProtocol.self]
         configuration.httpCookieStorage = cookieStorage
         configuration.httpCookieAcceptPolicy = .always
         configuration.httpShouldSetCookies = true
@@ -317,7 +312,7 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         let session = URLSession(configuration: configuration)
 
         let publicConfiguration = URLSessionConfiguration.ephemeral
-        publicConfiguration.protocolClasses = [TranscriptMediaPreviewMockURLProtocol.self]
+        publicConfiguration.protocolClasses = [MockURLProtocol.self]
         publicConfiguration.httpCookieStorage = nil
         publicConfiguration.httpCookieAcceptPolicy = .never
         publicConfiguration.httpShouldSetCookies = false
@@ -346,14 +341,6 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
     private func queryItems(for url: URL) -> [String: String] {
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         return Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-    }
-
-    private static func imageData() -> Data? {
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24))
-        return renderer.pngData { context in
-            UIColor.systemBlue.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
-        }
     }
 
     static func wavData() -> Data {
@@ -390,59 +377,6 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
             .secure: "TRUE"
         ])
     }
-}
-
-private final class TranscriptMediaPreviewRequestRecorder {
-    private let lock = NSLock()
-    private var requests: [URLRequest] = []
-
-    var firstURL: URL? {
-        lock.lock()
-        defer { lock.unlock() }
-        return requests.first?.url
-    }
-
-    var requestCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return requests.count
-    }
-
-    func record(_ request: URLRequest) {
-        lock.lock()
-        defer { lock.unlock() }
-        requests.append(request)
-    }
-}
-
-private final class TranscriptMediaPreviewMockURLProtocol: URLProtocol {
-    static var requestHandler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
-
-    override class func canInit(with request: URLRequest) -> Bool {
-        true
-    }
-
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
-        request
-    }
-
-    override func startLoading() {
-        guard let requestHandler = Self.requestHandler else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-            return
-        }
-
-        do {
-            let (response, data) = try requestHandler(request)
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: data)
-            client?.urlProtocolDidFinishLoading(self)
-        } catch {
-            client?.urlProtocol(self, didFailWithError: error)
-        }
-    }
-
-    override func stopLoading() {}
 }
 
 private extension Data {

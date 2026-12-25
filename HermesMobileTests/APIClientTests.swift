@@ -215,3 +215,8 @@ func apiTestJSONBody(from request: URLRequest) throws -> [String: Any] {
     let data = try XCTUnwrap(apiTestBodyData(from: request))
     return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
 }
+
+func apiTestQuery(_ url: URL?) -> [String: String] {
+    let items = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
+    return Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+}

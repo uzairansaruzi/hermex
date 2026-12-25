@@ -2,7 +2,7 @@ import XCTest
 import Observation
 @testable import HermesMobile
 
-@MainActor final class HermesChatSideTaskTests: XCTestCase {
+@MainActor final class HermesChatSideTaskTests: HermesChatTestCase {
     func testGoalSendShowsTheNoticeAndSubmitsTheMessageOnce() async {
         let chat = await openChat()
         chat.host.always("command.dispatch", .init(result: .object([
@@ -86,10 +86,7 @@ import Observation
     }
 
     func testGoalDetailsFollowWaitAndCheckChangesWithoutANewGoal() async throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/HermesAgent/session-goal.json")
-        guard let data = try? Data(contentsOf: url) else { throw XCTSkip("The fixture requires the source checkout.") }
-        let control = try JSONDecoder().decode(BotJSON.self, from: data)["control"]
+        let control = try recording("session-goal")["control"]
         let chat = await openChat(control: control)
         await waitUntil("goal details") { chat.sideTasks.goalDetails != nil }
         let initial = try XCTUnwrap(chat.sideTasks.goalDetails)
@@ -404,9 +401,6 @@ import Observation
         await waitUntil("unavailable") { chat.model.messages.map(\.content) == [Self.card("Result unavailable.")] }
     }
 
-    private static let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
-                                                  username: "user", password: "fixture")
-
     private static func command(_ name: String) -> SlashCommand {
         SlashCommandCatalog.command(named: name)!
     }
@@ -415,21 +409,13 @@ import Observation
         "**Background** \(prompt)\n\n\(body)"
     }
 
-    private struct Chat {
+    private struct Chat: HermesChatHarness {
         let model: ChatViewModel
         let turn: HermesChatTurnCoordinator
         let host: BotSocketHost
         let client: BotClient
 
         @MainActor var sideTasks: HermesChatSideTasks { turn.sideTasks }
-
-        @MainActor func receive(_ frame: BotJSON) {
-            client.onEvent?(frame["method"].text == "event" ? frame["params"] : frame)
-        }
-
-        func writes(_ method: String) -> [[String: BotJSON]] {
-            host.requests.filter { $0["method"].text == method }.compactMap { $0["params"].fields }
-        }
     }
 
     private static func control(goal: String, status: String) -> BotJSON {
@@ -455,28 +441,13 @@ import Observation
     }
 
     private func openChat(control: BotJSON? = nil, controlFirst: [BotJSON] = []) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset() }
         let host = BotSocketHost()
         if let control {
             host.always("session.control.read", .init(result: .object(["control": control]), before: controlFirst))
         }
-        host.always("session.resume", .init(result: .object([
-            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
-            "messages": .array([]), "info": .object(["profile_name": .string("default")])
-        ])))
-        host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
-        let client = BotClient(http: host.connection(Self.connection))
-        let engine = HermesConversation(server: URL(string: "https://hermes.example")!, connection: Self.connection,
-                                        target: .session(profile: "default", key: "tip"), wire: client)
-        let turn = HermesChatTurnCoordinator(engine: engine, isNetworkAvailable: { true })
-        let model = ChatViewModel(
-            session: SessionSummary(profile: "default"), server: URL(string: "https://hermes.example")!,
-            streamingScrollCoalescingDelayNanoseconds: 0,
-            draftStore: ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60)),
-            backend: .hermes(turn)
-        )
-        await model.loadMessages()
-        XCTAssertEqual(engine.connectionState, .connected)
+        host.answerIdleChat()
+        let client = BotClient(http: host.connection(connection))
+        let (turn, model) = await open(conversation(client))
         return Chat(model: model, turn: turn, host: host, client: client)
     }
 
@@ -492,10 +463,5 @@ import Observation
         chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 600, truncated: true)))
         await chat.model.reconnectStreamIfNeeded()
         XCTAssertEqual(chat.turn.engine.connectionState, .connected)
-    }
-
-    private func event(_ seq: Int, _ type: String, _ payload: [String: BotJSON] = [:]) -> BotJSON {
-        .object(["session_id": .string("runtime"), "seq": .number(Double(seq)), "type": .string(type),
-                 "payload": .object(payload)])
     }
 }

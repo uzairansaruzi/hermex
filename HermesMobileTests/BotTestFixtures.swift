@@ -322,3 +322,77 @@ actor BotMemoryDrafts: ChatDraftPersisting {
         .object(["latest_seq": .number(Double(latest)), "truncated": .bool(truncated), "epoch": .string(epoch), "events": .array(events)])
     }
 }
+
+@MainActor protocol HermesChatHarness {
+    var host: BotSocketHost { get }
+    var client: BotClient { get }
+}
+
+extension HermesChatHarness {
+    func receive(_ frame: BotJSON) { client.onEvent?(frame["method"].text == "event" ? frame["params"] : frame) }
+
+    func writes(_ method: String) -> [[String: BotJSON]] {
+        host.requests.filter { $0["method"].text == method }.compactMap { $0["params"].fields }
+    }
+}
+
+extension BotSocketHost {
+    @MainActor func answerIdleChat(canonical: Bool = false, profile: String = "default", info: [String: BotJSON] = [:]) {
+        let info = BotJSON.object(info.merging(["profile_name": .string(profile)]) { $1 })
+        always("session.resume", .init(result: canonical ? .object([
+            "session_id": .string("tip"), "stored_session_id": .string("tip"), "replay_epoch": .string("epoch"),
+            "subscription_id": .string("sub-1"), "revision": .number(2), "execution_generation": .number(1),
+            "running": .bool(false), "messages": .array([]), "pending": .array([]), "prompts": .array([]), "info": info
+        ]) : .object([
+            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
+            "messages": .array([]), "info": info
+        ])))
+        always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0)))
+    }
+}
+
+@MainActor class HermesChatTestCase: XCTestCase {
+    override func tearDown() {
+        HermesHostFixture.reset()
+        super.tearDown()
+    }
+
+    let server = URL(string: "https://hermes.example")!
+    let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "http://hermes.local:9120")!,
+                                   username: "user", password: "fixture")
+
+    func event(_ seq: Int, _ type: String, _ payload: [String: BotJSON] = [:], runtime: String = "runtime",
+               admission: String? = nil) -> BotJSON {
+        var frame: [String: BotJSON] = ["session_id": .string(runtime), "seq": .number(Double(seq)), "type": .string(type),
+                                        "payload": .object(payload)]
+        frame["admission_id"] = admission.map { .string($0) }
+        return .object(frame)
+    }
+
+    func conversation(_ client: BotClient, target: ConversationTarget = .session(profile: "default", key: "tip")) -> HermesConversation {
+        HermesConversation(server: server, connection: connection, target: target, wire: client)
+    }
+
+    func open(_ engine: HermesConversation, drafts: ChatDraftStore? = nil, connects: Bool = true) async -> (HermesChatTurnCoordinator, ChatViewModel) {
+        let turn = HermesChatTurnCoordinator(engine: engine, isNetworkAvailable: { true })
+        return (turn, await open(turn, drafts: drafts, connects: connects))
+    }
+
+    func open(_ turn: HermesChatTurnCoordinator, copies: any ChatDraftAttachmentStoring = ChatDraftAttachmentStore.shared,
+              drafts: ChatDraftStore? = nil, connects: Bool = true) async -> ChatViewModel {
+        let model = ChatViewModel(
+            session: SessionSummary(profile: turn.engine.target.profile), server: server, streamingScrollCoalescingDelayNanoseconds: 0,
+            draftAttachmentStore: copies,
+            draftStore: drafts ?? ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60)), backend: .hermes(turn)
+        )
+        await model.loadMessages()
+        XCTAssertEqual(turn.engine.connectionState == .connected, connects)
+        return model
+    }
+}
+
+func recording(_ name: String) throws -> BotJSON {
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/HermesAgent/\(name).json")
+    guard let data = try? Data(contentsOf: file) else { throw XCTSkip("The source tree is not present (physical device or remote runner).") }
+    return try JSONDecoder().decode(BotJSON.self, from: data)
+}

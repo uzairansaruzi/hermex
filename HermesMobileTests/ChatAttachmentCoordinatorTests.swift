@@ -6,11 +6,6 @@ import UIKit
 final class ChatAttachmentCoordinatorTests: APIClientTestCase {
     private var delegateSpies: [ChatAttachmentCoordinatorDelegateSpy] = []
 
-    override func tearDown() {
-        DeferredUploadMockURLProtocol.requestHandler = nil
-        super.tearDown()
-    }
-
     func testUploadSuccessAddsPendingAttachmentAndPreparesLocalPreview() async throws {
         let imageData = try XCTUnwrap(Self.imageData())
         var uploadedFilename: String?
@@ -120,14 +115,16 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
 
     func testConcurrentUploadsKeepUploadingStateUntilAllUploadsFinish() async throws {
         let firstUploadStarted = expectation(description: "first upload started")
-        let uploadState = DeferredUploadState()
+        let finishFirst = DispatchSemaphore(value: 0)
 
-        let client = makeDeferredUploadClient { request, protocolClient in
+        let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/upload")
             let filename = try Self.multipartFilename(from: request)
-            let uploadIndex = uploadState.nextUploadIndex()
-
-            let response = apiTestJSONResponse(
+            if filename == "one.txt" {
+                firstUploadStarted.fulfill()
+                finishFirst.wait()
+            }
+            return apiTestJSONResponse(
                 """
                 {
                   "filename": "\(filename)",
@@ -139,16 +136,6 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
                 """,
                 for: request
             )
-
-            if uploadIndex == 1 {
-                uploadState.setFirstUploadCompletion {
-                    protocolClient.complete(with: response)
-                }
-                firstUploadStarted.fulfill()
-                return
-            }
-
-            protocolClient.complete(with: response)
         }
         let coordinator = makeCoordinator(client: client)
 
@@ -164,11 +151,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         await secondUpload.value
 
         XCTAssertEqual(coordinator.activeUploadCount, 1)
-        let finishFirst = try XCTUnwrap(
-            uploadState.firstUploadCompletion(),
-            "Expected the first upload completion to be deferred."
-        )
-        finishFirst()
+        finishFirst.signal()
         await firstUpload.value
 
         XCTAssertEqual(coordinator.activeUploadCount, 0)
@@ -379,12 +362,12 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
 
     func testConcurrentTenthUploadReservesItsSlotBeforeNetworkCompletion() async throws {
         let started = expectation(description: "tenth upload started")
-        let state = DeferredUploadState()
-        let client = makeDeferredUploadClient { request, protocolClient in
+        let finish = DispatchSemaphore(value: 0)
+        let client = makeClient { request in
             XCTAssertEqual(try Self.multipartFilename(from: request), "tenth")
-            let response = apiTestJSONResponse(#"{"path":"/uploads/tenth","mime":"text/plain"}"#, for: request)
-            state.setFirstUploadCompletion { protocolClient.complete(with: response) }
             started.fulfill()
+            finish.wait()
+            return apiTestJSONResponse(#"{"path":"/uploads/tenth","mime":"text/plain"}"#, for: request)
         }
         let files = RecordingAttachmentStore()
         let coordinator = makeCoordinator(client: client, attachmentStore: files)
@@ -396,8 +379,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         let refused = await coordinator.uploadAttachment(data: Data([2]), filename: "eleventh")
         XCTAssertNil(refused)
         XCTAssertEqual(coordinator.pendingAttachments.count, 9)
-        let finish = try XCTUnwrap(state.firstUploadCompletion())
-        finish()
+        finish.signal()
         let result = await tenth.value
         XCTAssertEqual(result?.name, "tenth")
         XCTAssertEqual(coordinator.pendingAttachments.count, 10)
@@ -589,20 +571,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
         )
     }
 
-    private func makeDeferredUploadClient(
-        handler: @escaping (URLRequest, DeferredUploadMockURLProtocol) throws -> Void
-    ) -> APIClient {
-        DeferredUploadMockURLProtocol.requestHandler = handler
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [DeferredUploadMockURLProtocol.self]
-        return APIClient(
-            baseURL: URL(string: "https://example.test")!,
-            session: URLSession(configuration: configuration)
-        )
-    }
-
-    private static func imageData() -> Data? {
+    static func imageData() -> Data? {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24))
         return renderer.pngData { context in
             UIColor.systemBlue.setFill()
@@ -621,7 +590,7 @@ final class ChatAttachmentCoordinatorTests: APIClientTestCase {
     }
 }
 
-private actor RecordingAttachmentStore: ChatDraftAttachmentStoring {
+actor RecordingAttachmentStore: ChatDraftAttachmentStoring {
     private let saveError: Error?
     private var saves: [String] = []
     private var deletes: [String] = []
@@ -661,64 +630,6 @@ private actor RecordingAttachmentStore: ChatDraftAttachmentStoring {
 
     func deletedNames() -> [String] {
         deletes
-    }
-}
-
-private final class DeferredUploadMockURLProtocol: URLProtocol {
-    static var requestHandler: ((URLRequest, DeferredUploadMockURLProtocol) throws -> Void)?
-
-    override class func canInit(with request: URLRequest) -> Bool {
-        true
-    }
-
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
-        request
-    }
-
-    override func startLoading() {
-        guard let requestHandler = Self.requestHandler else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-            return
-        }
-
-        do {
-            try requestHandler(request, self)
-        } catch {
-            client?.urlProtocol(self, didFailWithError: error)
-        }
-    }
-
-    override func stopLoading() {}
-
-    func complete(with response: (HTTPURLResponse, Data)) {
-        client?.urlProtocol(self, didReceive: response.0, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: response.1)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-}
-
-private final class DeferredUploadState {
-    private let lock = NSLock()
-    private var uploadCount = 0
-    private var firstCompletion: (() -> Void)?
-
-    func nextUploadIndex() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        uploadCount += 1
-        return uploadCount
-    }
-
-    func setFirstUploadCompletion(_ completion: @escaping () -> Void) {
-        lock.lock()
-        defer { lock.unlock() }
-        firstCompletion = completion
-    }
-
-    func firstUploadCompletion() -> (() -> Void)? {
-        lock.lock()
-        defer { lock.unlock() }
-        return firstCompletion
     }
 }
 

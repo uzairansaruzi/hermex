@@ -6,11 +6,17 @@ import UIKit
 
 @MainActor
 final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
+    private func makeController(_ recorder: DictationTestRecorder, capture: DictationTestCapture? = nil,
+                                mayRecord: @escaping () -> Bool = { true }) -> ComposerVoiceInputController {
+        ComposerVoiceInputController(
+            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
+            serverRecorder: recorder, liveAudioCapture: capture, mayRecord: mayRecord
+        )
+    }
+
     func testTeardownCancelsMicrophoneTapBeforeItsTaskStarts() async {
         let recorder = DictationTestRecorder()
-        let controller = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: recorder, mayRecord: { true })
+        let controller = makeController(recorder)
         controller.transcribe = makeClient { _ in
             XCTFail("A gone composer must not upload")
             throw URLError(.cancelled)
@@ -29,10 +35,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         defer { UIApplication.shared.isIdleTimerDisabled = previousIdlePolicy }
         let recorder = DictationTestRecorder()
         var unlocked = true
-        let controller = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: recorder, mayRecord: { unlocked }
-        )
+        let controller = makeController(recorder, mayRecord: { unlocked })
         let updated = expectation(description: "Retained audio updates its draft")
         var drafts: [String] = []
         controller.transcribe = makeClient { request in
@@ -71,10 +74,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
 
     func testLeavingOwningComposerDiscardsSuspendedClipWithoutUpdatingDraft() async throws {
         let recorder = DictationTestRecorder()
-        let controller = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: recorder, mayRecord: { true }
-        )
+        let controller = makeController(recorder)
         controller.transcribe = makeClient { _ in
             XCTFail("A discarded clip must never upload")
             throw URLError(.cancelled)
@@ -129,13 +129,9 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
 
     func testNewComposerRetiresPreviousOwnersRetainedClip() async {
         let oldRecorder = DictationTestRecorder()
-        let old = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: oldRecorder, mayRecord: { true })
+        let old = makeController(oldRecorder)
         let newRecorder = DictationTestRecorder()
-        let replacement = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: newRecorder, mayRecord: { true })
+        let replacement = makeController(newRecorder)
         let client = makeClient { _ in
             XCTFail("Neither discarded clip should upload")
             throw URLError(.cancelled)
@@ -158,9 +154,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
 
     func testUnexpectedRecorderFinishReleasesProtectionAndTranscribesOnlyOnce() async {
         let recorder = DictationTestRecorder()
-        let controller = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: recorder, mayRecord: { true })
+        let controller = makeController(recorder)
         controller.transcribe = makeClient { request in
             XCTAssertTrue(String(data: apiTestBodyData(from: request) ?? Data(), encoding: .utf8)?.contains("interrupted-clip") == true)
             return apiTestJSONResponse(#"{"transcript":"saved"}"#, for: request)
@@ -181,9 +175,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
 
     func testServerTranscriptLandsAfterTheEditorReportsAnEditWithNoVisibleChange() async {
         let recorder = DictationTestRecorder()
-        let controller = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: recorder, mayRecord: { true })
+        let controller = makeController(recorder)
         controller.transcribe = { _, _ in TranscribeResponse(ok: true, transcript: "late words", error: nil) }
         let draft = DictationTestDraft("") { _ in }
         await controller.toggle(draft: draft)
@@ -195,9 +187,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
 
     func testWithoutATranscriberNothingRecordsForTheServer() async {
         let recorder = DictationTestRecorder()
-        let controller = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: recorder, mayRecord: { true })
+        let controller = makeController(recorder)
         await controller.toggle(draft: DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") })
         XCTAssertEqual(recorder.starts, 0)
         XCTAssertEqual(controller.errorMessage, "Speech-to-text is not available right now.")
@@ -205,9 +195,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
 
     func testServerSilenceLeavesTheDraftAndShowsNoError() async {
         let recorder = DictationTestRecorder()
-        let controller = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: recorder, mayRecord: { true })
+        let controller = makeController(recorder)
         var uploads: [(Data, String)] = []
         controller.transcribe = { audio, filename in
             uploads.append((audio, filename))
@@ -268,9 +256,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
     func testStreamedTranscriptLandsOnceWithoutAnUpload() async {
         let recorder = DictationTestRecorder()
         let capture = DictationTestCapture()
-        let controller = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: recorder, liveAudioCapture: capture, mayRecord: { true })
+        let controller = makeController(recorder, capture: capture)
         controller.transcribe = { _, _ in
             XCTFail("A streamed transcript needs no upload")
             return TranscribeResponse(ok: true, transcript: "uploaded", error: nil)
@@ -290,9 +276,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         let outcomes: [Result<String, Error>] = [.failure(BotFailure.transport), .success("")]
         for outcome in outcomes {
             let recorder = DictationTestRecorder()
-            let controller = ComposerVoiceInputController(
-                speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-                serverRecorder: recorder, liveAudioCapture: DictationTestCapture(), mayRecord: { true })
+            let controller = makeController(recorder, capture: DictationTestCapture())
             var uploads: [Data] = []
             controller.transcribe = { audio, _ in
                 uploads.append(audio)
@@ -310,9 +294,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
 
     func testARetiredConnectionsStreamDoesNotUploadThroughAFreshOne() async {
         let recorder = DictationTestRecorder()
-        let controller = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: recorder, liveAudioCapture: DictationTestCapture(), mayRecord: { true })
+        let controller = makeController(recorder, capture: DictationTestCapture())
         controller.transcribe = { _, _ in
             XCTFail("A retired connection's take must not upload")
             return TranscribeResponse(ok: true, transcript: "uploaded", error: nil)
@@ -326,9 +308,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
 
     func testCancellingWhileTheStreamFinishesKeepsTheDraftAndSkipsTheUpload() async {
         let recorder = DictationTestRecorder()
-        let controller = ComposerVoiceInputController(
-            speechRecognizerFactory: { _ in nil }, microphonePermission: { true },
-            serverRecorder: recorder, liveAudioCapture: DictationTestCapture(), mayRecord: { true })
+        let controller = makeController(recorder, capture: DictationTestCapture())
         controller.transcribe = { _, _ in
             XCTFail("A cancelled dictation must not upload")
             return TranscribeResponse(ok: true, transcript: "late", error: nil)

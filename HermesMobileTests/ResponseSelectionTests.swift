@@ -4,13 +4,11 @@ import XCTest
 
 @MainActor
 final class ResponseSelectionTests: XCTestCase {
-    func testAskHermexReturnsExactSelectionAndClearsIt() {
+    func testAskHermexReturnsExactSelectionAndClearsIt() throws {
         let input = ResponseSelectionInput()
         let controller = UIViewController()
         controller.view = input
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 200))
-        window.rootViewController = controller
-        window.makeKeyAndVisible()
+        let window = try showWindow(controller, height: 200)
         defer { window.isHidden = true }
         input.leafOrder = []
         let leaf = ResponseSelectionLeafView()
@@ -53,9 +51,7 @@ final class ResponseSelectionTests: XCTestCase {
         let controller = UIHostingController(rootView: ResponseTextSelection(identity: "response") {
             Text("A completed response").responseSelectableText("A completed response")
         })
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 400))
-        window.rootViewController = controller
-        window.makeKeyAndVisible()
+        let window = try showWindow(controller, height: 400)
         defer { window.isHidden = true }
         await render(window)
         func selectionInput(in view: UIView) -> ResponseSelectionInput? {
@@ -98,9 +94,7 @@ final class ResponseSelectionTests: XCTestCase {
         controller.loadViewIfNeeded()
         controller.host.rootView = AnyView(MarkdownRenderer(content: markdown)
             .responseSelectionDocument(controller.scope))
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 900))
-        window.rootViewController = controller
-        window.makeKeyAndVisible()
+        let window = try showWindow(controller, height: 900)
         defer { window.isHidden = true }
         await render(window)
         await render(window)
@@ -178,9 +172,7 @@ final class ResponseSelectionTests: XCTestCase {
         controller.loadViewIfNeeded()
         controller.host.rootView = AnyView(Text(verbatim: text).responseSelectableText(text)
             .responseSelectionDocument(controller.scope))
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 200))
-        window.rootViewController = controller
-        window.makeKeyAndVisible()
+        let window = try showWindow(controller, height: 200)
         defer { window.isHidden = true }
         await render(window)
         let leaf = try XCTUnwrap(controller.input.leaves.allObjects.first)
@@ -206,11 +198,7 @@ final class ResponseSelectionVisibilityTests: XCTestCase {
             }
             .padding(12)
         }.environment(\.transcriptMotion, motion))
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        window.rootViewController = host
-        window.makeKeyAndVisible()
+        let window = try showWindow(host, height: 844)
         defer { window.isHidden = true; window.rootViewController = nil }
         await renderVisibleRows(window)
         let scroll = try XCTUnwrap(descendants(host.view, of: UIScrollView.self).first)
@@ -269,15 +257,27 @@ final class ResponseSelectionVisibilityTests: XCTestCase {
         input.selectedTextRange = nil
         return !input.selectionRects(for: range).isEmpty
     }
+}
 
-    private func descendants<T: UIView>(_ view: UIView, of type: T.Type) -> [T] {
-        (view as? T).map { [$0] } ?? view.subviews.flatMap { descendants($0, of: type) }
-    }
+@MainActor
+private func showWindow(_ root: UIViewController, height: CGFloat) throws -> UIWindow {
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 390, height: height)
+    window.rootViewController = root
+    window.makeKeyAndVisible()
+    return window
+}
 
-    private func renderVisibleRows(_ window: UIWindow) async {
-        await render(window)
-        await render(window)
-    }
+@MainActor
+private func descendants<T: UIView>(_ view: UIView, of type: T.Type) -> [T] {
+    (view as? T).map { [$0] } ?? view.subviews.flatMap { descendants($0, of: type) }
+}
+
+@MainActor
+private func renderVisibleRows(_ window: UIWindow) async {
+    await render(window)
+    await render(window)
 }
 
 private struct MovingTranscript: View {
@@ -414,11 +414,7 @@ final class TranscriptMediaVisibilityTests: XCTestCase {
 
     private func show(_ transcript: MediaTranscript) async throws -> (UIWindow, UIScrollView) {
         let host = UIHostingController(rootView: MediaTranscriptView(transcript: transcript))
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        window.rootViewController = host
-        window.makeKeyAndVisible()
+        let window = try showWindow(host, height: 844)
         await renderVisibleRows(window)
         let scroll = try XCTUnwrap(descendants(host.view, of: UIScrollView.self).first)
         return (window, scroll)
@@ -427,15 +423,6 @@ final class TranscriptMediaVisibilityTests: XCTestCase {
     private func scrollToBottom(_ scroll: UIScrollView) {
         let bottom = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
         scroll.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
-    }
-
-    private func descendants<T: UIView>(_ view: UIView, of type: T.Type) -> [T] {
-        (view as? T).map { [$0] } ?? view.subviews.flatMap { descendants($0, of: type) }
-    }
-
-    private func renderVisibleRows(_ window: UIWindow) async {
-        await render(window)
-        await render(window)
     }
 }
 
@@ -552,9 +539,7 @@ extension ResponseSelectionTests {
         controller.host.rootView = AnyView(result.text.font(.system(size: 16))
             .responseSelectableText(result.selectableText)
             .responseSelectionDocument(controller.scope))
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 200))
-        window.rootViewController = controller
-        window.makeKeyAndVisible()
+        let window = try showWindow(controller, height: 200)
         defer { window.isHidden = true }
         await render(window)
         controller.input.selectAll(nil)
@@ -597,9 +582,7 @@ extension ResponseSelectionTests {
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { footerTop = $0 }
             Spacer(minLength: 0)
         })
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
-        window.rootViewController = controller
-        window.makeKeyAndVisible()
+        let window = try showWindow(controller, height: 800)
         defer { window.isHidden = true }
         await render(window)
         await render(window)
@@ -674,9 +657,7 @@ extension ResponseSelectionTests {
         let surroundings = HostedReplySurroundings()
         let probe = HostedReplyProbe()
         let controller = UIHostingController(rootView: HostedReplyParent(surroundings: surroundings, probe: probe))
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 400))
-        window.rootViewController = controller
-        window.makeKeyAndVisible()
+        let window = try showWindow(controller, height: 400)
         await render(window)
         await render(window)
         func leaf(in view: UIView) -> ResponseSelectionLeafView? {
