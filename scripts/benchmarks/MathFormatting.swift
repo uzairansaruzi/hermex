@@ -57,6 +57,7 @@ struct MathFormattingBenchmark {
         }
         for (name, paragraph) in [
             ("incremental plain 30KB", "A normal response with ordinary prose.\n\n"),
+            ("incremental shell 30KB", "Add it to the path:\n\n```bash\nexport PATH=\"$HOME/bin:$PATH\"\n```\n\n"),
             ("incremental math 30KB", inline + "\n\n")
         ] {
             let input = String(repeating: paragraph, count: 30_000 / paragraph.utf8.count + 1)

@@ -33,6 +33,19 @@ struct MarkdownMathFormatter {
         return false
     }
 
+    static func mayContainDisplayMath(_ text: String) -> Bool {
+        var previous: UInt8 = 0
+        for byte in text.utf8 {
+            switch (previous, byte) {
+            case (0x24, 0x24), (0x5C, 0x5B):
+                return true
+            default:
+                previous = byte
+            }
+        }
+        return false
+    }
+
     private static func replacingInlineMath(in markdown: String, render: (String) -> String?) -> String {
         guard mayContainMath(markdown) else { return markdown }
         let characters = Array(markdown)

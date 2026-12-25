@@ -336,23 +336,11 @@ enum MarkdownMathLayoutCache {
     }
 
     private static func computeLayout(for content: String) -> MarkdownMathLayout {
-        let segments = MarkdownMathSegmenter.segments(in: content)
-        guard segments.containsMath else {
-            guard !containsDisplayDelimiter(content) else {
-                return .plain(MarkdownMathFormatter.inlineMathImages(in: content))
-            }
-
-            let joined = segments.compactMap { segment -> String? in
-                guard case .markdown(let markdown) = segment else { return nil }
-                return markdown
-            }.joined()
-            return .plain(joined)
+        if MarkdownMathFormatter.mayContainDisplayMath(content) {
+            let segments = MarkdownMathSegmenter.segments(in: content)
+            if segments.containsMath { return .segmented(segments) }
         }
-        return .segmented(segments)
-    }
-
-    private static func containsDisplayDelimiter(_ content: String) -> Bool {
-        content.contains("$$") || content.contains("\\[") || content.contains("\\]")
+        return .plain(MarkdownMathFormatter.inlineMathImages(in: content))
     }
 
     static func removeAll() {

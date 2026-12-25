@@ -26,8 +26,10 @@ Lives in: `HermesMobile/Features/Chat/MarkdownMathFormatter.swift`
 
 Lives in: `HermesMobile/Features/Chat/MarkdownMathSegmenter.swift`
 
-## Fall back to the whole-string math pass when display delimiters yield no math
+## Run the display-math pass only when its marker is present
 
-When the segments hold no math, `MarkdownMathLayoutCache` reuses the markdown the segmenter already produced; it is already inline-math-formatted, so re-running that pass would be a second full-string walk for an identical result. The exception: the segmenter recognizes but drops a display span whose body is empty or whitespace-only (`$$$$`, `\[ \]`), so there is no `.displayMath` segment, yet the surrounding markdown no longer holds the delimiters, and joining it would silently swallow literal text the old single-pass renderer preserved. Counting segments is not enough, since an empty span at the very start still leaves one markdown segment, so `containsDisplayDelimiter` asks whether the content has a display delimiter at all and, if it does, defers to the legacy whole-string pass. That costs an extra walk only for the rare content carrying a display delimiter that produced no math; it is deliberately conservative, since a false positive costs one pass and a false negative drops text.
+`MarkdownMathLayoutCache` first scans the text's bytes for `$$` or `\[` (`MarkdownMathFormatter.mayContainDisplayMath`). Without one there is no display math, so the whole text goes straight to the inline pass, which returns text without an inline opener untouched. A streaming reply pays for this on every reveal tick, and each pass that does run copies the reply into an array of characters and masks its code. The scan ignores escapes and code, so it can only match too often: a false positive costs one pass, while a false negative would lose an equation.
+
+When the marker is there but the segments hold no math, the whole text still goes to the inline pass instead of being joined from the segments. The segmenter recognizes but drops a display span whose body is empty or whitespace-only (`$$$$`, `\[ \]`), so joining would silently swallow that literal text.
 
 Lives in: `HermesMobile/Features/Chat/MarkdownMathSegmenter.swift`
