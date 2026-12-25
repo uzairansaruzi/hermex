@@ -653,15 +653,20 @@ struct MarkdownAttributedCodeSegment: Identifiable {
 
 enum CodeLineRuns {
     static let maxLines = 8
+    static let maxLength = 240
     static let lineSpacing: CGFloat = 3
 
-    static func joined<Line>(_ lines: [Line], isLong: (Line) -> Bool, join: ([Line]) -> Line) -> [Line] {
+    static func joined<Line>(_ lines: [Line], shortLength: (Line) -> Int?, join: ([Line]) -> Line) -> [Line] {
         var runs: [[Line]] = []
+        var room = 0
         for line in lines {
-            if !isLong(line), let last = runs.indices.last, runs[last].count < maxLines, !isLong(runs[last][0]) {
+            let length = shortLength(line)
+            if let length, length <= room, let last = runs.indices.last, runs[last].count < maxLines {
                 runs[last].append(line)
+                room -= length
             } else {
                 runs.append([line])
+                room = length.map { maxLength - $0 } ?? 0
             }
         }
         return runs.map { $0.count == 1 ? $0[0] : join($0) }
@@ -681,7 +686,10 @@ enum MarkdownPlainCodeFormatter {
     }
 
     static func joinedLines(in code: String) -> [MarkdownPlainCodeLine] {
-        CodeLineRuns.joined(lines(in: code), isLong: { $0.segments.count > 1 }) { run in
+        CodeLineRuns.joined(
+            lines(in: code),
+            shortLength: { $0.segments.count == 1 ? $0.segments[0].text.utf16.count : nil }
+        ) { run in
             let text = run.map { $0.segments[0].text }.joined(separator: "\n")
             return MarkdownPlainCodeLine(id: run[0].id, segments: [MarkdownPlainCodeSegment(id: 0, text: text)])
         }
@@ -782,7 +790,10 @@ enum MarkdownAttributedCodeFormatter {
     }
 
     static func joinedLines(in attributedCode: NSAttributedString) -> [MarkdownAttributedCodeLine] {
-        CodeLineRuns.joined(lines(in: attributedCode), isLong: { $0.segments.count > 1 }) { run in
+        CodeLineRuns.joined(
+            lines(in: attributedCode),
+            shortLength: { $0.segments.count == 1 ? $0.segments[0].attributedText.length : nil }
+        ) { run in
             let text = NSMutableAttributedString(attributedString: run[0].segments[0].attributedText)
             for line in run.dropFirst() {
                 text.append(NSAttributedString(string: "\n"))

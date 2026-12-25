@@ -24,9 +24,9 @@ Lives in: `HermesMobile/Features/Chat/MarkdownRenderer.swift`, `HermesMobile/Fea
 
 ## Draw code eight lines at a time
 
-With one `Text` per line, every streamed update measured every line of the block again: 17 ms per update in the first 3 KB and 42 ms past 9 KB on the iPhone 17e simulator. `CodeLineRuns` joins up to eight lines into one `Text`, which keeps those at 15 and 22 ms. A line over 80 characters stays alone, in its own segments.
+With one `Text` per line, every streamed update measured every line of the block again: 17 ms per update in the first 3 KB and 42 ms past 9 KB on the iPhone 17e simulator. `CodeLineRuns` joins up to eight lines into one `Text`, which keeps those at 14 and 23 ms. A line over 80 characters stays alone, in its own segments.
 
-Eight is the limit because of the texture size above. Eight 80-character lines, wrapped at the largest code size, are about 7,000 pixels tall. Twenty-four are about 21,000, and they disappeared.
+Groups stay small because of the texture size above. At the largest code size with wrapping on, a group 72 rows tall (7,900 pixels) drew and one of 80 rows (8,700 pixels) disappeared. A group therefore also stops at 240 characters, which keeps Chinese and Japanese code well under that height in a list three levels deep. On Hermex's own Swift code this makes 8% more groups than eight lines alone.
 
 Lives in: `HermesMobile/Features/Chat/MarkdownRenderer.swift`
 
