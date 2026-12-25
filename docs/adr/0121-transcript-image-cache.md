@@ -14,9 +14,9 @@ Lives in: `HermesMobile/Features/Chat/MessageBubbleView.swift`
 
 Lives in: `HermesMobile/Features/Chat/TranscriptMediaView.swift`
 
-## Shrink a linked image that has no file extension before showing it
+## Shrink a `MEDIA:` image whose link has no file extension before showing it
 
-A link with no file extension isn't known to be an image until its bytes arrive, so `TranscriptMediaResolvedRemoteView` keeps the picture itself instead of asking `TranscriptImageCache` for it. It keeps the thumbnail `TranscriptImageCache.thumbnail(from:)` makes off the main actor, not the original: the row holds the picture for as long as the chat is open, and drawing the original decodes it at full size for a 210 by 132 point tile. The original is shown only when no thumbnail can be made.
+A `MEDIA:` link with no file extension isn't known to be an image until its bytes arrive, so `TranscriptMediaResolvedRemoteView` keeps the picture itself instead of asking `TranscriptImageCache` for it. It keeps the thumbnail `TranscriptImageCache.thumbnail(from:)` makes off the main actor, not the original: the row holds the picture for as long as the chat is open, and drawing the original decodes it at full size for a 210 by 132 point tile. The original is shown only when no thumbnail can be made. Web images written in Markdown (`![alt](https://…)`) don't come this way: MarkdownUI loads and keeps those itself.
 
 Lives in: `HermesMobile/Features/Chat/TranscriptMediaView.swift`
 
