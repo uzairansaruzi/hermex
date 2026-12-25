@@ -227,6 +227,15 @@ def stop(process):
         process.wait()
 
 
+def delete_home(home):
+    """Deletes the temporary home, naming the first failure so leftovers can be explained."""
+    try:
+        shutil.rmtree(home)
+    except OSError as error:
+        shutil.rmtree(home, ignore_errors=True)
+        print("Warning: deleting %s failed: %s" % (home, error), file=sys.stderr)
+
+
 def pinned_commit():
     sha = (REPO / "HERMES_AGENT_TESTED_SHA").read_text().splitlines()[0].strip()
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
@@ -298,7 +307,7 @@ def require_free(port):
         try:
             probe.bind(("127.0.0.1", port))
         except OSError:
-            sys.exit("Port %d is in use. Stop whatever holds it, or pass --port." % port)
+            sys.exit("Port %d is in use, maybe by another session's server. Pass --port with a free one." % port)
 
 
 def wait_until_ready(process, port, gateway=False):
@@ -385,7 +394,7 @@ def main(argv=None):
         if args.keep_home:
             print("Kept the Hermes home at %s." % home)
         else:
-            shutil.rmtree(home, ignore_errors=True)
+            delete_home(home)
 
 
 if __name__ == "__main__":
