@@ -32,7 +32,7 @@ final class APIClientUpdatesCheckTests: APIClientTestCase {
         let response = try await client.updatesCheck()
 
         XCTAssertEqual(response.webui?.behind, 3)
-        XCTAssertEqual(response.webuiUpdateState, .updateAvailable(behind: 3))
+        XCTAssertEqual(response.forcedCheckOutcome, .updateAvailable(behind: 3))
     }
 
     func testForcedCheckRequestPostsForceTrueAndDecodes() async throws {
@@ -65,7 +65,6 @@ final class APIClientUpdatesCheckTests: APIClientTestCase {
         { "webui": { "name": "webui", "behind": 0 } }
         """)
         XCTAssertEqual(zero.forcedCheckOutcome, .upToDate)
-        XCTAssertEqual(zero.webuiUpdateState, .upToDate)
 
         let null = try decodeUpdatesCheck("""
         { "webui": { "name": "webui", "behind": null } }
@@ -78,7 +77,6 @@ final class APIClientUpdatesCheckTests: APIClientTestCase {
         { "webui": { "name": "webui", "behind": 0, "error": "fetch failed" } }
         """)
         XCTAssertEqual(errored.forcedCheckOutcome, .error)
-        XCTAssertEqual(errored.webuiUpdateState, .unavailable)
 
         let stale = try decodeUpdatesCheck("""
         { "webui": { "name": "webui", "behind": 5, "stale_check": true } }
@@ -98,7 +96,6 @@ final class APIClientUpdatesCheckTests: APIClientTestCase {
 
         XCTAssertEqual(response.disabled, true)
         XCTAssertNil(response.webui)
-        XCTAssertEqual(response.webuiUpdateState, .unavailable)
         XCTAssertEqual(response.forcedCheckOutcome, .disabled)
     }
 

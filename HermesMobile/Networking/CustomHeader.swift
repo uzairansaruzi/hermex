@@ -24,12 +24,6 @@ struct CustomHeader: Identifiable, Codable, Equatable, Sendable {
         value = (try? container.decode(String.self, forKey: .value)) ?? ""
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(name, forKey: .name)
-        try container.encode(value, forKey: .value)
-    }
-
     static func == (lhs: CustomHeader, rhs: CustomHeader) -> Bool {
         lhs.name == rhs.name && lhs.value == rhs.value
     }

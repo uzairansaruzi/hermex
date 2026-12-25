@@ -26,7 +26,7 @@ final class ServerRegistryTests: XCTestCase {
         registry.activate(url: second)
 
         XCTAssertEqual(registry.servers.count, 1)
-        XCTAssertEqual(registry.activeServer?.id, "https://webui.example.test")
+        XCTAssertEqual(registry.activeServerID, "https://webui.example.test")
     }
 
     func testActiveServerPersistsToKeychainAndHydratesIntoAFreshRegistry() throws {
@@ -37,7 +37,7 @@ final class ServerRegistryTests: XCTestCase {
         XCTAssertNotNil(keychain.savedValues[.servers])
         let reader = ServerRegistry(keychain: keychain)
         XCTAssertEqual(reader.servers.count, 1)
-        XCTAssertEqual(reader.activeServer?.id, "https://example.test")
+        XCTAssertEqual(reader.activeServerID, "https://example.test")
     }
 
     func testSetActiveMirrorsTheNewActiveIdentityToDefaults() throws {
@@ -163,9 +163,9 @@ final class ServerRegistryTests: XCTestCase {
             serverRegistry: registry
         )
 
-        XCTAssertEqual(registry.activeServer?.id, "https://legacy.test")
-        XCTAssertEqual(registry.activeServer?.displayName, "Casey")
-        XCTAssertEqual(registry.activeServer?.headerLogoColorHex, "#34C759")
+        XCTAssertEqual(registry.activeServerID, "https://legacy.test")
+        XCTAssertEqual(registry.servers.map(\.displayName), ["Casey"])
+        XCTAssertEqual(registry.servers.map(\.headerLogoColorHex), ["#34C759"])
     }
 
     func testNormalizationDefaultsLocalhostToHTTP() throws {

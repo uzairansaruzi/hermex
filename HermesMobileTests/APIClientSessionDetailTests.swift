@@ -352,12 +352,10 @@ final class APIClientSessionDetailTests: APIClientTestCase {
 
         XCTAssertEqual(groups.count, 2)
         XCTAssertEqual(groups[0].id, "persisted-tools-assistant-a")
-        XCTAssertEqual(groups[0].activityTitle, "Activity: 2 tools")
         XCTAssertEqual(groups[0].toolCalls.map(\.id), ["tool-a1", "tool-a2"])
         XCTAssertEqual(groups[0].toolCalls.map(\.name), ["read_file", "search_files"])
 
         XCTAssertEqual(groups[1].id, "persisted-tools-assistant-b")
-        XCTAssertEqual(groups[1].activityTitle, "Activity: 1 tool")
         XCTAssertEqual(groups[1].toolCalls.map(\.id), ["tool-b1"])
         XCTAssertEqual(groups[1].toolCalls.first?.name, "terminal")
     }
@@ -416,7 +414,6 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(groups.count, 1)
         XCTAssertEqual(groups.first?.id, "persisted-tools-assistant-a")
         XCTAssertEqual(groups.first?.anchorMessageID, "assistant-a")
-        XCTAssertEqual(groups.first?.activityTitle, "Activity: 3 tools")
         XCTAssertEqual(groups.first?.toolCalls.map(\.id), ["skill-xurl", "skill-xitter", "terminal-xurl"])
         XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["skill_view", "skill_view", "terminal"])
     }
@@ -541,7 +538,6 @@ final class APIClientSessionDetailTests: APIClientTestCase {
 
         XCTAssertEqual(groups.count, 1)
         XCTAssertEqual(groups.first?.anchorMessageID, "assistant-skills")
-        XCTAssertEqual(groups.first?.activityTitle, "Activity: 5 tools")
         XCTAssertEqual(groups.first?.toolCalls.map(\.id), [
             "toolu-skill-xurl",
             "toolu-skill-xitter",
@@ -639,7 +635,6 @@ final class APIClientSessionDetailTests: APIClientTestCase {
 
         XCTAssertEqual(groups.count, 1)
         XCTAssertEqual(groups.first?.anchorMessageID, "assistant-tools")
-        XCTAssertEqual(groups.first?.activityTitle, "Activity: 2 tools")
         XCTAssertEqual(groups.first?.toolCalls.map(\.id), ["toolu-terminal", "toolu-search"])
         XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["terminal", "search_files"])
     }
@@ -701,7 +696,6 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         )
 
         XCTAssertEqual(groups.count, 1)
-        XCTAssertEqual(groups.first?.activityTitle, "Activity: 2 tools")
         XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["skill_view", "terminal"])
         XCTAssertEqual(groups.first?.toolCalls.first?.id, "toolu-skill-xurl")
         XCTAssertEqual(groups.first?.toolCalls.first?.presentationID, "live-tool-skill-xurl")
@@ -887,7 +881,6 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(transcriptMessages.map(\.anchorID), ["raw:4", "raw:5", "raw:7", "raw:9"])
         XCTAssertEqual(groups.count, 1)
         XCTAssertEqual(groups.first?.anchorMessageID, "raw:5")
-        XCTAssertEqual(groups.first?.activityTitle, "Activity: 2 tools")
         XCTAssertEqual(groups.first?.toolCalls.map(\.id), ["functions.terminal:1", "functions.search_files:2"])
         XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["terminal", "search_files"])
         XCTAssertEqual(groups.first?.toolCalls.map(\.preview), [
@@ -1007,7 +1000,6 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         )
 
         XCTAssertEqual(groups.count, 1)
-        XCTAssertEqual(groups.first?.activityTitle, "Activity: 2 tools")
         XCTAssertEqual(groups.first?.toolCalls.map(\.id), ["call-terminal", "call-web-search"])
         XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["terminal", "web_search"])
         XCTAssertEqual(groups.first?.toolCalls.first?.preview, "Mon May 25 13:07:35 EDT 2026")

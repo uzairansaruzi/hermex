@@ -203,7 +203,7 @@ struct WebuiServerSections: View {
                 updateNoteRow(systemImage: "checkmark.circle", tint: Color(.appTextSecondary), text: String(localized: "Up to date"))
             case let .updateAvailable(behind):
                 updateNoteRow(systemImage: "arrow.up.circle", tint: .blue, text: String(localized: "Update available · \(behind) behind"))
-            case .unavailable:
+            case .disabled, .error:
                 EmptyView()
             }
         }

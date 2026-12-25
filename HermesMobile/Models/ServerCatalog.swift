@@ -266,12 +266,6 @@ struct UpdateTargetInfo: Decodable, Equatable {
 }
 
 extension UpdatesCheckResponse {
-    enum WebUIUpdateState: Equatable {
-        case upToDate
-        case updateAvailable(behind: Int)
-        case unavailable
-    }
-
     enum ForcedCheckOutcome: Equatable {
         case updateAvailable(behind: Int)
         case upToDate
@@ -297,17 +291,6 @@ extension UpdatesCheckResponse {
         }
 
         return .upToDate
-    }
-
-    var webuiUpdateState: WebUIUpdateState {
-        switch forcedCheckOutcome {
-        case let .updateAvailable(behind):
-            return .updateAvailable(behind: behind)
-        case .upToDate:
-            return .upToDate
-        case .disabled, .error:
-            return .unavailable
-        }
     }
 }
 
@@ -517,7 +500,7 @@ struct ModelCatalogGroup: Identifiable, Equatable, Sendable {
         name: String,
         providerID: String?,
         models: [ModelCatalogOption],
-        extraModels: [ModelCatalogOption]
+        extraModels: [ModelCatalogOption] = []
     ) {
         self.id = id
         self.name = name
@@ -526,21 +509,6 @@ struct ModelCatalogGroup: Identifiable, Equatable, Sendable {
         self.extraModels = extraModels
         var seen = Set<String>()
         self.allModels = (models + extraModels).filter { seen.insert($0.id).inserted }
-    }
-
-    init(
-        id: String,
-        name: String,
-        providerID: String?,
-        models: [ModelCatalogOption]
-    ) {
-        self.init(
-            id: id,
-            name: name,
-            providerID: providerID,
-            models: models,
-            extraModels: []
-        )
     }
 }
 
@@ -605,14 +573,6 @@ extension Collection where Element == ModelCatalogOption {
 extension ModelsResponse {
     var catalogGroups: [ModelCatalogGroup] {
         ModelCatalogParser.parseGroups(from: self)
-    }
-
-    func displayName(for modelID: String?) -> String? {
-        guard let modelID else { return nil }
-        return catalogGroups
-            .flatMap(\.allModels)
-            .first(where: { $0.id == modelID })?
-            .displayName
     }
 }
 

@@ -1,7 +1,6 @@
 import Foundation
 
 @MainActor final class HermesSkillsClient: SkillsDataClient {
-    nonisolated var skillsFeatures: SkillsFeatures { .hermes }
     let profile: String
     private let http: HermesConnection
     private var folders: [String: String] = [:]

@@ -38,7 +38,7 @@ final class ModelCatalogTests: XCTestCase {
         XCTAssertEqual(groups.first?.models.first?.id, "@openai:gpt-5.5")
         XCTAssertEqual(groups.first?.models.first?.displayName, "GPT-5.5")
         XCTAssertEqual(groups.first?.models.first?.providerID, "openai")
-        XCTAssertEqual(response.displayName(for: "@openai:gpt-5.4"), "GPT-5.4")
+        XCTAssertEqual(groups.first?.models.last?.displayName, "GPT-5.4")
     }
 
     func testModelsResponseKeepsExtraModelsForSlashAutocompleteOnly() throws {
@@ -74,7 +74,7 @@ final class ModelCatalogTests: XCTestCase {
             group.allModels.map(\.id),
             ["@nous:anthropic/claude-opus-4.7", "@nous:qwen/qwen3-coder"]
         )
-        XCTAssertEqual(response.displayName(for: "@nous:qwen/qwen3-coder"), "Qwen3 Coder (via Nous)")
+        XCTAssertEqual(group.extraModels.first?.displayName, "Qwen3 Coder (via Nous)")
     }
 
     func testAllModelsMergesBothHalvesWithoutDuplicates() {

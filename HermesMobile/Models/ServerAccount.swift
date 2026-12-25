@@ -268,13 +268,6 @@ final class ServerRegistry: @unchecked Sendable {
 
     var activeServerID: String? { storage.withLock { $0.activeServerID } }
 
-    var activeServer: ServerAccount? {
-        storage.withLock { snapshot in
-            guard let id = snapshot.activeServerID else { return nil }
-            return snapshot.servers.first { $0.id == id }
-        }
-    }
-
     @discardableResult
     func activate(url: URL, kind: ServerKind = .webui, serverVersion: String? = nil) -> ServerAccount {
         let id = url.absoluteString

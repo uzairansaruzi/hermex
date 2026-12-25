@@ -92,7 +92,6 @@ final class SkillsViewModelTests: APIClientTestCase {
 }
 
 @MainActor private final class ScriptedSkillsClient: SkillsDataClient {
-    nonisolated var skillsFeatures: SkillsFeatures { .hermes }
     var toggleError: Error?
     private(set) var toggles: [(name: String, enabled: Bool)] = []
     private let list: [SkillSummary]

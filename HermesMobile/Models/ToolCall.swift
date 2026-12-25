@@ -134,10 +134,6 @@ struct ToolCallGroup: Identifiable, Equatable {
         self.activityOrder = activityOrder
     }
 
-    var activityTitle: String {
-        String(localized: "Activity: \(toolCalls.count) tools")
-    }
-
     static func live(anchorMessageID: String?, toolCalls: [ToolCall]) -> ToolCallGroup {
         ToolCallGroup(
             id: "live-tools-\(anchorMessageID ?? "unanchored")",

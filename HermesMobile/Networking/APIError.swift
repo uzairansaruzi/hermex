@@ -102,15 +102,9 @@ enum APIError: LocalizedError {
     }
 
     var sessionRotation: SessionRotation? {
-        struct Payload: Decodable {
-            let code: String?
-            let continuation_session_id: String?
-        }
         guard case .http(let status, let body) = self, status == 409,
-              let data = body?.data(using: .utf8),
-              let payload = try? JSONDecoder().decode(Payload.self, from: data),
-              payload.code == "session_rotated",
-              let id = payload.continuation_session_id else { return nil }
+              let payload = Self.serverErrorPayload(from: body), payload.code == "session_rotated",
+              let id = payload.continuationSessionID else { return nil }
         return SessionRotation(continuationSessionID: id)
     }
 
@@ -160,42 +154,42 @@ private extension APIError {
         let message: String?
         let detail: String?
         let code: String?
+        let type: String?
         let stale: Bool?
         let activeStreamId: String?
-
-        enum CodingKeys: String, CodingKey {
-            case error, message, detail, code, stale
-            case activeStreamId = "active_stream_id"
-        }
-    }
-
-    struct AgentRuntimeStalePayload: Decodable {
-        let type: String?
         let agentUpdateState: String?
+        let continuationSessionID: String?
 
         enum CodingKeys: String, CodingKey {
-            case type
+            case error, message, detail, code, type, stale
+            case activeStreamId = "active_stream_id"
             case agentUpdateState = "agent_update_state"
+            case continuationSessionID = "continuation_session_id"
+        }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            func text(_ key: CodingKeys) -> String? { try? fields.decode(String.self, forKey: key) }
+            error = text(.error)
+            message = text(.message)
+            detail = text(.detail)
+            code = text(.code)
+            type = text(.type)
+            stale = try? fields.decode(Bool.self, forKey: .stale)
+            activeStreamId = text(.activeStreamId)
+            agentUpdateState = text(.agentUpdateState)
+            continuationSessionID = text(.continuationSessionID)
         }
     }
 
     static func agentRuntimeStale(statusCode: Int, body: String?) -> AgentRuntimeStale? {
         guard statusCode == 409,
-              let data = body?.data(using: .utf8),
-              let payload = try? JSONDecoder().decode(AgentRuntimeStalePayload.self, from: data),
-              payload.type == "agent_runtime_stale" else { return nil }
+              let payload = serverErrorPayload(from: body), payload.type == "agent_runtime_stale" else { return nil }
         return AgentRuntimeStale(agentUpdateState: payload.agentUpdateState)
     }
 
     static func networkMessage(for error: Error) -> String {
-        let underlying: Error
-        if case APIError.network(let wrapped) = error {
-            underlying = wrapped
-        } else {
-            underlying = error
-        }
-
-        guard let urlError = underlying as? URLError else {
+        guard let urlError = error as? URLError else {
             return String(localized: "Could not reach the server. Check the URL and network connection.")
         }
 

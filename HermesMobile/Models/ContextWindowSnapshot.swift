@@ -116,11 +116,8 @@ enum ContextWindowFormatter {
 }
 
 extension Double {
-    func formattedCost(collapsingZeroCents: Bool = false) -> String {
-        if collapsingZeroCents && self == 0 {
-            return "$0.00"
-        }
-        return String(format: "$%.4f", self)
+    func formattedCost() -> String {
+        String(format: "$%.4f", self)
     }
 }
 
