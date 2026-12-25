@@ -9,7 +9,11 @@ final class WebuiWireTests: APIClientTestCase {
     private let remote = GitCheckoutTarget(ref: "origin/dev", mode: .remote, newBranch: "dev", track: true)
 
     func testEveryCallSendsTheRouteAndTheFieldsTheServerReads() async throws {
-        try await check(reads + sessionWrites + serverWrites + gitWrites)
+        try await check(reads + sessionWrites + serverWrites + gitWrites + kanbanReads + kanbanWrites)
+    }
+
+    func testKanbanChangesOfOneFieldSendNothingElse() async throws {
+        try await check(kanbanSingleChanges, exactly: true)
     }
 
     private func check(_ rows: [Row], exactly: Bool = false) async throws {
@@ -299,4 +303,83 @@ final class WebuiWireTests: APIClientTestCase {
           "dirty_mode": unset],
          { [remote] in try await $0.gitStashCheckout(sessionID: "s1", target: remote) }),
     ]}
+
+    private var kanbanReads: [Row] {[
+        ("GET /api/kanban/config", [:], [:], { try await $0.kanbanConfiguration() }),
+        ("GET /api/kanban/boards", [:], [:], { try await $0.kanbanBoards() }),
+        ("GET /api/kanban/board", ["board": "main board"], [:], { try await $0.kanbanBoard(KanbanBoardRequest(board: "main board")) }),
+        ("GET /api/kanban/board", ["board": "b1", "tenant": "mobile", "assignee": "work", "include_archived": "true", "only_mine": "true",
+          "since": "42"], [:],
+         { try await $0.kanbanBoard(KanbanBoardRequest(board: "b1", tenant: "mobile", assignee: "work", includeArchived: true, onlyMine: true,
+                                                       since: 42)) }),
+        ("GET /api/kanban/stats", ["board": "b1"], [:], { try await $0.kanbanStats(board: "b1") }),
+        ("GET /api/kanban/assignees", ["board": "b1"], [:], { try await $0.kanbanAssignees(board: "b1") }),
+        ("GET /api/kanban/events", ["board": "b1", "since": "0", "limit": "200"], [:],
+         { try await $0.kanbanEvents(KanbanEventsRequest(board: "b1", since: -4, limit: 999)) }),
+        ("GET /api/kanban/tasks/C1", ["board": "b1"], [:], { try await $0.kanbanCardDetail(KanbanCardDetailRequest(cardID: "C1", board: "b1")) }),
+        ("GET /api/kanban/tasks/C1/log", ["board": "b1", "tail": "2000000"], [:],
+         { try await $0.kanbanWorkerLog(KanbanWorkerLogRequest(cardID: "C1", board: "b1", tailBytes: 9_000_000)) }),
+    ]}
+
+    private var kanbanWrites: [Row] {[
+        ("POST /api/kanban/boards", [:], ["slug": "r b", "name": "R", "description": "D", "icon": "I", "color": "#fff", "switch": unset],
+         { try await $0.createKanbanBoard(KanbanCreateBoardRequest(slug: "r b", name: "R", description: "D", icon: "I", color: "#fff")) }),
+        ("PATCH /api/kanban/boards/r b", [:], ["name": "R", "description": "", "icon": "I", "color": "#fff", "slug": unset],
+         { try await $0.editKanbanBoard(KanbanEditBoardRequest(slug: "r b", name: "R", description: "", icon: "I", color: "#fff")) }),
+        ("POST /api/kanban/tasks", ["board": "b1"], ["title": "T", "body": "B", "status": "ready", "priority": 4, "assignee": "work",
+          "tenant": "mobile", "workspace_kind": "worktree", "workspace_path": "/r", "skills": ["swift"], "max_runtime_seconds": 900,
+          "parents": ["C0"], "idempotency_key": "k"],
+         { try await $0.createKanbanCard(KanbanCreateCardRequest(
+            board: "b1", title: "T", body: "B", status: "ready", priority: 4, assignee: "work", tenant: "mobile", workspaceKind: "worktree",
+            workspacePath: "/r", skills: ["swift"], maxRuntimeSeconds: 900, prerequisiteID: "C0", idempotencyKey: "k")) }),
+        ("POST /api/kanban/tasks", ["board": "b1"], ["title": "T", "status": "triage", "workspace_kind": "scratch", "idempotency_key": "k",
+          "body": unset, "priority": unset, "assignee": unset, "tenant": unset, "workspace_path": unset, "skills": unset,
+          "max_runtime_seconds": unset, "parents": unset],
+         { try await $0.createKanbanCard(KanbanCreateCardRequest(
+            board: "b1", title: "T", body: nil, status: "triage", priority: nil, assignee: nil, tenant: nil, workspaceKind: nil,
+            workspacePath: nil, skills: nil, maxRuntimeSeconds: nil, prerequisiteID: nil, idempotencyKey: "k")) }),
+        ("PATCH /api/kanban/tasks/C1", ["board": "b1"], ["title": "T", "body": "B", "priority": 2, "assignee": "work", "tenant": "mobile",
+          "status": "todo"],
+         { try await $0.editKanbanCard(KanbanEditCardRequest(cardID: "C1", board: "b1", title: "T", body: "B", tenant: "mobile", priority: 2,
+                                                             assignee: "work", status: "todo")) }),
+        ("PATCH /api/kanban/tasks/C1", ["board": "b1"], ["title": "T", "body": "", "priority": 0, "assignee": cleared, "tenant": cleared,
+          "status": unset, "workspace_kind": unset, "idempotency_key": unset],
+         { try await $0.editKanbanCard(KanbanEditCardRequest(cardID: "C1", board: "b1", title: "T", body: "", tenant: nil, priority: 0,
+                                                             assignee: nil, status: nil)) }),
+    ]}
+
+    private var kanbanSingleChanges: [Row] {
+        let link = KanbanDependencyMutationRequest(board: "b1", prerequisiteID: "C0", dependentID: "C1")
+        func bulk(_ change: [String: Any], _ action: KanbanBulkAction) -> Row {
+            ("POST /api/kanban/tasks/bulk", ["board": "b1"], change.merging(["ids": ["C1", "C2"]]) { $1 },
+             { try await $0.performKanbanBulkAction(KanbanBulkActionRequest(board: "b1", cardIDs: ["C1", "C2"], action: action)) })
+        }
+        return [
+            bulk(["status": "ready"], .changeStatus("ready")),
+            bulk(["status": "done"], .complete(result: "Shipped")),
+            bulk(["assignee": "work"], .assignProfile("work")),
+            bulk(["assignee": ""], .assignProfile(nil)),
+            bulk(["priority": 4], .setPriority(4)),
+            bulk(["archive": true], .archiveCards),
+            ("PATCH /api/kanban/tasks/C1", ["board": "b1"], ["status": "done"],
+             { try await $0.setKanbanCardStatus(KanbanCardStatusRequest(cardID: "C1", board: "b1", status: "done")) }),
+            ("POST /api/kanban/tasks/C1/block", ["board": "b1"], ["reason": "Waiting"],
+             { try await $0.blockKanbanCard(KanbanCardActionRequest(cardID: "C1", board: "b1", reason: "Waiting")) }),
+            ("POST /api/kanban/tasks/C1/block", ["board": "b1"], [:],
+             { try await $0.blockKanbanCard(KanbanCardActionRequest(cardID: "C1", board: "b1", reason: nil)) }),
+            ("POST /api/kanban/tasks/C1/unblock", ["board": "b1"], [:],
+             { try await $0.unblockKanbanCard(KanbanCardActionRequest(cardID: "C1", board: "b1", reason: nil)) }),
+            ("POST /api/kanban/tasks/C1/comments", ["board": "b1"], ["body": "Ship it"],
+             { try await $0.addKanbanComment(KanbanAddCommentRequest(cardID: "C1", board: "b1", body: "Ship it")) }),
+            ("POST /api/kanban/links", ["board": "b1"], ["parent_id": "C0", "child_id": "C1"], { try await $0.addKanbanDependency(link) }),
+            ("POST /api/kanban/links/delete", ["board": "b1"], ["parent_id": "C0", "child_id": "C1"],
+             { try await $0.removeKanbanDependency(link) }),
+            ("POST /api/kanban/dispatch", ["board": "b1", "dry_run": "true", "max": "8"], [:],
+             { try await $0.dispatchKanban(KanbanDispatchRequest(board: "b1", dryRun: true)) }),
+            ("POST /api/kanban/dispatch", ["board": "b1", "dry_run": "false", "max": "8"], [:],
+             { try await $0.dispatchKanban(KanbanDispatchRequest(board: "b1", dryRun: false)) }),
+            ("DELETE /api/kanban/boards/r b", [:], [:], { try await $0.archiveKanbanBoard(KanbanBoardMutationRequest(slug: "r b")) }),
+            ("POST /api/kanban/boards/r b/switch", [:], [:], { try await $0.makeKanbanBoardActive(KanbanBoardMutationRequest(slug: "r b")) }),
+        ]
+    }
 }
