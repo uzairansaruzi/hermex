@@ -7,7 +7,6 @@ struct UsageChartCard: View {
     let showsMetricToggle: Bool
     let showsChart: Bool
     let windowTotal: UsageHeroFigure
-    let hourlyNote: String?
     let chartAccessibilityLabel: String
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -31,13 +30,6 @@ struct UsageChartCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if showsChart { footer }
-
-                if let hourlyNote {
-                    Text(hourlyNote)
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
         }
         .onChange(of: buckets) { _, _ in

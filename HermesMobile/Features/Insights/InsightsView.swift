@@ -132,7 +132,6 @@ struct InsightsView: View {
                     showsMetricToggle: viewModel.showsMetricToggle,
                     showsChart: viewModel.loadedTimeframe.showsChart,
                     windowTotal: viewModel.heroFigure,
-                    hourlyNote: viewModel.hourlyChartNote,
                     chartAccessibilityLabel: viewModel.chartAccessibilityLabel
                 )
 

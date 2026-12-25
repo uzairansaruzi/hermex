@@ -201,7 +201,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.showsMetricToggle)
         XCTAssertEqual(viewModel.heroFigure.label, "Sessions")
         XCTAssertEqual(viewModel.heroFigure.value, "4")
-        XCTAssertNil(viewModel.hourlyChartNote)
     }
 
     @MainActor
