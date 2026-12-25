@@ -48,7 +48,6 @@ final class KanbanCardDetailState {
     var commentDraft = ""
 
     private let client: any KanbanDataClient
-    private let onAPIError: (Error) -> Void
     private let onDetailLoaded: (KanbanCardDetailEnvelope) -> Void
     private let onCapabilityUnavailable: (KanbanWriteCapability) -> Void
     private var activeDetailLoadID: UUID?
@@ -60,14 +59,12 @@ final class KanbanCardDetailState {
         cardID: String,
         board: String,
         client: any KanbanDataClient,
-        onAPIError: @escaping (Error) -> Void = { _ in },
         onDetailLoaded: @escaping (KanbanCardDetailEnvelope) -> Void = { _ in },
         onCapabilityUnavailable: @escaping (KanbanWriteCapability) -> Void = { _ in }
     ) {
         self.cardID = cardID
         self.board = board
         self.client = client
-        self.onAPIError = onAPIError
         self.onDetailLoaded = onDetailLoaded
         self.onCapabilityUnavailable = onCapabilityUnavailable
     }
@@ -131,7 +128,6 @@ final class KanbanCardDetailState {
         } catch {
             guard activeMutationID == mutationID else { return }
             guard !Task.isCancelled, !error.isCancellation else { return }
-            forwardAuthentication(error)
             if KanbanEndpointCompatibility.isMissingCapability(error) {
                 onCapabilityUnavailable(.comments)
                 commentSubmission = .failed
@@ -168,7 +164,6 @@ final class KanbanCardDetailState {
             workerLogState = log.exists == false || (log.content ?? "").isEmpty ? .absent : .loaded(log)
         } catch {
             guard !Task.isCancelled, !error.isCancellation else { return }
-            forwardAuthentication(error)
             if isNotFound(error) {
                 await reconcileMissingEntity(loadID: nil)
             }
@@ -193,7 +188,6 @@ final class KanbanCardDetailState {
         } catch {
             guard activeDetailLoadID == loadID, activeMutationID == nil else { return }
             guard !Task.isCancelled, !error.isCancellation else { return }
-            forwardAuthentication(error)
             if isNotFound(error) {
                 await reconcileMissingEntity(loadID: loadID)
             } else {
@@ -227,7 +221,6 @@ final class KanbanCardDetailState {
         } catch {
             guard activeMutationID == expectedMutationID else { return }
             guard !Task.isCancelled, !error.isCancellation else { return }
-            forwardAuthentication(error)
             if isNotFound(error) {
                 pendingAttempt = nil
                 activeMutationID = nil
@@ -252,7 +245,6 @@ final class KanbanCardDetailState {
         } catch {
             guard activeDetailLoadID == expectedDetailLoadID else { return }
             guard !Task.isCancelled, !error.isCancellation else { return }
-            forwardAuthentication(error)
             loadState = .failed
         }
     }
@@ -273,10 +265,6 @@ final class KanbanCardDetailState {
         if case BotFailure.rejected(404) = error { return true }
         guard case let APIError.http(statusCode, _) = error else { return false }
         return statusCode == 404
-    }
-
-    private func forwardAuthentication(_ error: Error) {
-        if case APIError.unauthorized = error { onAPIError(error) }
     }
 
     private func normalized(_ value: String?) -> String {

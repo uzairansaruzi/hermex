@@ -333,7 +333,7 @@ final class MoveToHermesModelTests: XCTestCase {
         relaunch()
         auth.askAboutMoveIfDue()
         XCTAssertEqual(auth.moveQuestion?.sourceID, studio.absoluteString)
-        auth.handleAPIError(APIError.unauthorized)
+        auth.webuiSessionExpired(server: studio)
         XCTAssertEqual(auth.state, .loggedOut(server: studio))
         XCTAssertNil(auth.moveQuestion, "Not over its sign-in form")
     }
@@ -460,7 +460,7 @@ final class MoveToHermesModelTests: XCTestCase {
         XCTAssertNil(auth.moveQuestion, "Never over a Hermes server")
 
         auth.switchActiveServer(to: try XCTUnwrap(auth.servers.first { $0.id == webui.absoluteString }))
-        auth.handleAPIError(APIError.unauthorized)
+        auth.webuiSessionExpired(server: webui)
         XCTAssertEqual(auth.state, .loggedOut(server: webui))
         auth.askAboutMoveIfDue()
         XCTAssertNil(auth.moveQuestion, "Not over a sign-in form")

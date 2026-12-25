@@ -35,7 +35,7 @@ struct SettingsServerPage: View {
         _initials = State(initialValue: account.initials)
         _colorHex = State(initialValue: account.headerLogoColorHex)
         if account.id == authManager.activeServerID, account.kind == .webui, let server = URL(string: account.urlString) {
-            _webui = State(initialValue: WebuiServerSettingsModel(server: server, onAPIError: authManager.handleAPIError))
+            _webui = State(initialValue: WebuiServerSettingsModel(server: server))
         }
     }
 

@@ -68,16 +68,26 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         XCTAssertEqual(manager.lastErrorMessage, OnboardingViewModel.emptyPasswordMessage)
     }
 
-    func testUnauthorizedResponseThrowsUnauthorized() async {
-        let client = makeClient { request in
-            let response = HTTPURLResponse(
-                url: try XCTUnwrap(request.url),
-                statusCode: 401,
-                httpVersion: nil,
-                headerFields: nil
-            )
+    func testOnlyTheServersOwnAnswerReportsAnExpiredSession() async throws {
+        let server = try XCTUnwrap(URL(string: "https://example.test/hermes"))
+        let elsewhere = try XCTUnwrap(URL(string: "https://login.example/"))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockURLProtocol.self]
+        MockURLProtocol.requestHandler = { request in
+            let url = request.url?.path == "/hermes/api/memory" ? elsewhere : request.url
+            let response = HTTPURLResponse(url: try XCTUnwrap(url), statusCode: 401, httpVersion: nil, headerFields: nil)
             return (try XCTUnwrap(response), Data())
         }
+        var expired: [URL?] = []
+        let reports = NotificationCenter.default.publisher(for: APIClient.sessionExpired).sink { expired.append($0.object as? URL) }
+        defer { reports.cancel() }
+        let client = APIClient(baseURL: server, session: URLSession(configuration: configuration))
+        let copy = APIClient.moveCopyClient(baseURL: server, headers: [], cookies: [], configuration: configuration)
+
+        _ = try? await client.logout()
+        _ = try? await client.memory()
+        _ = try? await copy.client.sessions()
+        XCTAssertEqual(expired, [])
 
         do {
             _ = try await client.sessions()
@@ -86,6 +96,7 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         } catch {
             XCTFail("Expected unauthorized error, got \(error)")
         }
+        XCTAssertEqual(expired, [server])
     }
 
     func testVanishedSessionResponseUsesRecoveryMessage() async throws {

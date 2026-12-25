@@ -128,7 +128,6 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
         returnsNullGit = true
         await viewModel.load()
         XCTAssertFalse(viewModel.hasRepository)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor
@@ -149,14 +148,12 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
         await viewModel.loadIfNeeded()
         XCTAssertFalse(viewModel.hasRepository)
-        XCTAssertNotNil(viewModel.lastError)
         XCTAssertEqual(requestCount, 1)
 
         await viewModel.loadIfNeeded()
 
         XCTAssertEqual(requestCount, 4, "Successful availability also loads menu status and branches.")
         XCTAssertTrue(viewModel.hasRepository)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor

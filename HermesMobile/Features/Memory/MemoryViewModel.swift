@@ -50,7 +50,6 @@ final class MemoryViewModel {
     private(set) var isSaving = false
     private(set) var errorMessage: String?
     private(set) var actionErrorMessage: String?
-    private(set) var lastError: Error?
     private(set) var hiddenSections: Set<MemorySection> = []
     private(set) var characterLimits: [MemorySection: Int] = [:]
     private(set) var readOnlySections: Set<MemorySection> = []
@@ -74,7 +73,6 @@ final class MemoryViewModel {
         activeLoad = request
         isLoading = true
         errorMessage = nil
-        lastError = nil
         defer { if activeLoad == request { isLoading = false } }
 
         do {
@@ -83,7 +81,6 @@ final class MemoryViewModel {
             apply(response)
         } catch {
             guard activeLoad == request, !Task.isCancelled else { return }
-            lastError = error
             errorMessage = error.localizedDescription
         }
     }
@@ -147,7 +144,6 @@ final class MemoryViewModel {
         }
         isSaving = true
         actionErrorMessage = nil
-        lastError = nil
         conflictedSection = nil
         defer { isSaving = false }
 
@@ -171,7 +167,6 @@ final class MemoryViewModel {
                 conflictedSection = section
                 return false
             }
-            lastError = error
             actionErrorMessage = error.localizedDescription
             return false
         }
@@ -181,7 +176,6 @@ final class MemoryViewModel {
         guard !isBusy, !Task.isCancelled else { return nil }
         isReloading = true
         actionErrorMessage = nil
-        lastError = nil
         defer { isReloading = false }
 
         do {
@@ -192,7 +186,6 @@ final class MemoryViewModel {
             return isReadOnly(section) ? nil : content(for: section)
         } catch {
             guard !Task.isCancelled else { return nil }
-            lastError = error
             actionErrorMessage = error.localizedDescription
             return nil
         }

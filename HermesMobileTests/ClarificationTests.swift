@@ -246,7 +246,7 @@ final class ClarificationTests: XCTestCase {
 
         XCTAssertFalse(didRespond)
         XCTAssertEqual(viewModel.clarificationPrompt?.pending.clarifyId, "clarify-1")
-        XCTAssertNotNil(viewModel.lastError)
+        XCTAssertNotNil(viewModel.clarificationErrorMessage)
         XCTAssertEqual(viewModel.clarificationErrorMessage, viewModel.sendErrorMessage)
         XCTAssertEqual(viewModel.activeStreamID, "stream-123")
     }

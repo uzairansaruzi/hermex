@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct SkillsView: View {
-    let onAPIError: (Error) -> Void
     private let profile: String?
 
     @State private var viewModel: SkillsViewModel
@@ -12,13 +11,11 @@ struct SkillsView: View {
     @State private var collapsedCategories = Set<String>()
     @State private var toast = ActionToastState()
 
-    init(server: URL, onAPIError: @escaping (Error) -> Void) {
-        self.init(client: APIClient(baseURL: server), onAPIError: onAPIError)
+    init(server: URL) {
+        self.init(client: APIClient(baseURL: server))
     }
 
-    init(client: any SkillsDataClient, profile: String? = nil, changes connection: HermesConnection? = nil,
-         onAPIError: @escaping (Error) -> Void) {
-        self.onAPIError = onAPIError
+    init(client: any SkillsDataClient, profile: String? = nil, changes connection: HermesConnection? = nil) {
         self.profile = profile
         _viewModel = State(initialValue: SkillsViewModel(client: client))
         _changes = State(initialValue: connection.map { HermesChangeFeed(connection: $0, events: ["skills.changed"]) })
@@ -145,8 +142,7 @@ struct SkillsView: View {
                                             togglingSkillNames: viewModel.togglingSkillNames,
                                             onToggle: { enabled in
                                                 Task { await toggle(skill: item.skill, enabled: enabled) }
-                                            },
-                                            onAPIError: onAPIError
+                                            }
                                         )
                                         if !item.isLast { Divider() }
                                     }
@@ -209,16 +205,10 @@ struct SkillsView: View {
 
     private func loadSkills() async {
         await viewModel.load()
-        if let error = viewModel.lastError {
-            onAPIError(error)
-        }
     }
 
     private func toggle(skill: SkillSummary, enabled: Bool) async {
         await viewModel.setSkill(skill, enabled: enabled)
-        if let error = viewModel.lastError {
-            onAPIError(error)
-        }
     }
 }
 
@@ -267,7 +257,6 @@ private struct SkillRow: View {
     let client: any SkillsDataClient
     let togglingSkillNames: Set<String>
     let onToggle: (Bool) -> Void
-    let onAPIError: (Error) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -280,7 +269,7 @@ private struct SkillRow: View {
 
         HStack(alignment: .top, spacing: 12) {
             NavigationLink {
-                SkillDetailView(skill: skill, client: client, onAPIError: onAPIError)
+                SkillDetailView(skill: skill, client: client)
             } label: {
                 details
             }
@@ -413,7 +402,6 @@ private struct SkillInstructionText: View {
 struct SkillDetailView: View {
     let skill: SkillSummary
     let client: any SkillsDataClient
-    let onAPIError: (Error) -> Void
 
     @State private var detail: SkillDetailResponse?
     @State private var refreshID = UUID()
@@ -518,7 +506,6 @@ struct SkillDetailView: View {
         } catch {
             guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
-            onAPIError(error)
         }
     }
 

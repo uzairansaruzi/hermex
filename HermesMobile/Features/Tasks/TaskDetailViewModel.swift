@@ -15,7 +15,6 @@ final class TaskDetailViewModel {
     private(set) var errorMessage: String?
     private(set) var actionErrorMessage: String?
     private(set) var actionNotice: String?
-    private(set) var lastError: Error?
     private(set) var lastMutation: CronJobListMutation?
 
     private(set) var runs: [CronRunHistoryItem] = []
@@ -69,7 +68,6 @@ final class TaskDetailViewModel {
 
         isLoading = true
         errorMessage = nil
-        lastError = nil
         lastMutation = nil
         defer { isLoading = false }
 
@@ -89,7 +87,6 @@ final class TaskDetailViewModel {
                 let response = try await client.cronOutput(jobID: jobID, limit: 5)
                 outputs = response.outputs ?? []
             } catch {
-                lastError = error
                 errorMessage = error.localizedDescription
             }
         }
@@ -103,7 +100,6 @@ final class TaskDetailViewModel {
         do {
             _ = try await readJob(jobID)
         } catch {
-            lastError = error
             errorMessage = error.localizedDescription
         }
     }
@@ -358,7 +354,6 @@ final class TaskDetailViewModel {
         isStopping = true
         actionErrorMessage = nil
         actionNotice = nil
-        lastError = nil
         lastMutation = nil
 
         let response: CronCancelResponse
@@ -429,7 +424,6 @@ final class TaskDetailViewModel {
         isRunNowPending = true
         actionErrorMessage = nil
         actionNotice = nil
-        lastError = nil
         lastMutation = nil
         defer { isRunNowPending = false }
 
@@ -489,7 +483,6 @@ final class TaskDetailViewModel {
     }
 
     private func failRunNow(_ error: Error) -> Bool {
-        lastError = error
         actionErrorMessage = error.localizedDescription
         return false
     }
@@ -589,7 +582,6 @@ final class TaskDetailViewModel {
         isMutating = true
         actionErrorMessage = nil
         actionNotice = nil
-        lastError = nil
         lastMutation = nil
         defer { isMutating = false }
 
@@ -604,7 +596,6 @@ final class TaskDetailViewModel {
             lastMutation = .delete(jobID: jobID)
             return true
         } catch {
-            lastError = error
             actionErrorMessage = error.localizedDescription
             return false
         }
@@ -621,7 +612,6 @@ final class TaskDetailViewModel {
         isMutating = true
         actionErrorMessage = nil
         actionNotice = nil
-        lastError = nil
         lastMutation = nil
         defer { isMutating = false }
 
@@ -639,7 +629,6 @@ final class TaskDetailViewModel {
             }
             return true
         } catch {
-            lastError = error
             actionErrorMessage = error.localizedDescription
             return false
         }

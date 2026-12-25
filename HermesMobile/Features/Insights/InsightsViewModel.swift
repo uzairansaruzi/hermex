@@ -138,7 +138,6 @@ final class InsightsViewModel {
     private(set) var loadedTimeframe: AnalyticsTimeframe = .last30Days
     private(set) var isLoading = true
     private(set) var errorMessage: String?
-    private(set) var lastError: Error?
     private(set) var dataSource: InsightsDataSource = .local
     private(set) var fallbackReason: String?
     private(set) var limitCards: [ProviderLimitCard] = []
@@ -164,7 +163,6 @@ final class InsightsViewModel {
         activeLoadID = loadID
         isLoading = true
         errorMessage = nil
-        lastError = nil
         fallbackReason = nil
         let hadLoadedAnalytics = hasLoadedAnalytics
         defer {
@@ -185,7 +183,6 @@ final class InsightsViewModel {
             return
         } catch {
             guard activeLoadID == loadID, !Task.isCancelled else { return }
-            lastError = error
             guard features.fallsBackToSessions else {
                 serverInsights = nil
                 dataSource = .local
@@ -206,7 +203,6 @@ final class InsightsViewModel {
                 return
             } catch {
                 guard activeLoadID == loadID, !Task.isCancelled else { return }
-                lastError = error
                 if hadLoadedAnalytics {
                     fallbackReason = error.localizedDescription
                 } else {

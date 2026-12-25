@@ -842,8 +842,6 @@ struct TranscriptMediaImageCacheKey: Hashable {
 }
 
 struct TranscriptMediaPreviewView: View {
-    let onAPIError: (Error) -> Void
-
     private let item: TranscriptMediaPreviewItem
     @State private var viewModel: TranscriptMediaPreviewViewModel
     @State private var exportDocument = ExportedFileDocument(data: Data())
@@ -860,11 +858,9 @@ struct TranscriptMediaPreviewView: View {
         server: URL,
         files: (any WorkspaceFileClient)?,
         openMedia: (@MainActor (String) throws -> HermesMediaFile)?,
-        item: TranscriptMediaPreviewItem,
-        onAPIError: @escaping (Error) -> Void
+        item: TranscriptMediaPreviewItem
     ) {
         self.item = item
-        self.onAPIError = onAPIError
         _viewModel = State(
             initialValue: TranscriptMediaPreviewViewModel(
                 server: server,
@@ -1058,7 +1054,6 @@ struct TranscriptMediaPreviewView: View {
             TranscriptVideoPreviewPlayerView(asset: asset) { error in
                 guard !viewModel.isLoading, viewModel.videoAsset.map({ $0 === asset }) ?? true else { return }
                 viewModel.playbackFailed(error)
-                if let error { onAPIError(error) }
             }
                 .frame(maxWidth: .infinity)
                 .aspectRatio(16 / 9, contentMode: .fit)
@@ -1141,9 +1136,6 @@ struct TranscriptMediaPreviewView: View {
 
     private func loadMedia(force: Bool = false) async {
         await viewModel.load(force: force)
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 
     private func performExport(_ action: @escaping @MainActor () async throws -> Void) {
@@ -1155,7 +1147,6 @@ struct TranscriptMediaPreviewView: View {
                 try await action()
             } catch {
                 errorMessage = error.localizedDescription
-                onAPIError(error)
             }
         }
     }

@@ -81,7 +81,7 @@ final class ImageGalleryTests: XCTestCase {
         var pages: [ChatAttachmentPreviewItem.ID: ImageLightboxPage] = [:]
         let pager = try await host(ImageLightboxPager(gallery: gallery) { item, page in
             let _ = (pages[item.id] = page)
-            ChatAttachmentImageLightbox(session: session, server: server, item: item, page: page, onAPIError: { _ in })
+            ChatAttachmentImageLightbox(session: session, server: server, item: item, page: page)
         })
 
         let first = try XCTUnwrap(visibleZoomableImage())
@@ -127,7 +127,7 @@ final class ImageGalleryTests: XCTestCase {
         let probe = PageProbe()
         _ = try await host(ImageLightboxPager(gallery: ImageLightboxGallery(tapped: references[0], in: references)) { item, page in
             let _ = (probe.pages[item.id] = page)
-            TranscriptMediaImageLightbox(server: server, files: files, item: item, page: page, onAPIError: { _ in })
+            TranscriptMediaImageLightbox(server: server, files: files, item: item, page: page)
         })
         await fulfillment(of: [files.firstDownloadHeld], timeout: 5)
 

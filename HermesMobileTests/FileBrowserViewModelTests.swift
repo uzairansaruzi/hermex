@@ -165,7 +165,6 @@ final class FileBrowserViewModelTests: APIClientTestCase {
         XCTAssertNil(viewModel.loadFailure(for: "src"))
         XCTAssertTrue(viewModel.isExpanded("src"))
         XCTAssertEqual(viewModel.childCount(of: "src"), 1)
-        XCTAssertNil(viewModel.takeLastError(), "A recovered folder must not re-report the old failure")
     }
 
     @MainActor
@@ -284,7 +283,6 @@ final class FileBrowserViewModelTests: APIClientTestCase {
 
         XCTAssertFalse(viewModel.isLoadingRoot)
         XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNil(viewModel.lastError)
 
         await viewModel.loadInitialRootIfNeeded()
 
@@ -335,14 +333,12 @@ final class FileBrowserViewModelTests: APIClientTestCase {
 
         XCTAssertEqual(viewModel.loadFailure(for: "src"), "This folder is no longer on the server.")
         XCTAssertNil(viewModel.errorMessage, "A missing subfolder is not the root's failure")
-        XCTAssertNil(viewModel.takeLastError())
 
         rootGone.setFailing([cwd])
         await viewModel.refresh()
 
         XCTAssertEqual(viewModel.errorMessage, "This folder is no longer on the server.")
         XCTAssertFalse(viewModel.tree.isRootLoaded, "No rows from the folder that is gone")
-        XCTAssertNil(viewModel.takeLastError(), "The host's answer about the folder is not a failed request")
     }
 
     @MainActor

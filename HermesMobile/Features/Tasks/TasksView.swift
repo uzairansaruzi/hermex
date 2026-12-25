@@ -2,7 +2,6 @@ import SwiftUI
 
 struct TasksView: View {
     let server: URL
-    let onAPIError: (Error) -> Void
     private let newTaskProfile: String?
 
     @State private var viewModel: TasksViewModel
@@ -20,13 +19,11 @@ struct TasksView: View {
 
     init(
         server: URL,
-        onAPIError: @escaping (Error) -> Void,
         client: (any CronDataClient)? = nil,
         newTaskProfile: String? = nil,
         changes connection: HermesConnection? = nil
     ) {
         self.server = server
-        self.onAPIError = onAPIError
         self.newTaskProfile = newTaskProfile
         _viewModel = State(initialValue: TasksViewModel(server: server, client: client))
         _changes = State(initialValue: connection.map { HermesChangeFeed(connection: $0, events: ["cron.changed"]) })
@@ -78,9 +75,6 @@ struct TasksView: View {
                     offersMissedRuns: viewModel.offersMissedRuns
                 ) { draft, _ in
                     let didCreate = await viewModel.create(from: draft)
-                    if let lastError = viewModel.lastError {
-                        onAPIError(lastError)
-                    }
                     return didCreate
                 }
             }
@@ -344,7 +338,6 @@ struct TasksView: View {
             server: server,
             client: viewModel.client,
             readList: viewModel.listReader,
-            onAPIError: onAPIError,
             onMutation: { mutation in
                 viewModel.apply(mutation)
             }
@@ -477,18 +470,10 @@ struct TasksView: View {
 
     private func performAction(_ action: () async -> Void) async {
         await action()
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 
     private func loadTasks() async {
         await viewModel.load()
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 }
 

@@ -512,7 +512,6 @@ extension CronManagementViewModelTests {
             XCTAssertEqual(viewModel.runNowState, .idle, label)
             XCTAssertEqual(viewModel.job.lastStatus, "error", "\(label): the host's outcome")
             XCTAssertNil(viewModel.actionErrorMessage, label)
-            XCTAssertNil(viewModel.lastError, label)
             XCTAssertEqual(host.triggers, ["a1?profile=research"], label)
             XCTAssertEqual(host.listReads, 2, label)
         }

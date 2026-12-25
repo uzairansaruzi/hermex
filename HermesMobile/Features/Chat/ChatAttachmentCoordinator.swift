@@ -18,9 +18,6 @@ struct ChatAttachmentSendPreparation {
 protocol ChatAttachmentCoordinatorDelegate: AnyObject {
     var attachmentSessionID: String? { get }
     var attachmentIsViewingCachedData: Bool { get }
-
-    func attachmentCoordinatorWillUpload()
-    func attachmentCoordinatorDidFail(_ error: Error)
 }
 
 @MainActor
@@ -335,7 +332,6 @@ final class ChatAttachmentCoordinator {
             return nil
         } catch {
             uploadAttachmentErrorMessage = String(localized: "Could not save the attachment on this device.")
-            delegate?.attachmentCoordinatorDidFail(error)
             return nil
         }
         attachmentLease?.filesByAttachmentID[attachmentID] = draftFileName
@@ -417,9 +413,6 @@ final class ChatAttachmentCoordinator {
 
         activeUploadCount += 1
         uploadStartGeneration += 1
-        if reportsErrors {
-            delegate?.attachmentCoordinatorWillUpload()
-        }
         defer {
             releaseReservedUploadFilename(uploadFilename)
             activeUploadCount = max(activeUploadCount - 1, 0)
@@ -454,7 +447,6 @@ final class ChatAttachmentCoordinator {
             )
         } catch {
             if reportsErrors {
-                delegate?.attachmentCoordinatorDidFail(error)
                 uploadAttachmentErrorMessage = error.localizedDescription
             }
             return nil

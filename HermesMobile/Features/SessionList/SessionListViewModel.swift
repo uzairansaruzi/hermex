@@ -124,7 +124,6 @@ final class SessionListViewModel {
         HomeConnectionStatus.Facts(keepsRows: !sessions.isEmpty && !isViewingCachedData && hermesRefusalOverRows == nil,
                                    isReconnecting: isHermesReconnecting)
     }
-    private(set) var lastError: Error?
     private(set) var activeProfileName: String?
     private(set) var activeProfileDisplayName: String?
     private(set) var activeProfileModel: String?
@@ -370,7 +369,6 @@ final class SessionListViewModel {
         errorMessage = nil
         cacheErrorMessage = nil
         sessionLoadError = nil
-        lastError = nil
         defer {
             if !firstReturnedIDs.isEmpty && firstReturnLoad?.revision == revision {
                 firstReturnLoad = nil
@@ -406,7 +404,6 @@ final class SessionListViewModel {
             guard !error.isCancellation else { return false }
             guard revision == returnRevision else { return false }
 
-            lastError = error
             sessionLoadError = error
             if CacheFallbackPolicy.shouldUseCache(for: error), let modelContext {
                 do {
@@ -424,7 +421,7 @@ final class SessionListViewModel {
                 } catch {
                     cacheErrorMessage = error.localizedDescription
                     isViewingCachedData = false
-                    errorMessage = lastError?.localizedDescription
+                    errorMessage = sessionLoadError?.localizedDescription
                 }
             } else {
                 isViewingCachedData = false
@@ -483,7 +480,6 @@ final class SessionListViewModel {
         isSwitchingActiveProfile = true
         switchingActiveProfileName = profileName
         activeProfileErrorMessage = nil
-        lastError = nil
         defer {
             isSwitchingActiveProfile = false
             switchingActiveProfileName = nil
@@ -511,7 +507,6 @@ final class SessionListViewModel {
         } catch {
             guard !error.isCancellation else { return false }
 
-            lastError = error
             activeProfileErrorMessage = error.localizedDescription
             return false
         }
@@ -581,7 +576,6 @@ final class SessionListViewModel {
             remoteContentSearchSessionIDs = []
             remoteContentSearchExcerpts = [:]
             searchErrorMessage = error.localizedDescription
-            lastError = error
         }
     }
 
@@ -605,7 +599,7 @@ final class SessionListViewModel {
     }
 
     private var loadFailureRefreshResult: ActiveSessionStateRefreshResult {
-        lastError == nil ? .unchanged : .failed
+        sessionLoadError == nil ? .unchanged : .failed
     }
 
     @discardableResult
@@ -628,7 +622,6 @@ final class SessionListViewModel {
             } catch {
                 guard !error.isCancellation else { return .unchanged }
                 if case APIError.unauthorized = error {
-                    lastError = error
                     return .failed
                 }
                 continue
@@ -814,7 +807,6 @@ final class SessionListViewModel {
             for error in probeErrors {
                 guard !error.isCancellation else { return .unchanged }
                 if case APIError.unauthorized = error {
-                    lastError = error
                     return .failed
                 }
             }
@@ -867,7 +859,6 @@ final class SessionListViewModel {
         }
 
         actionErrorMessage = nil
-        lastError = nil
 
         if !isPush, let modelContext {
             do {
@@ -909,7 +900,6 @@ final class SessionListViewModel {
         } catch {
             guard !Task.isCancelled else { return nil }
             if isPush, case APIError.http(404, _) = error { return nil }
-            lastError = error
             actionErrorMessage = error.localizedDescription
             return nil
         }
@@ -923,7 +913,6 @@ final class SessionListViewModel {
         let generation = sessionOpenGeneration
         openingSessionID = nil
         actionErrorMessage = nil
-        lastError = nil
 
         guard !isViewingCachedData, session.requiresExternalImport else {
             return session
@@ -1026,7 +1015,6 @@ final class SessionListViewModel {
     }
 
     private func recordSessionImportFailure(_ error: Error) {
-        lastError = error
         actionErrorMessage = (error as? APIError)?.serverMessage ?? error.localizedDescription
     }
 
@@ -1136,7 +1124,6 @@ final class SessionListViewModel {
 
         if session.hermes != nil { return await renameHermesSession(session, to: title) }
         isRenamingSession = true
-        lastError = nil
         defer { isRenamingSession = false }
 
         do {
@@ -1165,7 +1152,6 @@ final class SessionListViewModel {
         } catch {
             guard !error.isCancellation else { return false }
 
-            lastError = error
             renameErrorMessage = error.localizedDescription
             return false
         }
@@ -1187,7 +1173,6 @@ final class SessionListViewModel {
         defer { endSessionMutation(sessionId) }
 
         actionErrorMessage = nil
-        lastError = nil
 
         do {
             let result = try await sessionMutator.duplicate(sessionID: sessionId)
@@ -1211,7 +1196,6 @@ final class SessionListViewModel {
             }
             return duplicatedSession
         } catch {
-            lastError = error
             actionErrorMessage = error.localizedDescription
             return nil
         }
@@ -1232,7 +1216,6 @@ final class SessionListViewModel {
         defer { endSessionMutation(sessionId) }
 
         actionErrorMessage = nil
-        lastError = nil
 
         do {
             let file = try await session.hermes == nil
@@ -1248,7 +1231,6 @@ final class SessionListViewModel {
         } catch {
             guard !error.isCancellation else { return nil }
 
-            lastError = error
             actionErrorMessage = error.localizedDescription
             return nil
         }
@@ -1257,7 +1239,6 @@ final class SessionListViewModel {
     func loadProjects() async {
         isLoadingProjects = true
         actionErrorMessage = nil
-        lastError = nil
         defer { isLoadingProjects = false }
 
         do {
@@ -1266,7 +1247,6 @@ final class SessionListViewModel {
         } catch {
             guard !error.isCancellation else { return }
 
-            lastError = error
             actionErrorMessage = error.localizedDescription
         }
     }
@@ -1295,7 +1275,6 @@ final class SessionListViewModel {
         modelContext: ModelContext? = nil
     ) async -> Bool {
         projectSheetErrorMessage = nil
-        lastError = nil
 
         guard let sessionId = session.sessionId else {
             projectSheetErrorMessage = String(localized: "The server did not provide a session ID.")
@@ -1334,7 +1313,6 @@ final class SessionListViewModel {
         } catch {
             guard !error.isCancellation else { return false }
 
-            lastError = error
             projectSheetErrorMessage = error.localizedDescription
             return false
         }
@@ -1346,7 +1324,6 @@ final class SessionListViewModel {
         modelContext: ModelContext? = nil
     ) async -> Bool {
         projectSheetErrorMessage = nil
-        lastError = nil
 
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
@@ -1375,7 +1352,6 @@ final class SessionListViewModel {
         } catch {
             guard !error.isCancellation else { return false }
 
-            lastError = error
             projectSheetErrorMessage = error.localizedDescription
             return false
         }
@@ -1390,7 +1366,6 @@ final class SessionListViewModel {
 
         isDeletingProject = true
         actionErrorMessage = nil
-        lastError = nil
         defer { isDeletingProject = false }
 
         do {
@@ -1401,7 +1376,6 @@ final class SessionListViewModel {
         } catch {
             guard !error.isCancellation else { return false }
 
-            lastError = error
             actionErrorMessage = error.localizedDescription
             return false
         }
@@ -1409,7 +1383,6 @@ final class SessionListViewModel {
 
     func rename(_ project: ProjectSummary, named rawName: String, color: String?) async -> Bool {
         projectSheetErrorMessage = nil
-        lastError = nil
 
         guard let projectID = project.projectId, !projectID.isEmpty else {
             projectSheetErrorMessage = String(localized: "The server did not provide a project ID.")
@@ -1443,7 +1416,6 @@ final class SessionListViewModel {
         } catch {
             guard !error.isCancellation else { return false }
 
-            lastError = error
             projectSheetErrorMessage = error.localizedDescription
             return false
         }
@@ -1456,7 +1428,6 @@ final class SessionListViewModel {
     ) async -> SessionSummary? {
         isCreatingSession = true
         actionErrorMessage = nil
-        lastError = nil
         defer { isCreatingSession = false }
 
         do {
@@ -1505,7 +1476,6 @@ final class SessionListViewModel {
         } catch {
             guard !error.isCancellation else { return nil }
 
-            lastError = error
             actionErrorMessage = error.localizedDescription
             return nil
         }
@@ -2840,7 +2810,6 @@ final class SessionListViewModel {
         _ operation: () async throws -> Void
     ) async -> Bool {
         actionErrorMessage = nil
-        lastError = nil
 
         do {
             try await operation()
@@ -2848,12 +2817,10 @@ final class SessionListViewModel {
         } catch {
             guard !error.isCancellation else { return false }
 
-            lastError = error
             actionErrorMessage = error.localizedDescription
             return false
         }
     }
-
 }
 
 private struct HermesUnreadMark: Equatable {

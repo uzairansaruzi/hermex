@@ -2525,13 +2525,8 @@ struct KanbanStatusPresentation {
 struct KanbanView: View {
     @State private var model: KanbanFeatureState
 
-    init(server: URL, onAPIError: @escaping (Error) -> Void) {
-        _model = State(
-            initialValue: KanbanFeatureState(
-                server: server,
-                onAPIError: onAPIError
-            )
-        )
+    init(server: URL) {
+        _model = State(initialValue: KanbanFeatureState(server: server))
     }
 
     init(server: URL, hermes connection: HermesConnection, mine: String?) {

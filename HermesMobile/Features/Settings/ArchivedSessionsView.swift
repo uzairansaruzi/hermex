@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ArchivedSessionsView: View {
     let server: URL
-    let onAPIError: (Error) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
@@ -16,15 +15,13 @@ struct ArchivedSessionsView: View {
     @AppStorage(SessionRowDisplaySettings.showWorkspaceKey) private var showsSessionWorkspace = true
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
 
-    init(server: URL, onAPIError: @escaping (Error) -> Void) {
+    init(server: URL) {
         self.server = server
-        self.onAPIError = onAPIError
         _viewModel = State(initialValue: ArchivedSessionsViewModel(server: server))
     }
 
     init(server: URL, hermes: HermesArchiveSource) {
         self.server = server
-        onAPIError = { _ in }
         _viewModel = State(initialValue: ArchivedSessionsViewModel(server: server, hermes: hermes))
     }
 
@@ -36,7 +33,7 @@ struct ArchivedSessionsView: View {
             .searchable(text: $searchText, isPresented: $isSearching, prompt: "Search sessions")
             .preserveNavigationOnResize(while: isSearching || !searchText.isEmpty)
             .navigationDestination(item: $openedSession) { session in
-                ChatView(session: session, server: server, onAPIError: onAPIError)
+                ChatView(session: session, server: server)
             }
             .navigationDestination(item: $openedHermesChat) { chat in
                 ChatView(hermesSession: chat).modifier(SessionScreenModifier(chat: chat)).id(chat.id)
@@ -207,7 +204,6 @@ struct ArchivedSessionsView: View {
     private func unarchive(_ session: SessionSummary) {
         Task {
             let didUnarchive = await viewModel.unarchive(session)
-            handleLastError()
             if didUnarchive {
                 SessionHaptics.archiveStateChanged(isEnabled: isHapticsEnabled)
             }
@@ -224,13 +220,6 @@ struct ArchivedSessionsView: View {
 
     private func load() async {
         await viewModel.load()
-        handleLastError()
-    }
-
-    private func handleLastError() {
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 }
 

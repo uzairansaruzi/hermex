@@ -23,17 +23,6 @@ final class AuthManagerStateTests: XCTestCase {
         }
     }
 
-    func testNonUnauthorizedErrorDoesNotChangeState() async throws {
-        let keychain = InMemoryKeychainStore()
-        let manager = try await makeLoggedInManager(keychain: keychain, serverURLString: "https://example.test")
-        let server = try XCTUnwrap(URL(string: "https://example.test"))
-
-        manager.handleAPIError(APIError.http(statusCode: 502, body: ""))
-
-        XCTAssertEqual(manager.state, .loggedIn(server: server))
-        XCTAssertEqual(keychain.savedValues[.serverURL], server.absoluteString)
-    }
-
     func testSignOutClearsLocalAuthWhenServerLogoutFails() async throws {
         let keychain = InMemoryKeychainStore()
         let client = MockAuthAPIClient(
@@ -87,7 +76,7 @@ final class AuthManagerStateTests: XCTestCase {
         XCTAssertEqual(HTTPCookieStorage.shared.cookies(for: serverB)?.map(\.value), ["b-cookie"])
     }
 
-    func testUnauthorizedLogsOutKeepingTheServerAndOtherServersCookies() async throws {
+    func testAnExpiredSessionSignsOutOnlyItsOwnServer() async throws {
         let keychain = InMemoryKeychainStore()
         let serverA = try XCTUnwrap(URL(string: "https://a.test"))
         let serverB = try XCTUnwrap(URL(string: "https://b.test"))
@@ -95,9 +84,11 @@ final class AuthManagerStateTests: XCTestCase {
         HTTPCookieStorage.shared.setCookie(try makeSessionCookie(for: serverA, value: "a-cookie"))
         HTTPCookieStorage.shared.setCookie(try makeSessionCookie(for: serverB, value: "b-cookie"))
 
-        manager.handleAPIError(APIError.unauthorized)
-        XCTAssertEqual(manager.state, .loggedOut(server: serverA))
-        manager.handleAPIError(APIError.unauthorized)
+        manager.webuiSessionExpired(server: serverB)
+        XCTAssertEqual(manager.state, .loggedIn(server: serverA))
+        XCTAssertEqual(HTTPCookieStorage.shared.cookies(for: serverB)?.map(\.value), ["b-cookie"])
+
+        manager.webuiSessionExpired(server: serverA)
 
         XCTAssertEqual(manager.state, .loggedOut(server: serverA))
         XCTAssertEqual(keychain.savedValues[.serverURL], serverA.absoluteString)
@@ -473,7 +464,8 @@ final class AuthManagerStateTests: XCTestCase {
     func testWebuiAndHermesSignOutsStayWithTheirOwnServer() async throws {
         let manager = try await makeHermesManager()
 
-        manager.handleAPIError(APIError.unauthorized)
+        manager.webuiSessionExpired(server: webuiServer)
+        manager.webuiSessionExpired(server: hermesServer)
         XCTAssertEqual(manager.state, .loggedIn(server: hermesServer))
         XCTAssertNil(manager.lastErrorMessage)
 
@@ -481,7 +473,7 @@ final class AuthManagerStateTests: XCTestCase {
         manager.switchActiveServer(to: webui)
         manager.hermesSignInRejected(server: hermesServer)
         XCTAssertEqual(manager.state, .loggedIn(server: webuiServer))
-        manager.handleAPIError(APIError.unauthorized)
+        manager.webuiSessionExpired(server: webuiServer)
         XCTAssertEqual(manager.state, .loggedOut(server: webuiServer))
     }
 
@@ -621,7 +613,7 @@ final class AuthManagerStateTests: XCTestCase {
            hermesConnections: HermesConnections(), preferences: .ephemeral())
         await manager.configure(serverURLString: serverA.absoluteString, password: "a-pw",
                                 customHeaders: [CustomHeader(name: "X-A", value: "a-token")])
-        manager.handleAPIError(APIError.unauthorized)
+        manager.webuiSessionExpired(server: serverA)
         let form = OnboardingViewModel(savedServer: serverA, savedHeaders: manager.savedCustomHeaders(for: serverA),
                                        hermesConfiguration: { HermesHostFixture.configuration { _ in .json(404, .object([:])) } })
         form.password = "a-pw"
@@ -805,7 +797,7 @@ final class AuthManagerStateTests: XCTestCase {
                                     customHeaders: [CustomHeader(name: "X-Webui", value: "token")])
             let webui = try XCTUnwrap(manager.activeServer)
             manager.updateServerIdentity(webui, displayName: "Studio Mac", initials: "SM", headerLogoColorHex: "#34C759")
-            if entry == .onboarding { manager.handleAPIError(APIError.unauthorized) }
+            if entry == .onboarding { manager.webuiSessionExpired(server: hermesServer) }
             var refusesSignIn = true
             let form = makeForm(entry: entry) { request in
                 request.url?.path == "/auth/password-login" && refusesSignIn
@@ -876,7 +868,7 @@ final class AuthManagerStateTests: XCTestCase {
             let saved = try XCTUnwrap(store.load(server: hermesServer))
             if !isSignedIn { try store.remove(server: hermesServer) }
             manager.switchActiveServer(to: try XCTUnwrap(manager.servers.first { $0.kind == .webui }))
-            manager.handleAPIError(APIError.unauthorized)
+            manager.webuiSessionExpired(server: webuiServer)
             XCTAssertEqual(manager.state, .loggedOut(server: webuiServer))
             let form = makeForm(entry: .onboarding)
             form.serverURLString = "HERMES.example/"

@@ -98,23 +98,14 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertFalse(explicitReadOnly.canMutateCards)
     }
 
-    func testAuthenticationForwardsToExistingHandler() async {
-        let client = KanbanClientStub(configurationResult: .failure(APIError.unauthorized))
-        var forwardedErrors: [Error] = []
-        let state = KanbanFeatureState(
+    func testSignInNetworkServerAndContractFailuresStayDistinct() async {
+        let signedOut = KanbanFeatureState(
             server: URL(string: "https://example.test")!,
-            client: client,
-            onAPIError: { forwardedErrors.append($0) }
+            client: KanbanClientStub(configurationResult: .failure(APIError.unauthorized))
         )
+        await signedOut.load()
+        XCTAssertEqual(signedOut.state, .authenticationRequired)
 
-        await state.load()
-
-        XCTAssertEqual(state.state, .authenticationRequired)
-        XCTAssertEqual(forwardedErrors.count, 1)
-        XCTAssertTrue(forwardedErrors.first is APIError)
-    }
-
-    func testNetworkServerAndContractFailuresStayDistinct() async {
         let network = KanbanFeatureState(
             server: URL(string: "https://example.test")!,
             client: KanbanClientStub(configurationResult: .failure(APIError.network(underlying: URLError(.notConnectedToInternet))))

@@ -32,7 +32,6 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
 
         XCTAssertFalse(viewModel.isLoading)
         XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNil(viewModel.lastError)
         XCTAssertNotNil(viewModel.previewData)
         XCTAssertEqual(viewModel.originalByteCount, imageData.count)
         XCTAssertTrue(viewModel.canSaveImageToPhotos)
@@ -132,7 +131,6 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isLoading)
         XCTAssertEqual(viewModel.errorMessage, "Preview is not available for this media type.")
         XCTAssertNil(viewModel.previewData)
-        XCTAssertNil(viewModel.lastError)
         XCTAssertFalse(viewModel.canSaveImageToPhotos)
         XCTAssertFalse(viewModel.canSaveMediaToPhotos)
         XCTAssertFalse(viewModel.canExportMedia)
@@ -157,7 +155,6 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isLoading)
         XCTAssertNil(viewModel.previewData)
         XCTAssertNotNil(viewModel.errorMessage)
-        XCTAssertNotNil(viewModel.lastError)
         XCTAssertEqual(recorder.requestCount, 0)
     }
 
@@ -207,7 +204,7 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
 
         await viewModel.load()
 
-        XCTAssertEqual(viewModel.lastError as? BotArtifactFailure, .tooLarge)
+        XCTAssertEqual(viewModel.errorMessage, BotArtifactFailure.tooLarge.localizedDescription)
         XCTAssertNil(viewModel.previewData)
         XCTAssertFalse(viewModel.canSaveMediaToPhotos)
         XCTAssertTrue(viewModel.canExportMedia)
@@ -240,7 +237,6 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
 
         XCTAssertFalse(viewModel.isLoading)
         XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNil(viewModel.lastError)
         XCTAssertNil(viewModel.previewData)
         let videoFileURL = try XCTUnwrap(viewModel.videoFileURL)
         XCTAssertEqual(videoFileURL.pathExtension, "mp4")
@@ -284,7 +280,6 @@ final class TranscriptMediaPreviewViewModelTests: XCTestCase {
 
         XCTAssertFalse(viewModel.isLoading)
         XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNil(viewModel.lastError)
         XCTAssertNil(viewModel.previewData)
         XCTAssertNil(viewModel.videoFileURL)
         XCTAssertEqual(viewModel.audioData, audioData)

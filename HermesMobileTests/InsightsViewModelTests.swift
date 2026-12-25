@@ -347,7 +347,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertEqual(client.sessionsRequests, 0)
         XCTAssertEqual(viewModel.errorMessage, "Server insights unavailable")
         XCTAssertFalse(viewModel.hasLoadedAnalytics, "The error replaces the 30-day figures")
-        XCTAssertNotNil(viewModel.lastError)
 
         client.insightsResult = .success(try decodeInsights(#"{"period_days": 90, "total_sessions": 9, "total_tokens": 900}"#))
         viewModel.selectedTimeframe = .last90Days

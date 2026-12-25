@@ -2,7 +2,6 @@ import SwiftUI
 
 struct TaskDetailView: View {
     let server: URL
-    let onAPIError: (Error) -> Void
     let onMutation: (CronJobListMutation) -> Void
 
     @State private var viewModel: TaskDetailViewModel
@@ -23,11 +22,9 @@ struct TaskDetailView: View {
         server: URL,
         client: (any CronDataClient)? = nil,
         readList: (@MainActor () async throws -> CronJobList?)? = nil,
-        onAPIError: @escaping (Error) -> Void,
         onMutation: @escaping (CronJobListMutation) -> Void = { _ in }
     ) {
         self.server = server
-        self.onAPIError = onAPIError
         self.onMutation = onMutation
         let viewModel = TaskDetailViewModel(
             job: job, runningElapsed: runningElapsed, tracksLiveRuns: tracksLiveRuns, server: server, client: client
@@ -330,9 +327,6 @@ struct TaskDetailView: View {
     private func loadDetail() async {
         await viewModel.load()
 
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
         if let mutation = viewModel.lastMutation {
             onMutation(mutation)
         }
@@ -389,10 +383,6 @@ struct TaskDetailView: View {
     }
 
     private func handleActionResult(_ success: Bool) {
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
-
         guard success, let mutation = viewModel.lastMutation else {
             return
         }

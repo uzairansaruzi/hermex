@@ -2,7 +2,6 @@ import SwiftUI
 
 struct GitCommitView: View {
     let writesDisabled: Bool
-    let onAPIError: (Error) -> Void
     let onCommitted: () -> Void
 
     @State private var viewModel: GitCommitViewModel
@@ -14,11 +13,9 @@ struct GitCommitView: View {
     init(
         git: (any GitDataClient)?,
         writesDisabled: Bool,
-        onAPIError: @escaping (Error) -> Void,
         onCommitted: @escaping () -> Void
     ) {
         self.writesDisabled = writesDisabled
-        self.onAPIError = onAPIError
         self.onCommitted = onCommitted
         _viewModel = State(initialValue: GitCommitViewModel(git: git))
     }
@@ -36,7 +33,6 @@ struct GitCommitView: View {
                 }
                 .task {
                     await viewModel.load()
-                    if let error = viewModel.lastError { onAPIError(error) }
                 }
         }
         .themedPageBackground()
