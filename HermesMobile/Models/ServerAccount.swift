@@ -374,15 +374,6 @@ final class ServerRegistry: @unchecked Sendable {
         }
     }
 
-    func forgetActiveServer() {
-        storage.withLock { snapshot in
-            guard let id = snapshot.activeServerID else { return }
-            snapshot.servers.removeAll { $0.id == id }
-            snapshot.activeServerID = nil
-            persist(snapshot)
-        }
-    }
-
     func commit<Result>(_ change: (_ servers: inout [ServerAccount], _ now: Date) throws -> Result) throws -> Result {
         try storage.withLockUnchecked { snapshot in
             var next = snapshot

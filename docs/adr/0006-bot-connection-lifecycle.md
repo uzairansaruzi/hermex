@@ -4,7 +4,7 @@ Area: bots
 
 ## Remove a server's Bot roster and widget rows only after its connection retires
 
-A Bots inbox still on screen can save a roster it reads during the awaits of a sign-out or server removal and write the rows back (#1403). So `AuthManager.signOut` calls `BotRosterCache.shared.remove(server:)` only once `removeBotConnection` has retired the shared Hermes connection, and its webui branch and `AuthManager.removeServer` do the same after the Bot record and its connection are gone. `removeServer` and the webui sign-out also call `BotWidgetPublisher.shared.remove(server:)` at that point, for the same reason. A Hermes sign-out deliberately keeps the widget rows, so a Bot widget still opens its bot after the next sign-in (#1643).
+A Bots inbox still on screen can save a roster it reads during the awaits of a sign-out or server removal and write the rows back (#1403). So `AuthManager.signOut` calls `BotRosterCache.shared.remove(server:)` only once `removeBotConnection` has retired the shared Hermes connection, and `AuthManager.removeServer` does the same after the Bot record and its connection are gone. `removeServer` also calls `BotWidgetPublisher.shared.remove(server:)` at that point, for the same reason. A Hermes sign-out deliberately keeps the widget rows, so a Bot widget still opens its bot after the next sign-in (#1643).
 
 Lives in: `HermesMobile/Auth/AuthManager.swift`
 

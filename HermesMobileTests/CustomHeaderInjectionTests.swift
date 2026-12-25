@@ -222,7 +222,7 @@ final class CustomHeaderAuthManagerTests: XCTestCase {
         XCTAssertEqual(client.loginPasswords, [])
     }
 
-    func testHeadersKeptOnSessionExpiryButClearedOnSignOut() async throws {
+    func testHeadersKeptOnSessionExpiryButClearedOnRemoval() async throws {
         let keychain = InMemoryKeychainStore()
         let store = CustomHeaderStore()
         let manager = makeManager(
@@ -242,7 +242,7 @@ final class CustomHeaderAuthManagerTests: XCTestCase {
         XCTAssertNotNil(keychain.scopedValue(.customHeaders, scope: "https://proxy.test"))
         XCTAssertEqual(store.snapshot().map(\.name), ["Authorization"])
 
-        await manager.signOut()
+        await manager.removeServer(try XCTUnwrap(manager.activeServer))
         XCTAssertNil(keychain.scopedValue(.customHeaders, scope: "https://proxy.test"))
         XCTAssertEqual(store.snapshot(), [])
     }

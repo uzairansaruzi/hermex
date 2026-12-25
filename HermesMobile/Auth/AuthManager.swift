@@ -374,38 +374,19 @@ final class AuthManager {
     }
 
     func signOut() async {
-        guard let active = state.server else {
-            clearLocalAuth(for: nil)
-            state = .unconfigured
-            return
-        }
+        guard let active = state.server, kind(of: active) == .hermes else { return }
 
         await ScreenHolds.handBackAll(server: active)
         await DeviceAccess.shared.revokeAll(server: active)
         BotQuestionDrafts.shared.forget(server: active)
-        if kind(of: active) == .hermes {
-            try? await BotHistoryCache.shared.removeServer(active, activeConnectionID: (try? BotConnectionStore(keychain: keychain).load(server: active))?.id)
-            await ChatDraftStore.shared.discardBotDrafts(server: active)
-            await forgetPush(active)
-            removeBotConnection(for: active)
-            await BotRosterCache.shared.remove(server: active)
-            guard state.server == active else { return }
-            lastErrorMessage = nil
-            state = .loggedOut(server: active)
-            return
-        }
-
-        if case .loggedIn = state {
-            await attemptBestEffortServerLogout(server: active)
-        }
-
         try? await BotHistoryCache.shared.removeServer(active, activeConnectionID: (try? BotConnectionStore(keychain: keychain).load(server: active))?.id)
-        SessionUnreadStore().remove(for: active)
         await ChatDraftStore.shared.discardBotDrafts(server: active)
         await forgetPush(active)
-        advanceAfterRemoving(activeServer: active)
+        removeBotConnection(for: active)
         await BotRosterCache.shared.remove(server: active)
-        BotWidgetPublisher.shared.remove(server: active)
+        guard state.server == active else { return }
+        lastErrorMessage = nil
+        state = .loggedOut(server: active)
     }
 
     func removeServer(_ account: ServerAccount) async {
@@ -541,23 +522,6 @@ final class AuthManager {
         state = .loggedOut(server: server)
     }
 
-    private func clearLocalAuth(for server: URL?) {
-        try? keychain.delete(.serverURL)
-        try? keychain.delete(.customHeaders)
-
-        if let server {
-            try? keychain.delete(.customHeaders, scope: server.absoluteString)
-            clearSessionCookies(for: server)
-        } else {
-            clearAllSessionCookies()
-        }
-
-        serverRegistry.forgetActiveServer()
-        refreshServers()
-        headerStore.replace(with: [])
-        ProfileEntityCache.shared.save([])
-    }
-
     private func persistCustomHeaders(for server: URL) {
         let scope = server.absoluteString
         let headers = headerStore.snapshot()
@@ -588,12 +552,6 @@ final class AuthManager {
     private func clearSessionCookies(for server: URL) {
         let storage = HTTPCookieStorage.shared
         storage.cookies(for: server)?.forEach { storage.deleteCookie($0) }
-    }
-
-    private func clearAllSessionCookies() {
-        HTTPCookieStorage.shared.cookies?.forEach {
-            HTTPCookieStorage.shared.deleteCookie($0)
-        }
     }
 
     private func restoreSavedServer() {

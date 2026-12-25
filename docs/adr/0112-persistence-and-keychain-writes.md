@@ -4,7 +4,7 @@ Area: performance
 
 ## Load the server registry from Keychain once
 
-`ServerRegistry` is a process-wide, thread-safe registry of configured servers plus which one is active, persisted as a JSON blob in the Keychain because the server URL is a credential (#15). Like `CustomHeaderStore`, it loads the blob once at init into a lock-guarded in-memory snapshot; reads come from the snapshot, with no synchronous `securityd` IPC on every property access, and mutations update the snapshot and write through to the Keychain under the same lock. `AuthManager` owns all writes: `activate(url:)` when it configures or restores a server, `forgetActiveServer()` on full sign-out. Per-server identity is seeded from the global identity defaults on first insert only, so later per-server edits (#17) survive relaunch.
+`ServerRegistry` is a process-wide, thread-safe registry of configured servers plus which one is active, persisted as a JSON blob in the Keychain because the server URL is a credential (#15). Like `CustomHeaderStore`, it loads the blob once at init into a lock-guarded in-memory snapshot; reads come from the snapshot, with no synchronous `securityd` IPC on every property access, and mutations update the snapshot and write through to the Keychain under the same lock. `AuthManager` owns all writes: `activate(url:)` when it configures or restores a server, `remove(id:)` when one is removed. Per-server identity is seeded from the global identity defaults on first insert only, so later per-server edits (#17) survive relaunch.
 
 Lives in: `HermesMobile/Models/ServerAccount.swift`
 
