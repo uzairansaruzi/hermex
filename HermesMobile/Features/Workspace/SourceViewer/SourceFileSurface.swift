@@ -10,7 +10,6 @@ struct SourceFileSurface: View {
     let onReturnToChat: (() -> Void)?
 
     private let path: String
-    private let serverLanguage: String?
     @State private var viewModel: SourceFileViewModel
     @State private var scrollTarget: ReviewDiffScrollTarget?
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsLines = false
@@ -34,7 +33,6 @@ struct SourceFileSurface: View {
         self.onAddToPrompt = onAddToPrompt
         self.onReturnToChat = onReturnToChat
         self.path = path
-        self.serverLanguage = serverLanguage
         _viewModel = State(initialValue: SourceFileViewModel(path: path, serverLanguage: serverLanguage))
     }
 
@@ -51,9 +49,9 @@ struct SourceFileSurface: View {
             scrollTarget: scrollTarget,
             presentation: .source,
             wrapsLines: wrapsLines,
-            tokensByRowID: viewModel.tokensByRowID,
-            tokensVersion: viewModel.tokensVersion,
-            onVisibleRowRangeChange: { viewModel.visibleRowRangeChanged($0) },
+            tokensByRowID: viewModel.highlights.tokensByRowID,
+            tokensVersion: viewModel.highlights.tokensVersion,
+            onVisibleRowRangeChange: { viewModel.highlights.visibleRowRangeChanged($0) },
             onToggleFile: { _ in },
             onToggleViewed: { _ in },
             onLinePress: handleLinePress,
@@ -78,7 +76,7 @@ struct SourceFileSurface: View {
             seedTargetLineIfNeeded()
         }
         .onChange(of: colorScheme, initial: true) {
-            viewModel.setColorScheme(isDark: colorScheme == .dark)
+            viewModel.highlights.setAppearance(.init(isDark: colorScheme == .dark))
         }
     }
 
@@ -97,8 +95,9 @@ struct SourceFileSurface: View {
                 }
                 .buttonStyle(.bordered)
                 prominentButton("Comment…") {
-                    let language = SourceHighlightLanguage.resolve(path: path, serverLanguage: serverLanguage)
-                    viewModel.commentComposer.context = viewModel.selection.sourceCommentContext(in: viewModel.rows, path: path, language: language)
+                    viewModel.commentComposer.context = viewModel.selection.sourceCommentContext(
+                        in: viewModel.rows, path: path, language: viewModel.language
+                    )
                 }
             } else {
                 prominentButton("Copy", action: copySelection)
