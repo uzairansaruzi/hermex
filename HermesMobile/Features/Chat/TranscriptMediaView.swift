@@ -324,7 +324,11 @@ private struct TranscriptMediaResolvedRemoteView: View {
 
             guard !Task.isCancelled else { return }
             if let image = UIImage(data: data) {
-                resolved = (key, .image(image))
+                let thumbnail = await Task.detached(priority: .userInitiated) {
+                    TranscriptImageCache.thumbnail(from: data)
+                }.value
+                guard !Task.isCancelled else { return }
+                resolved = (key, .image(thumbnail ?? image))
                 return
             }
 
