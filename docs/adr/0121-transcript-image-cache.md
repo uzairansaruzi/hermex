@@ -34,9 +34,9 @@ Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`, `Her
 
 ## Shrink Markdown web pictures to the column's width
 
-MarkdownUI loads a `![alt](https://…)` picture at full size and keeps up to 100 of them. Six 12-megapixel photos took the app from 50 to 351 MB. `MarkdownWebImage` stands in for both of its image providers. It decodes the picture off the main thread, no wider than the widest reading column at 2x (`maxPixelWidth`), and gives it a scale that keeps its own size in points, so replies lay out as before. The limit is on the width, not the long edge, so a tall screenshot stays readable.
+MarkdownUI loads a `![alt](https://…)` picture at full size and keeps up to 100 of them. Six 12-megapixel photos took the app from 50 to 351 MB. `MarkdownWebImage` stands in for both of its image providers. It decodes the picture off the main thread, no wider than the widest reading column at 2x (`maxPixelWidth`), and gives it a scale that keeps its own size in points, so replies lay out as before. The limit is on the width, not the long edge, so a tall screenshot stays readable. An extremely tall picture shrinks further, to what the whole cache may hold (`maxPixelCount`).
 
-These pictures have their own `TranscriptImageCache`, keyed by the URL alone. They are fetched without credentials, so a hit shows nothing that another server's chat could not fetch itself. They load when the reply appears, not once on screen: they have no size until they load, and growing in view would push away the text being read.
+These pictures have their own `TranscriptImageCache`, keyed by the URL alone as MarkdownUI's was, and are fetched with MarkdownUI's settings: the shared cookies go along, the server's custom headers do not. So a picture on a legacy WebUI host loads with that host's login, and until it leaves the cache another chat that links the same address shows it too. They load when the reply appears, not once on screen: they have no size until they load, and growing in view would push away the text being read.
 
 Lives in: `HermesMobile/Features/Chat/TranscriptImageCache.swift`, `HermesMobile/Features/Chat/MarkdownRenderer.swift`
 

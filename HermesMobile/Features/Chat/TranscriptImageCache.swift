@@ -8,6 +8,7 @@ typealias TranscriptMediaImageLoader = (TranscriptMediaReference) async throws -
 actor TranscriptImageCache {
     static let shared = TranscriptImageCache(retryDelays: [.milliseconds(500), .seconds(2), .seconds(5)])
     static let webImages = TranscriptImageCache(decode: MarkdownWebImage.decoded)
+    static let maximumBytes = 48 * 1024 * 1024
 
     private let storage: NSCache<NSString, UIImage>
     private let decode: @Sendable (Data) -> UIImage?
@@ -24,7 +25,7 @@ actor TranscriptImageCache {
     ) {
         self.retryDelays = retryDelays
         self.decode = decode
-        storage.totalCostLimit = 48 * 1024 * 1024
+        storage.totalCostLimit = Self.maximumBytes
         storage.countLimit = 150
         self.storage = storage
         nonisolated(unsafe) let observedStorage = storage
@@ -151,6 +152,7 @@ actor TranscriptImageCache {
 
 struct MarkdownWebImage: View {
     static let maxPixelWidth = ChatReadingWidth.maximum * 2
+    static let maxPixelCount = CGFloat(TranscriptImageCache.maximumBytes / 4)
 
     let url: URL?
     @State private var image: UIImage?
@@ -193,7 +195,7 @@ struct MarkdownWebImage: View {
     nonisolated static func decoded(from data: Data) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let full = UIImage(data: data)?.size, full.width > 0, full.height > 0 else { return nil }
-        let shrink = min(1, maxPixelWidth / full.width)
+        let shrink = min(1, maxPixelWidth / full.width, (maxPixelCount / (full.width * full.height)).squareRoot())
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

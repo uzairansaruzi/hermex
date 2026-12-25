@@ -74,6 +74,15 @@ final class TranscriptImageCacheTests: XCTestCase {
 
         let tall = try XCTUnwrap(MarkdownWebImage.decoded(from: Self.pngData(width: 100, height: 4_000)))
         XCTAssertEqual(tall.cgImage?.height, 4_000)
+
+        let endless = try XCTUnwrap(MarkdownWebImage.decoded(from: Self.pngData(width: 1_000, height: 16_000))?.cgImage)
+        XCTAssertLessThan(CGFloat(endless.width * endless.height), MarkdownWebImage.maxPixelCount * 1.01)
+
+        let sensor = try XCTUnwrap(UIImage(data: Self.pngData(width: 400, height: 300))?.cgImage)
+        let photo = UIImage(cgImage: sensor, scale: 1, orientation: .right).jpegData(compressionQuality: 0.5)
+        let upright = try XCTUnwrap(MarkdownWebImage.decoded(from: XCTUnwrap(photo)))
+        XCTAssertEqual(upright.size, CGSize(width: 300, height: 400))
+        XCTAssertEqual(upright.cgImage?.width, 300, "Pictures inside a line are drawn from their pixels alone")
     }
 
     func testSmallImagesInUnusualFormatsStillShow() throws {
