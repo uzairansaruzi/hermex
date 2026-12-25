@@ -7,34 +7,6 @@ struct HermesUnservedProfile: Equatable {
     let hostReason: String?
 }
 
-@MainActor protocol HermesChatTurnDelegate: ChatStreamCoordinatorDelegate {
-    func hermesAttachmentUploadDidCancel()
-    func hermesTurnDidStart(prompt: HermesQueuedPrompt?)
-    func hermesTurnDidShowSavedPrompt(_ prompt: ChatMessage)
-    func hermesTurnDidComplete(reply: String)
-    func hermesReadReply(_ delta: String)
-    func hermesFinishSpeech()
-    func hermesMoveSpeech(from liveID: String, to savedID: String)
-    func stopListening()
-    func hermesReplaceTranscript(_ transcript: HermesChatTranscript)
-    func hermesPrependHistory(_ transcript: HermesChatTranscript)
-    func hermesHistoryDidFail(_ error: Error, message: String)
-    func hermesAttachDidFail(_ error: Error)
-    func hermesBotChatWasReplaced()
-    func hermesDidIdentify(root: String)
-    func hermesApplyUsage(_ usage: ContextWindowSnapshot)
-    func hermesApplyResponseSpeed(_ tokensPerSecond: Double, savedRowID: Int?)
-    func hermesApplyPromptCache(warmUntil: Date?)
-    func hermesApplyModel(_ model: String)
-    func hermesConnectionDidChange(failure: String?, unserved: HermesUnservedProfile?, mayRetry: Bool)
-    func hermesDraftKeyDidChange(from: ChatDraftKey, to: ChatDraftKey)
-    func hermesChainTipDidResolve()
-    func hermesRequestDidFail(_ message: String)
-    func hermesBackgroundDidChange(_ task: HermesBackgroundTask)
-    func hermesGoalDidChange(_ goal: SubmittedGoal?)
-    func hermesWorkspaceDidChange()
-}
-
 struct HermesSessionChat: Hashable, Identifiable {
     let id = UUID()
     let server: URL
@@ -133,7 +105,7 @@ struct HermesLostTurn: Equatable {
 
 @MainActor @Observable final class HermesChatTurnCoordinator {
     let engine: HermesConversation
-    @ObservationIgnored private weak var delegate: (any HermesChatTurnDelegate)?
+    @ObservationIgnored private weak var delegate: ChatViewModel?
 
     private(set) var activeStreamID: String?
     private(set) var activeRunStartedAt: Date?
@@ -1107,7 +1079,7 @@ struct HermesLostTurn: Equatable {
         let liveReplyID = delegate?.streamCoordinatorStreamingAssistantMessageID
         delegate?.streamCoordinatorStreamingAssistantMessageID = nil
         if ending == .completed { delegate?.streamCoordinatorDidCompleteCurrentResponse(needsTranscriptRefresh: false) }
-        delegate?.streamCoordinatorFlushPinnedLocalNoticesToTranscript()
+        delegate?.flushPinnedLocalNoticesToTranscript()
         delegate?.streamCoordinatorDidFinishStream()
         delegate?.streamCoordinatorDidResetRecoveryState()
         if savedTurn?.complete == true || rebuiltRunningTurn && startedAt != nil {
@@ -1131,7 +1103,7 @@ struct HermesLostTurn: Equatable {
     }
 
     private func applyTitle(_ title: String) {
-        guard delegate?.streamCoordinatorUpdateTitle(TitleStreamEvent(sessionId: nil, title: title)) == true,
+        guard delegate?.updateTitle(TitleStreamEvent(sessionId: nil, title: title)) == true,
               let shown = delegate?.streamCoordinatorDisplayTitle, liveActivity?.bot == nil else { return }
         drivenLiveActivity?.update(.sessionTitle(shown))
     }
@@ -1166,7 +1138,7 @@ struct HermesLostTurn: Equatable {
             guard let text = payload["text"].text, !text.isEmpty else { return }
             ensureTurn()
             drivenLiveActivity?.update(showsLiveActivityExcerpts ? .token(text) : .responding)
-            if delegate?.streamCoordinatorAppendToken(text) == true, live, !stopRequested, pendingEnding == nil {
+            if delegate?.appendAssistantToken(text) == true, live, !stopRequested, pendingEnding == nil {
                 delegate?.hermesReadReply(text)
             }
         case "message.interim":
@@ -1175,12 +1147,12 @@ struct HermesLostTurn: Equatable {
             if showsLiveActivityExcerpts, interim.alreadyStreamed != true, let text = interim.text {
                 drivenLiveActivity?.update(.interimAssistant(text))
             }
-            delegate?.streamCoordinatorAppendInterimAssistant(interim)
+            delegate?.appendInterimAssistant(interim)
         case "reasoning.delta":
             guard let text = payload["text"].text, !text.isEmpty else { return }
             ensureTurn()
             drivenLiveActivity?.update(.reasoning)
-            delegate?.streamCoordinatorAppendReasoning(text)
+            delegate?.appendReasoning(text)
         case "tool.start":
             ensureTurn()
             delegate?.hermesFinishSpeech()
@@ -1189,11 +1161,11 @@ struct HermesLostTurn: Equatable {
             if live { deviceAccess?.toolDidStart(tool.name) }
             if let id = tool.stableID, !id.isEmpty, turnToolIDs.insert(id).inserted { syncBotWorkSummary() }
             drivenLiveActivity?.update(.toolStarted(name: tool.name))
-            delegate?.streamCoordinatorAppendToolCall(tool)
+            delegate?.appendToolCall(tool)
         case "tool.complete":
             ensureTurn()
             drivenLiveActivity?.update(.toolCompleted)
-            delegate?.streamCoordinatorCompleteToolCall(Self.toolEvent(payload, completed: true))
+            delegate?.completeToolCall(Self.toolEvent(payload, completed: true))
         case "session.title":
             if let key = payload["session_id"].text, key != engine.storedKey { return }
             guard let title = payload["title"].text, !title.isEmpty else { return }
@@ -1955,12 +1927,10 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
         case .disconnected: return isNetworkAvailable() ? .reconnecting : .waitingForNetwork
         }
     }
-    var hasCompletedCurrentResponse: Bool { false }
     var isConnectionSuspended: Bool { !engine.isActive }
-    var isReplayConnection: Bool { false }
 
     func attach(delegate: any ChatStreamCoordinatorDelegate) {
-        self.delegate = delegate as? any HermesChatTurnDelegate
+        self.delegate = delegate as? ChatViewModel
         engine.wire.onSpeechInvalidated = { [weak self] in self?.delegate?.stopListening() }
     }
 
@@ -1969,8 +1939,6 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
         showsLiveActivityExcerpts = shows
         if !shows { drivenLiveActivity?.update(.clearResponseExcerpt) }
     }
-
-    func prepareForNewResponse() {}
 
     func suspendActiveStreamConnection() {
         attachWasRefused = false
@@ -1994,10 +1962,6 @@ extension HermesChatTurnCoordinator: ChatTurnCoordinating {
         engine.suspend()
         await startAttach().value
     }
-
-    func recoverStaleStreamIfNeeded(now: Date, modelContext: ModelContext?) async {}
-
-    func clearReplayConnection() {}
 }
 
 extension HermesChatTurnCoordinator: HermesConversationOwner {

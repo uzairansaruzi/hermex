@@ -2044,7 +2044,7 @@ final class ChatViewModelSendTests: XCTestCase {
         let didStart = await viewModel.sendMessage("Keep working")
         XCTAssertTrue(didStart)
 
-        viewModel.applyApprovalUpdate(
+        viewModel.pendingActionCoordinator.applyApprovalUpdate(
             ApprovalPendingResponse(
                 pending: PendingApproval(
                     approvalId: "other-approval",
@@ -2059,7 +2059,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
         XCTAssertNil(viewModel.approvalPrompt)
 
-        viewModel.applyApprovalUpdate(
+        viewModel.pendingActionCoordinator.applyApprovalUpdate(
             ApprovalPendingResponse(
                 pending: PendingApproval(
                     approvalId: "current-approval",

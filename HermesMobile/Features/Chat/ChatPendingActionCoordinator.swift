@@ -26,16 +26,6 @@ struct PendingPromptExpiredError: LocalizedError, Equatable {
 }
 
 @MainActor
-protocol ChatPendingActionCoordinatorDelegate: AnyObject {
-    var pendingActionSessionID: String? { get }
-    var pendingActionHasActiveStream: Bool { get }
-    var pendingActionIsStreamConnectionSuspended: Bool { get }
-
-    func pendingActionCoordinatorWillSubmitAction()
-    func pendingActionCoordinatorDidFailAction(_ error: Error)
-}
-
-@MainActor
 @Observable
 final class ChatPendingActionCoordinator {
     private(set) var approvalPrompt: ApprovalPromptState?
@@ -50,7 +40,7 @@ final class ChatPendingActionCoordinator {
     private(set) var isRespondingToClarification = false
     private(set) var clarificationErrorMessage: String?
 
-    weak var delegate: ChatPendingActionCoordinatorDelegate?
+    weak var delegate: ChatViewModel?
 
     private let client: APIClient
     private let approvalStreamClient: SSEStreamingClient
@@ -89,12 +79,12 @@ final class ChatPendingActionCoordinator {
     }
 
     func refreshApprovalBypassState() async {
-        guard let sessionID = delegate?.pendingActionSessionID else { return }
+        guard let sessionID = delegate?.sessionID else { return }
         let writesBefore = approvalBypassWrites
 
         do {
             let response = try await client.sessionYolo(sessionID: sessionID)
-            guard !Task.isCancelled, delegate?.pendingActionSessionID == sessionID,
+            guard !Task.isCancelled, delegate?.sessionID == sessionID,
                   approvalBypassWrites == writesBefore else { return }
             isSessionApprovalBypassEnabled = response.yoloEnabled == true
             if isSessionApprovalBypassEnabled {
@@ -114,7 +104,7 @@ final class ChatPendingActionCoordinator {
     @discardableResult
     func respondToApproval(_ choice: ApprovalChoice) async -> Bool {
         guard let prompt = approvalPrompt,
-              prompt.sessionID == delegate?.pendingActionSessionID
+              prompt.sessionID == delegate?.sessionID
         else { return false }
 
         isRespondingToApproval = true
@@ -159,7 +149,7 @@ final class ChatPendingActionCoordinator {
     @discardableResult
     func skipApprovalsForCurrentSession() async -> Bool {
         guard let prompt = approvalPrompt,
-              prompt.sessionID == delegate?.pendingActionSessionID
+              prompt.sessionID == delegate?.sessionID
         else { return false }
 
         isRespondingToApproval = true
@@ -184,7 +174,7 @@ final class ChatPendingActionCoordinator {
     }
 
     func setApprovalBypass(_ enabled: Bool) async {
-        guard let sessionID = delegate?.pendingActionSessionID, !isChangingApprovalBypass,
+        guard let sessionID = delegate?.sessionID, !isChangingApprovalBypass,
               enabled != isSessionApprovalBypassEnabled else { return }
         isChangingApprovalBypass = true
         approvalBypassWrites &+= 1
@@ -194,7 +184,7 @@ final class ChatPendingActionCoordinator {
         do {
             let response = try await client.setSessionYolo(sessionID: sessionID, enabled: enabled)
             approvalBypassWrites &+= 1
-            guard !Task.isCancelled, delegate?.pendingActionSessionID == sessionID else { return }
+            guard !Task.isCancelled, delegate?.sessionID == sessionID else { return }
             isSessionApprovalBypassEnabled = response.yoloEnabled ?? enabled
             if isSessionApprovalBypassEnabled {
                 approvalStateGeneration &+= 1
@@ -205,7 +195,7 @@ final class ChatPendingActionCoordinator {
                 startApprovalMonitoring()
             }
         } catch {
-            guard !Task.isCancelled, delegate?.pendingActionSessionID == sessionID else { return }
+            guard !Task.isCancelled, delegate?.sessionID == sessionID else { return }
             approvalBypassErrorMessage = error.localizedDescription
         }
     }
@@ -221,7 +211,7 @@ final class ChatPendingActionCoordinator {
     }
 
     func stopMonitoringForStreamTransition(clearClarification: Bool) {
-        if delegate?.pendingActionIsStreamConnectionSuspended == true {
+        if delegate?.isActiveStreamConnectionSuspended == true {
             stopApprovalMonitoring(clearPrompt: false)
         }
         stopClarificationMonitoring(clearPrompt: clearClarification)
@@ -241,13 +231,13 @@ final class ChatPendingActionCoordinator {
             return
         }
 
-        guard sessionID == delegate?.pendingActionSessionID else { return }
+        guard sessionID == delegate?.sessionID else { return }
         approvalStateGeneration &+= 1
         renderApprovalPromptForCurrentSession()
         if approvalPendingBySession[sessionID] != nil {
             approvalHadPendingWhileMonitoring = true
             startApprovalMonitoring()
-        } else if delegate?.pendingActionHasActiveStream != true,
+        } else if delegate?.activeStreamID == nil,
                   approvalMonitoringSessionID == sessionID,
                   approvalHadPendingWhileMonitoring {
             stopApprovalMonitoring(clearPrompt: false)
@@ -257,7 +247,7 @@ final class ChatPendingActionCoordinator {
     @discardableResult
     func respondToClarification(_ responseText: String) async -> Bool {
         guard let prompt = clarificationPrompt,
-              prompt.sessionID == delegate?.pendingActionSessionID
+              prompt.sessionID == delegate?.sessionID
         else { return false }
 
         let response = responseText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -312,8 +302,8 @@ final class ChatPendingActionCoordinator {
     }
 
     private func startApprovalMonitoring() {
-        guard let sessionID = delegate?.pendingActionSessionID,
-              delegate?.pendingActionHasActiveStream == true || approvalPendingBySession[sessionID] != nil,
+        guard let sessionID = delegate?.sessionID,
+              delegate?.activeStreamID != nil || approvalPendingBySession[sessionID] != nil,
               approvalMonitoringSessionID != sessionID
         else { return }
 
@@ -337,7 +327,7 @@ final class ChatPendingActionCoordinator {
 
         guard clearPrompt else { return }
         approvalStateGeneration &+= 1
-        if let sessionID = delegate?.pendingActionSessionID {
+        if let sessionID = delegate?.sessionID {
             approvalPendingBySession[sessionID] = nil
         }
         approvalPrompt = nil
@@ -367,8 +357,8 @@ final class ChatPendingActionCoordinator {
             pollingLoop: while !Task.isCancelled {
                 do {
                     guard let self,
-                          self.delegate?.pendingActionSessionID == sessionID,
-                          self.delegate?.pendingActionIsStreamConnectionSuspended != true
+                          self.delegate?.sessionID == sessionID,
+                          self.delegate?.isActiveStreamConnectionSuspended != true
                     else { break pollingLoop }
 
                     await self.refreshApprovalPending(sessionID: sessionID)
@@ -381,14 +371,14 @@ final class ChatPendingActionCoordinator {
     }
 
     private func refreshApprovalPending(sessionID: String) async {
-        guard delegate?.pendingActionSessionID == sessionID else { return }
+        guard delegate?.sessionID == sessionID else { return }
         approvalStateGeneration &+= 1
         let generation = approvalStateGeneration
 
         do {
             let response = try await client.approvalPending(sessionID: sessionID)
             guard !Task.isCancelled,
-                  delegate?.pendingActionSessionID == sessionID,
+                  delegate?.sessionID == sessionID,
                   approvalStateGeneration == generation else { return }
             applyApprovalUpdate(response, sessionID: sessionID)
         } catch {
@@ -399,7 +389,7 @@ final class ChatPendingActionCoordinator {
     }
 
     private func renderApprovalPromptForCurrentSession() {
-        guard let sessionID = delegate?.pendingActionSessionID else {
+        guard let sessionID = delegate?.sessionID else {
             approvalPrompt = nil
             return
         }
@@ -417,8 +407,8 @@ final class ChatPendingActionCoordinator {
     }
 
     private func startClarificationMonitoring() {
-        guard let sessionID = delegate?.pendingActionSessionID,
-              delegate?.pendingActionHasActiveStream == true,
+        guard let sessionID = delegate?.sessionID,
+              delegate?.activeStreamID != nil,
               clarificationMonitoringSessionID != sessionID
         else { return }
 
@@ -439,7 +429,7 @@ final class ChatPendingActionCoordinator {
         clarificationMonitoringSessionID = nil
 
         guard clearPrompt else { return }
-        if let sessionID = delegate?.pendingActionSessionID {
+        if let sessionID = delegate?.sessionID {
             clarificationPendingBySession[sessionID] = nil
         }
         clarificationPrompt = nil
@@ -475,9 +465,9 @@ final class ChatPendingActionCoordinator {
             pollingLoop: while !Task.isCancelled {
                 do {
                     guard let self,
-                          self.delegate?.pendingActionSessionID == sessionID,
-                          self.delegate?.pendingActionHasActiveStream == true,
-                          self.delegate?.pendingActionIsStreamConnectionSuspended != true
+                          self.delegate?.sessionID == sessionID,
+                          self.delegate?.activeStreamID != nil,
+                          self.delegate?.isActiveStreamConnectionSuspended != true
                     else { break pollingLoop }
 
                     await self.refreshClarificationPending(sessionID: sessionID)
@@ -490,7 +480,7 @@ final class ChatPendingActionCoordinator {
     }
 
     private func refreshClarificationPending(sessionID: String) async {
-        guard delegate?.pendingActionHasActiveStream == true else { return }
+        guard delegate?.activeStreamID != nil else { return }
 
         do {
             let response = try await client.clarifyPending(sessionID: sessionID)
@@ -503,12 +493,12 @@ final class ChatPendingActionCoordinator {
     }
 
     private func renderClarificationPromptForCurrentSession() {
-        guard let sessionID = delegate?.pendingActionSessionID else {
+        guard let sessionID = delegate?.sessionID else {
             clarificationPrompt = nil
             return
         }
 
-        guard delegate?.pendingActionHasActiveStream == true,
+        guard delegate?.activeStreamID != nil,
               let prompt = clarificationPendingBySession[sessionID]
         else {
             if clarificationPrompt?.sessionID == sessionID {

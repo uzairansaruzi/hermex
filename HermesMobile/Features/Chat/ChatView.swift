@@ -4027,6 +4027,7 @@ struct ChatView: View {
 
     private func startActiveStreamStatusRefreshTask(streamID: String) {
         activeStreamStatusRefreshTask?.cancel()
+        guard !isHermesSession else { return }
         activeStreamStatusRefreshTask = Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)

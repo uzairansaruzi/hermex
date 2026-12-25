@@ -44,17 +44,17 @@ final class ChatHapticsTests: XCTestCase {
         )
 
         viewModel.streamCoordinatorDidStartConnection(isReplay: false)
-        XCTAssertTrue(viewModel.streamCoordinatorAppendToken("Hello"))
+        XCTAssertTrue(viewModel.appendAssistantToken("Hello"))
         XCTAssertEqual(viewModel.streamingHapticPulseTrigger, 1)
-        XCTAssertTrue(viewModel.streamCoordinatorAppendToken(" world"))
+        XCTAssertTrue(viewModel.appendAssistantToken(" world"))
         XCTAssertEqual(viewModel.streamingHapticPulseTrigger, 1, "second token inside the window stays quiet")
 
         viewModel.streamCoordinatorDidStartConnection(isReplay: false)
-        XCTAssertTrue(viewModel.streamCoordinatorAppendToken("Again"))
+        XCTAssertTrue(viewModel.appendAssistantToken("Again"))
         XCTAssertEqual(viewModel.streamingHapticPulseTrigger, 2, "a new connection re-arms the first pulse")
 
         viewModel.streamCoordinatorDidStartConnection(isReplay: true)
-        XCTAssertTrue(viewModel.streamCoordinatorAppendToken(" continued"))
+        XCTAssertTrue(viewModel.appendAssistantToken(" continued"))
         XCTAssertEqual(viewModel.streamingHapticPulseTrigger, 2, "a replay continues the same reply and keeps its window")
     }
 

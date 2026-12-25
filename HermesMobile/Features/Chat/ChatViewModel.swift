@@ -616,7 +616,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private(set) var goalErrorMessage: String?
     private(set) var hasActivatedGoalCommand = false
 
-    private let sessionID: String?
+    let sessionID: String?
     @ObservationIgnored private var chatSendGeneration = 0
     @ObservationIgnored private var compressionContinuation: SessionSummary?
     @ObservationIgnored private var compressionContinuationID: String?
@@ -649,7 +649,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private let hermesTurn: HermesChatTurnCoordinator?
     @ObservationIgnored private(set) lazy var promptJump = hermesTurn.map { HermesPromptJump(engine: $0.engine, chat: self) }
     private let drafts: ChatDraftStore
-    private let pendingActionCoordinator: ChatPendingActionCoordinator
+    let pendingActionCoordinator: ChatPendingActionCoordinator
     private let attachmentCoordinator: ChatAttachmentCoordinator
     private let btwStreamClient: SSEStreamingClient
     private let liveActivityManager: any AgentLiveActivityManaging
@@ -682,8 +682,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private(set) var listenPlaybackScrubTime: TimeInterval?
     private(set) var listenPlaybackSpeed: ListenPlaybackSpeed
     private var showsLiveActivityResponseExcerpts: Bool
-    private var hasCompletedCurrentResponse: Bool { turn.hasCompletedCurrentResponse }
-    private var isStreamConnectionSuspended: Bool { turn.isConnectionSuspended }
     var isActiveStreamConnectionSuspended: Bool { turn.isConnectionSuspended }
     private var hasLoadedPersonalitySuggestions = false
     private var personalitySuggestionsLoad: Task<Void, Never>?
@@ -699,7 +697,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private var backgroundPromptsByTaskID: [String: String] = [:]
     @ObservationIgnored private var backgroundPollTask: Task<Void, Never>?
     private var isRefreshingCompletedResponseTitle = false
-    var isActiveStreamReplayConnection: Bool { turn.isReplayConnection }
+    var isActiveStreamReplayConnection: Bool { streamCoordinator.isReplayConnection }
     private var activeStreamReplayMatchedPrefixLength = 0
     private var activeStreamReplayMatchedInterimLength = 0
     private var activeStreamReplayMatchedReasoningLength = 0
@@ -6246,17 +6244,16 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         now: Date = Date(),
         modelContext: ModelContext? = nil
     ) async {
-        await turn.recoverStaleStreamIfNeeded(now: now, modelContext: modelContext)
+        await streamCoordinator.recoverStaleStreamIfNeeded(now: now, modelContext: modelContext)
     }
 
-    private var hasRunningLiveToolCall: Bool {
+    var hasRunningLiveToolCall: Bool {
         liveToolCalls.contains { !$0.isCompleted }
     }
 
     private func saveActiveStreamSnapshotIfNeeded() {
         guard let sessionID,
-              let activeStreamID,
-              !hasCompletedCurrentResponse
+              let activeStreamID
         else { return }
 
         ActiveChatStreamSnapshotStore.shared.save(
@@ -6284,7 +6281,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     @discardableResult
-    private func restoreActiveStreamSnapshotIfAvailable(streamID: String) -> ChatStreamSnapshotRestoreResult {
+    func restoreActiveStreamSnapshotIfAvailable(streamID: String) -> ChatStreamSnapshotRestoreResult {
         guard let sessionID,
               let snapshot = ActiveChatStreamSnapshotStore.shared.snapshot(
                 server: server,
@@ -6330,7 +6327,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         )
     }
 
-    private func removeActiveStreamSnapshot(streamID: String?) {
+    func removeActiveStreamSnapshot(streamID: String?) {
         guard let sessionID,
               let streamID
         else { return }
@@ -6352,17 +6349,9 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         await pendingActionCoordinator.skipApprovalsForCurrentSession()
     }
 
-    func applyApprovalUpdate(_ update: ApprovalPendingResponse, sessionID: String) {
-        pendingActionCoordinator.applyApprovalUpdate(update, sessionID: sessionID)
-    }
-
     @discardableResult
     func respondToClarification(_ responseText: String) async -> Bool {
         await pendingActionCoordinator.respondToClarification(responseText)
-    }
-
-    func applyClarificationUpdate(_ update: ClarificationPendingResponse, sessionID: String) {
-        pendingActionCoordinator.applyClarificationUpdate(update, sessionID: sessionID)
     }
 
     private func startBtwStream(streamID: String, question: String) {
@@ -6489,7 +6478,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     @discardableResult
-    private func appendInterimAssistant(_ payload: InterimAssistantStreamEvent) -> Bool {
+    func appendInterimAssistant(_ payload: InterimAssistantStreamEvent) -> Bool {
         guard payload.alreadyStreamed != true else { return false }
 
         let text = payload.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -6676,7 +6665,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     @discardableResult
-    private func appendReasoning(_ text: String) -> Bool {
+    func appendReasoning(_ text: String) -> Bool {
         guard !text.isEmpty else { return false }
 
         _ = ensureStreamingAssistantMessage()
@@ -6717,7 +6706,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     @discardableResult
-    private func appendToolCall(_ payload: ToolStreamEvent) -> Bool {
+    func appendToolCall(_ payload: ToolStreamEvent) -> Bool {
         let messageID = ensureStreamingAssistantMessage()
         if toolCallAnchorMessageID == nil {
             toolCallAnchorMessageID = messageID
@@ -6753,7 +6742,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     @discardableResult
-    private func completeToolCall(_ payload: ToolStreamEvent) -> Bool {
+    func completeToolCall(_ payload: ToolStreamEvent) -> Bool {
         let messageID = ensureStreamingAssistantMessage()
         if toolCallAnchorMessageID == nil {
             toolCallAnchorMessageID = messageID
@@ -6925,7 +6914,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     @discardableResult
-    private func appendAssistantToken(_ token: String) -> Bool {
+    func appendAssistantToken(_ token: String) -> Bool {
         guard !token.isEmpty else { return false }
 
         let remainder: String
@@ -7067,7 +7056,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return String(text.dropFirst(overlap))
     }
 
-    private func flushPinnedLocalNoticesToTranscript() {
+    func flushPinnedLocalNoticesToTranscript() {
         let notices = pinnedLocalNotices
         pinnedLocalNotices.removeAll()
         for notice in notices {
@@ -7097,7 +7086,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return queued
     }
 
-    private func drainQueuedSlashMessageIfIdle() {
+    func drainQueuedSlashMessageIfIdle() {
         guard activeStreamID == nil,
               !isStartingChat,
               !isDrainingQueuedSlashMessage,
@@ -7127,7 +7116,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     @discardableResult
-    private func updateTitle(_ payload: TitleStreamEvent) -> Bool {
+    func updateTitle(_ payload: TitleStreamEvent) -> Bool {
         if let payloadSessionID = payload.sessionId, payloadSessionID != sessionID {
             return false
         }
@@ -7137,7 +7126,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return true
     }
 
-    private func refreshCompletedResponseTitleIfNeeded() {
+    func refreshCompletedResponseTitleIfNeeded() {
         guard !isRefreshingCompletedResponseTitle else { return }
         guard let sessionID else { return }
 
@@ -7461,11 +7450,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     """)
 }
 
-extension ChatViewModel: ChatPendingActionCoordinatorDelegate {
-    var pendingActionSessionID: String? { sessionID }
-    var pendingActionHasActiveStream: Bool { activeStreamID != nil }
-    var pendingActionIsStreamConnectionSuspended: Bool { isStreamConnectionSuspended }
-
+extension ChatViewModel {
     func pendingActionCoordinatorWillSubmitAction() {
         sendErrorMessage = nil
     }
@@ -7483,7 +7468,6 @@ extension ChatViewModel: ChatAttachmentCoordinatorDelegate {
 extension ChatViewModel: ChatStreamCoordinatorDelegate {
     var streamCoordinatorSessionID: String? { sessionID }
     var streamCoordinatorDisplayTitle: String { displayTitle }
-    var streamCoordinatorHasRunningLiveToolCall: Bool { hasRunningLiveToolCall }
     var streamCoordinatorHasPendingPrompt: Bool {
         pendingActionCoordinator.hasPendingPrompt
     }
@@ -7519,27 +7503,6 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     func streamCoordinatorSaveSnapshotIfNeeded() {
         flushPendingStreamingContent()
         saveActiveStreamSnapshotIfNeeded()
-    }
-
-    @discardableResult
-    func streamCoordinatorRestoreSnapshotIfAvailable(streamID: String) -> ChatStreamSnapshotRestoreResult {
-        restoreActiveStreamSnapshotIfAvailable(streamID: streamID)
-    }
-
-    func streamCoordinatorRemoveSnapshot(streamID: String?) {
-        removeActiveStreamSnapshot(streamID: streamID)
-    }
-
-    func streamCoordinatorFlushPinnedLocalNoticesToTranscript() {
-        flushPinnedLocalNoticesToTranscript()
-    }
-
-    func streamCoordinatorDrainQueuedSlashMessageIfIdle() {
-        drainQueuedSlashMessageIfIdle()
-    }
-
-    func streamCoordinatorRefreshCompletedResponseTitleIfNeeded() {
-        refreshCompletedResponseTitleIfNeeded()
     }
 
     func streamCoordinatorDidCompleteCurrentResponse(needsTranscriptRefresh: Bool) {
@@ -7625,36 +7588,6 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     }
 
     @discardableResult
-    func streamCoordinatorAppendToken(_ text: String) -> Bool {
-        appendAssistantToken(text)
-    }
-
-    @discardableResult
-    func streamCoordinatorAppendInterimAssistant(_ payload: InterimAssistantStreamEvent) -> Bool {
-        appendInterimAssistant(payload)
-    }
-
-    @discardableResult
-    func streamCoordinatorAppendReasoning(_ text: String) -> Bool {
-        appendReasoning(text)
-    }
-
-    @discardableResult
-    func streamCoordinatorAppendToolCall(_ payload: ToolStreamEvent) -> Bool {
-        appendToolCall(payload)
-    }
-
-    @discardableResult
-    func streamCoordinatorCompleteToolCall(_ payload: ToolStreamEvent) -> Bool {
-        completeToolCall(payload)
-    }
-
-    @discardableResult
-    func streamCoordinatorUpdateTitle(_ payload: TitleStreamEvent) -> Bool {
-        updateTitle(payload)
-    }
-
-    @discardableResult
     func streamCoordinatorApplyDone(_ payload: DoneStreamEvent) -> Bool {
         flushPendingStreamingContent()
         let currentStreamingAssistantID = streamingAssistantMessageID
@@ -7689,12 +7622,12 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
 
     func streamCoordinatorApplyApprovalUpdate(_ update: ApprovalPendingResponse) {
         guard let sessionID else { return }
-        applyApprovalUpdate(update, sessionID: sessionID)
+        pendingActionCoordinator.applyApprovalUpdate(update, sessionID: sessionID)
     }
 
     func streamCoordinatorApplyClarificationUpdate(_ update: ClarificationPendingResponse) {
         guard let sessionID else { return }
-        applyClarificationUpdate(update, sessionID: sessionID)
+        pendingActionCoordinator.applyClarificationUpdate(update, sessionID: sessionID)
     }
 
     @discardableResult
@@ -7708,7 +7641,7 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     }
 }
 
-extension ChatViewModel: HermesChatTurnDelegate {
+extension ChatViewModel {
     func hermesAttachmentUploadDidCancel() {
         guard !sendingAttachmentIDs.isEmpty else { return }
         sendingAttachmentIDs.removeAll()

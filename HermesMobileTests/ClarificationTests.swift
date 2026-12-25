@@ -261,7 +261,7 @@ final class ClarificationTests: XCTestCase {
         let didStart = await viewModel.sendMessage("Continue")
         XCTAssertTrue(didStart)
 
-        viewModel.applyClarificationUpdate(
+        viewModel.pendingActionCoordinator.applyClarificationUpdate(
             ClarificationPendingResponse(
                 pending: PendingClarification(
                     clarifyId: "other-clarify",
@@ -275,7 +275,7 @@ final class ClarificationTests: XCTestCase {
 
         XCTAssertNil(viewModel.clarificationPrompt)
 
-        viewModel.applyClarificationUpdate(
+        viewModel.pendingActionCoordinator.applyClarificationUpdate(
             ClarificationPendingResponse(
                 pending: PendingClarification(
                     clarifyId: "current-clarify",
