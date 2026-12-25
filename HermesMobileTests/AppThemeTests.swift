@@ -82,30 +82,12 @@ final class CodeBlockWrappingSettingsTests: XCTestCase {
     }
 }
 
-final class ResponseCompletionNotificationPolicyTests: XCTestCase {
+final class ResponseCompletionOutcomeTests: XCTestCase {
     func testOnlyCompletedAndFailedRunsHaveAnAlertOutcome() {
         XCTAssertEqual(ResponseCompletionOutcome(.complete), .completed)
         XCTAssertEqual(ResponseCompletionOutcome(.failed), .failed)
         XCTAssertNil(ResponseCompletionOutcome(.cancelled))
         XCTAssertNil(ResponseCompletionOutcome(.waitingForApproval))
-    }
-
-    func testBlocksWhenPreferenceOrPermissionDisallows() {
-        XCTAssertFalse(
-            ResponseCompletionNotificationPolicy.shouldSchedule(
-                preferenceEnabled: false,
-                authorizationStatus: .authorized,
-                sceneIsActive: false
-            )
-        )
-
-        XCTAssertFalse(
-            ResponseCompletionNotificationPolicy.shouldSchedule(
-                preferenceEnabled: true,
-                authorizationStatus: .denied,
-                sceneIsActive: false
-            )
-        )
     }
 }
 
@@ -126,7 +108,6 @@ final class ResponseCompletionNotificationServiceTests: XCTestCase {
             "source": "local"
         ])
         XCTAssertEqual(request.identifier, "run-alert-93d446a9d8ca42b5-session-abc")
-        XCTAssertEqual(request.threadIdentifier, request.identifier)
     }
 
     func testSchedulesAFailedRunInTheBackground() async {
@@ -191,17 +172,33 @@ final class ResponseCompletionNotificationServiceTests: XCTestCase {
         XCTAssertTrue(scheduler.scheduledRequests.isEmpty)
     }
 
+    func testDoesNotScheduleWhenPreferenceOrPermissionDisallows() async {
+        let cases: [(preferenceEnabled: Bool, status: UNAuthorizationStatus)] = [(false, .authorized), (true, .denied)]
+        for (preferenceEnabled, status) in cases {
+            let didSchedule = await ResponseCompletionNotificationService.scheduleRunEndedIfAllowed(
+                .completed,
+                sessionID: "session-abc",
+                title: "Deploy notes",
+                server: serverA,
+                preferenceEnabled: preferenceEnabled,
+                sceneIsActive: false,
+                isPushPaired: { _ in false },
+                scheduler: SpyResponseCompletionNotificationScheduler(status: status)
+            )
+            XCTAssertFalse(didSchedule)
+        }
+    }
+
     @MainActor
-    func testEnableAsksOnceWhenPermissionWasNeverRequested() async throws {
+    func testEnableAsksWhenIOSReportsThePermissionAsNotRequested() async throws {
         let defaults = try makeDefaults()
         let scheduler = SpyResponseCompletionNotificationScheduler(
             status: .notDetermined, requestAuthorizationResult: true, statusAfterRequest: .authorized)
 
-        let result = await ResponseCompletionNotificationService.enable(defaults: defaults, scheduler: scheduler)
+        let status = await ResponseCompletionNotificationService.enable(defaults: defaults, scheduler: scheduler)
 
-        XCTAssertEqual(result, .init(isEnabled: true, authorizationStatus: .authorized, message: nil))
+        XCTAssertEqual(status, .authorized)
         XCTAssertEqual(scheduler.requestAuthorizationCallCount, 1)
-        XCTAssertTrue(defaults.bool(forKey: ResponseCompletionNotifications.hasRequestedPermissionKey))
         XCTAssertTrue(defaults.bool(forKey: ResponseCompletionNotifications.isEnabledKey))
     }
 
@@ -211,36 +208,22 @@ final class ResponseCompletionNotificationServiceTests: XCTestCase {
         let scheduler = SpyResponseCompletionNotificationScheduler(
             status: .notDetermined, requestAuthorizationResult: false, statusAfterRequest: .denied)
 
-        let result = await ResponseCompletionNotificationService.enable(defaults: defaults, scheduler: scheduler)
+        let status = await ResponseCompletionNotificationService.enable(defaults: defaults, scheduler: scheduler)
 
-        XCTAssertEqual(result, .init(isEnabled: false, authorizationStatus: .denied, message: "iOS notifications disabled."))
+        XCTAssertEqual(status, .denied)
         XCTAssertEqual(scheduler.requestAuthorizationCallCount, 1)
-        XCTAssertTrue(defaults.bool(forKey: ResponseCompletionNotifications.hasRequestedPermissionKey))
         XCTAssertFalse(defaults.bool(forKey: ResponseCompletionNotifications.isEnabledKey))
     }
 
     @MainActor
-    func testEnableNeverAsksTwice() async throws {
-        let defaults = try makeDefaults()
-        defaults.set(true, forKey: ResponseCompletionNotifications.hasRequestedPermissionKey)
-        let scheduler = SpyResponseCompletionNotificationScheduler(status: .notDetermined, requestAuthorizationResult: true)
-
-        let result = await ResponseCompletionNotificationService.enable(defaults: defaults, scheduler: scheduler)
-
-        XCTAssertEqual(result, .init(isEnabled: false, authorizationStatus: .notDetermined, message: "Permission not requested."))
-        XCTAssertEqual(scheduler.requestAuthorizationCallCount, 0)
-        XCTAssertFalse(defaults.bool(forKey: ResponseCompletionNotifications.isEnabledKey))
-    }
-
-    @MainActor
-    func testEnableStaysOffWithTheDeniedMessageWhenPermissionIsDenied() async throws {
+    func testEnableTurnsOffWithoutAPromptWhenPermissionIsDenied() async throws {
         let defaults = try makeDefaults()
         defaults.set(true, forKey: ResponseCompletionNotifications.isEnabledKey)
         let scheduler = SpyResponseCompletionNotificationScheduler(status: .denied, requestAuthorizationResult: true)
 
-        let result = await ResponseCompletionNotificationService.enable(defaults: defaults, scheduler: scheduler)
+        let status = await ResponseCompletionNotificationService.enable(defaults: defaults, scheduler: scheduler)
 
-        XCTAssertEqual(result, .init(isEnabled: false, authorizationStatus: .denied, message: "iOS notifications disabled."))
+        XCTAssertEqual(status, .denied)
         XCTAssertEqual(scheduler.requestAuthorizationCallCount, 0)
         XCTAssertFalse(defaults.bool(forKey: ResponseCompletionNotifications.isEnabledKey))
     }
@@ -250,9 +233,9 @@ final class ResponseCompletionNotificationServiceTests: XCTestCase {
         let defaults = try makeDefaults()
         let scheduler = SpyResponseCompletionNotificationScheduler(status: .authorized)
 
-        let result = await ResponseCompletionNotificationService.enable(defaults: defaults, scheduler: scheduler)
+        let status = await ResponseCompletionNotificationService.enable(defaults: defaults, scheduler: scheduler)
 
-        XCTAssertEqual(result, .init(isEnabled: true, authorizationStatus: .authorized, message: nil))
+        XCTAssertEqual(status, .authorized)
         XCTAssertEqual(scheduler.requestAuthorizationCallCount, 0)
         XCTAssertTrue(defaults.bool(forKey: ResponseCompletionNotifications.isEnabledKey))
     }
@@ -262,22 +245,6 @@ final class ResponseCompletionNotificationServiceTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         addTeardownBlock { defaults.removePersistentDomain(forName: suiteName) }
         return defaults
-    }
-}
-
-final class ResponseCompletionNotificationTrackerTests: XCTestCase {
-    func testDefersBackgroundTaskEndUntilRunEndContextIsHandled() {
-        var tracker = ResponseCompletionNotificationTracker()
-
-        XCTAssertTrue(tracker.shouldEndBackgroundTaskOnStreamInactive(runEndTrigger: 0))
-        XCTAssertFalse(tracker.shouldEndBackgroundTaskOnStreamInactive(runEndTrigger: 1))
-
-        let context = tracker.completionContext(runEndTrigger: 1, sceneIsActive: false)
-
-        XCTAssertEqual(context, ResponseCompletionNotificationCompletionContext(sceneIsActive: false))
-        XCTAssertTrue(tracker.shouldEndBackgroundTaskOnStreamInactive(runEndTrigger: 1))
-        XCTAssertNil(tracker.completionContext(runEndTrigger: 1, sceneIsActive: false))
-        XCTAssertFalse(tracker.shouldEndBackgroundTaskOnStreamInactive(runEndTrigger: 2))
     }
 }
 

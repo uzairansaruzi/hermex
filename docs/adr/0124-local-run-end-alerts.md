@@ -4,7 +4,7 @@ Area: push
 
 ## Gate run-end alerts only on scene activity
 
-`ResponseCompletionNotificationPolicy.shouldSchedule` fires a run-ended notification when notifications are enabled and permitted and the scene is not active when the run ends. It deliberately does not depend on any "was streaming" or "was backgrounded during the stream" memory: those in-memory flags were wiped on suspend and cold relaunch, which is exactly when the stuck-mid-response reports happened (#248). Every in-session run end funnels through one chokepoint, so scene-not-active is the only gate needed, and a stopped run never arrives because `ResponseCompletionOutcome` cannot represent it.
+`ResponseCompletionNotificationService.scheduleRunEndedIfAllowed` fires a run-ended notification when notifications are enabled and permitted and the scene is not active when the run ends. It deliberately does not depend on any "was streaming" or "was backgrounded during the stream" memory: those in-memory flags were wiped on suspend and cold relaunch, which is exactly when the stuck-mid-response reports happened (#248). Every in-session run end funnels through one chokepoint, so scene-not-active is the only gate needed, and a stopped run never arrives because `ResponseCompletionOutcome` cannot represent it.
 
 Lives in: `HermesMobile/Config/AppTheme.swift`
 

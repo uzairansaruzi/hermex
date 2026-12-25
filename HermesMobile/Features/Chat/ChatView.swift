@@ -452,7 +452,7 @@ struct ChatView: View {
     @State private var didCompleteInitialAppearance = false
     @State private var isInitialComposerContentReady = false
     @State private var shouldRestoreComposerFocusAfterPreview = false
-    @State private var responseCompletionNotificationTracker = ResponseCompletionNotificationTracker()
+    @State private var lastHandledRunEndTrigger = 0
     @State private var pendingNotificationOffer: NotificationOffer.Offer?
     @State private var isOnScreen = false
     @State private var responseCompletionBackgroundTask: UIBackgroundTaskIdentifier = .invalid
@@ -3404,7 +3404,7 @@ struct ChatView: View {
     private func acceptNotificationOffer(_ offer: NotificationOffer.Offer) {
         setNotificationOffer(nil)
         switch offer {
-        case .localAlerts: Task { _ = await ResponseCompletionNotificationService.enable() }
+        case .localAlerts: Task { await ResponseCompletionNotificationService.enable() }
         case .push: openNotificationSettings()
         }
     }
@@ -4157,9 +4157,7 @@ struct ChatView: View {
             activeStreamStatusRefreshTask?.cancel()
             activeStreamStatusRefreshTask = nil
 
-            if responseCompletionNotificationTracker.shouldEndBackgroundTaskOnStreamInactive(
-                runEndTrigger: viewModel.runEndTrigger
-            ) {
+            if viewModel.runEndTrigger <= lastHandledRunEndTrigger {
                 endResponseCompletionBackgroundTask()
             }
 
@@ -4202,14 +4200,11 @@ struct ChatView: View {
     }
 
     private func handleRunEnd() {
-        guard let runEndContext = responseCompletionNotificationTracker.completionContext(
-            runEndTrigger: viewModel.runEndTrigger,
-            sceneIsActive: scenePhase == .active
-        ) else {
-            return
-        }
-        let outcome = viewModel.runEndOutcome
         let runEndTrigger = viewModel.runEndTrigger
+        guard runEndTrigger > lastHandledRunEndTrigger else { return }
+        lastHandledRunEndTrigger = runEndTrigger
+        let sceneIsActive = scenePhase == .active
+        let outcome = viewModel.runEndOutcome
         let completion = viewModel.successfulResponseCompletion
         let hermesLink = viewModel.hermesSessionLink
 
@@ -4230,7 +4225,7 @@ struct ChatView: View {
                 title: viewModel.displayTitle,
                 server: server,
                 preferenceEnabled: isResponseCompletionNotificationsEnabled,
-                sceneIsActive: runEndContext.sceneIsActive,
+                sceneIsActive: sceneIsActive,
                 isCurrent: isLatestRunEnd
             )
             if isLatestRunEnd() {
