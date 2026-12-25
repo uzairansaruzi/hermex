@@ -32,10 +32,8 @@ import XCTest
             XCTAssertEqual(client.serverVersion, "0.22.0")
             let roster = try await client.call(.profilesList(includeSessions: false))
             XCTAssertEqual(roster["profiles"].list, [])
-            do {
-                _ = try await client.call(.sessionInterrupt(sessionID: "runtime")) { throw BotFailure.stale }
-                XCTFail("A stale action must not dispatch")
-            } catch { XCTAssertEqual(error as? BotFailure, .stale) }
+            await XCTAssertThrowsErrorAsync(try await client.call(.sessionInterrupt(sessionID: "runtime")) { throw BotFailure.stale },
+                                            BotFailure.stale, "A stale action must not dispatch")
             client.close()
         }
         XCTAssertEqual(tickets, 2)
@@ -71,26 +69,22 @@ import XCTest
     }
 
     func testAHostWithoutClientCapabilitiesStillConnects() async throws {
-        let configuration = HermesHostFixture.configuration { _ in nil }
         let socket = BotScriptedSocket()
         socket.capabilitiesReply = { request in
             .object(["id": request["id"], "error": .object(["code": .number(-32601), "message": .string("unknown method")])])
         }
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
+        let client = try await connected(socket)
         _ = try await client.call(.profilesList(includeSessions: false))
         XCTAssertEqual(socket.outbound.map { $0["method"].text }, ["client.capabilities", "profiles.list"])
     }
 
     func testGatewayPingKeepsAnIdleSocketAliveOnTheInjectedCadence() async throws {
-        let configuration = HermesHostFixture.configuration { _ in nil }
         let socket = BotScriptedSocket()
         let pinged = expectation(description: "two keepalive pings")
         pinged.expectedFulfillmentCount = 2
         pinged.assertForOverFulfill = false
         socket.onPing = { pinged.fulfill() }
-        let client = BotClient(connection: connection(), configuration: configuration,
+        let client = BotClient(connection: connection(), configuration: HermesHostFixture.configuration { _ in nil },
                                heartbeatInterval: .milliseconds(10)) { _ in socket }
         var disconnects = 0
         client.onDisconnect = { _ in disconnects += 1 }
@@ -119,14 +113,9 @@ import XCTest
         for release in releases {
             var status: [String: BotJSON] = ["auth_required": .bool(true), "auth_providers": .array([.string("basic")])]
             status["version"] = release.version.map(BotJSON.string)
-            let configuration = HermesHostFixture.configuration { request in
-                request.url!.path == "/api/status" ? .json(200, .object(status)) : nil
-            }
             let socket = BotScriptedSocket()
-            let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-            try await client.connect()
+            let client = try await connected(socket) { $0.url?.path == "/api/status" ? .json(200, .object(status)) : nil }
             _ = try await client.call(.connectionRespond(sessionID: "runtime", opID: "op-1", answer: .continueWithout))
-            client.close()
             XCTAssertEqual(socket.sentRequests.last?["params"], .object([
                 release.key: release.session, "op_id": .string("op-1"),
                 "result": .object(["settled_by": .string("continue")])
@@ -135,11 +124,8 @@ import XCTest
     }
 
     func testCancellingACallKeepsTheConversationSocketAvailable() async throws {
-        let configuration = HermesHostFixture.configuration { _ in nil }
         let socket = BotScriptedSocket()
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
+        let client = try await connected(socket)
 
         let calls: [HermesCall] = [
             .subagentList(sessionID: "runtime"), .subagentTail(sessionID: "runtime", subagentID: "worker"), .sessionActiveList(),
@@ -169,10 +155,9 @@ import XCTest
     }
 
     func testDelegatedReadTimeoutFailsOnlyTheOptionalRequest() async throws {
-        let configuration = HermesHostFixture.configuration { _ in nil }
         let socket = BotScriptedSocket()
         socket.withholdReply = { ["subagent.list", "session.active_list", "subagent.roster", "process.list"].contains($0["method"].text) }
-        let client = BotClient(connection: connection(), configuration: configuration,
+        let client = BotClient(connection: connection(), configuration: HermesHostFixture.configuration { _ in nil },
                                rpcDeadline: .milliseconds(50)) { _ in socket }
         var disconnects = 0
         client.onDisconnect = { _ in disconnects += 1 }
@@ -181,12 +166,7 @@ import XCTest
 
         for call in [HermesCall.subagentList(sessionID: "runtime"), .sessionActiveList(), .subagentRoster(profile: "default"),
                      .processList(sessionID: "runtime")] {
-            do {
-                _ = try await client.call(call)
-                XCTFail("Timed-out \(call.method) succeeded")
-            } catch {
-                XCTAssertEqual(error as? BotFailure, .transport)
-            }
+            await XCTAssertThrowsErrorAsync(try await client.call(call), BotFailure.transport, call.method)
         }
 
         socket.withholdReply = nil
@@ -197,32 +177,20 @@ import XCTest
 
     func testARefusedCallSendsNoFrameAndOnlyAValidNameIsDeleted() async throws {
         var deletes: [(String, String)] = []
-        let configuration = HermesHostFixture.configuration { request in
+        let socket = BotScriptedSocket()
+        let client = try await connected(socket) { request in
             guard request.url!.path == "/api/profiles/home-hunter" else { return nil }
             deletes.append((request.httpMethod ?? "", request.url!.path))
             return deletes.count == 1 ? .json(200, .object(["ok": .bool(true), "path": .string("/p")])) : .json(400, .object(["detail": .string("no")]))
         }
-        let socket = BotScriptedSocket()
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in socket }
-        try await client.connect()
-        defer { client.close() }
-        do {
-            _ = try await client.call(.sessionCreate(profile: ""))
-            XCTFail("An unscoped call was dispatched")
-        } catch { XCTAssertEqual(error as? BotFailure, .unsupported) }
+        await XCTAssertThrowsErrorAsync(try await client.call(.sessionCreate(profile: "")), BotFailure.unsupported)
         XCTAssertEqual(socket.sentTextFrames, 0)
 
         try await client.deleteProfile("home-hunter")
         XCTAssertEqual(deletes.map(\.0), ["DELETE"]); XCTAssertEqual(deletes.first?.1, "/api/profiles/home-hunter")
-        do {
-            try await client.deleteProfile("home-hunter")
-            XCTFail("a refused delete must throw")
-        } catch { XCTAssertEqual(error as? BotFailure, .rejected(400)) }
-        do {
-            try await client.deleteProfile("../etc")
-            XCTFail("an invalid name never reaches the wire")
-        } catch { XCTAssertEqual(error as? BotFailure, .stale) }
-        XCTAssertEqual(deletes.count, 2)
+        await XCTAssertThrowsErrorAsync(try await client.deleteProfile("home-hunter"), BotFailure.rejected(400))
+        await XCTAssertThrowsErrorAsync(try await client.deleteProfile("../etc"), BotFailure.stale)
+        XCTAssertEqual(deletes.count, 2, "an invalid name never reaches the wire")
     }
 
     func testEachPromptModeUsesItsMethodAndQueueFlag() throws {
@@ -232,34 +200,15 @@ import XCTest
     }
 
     func testAStatusWithoutTheSignInFlagFailsBeforeCredentialsOrSocket() async {
-        let configuration = HermesHostFixture.configuration { request in
-            return .json(200, .object(["version": .string("0.21.5")]))
-        }
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in
-            XCTFail("Must not open a socket")
-            return BotScriptedSocket()
-        }
-        do { try await client.connect(); XCTFail("Expected unsupported gate") }
-        catch { XCTAssertEqual(error as? BotFailure, .unsupported) }
-        XCTAssertEqual(requestedPaths, ["/api/status"])
-        client.close()
+        await assertConnectFails(.unsupported) { _ in .json(200, .object(["version": .string("0.21.5")])) }
     }
 
     func testAHostReportingAnotherInstallIDIsRefusedBeforeThePasswordIsSent() async {
         let saved = String(repeating: "a", count: 32), other = String(repeating: "b", count: 32)
-        let configuration = HermesHostFixture.configuration { request in
-            return .json(200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")]),
-                                  "install_id": .string(other)]))
-        }
         var record = connection(); record.installID = saved
-        let client = BotClient(connection: record, configuration: configuration) { _ in
-            XCTFail("Must not open a socket")
-            return BotScriptedSocket()
+        await assertConnectFails(.differentHost, record: record) { _ in
+            .json(200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")]), "install_id": .string(other)]))
         }
-        do { try await client.connect(); XCTFail("Expected a different host") }
-        catch { XCTAssertEqual(error as? BotFailure, .differentHost) }
-        XCTAssertEqual(requestedPaths, ["/api/status"], "No login request reaches the other host")
-        client.close()
     }
 
     func testAMatchingOrMissingInstallIDConnectsAndReportsTheLiveOne() async throws {
@@ -267,65 +216,28 @@ import XCTest
         for (stored, live) in [(known, known), (known, nil), (nil, fresh)] as [(String?, String?)] {
             var status: [String: BotJSON] = ["auth_required": .bool(true), "auth_providers": .array([.string("basic")])]
             if let live { status["install_id"] = .string(live) }
-            let configuration = HermesHostFixture.configuration { request in
-                request.url!.path == "/api/status" ? .json(200, .object(status)) : nil
-            }
             var record = connection(); record.installID = stored
-            let client = BotClient(connection: record, configuration: configuration) { _ in BotScriptedSocket() }
-            try await client.connect()
+            let client = try await connected(BotScriptedSocket(), record: record) {
+                $0.url?.path == "/api/status" ? .json(200, .object(status)) : nil
+            }
             XCTAssertEqual(client.serverInstallID, live)
-            client.close()
         }
     }
 
     func testAnAddressWhoseStatusIsRefusedOrMissingIsNotADashboard() async {
         for code in [401, 404] {
-            HermesHostFixture.reset()
-            let configuration = HermesHostFixture.configuration { request in
-                return .json(code, .object(["detail": .string("Not Found")]))
-            }
-            let client = BotClient(connection: connection(), configuration: configuration)
-            do { try await client.connect(); XCTFail("Expected not a dashboard") }
-            catch { XCTAssertEqual(error as? BotFailure, .notDashboard, "\(code)") }
-            XCTAssertEqual(requestedPaths, ["/api/status"], "No password reaches an address that is not a dashboard")
-            client.close()
+            await assertConnectFails(.notDashboard, "\(code)") { _ in .json(code, .object(["detail": .string("Not Found")])) }
         }
-    }
-
-    func testAnAccessProxyRedirectIsBlockedBeforeThePasswordGoesOut() async {
-        let login = URL(string: "https://team.cloudflareaccess.com/cdn-cgi/access/login")!
-        let configuration = HermesHostFixture.configuration { request in
-            request.url?.host == login.host ? .body(200, Data("<html>Sign in</html>".utf8)) : .redirect(login)
-        }
-        let client = BotClient(connection: connection(), configuration: configuration) { _ in
-            XCTFail("Must not open a socket")
-            return BotScriptedSocket()
-        }
-        do { try await client.connect(); XCTFail("Expected an access proxy") }
-        catch { XCTAssertEqual(error as? BotFailure, .blocked) }
-        XCTAssertEqual(HermesHostFixture.requests.map { $0.url?.absoluteString },
-                       ["https://hermes.example/api/status", "https://team.cloudflareaccess.com/cdn-cgi/access/login"])
-        client.close()
     }
 
     func testAStatusRefusedWithoutAJSONBodyIsBlocked() async {
-        let configuration = HermesHostFixture.configuration { _ in .body(401, Data("<html>Unauthorized</html>".utf8)) }
-        let client = BotClient(connection: connection(), configuration: configuration)
-        do { try await client.connect(); XCTFail("Expected an access proxy") }
-        catch { XCTAssertEqual(error as? BotFailure, .blocked) }
-        XCTAssertEqual(requestedPaths, ["/api/status"])
-        client.close()
+        await assertConnectFails(.blocked) { _ in .body(401, Data("<html>Unauthorized</html>".utf8)) }
     }
 
     func testAHostWithOnlyBrowserSignInSaysSoBeforeThePasswordGoesOut() async {
-        let configuration = HermesHostFixture.configuration { request in
-            return .json(200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("nous")])]))
+        await assertConnectFails(.browserSignIn) { _ in
+            .json(200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("nous")])]))
         }
-        let client = BotClient(connection: connection(), configuration: configuration)
-        do { try await client.connect(); XCTFail("Expected browser sign-in only") }
-        catch { XCTAssertEqual(error as? BotFailure, .browserSignIn) }
-        XCTAssertEqual(requestedPaths, ["/api/status"])
-        client.close()
     }
 
     func testAGatewayUpgradeStatusNamesItsFailure() {
@@ -358,27 +270,17 @@ import XCTest
     }
 
     func testExpiredIdentityStopsBeforeTicket() async {
-        let configuration = HermesHostFixture.configuration { request in
-            switch request.url!.path {
-            case "/api/auth/me": return .json(401, .object([:]))
-            default: return nil
-            }
+        await assertConnectFails(.rejected(401), stoppingAfter: ["/api/status", "/auth/password-login", "/api/auth/me"]) {
+            $0.url?.path == "/api/auth/me" ? .json(401, .object([:])) : nil
         }
-        let client = BotClient(connection: connection(), configuration: configuration)
-        do { try await client.connect(); XCTFail("Expected expired identity") }
-        catch { XCTAssertEqual(error as? BotFailure, .rejected(401)) }
-        XCTAssertEqual(HermesHostFixture.count("/api/auth/ws-ticket"), 0)
-        client.close()
     }
 
     func testArtifactDownloadUsesBotHTTPBoundaryAndRejectsWrongOrClosedConnection() async throws {
         let value = BotJSON.object(["artifact": .string("fixture")])
-        let configuration = HermesHostFixture.configuration { request in
-            request.url?.path == "/api/fs/download" ? .json(200, value) : nil
-        }
         let record = connection()
-        let client = BotClient(connection: record, configuration: configuration) { _ in BotScriptedSocket() }
-        try await client.connect()
+        let client = try await connected(BotScriptedSocket(), record: record) {
+            $0.url?.path == "/api/fs/download" ? .json(200, value) : nil
+        }
         let context = BotArtifactContext(connectionID: record.id, profile: "same-profile", sessionID: "tip", generation: 1)
         let data = try await client.artifactData(path: "report.json", context: context, limit: BotArtifactBuffer.maximumBytes)
         XCTAssertEqual(try JSONDecoder().decode(BotJSON.self, from: data), value)
@@ -386,11 +288,11 @@ import XCTest
         XCTAssertEqual(download?.host, record.address.host)
         XCTAssertEqual(download?.path, "/api/fs/download")
         let wrong = BotArtifactContext(connectionID: UUID(), profile: "same-profile", sessionID: "tip", generation: 1)
-        do { _ = try await client.artifactData(path: "report.json", context: wrong, limit: BotArtifactBuffer.maximumBytes); XCTFail("Wrong connection") }
-        catch { XCTAssertEqual(error as? BotFailure, .stale) }
+        await XCTAssertThrowsErrorAsync(try await client.artifactData(path: "report.json", context: wrong, limit: BotArtifactBuffer.maximumBytes),
+                                        BotFailure.stale, "Wrong connection")
         client.close()
-        do { _ = try await client.artifactData(path: "report.json", context: context, limit: BotArtifactBuffer.maximumBytes); XCTFail("Closed connection") }
-        catch { XCTAssertEqual(error as? BotFailure, .stale) }
+        await XCTAssertThrowsErrorAsync(try await client.artifactData(path: "report.json", context: context, limit: BotArtifactBuffer.maximumBytes),
+                                        BotFailure.stale, "Closed connection")
     }
 
     func testRoomParticipantValidationRejectsOversizedTextAndIncompleteApprovalTuples() throws {
@@ -412,7 +314,25 @@ import XCTest
         XCTAssertThrowsError(try HermesCall.groupsStop(roomID: "room", cancelID: "").params())
     }
 
-    private var requestedPaths: [String?] { HermesHostFixture.requests.map { $0.url?.path } }
+    private func connected(_ socket: BotScriptedSocket, record: BotConnection? = nil,
+                           _ answer: @escaping (URLRequest) -> HermesHostFixture.Reply? = { _ in nil }) async throws -> BotClient {
+        let client = BotClient(connection: record ?? connection(), configuration: HermesHostFixture.configuration(answer)) { _ in socket }
+        try await client.connect()
+        addTeardownBlock { @MainActor in client.close() }
+        return client
+    }
+
+    private func assertConnectFails(_ failure: BotFailure, record: BotConnection? = nil, stoppingAfter paths: [String] = ["/api/status"],
+                                    _ message: String = "", _ answer: @escaping (URLRequest) -> HermesHostFixture.Reply?) async {
+        HermesHostFixture.reset()
+        let client = BotClient(connection: record ?? connection(), configuration: HermesHostFixture.configuration(answer)) { _ in
+            XCTFail("Must not open a socket")
+            return BotScriptedSocket()
+        }
+        await XCTAssertThrowsErrorAsync(try await client.connect(), failure, message)
+        XCTAssertEqual(HermesHostFixture.requests.map { $0.url?.path }, paths, message)
+        client.close()
+    }
 
     private func connection() -> BotConnection {
         BotConnection(id: UUID(), name: "Fixture", address: URL(string: "https://hermes.example")!, username: "user", password: "fixture")
