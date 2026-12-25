@@ -248,7 +248,9 @@ import XCTest
 
         let wire = HermesSessionListWire()
         wire.holdsConnect = true
-        wire.pages = ["default": [0: HermesSessionPage(rows: [HermesSessionRow(id: "d", title: "D", lastActive: 1)])]]
+        wire.pages = ["default": [0: HermesSessionPage(rows: (0..<31).map {
+            HermesSessionRow(id: "d\($0)", title: "D", lastActive: Double(100 - $0))
+        })]]
         let list = makeList(wire, profile: nil)
         let open = Task { await list.openHermes(modelContext: context) }
         await waitUntil("the cached rows show") { wire.connects == 1 && !list.sessions.isEmpty }
@@ -257,11 +259,19 @@ import XCTest
         XCTAssertTrue(list.isCachedCopyProvisional)
         XCTAssertNil(list.hermesProfile)
 
+        wire.holdsPages = true
+        wire.release()
+        await waitUntil("the first page is in flight") { wire.pageReads.count == 1 }
+        wire.release()
+        await waitUntil("the rest is in flight") { wire.pageReads.count == 2 }
+        XCTAssertEqual(list.hermesProfile, "default")
+        XCTAssertEqual(Set(list.sessions.map(\.title)), ["D"], "no row of the Profile it left")
+
+        wire.holdsPages = false
         wire.release()
         await open.value
 
-        XCTAssertEqual(list.hermesProfile, "default")
-        XCTAssertEqual(list.sessions.map(\.title), ["D"])
+        XCTAssertEqual(list.sessions.count, 31)
         XCTAssertEqual(HermesProfilePreference.lastListed(for: server, in: defaults), "default")
     }
 

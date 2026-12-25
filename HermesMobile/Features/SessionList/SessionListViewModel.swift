@@ -2008,7 +2008,10 @@ final class SessionListViewModel {
     private func applyHermes(_ pages: HermesProfilePages, readSerial: Int) {
         hermesPages = pages
         if hasMoreSessions != pages.hasMore { hasMoreSessions = pages.hasMore }
-        if isViewingCachedData { hermesHeldRows = sessions; isViewingCachedData = false }
+        if isViewingCachedData {
+            hermesHeldRows = sessions.filter { $0.profile.map(hermesListedProfiles.contains) == true }
+            isViewingCachedData = false
+        }
         let live = hermesRows(pages) + hermesRows(hermesScheduledPages)
         for row in live where row.sessionId.map(hermesReturnedFrom.contains) == true && row.hermes?.unread == true {
             setHermesUnread(false, row)
