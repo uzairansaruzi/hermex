@@ -172,7 +172,7 @@ extension DeviceAccess {
     func answerPending(server: URL) async {
         let profiles = activeProfiles(server: server)
         guard !profiles.isEmpty, let connection = try? BotConnectionStore().load(server: server) else { return }
-        let client = HermesDeviceAccessClient(saved: connection, server: server)
+        let client = HermesDeviceAccessClient(http: HermesConnections.shared.connection(for: connection, server: server))
         for profile in profiles {
             await DeviceAccessResponder(server: server, profile: profile, client: client, access: self).answerPending()
         }

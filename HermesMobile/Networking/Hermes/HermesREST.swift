@@ -161,462 +161,353 @@ enum HermesREST: Equatable, Sendable {
     case migrateGateway
 
     func request(base: URL) throws -> URLRequest {
-        switch self {
-        case .status: return Self.get(base.appendingPathComponent("api/status"))
-        case .dashboardPage: return Self.get(base.appendingPathComponent(""))
-        case .health: return Self.get(base.appendingPathComponent("api/health"))
-        case .migrationPlan: return Self.get(base.appendingPathComponent("api/gateway/migrate/plan"))
-        case .migrateGateway: return Self.bare("POST", base.appendingPathComponent("api/gateway/migrate"))
-        case .updateCheck(let force):
-            guard var parts = URLComponents(url: base.appendingPathComponent("api/hermes/update/check"),
-                                            resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }
-            if force { parts.queryItems = [URLQueryItem(name: "force", value: "true")] }
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.get(url)
-        case .updateApply: return Self.bare("POST", base.appendingPathComponent("api/hermes/update"))
-        case .updateForce(let actionID):
-            return try Self.send("POST", base.appendingPathComponent("api/hermes/update"),
-                                 ["escalate": .bool(true)].merging(actionID.map { ["action_id": .string($0)] } ?? [:]) { $1 })
-        case .updateCancel(let actionID):
-            return try Self.send("POST", base.appendingPathComponent("api/hermes/update/cancel"),
-                                 actionID.map { ["action_id": .string($0)] } ?? [:])
-        case .updateStatus:
-            guard var parts = URLComponents(url: base.appendingPathComponent("api/actions/hermes-update/status"),
-                                            resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }
-            parts.queryItems = [URLQueryItem(name: "lines", value: "40")]
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.get(url)
-        case .updateReceipt: return Self.get(base.appendingPathComponent("api/hermes/update/receipt"))
-        case .login(let username, let password):
-            return try Self.send("POST", base.appendingPathComponent("auth/password-login"), [
-                "provider": .string("basic"), "username": .string(username), "password": .string(password)
-            ])
-        case .nativeRefresh(let refreshToken, let provider):
-            return try Self.send("POST", base.appendingPathComponent("auth/native/refresh"), [
-                "refresh_token": .string(refreshToken), "provider": .string(provider)
-            ])
-        case .nativeToken(let code, let verifier):
-            return try Self.send("POST", base.appendingPathComponent("auth/native/token"), [
-                "code": .string(code), "code_verifier": .string(verifier)
-            ])
-        case .identity: return Self.get(base.appendingPathComponent("api/auth/me"))
-        case .profilesActive: return Self.get(base.appendingPathComponent("api/profiles/active"))
-        case .ticket: return try Self.send("POST", base.appendingPathComponent("api/auth/ws-ticket"), [:])
-        case .profileTicket(let profile, let socket):
-            guard var parts = URLComponents(url: base.appendingPathComponent("api/webapp/socket-ticket"),
-                                            resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }
-            parts.queryItems = [URLQueryItem(name: "socket", value: socket.rawValue), URLQueryItem(name: "profile", value: profile)]
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.bare("POST", url)
-        case .deleteProfile(let name):
-            var request = URLRequest(url: base.appendingPathComponent("api/profiles").appendingPathComponent(name))
-            request.httpMethod = "DELETE"
-            return request
-        case .uploadImage(let profile, let filename, let dataURL):
-            guard var parts = URLComponents(url: base.appendingPathComponent("api/chat/image-upload"), resolvingAgainstBaseURL: false),
-                  !profile.isEmpty else { throw BotFailure.invalidAddress }
-            parts.queryItems = [URLQueryItem(name: "profile", value: profile)]
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return try Self.send("POST", url, ["filename": .string(filename), "data_url": .string(dataURL)])
-        case .transcribe(let profile, let dataURL, let mimeType):
-            return try Self.send("POST", try Self.url(base, "api/audio/transcribe", profile: profile),
-                                 ["data_url": .string(dataURL), "mime_type": .string(mimeType)])
-        case .downloadArtifact(let path, let profile, let sessionID):
-            guard !profile.isEmpty, sessionID?.isEmpty != true else { throw BotArtifactFailure.invalidReference }
-            let path = try BotArtifactReference.path(path, address: base)
-            guard var parts = URLComponents(url: base.appendingPathComponent("api/fs/download"), resolvingAgainstBaseURL: false)
-            else { throw BotArtifactFailure.invalidReference }
-            parts.queryItems = [URLQueryItem(name: "path", value: path), URLQueryItem(name: "profile", value: profile)]
-                + (sessionID.map { [URLQueryItem(name: "session_id", value: $0)] } ?? [])
-            parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-            guard let url = parts.url else { throw BotArtifactFailure.invalidReference }
-            var request = URLRequest(url: url)
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-            return request
-        case .environment(let profile): return Self.get(try Self.url(base, "api/env", profile: profile))
-        case .setEnvironment(let key, let value, let profile):
-            var body: [String: BotJSON] = ["key": .string(key), "value": .string(value)]
-            if let profile, !profile.isEmpty { body["profile"] = .string(profile) }
-            return try Self.send("PUT", base.appendingPathComponent("api/env"), body)
-        case .removeEnvironment(let key, let profile):
-            return try Self.send("DELETE", base.appendingPathComponent("api/env"), ["key": .string(key), "profile": .string(profile)])
-        case .checkProviderKey(let key, let value):
-            return try Self.send("POST", base.appendingPathComponent("api/providers/validate"),
-                                 ["key": .string(key), "value": .string(value)])
-        case .providerAccounts(let profile): return Self.get(try Self.url(base, "api/providers/oauth", profile: profile))
-        case .startProviderSignIn(let provider, let profile):
-            return Self.bare("POST", try Self.providerAccount(base, provider, "start", profile: profile))
-        case .pollProviderSignIn(let provider, let session, let profile):
-            guard Self.isSegment(session) else { throw BotFailure.invalidAddress }
-            let url = try Self.providerAccount(base, provider, "poll/\(session)", profile: profile)
-            return Self.get(url.appending(queryItems: [URLQueryItem(name: "wait", value: "10")]))
-        case .cancelProviderSignIn(let session, let profile):
-            guard Self.isSegment(session) else { throw BotFailure.invalidAddress }
-            return Self.bare("DELETE", try Self.providerAccount(base, "sessions", session, profile: profile))
-        case .disconnectProvider(let provider, let profile):
-            return Self.bare("DELETE", try Self.providerAccount(base, provider, profile: profile))
-        case .customEndpoints(let profile): return Self.get(try Self.customEndpoint(base, profile: profile))
-        case .saveCustomEndpoint(let body, let profile):
-            return try Self.send("POST", try Self.customEndpoint(base, profile: profile), body)
-        case .checkCustomEndpoint(let body):
-            return try Self.send("POST", base.appendingPathComponent("api/providers/custom-endpoints/validate"), body)
-        case .removeCustomEndpoint(let id, let profile):
-            guard !["", ".", ".."].contains(id), !id.contains("/") else { throw BotFailure.invalidAddress }
-            return Self.bare("DELETE", try Self.customEndpoint(base, id, profile: profile))
-        case .installPlugin(let identifier, let ref):
-            var body: [String: BotJSON] = ["identifier": .string(identifier), "enable": .bool(true), "force": .bool(true)]
-            if let ref { body["ref"] = .string(ref) }
-            return try Self.send("POST", base.appendingPathComponent("api/dashboard/agent-plugins/install"), body)
-        case .removePlugin(let name):
-            var request = URLRequest(url: base.appendingPathComponent("api/dashboard/agent-plugins").appendingPathComponent(name))
-            request.httpMethod = "DELETE"
-            return request
-        case .screenCapabilities: return Self.get(Self.screenRoute(base, "capabilities"))
-        case .screenStatus: return Self.get(Self.screenRoute(base, "status"))
-        case .screenObserve: return try Self.send("POST", Self.screenRoute(base, "observe"), [:])
-        case .screenAcquire(let viewerID):
-            return try Self.send("POST", Self.screenRoute(base, "lease/acquire"), ["viewer_id": .string(viewerID)])
-        case .screenRelease(let viewerID):
-            var body: [String: BotJSON] = ["force": .bool(true)]
-            if let viewerID { body["viewer_id"] = .string(viewerID) }
-            return try Self.send("POST", Self.screenRoute(base, "lease/release"), body)
-        case .setPlugin(let name, let enabled):
-            let url = base.appendingPathComponent("api/dashboard/agent-plugins").appendingPathComponent(name)
-                .appendingPathComponent(enabled ? "enable" : "disable")
-            return try Self.send("POST", url, [:])
-        case .restartGateway(let profile): return try Self.send("POST", try Self.url(base, "api/gateway/restart", profile: profile), [:])
-        case .messagingPlatforms(let profile): return Self.get(try Self.url(base, "api/messaging/platforms", profile: profile))
-        case .memoryStatus(let profile): return Self.get(try Self.url(base, "api/memory", profile: profile))
-        case .pluginCatalog: return Self.get(base.appendingPathComponent("api/dashboard/plugins/catalog"))
-        case .pushPairing: return Self.get(base.appendingPathComponent("api/plugins/hermex-push/pairing"))
-        case .pluginCapabilities: return Self.get(base.appendingPathComponent("api/plugins/hermex-push/capabilities"))
-        case .deviceAccessSetup(let profile): return Self.get(try Self.deviceAccess(base, "setup", profile: profile))
-        case .registerDevice(let id, let profile, let registration):
-            guard Self.isSegment(id), let fields = registration.fields else { throw BotFailure.invalidAddress }
-            return try Self.send("PUT", try Self.deviceAccess(base, "devices/\(id)", profile: profile), fields)
-        case .claimDeviceRequests(let deviceID, let profile, let token):
-            guard Self.isSegment(deviceID) else { throw BotFailure.invalidAddress }
-            var request = try Self.send("POST", try Self.deviceAccess(base, "devices/\(deviceID)/pending", profile: profile), [:])
-            request.setValue(token, forHTTPHeaderField: Self.deviceTokenHeader)
-            return request
-        case .answerDeviceRequest(let id, let deviceID, let profile, let token, let lease, let result):
-            guard Self.isSegment(id), Self.isSegment(deviceID) else { throw BotFailure.invalidAddress }
-            var request = try Self.send("POST", try Self.deviceAccess(base, "devices/\(deviceID)/results/\(id)", profile: profile),
-                                        ["lease": .string(lease), "result": result])
-            request.setValue(token, forHTTPHeaderField: Self.deviceTokenHeader)
-            return request
-        case .companionProviderQuota(let provider, let profile, let refresh):
-            guard var parts = URLComponents(url: base.appendingPathComponent("api/plugins/hermex-push/provider-quota"),
-                                            resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }
-            parts.queryItems = [URLQueryItem(name: "provider", value: provider), URLQueryItem(name: "profile", value: profile)]
-                + (refresh ? [URLQueryItem(name: "refresh", value: "1")] : [])
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.get(url)
-        case .restartDashboard: return try Self.send("POST", base.appendingPathComponent("api/plugins/hermex-push/restart"), [:])
-        case .pluginsHub: return Self.get(base.appendingPathComponent("api/dashboard/plugins/hub"))
-        case .sessionMessages(let key, let profile, let offset, let limit):
-            guard Self.isSegment(key), !profile.isEmpty, (offset ?? 0) >= 0,
-                  var parts = URLComponents(url: try Self.url(base, "api/sessions/\(key)/messages", profile: profile),
-                                            resolvingAgainstBaseURL: false)
-            else { throw BotFailure.invalidAddress }
-            if let offset {
-                parts.queryItems = (parts.queryItems ?? []) + [
-                    URLQueryItem(name: "order", value: "latest"),
-                    URLQueryItem(name: "limit", value: String(limit)),
-                    URLQueryItem(name: "offset", value: String(offset)),
-                    URLQueryItem(name: "include_compacted", value: "true")
-                ]
-            }
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.get(url)
-        case .sessionMessagesForward(let key, let profile, let offset):
-            guard Self.isSegment(key), !profile.isEmpty, offset >= 0 else { throw BotFailure.invalidAddress }
-            return try Self.pathQuery(base, "api/sessions/\(key)/messages", [
-                URLQueryItem(name: "profile", value: profile),
-                URLQueryItem(name: "order", value: "oldest"),
-                URLQueryItem(name: "limit", value: String(Self.promptPageSize + 2)),
-                URLQueryItem(name: "offset", value: String(offset)),
-                URLQueryItem(name: "include_compacted", value: "true")
-            ])
-        case .sessionTimeline(let key, let profile, let after):
-            guard Self.isSegment(key), !profile.isEmpty, after >= 0 else { throw BotFailure.invalidAddress }
-            return try Self.pathQuery(base, "api/sessions/\(key)/timeline", [
-                URLQueryItem(name: "profile", value: profile),
-                URLQueryItem(name: "after_row_id", value: String(after)),
-                URLQueryItem(name: "limit", value: "500")
-            ])
-        case .sessionMessagesAround(let key, let profile, let rowID):
-            guard Self.isSegment(key), !profile.isEmpty, rowID > 0 else { throw BotFailure.invalidAddress }
-            return try Self.pathQuery(base, "api/sessions/\(key)/messages/around", [
-                URLQueryItem(name: "profile", value: profile),
-                URLQueryItem(name: "row_id", value: String(rowID)),
-                URLQueryItem(name: "limit", value: String(Self.promptPageSize))
-            ])
-        case .sessionList(let profile, let offset, let archived, let scheduled, let limit):
-            guard !profile.isEmpty, offset >= 0,
-                  var parts = URLComponents(url: base.appendingPathComponent("api/sessions"), resolvingAgainstBaseURL: false)
-            else { throw BotFailure.invalidAddress }
-            parts.queryItems = [
-                URLQueryItem(name: "profile", value: profile), URLQueryItem(name: "order", value: "recent"),
-                URLQueryItem(name: "archived", value: archived ? "only" : "exclude"),
-                URLQueryItem(name: "limit", value: String(limit ?? Self.sessionPageSize)),
-                URLQueryItem(name: "offset", value: String(offset))
-            ] + (archived ? [] : [URLQueryItem(name: "min_messages", value: "1")]) + (scheduled ? [
-                URLQueryItem(name: "sources", value: "cron"),
-                URLQueryItem(name: "exclude_sources", value: "kanban,oneshot,subagent,tool")
-            ] : [URLQueryItem(name: "exclude_sources", value: archived ? "kanban,oneshot,subagent,tool" : "cron,kanban,oneshot,subagent,tool")])
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.get(url)
-        case .sessionScan(let profile, let offset):
-            guard !profile.isEmpty, offset >= 0,
-                  var parts = URLComponents(url: base.appendingPathComponent("api/sessions"), resolvingAgainstBaseURL: false)
-            else { throw BotFailure.invalidAddress }
-            parts.queryItems = [
-                URLQueryItem(name: "profile", value: profile), URLQueryItem(name: "order", value: "created"),
-                URLQueryItem(name: "archived", value: "include"),
-                URLQueryItem(name: "limit", value: String(Self.sessionPageSize)), URLQueryItem(name: "offset", value: String(offset))
-            ]
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.get(url)
-        case .updateSession(let key, let profile, let change, let identity):
-            guard Self.isSegment(key), !profile.isEmpty else { throw BotFailure.invalidAddress }
-            return try Self.send("PATCH", base.appendingPathComponent("api/sessions").appendingPathComponent(key),
-                                 [change.field: change.value, "profile": .string(profile)].merging(identity?.fields ?? [:]) { $1 })
-        case .sessionMutationSnapshot(let key, let profile):
-            guard Self.isSegment(key), !profile.isEmpty else { throw BotFailure.invalidAddress }
-            return Self.get(try Self.url(base, "api/sessions/\(key)/mutation-snapshot", profile: profile))
-        case .sessionExport(let key, let profile):
-            guard Self.isSegment(key), !profile.isEmpty else { throw BotFailure.invalidAddress }
-            return Self.get(try Self.url(base, "api/sessions/\(key)/export", profile: profile))
-        case .sessionRow(let key, let profile):
-            guard Self.isSegment(key), !profile.isEmpty else { throw BotFailure.invalidAddress }
-            return Self.get(try Self.url(base, "api/sessions/\(key)", profile: profile))
-        case .importSessions(let body, let identity):
-            guard body.first == UInt8(ascii: "{") else { throw BotFailure.unsupported }
-            var request = Self.bare("POST", base.appendingPathComponent("api/sessions/import"))
-            request.httpBody = Data("{".utf8) + identity.leadingMembers + body.dropFirst()
+        guard case .downloadArtifact(let path, let profile, let sessionID) = self else {
+            return try Self.wire(self).request(base: base)
+        }
+        guard !profile.isEmpty, sessionID?.isEmpty != true else { throw BotArtifactFailure.invalidReference }
+        let query = ["path": try BotArtifactReference.path(path, address: base), "profile": profile, "session_id": sessionID]
+            as KeyValuePairs
+        var request = try Wire.get("api/fs/download", query: query).request(base: base)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        return request
+    }
+
+    private struct Wire {
+        let method: String
+        let path: [String]
+        let query: [URLQueryItem]
+        var body: Data?
+        let fields: [String: BotJSON]?
+        let isAdmissible: Bool
+        var deviceToken: String?
+
+        static func get(_ path: String..., query: KeyValuePairs<String, String?> = [:], when isAdmissible: Bool = true) -> Self {
+            Self("GET", path, query, nil, isAdmissible)
+        }
+
+        static func send(_ method: String, _ path: String..., query: KeyValuePairs<String, String?> = [:],
+                         body: [String: BotJSON?]? = nil, when isAdmissible: Bool = true) -> Self {
+            Self(method, path, query, body, isAdmissible)
+        }
+
+        private init(_ method: String, _ path: [String], _ query: KeyValuePairs<String, String?>,
+                     _ fields: [String: BotJSON?]?, _ isAdmissible: Bool) {
+            self.method = method
+            self.path = path
+            self.query = query.compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } }
+            self.fields = fields?.compactMapValues { $0 }
+            self.isAdmissible = isAdmissible && path.dropFirst().allSatisfy(HermesREST.isSegment)
+        }
+
+        func request(base: URL) throws -> URLRequest {
+            guard isAdmissible else { throw BotFailure.invalidAddress }
+            var request = URLRequest(url: try HermesREST.url(path.reduce(base) { $0.appendingPathComponent($1) }, query))
+            request.httpMethod = method
+            if let deviceToken { request.setValue(deviceToken, forHTTPHeaderField: HermesREST.deviceTokenHeader) }
+            guard let body = try body ?? fields.map({ try JSONEncoder().encode(BotJSON.object($0)) }) else { return request }
+            request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             return request
+        }
+    }
+
+    private static func wire(_ rest: Self) -> Wire {
+        switch rest {
+        case .status: return .get("api/status")
+        case .dashboardPage: return .get("")
+        case .login(let username, let password):
+            return .send("POST", "auth/password-login",
+                         body: ["provider": .string("basic"), "username": .string(username), "password": .string(password)])
+        case .nativeRefresh(let refreshToken, let provider):
+            return .send("POST", "auth/native/refresh",
+                         body: ["refresh_token": .string(refreshToken), "provider": .string(provider)])
+        case .nativeToken(let code, let verifier):
+            return .send("POST", "auth/native/token", body: ["code": .string(code), "code_verifier": .string(verifier)])
+        case .identity: return .get("api/auth/me")
+        case .profilesActive: return .get("api/profiles/active")
+        case .ticket: return .send("POST", "api/auth/ws-ticket", body: [:])
+        case .profileTicket(let profile, let socket):
+            return .send("POST", "api/webapp/socket-ticket", query: ["socket": socket.rawValue, "profile": profile])
+        case .deleteProfile(let name): return .send("DELETE", "api/profiles", name)
+        case .uploadImage(let profile, let filename, let dataURL):
+            return .send("POST", "api/chat/image-upload", query: ["profile": profile],
+                         body: ["filename": .string(filename), "data_url": .string(dataURL)], when: !profile.isEmpty)
+        case .transcribe(let profile, let dataURL, let mimeType):
+            return .send("POST", "api/audio/transcribe", query: ["profile": present(profile)],
+                         body: ["data_url": .string(dataURL), "mime_type": .string(mimeType)])
+        case .environment(let profile): return .get("api/env", query: ["profile": present(profile)])
+        case .setEnvironment(let key, let value, let profile):
+            return .send("PUT", "api/env",
+                         body: ["key": .string(key), "value": .string(value), "profile": present(profile).map(BotJSON.string)])
+        case .removeEnvironment(let key, let profile):
+            return .send("DELETE", "api/env", body: ["key": .string(key), "profile": .string(profile)])
+        case .checkProviderKey(let key, let value):
+            return .send("POST", "api/providers/validate", body: ["key": .string(key), "value": .string(value)])
+        case .providerAccounts(let profile): return .get("api/providers/oauth", query: ["profile": present(profile)])
+        case .startProviderSignIn(let provider, let profile):
+            return .send("POST", "api/providers/oauth", provider, "start", query: ["profile": profile], when: !profile.isEmpty)
+        case .pollProviderSignIn(let provider, let session, let profile):
+            return .get("api/providers/oauth", provider, "poll", session,
+                        query: ["profile": profile, "wait": "10"], when: !profile.isEmpty)
+        case .cancelProviderSignIn(let session, let profile):
+            return .send("DELETE", "api/providers/oauth/sessions", session, query: ["profile": profile], when: !profile.isEmpty)
+        case .disconnectProvider(let provider, let profile):
+            return .send("DELETE", "api/providers/oauth", provider, query: ["profile": profile], when: !profile.isEmpty)
+        case .customEndpoints(let profile): return .get(customEndpoints, query: ["profile": profile], when: !profile.isEmpty)
+        case .saveCustomEndpoint(let body, let profile):
+            return .send("POST", customEndpoints, query: ["profile": profile], body: body, when: !profile.isEmpty)
+        case .checkCustomEndpoint(let body): return .send("POST", customEndpoints + "/validate", body: body)
+        case .removeCustomEndpoint(let id, let profile):
+            return .send("DELETE", customEndpoints + "/" + id, query: ["profile": profile],
+                         when: !profile.isEmpty && !["", ".", ".."].contains(id) && !id.contains("/"))
+        case .installPlugin(let identifier, let ref):
+            return .send("POST", "api/dashboard/agent-plugins/install",
+                         body: ["identifier": .string(identifier), "enable": .bool(true), "force": .bool(true),
+                                "ref": ref.map(BotJSON.string)])
+        case .removePlugin(let name): return .send("DELETE", "api/dashboard/agent-plugins", name)
+        case .screenCapabilities: return .get(screenRoute + "capabilities")
+        case .screenStatus: return .get(screenRoute + "status")
+        case .screenObserve: return .send("POST", screenRoute + "observe", body: [:])
+        case .screenAcquire(let viewerID):
+            return .send("POST", screenRoute + "lease/acquire", body: ["viewer_id": .string(viewerID)])
+        case .screenRelease(let viewerID):
+            return .send("POST", screenRoute + "lease/release",
+                         body: ["force": .bool(true), "viewer_id": viewerID.map(BotJSON.string)])
+        case .setPlugin(let name, let enabled):
+            return .send("POST", "api/dashboard/agent-plugins", name, enabled ? "enable" : "disable", body: [:])
+        case .restartGateway(let profile):
+            return .send("POST", "api/gateway/restart", query: ["profile": present(profile)], body: [:])
+        case .messagingPlatforms(let profile): return .get("api/messaging/platforms", query: ["profile": present(profile)])
+        case .memoryStatus(let profile): return .get("api/memory", query: ["profile": present(profile)])
+        case .pluginCatalog: return .get("api/dashboard/plugins/catalog")
+        case .pushPairing: return .get("api/plugins/hermex-push/pairing")
+        case .pluginCapabilities: return .get("api/plugins/hermex-push/capabilities")
+        case .deviceAccessSetup(let profile): return .get(deviceRoute + "setup", query: ["profile": present(profile)])
+        case .registerDevice(let id, let profile, let registration):
+            return .send("PUT", deviceRoute + "devices", id, query: ["profile": present(profile)], body: registration.fields,
+                         when: registration.fields != nil)
+        case .claimDeviceRequests(let deviceID, let profile, let token):
+            var wire = Wire.send("POST", deviceRoute + "devices", deviceID, "pending",
+                                 query: ["profile": present(profile)], body: [:])
+            wire.deviceToken = token
+            return wire
+        case .answerDeviceRequest(let id, let deviceID, let profile, let token, let lease, let result):
+            var wire = Wire.send("POST", deviceRoute + "devices", deviceID, "results", id,
+                                 query: ["profile": present(profile)],
+                                 body: ["lease": .string(lease), "result": result])
+            wire.deviceToken = token
+            return wire
+        case .companionProviderQuota(let provider, let profile, let refresh):
+            return .get("api/plugins/hermex-push/provider-quota",
+                        query: ["provider": provider, "profile": profile, "refresh": refresh ? "1" : nil])
+        case .restartDashboard: return .send("POST", "api/plugins/hermex-push/restart", body: [:])
+        case .pluginsHub: return .get("api/dashboard/plugins/hub")
+        case .sessionMessages(let key, let profile, let offset, let limit):
+            return .get("api/sessions", key, "messages", query: [
+                "profile": profile, "order": offset.map { _ in "latest" }, "limit": offset.map { _ in String(limit) },
+                "offset": offset.map(String.init), "include_compacted": offset.map { _ in "true" }
+            ], when: !profile.isEmpty && (offset ?? 0) >= 0)
+        case .sessionTimeline(let key, let profile, let after):
+            return .get("api/sessions", key, "timeline", query: ["profile": profile, "after_row_id": String(after), "limit": "500"],
+                        when: !profile.isEmpty && after >= 0)
+        case .sessionMessagesAround(let key, let profile, let rowID):
+            return .get("api/sessions", key, "messages", "around",
+                        query: ["profile": profile, "row_id": String(rowID), "limit": String(promptPageSize)],
+                        when: !profile.isEmpty && rowID > 0)
+        case .sessionMessagesForward(let key, let profile, let offset):
+            return .get("api/sessions", key, "messages", query: [
+                "profile": profile, "order": "oldest", "limit": String(promptPageSize + 2), "offset": String(offset),
+                "include_compacted": "true"
+            ], when: !profile.isEmpty && offset >= 0)
+        case .sessionList(let profile, let offset, let archived, let scheduled, let limit):
+            return .get("api/sessions", query: [
+                "profile": profile, "order": "recent", "archived": archived ? "only" : "exclude",
+                "limit": String(limit ?? sessionPageSize), "offset": String(offset), "min_messages": archived ? nil : "1",
+                "sources": scheduled ? "cron" : nil,
+                "exclude_sources": (scheduled || archived ? "" : "cron,") + "kanban,oneshot,subagent,tool"
+            ], when: !profile.isEmpty && offset >= 0)
+        case .sessionScan(let profile, let offset):
+            return .get("api/sessions", query: [
+                "profile": profile, "order": "created", "archived": "include", "limit": String(sessionPageSize),
+                "offset": String(offset)
+            ], when: !profile.isEmpty && offset >= 0)
+        case .updateSession(let key, let profile, let change, let identity):
+            return .send("PATCH", "api/sessions", key,
+                         body: [change.field: change.value, "profile": .string(profile)].merging(identity?.fields ?? [:]) { $1 },
+                         when: !profile.isEmpty)
+        case .sessionMutationSnapshot(let key, let profile):
+            return .get("api/sessions", key, "mutation-snapshot", query: ["profile": profile], when: !profile.isEmpty)
+        case .sessionExport(let key, let profile):
+            return .get("api/sessions", key, "export", query: ["profile": profile], when: !profile.isEmpty)
+        case .sessionRow(let key, let profile):
+            return .get("api/sessions", key, query: ["profile": profile], when: !profile.isEmpty)
+        case .importSessions(let body, let identity):
+            var wire = Wire.send("POST", "api/sessions/import", when: body.first == UInt8(ascii: "{"))
+            wire.body = Data("{".utf8) + identity.leadingMembers + body.dropFirst()
+            return wire
         case .sessionSearch(let query, let profile, let limit, let scheduled):
-            guard !query.isEmpty, !profile.isEmpty,
-                  var parts = URLComponents(url: base.appendingPathComponent("api/sessions/search"), resolvingAgainstBaseURL: false)
-            else { throw BotFailure.invalidAddress }
-            parts.queryItems = [
-                URLQueryItem(name: "q", value: query), URLQueryItem(name: "profile", value: profile),
-                URLQueryItem(name: "limit", value: String(limit))
-            ] + (scheduled ? [URLQueryItem(name: "sources", value: "cron"),
-                              URLQueryItem(name: "exclude_sources", value: "kanban,oneshot,subagent,tool")]
-                 : [URLQueryItem(name: "exclude_sources", value: "cron,kanban,oneshot,subagent,tool")])
-            parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.get(url)
-        case .cronJobs: return Self.get(base.appendingPathComponent("api/cron/jobs"))
+            return .get("api/sessions/search", query: [
+                "q": query, "profile": profile, "limit": String(limit), "sources": scheduled ? "cron" : nil,
+                "exclude_sources": (scheduled ? "" : "cron,") + "kanban,oneshot,subagent,tool"
+            ], when: !query.isEmpty && !profile.isEmpty)
+        case .cronJobs: return .get("api/cron/jobs")
         case .cronCreate(let profile, let fields):
-            return try Self.send("POST", try Self.url(base, "api/cron/jobs", profile: profile), fields)
+            return .send("POST", "api/cron/jobs", query: ["profile": present(profile)], body: fields)
         case .cronUpdate(let id, let profile, let updates):
-            return try Self.send("PUT", try Self.cronJob(base, id, profile: profile), ["updates": .object(updates)])
+            return .send("PUT", "api/cron/jobs", id, query: ["profile": present(profile)], body: ["updates": .object(updates)])
         case .cronPause(let id, let profile):
-            return Self.bare("POST", try Self.cronJob(base, id, "pause", profile: profile))
+            return .send("POST", "api/cron/jobs", id, "pause", query: ["profile": present(profile)])
         case .cronResume(let id, let profile):
-            return Self.bare("POST", try Self.cronJob(base, id, "resume", profile: profile))
-        case .cronDelete(let id, let profile): return Self.bare("DELETE", try Self.cronJob(base, id, profile: profile))
+            return .send("POST", "api/cron/jobs", id, "resume", query: ["profile": present(profile)])
+        case .cronDelete(let id, let profile): return .send("DELETE", "api/cron/jobs", id, query: ["profile": present(profile)])
         case .cronTrigger(let id, let profile):
-            return Self.bare("POST", try Self.cronJob(base, id, "trigger", profile: profile))
+            return .send("POST", "api/cron/jobs", id, "trigger", query: ["profile": present(profile)])
         case .cronCancel(let id, let profile):
-            return Self.bare("POST", try Self.cronJob(base, id, "cancel", profile: profile))
+            return .send("POST", "api/cron/jobs", id, "cancel", query: ["profile": present(profile)])
         case .cronRuns(let id, let profile, let limit):
-            guard var parts = URLComponents(url: try Self.cronJob(base, id, "runs", profile: profile),
-                                            resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }
-            parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "limit", value: String(limit))]
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.get(url)
-        case .cronDeliveryTargets(let profile):
-            return Self.get(try Self.url(base, "api/cron/delivery-targets", profile: profile))
-        case .skills(let profile): return Self.get(try Self.url(base, "api/skills", profile: profile))
+            return .get("api/cron/jobs", id, "runs", query: ["profile": present(profile), "limit": String(limit)])
+        case .cronDeliveryTargets(let profile): return .get("api/cron/delivery-targets", query: ["profile": present(profile)])
+        case .skills(let profile): return .get("api/skills", query: ["profile": present(profile)])
         case .setSkill(let name, let enabled, let profile):
-            var body: [String: BotJSON] = ["name": .string(name), "enabled": .bool(enabled)]
-            if let profile, !profile.isEmpty { body["profile"] = .string(profile) }
-            return try Self.send("PUT", base.appendingPathComponent("api/skills/toggle"), body)
+            return .send("PUT", "api/skills/toggle",
+                         body: ["name": .string(name), "enabled": .bool(enabled), "profile": present(profile).map(BotJSON.string)])
         case .skillContent(let name, let profile):
-            guard var parts = URLComponents(url: try Self.url(base, "api/skills/content", profile: profile),
-                                            resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }
-            parts.queryItems = [URLQueryItem(name: "name", value: name)] + (parts.queryItems ?? [])
-            guard let url = parts.url else { throw BotFailure.invalidAddress }
-            return Self.get(url)
-        case .fsList(let path, let profile):
-            return try Self.fileQuery(base, "api/fs/list", path: path, profile: profile)
-        case .fsReadText(let path, let profile):
-            return try Self.fileQuery(base, "api/fs/read-text", path: path, profile: profile)
-        case .gitRoot(let path):
-            return try Self.pathQuery(base, "api/fs/git-root", [URLQueryItem(name: "path", value: path)])
-        case .gitStatus(let repository):
-            return try Self.pathQuery(base, "api/git/status", [URLQueryItem(name: "path", value: repository)])
-        case .gitChanges(let repository):
-            return try Self.pathQuery(base, "api/git/review/list", [URLQueryItem(name: "path", value: repository),
-                                                                    URLQueryItem(name: "scope", value: "uncommitted")])
+            return .get("api/skills/content", query: ["name": name, "profile": present(profile)])
+        case .fsList(let path, let profile): return .get("api/fs/list", query: ["path": path, "profile": profile])
+        case .fsReadText(let path, let profile): return .get("api/fs/read-text", query: ["path": path, "profile": profile])
+        case .gitRoot(let path): return .get("api/fs/git-root", query: ["path": path])
+        case .gitStatus(let repository): return .get("api/git/status", query: ["path": repository])
+        case .gitChanges(let repository): return .get("api/git/review/list", query: ["path": repository, "scope": "uncommitted"])
         case .gitDiff(let repository, let file, let staged):
-            return try Self.pathQuery(base, "api/git/review/diff", [
-                URLQueryItem(name: "path", value: repository), URLQueryItem(name: "file", value: file),
-                URLQueryItem(name: "scope", value: "uncommitted"), URLQueryItem(name: "staged", value: staged ? "true" : "false")
-            ])
-        case .gitFileDiff(let repository, let file):
-            return try Self.pathQuery(base, "api/git/file-diff", [URLQueryItem(name: "path", value: repository),
-                                                                  URLQueryItem(name: "file", value: file)])
-        case .gitBranchChanges(let repository):
-            return try Self.pathQuery(base, "api/git/review/list", [URLQueryItem(name: "path", value: repository),
-                                                                    URLQueryItem(name: "scope", value: "branch")])
+            return .get("api/git/review/diff",
+                        query: ["path": repository, "file": file, "scope": "uncommitted", "staged": staged ? "true" : "false"])
+        case .gitFileDiff(let repository, let file): return .get("api/git/file-diff", query: ["path": repository, "file": file])
+        case .gitBranchChanges(let repository): return .get("api/git/review/list", query: ["path": repository, "scope": "branch"])
         case .gitBranchDiff(let repository, let file):
-            return try Self.pathQuery(base, "api/git/review/diff", [URLQueryItem(name: "path", value: repository),
-                                                                    URLQueryItem(name: "file", value: file),
-                                                                    URLQueryItem(name: "scope", value: "branch")])
-        case .gitTurnChanges(let repository, let sha):
-            return try Self.pathQuery(base, "api/git/review/list", [URLQueryItem(name: "path", value: repository),
-                                                                    URLQueryItem(name: "scope", value: "lastTurn"),
-                                                                    URLQueryItem(name: "base", value: sha)])
-        case .gitTurnDiff(let repository, let file, let sha):
-            return try Self.pathQuery(base, "api/git/review/diff", [URLQueryItem(name: "path", value: repository),
-                                                                    URLQueryItem(name: "file", value: file),
-                                                                    URLQueryItem(name: "scope", value: "lastTurn"),
-                                                                    URLQueryItem(name: "base", value: sha)])
-        case .gitStage(let repository, let file):
-            return try Self.gitWrite(base, "api/git/review/stage", repository: repository, file: file)
-        case .gitUnstage(let repository, let file):
-            return try Self.gitWrite(base, "api/git/review/unstage", repository: repository, file: file)
-        case .gitRevert(let repository, let file):
-            return try Self.gitWrite(base, "api/git/review/revert", repository: repository, file: file)
+            return .get("api/git/review/diff", query: ["path": repository, "file": file, "scope": "branch"])
+        case .gitTurnChanges(let repository, let base):
+            return .get("api/git/review/list", query: ["path": repository, "scope": "lastTurn", "base": base])
+        case .gitTurnDiff(let repository, let file, let base):
+            return .get("api/git/review/diff", query: ["path": repository, "file": file, "scope": "lastTurn", "base": base])
+        case .gitStage(let repository, let file): return gitWrite("stage", repository, file)
+        case .gitUnstage(let repository, let file): return gitWrite("unstage", repository, file)
+        case .gitRevert(let repository, let file): return gitWrite("revert", repository, file)
         case .gitCommit(let repository, let message):
-            return try Self.send("POST", base.appendingPathComponent("api/git/review/commit"),
-                                 ["path": .string(repository), "message": .string(message), "push": .bool(false)])
-        case .gitPush(let repository):
-            return try Self.send("POST", base.appendingPathComponent("api/git/review/push"), ["path": .string(repository)])
-        case .gitHead(let repository):
-            return try Self.pathQuery(base, "api/git/review/rev-parse", [URLQueryItem(name: "path", value: repository)])
-        case .gitCommitContext(let repository):
-            return try Self.pathQuery(base, "api/git/review/commit-context", [URLQueryItem(name: "path", value: repository)])
-        case .gitBranches(let repository):
-            return try Self.pathQuery(base, "api/git/branches", [URLQueryItem(name: "path", value: repository)])
+            return .send("POST", "api/git/review/commit",
+                         body: ["path": .string(repository), "message": .string(message), "push": .bool(false)])
+        case .gitPush(let repository): return .send("POST", "api/git/review/push", body: ["path": .string(repository)])
+        case .gitHead(let repository): return .get("api/git/review/rev-parse", query: ["path": repository])
+        case .gitCommitContext(let repository): return .get("api/git/review/commit-context", query: ["path": repository])
+        case .gitBranches(let repository): return .get("api/git/branches", query: ["path": repository])
         case .gitSwitchBranch(let repository, let branch):
-            guard !repository.isEmpty, Self.isBranchName(branch) else { throw BotFailure.invalidAddress }
-            return try Self.send("POST", base.appendingPathComponent("api/git/branch/switch"),
-                                 ["path": .string(repository), "branch": .string(branch)])
-        case .gitFetch(let repository):
-            return try Self.pluginGit(base, "fetch", repository: repository, [:])
-        case .gitPull(let repository):
-            return try Self.pluginGit(base, "pull", repository: repository, [:])
+            return .send("POST", "api/git/branch/switch", body: ["path": .string(repository), "branch": .string(branch)],
+                         when: !repository.isEmpty && isBranchName(branch))
+        case .gitFetch(let repository): return pluginGit("fetch", repository)
+        case .gitPull(let repository): return pluginGit("pull", repository)
         case .gitCreateBranch(let repository, let name):
-            guard Self.isBranchName(name) else { throw BotFailure.invalidAddress }
-            return try Self.pluginGit(base, "branch", repository: repository, ["name": .string(name)])
-        case .gitShipInfo(let repository):
-            return try Self.pathQuery(base, "api/git/review/ship-info", [URLQueryItem(name: "path", value: repository)])
+            return .send("POST", "api/plugins/hermex-push/git/branch", body: ["path": .string(repository), "name": .string(name)],
+                         when: !repository.isEmpty && isBranchName(name))
+        case .gitShipInfo(let repository): return .get("api/git/review/ship-info", query: ["path": repository])
         case .gitCreatePullRequest(let repository):
-            return try Self.send("POST", base.appendingPathComponent("api/git/review/create-pr"), ["path": .string(repository)])
-        case .filesRead(let path):
-            return try Self.pathQuery(base, "api/files/read", [URLQueryItem(name: "path", value: path)])
+            return .send("POST", "api/git/review/create-pr", body: ["path": .string(repository)])
+        case .filesRead(let path): return .get("api/files/read", query: ["path": path])
         case .filesUpload(let path, let text):
-            return try Self.send("POST", base.appendingPathComponent("api/files/upload"), [
+            return .send("POST", "api/files/upload", body: [
                 "path": .string(path), "overwrite": .bool(true),
                 "data_url": .string("data:text/plain;base64," + Data(text.utf8).base64EncodedString())
             ])
         case .config(let profile, let includeDefaults):
-            guard !profile.isEmpty else { throw BotFailure.invalidAddress }
-            return try Self.pathQuery(base, "api/config", [URLQueryItem(name: "profile", value: profile)]
-                + (includeDefaults ? [] : [URLQueryItem(name: "include_defaults", value: "false")]))
+            return .get("api/config", query: ["profile": profile, "include_defaults": includeDefaults ? nil : "false"],
+                        when: !profile.isEmpty)
         case .setPlatformNote(let profile):
-            guard !profile.isEmpty else { throw BotFailure.invalidAddress }
-            let note: BotJSON = .object([HermesCall.source: .object(["append": .string(Self.platformNote)])])
-            return try Self.send("PUT", try Self.url(base, "api/config", profile: profile),
-                                 ["config": .object(["platform_hints": note])])
-        case .profileSoul(let name):
-            guard Self.isSegment(name) else { throw BotFailure.invalidAddress }
-            return Self.get(base.appendingPathComponent("api/profiles/\(name)/soul"))
+            let note: BotJSON = .object([HermesCall.source: .object(["append": .string(platformNote)])])
+            return .send("PUT", "api/config", query: ["profile": profile], body: ["config": .object(["platform_hints": note])],
+                        when: !profile.isEmpty)
+        case .profileSoul(let name): return .get("api/profiles", name, "soul")
         case .setProfileSoul(let name, let content):
-            guard Self.isSegment(name) else { throw BotFailure.invalidAddress }
-            return try Self.send("PUT", base.appendingPathComponent("api/profiles/\(name)/soul"), ["content": .string(content)])
-        case .analyticsUsage(let days, let profile): return try Self.analytics(base, "usage", days: days, profile: profile)
-        case .analyticsModels(let days, let profile): return try Self.analytics(base, "models", days: days, profile: profile)
-        case .kanbanConfig: return try Self.kanban(base, ["config"])
-        case .kanbanBoards: return try Self.kanban(base, ["boards"])
+            return .send("PUT", "api/profiles", name, "soul", body: ["content": .string(content)])
+        case .analyticsUsage(let days, let profile):
+            return .get("api/analytics/usage",
+                        query: ["days": String(days), "profile": profile], when: (1...365).contains(days) && !profile.isEmpty)
+        case .analyticsModels(let days, let profile):
+            return .get("api/analytics/models",
+                        query: ["days": String(days), "profile": profile], when: (1...365).contains(days) && !profile.isEmpty)
+        case .kanbanConfig: return .get(kanban, "config")
+        case .kanbanBoards: return .get(kanban, "boards")
         case .kanbanBoard(let board, let tenant, let includeArchived):
-            var query = [URLQueryItem(name: "board", value: board)]
-            if let tenant, !tenant.isEmpty { query.append(URLQueryItem(name: "tenant", value: tenant)) }
-            if includeArchived { query.append(URLQueryItem(name: "include_archived", value: "true")) }
-            return try Self.kanban(base, ["board"], query)
-        case .kanbanStats(let board): return try Self.kanban(base, ["stats"], [URLQueryItem(name: "board", value: board)])
-        case .kanbanAssignees(let board):
-            return try Self.kanban(base, ["assignees"], [URLQueryItem(name: "board", value: board)])
-        case .kanbanTask(let id, let board):
-            guard Self.isSegment(id) else { throw BotFailure.invalidAddress }
-            return try Self.kanban(base, ["tasks", id], [URLQueryItem(name: "board", value: board)])
+            return .get(kanban, "board",
+                        query: ["board": board, "tenant": present(tenant), "include_archived": includeArchived ? "true" : nil])
+        case .kanbanStats(let board): return .get(kanban, "stats", query: ["board": board])
+        case .kanbanAssignees(let board): return .get(kanban, "assignees", query: ["board": board])
+        case .kanbanTask(let id, let board): return .get(kanban, "tasks", id, query: ["board": board])
         case .kanbanTaskLog(let id, let board, let tailBytes):
-            guard Self.isSegment(id) else { throw BotFailure.invalidAddress }
-            return try Self.kanban(base, ["tasks", id, "log"], [URLQueryItem(name: "board", value: board),
-                                                                 URLQueryItem(name: "tail", value: String(tailBytes))])
-        case .kanbanCreateTask(let board, let body):
-            return try Self.kanban(base, ["tasks"], [URLQueryItem(name: "board", value: board)], "POST", body)
+            return .get(kanban, "tasks", id, "log", query: ["board": board, "tail": String(tailBytes)])
+        case .kanbanCreateTask(let board, let body): return .send("POST", kanban, "tasks", query: ["board": board], body: body)
         case .kanbanUpdateTask(let id, let board, let body):
-            guard Self.isSegment(id) else { throw BotFailure.invalidAddress }
-            return try Self.kanban(base, ["tasks", id], [URLQueryItem(name: "board", value: board)], "PATCH", body)
+            return .send("PATCH", kanban, "tasks", id, query: ["board": board], body: body)
         case .kanbanComment(let id, let board, let body):
-            guard Self.isSegment(id) else { throw BotFailure.invalidAddress }
-            return try Self.kanban(base, ["tasks", id, "comments"], [URLQueryItem(name: "board", value: board)], "POST",
-                                   ["body": .string(body)])
+            return .send("POST", kanban, "tasks", id, "comments", query: ["board": board], body: ["body": .string(body)])
         case .kanbanLink(let board, let parent, let child):
-            return try Self.kanban(base, ["links"], [URLQueryItem(name: "board", value: board)], "POST",
-                                   ["parent_id": .string(parent), "child_id": .string(child)])
+            return .send("POST", kanban, "links", query: ["board": board],
+                         body: ["parent_id": .string(parent), "child_id": .string(child)])
         case .kanbanUnlink(let board, let parent, let child):
-            var request = try Self.kanban(base, ["links"], [URLQueryItem(name: "board", value: board),
-                                                            URLQueryItem(name: "parent_id", value: parent),
-                                                            URLQueryItem(name: "child_id", value: child)])
-            request.httpMethod = "DELETE"
-            return request
-        case .kanbanBulk(let board, let body):
-            return try Self.kanban(base, ["tasks", "bulk"], [URLQueryItem(name: "board", value: board)], "POST", body)
+            return .send("DELETE", kanban, "links", query: ["board": board, "parent_id": parent, "child_id": child])
+        case .kanbanBulk(let board, let body): return .send("POST", kanban, "tasks", "bulk", query: ["board": board], body: body)
         case .kanbanReclaim(let id, let board, let reason):
-            guard Self.isSegment(id) else { throw BotFailure.invalidAddress }
-            return try Self.kanban(base, ["tasks", id, "reclaim"], [URLQueryItem(name: "board", value: board)], "POST",
-                                   ["reason": .string(reason)])
+            return .send("POST", kanban, "tasks", id, "reclaim", query: ["board": board], body: ["reason": .string(reason)])
         case .kanbanTerminateRun(let runID, let board, let reason):
-            return try Self.kanban(base, ["runs", String(runID), "terminate"], [URLQueryItem(name: "board", value: board)],
-                                   "POST", ["reason": .string(reason)])
+            return .send("POST", kanban, "runs", String(runID), "terminate", query: ["board": board],
+                         body: ["reason": .string(reason)])
         case .kanbanDispatch(let board, let dryRun):
-            return try Self.kanban(base, ["dispatch"], [URLQueryItem(name: "board", value: board),
-                                                        URLQueryItem(name: "dry_run", value: dryRun ? "true" : "false"),
-                                                        URLQueryItem(name: "max", value: String(KanbanDispatchRequest.maximum))],
-                                   "POST", [:])
-        case .kanbanCreateBoard(let body):
-            return try Self.kanban(base, ["boards"], [], "POST", body)
-        case .kanbanEditBoard(let slug, let body):
-            guard Self.isSegment(slug) else { throw BotFailure.invalidAddress }
-            return try Self.kanban(base, ["boards", slug], [], "PATCH", body)
-        case .kanbanArchiveBoard(let slug):
-            guard Self.isSegment(slug) else { throw BotFailure.invalidAddress }
-            var request = try Self.kanban(base, ["boards", slug], [URLQueryItem(name: "delete", value: "false")])
-            request.httpMethod = "DELETE"
-            return request
-        case .kanbanSwitchBoard(let slug):
-            guard Self.isSegment(slug) else { throw BotFailure.invalidAddress }
-            return try Self.kanban(base, ["boards", slug, "switch"], [], "POST", [:])
-        case .kanbanModelOptions: return try Self.kanban(base, ["model-options"])
+            return .send("POST", kanban, "dispatch",
+                         query: ["board": board, "dry_run": dryRun ? "true" : "false",
+                                 "max": String(KanbanDispatchRequest.maximum)],
+                         body: [:])
+        case .kanbanCreateBoard(let body): return .send("POST", kanban, "boards", body: body)
+        case .kanbanEditBoard(let slug, let body): return .send("PATCH", kanban, "boards", slug, body: body)
+        case .kanbanArchiveBoard(let slug): return .send("DELETE", kanban, "boards", slug, query: ["delete": "false"])
+        case .kanbanSwitchBoard(let slug): return .send("POST", kanban, "boards", slug, "switch", body: [:])
+        case .kanbanModelOptions: return .get(kanban, "model-options")
+        case .updateCheck(let force): return .get("api/hermes/update/check", query: ["force": force ? "true" : nil])
+        case .updateApply: return .send("POST", "api/hermes/update")
+        case .updateForce(let actionID):
+            return .send("POST", "api/hermes/update", body: ["escalate": .bool(true), "action_id": actionID.map(BotJSON.string)])
+        case .updateCancel(let actionID):
+            return .send("POST", "api/hermes/update/cancel", body: ["action_id": actionID.map(BotJSON.string)])
+        case .updateStatus: return .get("api/actions/hermes-update/status", query: ["lines": "40"])
+        case .updateReceipt: return .get("api/hermes/update/receipt")
+        case .health: return .get("api/health")
+        case .migrationPlan: return .get("api/gateway/migrate/plan")
+        case .migrateGateway: return .send("POST", "api/gateway/migrate")
+        case .downloadArtifact: return .get("", when: false)
         }
     }
 
-    private static func analytics(_ base: URL, _ route: String, days: Int, profile: String) throws -> URLRequest {
-        guard (1...365).contains(days), !profile.isEmpty,
-              var parts = URLComponents(url: base.appendingPathComponent("api/analytics").appendingPathComponent(route),
-                                        resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }
-        parts.queryItems = [URLQueryItem(name: "days", value: String(days)), URLQueryItem(name: "profile", value: profile)]
-        guard let url = parts.url else { throw BotFailure.invalidAddress }
-        return get(url)
+    private static let kanban = "api/plugins/kanban"
+    private static let customEndpoints = "api/providers/custom-endpoints"
+    private static let screenRoute = "api/plugins/\(HermexScreenPlugin.name)/"
+    private static let deviceRoute = "api/plugins/\(HermesDeviceAccessPlugin.name)/"
+
+    private static func present(_ value: String?) -> String? { value?.isEmpty == true ? nil : value }
+
+    private static func pluginGit(_ route: String, _ repository: String) -> Wire {
+        .send("POST", "api/plugins/hermex-push/git", route, body: ["path": .string(repository)], when: !repository.isEmpty)
     }
 
-    private static func kanban(_ base: URL, _ path: [String], _ query: [URLQueryItem] = [],
-                               _ method: String = "GET", _ body: [String: BotJSON]? = nil) throws -> URLRequest {
-        let url = path.reduce(base.appendingPathComponent("api/plugins/kanban")) { $0.appendingPathComponent($1) }
+    private static func gitWrite(_ route: String, _ repository: String, _ file: String?) -> Wire {
+        .send("POST", "api/git/review", route, body: ["path": .string(repository), "file": file.map { .string(":(literal)" + $0) }],
+             when: !repository.isEmpty && file.map(isGitFile) != false)
+    }
+
+    private static func url(_ url: URL, _ query: [URLQueryItem], scheme: String? = nil) throws -> URL {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw BotFailure.invalidAddress }
-        if !query.isEmpty { parts.queryItems = query }
+        if let scheme { parts.scheme = scheme }
+        if !query.isEmpty {
+            parts.queryItems = query
+            parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        }
         guard let url = parts.url else { throw BotFailure.invalidAddress }
-        guard let body else { return get(url) }
-        return try send(method, url, body)
+        return url
     }
 
     enum UpgradePass: Equatable, Sendable {
@@ -631,26 +522,21 @@ enum HermesREST: Equatable, Sendable {
         }
     }
 
+    private static func upgrade(_ base: URL, _ path: String, _ query: [URLQueryItem]) throws -> URLRequest {
+        URLRequest(url: try url(base.appendingPathComponent(path), query, scheme: base.scheme == "https" ? "wss" : "ws"))
+    }
+
     static func audioStreamUpgrade(base: URL, socket: Socket, profile: String, pass: UpgradePass) throws -> URLRequest {
-        guard socket != .gateway, !profile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              var parts = URLComponents(url: base.appendingPathComponent("api/audio/\(socket.rawValue)"), resolvingAgainstBaseURL: false)
+        guard socket != .gateway, !profile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { throw BotFailure.invalidAddress }
-        parts.scheme = base.scheme == "https" ? "wss" : "ws"
-        parts.queryItems = [URLQueryItem(name: "profile", value: profile), pass.queryItem]
-        guard let url = parts.url else { throw BotFailure.invalidAddress }
-        return URLRequest(url: url)
+        return try upgrade(base, "api/audio/\(socket.rawValue)", [URLQueryItem(name: "profile", value: profile), pass.queryItem])
     }
 
     static func gatewayUpgrade(base: URL, pass: UpgradePass, profile: String? = nil) throws -> URLRequest {
-        guard var parts = URLComponents(url: base.appendingPathComponent("api/ws"), resolvingAgainstBaseURL: false)
-        else { throw BotFailure.unsupported }
-        parts.scheme = base.scheme == "https" ? "wss" : "ws"
         var query: [URLQueryItem] = []
-        if case .pageToken(let token) = pass { query.append(URLQueryItem(name: "token", value: token)) }
+        if case .pageToken = pass { query.append(pass.queryItem) }
         if let profile { query.append(URLQueryItem(name: "profile", value: profile)) }
-        if !query.isEmpty { parts.queryItems = query }
-        guard let url = parts.url else { throw BotFailure.invalidAddress }
-        var request = URLRequest(url: url)
+        var request = try upgrade(base, "api/ws", query)
         if case .ticket(let ticket) = pass {
             request.setValue("hermes-gateway-v1, hermes-gateway-ticket." + ticket, forHTTPHeaderField: "Sec-WebSocket-Protocol")
         }
@@ -658,36 +544,17 @@ enum HermesREST: Equatable, Sendable {
     }
 
     static func kanbanEventsUpgrade(base: URL, board: String, since: Int, pass: UpgradePass) throws -> URLRequest {
-        guard var parts = URLComponents(url: base.appendingPathComponent("api/plugins/kanban/events"),
-                                        resolvingAgainstBaseURL: false)
-        else { throw BotFailure.invalidAddress }
-        parts.scheme = base.scheme == "https" ? "wss" : "ws"
-        parts.queryItems = [URLQueryItem(name: "board", value: board), URLQueryItem(name: "since", value: String(max(0, since))),
-                            pass.queryItem]
-        guard let url = parts.url else { throw BotFailure.invalidAddress }
-        return URLRequest(url: url)
+        try upgrade(base, "api/plugins/kanban/events", [
+            URLQueryItem(name: "board", value: board), URLQueryItem(name: "since", value: String(max(0, since))), pass.queryItem
+        ])
     }
 
     static func screenUpgrade(base: URL, ticket: String) throws -> URLRequest {
-        guard var parts = URLComponents(url: base.appendingPathComponent("api/display/ws"), resolvingAgainstBaseURL: false)
-        else { throw BotFailure.invalidAddress }
-        parts.scheme = base.scheme == "https" ? "wss" : "ws"
-        parts.queryItems = [URLQueryItem(name: "display_ticket", value: ticket)]
-        guard let url = parts.url else { throw BotFailure.invalidAddress }
-        return URLRequest(url: url)
+        try upgrade(base, "api/display/ws", [URLQueryItem(name: "display_ticket", value: ticket)])
     }
 
     static func screenPluginUpgrade(base: URL, streamTicket: String, pass: UpgradePass) throws -> URLRequest {
-        guard var parts = URLComponents(url: screenRoute(base, "stream"), resolvingAgainstBaseURL: false)
-        else { throw BotFailure.invalidAddress }
-        parts.scheme = base.scheme == "https" ? "wss" : "ws"
-        parts.queryItems = [pass.queryItem, URLQueryItem(name: "stream_ticket", value: streamTicket)]
-        guard let url = parts.url else { throw BotFailure.invalidAddress }
-        return URLRequest(url: url)
-    }
-
-    private static func screenRoute(_ base: URL, _ path: String) -> URL {
-        base.appendingPathComponent("api/plugins/\(HermexScreenPlugin.name)/\(path)")
+        try upgrade(base, screenRoute + "stream", [pass.queryItem, URLQueryItem(name: "stream_ticket", value: streamTicket)])
     }
 
     static func pageToken(in page: Data) -> String? {
@@ -701,64 +568,7 @@ enum HermesREST: Equatable, Sendable {
         return html.contains(/__HERMES_AUTH_REQUIRED__\s*=\s*false/)
     }
 
-    private static func get(_ url: URL) -> URLRequest { bare("GET", url) }
-
-    private static func pluginGit(_ base: URL, _ route: String, repository: String,
-                                  _ fields: [String: BotJSON]) throws -> URLRequest {
-        guard !repository.isEmpty else { throw BotFailure.invalidAddress }
-        return try send("POST", base.appendingPathComponent("api/plugins/hermex-push/git").appendingPathComponent(route),
-                        fields.merging(["path": .string(repository)]) { $1 })
-    }
-
-    private static func fileQuery(_ base: URL, _ route: String, path: String, profile: String?) throws -> URLRequest {
-        var items = [URLQueryItem(name: "path", value: path)]
-        if let profile { items.append(URLQueryItem(name: "profile", value: profile)) }
-        return try pathQuery(base, route, items)
-    }
-
-    private static func pathQuery(_ base: URL, _ route: String, _ items: [URLQueryItem]) throws -> URLRequest {
-        guard var parts = URLComponents(url: base.appendingPathComponent(route), resolvingAgainstBaseURL: false)
-        else { throw BotFailure.invalidAddress }
-        parts.queryItems = items
-        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        guard let url = parts.url else { throw BotFailure.invalidAddress }
-        return get(url)
-    }
-
-    private static func bare(_ method: String, _ url: URL) -> URLRequest {
-        var request = URLRequest(url: url)
-        request.httpMethod = method
-        return request
-    }
-
-    private static func url(_ base: URL, _ path: String, profile: String?) throws -> URL {
-        guard var parts = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
-        else { throw BotFailure.invalidAddress }
-        if let profile, !profile.isEmpty { parts.queryItems = [URLQueryItem(name: "profile", value: profile)] }
-        guard let url = parts.url else { throw BotFailure.invalidAddress }
-        return url
-    }
-
     static let deviceTokenHeader = "X-Hermes-Mobile-Device-Token"
-
-    private static func deviceAccess(_ base: URL, _ path: String, profile: String) throws -> URL {
-        try url(base, "api/plugins/\(HermesDeviceAccessPlugin.name)/\(path)", profile: profile)
-    }
-
-    private static func cronJob(_ base: URL, _ id: String, _ action: String? = nil, profile: String?) throws -> URL {
-        guard isSegment(id) else { throw BotFailure.invalidAddress }
-        return try url(base, "api/cron/jobs/\(id)" + (action.map { "/" + $0 } ?? ""), profile: profile)
-    }
-
-    private static func providerAccount(_ base: URL, _ id: String, _ action: String? = nil, profile: String) throws -> URL {
-        guard isSegment(id), !profile.isEmpty else { throw BotFailure.invalidAddress }
-        return try url(base, "api/providers/oauth/\(id)" + (action.map { "/" + $0 } ?? ""), profile: profile)
-    }
-
-    private static func customEndpoint(_ base: URL, _ id: String? = nil, profile: String) throws -> URL {
-        guard !profile.isEmpty else { throw BotFailure.invalidAddress }
-        return try url(base, "api/providers/custom-endpoints" + (id.map { "/" + $0 } ?? ""), profile: profile)
-    }
 
     static func isGitFile(_ file: String) -> Bool {
         guard !file.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
@@ -779,23 +589,8 @@ enum HermesREST: Equatable, Sendable {
         } && !["--", "//", ".."].contains { name.contains($0) }
     }
 
-    private static func gitWrite(_ base: URL, _ route: String, repository: String, file: String?) throws -> URLRequest {
-        guard !repository.isEmpty, file.map(isGitFile) != false else { throw BotFailure.invalidAddress }
-        var body: [String: BotJSON] = ["path": .string(repository)]
-        if let file { body["file"] = .string(":(literal)" + file) }
-        return try send("POST", base.appendingPathComponent(route), body)
-    }
-
     private static func isSegment(_ value: String) -> Bool {
         !value.isEmpty && value.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || "_-".unicodeScalars.contains($0) }
-    }
-
-    private static func send(_ method: String, _ url: URL, _ body: [String: BotJSON]) throws -> URLRequest {
-        var request = URLRequest(url: url)
-        request.httpMethod = method
-        request.httpBody = try JSONEncoder().encode(BotJSON.object(body))
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        return request
     }
 }
 

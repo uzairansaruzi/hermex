@@ -1,13 +1,7 @@
 import Foundation
 
-@MainActor final class HermesUpdateClient {
-    private let http: HermesConnection
-
-    convenience init(saved connection: BotConnection, server: URL) {
-        self.init(http: HermesConnections.shared.connection(for: connection, server: server))
-    }
-
-    init(http: HermesConnection) { self.http = http }
+@MainActor struct HermesUpdateClient {
+    let http: HermesConnection
 
     func check(force: Bool) async throws -> HermesUpdateCheck {
         HermesUpdateCheck(try Self.json(try await http.data(.updateCheck(force: force))))

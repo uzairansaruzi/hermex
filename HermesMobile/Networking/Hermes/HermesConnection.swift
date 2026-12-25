@@ -100,12 +100,6 @@ import OSLog
         return fresh
     }
 
-    func opensSharedSocket() async -> Bool {
-        let probe = BotClient(http: self)
-        defer { probe.close() }
-        return (try? await probe.connect()) != nil
-    }
-
     var liveGateways: [HermesGateway] {
         ([liveGateway] + profileGateways.values.map(\.gateway)).compactMap { $0 }
     }
@@ -801,4 +795,87 @@ enum HermesConnectionLog {
             return "\(error.domain) \(error.code)"
         }
     }
+}
+
+extension HermesConnection {
+    func answer(_ rest: HermesREST, deadline: Deadline = .standard,
+                validateDispatch: (@MainActor () throws -> Void)? = nil) async throws -> (body: Data, status: Int) {
+        try await answer(try rest.request(base: connection.address), deadline: deadline, validateDispatch: validateDispatch)
+    }
+
+    func answer(_ request: URLRequest, deadline: Deadline = .standard,
+                validateDispatch: (@MainActor () throws -> Void)? = nil) async throws -> (body: Data, status: Int) {
+        do { return try await reply(request, deadline: deadline, validateDispatch: validateDispatch) } catch let error as URLError {
+            throw APIError.network(underlying: error)
+        }
+    }
+
+    func body(_ rest: HermesREST, deadline: Deadline = .standard) async throws -> Data {
+        try Self.accepted(try await answer(rest, deadline: deadline))
+    }
+
+    func json(_ rest: HermesREST) async throws -> BotJSON {
+        try Self.decode(BotJSON.self, try await body(rest))
+    }
+
+    func once(_ call: HermesCall) async throws -> BotJSON {
+        try await once { try await $0.call(call) }
+    }
+
+    func once<Value>(profile: String? = nil, _ work: (BotClient) async throws -> Value) async throws -> Value {
+        let client = BotClient(http: self, profile: profile)
+        defer { client.close() }
+        try await client.connect()
+        return try await work(client)
+    }
+
+    func opens(profile: String? = nil) async -> Bool {
+        (try? await once(profile: profile) { _ in }) != nil
+    }
+
+    func profiles() async throws -> [ProfileSummary] {
+        (try await once(.profilesList(includeSessions: false))["profiles"].list ?? []).compactMap { row in
+            guard let name = row["name"].text, !name.isEmpty else { return nil }
+            return ProfileSummary(name: name, path: nil, isDefault: row["is_default"].flag, isActive: nil,
+                                  model: row["model"].text, provider: row["provider"].text, skillCount: nil)
+        }
+    }
+
+    func profileNames() async throws -> (names: [String], initial: String) {
+        let profiles = try await profiles()
+        let names = profiles.compactMap(\.name)
+        return (names, profiles.first { $0.isDefault == true }?.name ?? names.first ?? "default")
+    }
+
+    nonisolated static func accepted(_ reply: (body: Data, status: Int)) throws -> Data {
+        switch reply.status {
+        case 200..<300: return reply.body
+        case 502...504, 520...530: throw BotFailure.rejected(reply.status)
+        case 400..<500:
+            if let detail = (try? decode(BotJSON.self, reply.body))?["detail"].text?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !detail.isEmpty {
+                throw HermesRefusal(detail: detail)
+            }
+            if reply.status == 403 { throw BotFailure.rejected(403) }
+        default: break
+        }
+        throw APIError.http(statusCode: reply.status, body: String(data: reply.body, encoding: .utf8))
+    }
+
+    nonisolated static func decode<T: Decodable>(_ type: T.Type, _ body: Data) throws -> T {
+        do { return try JSONDecoder().decode(type, from: body) } catch { throw APIError.decoding(underlying: error) }
+    }
+}
+
+struct HermesRefusal: LocalizedError, Equatable {
+    let detail: String
+    var errorDescription: String? { String(localized: "The server rejected the request: \(detail)") }
+}
+
+extension JSONDecoder {
+    static let snakeCase: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return decoder
+    }()
 }

@@ -18,7 +18,7 @@ struct SessionsResponse: Decodable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        sessions = SessionSummary.decodingRowsIndependently(from: container, forKey: .sessions)
+        sessions = container.decodeRowsIfPresent(forKey: .sessions)
         archivedCount = container.decodeLossyIntIfPresent(forKey: .archivedCount)
     }
 }
@@ -32,7 +32,7 @@ struct SessionSearchResponse: Decodable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        sessions = SessionSummary.decodingRowsIndependently(from: container, forKey: .sessions)
+        sessions = container.decodeRowsIfPresent(forKey: .sessions)
     }
 }
 
@@ -334,26 +334,6 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable {
         matchType = container.decodeLossyStringIfPresent(forKey: .matchType)
         matchPreview = container.decodeLossyStringIfPresent(forKey: .matchPreview)
         hermes = nil
-    }
-
-    static func decodingRowsIndependently<Key: CodingKey>(
-        from container: KeyedDecodingContainer<Key>,
-        forKey key: Key
-    ) -> [SessionSummary]? {
-        if let rows = try? container.decodeIfPresent([SessionSummary].self, forKey: key) {
-            return rows
-        }
-
-        guard let values = try? container.decodeIfPresent([JSONValue].self, forKey: key) else {
-            return nil
-        }
-
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return values.compactMap { value in
-            guard let data = try? JSONEncoder().encode(value) else { return nil }
-            return try? decoder.decode(SessionSummary.self, from: data)
-        }
     }
 
     init(from detail: SessionDetail) {
@@ -787,8 +767,8 @@ struct SessionDetail: Decodable, Equatable, Identifiable {
         relationshipType = container.decodeLossyStringIfPresent(forKey: .relationshipType)
         readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
         isReadOnly = container.decodeLossyBoolIfPresent(forKey: .isReadOnly)
-        messages = Self.decodeMessagesTolerantly(from: container)
-        toolCalls = Self.decodeToolCallsTolerantly(from: container)
+        messages = container.decodeRowsIfPresent(forKey: .messages)
+        toolCalls = container.decodeRowsIfPresent(forKey: .toolCalls)
         messagesTruncated = container.decodeLossyBoolIfPresent(forKey: .underscoredMessagesTruncated)
             ?? container.decodeLossyBoolIfPresent(forKey: .transformedMessagesTruncated)
             ?? container.decodeLossyBoolIfPresent(forKey: .messagesTruncated)
@@ -807,46 +787,6 @@ struct SessionDetail: Decodable, Equatable, Identifiable {
             )) ?? nil)
         compressionAnchorSummary = container.decodeLossyStringIfPresent(forKey: .compressionAnchorSummary)
             ?? container.decodeLossyStringIfPresent(forKey: .snakeCasedCompressionAnchorSummary)
-    }
-
-    private static func decodeMessagesTolerantly(
-        from container: KeyedDecodingContainer<CodingKeys>
-    ) -> [ChatMessage]? {
-        if let direct = try? container.decodeIfPresent([ChatMessage].self, forKey: .messages) {
-            return direct
-        }
-
-        guard let values = try? container.decodeIfPresent([JSONValue].self, forKey: .messages) else {
-            return nil
-        }
-
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-
-        return values.compactMap { value in
-            guard let data = try? JSONEncoder().encode(value) else { return nil }
-            return try? decoder.decode(ChatMessage.self, from: data)
-        }
-    }
-
-    private static func decodeToolCallsTolerantly(
-        from container: KeyedDecodingContainer<CodingKeys>
-    ) -> [PersistedToolCall]? {
-        if let direct = try? container.decodeIfPresent([PersistedToolCall].self, forKey: .toolCalls) {
-            return direct
-        }
-
-        guard let values = try? container.decodeIfPresent([JSONValue].self, forKey: .toolCalls) else {
-            return nil
-        }
-
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-
-        return values.compactMap { value in
-            guard let data = try? JSONEncoder().encode(value) else { return nil }
-            return try? decoder.decode(PersistedToolCall.self, from: data)
-        }
     }
 }
 

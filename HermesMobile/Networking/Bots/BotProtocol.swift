@@ -1,39 +1,5 @@
 import Foundation
 
-indirect enum BotJSON: Codable, Hashable, Sendable {
-    case object([String: BotJSON]), array([BotJSON]), string(String), number(Double), bool(Bool), null
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        if c.decodeNil() { self = .null }
-        else if let v = try? c.decode(Bool.self) { self = .bool(v) }
-        else if let v = try? c.decode(String.self) { self = .string(v) }
-        else if let v = try? c.decode(Double.self) { self = .number(v) }
-        else if let v = try? c.decode([BotJSON].self) { self = .array(v) }
-        else { self = .object(try c.decode([String: BotJSON].self)) }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.singleValueContainer()
-        switch self {
-        case .object(let v): try c.encode(v)
-        case .array(let v): try c.encode(v)
-        case .string(let v): try c.encode(v)
-        case .number(let v): try c.encode(v)
-        case .bool(let v): try c.encode(v)
-        case .null: try c.encodeNil()
-        }
-    }
-
-    subscript(_ key: String) -> BotJSON { if case .object(let v) = self { return v[key] ?? .null }; return .null }
-    var text: String? { if case .string(let v) = self { return v }; return nil }
-    var list: [BotJSON]? { if case .array(let v) = self { return v }; return nil }
-    var fields: [String: BotJSON]? { if case .object(let v) = self { return v }; return nil }
-    var flag: Bool? { if case .bool(let v) = self { return v }; return nil }
-    var integer: Int? { if case .number(let v) = self { return Int(exactly: v) }; return nil }
-    var number: Double? { if case .number(let v) = self { return v }; return nil }
-}
-
 enum BotFailure: Error, Equatable, LocalizedError {
     case stale, unsupported, missingChat, wrongIdentity, differentHost, rejected(Int), transport, invalidAddress, notDashboard
     case blocked
@@ -271,17 +237,15 @@ extension HermesAttemptRecord.Outcome {
     func sessionMessages(_ key: String, profile: String, offset: Int?, limit: Int) async throws -> [BotJSON]?
     var onSpeechInvalidated: (() -> Void)? { get set }
     func speechSocket(profile: String) async throws -> any BotSocket
-    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage
-    func scheduledSessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage
+    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage
     func archivedSessionCount(profile: String) async throws -> Int
-    func searchScheduledSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult]
     func sessionScanPage(profile: String, offset: Int) async throws -> HermesScanPage
     @discardableResult
     func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String?
     func exportSession(key: String, profile: String) async throws -> Data
     func sessionRow(key: String, profile: String) async throws -> BotJSON?
     func importSessions(body: Data) async throws -> BotJSON
-    func searchSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult]
+    func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult]
     var attachedRuntimes: Set<String> { get }
     func release(profile: String, sessionID: String)
     func close()
@@ -350,19 +314,11 @@ extension BotTransport {
         try await sessionMessages(key, profile: profile, offset: offset, limit: HermesREST.transcriptPageSize)
     }
 
-    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
-        throw BotFailure.unsupported
-    }
-
-    func scheduledSessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
+    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage {
         throw BotFailure.unsupported
     }
 
     func archivedSessionCount(profile: String) async throws -> Int {
-        throw BotFailure.unsupported
-    }
-
-    func searchScheduledSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult] {
         throw BotFailure.unsupported
     }
 
@@ -386,12 +342,12 @@ extension BotTransport {
         throw BotFailure.unsupported
     }
 
-    func searchSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult] {
+    func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
         throw BotFailure.unsupported
     }
 
     func searchSessions(query: String, profile: String) async throws -> [HermesSessionSearchResult] {
-        try await searchSessions(query: query, profile: profile, limit: HermesREST.sessionSearchLimit)
+        try await searchSessions(query: query, profile: profile, limit: HermesREST.sessionSearchLimit, scheduled: false)
     }
 
     var attachedRuntimes: Set<String> { [] }
@@ -491,20 +447,12 @@ struct BotHostStatusProbe {
 }
 
 extension BotJSON {
-    var argumentDictionary: [String: JSONValue]? {
-        guard case .object(let object) = self, !object.isEmpty else { return nil }
-        return object.mapValues(\.jsonValue)
+    var isMissingRoute: Bool {
+        self["detail"].text?.hasPrefix("No such API endpoint") == true || self["error"].text?.hasPrefix("Headless backend") == true
     }
 
-    var jsonValue: JSONValue {
-        switch self {
-        case .object(let value): return .object(value.mapValues(\.jsonValue))
-        case .array(let value): return .array(value.map(\.jsonValue))
-        case .string(let value): return .string(value)
-        case .number(let value): return .number(value)
-        case .bool(let value): return .bool(value)
-        case .null: return .null
-        }
+    var argumentDictionary: [String: JSONValue]? {
+        fields?.isEmpty == false ? fields : nil
     }
 
     var toolResultPreview: String? {

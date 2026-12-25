@@ -145,7 +145,7 @@ final class PluginsModel {
         readSerial += 1
         let serial = readSerial
         do {
-            let listed = try await client.profiles()
+            let listed = try await client.http.profileNames()
             guard serial == readSerial else { return }
             profiles = listed.names
             if profile.map(listed.names.contains) != true { show(listed.initial) }
@@ -264,7 +264,7 @@ final class PluginsModel {
 
     func saveKey(_ name: String, value: String) async throws {
         guard let setup else { return }
-        try await client.saveKey(name, value: value, profile: setup.profile)
+        try await HermesEnvironmentClient(http: client.http).set(name, value: value, profile: setup.profile)
         _ = try? await client.saveSettings(key: setup.name, values: [:], profile: setup.profile)
         guard self.setup?.profile == setup.profile, self.setup?.name == setup.name else { return }
         notice = .reported(String(localized: "\(name) is saved on \(setup.profile)."))
@@ -348,9 +348,9 @@ final class PluginsModel {
     func setSecret(_ env: String, value: String?, of plugin: HermesPlugin) async throws {
         guard let profile else { return }
         if let value {
-            try await client.saveKey(env, value: value, profile: profile)
+            try await HermesEnvironmentClient(http: client.http).set(env, value: value, profile: profile)
         } else {
-            try await client.removeKey(env, profile: profile)
+            try await HermesEnvironmentClient(http: client.http).remove(env, profile: profile)
         }
         _ = try? await client.saveSettings(key: plugin.key, values: [:], profile: profile)
         guard self.profile == profile else { return }

@@ -75,7 +75,7 @@ enum HermesConnectedAppsDeadEnd: Error, Equatable {
     }
 }
 
-@MainActor final class HermesConnectedAppsClient {
+@MainActor struct HermesConnectedAppsClient {
     enum SignIn: Equatable {
         case link(URL, opID: String)
         case connected
@@ -83,17 +83,7 @@ enum HermesConnectedAppsDeadEnd: Error, Equatable {
 
     nonisolated static let returnScheme = "hermes"
 
-    private let http: HermesConnection
-
-    convenience init(saved connection: BotConnection, server: URL) {
-        self.init(http: HermesConnections.shared.connection(for: connection, server: server))
-    }
-
-    init(http: HermesConnection) { self.http = http }
-
-    func profiles() async throws -> (names: [String], initial: String) {
-        try await HermesEnvironmentClient(http: http).profiles()
-    }
+    let http: HermesConnection
 
     func apps(profile: String) async throws -> [HermesConnectedApp] {
         try await gateway { client in
@@ -142,13 +132,6 @@ enum HermesConnectedAppsDeadEnd: Error, Equatable {
     }
 
     private func gateway<Value>(_ work: (BotClient) async throws -> Value) async throws -> Value {
-        let client = BotClient(http: http)
-        defer { client.close() }
-        do {
-            try await client.connect()
-            return try await work(client)
-        } catch {
-            throw HermesConnectedAppsDeadEnd(error) ?? error
-        }
+        do { return try await http.once(work) } catch { throw HermesConnectedAppsDeadEnd(error) ?? error }
     }
 }

@@ -61,23 +61,13 @@ struct DeviceAccessAnswer: Codable, Equatable, Sendable {
     }
 }
 
-@MainActor final class HermesDeviceAccessClient {
+@MainActor struct HermesDeviceAccessClient {
     struct Credential: Equatable {
         let deviceID: String
         let token: String
     }
 
-    private let http: HermesConnection
-
-    init(http: HermesConnection) { self.http = http }
-
-    convenience init(saved connection: BotConnection, server: URL) {
-        self.init(http: HermesConnections.shared.connection(for: connection, server: server))
-    }
-
-    func profiles() async throws -> (names: [String], initial: String) {
-        try await HermesEnvironmentClient(http: http).profiles()
-    }
+    let http: HermesConnection
 
     func checkSetup(profile: String) async throws {
         _ = try await send(.deviceAccessSetup(profile: profile))

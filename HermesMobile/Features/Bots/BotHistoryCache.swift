@@ -347,7 +347,7 @@ final class BotRecentTranscripts: @unchecked Sendable {
     }
 
     func save(_ log: BotRoomLog, for key: Key, owner: UUID) {
-        let cost = 2 * log.events.reduce(0) { $0 + 256 + $1.payload.jsonValue.recentCost + $1.actor.jsonValue.recentCost }
+        let cost = 2 * log.events.reduce(0) { $0 + 256 + $1.payload.recentCost + $1.actor.recentCost }
         lock.withLock {
             guard entries[key]?.owner == owner else { return }
             guard cost <= maximumBytes else { entries.removeValue(forKey: key); return }

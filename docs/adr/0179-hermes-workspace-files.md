@@ -16,7 +16,7 @@ Lives in: `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`
 
 ## Hide a refusal reason that names a host path
 
-`HermesWorkspaceFileClient.send` turns one request's status into its failure (`HermesCronClient.accepted`). A reason that names a path, as an `OSError`'s can, reads as the generic failure instead, so no host path reaches the screen. A dropped request reads as the webui's network failure.
+`HermesWorkspaceFileClient.send` turns one request's status into its failure (`HermesConnection.accepted`). A reason that names a path, as an `OSError`'s can, reads as the generic failure instead, so no host path reaches the screen. A dropped request reads as the webui's network failure.
 
 Lives in: `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`
 

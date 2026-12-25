@@ -98,8 +98,7 @@ struct ServerAccount: Codable, Identifiable, Equatable, Sendable {
         serverVersion = try? container.decodeIfPresent(String.self, forKey: .serverVersion)
         hermesGateway = (try? container.decodeIfPresent(String.self, forKey: .hermesGateway))
             .flatMap(HermesGatewayKind.init(rawValue:))
-        movedWebuiServers = ((try? container.decodeIfPresent([Lossy<MovedWebuiServer>].self, forKey: .movedWebuiServers)) ?? [])
-            .compactMap(\.value)
+        movedWebuiServers = container.decodeRowsIfPresent(forKey: .movedWebuiServers) ?? []
         moveToHermesPrompt = (try? container.decodeIfPresent(String.self, forKey: .moveToHermesPrompt))
             .flatMap(MoveToHermesPrompt.init(rawValue:))
     }
@@ -131,8 +130,7 @@ struct MovedWebuiServer: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         sourceServerID = try container.decode(String.self, forKey: .sourceServerID)
-        profiles = ((try? container.decodeIfPresent([Lossy<MovedWebuiProfile>].self, forKey: .profiles)) ?? [])
-            .compactMap(\.value)
+        profiles = container.decodeRowsIfPresent(forKey: .profiles) ?? []
         completedAt = try? container.decodeIfPresent(Date.self, forKey: .completedAt)
         report = try? container.decodeIfPresent(MovedWebuiReport.self, forKey: .report)
     }
@@ -213,11 +211,6 @@ struct MovedWebuiReport: Codable, Equatable, Sendable {
     }
 }
 
-private struct Lossy<Value: Decodable>: Decodable {
-    let value: Value?
-    init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
-}
-
 final class ServerRegistry: @unchecked Sendable {
     static let shared = ServerRegistry()
 
@@ -258,8 +251,7 @@ final class ServerRegistry: @unchecked Sendable {
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            servers = ((try? container.decodeIfPresent([Lossy<ServerAccount>].self, forKey: .servers)) ?? [])
-                .compactMap(\.value)
+            servers = container.decodeRowsIfPresent(forKey: .servers) ?? []
             activeServerID = try? container.decodeIfPresent(String.self, forKey: .activeServerID)
         }
     }

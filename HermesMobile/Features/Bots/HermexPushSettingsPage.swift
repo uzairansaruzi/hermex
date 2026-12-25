@@ -300,7 +300,7 @@ private struct HermexPushAutomationPage: View {
     @State private var model: PluginsModel
 
     init(connection: BotConnection, server: URL) {
-        _model = State(initialValue: PluginsModel(client: HermesPluginsClient(saved: connection, server: server)))
+        _model = State(initialValue: PluginsModel(client: HermesPluginsClient(http: HermesConnections.shared.connection(for: connection, server: server))))
     }
 
     var body: some View {

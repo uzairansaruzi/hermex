@@ -1855,23 +1855,14 @@ import Observation
         return HermesSessionPage(rows: own + missedPins, total: stored.total)
     }
 
-    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
+    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage {
         guard attached else { throw BotFailure.stale }
-        pageReads.append((profile, offset))
-        let reply = Self.reply(from: pages[profile], offset: offset, limit: limit)
-        if holdsPages { try await parkPage() }
-        answeredPages += 1
+        if scheduled { scheduledReads.append((profile, offset)) } else { pageReads.append((profile, offset)) }
+        let reply = Self.reply(from: (scheduled ? scheduledPages : pages)[profile], offset: offset, limit: limit)
+        if scheduled ? holdsScheduledPages : holdsPages { try await parkPage() }
+        if !scheduled { answeredPages += 1 }
         if let failure = pageFailure { pageFailure = nil; throw failure }
-        if removed.contains(profile) { throw BotFailure.rejected(404) }
-        return reply
-    }
-
-    func scheduledSessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
-        guard attached else { throw BotFailure.stale }
-        scheduledReads.append((profile, offset))
-        let reply = Self.reply(from: scheduledPages[profile], offset: offset, limit: limit)
-        if holdsScheduledPages { try await parkPage() }
-        if let failure = pageFailure { pageFailure = nil; throw failure }
+        if !scheduled, removed.contains(profile) { throw BotFailure.rejected(404) }
         return reply
     }
 
@@ -1879,11 +1870,6 @@ import Observation
         if holdsArchivedCount { await withCheckedContinuation { held.append($0) } }
         guard let total = archivedTotals[profile] else { throw BotFailure.unsupported }
         return total
-    }
-
-    func searchScheduledSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult] {
-        scheduledSearches.append((query, profile))
-        return scheduledResults
     }
 
     func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String? {
@@ -1895,7 +1881,11 @@ import Observation
         return nil
     }
 
-    func searchSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult] {
+    func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
+        if scheduled {
+            scheduledSearches.append((query, profile))
+            return scheduledResults
+        }
         guard attached else { throw BotFailure.stale }
         searches.append((query, profile))
         if let searchFailure { throw searchFailure }

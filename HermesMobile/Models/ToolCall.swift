@@ -313,7 +313,7 @@ struct ToolCallGroup: Identifiable, Equatable {
     ) -> ToolCall? {
         guard case .object(let object) = value else { return nil }
 
-        let function = object["function"]?.objectValue
+        let function = object["function"]?.fields
         let name = nonEmpty(function?["name"]?.stringValue)
             ?? nonEmpty(object["name"]?.stringValue)
             ?? "tool"
@@ -731,38 +731,5 @@ private struct TurnGroupBuilder {
             self.anchorIndex = anchorIndex
         }
         toolCalls += group.toolCalls
-    }
-}
-
-private extension JSONValue {
-    var objectValue: [String: JSONValue]? {
-        if case .object(let object) = self {
-            return object
-        }
-
-        return nil
-    }
-
-    var stringValue: String? {
-        switch self {
-        case .string(let value):
-            return value
-        case .number(let value):
-            return value.formatted()
-        case .bool(let value):
-            return value ? "true" : "false"
-        case .object, .array, .null:
-            return nil
-        }
-    }
-
-    var compactJSONString: String? {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        guard let data = try? encoder.encode(self) else {
-            return nil
-        }
-
-        return String(data: data, encoding: .utf8)
     }
 }

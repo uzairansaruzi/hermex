@@ -61,7 +61,7 @@ final class SkillsViewModelTests: APIClientTestCase {
     func testARefusedToggleRollsBackAndKeepsTheHostsReason() async throws {
         let client = ScriptedSkillsClient([SkillSummary(name: "arxiv", category: "research", description: nil, path: nil,
                                                         disabled: false)])
-        client.toggleError = HermesCronRefusal(detail: "Profile 'research' does not exist.")
+        client.toggleError = HermesRefusal(detail: "Profile 'research' does not exist.")
         let model = SkillsViewModel(client: client)
 
         await model.load()

@@ -303,7 +303,7 @@ import XCTest
         let explained = await failures(Self.client { request in
             request.url?.path.hasPrefix("/api/fs/") == true ? .json(403, .object(["detail": .string(reason)])) : nil
         })
-        XCTAssertEqual(explained.read as? HermesCronRefusal, HermesCronRefusal(detail: reason))
+        XCTAssertEqual(explained.read as? HermesRefusal, HermesRefusal(detail: reason))
         XCTAssertEqual(explained.download as? BotArtifactFailure, .unavailable)
 
         let unexplained = await failures(Self.client { request in

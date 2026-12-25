@@ -70,10 +70,7 @@ import Foundation
     }
 
     func hostListing() async throws -> HermexPushHostListing? {
-        let client = BotClient(http: http)
-        defer { client.close() }
-        try await client.connect()
-        return HermexPushPlugin.hostListing(try await client.call(.pluginsList(profile: nil)))
+        HermexPushPlugin.hostListing(try await http.once(.pluginsList(profile: nil)))
     }
 
     private func readPluginRoute(_ rest: HermesREST) async throws -> BotJSON {

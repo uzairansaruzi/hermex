@@ -9,8 +9,7 @@ struct CronRecentCompletionsResponse: Decodable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        completions = ((try? container.decodeIfPresent([LossyCronRecentCompletion].self, forKey: .completions)) ?? nil)?
-            .compactMap(\.completion)
+        completions = container.decodeRowsIfPresent(forKey: .completions)
     }
 }
 
@@ -77,13 +76,5 @@ struct CronRecentCompletion: Decodable, Equatable, Identifiable {
 
     static func newestFirst(_ completions: [CronRecentCompletion]) -> [CronRecentCompletion] {
         completions.sorted { $0.completedAt > $1.completedAt }
-    }
-}
-
-private struct LossyCronRecentCompletion: Decodable {
-    let completion: CronRecentCompletion?
-
-    init(from decoder: Decoder) throws {
-        completion = try? CronRecentCompletion(from: decoder)
     }
 }

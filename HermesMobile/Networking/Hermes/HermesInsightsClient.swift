@@ -1,18 +1,9 @@
 import Foundation
 
-@MainActor final class HermesInsightsClient: InsightsDataClient {
+@MainActor struct HermesInsightsClient: InsightsDataClient {
     nonisolated var insightsFeatures: InsightsFeatures { .hermes }
+    let http: HermesConnection
     let profile: String
-    private let http: HermesConnection
-
-    convenience init(saved connection: BotConnection, server: URL, profile: String) {
-        self.init(http: HermesConnections.shared.connection(for: connection, server: server), profile: profile)
-    }
-
-    init(http: HermesConnection, profile: String) {
-        self.http = http
-        self.profile = profile
-    }
 
     func insights(days: Int) async throws -> InsightsResponse {
         async let usage = read(.analyticsUsage(days: days, profile: profile))
@@ -36,37 +27,23 @@ import Foundation
     func providerQuota(provider: String, refresh: Bool) async throws -> ProviderQuotaResponse {
         let reply = try await http.reply(.companionProviderQuota(provider: provider, profile: profile, refresh: refresh),
                                          deadline: .provisioning)
-        return try Self.quotaDecoder.decode(ProviderQuotaResponse.self, from: HermesCronClient.accepted(reply))
+        return try JSONDecoder.snakeCase.decode(ProviderQuotaResponse.self, from: HermesConnection.accepted(reply))
     }
 
     func sessions() async throws -> SessionsResponse { throw BotFailure.unsupported }
 
     private func read(_ rest: HermesREST) async throws -> BotJSON {
-        let reply: (body: Data, status: Int)
-        do { reply = try await http.reply(rest) } catch let error as URLError { throw APIError.network(underlying: error) }
+        let reply = try await http.answer(rest)
         let body = try? JSONDecoder().decode(BotJSON.self, from: reply.body)
         if reply.status == 503, body?["detail"]["error"].text?.hasPrefix("state_db") == true { throw HermesInsightsUnavailable() }
-        _ = try HermesCronClient.accepted(reply)
+        _ = try HermesConnection.accepted(reply)
         guard let body else { throw APIError.decoding(underlying: HermesInsightsShapeError()) }
         return body
     }
 
     private func gateway(_ call: HermesCall) async throws -> BotJSON {
-        let client = BotClient(http: http)
-        defer { client.close() }
-        do {
-            try await client.connect()
-            return try await client.call(call)
-        } catch BotFailure.rejected(5017) {
-            throw HermesInsightsUnavailable()
-        }
+        do { return try await http.once(call) } catch BotFailure.rejected(5017) { throw HermesInsightsUnavailable() }
     }
-
-    private static let quotaDecoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return decoder
-    }()
 }
 
 struct HermesInsightsUnavailable: LocalizedError, Equatable {

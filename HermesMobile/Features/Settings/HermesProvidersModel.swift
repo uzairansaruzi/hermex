@@ -65,7 +65,7 @@ final class HermesProvidersModel: APIKeyStore {
         readSerial += 1
         let serial = readSerial
         do {
-            let listed = try await client.environment.profiles()
+            let listed = try await client.http.profileNames()
             guard serial == readSerial else { return }
             profiles = listed.names
             if profile.map(listed.names.contains) != true {

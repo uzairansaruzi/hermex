@@ -6,7 +6,7 @@ struct ConnectedAppsView: View {
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
     init(connection: BotConnection, server: URL) {
-        _model = State(initialValue: ConnectedAppsModel(client: HermesConnectedAppsClient(saved: connection, server: server)))
+        _model = State(initialValue: ConnectedAppsModel(client: HermesConnectedAppsClient(http: HermesConnections.shared.connection(for: connection, server: server))))
     }
 
     var body: some View {

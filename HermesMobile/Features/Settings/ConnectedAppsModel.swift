@@ -56,7 +56,7 @@ final class ConnectedAppsModel {
         readSerial += 1
         let serial = readSerial
         do {
-            let listed = try await client.profiles()
+            let listed = try await client.http.profileNames()
             guard serial == readSerial else { return }
             profiles = listed.names
             if profile.map(listed.names.contains) != true {

@@ -236,7 +236,7 @@ struct HermesUpdateMachine: Equatable {
          now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }) {
         self.server = server
         self.makeClient = makeClient ?? {
-            (try? BotConnectionStore().load(server: server)).map { HermesUpdateClient(saved: $0, server: server) }
+            (try? BotConnectionStore().load(server: server)).map { HermesUpdateClient(http: HermesConnections.shared.connection(for: $0, server: server)) }
         }
         self.cadence = cadence
         self.sleep = sleep

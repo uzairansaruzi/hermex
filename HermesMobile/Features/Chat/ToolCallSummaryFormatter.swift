@@ -246,9 +246,9 @@ enum ToolCallSummaryFormatter {
     }
 
     private static func readRange(args: [String: JSONValue]) -> String? {
-        guard let offset = args["offset"]?.integer, offset > 0 else { return nil }
+        guard let offset = args["offset"]?.lossyInteger, offset > 0 else { return nil }
         guard let limitValue = args["limit"] else { return "L\(offset)" }
-        guard let limit = limitValue.integer, limit > 0 else { return nil }
+        guard let limit = limitValue.lossyInteger, limit > 0 else { return nil }
         guard limit > 1 else { return "L\(offset)" }
         let (end, overflow) = offset.addingReportingOverflow(limit - 1)
         return overflow ? nil : "L\(offset)-\(end)"
