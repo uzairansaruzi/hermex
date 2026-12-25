@@ -299,12 +299,7 @@ struct KanbanCardEditorView: View {
 
     private var modelPicker: some View {
         ModelPickerSheet(
-            configuration: ModelPickerConfiguration(
-                navigationTitle: "Choose Model", dismissTitle: "Done", dismissPlacement: .topBarTrailing,
-                customActionTitle: "Use Custom", requiresCustomProviderID: true,
-                showsCustomFavoriteStar: false, showsModelFavoriteStars: false,
-                showsCurrentCustomModelGroup: true, showsSavedCustomModelGroup: false, dismissesOnCommit: true
-            ),
+            configuration: .chooseModel,
             modelGroups: state.modelGroups ?? [], selectedModelID: state.modelOverride?.id,
             selectedModelProviderID: state.modelOverride?.providerID,
             isSelected: { $0.matchesSelection(modelID: state.modelOverride?.id, providerID: state.modelOverride?.providerID) },

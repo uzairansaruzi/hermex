@@ -53,7 +53,7 @@ enum BotProfileName {
     let server: URL
     let connection: BotConnection
     let source: BotProfile?
-    private(set) var draft: Draft
+    var draft: Draft
     private(set) var phase = Phase.editing
     private(set) var isLoading = false
     private(set) var outcomes: [Step: Outcome] = [:]
@@ -108,31 +108,11 @@ enum BotProfileName {
     var needsAttention: Bool { note != nil || outcomes.values.contains { $0 != .done } }
 
     func setTitle(_ value: String) { draft.title = value; draft.appearance.title = value }
-    func setRole(_ value: String) { draft.role = value }
-    func setModel(_ value: ModelCatalogOption?) { draft.model = value }
-    func setSharesCredentials(_ value: Bool) { draft.sharesCredentials = value }
-    func setInstructions(_ value: String) { draft.instructions = value }
-    func setSkipsBundledSkills(_ value: Bool) { draft.skipsBundledSkills = value }
-    func setShape(_ shape: BotAvatarShape) {
-        draft.appearance.shape = shape.rawValue; draft.appearance.custom = true; draft.appearance.imageKind = "shape"
-        draft.appearance.generated = nil
-    }
-    func setGenerated(_ generated: BotGeneratedAvatar) {
-        if draft.appearance.shape.flatMap(BotAvatarShape.init(rawValue:)) == nil { draft.appearance.shape = BotAvatarShape.circle.rawValue }
-        draft.appearance.generated = generated; draft.appearance.custom = true; draft.appearance.imageKind = "shape"
-    }
     var holdsConnection: Bool { wire != nil }
 
     func sendAvatarPrompt(_ prompt: String) async throws -> String {
         guard let client = wire else { throw BotFailure.stale }
         return try await BotAvatarGeneration.ask(prompt, profile: "default", transport: client, validateDispatch: validate(generation))
-    }
-    func setColor(_ hex: String) {
-        if draft.appearance.shape.flatMap(BotAvatarShape.init(rawValue:)) == nil { draft.appearance.shape = BotAvatarShape.circle.rawValue }
-        draft.appearance.color = hex; draft.appearance.custom = true; draft.appearance.imageKind = "shape"
-    }
-    func setExpression(_ expression: BotAvatarExpression) {
-        draft.appearance.expression = expression == .neutral ? nil : expression.rawValue
     }
 
     func load() async {

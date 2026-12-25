@@ -55,6 +55,19 @@ struct ModelPickerConfiguration {
         dismissesOnCommit: false
     )
 
+    static let chooseModel = ModelPickerConfiguration(
+        navigationTitle: "Choose Model",
+        dismissTitle: "Done",
+        dismissPlacement: .topBarTrailing,
+        customActionTitle: "Use Custom",
+        requiresCustomProviderID: true,
+        showsCustomFavoriteStar: false,
+        showsModelFavoriteStars: false,
+        showsCurrentCustomModelGroup: true,
+        showsSavedCustomModelGroup: false,
+        dismissesOnCommit: true
+    )
+
     static let cronJob = ModelPickerConfiguration(
         navigationTitle: "Task Model",
         dismissTitle: "Cancel",

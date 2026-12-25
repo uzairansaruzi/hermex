@@ -27,6 +27,36 @@ struct BotProfileAppearance: Equatable, Sendable {
         }
     }
 
+    mutating func pick(_ picked: BotAvatarShape) {
+        shape = picked.rawValue
+        generated = nil
+        showShape()
+    }
+
+    mutating func pick(_ picked: BotGeneratedAvatar) {
+        generated = picked
+        showShape()
+    }
+
+    mutating func pick(color hex: String) {
+        color = hex
+        showShape()
+    }
+
+    mutating func pick(_ picked: BotAvatarExpression) {
+        expression = picked == .neutral ? nil : picked.rawValue
+    }
+
+    mutating func reset() {
+        shape = nil; color = nil; expression = nil; generated = nil
+        custom = false; imageKind = nil
+    }
+
+    private mutating func showShape() {
+        if shape.flatMap(BotAvatarShape.init(rawValue:)) == nil { shape = BotAvatarShape.circle.rawValue }
+        custom = true; imageKind = "shape"
+    }
+
     func merging(into received: [String: BotJSON]) -> [String: BotJSON] {
         var result = received
         Self.set(title, key: "title", in: &result)
