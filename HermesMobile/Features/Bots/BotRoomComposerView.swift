@@ -279,18 +279,26 @@ enum BotRoomMentions {
 }
 
 struct BotRoomActionCard: View {
+    private static let cornerRadius: CGFloat = 14
+
     let reader: BotRoomReader
     let action: BotRoomAction
     @State private var confirmingDiscard: BotRoomAction?
     var body: some View {
         if let approval = action.approval {
-            BotPendingRequestCard(request: .approval(approval), identity: identity,
-                isEnabled: reader.mayAct(action), canStop: reader.mayStop,
-                isAnswering: reader.busy && reader.inactiveActions.contains(action.id), resolution: nil,
-                onApprove: { choice in Task { await reader.act(action, choice: choice) } },
-                onAnswer: { _ in }, onSkip: {}, onCredential: { _ in },
-                onStop: { Task { await reader.stop() } }, onConnection: { _ in },
-                summary: reader.summaryPresentation(for: action))
+            let content = approval.requestContent(pendingCount: 1)
+            ApprovalRequestCard(
+                content: content, identity: identity,
+                isResponding: !reader.mayAct(action) || reader.busy && reader.inactiveActions.contains(action.id),
+                errorMessage: nil,
+                onChoice: { choice in
+                    guard let answer = BotApprovalRequest.Choice(rawValue: choice.rawValue) else { return }
+                    Task { await reader.act(action, choice: answer) }
+                },
+                summary: reader.summaryPresentation(for: action)
+            )
+            .pendingRequestCardSurface(cornerRadius: Self.cornerRadius)
+            .id(approval.requestID)
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 Text(identity).font(AppFont.footnote(weight: .semibold)).foregroundStyle(.appSecondary)
@@ -314,7 +322,7 @@ struct BotRoomActionCard: View {
             }
             .buttonStyle(.bordered).buttonBorderShape(.capsule)
             .padding(16).frame(maxWidth: 560, alignment: .leading)
-            .pendingRequestCardSurface(cornerRadius: BotPendingRequestCard.cornerRadius)
+            .pendingRequestCardSurface(cornerRadius: Self.cornerRadius)
         }
     }
     private var identity: String {

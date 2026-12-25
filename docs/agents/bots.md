@@ -276,7 +276,7 @@ the engine's `answer`. Each takes the clarification's slot above the composer, c
 to its bar while the transcript stays readable. An approval shows as `ApprovalRequestCard`
 with only the host's choices (`ApprovalScope.Host.hermes`, #1584); a question, a sudo or secret
 prompt, a Desktop task and a connection operation show as the Bot request card, whose copy
-names Hermes, or the bot in a bot's chat (`HermesRequestSubject`; the Desktop-task and
+names Hermes, in a bot's chat too (the Desktop-task and
 connection bodies live in `Features/Chat/HermesRequestCards.swift`). A Desktop task is shown,
 never answered: its card keeps the chat's Stop, which asks first only when something else
 would be lost. A connection operation follows the rules below, answered

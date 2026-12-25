@@ -338,7 +338,7 @@ import Observation
             revision += 1
             if outcome == .uncertain {
                 guard open.contains(where: { $0.pending?.requestID == action.requestID }) else { return outcome }
-                fail(BotRequestResolution(requestID: action.requestID, outcome: .uncertain).message(.hermes), about: action.requestID)
+                fail(BotRequestResolution(requestID: action.requestID, outcome: .uncertain).message, about: action.requestID)
                 return outcome
             }
             open.removeAll { $0.pending?.requestID == action.requestID }

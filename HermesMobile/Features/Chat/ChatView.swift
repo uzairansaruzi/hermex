@@ -2001,7 +2001,6 @@ struct ChatView: View {
                 canStop: !viewModel.isCancellingStream,
                 isAnswering: requests.answeringRequestID != nil,
                 resolution: requests.onScreenResolution,
-                onApprove: { _ in },
                 onAnswer: { answers in
                     guard let action = requests.prepareAnswer() else { return }
                     Task {
@@ -2025,7 +2024,6 @@ struct ChatView: View {
                     guard let action = requests.prepareAnswer() else { return }
                     Task { await requests.respondToConnection(action, answer) }
                 },
-                subject: .hermes,
                 questionDraft: requests.questionDraft,
                 compact: maximumExpandedHeight < 240
             )

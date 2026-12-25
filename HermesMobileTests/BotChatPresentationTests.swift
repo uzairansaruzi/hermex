@@ -322,8 +322,8 @@ private struct CredentialCardHarnessView: View {
     var body: some View {
         BotPendingRequestCard(
             request: model.request, identity: "Fixture Mac", isEnabled: true, canStop: true,
-            isAnswering: false, resolution: nil, onApprove: { _ in }, onAnswer: { _ in }, onSkip: {},
-            onCredential: onCredential, onStop: {}, onConnection: onConnection
+            isAnswering: false, resolution: nil, onAnswer: { _ in }, onSkip: {},
+            onCredential: onCredential, onStop: {}, onConnection: onConnection, questionDraft: BotQuestionDraft()
         )
     }
 }

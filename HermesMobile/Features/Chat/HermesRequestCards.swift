@@ -1,14 +1,9 @@
 import SwiftUI
 import UIKit
 
-enum HermesRequestSubject {
-    case bot, hermes
-}
-
 struct HermesDesktopTaskRequestBody: View {
     let task: BotDesktopTaskRequest
     let identity: String
-    let subject: HermesRequestSubject
     let canStop: Bool
     let onStop: () -> Void
 
@@ -17,7 +12,7 @@ struct HermesDesktopTaskRequestBody: View {
             systemImage: "desktopcomputer", tint: Color(.appTextSecondary),
             title: String(localized: "Hermes Desktop is handling this"), identity: identity
         )
-        Text(task.kind.title(subject))
+        Text(task.kind.title)
             .font(AppFont.subheadline())
             .foregroundStyle(.appPrimary)
             .fixedSize(horizontal: false, vertical: true)
@@ -32,7 +27,6 @@ struct HermesDesktopTaskRequestBody: View {
 struct HermesConnectionRequestBody: View {
     let operation: BotConnectionOperation
     let identity: String
-    let subject: HermesRequestSubject
     let isEnabled: Bool
     let isAnswering: Bool
     let onConnection: (BotConnectionOperation.Answer) -> Void
@@ -46,7 +40,7 @@ struct HermesConnectionRequestBody: View {
                 .font(AppFont.subheadline(weight: .semibold))
         }
         ForEach(operation.targets) { target in
-            HermesConnectionTargetRow(target: target, subject: subject, isEnabled: isEnabled, isAnswering: isAnswering,
+            HermesConnectionTargetRow(target: target, isEnabled: isEnabled, isAnswering: isAnswering,
                                       onConnection: onConnection)
         }
         Button { onConnection(.continueWithout) } label: {
@@ -59,7 +53,6 @@ struct HermesConnectionRequestBody: View {
 
 private struct HermesConnectionTargetRow: View {
     let target: BotConnectionOperation.Target
-    let subject: HermesRequestSubject
     let isEnabled: Bool
     let isAnswering: Bool
     let onConnection: (BotConnectionOperation.Answer) -> Void
@@ -144,17 +137,10 @@ private struct HermesConnectionTargetRow: View {
         if target.finishesOnTheMac {
             Text("Finish on the Mac.").font(AppFont.caption(weight: .semibold))
         } else if target.linkToOpen == nil, target.canSkip, !target.canConnect, target.state == .failed || target.state == .expired {
-            Text(retryLine)
+            Text("Skip it and ask Hermes to try again.")
                 .font(AppFont.caption())
                 .foregroundStyle(.appSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var retryLine: String {
-        switch subject {
-        case .bot: return String(localized: "Skip it and ask the bot to try again.")
-        case .hermes: return String(localized: "Skip it and ask Hermes to try again.")
         }
     }
 

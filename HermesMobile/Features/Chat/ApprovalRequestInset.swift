@@ -113,10 +113,11 @@ struct ApprovalTargetDetails: View {
 
 struct ApprovalRequestCard: View {
     let content: ApprovalRequestContent
+    var identity: String? = nil
     let isResponding: Bool
     let errorMessage: String?
     let onChoice: (ApprovalChoice) -> Void
-    let onSkipAll: () -> Void
+    var onSkipAll: (() -> Void)? = nil
     var summary: ApprovalSummaryPresentation? = nil
     @Environment(\.pendingRequestExpansion) private var expansion
     @AppStorage(ApprovalSummaries.enabledKey) private var explainsApprovals = ApprovalSummaries.enabledByDefault
@@ -145,8 +146,13 @@ struct ApprovalRequestCard: View {
                 .foregroundStyle(.orange)
                 .accessibilityHidden(true)
 
-            Text(content.target?.title ?? String(localized: "Approval required"))
-                .font(AppFont.headline())
+            VStack(alignment: .leading, spacing: 4) {
+                Text(content.target?.title ?? String(localized: "Approval required"))
+                    .font(AppFont.headline())
+                if let identity {
+                    Text(identity).font(AppFont.caption()).foregroundStyle(.appSecondary)
+                }
+            }
 
             Spacer(minLength: 8)
 

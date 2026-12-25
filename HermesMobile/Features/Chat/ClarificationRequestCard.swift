@@ -583,7 +583,7 @@ extension BotPendingRequest {
         switch self {
         case .question(let question): return ClarificationRequestBar.summary(for: question.questions.first?.prompt ?? "")
         case .credential(let credential): return credential.title
-        case .desktopTask(let task): return task.kind.title(.hermes)
+        case .desktopTask(let task): return task.kind.title
         case .connection: return String(localized: "Connect apps")
         case .approval: return ""
         }
