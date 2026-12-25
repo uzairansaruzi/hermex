@@ -47,75 +47,40 @@ enum ReviewWordDiff {
             return Pair(deletion: [], addition: [])
         }
 
-        let deletionTokens = tokenize(deletion)
-        let additionTokens = tokenize(addition)
-        let operations = diff(deletionTokens, additionTokens)
-
-        var deletionSpans: [Span] = []
-        var additionSpans: [Span] = []
-        for (offset, operation) in operations.enumerated() {
-            let isLast = offset == operations.count - 1
-            switch operation {
-            case .equal(let token):
-                pushOrJoin(Span(isChanged: false, text: token), into: &deletionSpans, isLast: isLast)
-                pushOrJoin(Span(isChanged: false, text: token), into: &additionSpans, isLast: isLast)
-            case .removed(let token):
-                pushOrJoin(Span(isChanged: true, text: token), into: &deletionSpans, isLast: isLast)
-            case .added(let token):
-                pushOrJoin(Span(isChanged: true, text: token), into: &additionSpans, isLast: isLast)
+        let old = tokenize(deletion)
+        let new = tokenize(addition)
+        var removed: Set<Int> = []
+        var inserted: Set<Int> = []
+        for change in new.difference(from: old) {
+            switch change {
+            case .remove(let offset, _, _): removed.insert(offset)
+            case .insert(let offset, _, _): inserted.insert(offset)
             }
         }
 
-        let deletionRanges = trimmed(mergeNearby(ranges(from: deletionSpans)), in: deletion)
-        let additionRanges = trimmed(mergeNearby(ranges(from: additionSpans)), in: addition)
+        let deletionRanges = trimmed(ranges(of: removed, in: old), in: deletion)
+        let additionRanges = trimmed(ranges(of: inserted, in: new), in: addition)
         return Pair(
             deletion: passesGates(deletionRanges, in: deletion) ? deletionRanges : [],
             addition: passesGates(additionRanges, in: addition) ? additionRanges : []
         )
     }
 
-    private struct Span {
-        var isChanged: Bool
-        var text: String
-    }
-
-    private static func pushOrJoin(_ span: Span, into spans: inout [Span], isLast: Bool) {
-        guard let last = spans.last, !isLast else {
-            spans.append(span)
-            return
-        }
-        let joinsSameKind = span.isChanged == last.isChanged
-        let joinsSingleNeutral = !span.isChanged && span.text.count == 1 && last.isChanged
-        if joinsSameKind || joinsSingleNeutral {
-            spans[spans.count - 1].text += span.text
-            return
-        }
-        spans.append(span)
-    }
-
-    private static func ranges(from spans: [Span]) -> [Range<Int>] {
+    private static func ranges(of changed: Set<Int>, in tokens: [String]) -> [Range<Int>] {
         var ranges: [Range<Int>] = []
-        var offset = 0
-        for span in spans {
-            let next = offset + span.text.count
-            if span.isChanged, next > offset {
-                ranges.append(offset..<next)
+        var start = 0
+        for (index, token) in tokens.enumerated() {
+            let end = start + token.count
+            if changed.contains(index) {
+                if let last = ranges.last, start - last.upperBound <= 1 {
+                    ranges[ranges.count - 1] = last.lowerBound..<end
+                } else {
+                    ranges.append(start..<end)
+                }
             }
-            offset = next
+            start = end
         }
         return ranges
-    }
-
-    private static func mergeNearby(_ ranges: [Range<Int>]) -> [Range<Int>] {
-        var merged: [Range<Int>] = []
-        for range in ranges {
-            if let previous = merged.last, range.lowerBound - previous.upperBound <= 1 {
-                merged[merged.count - 1] = previous.lowerBound..<range.upperBound
-            } else {
-                merged.append(range)
-            }
-        }
-        return merged
     }
 
     private static func trimmed(_ ranges: [Range<Int>], in content: String) -> [Range<Int>] {
@@ -163,59 +128,6 @@ enum ReviewWordDiff {
         }
         if !current.isEmpty { tokens.append(current) }
         return tokens
-    }
-
-    private enum Operation {
-        case equal(String)
-        case removed(String)
-        case added(String)
-    }
-
-    private static func diff(_ old: [String], _ new: [String]) -> [Operation] {
-        let rows = old.count
-        let columns = new.count
-        var table = [Int](repeating: 0, count: (rows + 1) * (columns + 1))
-        let stride = columns + 1
-        if rows > 0, columns > 0 {
-            for row in (0..<rows).reversed() {
-                for column in (0..<columns).reversed() {
-                    if old[row] == new[column] {
-                        table[(row) * stride + column] = table[(row + 1) * stride + column + 1] + 1
-                    } else {
-                        table[(row) * stride + column] = max(
-                            table[(row + 1) * stride + column],
-                            table[(row) * stride + column + 1]
-                        )
-                    }
-                }
-            }
-        }
-
-        var operations: [Operation] = []
-        var row = 0
-        var column = 0
-        while row < rows, column < columns {
-            if old[row] == new[column] {
-                operations.append(.equal(old[row]))
-                row += 1
-                column += 1
-            } else if table[(row + 1) * stride + column] >= table[row * stride + column + 1] {
-                operations.append(.removed(old[row]))
-                row += 1
-            } else {
-                operations.append(.added(new[column]))
-                column += 1
-            }
-        }
-        while row < rows {
-            operations.append(.removed(old[row]))
-            row += 1
-        }
-        while column < columns {
-            operations.append(.added(new[column]))
-            column += 1
-        }
-        return operations
     }
 }
 
