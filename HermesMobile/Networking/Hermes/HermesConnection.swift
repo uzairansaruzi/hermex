@@ -57,6 +57,7 @@ import OSLog
     private(set) var refreshInFlight: Task<String, Error>?
     let serial: Int
     private static var connectionCount = 0
+    private static let replyCacheBytes = 8 * 1024 * 1024
 
     init(connection: BotConnection, configuration: URLSessionConfiguration = .ephemeral,
          gateway: HermesGateway.Options = HermesGateway.Options()) {
@@ -77,6 +78,8 @@ import OSLog
         transfer.timeoutIntervalForRequest = 60
         transfer.timeoutIntervalForResource = 7 * 24 * 60 * 60
         transfer.httpCookieStorage = standard.httpCookieStorage
+        standard.urlCache = URLCache(memoryCapacity: Self.replyCacheBytes, diskCapacity: 0)
+        standard.requestCachePolicy = .reloadRevalidatingCacheData
         session = URLSession(configuration: standard)
         provisioningSession = URLSession(configuration: provisioning)
         transferSession = URLSession(configuration: transfer)

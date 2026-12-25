@@ -8,6 +8,12 @@ Area: performance
 
 Lives in: `HermesMobile/Networking/APIClient.swift`
 
+## Let the host answer an unchanged Hermes reply with a 304
+
+Hermes 1.0.0 sends each page of a session list with an `ETag` and `Cache-Control: no-cache`, and URLSession checks a stored reply with the host by itself. The 512 KB cache an ephemeral configuration starts with is too small to store a full list page, so every reload downloaded the whole list. `HermesConnection` gives its REST session an 8 MB cache in memory only, which goes away with the connection, so a server's replies never reach the disk or another server. The policy must be `.reloadRevalidatingCacheData`: under the default one, a larger cache shows a reply that has a `Last-Modified` and no `Cache-Control`, such as a workspace file, without asking whether it changed.
+
+Lives in: `HermesMobile/Networking/Hermes/HermesConnection.swift`
+
 ## Decode the plugin catalog off the main thread
 
 `HermesPluginsClient` decodes the host's plugin catalog off the main thread because it runs to megabytes.

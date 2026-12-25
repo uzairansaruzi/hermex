@@ -1718,7 +1718,8 @@ final class SessionListViewModel {
         wire.onEvent = { [weak self, weak wire] event in
             guard let self, let wire, self.hermesWire === wire, self.hermesIsListening else { return }
             switch event["type"].text {
-            case "sessions.changed": self.noteHermesChange()
+            case "sessions.changed":
+                if !self.changedOnlyOtherProfiles(event["payload"]) { self.noteHermesChange() }
             case "projects.changed": self.noteHermesProjectsChange()
             default: break
             }
@@ -2255,6 +2256,12 @@ final class SessionListViewModel {
                 await self.resumeCoveredHermes(byChat: covering, forceRead: wasReadingStatus)
             }
         }
+    }
+
+    private func changedOnlyOtherProfiles(_ payload: BotJSON) -> Bool {
+        let others = Set(hermesProfiles).subtracting(hermesListedProfiles)
+        guard let changed = payload["profiles"].list, !changed.isEmpty else { return false }
+        return changed.allSatisfy { $0.text.map(others.contains) == true }
     }
 
     private func noteHermesChange() {
