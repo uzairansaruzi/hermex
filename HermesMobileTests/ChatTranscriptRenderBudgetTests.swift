@@ -512,9 +512,6 @@ final class ChatTranscriptReflowTests: XCTestCase {
         defer { window.isHidden = true; window.rootViewController = nil }
         await layOut(window)
 
-        func replies(in view: UIView) -> [UIView] {
-            (view is ResponseSelectionInput ? [view] : []) + view.subviews.flatMap(replies(in:))
-        }
         let reply = try XCTUnwrap(replies(in: window).first)
         let frame = reply.convert(reply.bounds, to: window)
         XCTAssertGreaterThanOrEqual(frame.minX, 0)

@@ -208,12 +208,12 @@ import Observation
         XCTAssertNil(controls.confirmation)
 
         chat.turn.settings.disconnect()
-        chat.receive(.object(["session_id": .string("tip"), "seq": .number(1), "type": .string("session.info"),
-                              "payload": .object(["running": .bool(false), "model": .string("claude-sonnet")])]))
-        chat.receive(.object(["session_id": .string("tip"), "seq": .number(2), "type": .string("session.updated"),
-                              "payload": .object(["status": .string("confirmation_required"), "confirm_required": .bool(true),
-                                                  "confirm": .string("t9"), "confirm_message": .string("Opus costs about 5x more."),
-                                                  "payload": .object(["model": .string("claude-opus"), "provider": .string("anthropic")])])]))
+        chat.receive(Self.frame(1, "session.info", ["running": .bool(false), "model": .string("claude-sonnet")]))
+        chat.receive(Self.frame(2, "session.updated", [
+            "status": .string("confirmation_required"), "confirm_required": .bool(true),
+            "confirm": .string("t9"), "confirm_message": .string("Opus costs about 5x more."),
+            "payload": .object(["model": .string("claude-opus"), "provider": .string("anthropic")])
+        ]))
         XCTAssertNil(controls.confirmation)
         await chat.turn.settings.connect(runtime: "tip", attempt: chat.turn.engine.generation)
         let shown = try XCTUnwrap(controls.confirmation)
@@ -259,8 +259,7 @@ import Observation
         let chat = await openChat(canonical: true)
         chat.host.always("model.options", .init(result: Self.catalog(active: "claude-opus")))
         await chat.turn.settings.controls.reload()
-        chat.receive(.object(["session_id": .string("tip"), "seq": .number(1), "type": .string("session.info"),
-                              "payload": .object(["fast": .bool(true)])]))
+        chat.receive(Self.frame(1, "session.info", ["fast": .bool(true)]))
         await waitUntil("fast") { chat.model.composerFastMode == true }
         chat.host.always("config.set", .init(result: try settingsFixture("fast_normal")["result"]))
 

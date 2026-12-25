@@ -155,12 +155,7 @@ import Observation
         let chat = await openChat(pages: [0: [row(1, "user", "Inspect")]])
         chat.receive(event(1, "message.start"))
         chat.pages.set(0, twoRoundRows)
-        let snapshot = resume(running: true, inflight: ["user": .string("Inspect")], startedAt: 1_790_000_001)
-        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 6)))
-        chat.host.next("session.resume", .init(result: snapshot))
-        chat.host.next("session.resume", .init(result: snapshot))
-        chat.receive(event(5, "message.delta", ["text": .string("gap")]))
-        await waitUntil("rebuilt rounds") { chat.turn.engine.connectionState == .connected }
+        await rebuildAfterGap(chat, resume(running: true, inflight: ["user": .string("Inspect")], startedAt: 1_790_000_001))
         let anchor = try XCTUnwrap(chat.model.streamingAssistantMessageID)
         let archived = try XCTUnwrap(chat.model.activitiesByAnchorID[anchor])
         XCTAssertEqual(activityLabels(archived), ["Look first.", "terminal", "Look first.", "search_files"])
@@ -506,12 +501,7 @@ import Observation
         let tools = (4...123).map { row($0, "tool", "output \($0)") }
         chat.pages.set(0, Array(tools.suffix(100)))
         chat.pages.set(100, [row(1, "user", "Hi"), row(2, "assistant", "Hello."), row(3, "user", "Next")] + tools.prefix(20))
-        let snapshot = resume(running: true, inflight: ["user": .string("Next"), "assistant": .string("Partial reply")])
-        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 6)))
-        chat.host.next("session.resume", .init(result: snapshot))
-        chat.host.next("session.resume", .init(result: snapshot))
-        chat.receive(event(5, "message.delta", ["text": .string("lost the middle")]))
-        await waitUntil("rebuilt") { chat.turn.engine.connectionState == .connected }
+        await rebuildAfterGap(chat, resume(running: true, inflight: ["user": .string("Next"), "assistant": .string("Partial reply")]))
         chat.model.flushPendingStreamingContent()
         XCTAssertEqual(chat.pages.offsets, [0, 0, 100])
         XCTAssertEqual(chat.model.messages.map(\.content), ["Hi", "Hello.", "Next", "Partial reply"])
@@ -561,12 +551,25 @@ import Observation
         chat.receive(event(1, "message.start"))
         chat.receive(event(2, "tool.start", ["tool_id": .string("call_4"), "name": .string("terminal")]))
         chat.pages.set(0, Array(midToolRows.dropLast()))
-        let snapshot = resume(running: true, inflight: ["user": .string(prompt)], startedAt: startedAt)
+        await rebuildAfterGap(chat, resume(running: true, inflight: ["user": .string(prompt)], startedAt: startedAt))
+    }
+
+    private func rebuildAfterGap(_ chat: Chat, _ snapshot: BotJSON, frame: BotJSON? = nil) async {
         chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 6)))
         chat.host.next("session.resume", .init(result: snapshot))
         chat.host.next("session.resume", .init(result: snapshot))
-        chat.receive(event(5, "message.delta", ["text": .string("lost the middle")]))
+        chat.receive(frame ?? event(5, "message.delta", ["text": .string("lost the middle")]))
         await waitUntil("rebuilt") { chat.turn.engine.connectionState == .connected }
+    }
+
+    private func serve(_ rows: [BotJSON]) {
+        _ = HermesHostFixture.configuration { request in
+            guard let url = request.url, url.path == Self.path,
+                  let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                  let offset = items.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
+                  let limit = items.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
+            return .json(200, .object(["messages": .array(Array(rows.dropLast(offset).suffix(limit)))]))
+        }
     }
 
     func testARebuiltTurnWithoutAFullReceiptReReadsItsRowsAtItsEnd() async throws {
@@ -647,11 +650,7 @@ import Observation
             row(6, "assistant", "Then the logs.", ["tool_calls": .array([call("call_6", "terminal", "{}")])]),
             row(7, "tool", "{}", ["tool_call_id": .string("call_6"), "tool_name": .string("terminal")])
         ])
-        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 6)))
-        chat.host.next("session.resume", .init(result: snapshot))
-        chat.host.next("session.resume", .init(result: snapshot))
-        chat.receive(event(5, "message.delta", ["text": .string("lost the middle")]))
-        await waitUntil("rebuilt") { chat.turn.engine.connectionState == .connected }
+        await rebuildAfterGap(chat, snapshot)
         chat.model.flushPendingStreamingContent()
     }
 
@@ -666,12 +665,8 @@ import Observation
         chat.receive(event(1, "message.start"))
         chat.receive(event(2, "tool.start", ["tool_id": .string("call_4"), "name": .string("terminal")]))
         chat.pages.set(0, midToolRows)
-        let snapshot = resume(running: true, inflight: ["user": .string("Next")], startedAt: 1_790_000_003)
-        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 6)))
-        chat.host.next("session.resume", .init(result: snapshot))
-        chat.host.next("session.resume", .init(result: snapshot))
-        chat.receive(event(5, "tool.complete", ["tool_id": .string("call_4"), "name": .string("terminal")]))
-        await waitUntil("rebuilt") { chat.turn.engine.connectionState == .connected }
+        await rebuildAfterGap(chat, resume(running: true, inflight: ["user": .string("Next")], startedAt: 1_790_000_003),
+                              frame: event(5, "tool.complete", ["tool_id": .string("call_4"), "name": .string("terminal")]))
     }
 
     func testAFailedReadShowsTheLoadErrorAndTheRetryReadsAgain() async {
@@ -713,16 +708,6 @@ import Observation
         await find.run(try XCTUnwrap(find.request), rows: tail, streamingID: nil, hidesAttachmentPaths: true)
         find.liveHasOlder = chat.model.hasOlderMessages
 
-        func serve(_ rows: [BotJSON]) {
-            _ = HermesHostFixture.configuration { request in
-                guard let url = request.url, url.path == Self.path,
-                      let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-                      let offset = items.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
-                      let limit = items.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
-                return .json(200, .object(["messages": .array(Array(rows.dropLast(offset).suffix(limit)))]))
-            }
-        }
-
         let declaration = row(1, "assistant", "", [
             "tool_calls": .array((2...11).map { call("file-\($0)", "read", #"{"path":"notes"}"#) })
         ])
@@ -756,15 +741,6 @@ import Observation
         let history = (1...400).map { $0 == 120 || $0 == 250 ? row($0, "user", "Needle \($0)") : alternating($0) }
         let chat = await openChat(pages: [0: Array(history.suffix(100))])
         let jump = try XCTUnwrap(chat.model.promptJump)
-        func serve(_ rows: [BotJSON]) {
-            _ = HermesHostFixture.configuration { request in
-                guard let url = request.url, url.path == Self.path,
-                      let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-                      let offset = items.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
-                      let limit = items.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
-                return .json(200, .object(["messages": .array(Array(rows.dropLast(offset).suffix(limit)))]))
-            }
-        }
         let find = ChatFind()
         find.open()
         find.query = "needle"
@@ -795,13 +771,7 @@ import Observation
         let jump = try XCTUnwrap(chat.model.promptJump)
         let source = try XCTUnwrap(jump.source)
         let rows = [row(900, "user", "Copied prompt")] + (1...330).map(alternating)
-        _ = HermesHostFixture.configuration { request in
-            guard let url = request.url, url.path == Self.path,
-                  let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-                  let offset = items.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
-                  let limit = items.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
-            return .json(200, .object(["messages": .array(Array(rows.dropLast(offset).suffix(limit)))]))
-        }
+        serve(rows)
         let match = try await jump.select(HermesPromptJump.EarlierMessage(source: source, rowID: 900, offset: 230))
         XCTAssertEqual(jump.page?.rows.first { $0.renderID == match }?.message.rowID, 900)
     }

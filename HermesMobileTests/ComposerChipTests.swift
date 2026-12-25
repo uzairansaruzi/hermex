@@ -456,19 +456,11 @@ final class ComposerChipPresentationTests: XCTestCase {
         let host = UIHostingController(
             rootView: ComposerPresentationHarness(state: state, updateRevision: 0)
         )
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        window.rootViewController = host
-        window.makeKeyAndVisible()
-        defer {
-            window.endEditing(true)
-            window.isHidden = true
-            window.rootViewController = nil
-        }
+        let window = try show(host, size: CGSize(width: 390, height: 844))
+        defer { cleanUp(window) }
 
         host.view.layoutIfNeeded()
-        let editor = try XCTUnwrap(descendants(of: host.view).compactMap { $0 as? ComposerChipTextView }.first)
+        let editor = try XCTUnwrap(findEditor(in: host.view))
         XCTAssertTrue(editor.becomeFirstResponder())
         host.rootView = ComposerPresentationHarness(state: state, updateRevision: 1)
         await Task.yield()
@@ -485,9 +477,7 @@ final class ComposerChipPresentationTests: XCTestCase {
         await Task.yield()
         host.view.layoutIfNeeded()
 
-        let updatedEditor = try XCTUnwrap(
-            descendants(of: host.view).compactMap { $0 as? ComposerChipTextView }.first
-        )
+        let updatedEditor = try XCTUnwrap(findEditor(in: host.view))
         XCTAssertTrue(updatedEditor === editor)
         XCTAssertTrue(updatedEditor.isFirstResponder)
         XCTAssertEqual(editObserver.processedEditCount, 0)
@@ -499,18 +489,10 @@ final class ComposerChipPresentationTests: XCTestCase {
         state.text = "draft "
         state.selection = ComposerSelection(range: NSRange(location: 6, length: 0))
         let host = UIHostingController(rootView: ComposerPresentationHarness(state: state, updateRevision: 0))
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        window.rootViewController = host
-        window.makeKeyAndVisible()
-        defer {
-            window.endEditing(true)
-            window.isHidden = true
-            window.rootViewController = nil
-        }
+        let window = try show(host, size: CGSize(width: 390, height: 844))
+        defer { cleanUp(window) }
         host.view.layoutIfNeeded()
-        let editor = try XCTUnwrap(descendants(of: host.view).compactMap { $0 as? ComposerChipTextView }.first)
+        let editor = try XCTUnwrap(findEditor(in: host.view))
         XCTAssertTrue(editor.becomeFirstResponder())
         editor.setMarkedText("にほん", selectedRange: NSRange(location: 3, length: 0))
         XCTAssertNotNil(editor.markedTextRange)
@@ -526,18 +508,10 @@ final class ComposerChipPresentationTests: XCTestCase {
         state.selection = ComposerSelection(range: NSRange(location: 3, length: 0))
         state.isFocused = false
         let host = UIHostingController(rootView: ComposerPresentationHarness(state: state, updateRevision: 0))
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        window.rootViewController = host
-        window.makeKeyAndVisible()
-        defer {
-            window.endEditing(true)
-            window.isHidden = true
-            window.rootViewController = nil
-        }
+        let window = try show(host, size: CGSize(width: 390, height: 844))
+        defer { cleanUp(window) }
         host.view.layoutIfNeeded()
-        let editor = try XCTUnwrap(descendants(of: host.view).compactMap { $0 as? ComposerChipTextView }.first)
+        let editor = try XCTUnwrap(findEditor(in: host.view))
         func draft() -> ComposerVoiceDraftState {
             ComposerVoiceDraftState(text: state.text, selection: state.selection)
         }
@@ -559,10 +533,6 @@ final class ComposerChipPresentationTests: XCTestCase {
         XCTAssertTrue(editor.becomeFirstResponder())
         editor.insertText("x")
         XCTAssertNil(session.update(for: "late", current: draft()))
-    }
-
-    private func descendants(of view: UIView) -> [UIView] {
-        [view] + view.subviews.flatMap { descendants(of: $0) }
     }
 }
 
@@ -720,7 +690,7 @@ final class ComposerFocusTransitionTests: XCTestCase {
         let host = UIHostingController(rootView: ComposerPresentationHarness(state: state, updateRevision: 0))
         var editor: ComposerChipTextView?
         try withPopTransition(content: host.view, child: host, beforePush: {
-            editor = self.findEditor(in: host.view)
+            editor = findEditor(in: host.view)
             XCTAssertEqual(editor?.becomeFirstResponder(), true)
         }) { root in
             XCTAssertEqual(editor?.becomeFirstResponder(), false)
@@ -739,7 +709,7 @@ final class ComposerFocusTransitionTests: XCTestCase {
         let host = UIHostingController(rootView: ComposerPresentationHarness(state: state, updateRevision: 0))
         var editor: ComposerChipTextView?
         try withPopTransition(content: host.view, child: host, beforePush: {
-            editor = self.findEditor(in: host.view)
+            editor = findEditor(in: host.view)
             XCTAssertEqual(editor?.becomeFirstResponder(), true)
             XCTAssertTrue(state.isFocused)
         }) { root in
@@ -749,10 +719,6 @@ final class ComposerFocusTransitionTests: XCTestCase {
             XCTAssertEqual(editor?.isFirstResponder, true)
             XCTAssertTrue(state.isFocused)
         }
-    }
-
-    private func findEditor(in view: UIView) -> ComposerChipTextView? {
-        (view as? ComposerChipTextView) ?? view.subviews.lazy.compactMap { self.findEditor(in: $0) }.first
     }
 
     private let transitionTimeout: TimeInterval = 30
@@ -794,21 +760,29 @@ final class ComposerFocusTransitionTests: XCTestCase {
         wait(for: [settled], timeout: transitionTimeout)
         after()
     }
+}
 
-    private func show(_ root: UIViewController) throws -> UIWindow {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = root
-        window.makeKeyAndVisible()
-        root.view.layoutIfNeeded()
-        return window
-    }
+@MainActor
+private func findEditor(in view: UIView) -> ComposerChipTextView? {
+    (view as? ComposerChipTextView) ?? view.subviews.lazy.compactMap { findEditor(in: $0) }.first
+}
 
-    private func cleanUp(_ window: UIWindow) {
-        window.endEditing(true)
-        window.isHidden = true
-        window.rootViewController = nil
-    }
+@MainActor
+private func show(_ root: UIViewController, size: CGSize? = nil) throws -> UIWindow {
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    if let size { window.frame.size = size }
+    window.rootViewController = root
+    window.makeKeyAndVisible()
+    root.view.layoutIfNeeded()
+    return window
+}
+
+@MainActor
+private func cleanUp(_ window: UIWindow) {
+    window.endEditing(true)
+    window.isHidden = true
+    window.rootViewController = nil
 }
 
 @MainActor

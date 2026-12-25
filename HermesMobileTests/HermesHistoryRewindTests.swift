@@ -341,20 +341,10 @@ import Observation
     func testRetryOfATurnWhosePromptTheChatNeverShowedKeepsTheEarlierExchange() async {
         let chat = await openChat(threeTurns)
         chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
-        chat.host.always("session.resume", .init(result: .object([
-            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
-            "messages": .array([]), "info": .object(["profile_name": .string("default")]),
-            "inflight": .object(["user": .string("Elsewhere"), "assistant": .string(""), "started_at": .number(1_790_000_009),
-                                 "error": .string("HTTP 429"), "status": .string("error"), "recoverable": .bool(true),
-                                 "error_surface": .object(["layer": .string("provider"), "code": .string("rate_limit"),
-                                                           "retryable": .bool(true)])])
-        ])))
+        serveFailedTurn(chat, prompt: "Elsewhere", startedAt: 1_790_000_009)
         chat.transcript.rows = threeTurns + [row(9, "user", "Elsewhere")]
         chat.receive(event(1, "message.start"))
-        chat.receive(event(2, "message.complete", [
-            "status": .string("error"), "text": .string("HTTP 429"), "error": .string("HTTP 429"), "recoverable": .bool(true),
-            "error_surface": .object(["layer": .string("provider"), "code": .string("rate_limit"), "retryable": .bool(true)])
-        ]))
+        chat.receive(event(2, "message.complete", Self.failure.merging(["text": .string("HTTP 429")]) { $1 }))
         chat.receive(event(3, "session.info", ["running": .bool(false)]))
         await waitUntil("Retry offered") { chat.model.hermesActivity?.retryTarget != nil }
         let shown = chat.model.messages.map(\.content)
@@ -371,21 +361,13 @@ import Observation
         let chat = await openChat(threeTurns)
         chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
         _ = await chat.model.sendMessage("Fourth")
-        chat.host.always("session.resume", .init(result: .object([
-            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
-            "messages": .array([]), "info": .object(["profile_name": .string("default")]),
-            "inflight": .object(["user": .string("Elsewhere"), "assistant": .string(""), "started_at": .number(1_790_000_009),
-                                 "error": .string("HTTP 429"), "status": .string("error"), "recoverable": .bool(true),
-                                 "error_surface": .object(["layer": .string("provider"), "code": .string("rate_limit"),
-                                                           "retryable": .bool(true)])])
-        ])))
+        serveFailedTurn(chat, prompt: "Elsewhere", startedAt: 1_790_000_009)
         chat.transcript.rows = threeTurns + [row(7, "user", "Fourth"), row(9, "user", "Elsewhere")]
         chat.receive(event(1, "message.start"))
-        chat.receive(event(2, "message.complete", [
-            "status": .string("error"), "text": .string("HTTP 429"), "error": .string("HTTP 429"), "recoverable": .bool(true),
-            "error_surface": .object(["layer": .string("provider"), "code": .string("rate_limit"), "retryable": .bool(true)]),
+        chat.receive(event(2, "message.complete", Self.failure.merging([
+            "text": .string("HTTP 429"),
             "persisted_turn": .object(["row_ids": .array([.number(7)]), "complete": .bool(false), "user_row_id": .number(7)])
-        ]))
+        ]) { $1 }))
         chat.receive(event(3, "session.info", ["running": .bool(false)]))
         await waitUntil("Retry offered") { chat.model.hermesActivity?.retryTarget?.rowID == 9 }
         let shown = chat.model.messages.map(\.content)
@@ -495,6 +477,20 @@ import Observation
     private static let skillPrompt = "[IMPORTANT: The user has invoked the \"demo-skill\" skill.]\n\nSay hello.\n\n"
         + "The user has provided the following instruction alongside the skill invocation: do it"
 
+    private static let failure: [String: BotJSON] = [
+        "error": .string("HTTP 429"), "status": .string("error"), "recoverable": .bool(true),
+        "error_surface": .object(["layer": .string("provider"), "code": .string("rate_limit"), "retryable": .bool(true)])
+    ]
+
+    private func serveFailedTurn(_ chat: Chat, prompt: String, startedAt: Double) {
+        let inflight: [String: BotJSON] = ["user": .string(prompt), "assistant": .string(""), "started_at": .number(startedAt)]
+        chat.host.always("session.resume", .init(result: .object([
+            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
+            "messages": .array([]), "info": .object(["profile_name": .string("default")]),
+            "inflight": .object(inflight.merging(Self.failure) { $1 })
+        ])))
+    }
+
     private func failTurn(_ chat: Chat, prompt: String, raw: String = rawFailedPrompt, receipt: Bool = true) async throws {
         chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
         if prompt.hasPrefix("/") {
@@ -502,21 +498,10 @@ import Observation
         } else {
             _ = await chat.model.sendMessage(prompt)
         }
-        let failed = BotJSON.object([
-            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
-            "messages": .array([]), "info": .object(["profile_name": .string("default")]),
-            "inflight": .object(["user": .string(raw), "assistant": .string(""), "started_at": .number(1_790_000_007),
-                                 "error": .string("HTTP 429"), "status": .string("error"), "recoverable": .bool(true),
-                                 "error_surface": .object(["layer": .string("provider"), "code": .string("rate_limit"),
-                                                           "retryable": .bool(true)])])
-        ])
-        chat.host.always("session.resume", .init(result: failed))
+        serveFailedTurn(chat, prompt: raw, startedAt: 1_790_000_007)
         chat.transcript.rows = threeTurns + [row(7, "user", raw)]
         chat.receive(event(1, "message.start"))
-        var completion: [String: BotJSON] = [
-            "status": .string("error"), "text": .string("HTTP 429"), "error": .string("HTTP 429"), "recoverable": .bool(true),
-            "error_surface": .object(["layer": .string("provider"), "code": .string("rate_limit"), "retryable": .bool(true)])
-        ]
+        var completion = Self.failure.merging(["text": .string("HTTP 429")]) { $1 }
         if receipt {
             completion["persisted_turn"] = .object(["row_ids": .array([.number(7)]), "complete": .bool(false), "user_row_id": .number(7)])
         }
