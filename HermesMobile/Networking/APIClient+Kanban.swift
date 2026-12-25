@@ -44,70 +44,6 @@ extension KanbanDataClient {
         KanbanEventStreamClient(server: server)
     }
 
-    func createKanbanBoard(_ request: KanbanCreateBoardRequest) async throws -> KanbanBoardMutationEnvelope {
-        throw KanbanUnsupportedClientMethod.createBoard
-    }
-
-    func editKanbanBoard(_ request: KanbanEditBoardRequest) async throws -> KanbanBoardMutationEnvelope {
-        throw KanbanUnsupportedClientMethod.editBoard
-    }
-
-    func archiveKanbanBoard(_ request: KanbanBoardMutationRequest) async throws -> KanbanBoardMutationEnvelope {
-        throw KanbanUnsupportedClientMethod.archiveBoard
-    }
-
-    func makeKanbanBoardActive(_ request: KanbanBoardMutationRequest) async throws -> KanbanBoardMutationEnvelope {
-        throw KanbanUnsupportedClientMethod.makeBoardActive
-    }
-
-    func dispatchKanban(_ request: KanbanDispatchRequest) async throws -> KanbanDispatchResult {
-        throw KanbanUnsupportedClientMethod.dispatch
-    }
-
-    func kanbanCardDetail(_ request: KanbanCardDetailRequest) async throws -> KanbanCardDetailEnvelope {
-        throw KanbanUnsupportedClientMethod.cardDetail
-    }
-
-    func kanbanWorkerLog(_ request: KanbanWorkerLogRequest) async throws -> KanbanWorkerLog {
-        throw KanbanUnsupportedClientMethod.workerLog
-    }
-
-    func addKanbanComment(_ request: KanbanAddCommentRequest) async throws -> KanbanAddCommentResponse {
-        throw KanbanUnsupportedClientMethod.addComment
-    }
-
-    func createKanbanCard(_ request: KanbanCreateCardRequest) async throws -> KanbanCardMutationEnvelope {
-        throw KanbanUnsupportedClientMethod.createCard
-    }
-
-    func performKanbanBulkAction(_ request: KanbanBulkActionRequest) async throws -> KanbanBulkActionEnvelope {
-        throw KanbanUnsupportedClientMethod.bulkAction
-    }
-
-    func editKanbanCard(_ request: KanbanEditCardRequest) async throws -> KanbanCardMutationEnvelope {
-        throw KanbanUnsupportedClientMethod.editCard
-    }
-
-    func setKanbanCardStatus(_ request: KanbanCardStatusRequest) async throws -> KanbanCardMutationEnvelope {
-        throw KanbanUnsupportedClientMethod.cardStatus
-    }
-
-    func blockKanbanCard(_ request: KanbanCardActionRequest) async throws -> KanbanCardMutationEnvelope {
-        throw KanbanUnsupportedClientMethod.blockCard
-    }
-
-    func unblockKanbanCard(_ request: KanbanCardActionRequest) async throws -> KanbanCardMutationEnvelope {
-        throw KanbanUnsupportedClientMethod.unblockCard
-    }
-
-    func addKanbanDependency(_ request: KanbanDependencyMutationRequest) async throws -> KanbanDependencyMutationEnvelope {
-        throw KanbanUnsupportedClientMethod.addDependency
-    }
-
-    func removeKanbanDependency(_ request: KanbanDependencyMutationRequest) async throws -> KanbanDependencyMutationEnvelope {
-        throw KanbanUnsupportedClientMethod.removeDependency
-    }
-
     func reclaimKanbanCard(cardID: String, board: String) async throws -> KanbanWorkerStopResult {
         throw KanbanUnsupportedClientMethod.reclaimCard
     }
@@ -122,22 +58,6 @@ extension KanbanDataClient {
 }
 
 private enum KanbanUnsupportedClientMethod: Error {
-    case createBoard
-    case editBoard
-    case archiveBoard
-    case makeBoardActive
-    case dispatch
-    case cardDetail
-    case workerLog
-    case addComment
-    case createCard
-    case bulkAction
-    case editCard
-    case cardStatus
-    case blockCard
-    case unblockCard
-    case addDependency
-    case removeDependency
     case reclaimCard
     case terminateRun
     case modelOptions
