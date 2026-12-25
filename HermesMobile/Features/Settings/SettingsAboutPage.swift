@@ -201,12 +201,6 @@ struct SettingsDeveloperPage: View {
                 }
 
                 NavigationLink {
-                    ProviderGlyphGalleryView()
-                } label: {
-                    SettingsLabel(title: "Provider Glyphs", systemImage: "square.grid.2x2")
-                }
-
-                NavigationLink {
                     ThemeGalleryView()
                 } label: {
                     SettingsLabel(title: "Theme Gallery", systemImage: "paintpalette")
