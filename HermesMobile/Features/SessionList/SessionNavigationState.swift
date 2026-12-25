@@ -22,7 +22,7 @@ struct SessionNavigationState: Equatable {
     private var deepLinkedSessionLoadID: String?
 
     init(lastSelectedSessionID: String? = nil) {
-        self.lastSelectedSessionID = Self.normalized(lastSelectedSessionID)
+        self.lastSelectedSessionID = lastSelectedSessionID?.nonEmpty
     }
 
     var selectedSessionID: String? {
@@ -42,7 +42,7 @@ struct SessionNavigationState: Equatable {
     }
 
     mutating func remember(_ session: SessionSummary) {
-        guard let sessionID = Self.normalized(session.sessionId) else { return }
+        guard let sessionID = session.sessionId?.nonEmpty else { return }
         lastSelectedSessionID = sessionID
         if case .newChat = destination {
             newChatSessionID = sessionID
@@ -62,7 +62,7 @@ struct SessionNavigationState: Equatable {
 
     mutating func beginDeepLinkedSessionLoad(id: String?) -> String? {
         guard deepLinkedSessionLoadID == nil,
-              let sessionID = Self.normalized(id)
+              let sessionID = id?.nonEmpty
         else { return nil }
 
         deepLinkedSessionLoadID = sessionID
@@ -70,7 +70,7 @@ struct SessionNavigationState: Equatable {
     }
 
     mutating func finishDeepLinkedSessionLoad(id: String?) {
-        guard Self.normalized(id) == deepLinkedSessionLoadID else { return }
+        guard id?.nonEmpty == deepLinkedSessionLoadID else { return }
         deepLinkedSessionLoadID = nil
     }
 
@@ -81,12 +81,12 @@ struct SessionNavigationState: Equatable {
     ) {
         guard destination == nil,
               deepLinkedSessionLoadID == nil,
-              Self.normalized(pendingDeepLinkedSessionID) == nil,
+              pendingDeepLinkedSessionID?.nonEmpty == nil,
               let lastSelectedSessionID
         else { return }
 
         guard let session = sessions.first(where: {
-            Self.normalized($0.sessionId) == lastSelectedSessionID
+            $0.sessionId?.nonEmpty == lastSelectedSessionID
         }) else {
             if clearsMissingSelection {
                 self.lastSelectedSessionID = nil
@@ -98,7 +98,7 @@ struct SessionNavigationState: Equatable {
     }
 
     mutating func remove(sessionID: String?) {
-        guard let sessionID = Self.normalized(sessionID) else { return }
+        guard let sessionID = sessionID?.nonEmpty else { return }
 
         if selectedSessionID == sessionID {
             destination = nil
@@ -108,12 +108,6 @@ struct SessionNavigationState: Equatable {
         if lastSelectedSessionID == sessionID {
             lastSelectedSessionID = nil
         }
-    }
-
-    private static func normalized(_ sessionID: String?) -> String? {
-        guard let sessionID else { return nil }
-        let trimmed = sessionID.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

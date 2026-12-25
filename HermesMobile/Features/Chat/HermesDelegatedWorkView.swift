@@ -327,10 +327,7 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
             .refreshable { await work.refresh() }
             .confirmationDialog(
                 interruptTitle,
-                isPresented: Binding(
-                    get: { interruptAction != nil },
-                    set: { if !$0 { interruptAction = nil } }
-                ),
+                isPresented: Binding(isPresenting: $interruptAction),
                 titleVisibility: .visible
             ) {
                 if let action = interruptAction {
@@ -342,9 +339,7 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
             } message: {
                 Text("This stops this delegated worker now. Hermex cannot resume it. The parent and sibling workers keep running.")
             }
-            .alert("Steer worker", isPresented: Binding(
-                get: { steerAction != nil }, set: { if !$0 { steerAction = nil } }
-            ), presenting: steerAction) { action in
+            .alert("Steer worker", isPresented: Binding(isPresenting: $steerAction), presenting: steerAction) { action in
                 TextField("Message", text: $steerText)
                 Button("Send") {
                     let text = steerText
@@ -584,7 +579,6 @@ struct HermesDelegationCompletionCard: View {
 struct HermesDelegationResultsSheet: View {
     let completion: HermesDelegationCompletion
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
 
     var body: some View {
         NavigationStack {
@@ -632,7 +626,7 @@ struct HermesDelegationResultsSheet: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         UIPasteboard.general.string = completion.report
-                        ChatHaptics.copied(isEnabled: isHapticsEnabled)
+                        AppHaptics.play(.light)
                     } label: {
                         Label("Copy", systemImage: "doc.on.doc")
                     }

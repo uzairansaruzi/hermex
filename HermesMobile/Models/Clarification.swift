@@ -67,10 +67,7 @@ struct PendingClarification: Decodable, Equatable, Identifiable {
     let expiresAt: Double?
 
     var displayChoices: [String] {
-        choicesOffered?.compactMap { choice in
-            let trimmed = choice.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        } ?? []
+        choicesOffered?.compactMap(\.nonEmpty) ?? []
     }
 
     var displayQuestion: String {

@@ -163,7 +163,7 @@ struct AgentRunActivityAttributes: ActivityAttributes {
          pushSessionID: String? = nil, requestedPush: Bool? = nil) {
         self.sessionID = sessionID
         self.sessionTitle = AgentRunActivitySanitizer.sessionTitle(sessionTitle)
-        self.streamID = AgentLiveActivityReusePolicy.normalizedStreamID(streamID)
+        self.streamID = streamID?.nonEmpty
         self.startedAt = startedAt
         self.bot = bot
         self.server = server
@@ -190,10 +190,7 @@ struct AgentRunActivityBot: Codable, Hashable {
 
 enum AgentRunActivityAvatarFile {
     static var directory: URL? {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "HermesAppGroupIdentifier") as? String,
-              !group.isEmpty else { return nil }
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
-            .appendingPathComponent("LiveActivityAvatars", isDirectory: true)
+        AppGroup.container?.appendingPathComponent("LiveActivityAvatars", isDirectory: true)
     }
 
     static func url(named name: String?) -> URL? {
@@ -373,13 +370,6 @@ enum AgentRunActivitySanitizer {
 }
 
 enum AgentLiveActivityReusePolicy {
-    static func normalizedStreamID(_ streamID: String?) -> String? {
-        guard let streamID else { return nil }
-
-        let normalized = streamID.trimmingCharacters(in: .whitespacesAndNewlines)
-        return normalized.isEmpty ? nil : normalized
-    }
-
     static func canReuseActivity(
         existingSessionID: String,
         existingStreamID: String?,
@@ -387,7 +377,7 @@ enum AgentLiveActivityReusePolicy {
         requestedStreamID: String?
     ) -> Bool {
         existingSessionID == requestedSessionID
-            && normalizedStreamID(existingStreamID) == normalizedStreamID(requestedStreamID)
+            && existingStreamID?.nonEmpty == requestedStreamID?.nonEmpty
     }
 }
 

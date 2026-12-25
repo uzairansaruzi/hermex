@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ThinkingSliderPickerView: View {
     @AppStorage(ThinkingSliderLook.storageKey) private var selectedLook = ThinkingSliderLook.defaultLook
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @State private var sharedLevel = SharedLevel.high
     @State private var triedLevels: [ThinkingSliderLook: String] = [:]
 
@@ -41,7 +40,7 @@ struct ThinkingSliderPickerView: View {
                         onSelect: {
                             guard selectedLook != look else { return }
                             selectedLook = look
-                            ChatHaptics.configurationSelected(isEnabled: isHapticsEnabled)
+                            AppHaptics.play(.selection)
                         }
                     )
                 }

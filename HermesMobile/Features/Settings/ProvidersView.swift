@@ -21,7 +21,7 @@ struct ProvidersView: View {
                     .listRowInsets(EdgeInsets())
             } else {
                 if let errorMessage = viewModel.errorMessage {
-                    refreshFailureBanner(detail: errorMessage)
+                    RefreshFailedNotice(message: "Couldn't refresh. Showing previously loaded providers.", detail: errorMessage)
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
                 }
 
@@ -80,34 +80,6 @@ struct ProvidersView: View {
                 Label("No providers reported by this server.", systemImage: "key.horizontal")
             }
         }
-    }
-
-    private func refreshFailureBanner(detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(AppFont.caption())
-                    .foregroundStyle(.orange)
-                    .accessibilityHidden(true)
-
-                Text("Couldn't refresh. Showing previously loaded providers.")
-                    .font(AppFont.footnote(weight: .medium))
-                    .foregroundStyle(.appPrimary)
-                    .multilineTextAlignment(.leading)
-            }
-
-            Text(verbatim: detail)
-                .font(AppFont.caption())
-                .foregroundStyle(.appSecondary)
-                .lineLimit(2)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.orange.opacity(0.14))
-        )
-        .accessibilityElement(children: .combine)
     }
 
     static func expansionKey(for provider: ProviderSummary, at index: Int) -> String {

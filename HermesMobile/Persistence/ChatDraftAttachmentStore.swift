@@ -31,8 +31,6 @@ enum ChatDraftAttachmentReadFailure: Equatable {
 actor ChatDraftAttachmentStore: ChatDraftAttachmentStoring {
     static let shared = ChatDraftAttachmentStore()
 
-    static let fileProtectionType = FileProtectionType.completeUntilFirstUserAuthentication
-
     private static let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "HermesMobile",
         category: "ChatDraftAttachmentStore"
@@ -48,11 +46,10 @@ actor ChatDraftAttachmentStore: ChatDraftAttachmentStoring {
     }
 
     func save(data: Data, suggestedFilename: String) async throws -> String {
-        try prepareDirectory()
+        try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         let fileName = "\(UUID().uuidString.lowercased())-\(Self.normalizedFilename(suggestedFilename))"
         let target = directoryURL.appendingPathComponent(fileName, isDirectory: false)
-        try data.write(to: target, options: [.atomic])
-        try setProtectedFileAttributes(at: target)
+        try data.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         return fileName
     }
 
@@ -108,18 +105,6 @@ actor ChatDraftAttachmentStore: ChatDraftAttachmentStoring {
         }
     }
 
-    private func prepareDirectory() throws {
-        try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try setProtectedFileAttributes(at: directoryURL)
-    }
-
-    private func setProtectedFileAttributes(at url: URL) throws {
-        try fileManager.setAttributes(
-            [.protectionKey: Self.fileProtectionType],
-            ofItemAtPath: url.path
-        )
-    }
-
     private func fileURL(for fileName: String) throws -> URL {
         let trimmed = fileName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
@@ -131,9 +116,7 @@ actor ChatDraftAttachmentStore: ChatDraftAttachmentStoring {
         return directoryURL.appendingPathComponent(trimmed, isDirectory: false)
     }
 
-    private static func normalizedFilename(_ filename: String) -> String {
-        let lastPathComponent = URL(fileURLWithPath: filename).lastPathComponent
-        let trimmed = lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "attachment" : trimmed
+    static func normalizedFilename(_ filename: String) -> String {
+        URL(fileURLWithPath: filename).lastPathComponent.nonEmpty ?? "attachment"
     }
 }

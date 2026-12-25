@@ -7,7 +7,6 @@ struct ClarificationRequestInset: View {
     let isResponding: Bool
     let isStopping: Bool
     let errorMessage: String?
-    let isHapticsEnabled: Bool
     let onSubmit: (String) -> Void
     let onStop: () -> Void
     let isComposerFocused: Bool
@@ -59,7 +58,7 @@ struct ClarificationRequestInset: View {
     private func setExpanded(_ expanded: Bool) {
         guard expanded != isExpanded else { return }
         onDismissKeyboard()
-        ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
         withAnimation(ChatMotion.clarificationToggle(reduceMotion: reduceMotion)) {
             isExpanded = expanded
         }
@@ -318,7 +317,7 @@ struct ClarificationRequestCard: View {
 
     @ViewBuilder
     private var footer: some View {
-        if let errorMessage = nonEmpty(errorMessage) {
+        if let errorMessage = errorMessage?.nonEmpty {
             Text(errorMessage)
                 .font(AppFont.caption())
                 .foregroundStyle(.red)
@@ -399,7 +398,7 @@ struct ClarificationRequestCard: View {
 
     private var measurements: (fixedContentHeight: CGFloat, bodyContentHeight: CGFloat)? {
         guard let headerHeight, let responseHeight, let bodyContentHeight else { return nil }
-        let hasFooter = nonEmpty(errorMessage) != nil
+        let hasFooter = errorMessage?.nonEmpty != nil
         guard !hasFooter || footerHeight != nil else { return nil }
 
         let visibleSectionCount = hasFooter ? 4 : 3
@@ -480,11 +479,6 @@ struct ClarificationRequestCard: View {
 
         return "\(minutes)m \(seconds)s"
     }
-
-    private func nonEmpty(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
-    }
 }
 
 struct PendingRequestInset<Card: View>: View {
@@ -492,7 +486,6 @@ struct PendingRequestInset<Card: View>: View {
     let kind: ClarificationRequestBar.Kind
     let maximumExpandedHeight: CGFloat
     let isStopping: Bool
-    let isHapticsEnabled: Bool
     let onStop: () -> Void
     let isComposerFocused: Bool
     let onDismissKeyboard: () -> Void
@@ -571,7 +564,7 @@ struct PendingRequestInset<Card: View>: View {
     private func setExpanded(_ expanded: Bool) {
         guard expanded != isExpanded else { return }
         onDismissKeyboard()
-        ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
         withAnimation(ChatMotion.clarificationToggle(reduceMotion: reduceMotion)) {
             isExpanded = expanded
         }

@@ -7,7 +7,6 @@ struct GitCommitView: View {
     @State private var viewModel: GitCommitViewModel
     @State private var showsDiscardConfirmation = false
     @State private var pushAfterCommit = false
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @Environment(\.dismiss) private var dismiss
 
     init(
@@ -149,7 +148,7 @@ struct GitCommitView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(role: role) {
-            HapticButtonHaptics.tap(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
             action()
         } label: {
             HStack(spacing: 4) {
@@ -186,7 +185,7 @@ struct GitCommitView: View {
                     .textFieldStyle(.roundedBorder)
 
                 Button {
-                    HapticButtonHaptics.tap(isEnabled: isHapticsEnabled)
+                    AppHaptics.play(.light)
                     Task { await viewModel.suggestMessage() }
                 } label: {
                     if viewModel.busyOperation == .suggesting {
@@ -259,7 +258,7 @@ struct GitCommitView: View {
     }
 
     private func runCommit(_ commit: @escaping () async -> Bool) async {
-        HapticButtonHaptics.tap(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.light)
         if await commit() {
             onCommitted()
         }

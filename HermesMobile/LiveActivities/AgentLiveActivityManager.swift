@@ -498,7 +498,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         guard !Task.isCancelled else { return [] }
         let result: [OrphanedLiveActivity] = all.compactMap { activity in
             guard activity.attributes.bot == nil, !activity.attributes.isHermesSession else { return nil }
-            guard let streamID = AgentLiveActivityReusePolicy.normalizedStreamID(activity.attributes.streamID) else {
+            guard let streamID = activity.attributes.streamID?.nonEmpty else {
                 return nil
             }
             let state = activity.content.state
@@ -1173,7 +1173,7 @@ final class LiveActivityPushKeys {
         init(server: URL, sessionID: String, streamID: String?) {
             self.server = server
             self.sessionID = sessionID
-            self.streamID = AgentLiveActivityReusePolicy.normalizedStreamID(streamID)
+            self.streamID = streamID?.nonEmpty
         }
 
         init?(of attributes: AgentRunActivityAttributes) {

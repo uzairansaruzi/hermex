@@ -266,8 +266,7 @@ struct GitCommitResponse: Decodable, Equatable {
 
     var resolvedStatus: GitStatus? { status ?? git }
     var shortSHA: String? {
-        let trimmed = commit?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (trimmed?.isEmpty == false) ? trimmed : nil
+        commit?.nonEmpty
     }
 }
 

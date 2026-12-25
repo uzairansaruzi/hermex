@@ -445,15 +445,13 @@ struct ProfileSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
     }
 
     var normalizedName: String? {
-        guard let name else { return nil }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        name?.nonEmpty
     }
 }
 
 extension ProfilesResponse {
     var effectiveDefaultProfileName: String? {
-        if let active = normalizedProfileName(active) {
+        if let active = active?.nonEmpty {
             return active
         }
 
@@ -469,21 +467,15 @@ extension ProfilesResponse {
     }
 
     func displayName(for profileName: String?) -> String? {
-        guard let profileName = normalizedProfileName(profileName) else { return nil }
+        guard let profileName = profileName?.nonEmpty else { return nil }
 
         return profile(matching: profileName)?.displayName
             ?? HermesProfileName.display(profileName)
     }
 
     func profile(matching profileName: String?) -> ProfileSummary? {
-        guard let profileName = normalizedProfileName(profileName) else { return nil }
+        guard let profileName = profileName?.nonEmpty else { return nil }
         return profiles?.first { $0.normalizedName == profileName }
-    }
-
-    private func normalizedProfileName(_ profileName: String?) -> String? {
-        guard let profileName else { return nil }
-        let trimmed = profileName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }
 
@@ -583,8 +575,7 @@ struct ModelsLiveResponse: Decodable, Equatable {
 
 extension ModelsLiveResponse {
     var normalizedProvider: String? {
-        let trimmed = provider?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
+        provider?.nonEmpty
     }
 
     var liveOptions: [ModelCatalogOption] {
@@ -623,8 +614,8 @@ private enum ModelCatalogParser {
         return groupValues.enumerated().compactMap { index, groupValue in
             guard case .object(let groupDict) = groupValue else { return nil }
 
-            let providerID = stringValue(from: groupDict["provider_id"])
-            let name = stringValue(from: groupDict["name"]) ?? providerID ?? String(localized: "Models")
+            let providerID = groupDict["provider_id"]?.text?.nonEmpty
+            let name = groupDict["name"]?.text?.nonEmpty ?? providerID ?? String(localized: "Models")
             let models = parseModelOptions(from: groupDict["models"], providerID: providerID)
             let extraModels = parseModelOptions(from: groupDict["extra_models"], providerID: providerID)
             guard !models.isEmpty else { return nil }
@@ -645,13 +636,13 @@ private enum ModelCatalogParser {
         return items.compactMap { item in
             guard case .object(let dict) = item else { return nil }
 
-            let id = stringValue(from: dict["id"]) ?? ""
+            let id = dict["id"]?.text?.nonEmpty ?? ""
             guard !id.isEmpty else { return nil }
 
-            let displayName = stringValue(from: dict["name"])
-                ?? stringValue(from: dict["label"])
+            let displayName = dict["name"]?.text?.nonEmpty
+                ?? dict["label"]?.text?.nonEmpty
                 ?? id
-            let optionProviderID = stringValue(from: dict["provider_id"]) ?? providerID
+            let optionProviderID = dict["provider_id"]?.text?.nonEmpty ?? providerID
 
             return ModelCatalogOption(
                 id: id,
@@ -659,11 +650,5 @@ private enum ModelCatalogParser {
                 providerID: optionProviderID
             )
         }
-    }
-
-    private static func stringValue(from value: JSONValue?) -> String? {
-        guard case .string(let text) = value else { return nil }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

@@ -130,7 +130,7 @@ struct ToolStreamEvent: Decodable, Equatable {
         self.args = args
         self.duration = duration
         self.isError = isError
-        self.stableID = stableID?.nonEmptyToolStreamID
+        self.stableID = stableID?.nonEmpty
         self.imagePath = imagePath
     }
 
@@ -147,7 +147,7 @@ struct ToolStreamEvent: Decodable, Equatable {
             container.decodeLossyStringIfPresent(forKey: .toolCallID),
             container.decodeLossyStringIfPresent(forKey: .toolUseID),
             container.decodeLossyStringIfPresent(forKey: .callID)
-        ].compactMap { $0?.nonEmptyToolStreamID }.first
+        ].compactMap { $0?.nonEmpty }.first
         imagePath = nil
     }
 }
@@ -349,13 +349,6 @@ private extension ToolStreamEvent {
         isError = nil
         stableID = nil
         imagePath = nil
-    }
-}
-
-private extension String {
-    var nonEmptyToolStreamID: String? {
-        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

@@ -28,11 +28,7 @@ struct ConnectedAppsView: View {
         .scrollDismissesKeyboard(.immediately)
         .task { await model.load() }
         .refreshable { await model.load() }
-        .alert("Couldn't Update Connected Apps", isPresented: Binding(isPresenting: $model.actionError)) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(verbatim: model.actionError ?? "")
-        }
+        .messageAlert("Couldn't Update Connected Apps", message: $model.actionError)
     }
 
     @ViewBuilder

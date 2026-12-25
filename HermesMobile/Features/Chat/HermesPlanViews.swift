@@ -72,7 +72,6 @@ struct HermesPlanStrip: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @State private var isExpanded = false
 
     var body: some View {
@@ -147,6 +146,6 @@ struct HermesPlanStrip: View {
 
     private func copy() {
         UIPasteboard.general.string = plan.copyText
-        ChatHaptics.copied(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.light)
     }
 }

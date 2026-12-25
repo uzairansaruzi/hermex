@@ -74,7 +74,6 @@ struct ThinkingControl: View {
     let onCommit: (String) -> Void
 
     @AppStorage(ThinkingSliderLook.storageKey) private var look = ThinkingSliderLook.defaultLook
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var drag = ThinkingSliderDrag()
 
@@ -141,7 +140,7 @@ struct ThinkingControl: View {
 
     private func send(_ index: Int) {
         guard let level = ladder.commit(at: index) else { return }
-        ChatHaptics.configurationSelected(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
         onCommit(level)
     }
 
@@ -218,8 +217,6 @@ struct ThinkingInteractiveTrack: View {
     @Binding var drag: ThinkingSliderDrag
     let onSelect: (Int) -> Void
 
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
-
     private var shownPosition: Double {
         drag.position ?? ladder.currentIndex.map(ladder.position(of:)) ?? 0
     }
@@ -237,7 +234,7 @@ struct ThinkingInteractiveTrack: View {
                         .gesture(ThinkingSidewaysPan(
                             onMove: { x in
                                 if drag.move(to: ThinkingLadder.position(atX: x, width: width), on: ladder) {
-                                    ChatHaptics.configurationSelected(isEnabled: isHapticsEnabled)
+                                    AppHaptics.play(.selection)
                                 }
                             },
                             onEnd: {
@@ -257,7 +254,7 @@ struct ThinkingInteractiveTrack: View {
 
     private func select(_ index: Int) {
         guard index != ladder.currentIndex else { return }
-        ChatHaptics.configurationSelected(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
         onSelect(index)
     }
 }

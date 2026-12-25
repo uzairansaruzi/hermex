@@ -29,7 +29,7 @@ extension TaskConfigurationField {
             )
         )
 
-        let delivery = trimmed(job.deliver) ?? "local"
+        let delivery = job.deliver?.nonEmpty ?? "local"
         fields.append(
             TaskConfigurationField(
                 title: String(localized: "Deliver"),
@@ -37,11 +37,11 @@ extension TaskConfigurationField {
             )
         )
 
-        if let model = trimmed(job.model) {
+        if let model = job.model?.nonEmpty {
             fields.append(TaskConfigurationField(title: String(localized: "Model"), value: model))
         }
 
-        if let provider = trimmed(job.provider) {
+        if let provider = job.provider?.nonEmpty {
             fields.append(TaskConfigurationField(title: String(localized: "Provider"), value: provider))
         }
 
@@ -49,7 +49,7 @@ extension TaskConfigurationField {
             fields.append(TaskConfigurationField(title: String(localized: "Profile"), value: profile))
         }
 
-        let skills = (job.skills ?? []).compactMap(trimmed)
+        let skills = (job.skills ?? []).compactMap(\.nonEmpty)
         if !skills.isEmpty {
             fields.append(
                 TaskConfigurationField(
@@ -69,11 +69,5 @@ extension TaskConfigurationField {
         }
 
         return fields
-    }
-
-    private static func trimmed(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

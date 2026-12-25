@@ -33,8 +33,8 @@ struct ScreenStatus: Equatable {
         supported = json["supported"].flag ?? false
         installed = json["installed"].flag ?? true
         running = json["running"].flag ?? false
-        blocker = json["blocker"].text?.nonEmptyTrimmed
-        installCommand = json["install_command"].text?.nonEmptyTrimmed
+        blocker = json["blocker"].text?.nonEmpty
+        installCommand = json["install_command"].text?.nonEmpty
         lease = ScreenLease(json["lease"])
         profileKey = json["profile_key"].text
     }
@@ -703,7 +703,7 @@ struct HermexScreenRelease: Equatable, Sendable {
                 self.open()
             } catch let failure as ScreenCallFailure where failure.code == 5300 {
                 guard owner == self.generation else { return }
-                self.set(failure.message?.nonEmptyTrimmed.map(Phase.blocked) ?? .failed)
+                self.set(failure.message?.nonEmpty.map(Phase.blocked) ?? .failed)
             } catch {
                 guard owner == self.generation else { return }
                 self.set(.failed)
@@ -1075,12 +1075,5 @@ private enum ScreenStreamOutcome {
         default:
             self = BotConnectionAdvice.isRetryable(error) ? .retry : .settled(.failed)
         }
-    }
-}
-
-private extension String {
-    var nonEmptyTrimmed: String? {
-        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

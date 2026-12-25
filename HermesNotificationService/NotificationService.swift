@@ -19,7 +19,7 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         guard let opened = PushPreview.rewrite(content, candidates: PushPreviewKeys.stored()),
-              let sender = PushSender(opened, avatars: PushAvatarFile.directory()) else {
+              let sender = PushSender(opened, avatars: PushAvatarFile.directory) else {
             deliver(content)
             return
         }

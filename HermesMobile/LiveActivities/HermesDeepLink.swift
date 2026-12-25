@@ -81,7 +81,7 @@ enum HermesDeepLink {
     }
 
     static func profileName(fromNewChatInProfile url: URL) -> String? {
-        normalizedSessionID(items(of: url, host: newChatInProfileHost)?[profileQueryItem])
+        items(of: url, host: newChatInProfileHost)?[profileQueryItem]?.nonEmpty
     }
 
     static func webuiSessionURL(server: URL, sessionID: String) -> URL? {
@@ -89,7 +89,7 @@ enum HermesDeepLink {
     }
 
     static func sessionURL(for destination: HermesSessionDestination) -> URL? {
-        guard let key = normalizedSessionID(destination.key) else { return nil }
+        guard let key = destination.key.nonEmpty else { return nil }
         return url(sessionHost, [
             "server": destination.server.absoluteString,
             profileQueryItem: destination.profile?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -99,18 +99,13 @@ enum HermesDeepLink {
     }
 
     static func sessionURL(sessionID: String) -> URL? {
-        guard normalizedSessionID(sessionID) != nil else { return nil }
+        guard sessionID.nonEmpty != nil else { return nil }
         return url(sessionHost, ["id": sessionID])
     }
 
     static func sessionID(from url: URL) -> String? {
         guard let items = items(of: url, host: sessionHost), items["server"] == nil else { return nil }
-        return normalizedSessionID(items["id"] ?? items["session_id"] ?? url.pathComponents.first { $0 != "/" })
-    }
-
-    static func normalizedSessionID(_ rawValue: String?) -> String? {
-        let trimmed = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? nil : trimmed
+        return (items["id"] ?? items["session_id"] ?? url.pathComponents.first { $0 != "/" })?.nonEmpty
     }
 }
 

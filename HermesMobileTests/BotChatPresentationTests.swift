@@ -123,7 +123,7 @@ import XCTest
         let content = ApprovalPromptState(sessionID: "s1", pending: pending, pendingCount: 1).requestContent
         let inset = PendingRequestInset(
             summary: content.barSummary, kind: .approval(pendingCount: 1), maximumExpandedHeight: 600,
-            isStopping: false, isHapticsEnabled: false, onStop: {},
+            isStopping: false, onStop: {},
             isComposerFocused: false, onDismissKeyboard: {}, onFootprintChange: { _ in }
         ) {
             ApprovalRequestCard(content: content, isResponding: false, errorMessage: nil, onChoice: { _ in }, onSkipAll: {})

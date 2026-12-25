@@ -92,9 +92,7 @@ final class OnboardingViewModel {
 
     var browserHeaderRejection: String? {
         guard showsHermesSignIn, signInMethod == .browser else { return nil }
-        do { _ = try HermesHeaders(headers(sentTo: hermesAddress), signsInWithBrowser: true); return nil }
-        catch HermesHeaders.Rejection.authorization { return HermesHeaders.Rejection.authorization.localizedDescription }
-        catch { return nil }
+        return HermesHeaders.browserRejection(headers(sentTo: hermesAddress))
     }
 
     var showsPasswordField: Bool {

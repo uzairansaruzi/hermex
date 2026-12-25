@@ -662,7 +662,7 @@ import SwiftUI
 extension BotsInboxView {
     private func attachPresentations(to content: some View) -> some View {
         content
-            .sheet(isPresented: Binding(get: { roomCreator != nil }, set: { if !$0 { roomCreator = nil } }), onDismiss: {
+            .sheet(isPresented: Binding(isPresenting: $roomCreator), onDismiss: {
                 if let key = createdRoom, key.connectionID == inbox.connection?.id { inbox.selection.room = key }
                 createdRoom = nil
             }) {
@@ -680,18 +680,14 @@ extension BotsInboxView {
                                                       source: intent.source, onCreated: { _ in revision = UUID() }))
                 }
             }
-            .confirmationDialog(Text("Delete “\(deleting?.name ?? "")”?"), isPresented: Binding(
-                get: { deleting != nil }, set: { if !$0 { deleting = nil } }
-            ), titleVisibility: .visible, presenting: deleting) { profile in
+            .confirmationDialog(Text("Delete “\(deleting?.name ?? "")”?"), isPresented: Binding(isPresenting: $deleting), titleVisibility: .visible, presenting: deleting) { profile in
                 Button("Delete Bot", role: .destructive) { Task { await inbox.delete(profile) } }
                 Button("Hide Instead") { Task { await inbox.setHidden(true, profile) } }
                 Button("Cancel", role: .cancel) {}
             } message: { profile in
                 Text("Deletes this bot’s Profile on \(inbox.connection?.name ?? "Hermes"): its instructions, settings, skills, saved keys and chat history. Drafts on this phone are removed too. This cannot be undone. Hiding keeps everything and only removes it from the list.")
             }
-            .alert("Rename group", isPresented: Binding(
-                get: { renamingRoom != nil }, set: { if !$0 { renamingRoom = nil } }
-            ), presenting: renamingRoom) { room in
+            .alert("Rename group", isPresented: Binding(isPresenting: $renamingRoom), presenting: renamingRoom) { room in
                 TextField("Group name", text: $roomName)
                 Button("Save") {
                     let name = roomName
@@ -700,9 +696,7 @@ extension BotsInboxView {
             .disabled(!BotRoomRPC.validName(roomName) || roomName == room.name)
                 Button("Cancel", role: .cancel) {}
             }
-            .alert("New Section", isPresented: Binding(
-                get: { filing != nil }, set: { if !$0 { filing = nil } }
-            ), presenting: filing) { profile in
+            .alert("New Section", isPresented: Binding(isPresenting: $filing), presenting: filing) { profile in
                 TextField("Section name", text: $newSectionName)
                 Button("Move") {
                     let name = newSectionName
@@ -711,9 +705,7 @@ extension BotsInboxView {
                 .disabled(newSectionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Cancel", role: .cancel) {}
             }
-            .confirmationDialog("Disband this group?", isPresented: Binding(
-                get: { disbanding != nil }, set: { if !$0 { disbanding = nil } }
-            ), titleVisibility: .visible, presenting: disbanding) { room in
+            .confirmationDialog("Disband this group?", isPresented: Binding(isPresenting: $disbanding), titleVisibility: .visible, presenting: disbanding) { room in
                 Button("Disband Group", role: .destructive) { Task { await inbox.disbandRoom(room) } }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in

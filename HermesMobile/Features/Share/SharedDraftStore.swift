@@ -337,9 +337,7 @@ enum HermesShareDraft {
             )
 
             do {
-                let metadataURL = reservationURL(in: reservedURL)
-                try writeJSON(metadata, to: metadataURL)
-                try setProtectedFileAttributes(at: metadataURL, fileManager: fileManager)
+                try writeJSON(metadata, to: reservationURL(in: reservedURL))
             } catch {
                 try? fileManager.removeItem(at: reservationURL(in: reservedURL))
                 try? fileManager.moveItem(at: reservedURL, to: pendingURL)
@@ -489,7 +487,6 @@ enum HermesShareDraft {
             temporaryItemsURL(in: directory)
         ] {
             try fileManager.createDirectory(at: inboxURL, withIntermediateDirectories: true)
-            try setProtectedFileAttributes(at: inboxURL, fileManager: fileManager)
         }
     }
 
@@ -523,8 +520,7 @@ enum HermesShareDraft {
             for attachment in sharedImport.attachments {
                 let storedFileName = storedFileName(for: attachment.filename)
                 let destinationURL = attachmentsURL.appendingPathComponent(storedFileName, isDirectory: false)
-                try attachment.data.write(to: destinationURL, options: [.atomic])
-                try setProtectedFileAttributes(at: destinationURL, fileManager: fileManager)
+                try attachment.data.write(to: destinationURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 attachmentPayloads.append(
                     SharedAttachmentPayload(
                         filename: attachment.filename,
@@ -545,10 +541,7 @@ enum HermesShareDraft {
             shortcut: sharedImport.shortcut,
             skipped: sharedImport.skipped
         )
-        let payloadURL = payloadURL(in: temporaryURL)
-        try writeJSON(payload, to: payloadURL)
-        try setProtectedFileAttributes(at: payloadURL, fileManager: fileManager)
-        try setProtectedFileAttributes(at: temporaryURL, fileManager: fileManager)
+        try writeJSON(payload, to: payloadURL(in: temporaryURL))
 
         do {
             try fileManager.moveItem(at: temporaryURL, to: pendingURL)
@@ -727,7 +720,7 @@ enum HermesShareDraft {
 
     private static func writeJSON<T: Encodable>(_ value: T, to url: URL) throws {
         let data = try JSONEncoder().encode(value)
-        try data.write(to: url, options: [.atomic])
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     private static func payloadCreatedAt(in itemURL: URL) -> Date? {
@@ -738,15 +731,6 @@ enum HermesShareDraft {
             return nil
         }
         return payload.createdAt
-    }
-
-    private static func setProtectedFileAttributes(at url: URL, fileManager: FileManager) throws {
-        #if os(iOS)
-        try fileManager.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-            ofItemAtPath: url.path
-        )
-        #endif
     }
 
     private static func sanitizedFilename(_ filename: String) -> String {

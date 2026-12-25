@@ -50,12 +50,6 @@ The attachment cleanup in `ChatDraftStore` writes a tentative removal to disk an
 
 Lives in: `HermesMobile/Persistence/ChatDraftStore.swift`
 
-## Rewrite authoritative drafts after a failed write
-
-An atomic write may have succeeded before a protection-attribute failure. When the tentative cleanup write throws, `ChatDraftStore` writes the authoritative `drafts` back before propagating the error.
-
-Lives in: `HermesMobile/Persistence/ChatDraftStore.swift`
-
 ## Write the transfer copy before removing the source draft
 
 Move to Hermes's draft step (#1214) moves `source`'s unsent text, quotes and attachment records to `destination` without overwriting either side. Settings stay behind: they name the old server's models and folders, and an existing session never restores them. The copy is on disk before the source goes, so a quit between the two leaves the same draft in both places, which the next call finishes as `.alreadyMoved`. A destination holding a different draft is `.conflict` and both stay untouched; a failed save puts back what the call changed and throws, so neither draft is lost. Attachment files stay where they are; only their records move.

@@ -73,7 +73,6 @@ struct OnboardingAgentPromptCard: View {
     let prompt: String
     let isCopied: Bool
     let onCopy: () -> Void
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @State private var showsPrompt = false
 
     var body: some View {
@@ -144,7 +143,7 @@ struct OnboardingAgentPromptCard: View {
     private var copyButton: some View {
         Button {
             UIPasteboard.general.string = prompt
-            ChatHaptics.copied(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
             onCopy()
         } label: {
             Label(isCopied ? String(localized: "Copied") : String(localized: "Copy prompt"), systemImage: isCopied ? "checkmark" : "doc.on.doc")

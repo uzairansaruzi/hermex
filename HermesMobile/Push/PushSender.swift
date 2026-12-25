@@ -5,11 +5,8 @@ import Intents
 import UserNotifications
 
 enum PushAvatarFile {
-    static func directory(bundle: Bundle = .main) -> URL? {
-        guard let group = bundle.object(forInfoDictionaryKey: "HermesAppGroupIdentifier") as? String,
-              !group.isEmpty else { return nil }
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
-            .appendingPathComponent("NotificationAvatars", isDirectory: true)
+    static var directory: URL? {
+        AppGroup.container?.appendingPathComponent("NotificationAvatars", isDirectory: true)
     }
 
     static func serverKey(_ server: String) -> String { digest(server) }

@@ -183,7 +183,7 @@ struct ApprovalRequestCard: View {
                     .foregroundStyle(.appSecondary)
             }
 
-            if let errorMessage = nonEmpty(errorMessage) {
+            if let errorMessage = errorMessage?.nonEmpty {
                 Text(errorMessage)
                     .font(AppFont.caption())
                     .foregroundStyle(.red)
@@ -193,25 +193,20 @@ struct ApprovalRequestCard: View {
     }
 
     @ViewBuilder private var commandDetails: some View {
-        if let description = nonEmpty(content.description) {
+        if let description = content.description?.nonEmpty {
             Text(description)
                 .font(AppFont.subheadline())
                 .foregroundStyle(.appPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        if let command = nonEmpty(content.command) {
+        if let command = content.command?.nonEmpty {
             ApprovalCommandText(command: command)
         }
 
         if explainsApprovals, let summary {
             ApprovalSummaryLine(presentation: summary)
         }
-    }
-
-    private func nonEmpty(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }
 

@@ -107,6 +107,7 @@
 		C08650000000000000000002 /* ActionToast.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08650000000000000000001 /* ActionToast.swift */; };
 		C13730000000000000000002 /* DelayedStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = C13730000000000000000001 /* DelayedStatus.swift */; };
 		879A00000000000000000002 /* QuickLookFilePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 879A00000000000000000001 /* QuickLookFilePreview.swift */; };
+		0F69351CF12E6A987615355F /* RefreshFailedNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5E053F33D84F5411F9A87AA /* RefreshFailedNotice.swift */; };
 		C0DE512E00000000000002206 /* UsageChartData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE512E00000000000002205 /* UsageChartData.swift */; };
 		C0DE512E00000000000002208 /* UsageChartCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE512E00000000000002207 /* UsageChartCard.swift */; };
 		C0DE512E0000000000000220A /* UsageTotalsGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE512E00000000000002209 /* UsageTotalsGrid.swift */; };
@@ -320,16 +321,16 @@
 		C8660A000000000000000003 /* InAppBrowserPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8660A000000000000000004 /* InAppBrowserPolicyTests.swift */; };
 		C87100000000000000000003 /* UserBubbleFoldPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C87100000000000000000004 /* UserBubbleFoldPolicyTests.swift */; };
 		0761F36BEB38BD4D263D053F /* WebuiWireTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02756231B2F1462E77A698B /* WebuiWireTests.swift */; };
-		C0DE22000000000000000001 /* ChatHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE22000000000000000002 /* ChatHaptics.swift */; };
 		C0DE22000000000000000003 /* ChatHapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE22000000000000000004 /* ChatHapticsTests.swift */; };
 		C08730000000000000000B01 /* HorizontalOverflowEdgeFadesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08730000000000000000F01 /* HorizontalOverflowEdgeFadesTests.swift */; };
-		C08800000000000000000001 /* SessionHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08800000000000000000002 /* SessionHaptics.swift */; };
 		C09300000000000000000001 /* HapticButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09300000000000000000002 /* HapticButton.swift */; };
 		C0FF000000000000000000B1 /* CustomHeadersEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FF000000000000000000B2 /* CustomHeadersEditor.swift */; };
 		C09500000000000000000001 /* AdaptiveGlassModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09500000000000000000002 /* AdaptiveGlassModifier.swift */; };
+		032AD77E92C6123FC5BC5C85 /* AppHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D49B852B57F265CFA355B85 /* AppHaptics.swift */; };
 		C0366000000000000000001 /* ModelPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0366000000000000000002 /* ModelPickerSheet.swift */; };
 		17E3911E837AE43535C1E5D7 /* PickerSelectionRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07D8FAC5AFF961BE71C2B9A5 /* PickerSelectionRow.swift */; };
 		A00922BA8F491533F0BE4B7D /* PresentationBinding.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE001279C5F2C63096C761BF /* PresentationBinding.swift */; };
+		6FA16226F6D59143E01C9F9D /* ProfileTitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 440A17F148E816D5F6E3124C /* ProfileTitle.swift */; };
 		C0366000000000000000003 /* ModelPickerConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0366000000000000000004 /* ModelPickerConfiguration.swift */; };
 		031031031031031031031001 /* MarkdownMathSegmenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031031031031031031031002 /* MarkdownMathSegmenter.swift */; };
 		031031031031031031031005 /* MarkdownMathFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031031031031031031031006 /* MarkdownMathFormatter.swift */; };
@@ -519,6 +520,7 @@
 		1A2B3C4D5E6F70000000202 /* MemoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000203 /* MemoryView.swift */; };
 		1A2B3C4D5E6F70000000204 /* MemoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000205 /* MemoryViewModel.swift */; };
 		1A2B3C4D5E6F70000000210 /* Skills.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000211 /* Skills.swift */; };
+		BC524FF044775554E8908A85 /* String+NonEmpty.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74A6BD53ADB712CBBFA838EC /* String+NonEmpty.swift */; };
 		1A2B3C4D5E6F70000000212 /* SkillsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000213 /* SkillsView.swift */; };
 		1A2B3C4D5E6F70000000214 /* SkillsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000215 /* SkillsViewModel.swift */; };
 		1A2B3C4D5E6F70000000300 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000301 /* PrivacyInfo.xcprivacy */; };
@@ -582,6 +584,7 @@
 		D500000000000000000032 /* TaskRunOutputSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D500000000000000000031 /* TaskRunOutputSheet.swift */; };
 		3F91D2A54B9A4F66A2C01001 /* Cron.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F91D2A54B9A4F66A2C01011 /* Cron.swift */; };
 		D100000000000000000002 /* ANSIEscapes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D100000000000000000001 /* ANSIEscapes.swift */; };
+		E803CC93D75572EA82DE23AA /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EDC1E4311F5A4A19277F4B8 /* AppGroup.swift */; };
 		3F91D2A54B9A4F66A2C01002 /* TasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F91D2A54B9A4F66A2C01012 /* TasksView.swift */; };
 		D400000000000000000002 /* CronJobRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D400000000000000000001 /* CronJobRowView.swift */; };
 		3F91D2A54B9A4F66A2C01003 /* TasksViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F91D2A54B9A4F66A2C01013 /* TasksViewModel.swift */; };
@@ -775,6 +778,9 @@
 		D54C4191484B7E0927A7C9BD /* ScreenControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28ED07BACC5D9828A7439134 /* ScreenControl.swift */; };
 		D5D7BC7A9A48E1E101C20E93 /* ScreenInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E2900E77AEE7D9DEBC0288D /* ScreenInput.swift */; };
 		79EEC8486030DA04A092D557 /* ScreenCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE62D4ED7F12CB894C054390 /* ScreenCanvas.swift */; };
+		3DD902F61016D96B67BD6AA4 /* String+NonEmpty.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74A6BD53ADB712CBBFA838EC /* String+NonEmpty.swift */; };
+		917DE9B360A2FC130EFBAFBC /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EDC1E4311F5A4A19277F4B8 /* AppGroup.swift */; };
+		41BF68361A49503469783EC1 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EDC1E4311F5A4A19277F4B8 /* AppGroup.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1120,16 +1126,16 @@
 		C8660A000000000000000004 /* InAppBrowserPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InAppBrowserPolicyTests.swift; sourceTree = "<group>"; };
 		C87100000000000000000004 /* UserBubbleFoldPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserBubbleFoldPolicyTests.swift; sourceTree = "<group>"; };
 		D02756231B2F1462E77A698B /* WebuiWireTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebuiWireTests.swift; sourceTree = "<group>"; };
-		C0DE22000000000000000002 /* ChatHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatHaptics.swift; sourceTree = "<group>"; };
 		C0DE22000000000000000004 /* ChatHapticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatHapticsTests.swift; sourceTree = "<group>"; };
 		C08730000000000000000F01 /* HorizontalOverflowEdgeFadesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizontalOverflowEdgeFadesTests.swift; sourceTree = "<group>"; };
-		C08800000000000000000002 /* SessionHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionHaptics.swift; sourceTree = "<group>"; };
 		C09300000000000000000002 /* HapticButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticButton.swift; sourceTree = "<group>"; };
 		C0FF000000000000000000B2 /* CustomHeadersEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomHeadersEditor.swift; sourceTree = "<group>"; };
 		C09500000000000000000002 /* AdaptiveGlassModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveGlassModifier.swift; sourceTree = "<group>"; };
+		4D49B852B57F265CFA355B85 /* AppHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppHaptics.swift; sourceTree = "<group>"; };
 		C0366000000000000000002 /* ModelPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPickerSheet.swift; sourceTree = "<group>"; };
 		07D8FAC5AFF961BE71C2B9A5 /* PickerSelectionRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickerSelectionRow.swift; sourceTree = "<group>"; };
 		EE001279C5F2C63096C761BF /* PresentationBinding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationBinding.swift; sourceTree = "<group>"; };
+		440A17F148E816D5F6E3124C /* ProfileTitle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileTitle.swift; sourceTree = "<group>"; };
 		C0366000000000000000004 /* ModelPickerConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPickerConfiguration.swift; sourceTree = "<group>"; };
 		031031031031031031031002 /* MarkdownMathSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownMathSegmenter.swift; sourceTree = "<group>"; };
 		031031031031031031031006 /* MarkdownMathFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownMathFormatter.swift; sourceTree = "<group>"; };
@@ -1319,6 +1325,7 @@
 		1A2B3C4D5E6F70000000203 /* MemoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryView.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000205 /* MemoryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryViewModel.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000211 /* Skills.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Skills.swift; sourceTree = "<group>"; };
+		74A6BD53ADB712CBBFA838EC /* String+NonEmpty.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "String+NonEmpty.swift"; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000213 /* SkillsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillsView.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000215 /* SkillsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillsViewModel.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000301 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -1336,6 +1343,7 @@
 		D500000000000000000031 /* TaskRunOutputSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskRunOutputSheet.swift; sourceTree = "<group>"; };
 		3F91D2A54B9A4F66A2C01011 /* Cron.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cron.swift; sourceTree = "<group>"; };
 		D100000000000000000001 /* ANSIEscapes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ANSIEscapes.swift; sourceTree = "<group>"; };
+		0EDC1E4311F5A4A19277F4B8 /* AppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroup.swift; sourceTree = "<group>"; };
 		3F91D2A54B9A4F66A2C01012 /* TasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksView.swift; sourceTree = "<group>"; };
 		D400000000000000000001 /* CronJobRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CronJobRowView.swift; sourceTree = "<group>"; };
 		3F91D2A54B9A4F66A2C01013 /* TasksViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksViewModel.swift; sourceTree = "<group>"; };
@@ -1354,6 +1362,7 @@
 		C08650000000000000000001 /* ActionToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionToast.swift; sourceTree = "<group>"; };
 		C13730000000000000000001 /* DelayedStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DelayedStatus.swift; sourceTree = "<group>"; };
 		879A00000000000000000001 /* QuickLookFilePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLookFilePreview.swift; sourceTree = "<group>"; };
+		B5E053F33D84F5411F9A87AA /* RefreshFailedNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshFailedNotice.swift; sourceTree = "<group>"; };
 		C0DE512E00000000000002205 /* UsageChartData.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UsageChartData.swift; sourceTree = "<group>"; };
 		C0DE512E00000000000002207 /* UsageChartCard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UsageChartCard.swift; sourceTree = "<group>"; };
 		C0DE512E00000000000002209 /* UsageTotalsGrid.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UsageTotalsGrid.swift; sourceTree = "<group>"; };
@@ -2085,8 +2094,10 @@
 				D600000000000000000001 /* CronRunHistory.swift */,
 				D6000000000000000000A1 /* CronRecentCompletion.swift */,
 				D100000000000000000001 /* ANSIEscapes.swift */,
+				0EDC1E4311F5A4A19277F4B8 /* AppGroup.swift */,
 				1A2B3C4D5E6F70000000201 /* Memory.swift */,
 				1A2B3C4D5E6F70000000211 /* Skills.swift */,
+				74A6BD53ADB712CBBFA838EC /* String+NonEmpty.swift */,
 				C14900000000000000000002 /* Kanban.swift */,
 			);
 			path = Models;
@@ -2202,16 +2213,19 @@
 			children = (
 				C09300000000000000000002 /* HapticButton.swift */,
 				C09500000000000000000002 /* AdaptiveGlassModifier.swift */,
+				4D49B852B57F265CFA355B85 /* AppHaptics.swift */,
 				C0FF000000000000000000B2 /* CustomHeadersEditor.swift */,
 				C0366000000000000000002 /* ModelPickerSheet.swift */,
 				07D8FAC5AFF961BE71C2B9A5 /* PickerSelectionRow.swift */,
 				EE001279C5F2C63096C761BF /* PresentationBinding.swift */,
+				440A17F148E816D5F6E3124C /* ProfileTitle.swift */,
 				C0366000000000000000004 /* ModelPickerConfiguration.swift */,
 				BEF2D92C50F8A34C5CD199B1 /* EditReview.swift */,
 				C0DE512E0000000000000203 /* SectionCard.swift */,
 				C08650000000000000000001 /* ActionToast.swift */,
 				C13730000000000000000001 /* DelayedStatus.swift */,
 				879A00000000000000000001 /* QuickLookFilePreview.swift */,
+				B5E053F33D84F5411F9A87AA /* RefreshFailedNotice.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -2229,7 +2243,6 @@
 				A04300000000000000000012 /* SessionListActionConfirmations.swift */,
 				A04300000000000000000013 /* SessionMutator.swift */,
 				E1046000000000000000A004 /* HermesSessionListView.swift */,
-				C08800000000000000000002 /* SessionHaptics.swift */,
 				A040C0DE0000000000000002 /* ProjectCreationSheet.swift */,
 				A048C0DE0000000000000002 /* SessionRenameSheet.swift */,
 			);
@@ -2277,7 +2290,6 @@
 				C0DE25000000000000000002 /* ChatScrollPolicy.swift */,
 				C8660A000000000000000002 /* InAppBrowserPolicy.swift */,
 				C8660A000000000000000006 /* SafariView.swift */,
-				C0DE22000000000000000002 /* ChatHaptics.swift */,
 				105050000000000000000002 /* ComposerModelPickerSectionExpansionState.swift */,
 				A1022B000000000000000002 /* ApprovalSummary.swift */,
 				A04200000000000000000004 /* ApprovalRequestInset.swift */,
@@ -3187,9 +3199,11 @@
 				C09300000000000000000001 /* HapticButton.swift in Sources */,
 				C0FF000000000000000000B1 /* CustomHeadersEditor.swift in Sources */,
 				C09500000000000000000001 /* AdaptiveGlassModifier.swift in Sources */,
+				032AD77E92C6123FC5BC5C85 /* AppHaptics.swift in Sources */,
 				C0366000000000000000001 /* ModelPickerSheet.swift in Sources */,
 				17E3911E837AE43535C1E5D7 /* PickerSelectionRow.swift in Sources */,
 				A00922BA8F491533F0BE4B7D /* PresentationBinding.swift in Sources */,
+				6FA16226F6D59143E01C9F9D /* ProfileTitle.swift in Sources */,
 				C0366000000000000000003 /* ModelPickerConfiguration.swift in Sources */,
 					1A2B3C4D5E6F7000000000A7 /* SessionListView.swift in Sources */,
 					531000000000000000000101 /* SessionListCards.swift in Sources */,
@@ -3287,8 +3301,6 @@
 				C0DE25000000000000000001 /* ChatScrollPolicy.swift in Sources */,
 				C8660A000000000000000001 /* InAppBrowserPolicy.swift in Sources */,
 				C8660A000000000000000005 /* SafariView.swift in Sources */,
-				C0DE22000000000000000001 /* ChatHaptics.swift in Sources */,
-				C08800000000000000000001 /* SessionHaptics.swift in Sources */,
 				031031031031031031031009 /* DisplayMathView.swift in Sources */,
 				031031031031031031031001 /* MarkdownMathSegmenter.swift in Sources */,
 				031031031031031031031005 /* MarkdownMathFormatter.swift in Sources */,
@@ -3343,6 +3355,7 @@
 				D500000000000000000032 /* TaskRunOutputSheet.swift in Sources */,
 				3F91D2A54B9A4F66A2C01001 /* Cron.swift in Sources */,
 				D100000000000000000002 /* ANSIEscapes.swift in Sources */,
+				E803CC93D75572EA82DE23AA /* AppGroup.swift in Sources */,
 				3F91D2A54B9A4F66A2C01002 /* TasksView.swift in Sources */,
 				D400000000000000000002 /* CronJobRowView.swift in Sources */,
 				3F91D2A54B9A4F66A2C01003 /* TasksViewModel.swift in Sources */,
@@ -3358,6 +3371,7 @@
 				1A2B3C4D5E6F70000000202 /* MemoryView.swift in Sources */,
 				1A2B3C4D5E6F70000000204 /* MemoryViewModel.swift in Sources */,
 				1A2B3C4D5E6F70000000210 /* Skills.swift in Sources */,
+				BC524FF044775554E8908A85 /* String+NonEmpty.swift in Sources */,
 				1A2B3C4D5E6F70000000212 /* SkillsView.swift in Sources */,
 				1A2B3C4D5E6F70000000214 /* SkillsViewModel.swift in Sources */,
 				36CD9EF0B0734E5F8C28BB92 /* SlashCommand.swift in Sources */,
@@ -3374,6 +3388,7 @@
 				C08650000000000000000002 /* ActionToast.swift in Sources */,
 				C13730000000000000000002 /* DelayedStatus.swift in Sources */,
 				879A00000000000000000002 /* QuickLookFilePreview.swift in Sources */,
+				0F69351CF12E6A987615355F /* RefreshFailedNotice.swift in Sources */,
 				C0DE512E00000000000002206 /* UsageChartData.swift in Sources */,
 				C0DE512E00000000000002208 /* UsageChartCard.swift in Sources */,
 				C0DE512E0000000000000220A /* UsageTotalsGrid.swift in Sources */,
@@ -3652,6 +3667,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				41BF68361A49503469783EC1 /* AppGroup.swift in Sources */,
 				559000000000000000000003 /* NotificationService.swift in Sources */,
 				559000000000000000000002 /* PushPreview.swift in Sources */,
 				957000000000000000000002 /* PushSender.swift in Sources */,
@@ -3662,6 +3678,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				917DE9B360A2FC130EFBAFBC /* AppGroup.swift in Sources */,
+				3DD902F61016D96B67BD6AA4 /* String+NonEmpty.swift in Sources */,
 				A04500000000000000000004 /* AgentRunActivityAttributes.swift in Sources */,
 				A04500000000000000000005 /* HermesDeepLink.swift in Sources */,
 				E2016000000000000000A028 /* DeviceAlarmActivity.swift in Sources */,

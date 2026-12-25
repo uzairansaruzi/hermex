@@ -16,7 +16,6 @@ struct GitActionsMenuButton: UIViewRepresentable {
     let onPull: () -> Void
     let onPush: () -> Void
     let onCreatePullRequest: (String) -> Void
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
 
     private var presentation: GitToolbarPresentation {
         GitToolbarPresentation(hasRepository: git.hasRepository, isLoading: git.isLoading,
@@ -43,7 +42,7 @@ struct GitActionsMenuButton: UIViewRepresentable {
             coordinator.pendingMenu?.cancel()
             coordinator.pendingMenu = Task { @MainActor in
                 let git = coordinator.owner.git
-                HapticButtonHaptics.tap(isEnabled: coordinator.owner.isHapticsEnabled)
+                AppHaptics.play(.light)
                 let refreshed = await git.refreshForMenu()
                 let current = coordinator.owner
                 guard !Task.isCancelled, git === current.git, git.hasRepository,
@@ -136,10 +135,10 @@ struct GitActionsMenuButton: UIViewRepresentable {
     }
 
     private func action(_ title: String, _ symbol: String, enabled: Bool = true,
-                        feedback: HapticButtonFeedbackStyle? = nil, _ perform: @escaping () -> Void) -> UIAction {
+                        feedback: AppHaptics.Feedback? = nil, _ perform: @escaping () -> Void) -> UIAction {
         UIAction(title: title, image: UIImage(systemName: symbol), attributes: enabled ? [] : .disabled) { _ in
             guard !git.isRetired, !availability().isViewingCachedData else { return }
-            if let feedback { HapticButtonHaptics.tap(style: feedback, isEnabled: isHapticsEnabled) }
+            if let feedback { AppHaptics.play(feedback) }
             perform()
         }
     }

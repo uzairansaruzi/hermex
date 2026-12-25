@@ -66,7 +66,7 @@ struct HermesDelegationCompletion: Identifiable, Equatable, Sendable {
         let metadata = message.displayMetadata ?? [:]
         id = message.id
         report = message.content ?? ""
-        delegationID = Self.string(metadata["delegation_id"])
+        delegationID = metadata["delegation_id"]?.text?.nonEmpty
 
         let tasks = Self.boundedCount(metadata["task_count"], fallback: 1)
         let failed = min(tasks, Self.boundedCount(metadata["failed_count"], fallback: 0))
@@ -91,12 +91,6 @@ struct HermesDelegationCompletion: Identifiable, Equatable, Sendable {
         guard number > 0 else { return 0 }
         guard number < Double(maximumDisplayCount) else { return maximumDisplayCount }
         return Int(number)
-    }
-
-    private static func string(_ value: JSONValue?) -> String? {
-        guard case .string(let raw) = value else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 
     private static func number(_ value: JSONValue?) -> Double? {

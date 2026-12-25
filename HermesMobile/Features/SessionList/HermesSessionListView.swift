@@ -26,7 +26,6 @@ struct HermesSessionListView: View {
     @AppStorage private var showsCliSessions: Bool
     @AppStorage(SessionSidebarDisclosureSettings.scheduledSessionsAreExpandedKey)
     private var scheduledSessionsAreExpanded = SessionSidebarDisclosureSettings.defaultScheduledSessionsAreExpanded
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(SessionSidebarDisclosureSettings.projectsAreExpandedKey)
     private var projectsAreExpanded = SessionSidebarDisclosureSettings.defaultProjectsAreExpanded
     @AppStorage(SectionVisibilitySettings.tasksKey) private var showsTasks = true
@@ -348,7 +347,7 @@ struct HermesSessionListView: View {
             .themedPageBackground()
             .presentationDetents([.medium])
         }
-        .alert(Text(verbatim: covers.moving?.title ?? ""), isPresented: Binding(get: { covers.moving != nil }, set: { if !$0 { covers.moving = nil } }),
+        .alert(Text(verbatim: covers.moving?.title ?? ""), isPresented: Binding(isPresenting: $navigation.covers.moving),
                presenting: covers.moving) { move in
             Button("Cancel", role: .cancel) {}
             Button("Move") { Task { await self.move(move) } }
@@ -1152,14 +1151,14 @@ struct HermesSessionListView: View {
 
     private func togglePinned(_ session: SessionSummary) async {
         if await viewModel.setPinned(session.pinned != true, for: session, animation: mutationAnimation) {
-            SessionHaptics.pinStateChanged(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
         }
     }
 
     private func archive(_ session: SessionSummary) async {
         guard await viewModel.archive(session, animation: mutationAnimation) else { return }
         covers.closeChat(for: session)
-        SessionHaptics.archiveStateChanged(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.light)
         let message = String(localized: "Archived")
         actionToast.show(ActionToast(
             message: message, systemImage: "archivebox",
@@ -1169,7 +1168,7 @@ struct HermesSessionListView: View {
             action: {
                 Task {
                     if await viewModel.unarchive(session, animation: mutationAnimation) {
-                        SessionHaptics.archiveStateChanged(isEnabled: isHapticsEnabled)
+                        AppHaptics.play(.light)
                     }
                 }
             }
@@ -1198,13 +1197,13 @@ struct HermesSessionListView: View {
     private func delete(_ session: SessionSummary) async {
         if await viewModel.delete(session, animation: mutationAnimation) {
             covers.closeChat(for: session)
-            SessionHaptics.sessionDeleted(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.warning)
         }
     }
 
     private func rename(_ session: SessionSummary, to title: String) async -> Bool {
         let renamed = await viewModel.rename(session, to: title)
-        if renamed, title != session.title { SessionHaptics.sessionRenamed(isEnabled: isHapticsEnabled) }
+        if renamed, title != session.title { AppHaptics.play(.selection) }
         return renamed
     }
 }

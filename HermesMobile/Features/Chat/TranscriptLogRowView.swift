@@ -86,7 +86,6 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, ExpandedBody: View>: Vi
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @State private var isPressed = false
     @State private var showsCopied = false
     @State private var copiedResetTask: Task<Void, Never>?
@@ -235,7 +234,7 @@ struct TranscriptLogRowView<Icon: View, Accessory: View, ExpandedBody: View>: Vi
     private func copy() {
         isPressed = false
         UIPasteboard.general.string = copyText()
-        ChatHaptics.copied(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.light)
 
         withAnimation(ChatMotion.quickState(reduceMotion: reduceMotion)) {
             showsCopied = true

@@ -24,17 +24,12 @@ struct ChatDraftSettings: Codable, Equatable, Sendable {
     }
 
     func normalized() -> ChatDraftSettings {
-        func value(_ raw: String?) -> String? {
-            let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed?.isEmpty == false ? trimmed : nil
-        }
-
         return ChatDraftSettings(
-            modelID: value(modelID),
-            modelProviderID: value(modelProviderID),
-            reasoningEffort: value(reasoningEffort),
-            profileName: value(profileName),
-            workspacePath: value(workspacePath)
+            modelID: modelID?.nonEmpty,
+            modelProviderID: modelProviderID?.nonEmpty,
+            reasoningEffort: reasoningEffort?.nonEmpty,
+            profileName: profileName?.nonEmpty,
+            workspacePath: workspacePath?.nonEmpty
         )
     }
 }
@@ -131,8 +126,6 @@ protocol ChatDraftPersisting: Sendable {
 }
 
 actor ChatDraftFilePersistence: ChatDraftPersisting {
-    static let fileProtectionType = FileProtectionType.completeUntilFirstUserAuthentication
-
     private struct Document: Codable {
         let version: Int?
         let drafts: [Lossy<Record>]?
@@ -344,16 +337,7 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
             at: directoryURL,
             withIntermediateDirectories: true
         )
-        try setProtectedFileAttributes(at: directoryURL)
-        try data.write(to: fileURL, options: [.atomic])
-        try setProtectedFileAttributes(at: fileURL)
-    }
-
-    private func setProtectedFileAttributes(at url: URL) throws {
-        try fileManager.setAttributes(
-            [.protectionKey: Self.fileProtectionType],
-            ofItemAtPath: url.path
-        )
+        try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 }
 
@@ -845,7 +829,6 @@ final class ChatDraftStore {
             do {
                 try await persistence.write(trimmed)
             } catch {
-                try? await persistence.write(drafts)
                 Self.logger.warning("Could not trim retained draft attachments: \(error.localizedDescription, privacy: .public)")
                 return
             }

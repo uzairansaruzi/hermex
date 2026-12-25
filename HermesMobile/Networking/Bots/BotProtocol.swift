@@ -70,6 +70,12 @@ enum BotConnectionAdvice {
         }
     }
 
+    static func actionFailure(_ error: Error, address: URL?) -> String {
+        if let refusal = error as? HermesSessionRefusal { return refusal.message }
+        if error is URLError, let address { return message(for: error, address: address) }
+        return error.localizedDescription
+    }
+
     static func message(for error: Error, address: URL) -> String {
         let host = address.host ?? address.absoluteString
         if let error = error as? URLError {

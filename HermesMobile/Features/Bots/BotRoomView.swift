@@ -45,7 +45,6 @@ import SwiftUI
 }
 
 @MainActor struct BotRoomView: View {
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     private let reader: BotRoomReader
     @State private var revision = UUID()
     @State private var showingProfile = false
@@ -137,7 +136,7 @@ import SwiftUI
         .onDisappear { visible = false }
         .modifier(BotRoomConnectionLifecycle(reader: reader, revision: revision))
         .onChange(of: reader.feedback) { _, feedback in
-            if let feedback { ChatHaptics.botFeedback(feedback.event, isEnabled: isHapticsEnabled) }
+            if let feedback { AppHaptics.play(feedback.kind) }
         }
         .transcriptLinks()
     }
@@ -480,7 +479,6 @@ private struct BotRoomEventView: View {
     let transcriptMediaCacheNamespace: String
     let reader: BotRoomReader
     let offersReply: Bool
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(ChatTranscriptDisplaySettings.showsAssistantTurnTimestampsKey)
     private var showsTimestamps = ChatTranscriptDisplaySettings.defaultShowsTimestamps
     @State private var responseReach = ScrollReach.nearby
@@ -560,13 +558,13 @@ private struct BotRoomEventView: View {
     private func reply() {
         guard canReply else { return }
         reader.reply(to: event)
-        ChatHaptics.addedToPrompt(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.light)
     }
 
     private var actions: [ChatMessageActionItem] {
         let reply = offersReply ? ChatMessageActionItem(kind: .reply, title: String(localized: "Reply"),
             systemImage: "arrowshape.turn.up.left", isEnabled: canReply, perform: reply) : nil
-        return [reply].compactMap { $0 } + BotMessageActions.items(copyText: messageText, isHapticsEnabled: isHapticsEnabled)
+        return [reply].compactMap { $0 } + BotMessageActions.items(copyText: messageText)
     }
 }
 

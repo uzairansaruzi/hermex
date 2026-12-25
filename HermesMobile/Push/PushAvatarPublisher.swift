@@ -2,7 +2,7 @@ import Intents
 import SwiftUI
 
 @MainActor final class PushAvatarPublisher {
-    static let shared = PushAvatarPublisher(directory: PushAvatarFile.directory()) { server in
+    static let shared = PushAvatarPublisher(directory: PushAvatarFile.directory) { server in
         guard let generation = try? KeychainPushPairingStore()?.pairing(for: server)?.notificationGeneration else { return nil }
         return .init(server: server.absoluteString, generation: generation)
     }

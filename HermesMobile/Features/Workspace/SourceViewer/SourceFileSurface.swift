@@ -13,7 +13,6 @@ struct SourceFileSurface: View {
     @State private var viewModel: SourceFileViewModel
     @State private var scrollTarget: ReviewDiffScrollTarget?
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsLines = false
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @Environment(\.colorScheme) private var colorScheme
 
     init(
@@ -132,13 +131,13 @@ struct SourceFileSurface: View {
         case .tap: viewModel.selection.tap(rowID: press.rowID, fileID: press.fileID)
         case .longPress: viewModel.selection.longPress(rowID: press.rowID, fileID: press.fileID)
         }
-        ChatHaptics.diffLineSelected(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
     }
 
     private func addComment(_ comment: String) {
         guard let markdown = viewModel.commentComposer.add(comment: comment) else { return }
         onAddToPrompt?(markdown)
-        ChatHaptics.addedToPrompt(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.light)
         viewModel.selection.clear()
     }
 
@@ -146,7 +145,7 @@ struct SourceFileSurface: View {
         let selected = viewModel.selection.selectedRows(in: viewModel.rows)
         guard !selected.isEmpty else { return }
         UIPasteboard.general.string = selected.compactMap { $0.line?.content }.joined(separator: "\n")
-        ChatHaptics.copied(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.light)
         viewModel.selection.clear()
     }
 }

@@ -156,7 +156,6 @@ struct MessageComposerView: View {
     @AppStorage(HeaderLogoColor.storageKey) private var headerLogoColorHex = HeaderLogoColor.defaultHex
     @AppStorage(PrimaryActionTintSettings.isEnabledKey) private var tintsPrimaryActions = false
     @AppStorage(AppAppearanceSettings.accentHexKey) private var accentHex: String?
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(SessionChatPreferences.showsPromptCacheTimerKey) private var showsPromptCacheTimer = false
     @ScaledMetric(relativeTo: .body) private var actionIconSize: CGFloat = 16
     @ScaledMetric(relativeTo: .body) private var plusIconSize: CGFloat = 20
@@ -385,7 +384,7 @@ struct MessageComposerView: View {
             let completed = trigger.applying(replacement, to: draftMessage)
             editDraft(completed.draft)
             composerSelection = composerSelection.moved(to: completed.selection)
-            ChatHaptics.autocompleteAccepted(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.selection)
         }
     }
 
@@ -400,7 +399,7 @@ struct MessageComposerView: View {
                         let completed = trigger.applying("@" + item.tag + " ", to: draftMessage)
                         editDraft(completed.draft)
                         composerSelection = composerSelection.moved(to: completed.selection)
-                        ChatHaptics.autocompleteAccepted(isEnabled: isHapticsEnabled)
+                        AppHaptics.play(.selection)
                     },
                     onSelectFile: applyFileCompletion
                 )
@@ -431,7 +430,7 @@ struct MessageComposerView: View {
         if !match.isDirectory {
             onSelectFileReference(match.path)
         }
-        ChatHaptics.autocompleteAccepted(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
     }
 
     private var parsedSlashQuery: ParsedSlashQuery {
@@ -529,7 +528,7 @@ struct MessageComposerView: View {
             editDraft(result.draft)
             composerSelection = composerSelection.moved(to: result.selection)
             if let filePath { onSelectFileReference(filePath) }
-            ChatHaptics.autocompleteAccepted(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.selection)
         } else {
             composerSelection = composerSelection.moved(to: search.selection)
         }
@@ -850,23 +849,7 @@ struct MessageComposerView: View {
                 noticeMessage = error.localizedDescription
             }
         }
-        .alert(
-            "Composer Option",
-            isPresented: Binding(
-                get: { noticeMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        noticeMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                noticeMessage = nil
-            }
-        } message: {
-            Text(noticeMessage ?? "")
-        }
+        .messageAlert("Composer Option", message: $noticeMessage)
         .onChange(of: selectedWorkspacePath) { _, newValue in
             if optimisticWorkspacePath == newValue {
                 optimisticWorkspacePath = nil

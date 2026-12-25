@@ -24,7 +24,6 @@ struct FilePreviewView: View {
     @State private var exportErrorMessage: String?
     @State private var saveConfirmationMessage: String?
     @State private var isSavingToPhotos = false
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsLines = false
 
     init(
@@ -125,40 +124,8 @@ struct FilePreviewView: View {
             SelectableTextPresentationView(selection: selection)
                 .preserveNavigationOnResize()
         }
-        .alert(
-            "Export Failed",
-            isPresented: Binding(
-                get: { exportErrorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        exportErrorMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                exportErrorMessage = nil
-            }
-        } message: {
-            Text(exportErrorMessage ?? "")
-        }
-        .alert(
-            "Saved",
-            isPresented: Binding(
-                get: { saveConfirmationMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        saveConfirmationMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                saveConfirmationMessage = nil
-            }
-        } message: {
-            Text(saveConfirmationMessage ?? "")
-        }
+        .messageAlert("Export Failed", message: $exportErrorMessage)
+        .messageAlert("Saved", message: $saveConfirmationMessage)
         .transcriptLinks()
     }
 
@@ -213,7 +180,7 @@ struct FilePreviewView: View {
 
     private func copyToPasteboard(_ text: String) {
         UIPasteboard.general.string = text
-        ChatHaptics.copied(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.light)
     }
 
     @ViewBuilder

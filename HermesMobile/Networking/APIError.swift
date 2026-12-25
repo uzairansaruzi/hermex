@@ -87,7 +87,7 @@ enum APIError: LocalizedError {
 
     var activeStreamID: String? {
         guard case .http(let statusCode, let body) = self, statusCode == 409 else { return nil }
-        return Self.serverErrorPayload(from: body)?.activeStreamId?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        return Self.serverErrorPayload(from: body)?.activeStreamId?.nonEmpty
     }
 
     struct SessionRotation: Equatable {
@@ -233,7 +233,7 @@ private extension APIError {
     static func serverErrorMessage(from body: String?) -> String? {
         guard let payload = serverErrorPayload(from: body) else { return nil }
         let message = payload.error ?? payload.message ?? payload.detail
-        return message?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        return message?.nonEmpty
     }
 
     static func serverErrorPayload(from body: String?) -> ErrorPayload? {
@@ -294,9 +294,3 @@ extension APIError {
     @MainActor private static var didTakeLaunchArgumentStaleRuntimeFailure = false
 }
 #endif
-
-private extension String {
-    var nilIfEmpty: String? {
-        isEmpty ? nil : self
-    }
-}

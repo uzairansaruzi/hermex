@@ -4,7 +4,7 @@ extension HermesSessionDestination {
     init?(url: URL) {
         guard let items = HermesDeepLink.items(of: url, host: HermesDeepLink.sessionHost),
               let server = items["server"].flatMap(HermesDeepLink.linkServer),
-              let key = HermesDeepLink.normalizedSessionID(items["id"])
+              let key = items["id"]?.nonEmpty
         else { return nil }
         self.init(server: server,
                   profile: items[HermesDeepLink.profileQueryItem]?.trimmingCharacters(in: .whitespacesAndNewlines),

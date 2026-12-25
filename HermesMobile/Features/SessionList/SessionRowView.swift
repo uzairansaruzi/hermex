@@ -47,7 +47,7 @@ struct SessionRowView: View {
     }
 
     static func isActiveStreaming(_ session: SessionSummary) -> Bool {
-        session.isStreaming == true || nonEmpty(session.activeStreamId) != nil
+        session.isStreaming == true || session.activeStreamId?.nonEmpty != nil
     }
 
     static func metadataLabel(
@@ -537,12 +537,6 @@ private struct SessionRowBadge: View {
             .background(tint.opacity(0.12), in: Capsule())
             .accessibilityHidden(true)
     }
-}
-
-private func nonEmpty(_ value: String?) -> String? {
-    guard let value else { return nil }
-    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    return trimmed.isEmpty ? nil : trimmed
 }
 
 enum SessionRelativeDateFormatter {

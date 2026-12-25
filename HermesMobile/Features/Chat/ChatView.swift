@@ -317,7 +317,6 @@ struct ChatView: View {
     @Environment(\.hermesUpdateSignIn) private var updateHermesSignIn
     @Environment(\.openBotScreen) private var openBotScreen
     @Environment(\.openNotificationSettings) private var openNotificationSettings
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(AppHaptics.streamingPulseIsEnabledKey) private var isStreamingPulseEnabled = false
     @AppStorage(SessionChatPreferences.dismissKeyboardKey) private var dismissKeyboardAfterSend = false
     @AppStorage(SessionChatPreferences.completionPositionKey) private var completionPosition = SessionChatPreferences.CompletionPosition.latest
@@ -640,7 +639,7 @@ struct ChatView: View {
                 Task {
                     let didSelect = await viewModel.selectComposerModel(option)
                     if didSelect {
-                        ChatHaptics.configurationSelected(isEnabled: isHapticsEnabled)
+                        AppHaptics.play(.selection)
                     }
                 }
             },
@@ -665,7 +664,7 @@ struct ChatView: View {
             onSelectWorkspace: { path in
                 let didSelect = await viewModel.selectWorkspacePath(path)
                 if didSelect {
-                    ChatHaptics.configurationSelected(isEnabled: isHapticsEnabled)
+                    AppHaptics.play(.selection)
                 }
             },
             onSelectProfile: { profile in
@@ -747,7 +746,7 @@ struct ChatView: View {
             onSelectFastMode: { enabled in
                 Task {
                     if await viewModel.selectFastMode(enabled) {
-                        ChatHaptics.configurationSelected(isEnabled: isHapticsEnabled)
+                        AppHaptics.play(.selection)
                     }
                 }
             },
@@ -899,12 +898,7 @@ struct ChatView: View {
     }
 
     private var transcriptMediaSessionID: String? {
-        guard let sessionID = session.sessionId?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !sessionID.isEmpty
-        else {
-            return nil
-        }
-        return sessionID
+        session.sessionId?.nonEmpty
     }
 
     private var workspaceFiles: (any WorkspaceFileClient)? {
@@ -947,7 +941,7 @@ struct ChatView: View {
                     Task {
                         let didRespond = await viewModel.respondToApproval(choice)
                         if didRespond {
-                            ChatHaptics.approvalSubmitted(choice, isEnabled: isHapticsEnabled)
+                            AppHaptics.play(choice == .deny ? .warning : .light)
                         }
                     }
                 },
@@ -955,7 +949,7 @@ struct ChatView: View {
                     Task {
                         let didSkip = await viewModel.skipApprovalsForCurrentSession()
                         if didSkip {
-                            ChatHaptics.approvalBypassEnabled(isEnabled: isHapticsEnabled)
+                            AppHaptics.play(.warning)
                         }
                     }
                 }
@@ -982,7 +976,7 @@ struct ChatView: View {
                           let answer = BotApprovalRequest.Choice(rawValue: choice.rawValue) else { return }
                     Task {
                         if await requests.respond(action, choice: answer) {
-                            ChatHaptics.approvalSubmitted(choice, isEnabled: isHapticsEnabled)
+                            AppHaptics.play(choice == .deny ? .warning : .light)
                         }
                     }
                 },
@@ -990,7 +984,7 @@ struct ChatView: View {
                     guard let action = requests.prepareAnswer(), action.requestID == approval.requestID else { return }
                     Task {
                         if await requests.skipApprovals(action) {
-                            ChatHaptics.approvalBypassEnabled(isEnabled: isHapticsEnabled)
+                            AppHaptics.play(.warning)
                         }
                     }
                 },
@@ -1435,7 +1429,7 @@ struct ChatView: View {
                     editDraft = ""
                 }
                 Button("Discard & Edit", role: .destructive) {
-                    ChatHaptics.destructiveConfirmationAccepted(isEnabled: isHapticsEnabled)
+                    AppHaptics.play(.warning)
                     showEditSheet = true
                 }
             } message: {
@@ -1450,7 +1444,7 @@ struct ChatView: View {
                 }
                 Button("Discard & Regenerate", role: .destructive) {
                     if let context = regenerateContext {
-                        ChatHaptics.destructiveConfirmationAccepted(isEnabled: isHapticsEnabled)
+                        AppHaptics.play(.warning)
                         Task { await submitRegenerate(context) }
                     }
                 }
@@ -1479,7 +1473,6 @@ struct ChatView: View {
             .modifier(
                 ClearConversationAlertModifier(
                     pending: $pendingClearConfirmation,
-                    isHapticsEnabled: isHapticsEnabled,
                     onConfirm: confirmClearConversation
                 )
             )
@@ -1505,7 +1498,7 @@ struct ChatView: View {
                 Button("Move") {
                     Task {
                         if await viewModel.confirmHermesFolderMove(folder) {
-                            ChatHaptics.configurationSelected(isEnabled: isHapticsEnabled)
+                            AppHaptics.play(.selection)
                         }
                     }
                 }
@@ -1516,23 +1509,7 @@ struct ChatView: View {
                                                discardsQueuedPrompts: viewModel.stopDiscardsQueuedPrompts) {
                 Task { await stopStream() }
             })
-            .alert(
-                "Message Action Failed",
-                isPresented: Binding(
-                    get: { viewModel.messageActionErrorMessage != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            viewModel.clearMessageActionError()
-                        }
-                    }
-                )
-            ) {
-                Button("OK") {
-                    viewModel.clearMessageActionError()
-                }
-            } message: {
-                Text(viewModel.messageActionErrorMessage ?? "")
-            }
+            .messageAlert("Message Action Failed", message: $viewModel.messageActionErrorMessage)
     }
 
     @ViewBuilder
@@ -1754,19 +1731,19 @@ struct ChatView: View {
                 branch: result.branch,
                 detailLines: detailLines
             ))
-            ChatHaptics.gitActionFinished(succeeded: result.pushFailureMessage == nil, isEnabled: isHapticsEnabled)
+            AppHaptics.play(result.pushFailureMessage == nil ? .success : .warning)
         case .nothingToCommit:
             toastState.dismiss(toastID)
-            ChatHaptics.gitActionFinished(succeeded: false, isEnabled: isHapticsEnabled)
+            AppHaptics.play(.warning)
             gitAlert = .error(String(localized: "There are no changes to commit."))
         case .tooManyChanges:
             toastState.dismiss(toastID)
-            ChatHaptics.gitActionFinished(succeeded: false, isEnabled: isHapticsEnabled)
+            AppHaptics.play(.warning)
             gitAlert = .error(git.actionErrorMessage
                 ?? String(localized: "Too many changes to quick-commit. Commit in smaller batches, or use git directly."))
         case .failure:
             toastState.dismiss(toastID)
-            ChatHaptics.gitActionFinished(succeeded: false, isEnabled: isHapticsEnabled)
+            AppHaptics.play(.warning)
             if let message = git.actionErrorMessage {
                 gitAlert = .error(message)
             }
@@ -1809,10 +1786,10 @@ struct ChatView: View {
                     .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .filter { !$0.isEmpty }
             ))
-            ChatHaptics.gitActionFinished(succeeded: true, isEnabled: isHapticsEnabled)
+            AppHaptics.play(.success)
         } else {
             toastState.dismiss(toastID)
-            ChatHaptics.gitActionFinished(succeeded: false, isEnabled: isHapticsEnabled)
+            AppHaptics.play(.warning)
             if let message = git.actionErrorMessage {
                 gitAlert = .error(message)
             }
@@ -1893,12 +1870,11 @@ struct ChatView: View {
                     isResponding: viewModel.isRespondingToClarification,
                     isStopping: viewModel.isCancellingStream,
                     errorMessage: viewModel.clarificationErrorMessage,
-                    isHapticsEnabled: isHapticsEnabled,
                     onSubmit: { response in
                         Task {
                             let didRespond = await viewModel.respondToClarification(response)
                             if didRespond {
-                                ChatHaptics.clarificationSubmitted(isEnabled: isHapticsEnabled)
+                                AppHaptics.play(.selection)
                             }
                         }
                     },
@@ -1996,7 +1972,7 @@ struct ChatView: View {
                     guard let action = requests.prepareAnswer() else { return }
                     Task {
                         if await requests.answerQuestion(action, answers) {
-                            ChatHaptics.clarificationSubmitted(isEnabled: isHapticsEnabled)
+                            AppHaptics.play(.selection)
                         }
                     }
                 },
@@ -2033,7 +2009,6 @@ struct ChatView: View {
             kind: kind,
             maximumExpandedHeight: maximumExpandedHeight,
             isStopping: viewModel.isCancellingStream,
-            isHapticsEnabled: isHapticsEnabled,
             onStop: {
                 Task { await cancelStream() }
             },
@@ -2627,7 +2602,7 @@ struct ChatView: View {
             isCronRun: isCronRun,
             onCopyQueuedPrompt: { text in
                 UIPasteboard.general.string = text
-                ChatHaptics.copied(isEnabled: isHapticsEnabled)
+                AppHaptics.play(.light)
             },
             queuedPromptActions: live?.queuedPromptActions ?? [:],
             onQueuedPromptAction: handleQueuedPromptAction,
@@ -2883,7 +2858,7 @@ struct ChatView: View {
 
     private func copyTranscriptMessage(_ context: MessageActionContext) {
         UIPasteboard.general.string = context.copyText
-        ChatHaptics.copied(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.light)
     }
 
     private var transcriptMessages: [TranscriptMessage] {
@@ -3220,7 +3195,7 @@ struct ChatView: View {
         case .kept:
             await openCompressionContinuationIfNeeded()
         case .started:
-            ChatHaptics.messageSent(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
             applySubmissionFocus()
         case .waiting:
             applySubmissionFocus()
@@ -3239,7 +3214,7 @@ struct ChatView: View {
 
         if didSend {
             onConversationStarted()
-            ChatHaptics.messageSent(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
             offerNotificationsIfNeeded()
         }
     }
@@ -3434,12 +3409,7 @@ struct ChatView: View {
 
     private var draftKey: ChatDraftKey {
         if let hermesDraftKey = viewModel.hermesDraftKey { return hermesDraftKey }
-        let normalizedSessionID = session.sessionId?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sessionID = normalizedSessionID.flatMap { $0.isEmpty ? nil : $0 } ?? session.id
-        return .session(
-            server: server,
-            sessionID: sessionID
-        )
+        return .session(server: server, session: session)
     }
 
     private func persistDraftEdit(_ text: String) {
@@ -3665,7 +3635,7 @@ struct ChatView: View {
     private func stopStream() async {
         let didCancel = await viewModel.cancelActiveStream()
         if didCancel {
-            ChatHaptics.streamCancelled(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.medium)
         }
     }
 
@@ -3741,7 +3711,7 @@ struct ChatView: View {
         pendingProfileSelection = nil
         guard let name = profile.normalizedName, let chat = viewModel.newHermesSessionChat(profile: name) else { return }
         HermesProfilePreference.save(name, for: server)
-        ChatHaptics.configurationSelected(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
         if replacing, let onReplaceHermesSession {
             Task {
                 await viewModel.handOffHermesDraft(to: chat)
@@ -3761,7 +3731,7 @@ struct ChatView: View {
         pendingProfileSelection = nil
 
         if outcome != nil {
-            ChatHaptics.configurationSelected(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.selection)
         }
 
         if let session = outcome?.session {
@@ -4038,7 +4008,7 @@ struct ChatView: View {
             viewModel.cacheCompletedResponse(modelContext: modelContext)
         }
 
-        ChatHaptics.assistantResponseCompleted(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.success)
     }
 
     private func handleRunEnd() {
@@ -4135,7 +4105,7 @@ struct ChatView: View {
 
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
         chatFind.close()
-        ChatHaptics.scrolledToLatest(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
         scrollToLatestContent(proxy, isUserInitiated: true)
     }
 
@@ -4252,12 +4222,12 @@ struct ChatView: View {
     private func handleDisclosureToggle() {
         completionScrollPolicy.readerDidInteract()
         completedResponseRenderID = nil
-        ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
         suspendBottomAnchorForDisclosure()
     }
 
     private func handleStreamingHapticPulse() {
-        ChatHaptics.streamingPulse(isEnabled: isHapticsEnabled && isStreamingPulseEnabled)
+        if isStreamingPulseEnabled { AppHaptics.play(.selection) }
     }
 
     private func suspendBottomAnchorForDisclosure() {
@@ -4481,16 +4451,10 @@ struct ChatToolbarActionSlot<Content: View>: View {
 
 enum ChatToolbarSubtitleResolver {
     static func subtitle(workspacePath: String?, profileTitle: String?) -> String? {
-        let workspace = nonEmpty(workspacePath)?.lastPathComponentFallback
-        let profile = nonEmpty(profileTitle).flatMap { $0 == "Profile" ? nil : $0 }
+        let workspace = workspacePath?.nonEmpty?.lastPathComponentFallback
+        let profile = profileTitle?.nonEmpty.flatMap { $0 == "Profile" ? nil : $0 }
         let parts = [workspace, profile].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }
 
@@ -4501,27 +4465,19 @@ private struct PendingClearConfirmation: Equatable {
 
 private struct ClearConversationAlertModifier: ViewModifier {
     @Binding var pending: PendingClearConfirmation?
-    let isHapticsEnabled: Bool
     let onConfirm: (PendingClearConfirmation) -> Void
 
     func body(content: Content) -> some View {
         content.alert(
             "Clear Conversation?",
-            isPresented: Binding(
-                get: { pending != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        pending = nil
-                    }
-                }
-            )
+            isPresented: Binding(isPresenting: $pending)
         ) {
             Button("Cancel", role: .cancel) {
                 pending = nil
             }
             Button("Clear", role: .destructive) {
                 guard let confirmed = pending else { return }
-                ChatHaptics.destructiveConfirmationAccepted(isEnabled: isHapticsEnabled)
+                AppHaptics.play(.warning)
                 pending = nil
                 onConfirm(confirmed)
             }

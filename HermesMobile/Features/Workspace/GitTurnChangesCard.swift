@@ -3,7 +3,6 @@ import SwiftUI
 struct GitTurnChangesCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @State private var isExpanded = true
     @State private var showsRangeInfo = false
 
@@ -57,7 +56,7 @@ struct GitTurnChangesCard: View {
 
             if !summary.diffFiles.isEmpty {
                 headerButton(systemImage: "arrow.up.right", accessibility: "Open diff") {
-                    HapticButtonHaptics.tap(isEnabled: isHapticsEnabled)
+                    AppHaptics.play(.light)
                     onOpenAll()
                 }
             }
@@ -133,7 +132,7 @@ struct GitTurnChangesCard: View {
     private func fileRow(_ change: TurnFileChange) -> some View {
         Button {
             guard let file = change.gitFile else { return }
-            HapticButtonHaptics.tap(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
             onOpenFile(file)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {

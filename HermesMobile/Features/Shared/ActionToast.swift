@@ -155,15 +155,7 @@ struct ActionToastView: View {
             }
         }
         .animation(ActionToastState.animation(reduceMotion: reduceMotion), value: state.toast(at: edge)?.id)
-        .alert(
-            "Action Failed",
-            isPresented: Binding(isPresenting: $failureDetails),
-            presenting: failureDetails
-        ) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { details in
-            Text(verbatim: details)
-        }
+        .messageAlert("Action Failed", message: $failureDetails)
     }
 
     @ViewBuilder

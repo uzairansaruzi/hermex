@@ -6,8 +6,6 @@ struct ChatInlineCommitContext: Equatable {
 }
 
 struct GitInlineCommitButton: View {
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
-
     let runningPhase: GitCommitPhase?
     let isDisabled: Bool
     let action: () -> Void
@@ -19,7 +17,7 @@ struct GitInlineCommitButton: View {
 
     var body: some View {
         Button {
-            HapticButtonHaptics.tap(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
             action()
         } label: {
             HStack(spacing: 6) {

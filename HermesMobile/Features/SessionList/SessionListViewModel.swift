@@ -318,7 +318,7 @@ final class SessionListViewModel {
 
     func hasDraft(for session: SessionSummary, in rows: Set<ChatDraftStore.DraftRow>) -> Bool {
         guard !rows.isEmpty, let root = session.hermes?.lineageRoot,
-              let profile = Self.nonEmpty(session.profile) ?? hermesProfile else { return false }
+              let profile = session.profile?.nonEmpty ?? hermesProfile else { return false }
         return rows.contains(.init(profile: profile, key: root))
     }
 
@@ -382,7 +382,7 @@ final class SessionListViewModel {
             let allSessions = response.sessions ?? []
             let visibleSessions = allSessions
                 .filter {
-                    Self.nonEmpty($0.sessionId) != nil
+                    $0.sessionId?.nonEmpty != nil
                         && $0.archived != true
                         && $0.shouldAppearInSessionList
                 }
@@ -456,8 +456,8 @@ final class SessionListViewModel {
         let profile = profileOptions.first { $0.normalizedName == selection.name }
         activeProfileName = selection.name
         activeProfileDisplayName = selection.displayName
-        activeProfileModel = Self.nonEmpty(selection.defaultModel) ?? Self.nonEmpty(profile?.model)
-        activeProfileProvider = Self.nonEmpty(profile?.provider)
+        activeProfileModel = selection.defaultModel?.nonEmpty ?? profile?.model?.nonEmpty
+        activeProfileProvider = profile?.provider?.nonEmpty
         activeProfileErrorMessage = nil
     }
 
@@ -467,7 +467,7 @@ final class SessionListViewModel {
             return false
         }
 
-        guard let profileName = Self.nonEmpty(profile.name) else {
+        guard let profileName = profile.name?.nonEmpty else {
             activeProfileErrorMessage = String(localized: "The server did not provide a profile name.")
             return false
         }
@@ -484,12 +484,12 @@ final class SessionListViewModel {
 
         do {
             let response = try await client.switchProfile(name: profileName)
-            if let error = Self.nonEmpty(response.error) {
+            if let error = response.error?.nonEmpty {
                 activeProfileErrorMessage = error
                 return false
             }
 
-            let resolvedName = Self.nonEmpty(response.active) ?? profileName
+            let resolvedName = response.active?.nonEmpty ?? profileName
             let profileResponse = ProfilesResponse(
                 profiles: response.profiles ?? profileOptions,
                 active: resolvedName,
@@ -627,7 +627,7 @@ final class SessionListViewModel {
     }
 
     func attentionState(for session: SessionSummary) -> SessionRowAttentionState? {
-        guard let sessionID = Self.nonEmpty(session.sessionId) else { return nil }
+        guard let sessionID = session.sessionId?.nonEmpty else { return nil }
         if let state = attentionStatesBySessionID[sessionID] { return state }
         guard !hermesBackgroundWork.isEmpty else { return nil }
         let working = hermesBackgroundWork.contains(sessionID)
@@ -639,7 +639,7 @@ final class SessionListViewModel {
         if let hermes = session.hermes {
             return session.sessionId.flatMap { hermesUnreadMarks[$0]?.unread } ?? hermes.unread
         }
-        guard let sessionID = Self.nonEmpty(session.sessionId),
+        guard let sessionID = session.sessionId?.nonEmpty,
               let timestamp = Self.messageTime(for: session),
               let seen = seenMessageTimes[sessionID],
               !SessionRowView.isActiveStreaming(session),
@@ -650,9 +650,9 @@ final class SessionListViewModel {
 
     func canToggleUnread(_ session: SessionSummary) -> Bool {
         if let hermes = session.hermes {
-            return !isViewingCachedData && !hermes.isBotChat && Self.nonEmpty(session.sessionId) != nil
+            return !isViewingCachedData && !hermes.isBotChat && session.sessionId?.nonEmpty != nil
         }
-        return Self.nonEmpty(session.sessionId) != nil
+        return session.sessionId?.nonEmpty != nil
             && Self.messageTime(for: session) != nil
             && !SessionRowView.isActiveStreaming(session)
             && session.hasPendingUserMessage != true
@@ -663,12 +663,12 @@ final class SessionListViewModel {
             setHermesUnread(false, session)
             return
         }
-        viewingSessionID = Self.nonEmpty(session.sessionId)
+        viewingSessionID = session.sessionId?.nonEmpty
         markSeen(session)
     }
 
     func noteReturn(from session: SessionSummary) {
-        guard let sessionID = Self.nonEmpty(session.sessionId) else { return }
+        guard let sessionID = session.sessionId?.nonEmpty else { return }
         if viewingSessionID == sessionID { viewingSessionID = nil }
         returnedFromSessionIDs.insert(sessionID)
         returnRevision &+= 1
@@ -716,7 +716,7 @@ final class SessionListViewModel {
             return
         }
         guard canToggleUnread(session),
-              let sessionID = Self.nonEmpty(session.sessionId),
+              let sessionID = session.sessionId?.nonEmpty,
               let timestamp = Self.messageTime(for: session)
         else { return }
         seenMessageTimes[sessionID] = isUnread(session) ? timestamp : timestamp.nextDown
@@ -724,7 +724,7 @@ final class SessionListViewModel {
     }
 
     private func markSeen(_ session: SessionSummary) {
-        guard let sessionID = Self.nonEmpty(session.sessionId),
+        guard let sessionID = session.sessionId?.nonEmpty,
               let timestamp = Self.messageTime(for: session),
               (seenMessageTimes[sessionID] ?? 0) < timestamp
         else { return }
@@ -737,10 +737,10 @@ final class SessionListViewModel {
         allSessions: [SessionSummary],
         returnedFromIDs: Set<String>
     ) {
-        let presentIDs = Set(allSessions.compactMap { Self.nonEmpty($0.sessionId) })
+        let presentIDs = Set(allSessions.compactMap { $0.sessionId?.nonEmpty })
         var updated = seenMessageTimes.filter { presentIDs.contains($0.key) }
         for session in visibleSessions {
-            guard let sessionID = Self.nonEmpty(session.sessionId),
+            guard let sessionID = session.sessionId?.nonEmpty,
                   let timestamp = Self.messageTime(for: session)
             else { continue }
             if updated[sessionID] == nil
@@ -773,7 +773,7 @@ final class SessionListViewModel {
         var refreshed: [String: SessionRowAttentionState] = [:]
 
         for session in streamingSessions {
-            guard let sessionID = Self.nonEmpty(session.sessionId) else { continue }
+            guard let sessionID = session.sessionId?.nonEmpty else { continue }
 
             async let pendingApproval = client.approvalPending(sessionID: sessionID)
             async let pendingClarification = client.clarifyPending(sessionID: sessionID)
@@ -838,7 +838,7 @@ final class SessionListViewModel {
 
         let streamingSessionIDs = Set(sessions.compactMap { session -> String? in
             guard SessionRowView.isActiveStreaming(session) else { return nil }
-            return Self.nonEmpty(session.sessionId)
+            return session.sessionId?.nonEmpty
         })
         let pruned = attentionStatesBySessionID.filter { streamingSessionIDs.contains($0.key) }
         guard pruned != attentionStatesBySessionID else { return }
@@ -913,7 +913,7 @@ final class SessionListViewModel {
             return session
         }
 
-        guard let sessionID = Self.nonEmpty(session.sessionId) else {
+        guard let sessionID = session.sessionId?.nonEmpty else {
             actionErrorMessage = String(localized: "The server did not provide a session ID.")
             return nil
         }
@@ -1024,7 +1024,7 @@ final class SessionListViewModel {
         modelContext: ModelContext? = nil,
         animation: Animation? = nil
     ) async -> Bool {
-        guard let sessionId = Self.nonEmpty(session.sessionId) else {
+        guard let sessionId = session.sessionId?.nonEmpty else {
             actionErrorMessage = String(localized: "The server did not provide a session ID.")
             return false
         }
@@ -1043,7 +1043,7 @@ final class SessionListViewModel {
         modelContext: ModelContext? = nil,
         animation: Animation? = nil
     ) async -> Bool {
-        guard let sessionId = Self.nonEmpty(session.sessionId) else {
+        guard let sessionId = session.sessionId?.nonEmpty else {
             actionErrorMessage = String(localized: "The server did not provide a session ID.")
             return false
         }
@@ -1062,7 +1062,7 @@ final class SessionListViewModel {
         modelContext: ModelContext? = nil,
         animation: Animation? = nil
     ) async -> Bool {
-        guard let sessionId = Self.nonEmpty(session.sessionId) else {
+        guard let sessionId = session.sessionId?.nonEmpty else {
             actionErrorMessage = String(localized: "The server did not provide a session ID.")
             return false
         }
@@ -1081,7 +1081,7 @@ final class SessionListViewModel {
         modelContext: ModelContext? = nil,
         animation: Animation? = nil
     ) async -> Bool {
-        guard let sessionId = Self.nonEmpty(session.sessionId) else {
+        guard let sessionId = session.sessionId?.nonEmpty else {
             actionErrorMessage = String(localized: "The server did not provide a session ID.")
             return false
         }
@@ -1096,7 +1096,7 @@ final class SessionListViewModel {
     }
 
     func isMutating(_ session: SessionSummary) -> Bool {
-        guard let sessionId = Self.nonEmpty(session.sessionId) else { return false }
+        guard let sessionId = session.sessionId?.nonEmpty else { return false }
         return mutatingSessionIDs.contains(sessionId)
     }
 
@@ -1107,12 +1107,12 @@ final class SessionListViewModel {
             return false
         }
 
-        guard let sessionId = Self.nonEmpty(session.sessionId) else {
+        guard let sessionId = session.sessionId?.nonEmpty else {
             renameErrorMessage = String(localized: "The server did not provide a session ID.")
             return false
         }
 
-        guard let title = Self.nonEmpty(rawTitle) else {
+        guard let title = rawTitle.nonEmpty else {
             renameErrorMessage = String(localized: "Enter a session title.")
             return false
         }
@@ -1123,12 +1123,12 @@ final class SessionListViewModel {
 
         do {
             let response = try await sessionMutator.rename(sessionID: sessionId, title: title)
-            if let error = Self.nonEmpty(response.error) {
+            if let error = response.error?.nonEmpty {
                 renameErrorMessage = error
                 return false
             }
 
-            let resolvedTitle = Self.nonEmpty(response.session?.title) ?? title
+            let resolvedTitle = response.session?.title?.nonEmpty ?? title
             let baseSession = sessions.first(where: { $0.sessionId == sessionId }) ?? session
             let updatedSession = baseSession.replacingTitle(with: resolvedTitle)
             if let existingIndex = sessions.firstIndex(where: { $0.sessionId == sessionId }) {
@@ -1158,7 +1158,7 @@ final class SessionListViewModel {
             return nil
         }
 
-        guard let sessionId = Self.nonEmpty(session.sessionId) else {
+        guard let sessionId = session.sessionId?.nonEmpty else {
             actionErrorMessage = String(localized: "The server did not provide a session ID.")
             return nil
         }
@@ -1202,7 +1202,7 @@ final class SessionListViewModel {
             return nil
         }
 
-        guard let sessionId = Self.nonEmpty(session.sessionId) else {
+        guard let sessionId = session.sessionId?.nonEmpty else {
             actionErrorMessage = String(localized: "The server did not provide a session ID.")
             return nil
         }
@@ -1247,7 +1247,7 @@ final class SessionListViewModel {
     }
 
     func move(_ session: SessionSummary, to projectID: String?, modelContext: ModelContext? = nil) async {
-        guard let sessionId = Self.nonEmpty(session.sessionId) else {
+        guard let sessionId = session.sessionId?.nonEmpty else {
             actionErrorMessage = String(localized: "The server did not provide a session ID.")
             return
         }
@@ -1426,7 +1426,7 @@ final class SessionListViewModel {
         defer { isCreatingSession = false }
 
         do {
-            let requestedProfile = Self.nonEmpty(profile) ?? Self.nonEmpty(activeProfileName)
+            let requestedProfile = profile?.nonEmpty ?? activeProfileName?.nonEmpty
             var workspace: String?
             if requestedProfile == nil {
                 let workspaces = try await client.workspaces()
@@ -1437,7 +1437,7 @@ final class SessionListViewModel {
                 model: nil,
                 modelProvider: nil,
                 profile: requestedProfile,
-                projectID: Self.nonEmpty(projectID)
+                projectID: projectID?.nonEmpty
             )
 
             guard let sessionDetail = response.session else {
@@ -1495,13 +1495,7 @@ final class SessionListViewModel {
     }
 
     private static func normalizedStreamIDs(_ rawStreamIDs: [String]) -> [String] {
-        Array(Set(rawStreamIDs.compactMap(nonEmpty))).sorted()
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        Array(Set(rawStreamIDs.compactMap(\.nonEmpty))).sorted()
     }
 
     static func localMatches(_ sessions: [SessionSummary], matching query: String) -> [SessionSummary] {
@@ -1636,8 +1630,8 @@ final class SessionListViewModel {
         activeProfileName = profileName
         activeProfileDisplayName = response.displayName(for: profileName)
             ?? profile?.displayName
-        activeProfileModel = Self.nonEmpty(profile?.model) ?? Self.nonEmpty(fallbackDefaultModel)
-        activeProfileProvider = Self.nonEmpty(profile?.provider)
+        activeProfileModel = profile?.model?.nonEmpty ?? fallbackDefaultModel?.nonEmpty
+        activeProfileProvider = profile?.provider?.nonEmpty
     }
 
     var isHermesConnected: Bool { hermesWire != nil }
@@ -2041,7 +2035,7 @@ final class SessionListViewModel {
 
     private func forgetCachedHermesSession(_ session: SessionSummary) {
         hermesHeldRows.removeAll { $0.id == session.id }
-        guard let hermesCache, let root = session.hermes?.lineageRoot, let profile = Self.nonEmpty(session.profile) else { return }
+        guard let hermesCache, let root = session.hermes?.lineageRoot, let profile = session.profile?.nonEmpty else { return }
         do {
             try CacheStore.removeHermesSession(lineageRoot: root, profile: profile, serverURL: server, in: hermesCache)
         } catch {
@@ -2062,8 +2056,8 @@ final class SessionListViewModel {
 
     @discardableResult
     private func setHermesUnread(_ unread: Bool, _ session: SessionSummary) -> Task<Bool, Never>? {
-        guard !isViewingCachedData, let wire = hermesWire, let key = Self.nonEmpty(session.sessionId),
-              let profile = Self.nonEmpty(session.profile) ?? hermesProfile else { return nil }
+        guard !isViewingCachedData, let wire = hermesWire, let key = session.sessionId?.nonEmpty,
+              let profile = session.profile?.nonEmpty ?? hermesProfile else { return nil }
         let mark = HermesUnreadMark(unread: unread)
         hermesUnreadMarks[key] = mark
         let earlier = hermesUnreadWrites[key]
@@ -2369,7 +2363,7 @@ final class SessionListViewModel {
             case .success(let roster):
                 for entry in roster["sessions"].list ?? []
                 where (entry["subagents"].integer ?? 0) > 0 || (entry["background"].integer ?? 0) > 0 {
-                    if let id = Self.nonEmpty(entry["session_id"].text) { working.insert(id) }
+                    if let id = entry["session_id"].text?.nonEmpty { working.insert(id) }
                 }
             case .failure(let error):
                 if error as? BotFailure == .rejected(-32601) { hermesReadsRoster = false }
@@ -2508,11 +2502,11 @@ final class SessionListViewModel {
     }
 
     private func hermesTarget(_ session: SessionSummary) -> (wire: any BotTransport, key: String, profile: String)? {
-        guard let key = Self.nonEmpty(session.sessionId) else {
+        guard let key = session.sessionId?.nonEmpty else {
             actionErrorMessage = String(localized: "The server did not provide a session ID.")
             return nil
         }
-        guard let wire = hermesWire, let profile = Self.nonEmpty(session.profile) ?? hermesProfile else {
+        guard let wire = hermesWire, let profile = session.profile?.nonEmpty ?? hermesProfile else {
             showHermesActionFailure(BotFailure.transport)
             return nil
         }
@@ -2586,7 +2580,7 @@ final class SessionListViewModel {
         defer { isRenamingSession = false }
         do {
             let kept = try await wire.updateSession(.title(title), key: key, profile: profile)
-            let change = HermesSessionChange.title(Self.nonEmpty(kept) ?? title)
+            let change = HermesSessionChange.title(kept?.nonEmpty ?? title)
             hermesReadSerial += 1
             var pages = session.isCronSession ? hermesScheduledPages : hermesPages
             _ = pages.apply(change, to: key)
@@ -2622,7 +2616,7 @@ final class SessionListViewModel {
     private func exportHermesSession(_ session: SessionSummary, key: String,
                                      format: SessionExportFormat) async throws -> SessionExportFile {
         guard format == .json, let wire = hermesWire,
-              let profile = Self.nonEmpty(session.profile) ?? hermesProfile else { throw BotFailure.transport }
+              let profile = session.profile?.nonEmpty ?? hermesProfile else { throw BotFailure.transport }
         let data = try await wire.exportSession(key: key, profile: profile)
         return SessionExportFile(data: data, filename: SessionExportFile.filename(
             contentDisposition: nil, fallbackTitle: SessionRowView.displayTitle(for: session), sessionID: key, format: .json
@@ -2641,9 +2635,7 @@ final class SessionListViewModel {
     }
 
     private func hermesActionFailure(_ error: Error) -> String {
-        if let refusal = error as? HermesSessionRefusal { return refusal.message }
-        if error is URLError, let hermes { return BotConnectionAdvice.message(for: error, address: hermes.connection.address) }
-        return error.localizedDescription
+        BotConnectionAdvice.actionFailure(error, address: hermes?.connection.address)
     }
 
     func hermesLaneIsShort(_ projectID: String) -> Bool {

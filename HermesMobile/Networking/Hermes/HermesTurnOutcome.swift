@@ -27,28 +27,23 @@ struct HermesTurnOutcome: Equatable, Sendable {
         if let url = payload["billing"]["billing_url"].text.flatMap(URL.init(string:)), url.scheme?.lowercased() == "https" {
             billingURL = url
         }
-        failureReason = Self.nonEmpty(payload["failure_reason"])
-        warning = Self.nonEmpty(payload["warning"])
+        failureReason = payload["failure_reason"].text?.nonEmpty
+        warning = payload["warning"].text?.nonEmpty
         guard payload["error"] != .null || payload["billing"] != .null || warning != nil else { return nil }
     }
 
     private init(failure fields: BotJSON) {
-        error = Self.nonEmpty(fields["error"])
+        error = fields["error"].text?.nonEmpty
         recoverable = fields["recoverable"].flag
         let surface = fields["error_surface"]
         if surface.fields != nil {
             self.surface = Surface(
-                layer: Self.nonEmpty(surface["layer"]), code: Self.nonEmpty(surface["code"]),
-                retryable: surface["retryable"].flag, provider: Self.nonEmpty(surface["provider"]),
+                layer: surface["layer"].text?.nonEmpty, code: surface["code"].text?.nonEmpty,
+                retryable: surface["retryable"].flag, provider: surface["provider"].text?.nonEmpty,
                 resetsAt: surface["resets_at"].number.flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0) : nil },
-                message: Self.nonEmpty(surface["message"]))
+                message: surface["message"].text?.nonEmpty)
         }
     }
 
     var offersRetry: Bool { surface?.retryable ?? (recoverable == true) }
-
-    private static func nonEmpty(_ value: BotJSON) -> String? {
-        guard let text = value.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-        return text
-    }
 }

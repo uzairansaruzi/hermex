@@ -73,8 +73,7 @@ struct DeviceAlarmsSection: View {
 
 extension View {
     func alarmDeletionAlert(_ model: DeviceAlarmsModel) -> some View {
-        alert("Couldn't Delete", isPresented: Binding(isPresenting: Bindable(model).deletionFailure),
-              presenting: model.deletionFailure) { _ in } message: { Text(verbatim: $0) }
+        messageAlert("Couldn't Delete", message: Bindable(model).deletionFailure)
     }
 }
 

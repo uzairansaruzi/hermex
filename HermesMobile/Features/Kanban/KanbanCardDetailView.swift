@@ -142,10 +142,7 @@ private struct KanbanCardDetailContent: View {
         }
         .alert(
             pendingWorkerStop?.isReclaim == true ? Text("Reclaim this Card?") : Text("Stop this run?"),
-            isPresented: Binding(
-                get: { pendingWorkerStop != nil },
-                set: { if !$0 { pendingWorkerStop = nil } }
-            ),
+            isPresented: Binding(isPresenting: $pendingWorkerStop),
             presenting: pendingWorkerStop
         ) { pending in
             Button("Cancel", role: .cancel) { pendingWorkerStop = nil }
@@ -195,7 +192,7 @@ private struct KanbanCardDetailContent: View {
         let status = KanbanStatusPresentation(card.status?.rawValue ?? "")
         Section {
             VStack(alignment: .leading, spacing: 12) {
-                let title = nonEmpty(card.title) ?? featureModel.allCards.first { $0.cardID == card.cardID }?.title
+                let title = card.title?.nonEmpty ?? featureModel.allCards.first { $0.cardID == card.cardID }?.title
                 Text(verbatim: title ?? state.cardID)
                     .font(AppFont.title3().bold())
                     .fixedSize(horizontal: false, vertical: true)
@@ -206,7 +203,7 @@ private struct KanbanCardDetailContent: View {
                     VStack(alignment: .leading, spacing: 8) { summaryMetadata(status, card: card) }
                 }
                 .font(AppFont.subheadline(weight: .medium))
-                if let body = nonEmpty(card.body) {
+                if let body = card.body?.nonEmpty {
                     MarkdownRenderer(content: body)
                         .textSelection(.enabled)
                 }
@@ -240,7 +237,7 @@ private struct KanbanCardDetailContent: View {
     private func metadata(_ card: KanbanCard) -> some View {
         Group {
             LabeledContent("Card ID") { selectable(card.cardID) }
-            if let tenant = nonEmpty(card.tenant) {
+            if let tenant = card.tenant?.nonEmpty {
                 LabeledContent("Tenant") { Text(verbatim: tenant).textSelection(.enabled) }
             }
             if let created = KanbanDetailDateFormatter.format(card.createdAt) {
@@ -256,10 +253,10 @@ private struct KanbanCardDetailContent: View {
                     Text(KanbanDurationFormatter.full(runtime))
                 }
             }
-            if let model = nonEmpty(card.modelOverride) {
+            if let model = card.modelOverride?.nonEmpty {
                 LabeledContent("Model") { Text(verbatim: model).textSelection(.enabled) }
             }
-            if let thinking = nonEmpty(card.reasoningEffort) {
+            if let thinking = card.reasoningEffort?.nonEmpty {
                 LabeledContent("Thinking") { Text(verbatim: KanbanCardEditorState.thinkingTitle(thinking)) }
             }
         }
@@ -271,7 +268,7 @@ private struct KanbanCardDetailContent: View {
             if !comments.isEmpty {
                 ForEach(comments, id: \.presentationID) { comment in
                     VStack(alignment: .leading) {
-                        if let body = nonEmpty(comment.body) {
+                        if let body = comment.body?.nonEmpty {
                             MarkdownRenderer(content: body)
                                 .textSelection(.enabled)
                         }
@@ -564,10 +561,10 @@ private struct KanbanCardDetailContent: View {
                     VStack(alignment: .leading) {
                         Text(verbatim: [run.status, run.outcome].compactMap { $0 }.joined(separator: " · "))
                             .font(AppFont.headline())
-                        if let summary = nonEmpty(run.summary) {
+                        if let summary = run.summary?.nonEmpty {
                             Text(verbatim: summary).textSelection(.enabled)
                         }
-                        if let error = nonEmpty(run.error) {
+                        if let error = run.error?.nonEmpty {
                             Text(verbatim: error)
                                 .font(.body.monospaced())
                                 .textSelection(.enabled)
@@ -577,7 +574,7 @@ private struct KanbanCardDetailContent: View {
                                 .font(AppFont.caption())
                                 .foregroundStyle(.appSecondary)
                         }
-                        if let runID = nonEmpty(run.runID) {
+                        if let runID = run.runID?.nonEmpty {
                             LabeledContent("Run ID") { selectable(runID) }
                         }
                         if canWrite, let card = state.detail?.card, let runID = run.openRunID, featureModel.canStopWorker(card) {
@@ -589,7 +586,7 @@ private struct KanbanCardDetailContent: View {
                             .frame(minHeight: 44)
                             .accessibilityLabel(Text("Stop this run"))
                         }
-                        if let workerID = nonEmpty(run.workerID) {
+                        if let workerID = run.workerID?.nonEmpty {
                             LabeledContent("Worker ID") { selectable(workerID) }
                         }
                     }
@@ -602,22 +599,22 @@ private struct KanbanCardDetailContent: View {
     private var sensitiveMetadataContent: some View {
         if let card = state.detail?.card {
             DisclosureGroup("Operational Metadata") {
-                if let kind = nonEmpty(card.workspaceKind) {
+                if let kind = card.workspaceKind?.nonEmpty {
                     LabeledContent("Workspace") { selectable(kind) }
                 }
-                if let path = nonEmpty(card.workspacePath) {
+                if let path = card.workspacePath?.nonEmpty {
                     selectable(path)
                 }
-                if let runID = nonEmpty(card.currentRunID) {
+                if let runID = card.currentRunID?.nonEmpty {
                     LabeledContent("Run ID") { selectable(runID) }
                 }
-                if let claim = nonEmpty(card.claimLock) {
+                if let claim = card.claimLock?.nonEmpty {
                     LabeledContent("Claim ID") { selectable(claim) }
                 }
                 if let expiry = KanbanDetailDateFormatter.format(card.claimExpires) {
                     LabeledContent("Claim Expires") { Text(verbatim: expiry) }
                 }
-                if let worker = nonEmpty(card.workerID) {
+                if let worker = card.workerID?.nonEmpty {
                     LabeledContent("Worker ID") { selectable(worker) }
                 }
             }
@@ -656,7 +653,7 @@ private struct KanbanCardDetailContent: View {
 
     @ViewBuilder
     private func commentMetadata(_ comment: KanbanComment) -> some View {
-        if let author = nonEmpty(comment.author) { Text(verbatim: author) }
+        if let author = comment.author?.nonEmpty { Text(verbatim: author) }
         if let date = KanbanDetailDateFormatter.format(comment.createdAt) { Text(verbatim: date) }
     }
 
@@ -666,7 +663,7 @@ private struct KanbanCardDetailContent: View {
             event.payload?.reason,
             event.payload?.summary,
             event.payload?.fields?.joined(separator: ", ")
-        ].compactMap(nonEmpty)
+        ].compactMap { $0?.nonEmpty }
         return ([event.kind].compactMap { $0 } + details).joined(separator: ": ")
     }
 
@@ -691,11 +688,6 @@ private struct KanbanCardDetailContent: View {
                     .frame(minHeight: 44)
             }
         }
-    }
-
-    private func nonEmpty(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }
 

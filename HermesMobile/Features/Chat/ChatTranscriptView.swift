@@ -876,7 +876,7 @@ struct HermesPromptPageView<Transcript: View>: View {
         }
         .background(Color(.appCanvas))
         .task(id: advancing) { if advancing { await advance() } }
-        .alert(Text(verbatim: alert ?? ""), isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {}
+        .alert(Text(verbatim: alert ?? ""), isPresented: Binding(isPresenting: $alert)) {}
     }
 
     private func advance() async {

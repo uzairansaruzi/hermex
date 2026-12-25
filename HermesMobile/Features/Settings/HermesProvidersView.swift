@@ -334,11 +334,7 @@ private struct ProviderAccountView: View {
         } message: { profile in
             Text("Chats that use it stop working until you sign in again, on Profile “\(profile)” and any Profile sharing its sign-in.")
         }
-        .alert("Couldn't Disconnect", isPresented: Binding(isPresenting: $failure)) {
-            Button("OK") {}
-        } message: {
-            Text(verbatim: failure ?? "")
-        }
+        .messageAlert("Couldn't Disconnect", message: $failure)
     }
 
     private func status(_ account: HermesProviderAccount) -> some View {

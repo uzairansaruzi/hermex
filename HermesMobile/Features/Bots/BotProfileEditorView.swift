@@ -72,11 +72,7 @@ import SwiftUI
         }
         .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in loadPhoto(item) }
-        .alert("Could not decode this image.", isPresented: Binding(
-            get: { imageError != nil }, set: { if !$0 { imageError = nil } }
-        )) { Button("OK") { imageError = nil } } message: {
-            if let imageError { Text(verbatim: imageError) }
-        }
+        .messageAlert("Could not decode this image.", message: $imageError)
         .alert("Confirm this model change?", isPresented: Binding(
             get: { editor.confirmation != nil }, set: { if !$0, editor.confirmation != nil { editor.declineModelChange() } }
         )) {

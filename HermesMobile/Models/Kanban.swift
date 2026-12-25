@@ -633,34 +633,24 @@ enum KanbanDependencyMutationValidator {
         request: KanbanDependencyMutationRequest
     ) throws {
         guard envelope.ok == true,
-              normalized(envelope.prerequisiteID) == normalized(request.prerequisiteID),
-              normalized(envelope.dependentID) == normalized(request.dependentID) else {
+              envelope.prerequisiteID?.nonEmpty == request.prerequisiteID.nonEmpty,
+              envelope.dependentID?.nonEmpty == request.dependentID.nonEmpty else {
             throw KanbanContractViolation.missingCardIdentity
         }
-    }
-
-    private static func normalized(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }
 
 enum KanbanCardMutationValidator {
     static func validate(_ envelope: KanbanCardMutationEnvelope, expectedCardID: String? = nil) throws -> KanbanCard {
         guard let card = envelope.card,
-              let cardID = normalized(card.cardID),
-              normalized(card.status?.rawValue) != nil else {
+              let cardID = card.cardID?.nonEmpty,
+              card.status?.rawValue.nonEmpty != nil else {
             throw KanbanContractViolation.missingCardIdentity
         }
-        if let expectedCardID, cardID != normalized(expectedCardID) {
+        if let expectedCardID, cardID != expectedCardID.nonEmpty {
             throw KanbanContractViolation.missingCardIdentity
         }
         return card
-    }
-
-    private static func normalized(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }
 
@@ -835,17 +825,12 @@ struct KanbanAddCommentResponse: Decodable, Equatable, Sendable {
 
 enum KanbanCardDetailValidator {
     static func validate(_ envelope: KanbanCardDetailEnvelope, requestedCardID: String) throws {
-        guard let cardID = normalized(envelope.card?.cardID), cardID == normalized(requestedCardID) else {
+        guard let cardID = envelope.card?.cardID?.nonEmpty, cardID == requestedCardID.nonEmpty else {
             throw KanbanContractViolation.missingCardIdentity
         }
-        guard normalized(envelope.card?.status?.rawValue) != nil else {
+        guard envelope.card?.status?.rawValue.nonEmpty != nil else {
             throw KanbanContractViolation.missingCardStatus
         }
-    }
-
-    private static func normalized(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }
 
@@ -1037,7 +1022,7 @@ enum KanbanCompatibilityValidator {
         )
         let selectedBoardSlug = try nonEmpty(boardSlug, missing: .missingBoardIdentity)
         let boards = boardsResponse.boards ?? []
-        guard let board = boards.first(where: { normalized($0.slug) == selectedBoardSlug }) else {
+        guard let board = boards.first(where: { $0.slug?.nonEmpty == selectedBoardSlug }) else {
             throw KanbanContractViolation.missingBoardIdentity
         }
         guard backend == .hermes || snapshot.changed == true,
@@ -1074,19 +1059,13 @@ enum KanbanCompatibilityValidator {
         _ values: [String]?,
         missing: KanbanContractViolation
     ) throws -> Set<String> {
-        let normalizedValues = Set((values ?? []).compactMap(normalized))
+        let normalizedValues = Set((values ?? []).compactMap { $0.nonEmpty })
         guard !normalizedValues.isEmpty else { throw missing }
         return normalizedValues
     }
 
     private static func nonEmpty(_ value: String?, missing: KanbanContractViolation) throws -> String {
-        guard let normalized = normalized(value) else { throw missing }
+        guard let normalized = value?.nonEmpty else { throw missing }
         return normalized
-    }
-
-    private static func normalized(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

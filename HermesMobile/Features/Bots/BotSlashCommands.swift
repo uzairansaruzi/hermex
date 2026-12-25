@@ -19,7 +19,7 @@ enum BotSlashCatalog {
         var descriptions: [String: String] = [:]
         for row in reply["pairs"].list ?? [] {
             guard let cells = row.list, let key = cells.first?.text,
-                  let description = trimmed(cells.dropFirst().first?.text) else { continue }
+                  let description = cells.dropFirst().first?.text?.nonEmpty else { continue }
             descriptions[key] = description
         }
 
@@ -35,7 +35,7 @@ enum BotSlashCatalog {
             let slug = SlashSkillFormatter.slug(for: name)
             guard !slug.isEmpty, seen.insert(slug).inserted else { continue }
             suggestions.append(SkillSlashSuggestion(
-                name: name, category: trimmed(info["origin"].text), description: descriptions[key]))
+                name: name, category: info["origin"].text?.nonEmpty, description: descriptions[key]))
         }
 
         return suggestions.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -53,10 +53,5 @@ enum BotSlashCatalog {
         return BotSlashInvocation(
             name: name,
             argument: String(body[space...]).trimmingCharacters(in: .whitespacesAndNewlines))
-    }
-
-    private static func trimmed(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }

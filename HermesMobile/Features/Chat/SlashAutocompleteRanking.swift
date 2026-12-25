@@ -82,14 +82,14 @@ struct AgentSlashCommandSuggestion: Identifiable, Equatable, Sendable {
     init?(_ command: AgentCommand) {
         guard command.cliOnly != true,
               command.gatewayOnly != true,
-              let name = Self.nonEmpty(command.name)
+              let name = command.name?.nonEmpty
         else {
             return nil
         }
 
         self.name = name
-        description = Self.nonEmpty(command.description)
-        argHint = Self.nonEmpty(command.argsHint)
+        description = command.description?.nonEmpty
+        argHint = command.argsHint?.nonEmpty
         aliases = command.aliases ?? []
     }
 
@@ -126,10 +126,5 @@ struct AgentSlashCommandSuggestion: Identifiable, Equatable, Sendable {
             results.append(entry.suggestion)
         }
         return results
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }

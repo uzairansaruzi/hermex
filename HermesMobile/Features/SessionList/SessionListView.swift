@@ -137,7 +137,6 @@ struct SessionListView: View {
     @AppStorage(AppAppearanceSettings.accentHexKey) private var accentHex: String?
     @AppStorage(SessionIdentitySettings.displayNameKey) private var identityDisplayName = ""
     @AppStorage(SessionIdentitySettings.initialsKey) private var identityInitials = ""
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(BotModeGate.isEnabledKey) private var isBotModeEnabled = false
 
     init(
@@ -1169,7 +1168,7 @@ struct SessionListView: View {
         )
 
         if didChangePinState {
-            SessionHaptics.pinStateChanged(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
         }
     }
 
@@ -1183,7 +1182,7 @@ struct SessionListView: View {
 
         if didArchive {
             removeSessionFromNavigation(session)
-            SessionHaptics.archiveStateChanged(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
             let shownOn = archiveToastRoute.archiveConfirmed(
                 archiveNumber,
                 swipedOn: toastHost,
@@ -1223,7 +1222,7 @@ struct SessionListView: View {
         )
 
         if didUnarchive {
-            SessionHaptics.archiveStateChanged(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
         }
     }
 
@@ -1237,16 +1236,16 @@ struct SessionListView: View {
         if didDelete {
             await draftStore.discardDraft(for: .session(server: server, session: session))
             removeSessionFromNavigation(session)
-            SessionHaptics.sessionDeleted(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.warning)
         }
     }
 
     private func rename(_ session: SessionSummary, to title: String) async -> Bool {
-        let didChangeTitle = normalizedTitle(title) != normalizedTitle(session.title)
+        let didChangeTitle = title.nonEmpty != session.title?.nonEmpty
         let didRename = await viewModel.rename(session, to: title, modelContext: modelContext)
 
         if didRename, didChangeTitle {
-            SessionHaptics.sessionRenamed(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.selection)
         }
 
         return didRename
@@ -1279,12 +1278,6 @@ struct SessionListView: View {
         if didDelete, selectedProjectID == deletedProjectID {
             selectedProjectID = nil
         }
-    }
-
-    private func normalizedTitle(_ title: String?) -> String? {
-        guard let title else { return nil }
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 
     private func openPendingSharedImportIfNeeded() {
@@ -1653,7 +1646,6 @@ struct ActiveSessionMonitorTaskID: Hashable {
 private struct PendingNewChatView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
 
     let server: URL
     let viewModel: SessionListViewModel
@@ -1833,7 +1825,7 @@ private struct PendingNewChatView: View {
             let movedDraft = draftStore.moveDraft(from: draftKey, to: sessionKey)
             draftMessage = movedDraft.text
             draftQuotes = movedDraft.quotes
-            SessionHaptics.sessionCreated(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
             onSessionCreated(session)
             createdSession = session
         } else {
