@@ -48,7 +48,6 @@ final class TurnFileChangeAggregatorTests: XCTestCase {
         )
 
         XCTAssertFalse(summary.hasChanges)
-        XCTAssertFalse(summary.hasChanges)
     }
 
     func testRenameUsesDestinationAndDropsSource() {
