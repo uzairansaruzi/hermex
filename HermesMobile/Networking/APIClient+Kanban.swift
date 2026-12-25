@@ -43,24 +43,6 @@ extension KanbanDataClient {
     @MainActor func makeEventStream(server: URL) -> any KanbanEventStreamingClient {
         KanbanEventStreamClient(server: server)
     }
-
-    func reclaimKanbanCard(cardID: String, board: String) async throws -> KanbanWorkerStopResult {
-        throw KanbanUnsupportedClientMethod.reclaimCard
-    }
-
-    func terminateKanbanRun(runID: Int, board: String) async throws -> KanbanWorkerStopResult {
-        throw KanbanUnsupportedClientMethod.terminateRun
-    }
-
-    func kanbanModelOptions() async throws -> [ModelCatalogGroup] {
-        throw KanbanUnsupportedClientMethod.modelOptions
-    }
-}
-
-private enum KanbanUnsupportedClientMethod: Error {
-    case reclaimCard
-    case terminateRun
-    case modelOptions
 }
 
 extension APIClient: KanbanDataClient {
@@ -76,7 +58,7 @@ extension APIClient: KanbanDataClient {
         try await kanbanJSON(
             endpoint: .kanbanCreateBoard,
             method: "POST",
-            body: KanbanCreateBoardBody(request: request)
+            body: request
         )
     }
 
@@ -84,7 +66,7 @@ extension APIClient: KanbanDataClient {
         try await kanbanJSON(
             endpoint: .kanbanEditBoard(request),
             method: "PATCH",
-            body: KanbanEditBoardBody(request: request)
+            body: request
         )
     }
 
@@ -212,76 +194,35 @@ extension APIClient: KanbanDataClient {
         )
     }
 
-    private func kanbanJSON<Response: Decodable>(endpoint: Endpoint) async throws -> Response {
-        try await kanbanJSON(endpoint: endpoint, method: "GET")
+    func reclaimKanbanCard(cardID _: String, board _: String) async throws -> KanbanWorkerStopResult {
+        throw BotFailure.unsupported
+    }
+
+    func terminateKanbanRun(runID _: Int, board _: String) async throws -> KanbanWorkerStopResult {
+        throw BotFailure.unsupported
+    }
+
+    func kanbanModelOptions() async throws -> [ModelCatalogGroup] {
+        throw BotFailure.unsupported
     }
 
     private func kanbanJSON<Response: Decodable>(
         endpoint: Endpoint,
-        method: String
-    ) async throws -> Response {
-        let (data, response) = try await sendDataReturningResponse(
-            endpoint: endpoint,
-            method: method,
-            encodedBody: nil
-        )
-        let contentType = response.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
-        guard contentType.hasPrefix("application/json") else {
-            throw KanbanResponseError.nonJSONContentType
-        }
-        return try decode(Response.self, from: data)
-    }
-
-    private func kanbanJSON<Response: Decodable, Body: Encodable>(
-        endpoint: Endpoint,
-        method: String,
-        body: Body
+        method: String = "GET",
+        body: (any Encodable)? = nil
     ) async throws -> Response {
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
-        let encodedBody = try encoder.encode(body)
         let (data, response) = try await sendDataReturningResponse(
             endpoint: endpoint,
             method: method,
-            encodedBody: encodedBody
+            encodedBody: try body.map { try encoder.encode($0) }
         )
         let contentType = response.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
         guard contentType.hasPrefix("application/json") else {
             throw KanbanResponseError.nonJSONContentType
         }
         return try decode(Response.self, from: data)
-    }
-}
-
-private struct KanbanCreateBoardBody: Encodable {
-    let slug: String
-    let name: String
-    let description: String
-    let icon: String
-    let color: String
-
-    init(request: KanbanCreateBoardRequest) {
-        slug = request.slug
-        name = request.name
-        description = request.description
-        icon = request.icon
-        color = request.color
-    }
-}
-
-private struct KanbanEditBoardBody: Encodable {
-    let request: KanbanEditBoardRequest
-
-    enum CodingKeys: CodingKey {
-        case name, description, icon, color
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(request.name, forKey: .name)
-        try container.encode(request.description, forKey: .description)
-        try container.encode(request.icon, forKey: .icon)
-        try container.encode(request.color, forKey: .color)
     }
 }
 
@@ -324,13 +265,6 @@ private struct KanbanStatusBody: Encodable {
 
 private struct KanbanActionBody: Encodable {
     let reason: String?
-
-    enum CodingKeys: CodingKey { case reason }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(reason, forKey: .reason)
-    }
 }
 
 private struct KanbanDependencyBody: Encodable {
@@ -385,16 +319,8 @@ private struct KanbanEditCardBody: Encodable {
         try container.encode(request.title, forKey: .title)
         try container.encode(request.body, forKey: .body)
         try container.encode(request.priority, forKey: .priority)
-        if let tenant = request.tenant {
-            try container.encode(tenant, forKey: .tenant)
-        } else {
-            try container.encodeNil(forKey: .tenant)
-        }
-        if let assignee = request.assignee {
-            try container.encode(assignee, forKey: .assignee)
-        } else {
-            try container.encodeNil(forKey: .assignee)
-        }
+        try container.encode(request.tenant, forKey: .tenant)
+        try container.encode(request.assignee, forKey: .assignee)
         try container.encodeIfPresent(request.status, forKey: .status)
     }
 }

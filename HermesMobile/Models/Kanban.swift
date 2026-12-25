@@ -282,7 +282,7 @@ struct KanbanBoardRequest: Equatable, Sendable {
     }
 }
 
-struct KanbanCreateBoardRequest: Equatable, Sendable {
+struct KanbanCreateBoardRequest: Encodable, Equatable, Sendable {
     let slug: String
     let name: String
     let description: String
@@ -290,12 +290,14 @@ struct KanbanCreateBoardRequest: Equatable, Sendable {
     let color: String
 }
 
-struct KanbanEditBoardRequest: Equatable, Sendable {
+struct KanbanEditBoardRequest: Encodable, Equatable, Sendable {
     let slug: String
     let name: String
     let description: String
     let icon: String
     let color: String
+
+    private enum CodingKeys: CodingKey { case name, description, icon, color }
 }
 
 struct KanbanBoardMutationRequest: Equatable, Sendable {
