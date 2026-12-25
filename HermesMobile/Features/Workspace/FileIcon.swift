@@ -3,10 +3,10 @@ import UIKit
 
 enum FileIcon: String, CaseIterable {
     case agents, astro, babel, bash, biome, browserslist, bun, c, claude, cpp, css
-    case database, docker, eslint, font, git, go, graphql, html, image, javascript, json
-    case markdown, nextjs, oxc, package, pnpm, postcss, prettier, python, react
+    case database, docker, eslint, excel, font, git, go, graphql, html, image, javascript, json
+    case markdown, nextjs, oxc, package, pdf, pnpm, postcss, prettier, python, react
     case readme, ruby, rust, sass, stylelint, svelte, svg, svgo, swift, table, tailwind
-    case terraform, text, tsconfig, typescript, vite, vscode, vue, wasm, webpack, yml, zig, zip
+    case terraform, text, tsconfig, typescript, vite, vscode, vue, wasm, webpack, word, yml, zig, zip
     case `default`
 
     var assetName: String { "FileIcons/\(rawValue)" }
@@ -91,6 +91,7 @@ enum FileIcon: String, CaseIterable {
         "csv": .table, "tsv": .table,
         "cts": .typescript, "mts": .typescript, "ts": .typescript,
         "db": .database, "sql": .database, "sqlite": .database, "sqlite3": .database,
+        "doc": .word, "docx": .word,
         "env": .text, "env.development": .text, "env.local": .text, "env.production": .text, "ini": .text, "txt": .text,
         "eot": .font, "woff": .font, "woff2": .font,
         "erb": .ruby, "rake": .ruby, "rb": .ruby,
@@ -101,6 +102,7 @@ enum FileIcon: String, CaseIterable {
         "json": .json, "jsonc": .json,
         "jsx": .react, "tsx": .react,
         "md": .markdown, "mdx": .markdown, "mdx.tsx": .markdown,
+        "pdf": .pdf,
         "py": .python, "pyi": .python, "pyw": .python, "pyx": .python,
         "rs": .rust,
         "sass": .sass, "scss": .sass,
@@ -110,6 +112,7 @@ enum FileIcon: String, CaseIterable {
         "tf": .terraform, "tfstate": .terraform, "tfvars": .terraform,
         "vue": .vue,
         "wasm": .wasm,
+        "xls": .excel, "xlsx": .excel,
         "yaml": .yml, "yml": .yml,
         "zig": .zig,
     ]

@@ -4,18 +4,11 @@ import UIKit
 struct ReasoningBlockView: View {
     let text: String
     let groupID: String
-    let liveStreamID: String?
+    var liveStreamID: String?
     var startedAt: Date?
 
     @AppStorage(ChatTranscriptDisplaySettings.thinkingAndToolCardsKey) private var thinkingAndToolCards = ThinkingAndToolCards.collapsed
-    private var expansion = TranscriptDisclosure()
-
-    init(text: String, groupID: String, liveStreamID: String? = nil, startedAt: Date? = nil) {
-        self.groupID = groupID
-        self.startedAt = startedAt
-        self.text = text
-        self.liveStreamID = liveStreamID
-    }
+    var expansion = TranscriptDisclosure()
 
     private var isExpanded: Bool {
         ChatTranscriptDisplaySettings.isCardExpanded(
@@ -78,113 +71,6 @@ enum ReasoningBlockContent {
     static func displayText(from text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
-    }
-}
-
-struct StreamingReasoningChunk: Identifiable, Equatable {
-    let id: Int
-    let text: String
-}
-
-struct StreamingReasoningTextState: Equatable {
-    static let targetChunkCharacterCount = 1_000
-    static let maximumActiveTailCharacterCount = 1_500
-
-    private(set) var stableChunks: [StreamingReasoningChunk] = []
-    private(set) var activeTail = ""
-    private(set) var sourceText = ""
-    private var nextChunkID = 0
-
-    init(text: String = "") {
-        reset(with: text)
-    }
-
-    var reconstructedText: String {
-        stableChunks.map(\.text).joined() + activeTail
-    }
-
-    mutating func update(with text: String) {
-        guard text != sourceText else { return }
-
-        guard text.utf8.starts(with: sourceText.utf8) else {
-            reset(with: text)
-            return
-        }
-
-        let appendedBytes = text.utf8.dropFirst(sourceText.utf8.count)
-        activeTail.append(String(decoding: appendedBytes, as: UTF8.self))
-        sourceText = text
-        sealStableChunks()
-    }
-
-    mutating func reset(with text: String) {
-        stableChunks = []
-        activeTail = text
-        sourceText = text
-        nextChunkID = 0
-        sealStableChunks()
-    }
-
-    private mutating func sealStableChunks() {
-        while activeTail.count > Self.maximumActiveTailCharacterCount {
-            let boundary = stableChunkBoundary(in: activeTail)
-            let chunkText = String(activeTail[..<boundary])
-            stableChunks.append(
-                StreamingReasoningChunk(id: nextChunkID, text: chunkText)
-            )
-            nextChunkID += 1
-            activeTail.removeSubrange(..<boundary)
-        }
-    }
-
-    private func stableChunkBoundary(in text: String) -> String.Index {
-        let target = text.index(
-            text.startIndex,
-            offsetBy: Self.targetChunkCharacterCount,
-            limitedBy: text.endIndex
-        ) ?? text.endIndex
-        let searchStart = text.index(
-            text.startIndex,
-            offsetBy: Self.targetChunkCharacterCount / 2,
-            limitedBy: text.endIndex
-        ) ?? text.endIndex
-        let searchEnd = text.index(
-            text.startIndex,
-            offsetBy: Self.maximumActiveTailCharacterCount,
-            limitedBy: text.endIndex
-        ) ?? text.endIndex
-
-        var candidates: [String.Index] = []
-        var searchCursor = searchStart
-        while searchCursor < searchEnd,
-              let range = text.range(
-                  of: "\n\n",
-                  range: searchCursor..<searchEnd
-              ) {
-            candidates.append(range.upperBound)
-            searchCursor = range.upperBound
-        }
-
-        return candidates.min { lhs, rhs in
-            abs(text.distance(from: target, to: lhs))
-                < abs(text.distance(from: target, to: rhs))
-        } ?? target
-    }
-}
-
-enum StreamingReasoningTextStorageUpdate: Equatable {
-    case unchanged
-    case append(String)
-    case replace(String)
-
-    static func make(renderedText: String, newText: String) -> Self {
-        guard renderedText != newText else { return .unchanged }
-        guard newText.utf8.starts(with: renderedText.utf8) else {
-            return .replace(newText)
-        }
-
-        let appendedBytes = newText.utf8.dropFirst(renderedText.utf8.count)
-        return .append(String(decoding: appendedBytes, as: UTF8.self))
     }
 }
 
@@ -282,15 +168,8 @@ private struct StreamingReasoningTextView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject {
-        private static let chunkIDAttribute = NSAttributedString.Key(
-            "HermexStreamingReasoningChunkID"
-        )
-
-        private var state = StreamingReasoningTextState()
+    final class Coordinator {
         private var renderedText = ""
-        private var stableChunkIDs: [Int] = []
-        private var stableUTF16Length = 0
         private var font: UIFont?
         private var textColor: UIColor?
 
@@ -300,88 +179,27 @@ private struct StreamingReasoningTextView: UIViewRepresentable {
             font: UIFont,
             textColor: UIColor
         ) {
-            state.update(with: text)
-            let storageUpdate = StreamingReasoningTextStorageUpdate.make(
-                renderedText: renderedText,
-                newText: state.sourceText
-            )
-
-            switch storageUpdate {
-            case .unchanged:
-                break
-            case .append(let suffix):
-                textView.textStorage.append(
-                    NSAttributedString(
-                        string: suffix,
-                        attributes: [.font: font, .foregroundColor: textColor]
-                    )
-                )
-            case .replace(let replacement):
-                textView.attributedText = NSAttributedString(
-                    string: replacement,
-                    attributes: [.font: font, .foregroundColor: textColor]
-                )
-                stableChunkIDs = []
-                stableUTF16Length = 0
-            }
-
-            renderedText = state.sourceText
-            markNewStableChunks(in: textView.textStorage, from: state)
-            updateAppearance(
-                in: textView,
-                font: font,
-                textColor: textColor
-            )
-
-            if storageUpdate != .unchanged {
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor]
+            if text != renderedText {
+                if text.utf8.starts(with: renderedText.utf8) {
+                    let suffix = String(decoding: text.utf8.dropFirst(renderedText.utf8.count), as: UTF8.self)
+                    textView.textStorage.append(NSAttributedString(string: suffix, attributes: attributes))
+                } else {
+                    textView.attributedText = NSAttributedString(string: text, attributes: attributes)
+                }
+                renderedText = text
                 textView.invalidateIntrinsicContentSize()
             }
-        }
 
-        private func markNewStableChunks(
-            in textStorage: NSTextStorage,
-            from state: StreamingReasoningTextState
-        ) {
-            let retainedIDs = state.stableChunks.prefix(stableChunkIDs.count).map(\.id)
-            guard Array(retainedIDs) == stableChunkIDs else {
-                stableChunkIDs = []
-                stableUTF16Length = 0
-                textStorage.removeAttribute(
-                    Self.chunkIDAttribute,
-                    range: NSRange(location: 0, length: textStorage.length)
-                )
-                markNewStableChunks(in: textStorage, from: state)
-                return
-            }
-
-            for chunk in state.stableChunks.dropFirst(stableChunkIDs.count) {
-                let length = chunk.text.utf16.count
-                textStorage.addAttribute(
-                    Self.chunkIDAttribute,
-                    value: chunk.id,
-                    range: NSRange(location: stableUTF16Length, length: length)
-                )
-                stableChunkIDs.append(chunk.id)
-                stableUTF16Length += length
-            }
-        }
-
-        private func updateAppearance(
-            in textView: UITextView,
-            font: UIFont,
-            textColor: UIColor
-        ) {
             guard self.font != font || self.textColor != textColor else { return }
 
             self.font = font
             self.textColor = textColor
-            let fullRange = NSRange(location: 0, length: textView.textStorage.length)
             textView.textStorage.addAttributes(
-                [.font: font, .foregroundColor: textColor],
-                range: fullRange
+                attributes,
+                range: NSRange(location: 0, length: textView.textStorage.length)
             )
-            textView.typingAttributes[.font] = font
-            textView.typingAttributes[.foregroundColor] = textColor
+            textView.typingAttributes.merge(attributes) { $1 }
         }
     }
 }

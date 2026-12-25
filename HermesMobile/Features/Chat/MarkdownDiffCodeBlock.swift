@@ -241,3 +241,35 @@ struct DiffCodeBlockText: View {
         return change + ", " + (content.isEmpty ? String(localized: "blank") : content)
     }
 }
+
+struct ShowAllDiffLinesButton: View {
+    @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
+    let isExpanded: Bool
+    let lineCount: Int
+    let toggle: () -> Void
+
+    var body: some View {
+        Button {
+            chatDisclosureToggled()
+            toggle()
+        } label: {
+            HStack(spacing: 6) {
+                if isExpanded {
+                    Text("Show first \(MarkdownDiffFormatter.collapsedLineLimit) lines")
+                } else {
+                    Text("Show all \(lineCount) lines")
+                }
+                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                    .accessibilityHidden(true)
+            }
+            .font(AppFont.subheadline(weight: .semibold))
+            .frame(maxWidth: .infinity)
+            .padding(.top, 11)
+            .padding(.bottom, 13)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.chatTactile(.compactControl))
+        .foregroundStyle(.tint)
+        .overlay(alignment: .top) { Divider() }
+    }
+}

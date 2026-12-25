@@ -217,7 +217,7 @@ final class ToolCallSummaryFormatterTests: XCTestCase {
         let row = try XCTUnwrap(ToolCallSummaryFormatter.row(for: toolCall, isLive: true))
 
         XCTAssertEqual(row.status, .running)
-        XCTAssertEqual(row.statusText, "Running")
+        XCTAssertEqual(row.status.text, "Running")
     }
 
     func testFailureWinsOverGroupLiveness() {

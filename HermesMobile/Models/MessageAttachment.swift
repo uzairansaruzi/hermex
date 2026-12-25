@@ -240,6 +240,25 @@ extension MessageAttachment {
             .replacing(/^[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}-/, with: "")
     }
 
+    var resolvedPath: String? {
+        [path, name].compactMap { $0 }.first { !$0.isEmpty }
+    }
+
+    var displayName: String? {
+        Self.displayName(name: name, path: path)
+    }
+
+    static func displayName(name: String?, path: String?) -> String? {
+        let trimmed = [name, path].map { $0?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+        if !trimmed[0].isEmpty { return trimmed[0] }
+        return trimmed[1].isEmpty ? nil : displayName(for: trimmed[1])
+    }
+
+    var inferredIsImage: Bool {
+        isImage == true || mime?.lowercased().hasPrefix("image/") == true
+            || Self.isImageReference(name ?? resolvedPath ?? "")
+    }
+
     private static func displayName(for reference: String) -> String {
         let lastPathComponent = URL(fileURLWithPath: reference).lastPathComponent
         return lastPathComponent.isEmpty ? reference : lastPathComponent

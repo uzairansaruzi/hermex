@@ -34,9 +34,9 @@ Lives in: `HermesMobile/Features/Chat/ToolCallDiff.swift`
 
 ## Parse tool exit codes with Int(exactly:)
 
-`ToolCallDisplayFormatter` converts a numeric `exit_code` from tool output with `Int(exactly:)`, so an out-of-range value becomes `nil` instead of trapping (#62).
+`JSONValue.integer` converts a numeric `exit_code` from tool output with `Int(exactly:)`, so an out-of-range value becomes `nil` instead of trapping (#62).
 
-Lives in: `HermesMobile/Features/Chat/ToolCallDisplayFormatter.swift`
+Lives in: `HermesMobile/Models/JSONValue.swift`
 
 ## Keep code-like tool content left-to-right in RTL chats
 

@@ -62,7 +62,6 @@ struct ToolCallLogRowView: View {
 
 struct ToolCallDetailBodyView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
     @Environment(\.toolCallImageContext) private var imageContext
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCodeBlockLines = false
     @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
@@ -120,19 +119,8 @@ struct ToolCallDetailBodyView: View {
     }
 
     private var statusText: String {
-        switch status {
-        case .success:
-            if let duration = toolCall.duration {
-                return "Completed in \(duration.formatted(.number.precision(.fractionLength(1))))s"
-            }
-            return String(localized: "Completed")
-        case .failure:
-            return String(localized: "Failed")
-        case .running:
-            return String(localized: "Running")
-        case .interrupted:
-            return String(localized: "Interrupted")
-        }
+        guard status == .success, let duration = toolCall.duration else { return status.text }
+        return "Completed in \(duration.formatted(.number.precision(.fractionLength(1))))s"
     }
 
     private func shouldShowStatusDetail(displayContent: ToolCallDisplayContent) -> Bool {
@@ -175,7 +163,9 @@ struct ToolCallDetailBodyView: View {
             .padding(.vertical, 5)
 
             if diff.document.isCollapsible {
-                showAllDiffLinesButton(lineCount: diff.document.lines.count)
+                ShowAllDiffLinesButton(isExpanded: showsAllDiffLines, lineCount: diff.document.lines.count) {
+                    expansion[.diff(renderID)] = !showsAllDiffLines
+                }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -191,31 +181,6 @@ struct ToolCallDetailBodyView: View {
             .foregroundStyle(.appSecondary)
             .accessibilityElement(children: .combine)
         }
-    }
-
-    private func showAllDiffLinesButton(lineCount: Int) -> some View {
-        Button {
-            chatDisclosureToggled()
-            expansion[.diff(renderID)] = !showsAllDiffLines
-        } label: {
-            HStack(spacing: 6) {
-                if showsAllDiffLines {
-                    Text("Show first \(MarkdownDiffFormatter.collapsedLineLimit) lines")
-                } else {
-                    Text("Show all \(lineCount) lines")
-                }
-                Image(systemName: showsAllDiffLines ? "chevron.up" : "chevron.down")
-                    .accessibilityHidden(true)
-            }
-            .font(AppFont.subheadline(weight: .semibold))
-            .frame(maxWidth: .infinity)
-            .padding(.top, 11)
-            .padding(.bottom, 13)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.chatTactile(.compactControl))
-        .foregroundStyle(.tint)
-        .overlay(alignment: .top) { Divider() }
     }
 
     private func argumentsSection(_ rows: [ToolCallArgumentDisplay]) -> some View {

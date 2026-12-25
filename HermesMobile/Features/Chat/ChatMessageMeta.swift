@@ -41,21 +41,7 @@ struct ChatMessageMetaRow<Accessory: View>: View {
     let timeText: String?
     let onCopy: (() -> Void)?
     var actionMenu: ChatMessageActionMenu?
-    let accessory: Accessory
-
-    init(
-        isUserMessage: Bool,
-        timeText: String?,
-        onCopy: (() -> Void)?,
-        actionMenu: ChatMessageActionMenu? = nil,
-        @ViewBuilder accessory: () -> Accessory
-    ) {
-        self.isUserMessage = isUserMessage
-        self.timeText = timeText
-        self.onCopy = onCopy
-        self.actionMenu = actionMenu
-        self.accessory = accessory()
-    }
+    @ViewBuilder let accessory: Accessory
 
     var body: some View {
         HStack(spacing: 12) {

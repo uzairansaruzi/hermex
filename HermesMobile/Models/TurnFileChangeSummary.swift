@@ -105,7 +105,7 @@ enum TurnFileChangeAggregator {
         }
 
         if action == .renamed {
-            if let destination = firstString(in: args, keys: ["destination", "path", "file_path", "filename"]) {
+            if let destination = args.firstString(["destination", "path", "file_path", "filename"]) {
                 return [(path: destination, action: .renamed)]
             }
             return []
@@ -114,14 +114,14 @@ enum TurnFileChangeAggregator {
         var results: [(path: String, action: TurnFileChange.Action)] = []
 
         for key in ["path", "file_path", "filename"] {
-            if let value = string(args[key]) {
+            if let value = args[key]?.nonEmptyString {
                 results.append((path: value, action: action))
             }
         }
 
         if case .array(let items)? = args["paths"] {
             for item in items {
-                if let value = string(item) {
+                if let value = item.nonEmptyString {
                     results.append((path: value, action: action))
                 }
             }
@@ -129,7 +129,7 @@ enum TurnFileChangeAggregator {
 
         if case .array(let edits)? = args["edits"] {
             for edit in edits {
-                if case .object(let object) = edit, let value = string(object["path"]) {
+                if case .object(let object) = edit, let value = object["path"]?.nonEmptyString {
                     results.append((path: value, action: action))
                 }
             }
@@ -141,27 +141,12 @@ enum TurnFileChangeAggregator {
     private static func resolvedPath(of toolCall: ToolCall) -> String? {
         guard let data = toolCall.preview?.data(using: .utf8),
               let result = try? JSONDecoder().decode([String: JSONValue].self, from: data) else { return nil }
-        return string(result["resolved_path"])
+        return result["resolved_path"]?.nonEmptyString
     }
 
     private static func normalizedToolName(_ name: String?) -> String? {
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return (trimmed?.isEmpty == false) ? trimmed : nil
-    }
-
-    private static func firstString(in args: [String: JSONValue], keys: [String]) -> String? {
-        for key in keys {
-            if let value = string(args[key]) {
-                return value
-            }
-        }
-        return nil
-    }
-
-    private static func string(_ value: JSONValue?) -> String? {
-        guard case .string(let value)? = value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 
     private static let trimCharacters = CharacterSet(charactersIn: "`\"'<>()[]{}")

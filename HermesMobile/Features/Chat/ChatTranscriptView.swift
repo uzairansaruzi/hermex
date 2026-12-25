@@ -626,19 +626,15 @@ struct ChatTranscriptView: View {
         .environment(\.transcriptDisclosures, reader.disclosures)
         .coordinateSpace(.named(Self.contentCoordinateSpace))
         .background {
-            ZStack {
-                ChatScrollObserver(
-                    isStreamingText: activeStreamID != nil && activityProgress == nil,
-                    scrollPositionController: scrollPositionController,
-                    onFollowEvent: { event in
-                        if case .userScrollBegin = event { find?.readerMoved = true }
-                        onFollowEvent(event)
-                    }
-                ) { metrics in
-                    onUpdateScrollMetrics(metrics)
+            ChatScrollObserver(
+                isStreamingText: activeStreamID != nil && activityProgress == nil,
+                scrollPositionController: scrollPositionController,
+                onFollowEvent: { event in
+                    if case .userScrollBegin = event { find?.readerMoved = true }
+                    onFollowEvent(event)
                 }
-
-                ChatVerticalScrollAxisGuard()
+            ) { metrics in
+                onUpdateScrollMetrics(metrics)
             }
             .accessibilityHidden(true)
         }

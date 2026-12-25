@@ -45,3 +45,28 @@ enum JSONValue: Codable, Equatable {
         }
     }
 }
+
+extension JSONValue {
+    var nonEmptyString: String? {
+        guard case .string(let string) = self else { return nil }
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    var integer: Int? {
+        switch self {
+        case .number(let number):
+            return Int(exactly: number)
+        case .string(let string):
+            return Int(string.trimmingCharacters(in: .whitespacesAndNewlines))
+        case .bool, .object, .array, .null:
+            return nil
+        }
+    }
+}
+
+extension [String: JSONValue] {
+    func firstString(_ keys: [String]) -> String? {
+        keys.lazy.compactMap { self[$0]?.nonEmptyString }.first
+    }
+}
