@@ -2302,36 +2302,26 @@ final class SessionListMutationTests: APIClientTestCase {
         )
     }
 
-    func testAutomatedVisibilityAppliesClaudeCodeChildPreferenceUnderCliParent() {
-        let claudeCode = SessionSummary(
-            sessionId: "claude-code",
-            isCliSession: true,
-            sourceTag: "claude_code"
-        )
-        let ordinaryCli = SessionSummary(sessionId: "ordinary-cli", isCliSession: true)
-
-        let childHidden = AutomatedSessionVisibility(
-            showsCron: true,
-            showsCli: true,
-            showsClaudeCode: false
-        )
-        XCTAssertFalse(childHidden.shows(claudeCode))
-        XCTAssertTrue(childHidden.shows(ordinaryCli))
-
-        let childShown = AutomatedSessionVisibility(
-            showsCron: true,
-            showsCli: true,
-            showsClaudeCode: true
-        )
-        XCTAssertTrue(childShown.shows(claudeCode))
-
-        let parentHidden = AutomatedSessionVisibility(
-            showsCron: true,
-            showsCli: false,
-            showsClaudeCode: true
-        )
-        XCTAssertFalse(parentHidden.shows(claudeCode))
-        XCTAssertFalse(parentHidden.shows(ordinaryCli))
+    func testAutomatedSessionVisibilityHidesOnlyTheKindsThatAreOff() {
+        let sessions = [
+            SessionSummary(sessionId: "normal"),
+            SessionSummary(sessionId: "cron_1"),
+            SessionSummary(sessionId: "tagged-cron", sourceTag: "cron"),
+            SessionSummary(sessionId: "cli", isCliSession: true),
+            SessionSummary(sessionId: "claude-code", isCliSession: true, sourceTag: "claude_code"),
+            SessionSummary(sessionId: "subagent", sourceTag: "subagent")
+        ]
+        let cases: [(visibility: AutomatedSessionVisibility, hidden: Set<String>)] = [
+            (.showAll, []),
+            (.init(showsCron: false, showsCli: true, showsSubagents: true), ["cron_1", "tagged-cron"]),
+            (.init(showsCron: true, showsCli: false, showsSubagents: true), ["cli", "claude-code"]),
+            (.init(showsCron: true, showsCli: true, showsClaudeCode: false, showsSubagents: true), ["claude-code"]),
+            (.init(showsCron: true, showsCli: true), ["subagent"]),
+            (.init(showsCron: false, showsCli: false), ["cron_1", "tagged-cron", "cli", "claude-code", "subagent"])
+        ]
+        for (visibility, hidden) in cases {
+            XCTAssertEqual(Set(sessions.filter { !visibility.shows($0) }.compactMap(\.sessionId)), hidden, "\(visibility)")
+        }
     }
 
     func testScheduledSessionGroupsRespectCronVisibilityAndSearchWithoutCappingMatches() async throws {
@@ -2443,57 +2433,6 @@ final class SessionListMutationTests: APIClientTestCase {
         )
     }
 
-    func testVisibleSessionsFiltersCronAndCliIndependently() async throws {
-        let viewModel = try makeViewModel { request in
-            XCTAssertEqual(request.url?.path, "/api/sessions")
-            return apiTestJSONResponse("""
-            {
-              "sessions": [
-                {"session_id": "normal-1", "title": "Normal one", "last_message_at": 50, "archived": false},
-                {"session_id": "cron_job_1", "title": "Nightly digest", "last_message_at": 40, "archived": false},
-                {"session_id": "tagged-cron", "title": "Tagged cron", "source_tag": "cron", "last_message_at": 30, "archived": false},
-                {"session_id": "cli-1", "title": "CLI import", "is_cli_session": true, "last_message_at": 20, "archived": false},
-                {"session_id": "normal-2", "title": "Normal two", "last_message_at": 10, "archived": false}
-              ]
-            }
-            """, for: request)
-        }
-
-        await viewModel.load()
-
-        XCTAssertEqual(
-            Set(viewModel.visibleSessions(searchText: "", selectedProjectID: nil).compactMap(\.sessionId)),
-            ["normal-1", "cron_job_1", "tagged-cron", "cli-1", "normal-2"]
-        )
-
-        XCTAssertEqual(
-            Set(viewModel.visibleSessions(
-                searchText: "",
-                selectedProjectID: nil,
-                automatedVisibility: AutomatedSessionVisibility(showsCron: false, showsCli: true)
-            ).compactMap(\.sessionId)),
-            ["normal-1", "cli-1", "normal-2"]
-        )
-
-        XCTAssertEqual(
-            Set(viewModel.visibleSessions(
-                searchText: "",
-                selectedProjectID: nil,
-                automatedVisibility: AutomatedSessionVisibility(showsCron: true, showsCli: false)
-            ).compactMap(\.sessionId)),
-            ["normal-1", "cron_job_1", "tagged-cron", "normal-2"]
-        )
-
-        XCTAssertEqual(
-            viewModel.visibleSessions(
-                searchText: "",
-                selectedProjectID: nil,
-                automatedVisibility: AutomatedSessionVisibility(showsCron: false, showsCli: false)
-            ).compactMap(\.sessionId),
-            ["normal-1", "normal-2"]
-        )
-    }
-
     func testLocalSearchMatchesEveryWordInAnyOrderAcrossFields() async throws {
         let viewModel = try makeViewModel { request in
             XCTAssertEqual(request.url?.path, "/api/sessions")
@@ -2554,62 +2493,23 @@ final class SessionListMutationTests: APIClientTestCase {
         }
 
         await viewModel.load()
-        let hidden = AutomatedSessionVisibility(showsCron: true, showsCli: true)
-        let shown = AutomatedSessionVisibility(
-            showsCron: true,
-            showsCli: true,
-            showsSubagents: true
-        )
+        func ids(_ searchText: String, project: String?, showsSubagents: Bool) -> [String] {
+            viewModel.visibleSessions(
+                searchText: searchText,
+                selectedProjectID: project,
+                automatedVisibility: AutomatedSessionVisibility(showsCron: true, showsCli: true, showsSubagents: showsSubagents)
+            ).compactMap(\.sessionId)
+        }
 
-        XCTAssertEqual(
-            viewModel.visibleSessions(
-                searchText: "",
-                selectedProjectID: "p1",
-                automatedVisibility: hidden
-            ).compactMap(\.sessionId),
-            ["normal-p1", "fork-p1"]
-        )
-        XCTAssertEqual(
-            viewModel.visibleSessions(
-                searchText: "",
-                selectedProjectID: "p1",
-                automatedVisibility: shown
-            ).compactMap(\.sessionId),
-            ["normal-p1", "subagent-p1", "fork-p1"]
-        )
-        XCTAssertTrue(
-            viewModel.visibleSessions(
-                searchText: "delegated",
-                selectedProjectID: nil,
-                automatedVisibility: hidden
-            ).isEmpty
-        )
-        XCTAssertEqual(
-            viewModel.visibleSessions(
-                searchText: "delegated",
-                selectedProjectID: nil,
-                automatedVisibility: shown
-            ).compactMap(\.sessionId),
-            ["subagent-p1"]
-        )
+        XCTAssertEqual(ids("", project: "p1", showsSubagents: false), ["normal-p1", "fork-p1"])
+        XCTAssertEqual(ids("", project: "p1", showsSubagents: true), ["normal-p1", "subagent-p1", "fork-p1"])
+        XCTAssertEqual(ids("delegated", project: nil, showsSubagents: false), [])
+        XCTAssertEqual(ids("delegated", project: nil, showsSubagents: true), ["subagent-p1"])
 
         await viewModel.searchSessions(query: "needle", debounceNanoseconds: 0)
 
-        XCTAssertTrue(
-            viewModel.visibleSessions(
-                searchText: "needle",
-                selectedProjectID: "p1",
-                automatedVisibility: hidden
-            ).isEmpty
-        )
-        XCTAssertEqual(
-            viewModel.visibleSessions(
-                searchText: "needle",
-                selectedProjectID: "p1",
-                automatedVisibility: shown
-            ).compactMap(\.sessionId),
-            ["subagent-p1"]
-        )
+        XCTAssertEqual(ids("needle", project: "p1", showsSubagents: false), [])
+        XCTAssertEqual(ids("needle", project: "p1", showsSubagents: true), ["subagent-p1"])
     }
 
     private func makeViewModel(
