@@ -1063,24 +1063,35 @@ import Observation
 
     func testAChangeSoonAfterAnotherReadsOnlyLiveStatesUntilAReturnFromAChat() async {
         let wire = HermesSessionListWire()
-        wire.pages["default"] = [0: page([HermesSessionRow(id: "a")])]
-        wire.active = [live("a", "working")]
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "turn"), HermesSessionRow(id: "background")])]
         let list = makeList(wire, changeSpacing: .seconds(3600))
         defer { list.closeHermes() }
+        func setWork(_ ids: [String]) {
+            wire.active = ids.contains("turn") ? [live("turn", "working")] : []
+            wire.roster["default"] = ids.contains("background") ? [rosterEntry("background", background: 1)] : []
+        }
+        func shows(_ ids: [String]) async {
+            await waitUntil("\(ids) working") {
+                list.sessions.filter { list.attentionState(for: $0) == .working }.compactMap(\.sessionId) == ids
+            }
+        }
+
+        setWork(["turn", "background"])
         await list.openHermes()
-        await waitUntil("its turn shows") { list.attentionStatesBySessionID["a"] == .working }
-
-        wire.active = []
+        await shows(["turn", "background"])
+        setWork([])
         wire.emit("sessions.changed")
-        await waitUntil("its end shows") { list.attentionStatesBySessionID.isEmpty }
+        await shows([])
         XCTAssertEqual(wire.pageReads.count, 2)
 
-        wire.active = [live("a", "working")]
-        wire.emit("sessions.changed")
-        await waitUntil("its next turn shows") { list.attentionStatesBySessionID["a"] == .working }
+        for working in [["turn", "background"], ["background"], []] {
+            setWork(working)
+            wire.emit("sessions.changed")
+            await shows(working)
+        }
         XCTAssertEqual(wire.pageReads.count, 2)
 
-        list.noteHermesReturn(from: "a")
+        list.noteHermesReturn(from: "turn")
         await waitUntil("the return was read") { wire.pageReads.count == 3 }
     }
 

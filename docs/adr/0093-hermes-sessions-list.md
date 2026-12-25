@@ -16,9 +16,9 @@ Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
 
 ## Space out the reads a working chat causes
 
-While any chat works, the host broadcasts `sessions.changed` as often as every two seconds, and the list read every loaded page again for each one: megabytes over a few minutes with the list left open. The first change is still read after `HermesSessionListSource.changeDebounce`. The next read a change asks for waits until `changeSpacing` after that one, and covers every change until then, so the last change is always read.
+While any chat works, the host broadcasts `sessions.changed` as often as every two seconds, and the list read every loaded page again for each one: megabytes over a few minutes with the list left open. The first change is still read after `HermesSessionListSource.changeDebounce`. The next read a change asks for waits until `changeSpacing` after that one, and covers every change until then, so the last change is always read. Reads never overlap, so one that takes longer than that is followed by the next at once.
 
-A new session, a preview, the order or an unread dot can therefore trail by `changeSpacing` while chats work. Live states don't: a busy row has its own poll (below), and with no poll running a change that waits still reads them after `changeDebounce`, or a turn started elsewhere would show as working late. Opening the list, returning from a chat, pulling to refresh, reconnecting and the list's own actions read at once.
+A new session, a preview, the order or an unread dot can therefore trail by `changeSpacing` while chats work. Live states don't: a change that waits still reads `session.active_list` and `subagent.roster` after `changeDebounce`, both small. They are read together, as after a list read, or a row whose work outlives its turn would lose its Working label between the two. Opening the list, returning from a chat, pulling to refresh, reconnecting and the list's own actions read at once.
 
 Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
 

@@ -2285,7 +2285,8 @@ final class SessionListViewModel {
     private func noteHermesChange() {
         guard let hermes else { return }
         let wait = hermesNextChangeRead - .now
-        if wait > hermes.changeDebounce, hermesStatusTask == nil, let wire = hermesWire {
+        if wait > hermes.changeDebounce, hermesRosterTask == nil, let wire = hermesWire {
+            startHermesRosterRead(wire, after: hermes.changeDebounce)
             startHermesStatusRead(wire, after: hermes.changeDebounce)
         }
         guard hermesDebounceTask == nil else { return }
@@ -2387,12 +2388,15 @@ final class SessionListViewModel {
         else { startHermesStatusRead(wire, after: hermes.statusPollInterval) }
     }
 
-    private func startHermesRosterRead(_ wire: any BotTransport) {
+    private func startHermesRosterRead(_ wire: any BotTransport, after delay: Duration? = nil) {
         hermesRosterTask?.cancel(); hermesRosterTask = nil
         guard hermesReadsRoster, hermesIsListening else { return }
         hermesRosterSerial += 1
         let serial = hermesRosterSerial, profiles = hermesListedProfiles
-        hermesRosterTask = Task { [weak self] in await self?.readHermesRoster(wire, profiles: profiles, serial: serial) }
+        hermesRosterTask = Task { [weak self] in
+            if let delay, (try? await Task.sleep(for: delay)) == nil { return }
+            await self?.readHermesRoster(wire, profiles: profiles, serial: serial)
+        }
     }
 
     private func readHermesRoster(_ wire: any BotTransport, profiles: [String], serial: Int) async {
