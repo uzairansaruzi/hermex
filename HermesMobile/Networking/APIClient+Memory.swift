@@ -1,21 +1,13 @@
 import Foundation
 
 protocol MemoryDataClient: Sendable {
-    var memoryFeatures: MemoryFeatures { get }
+    var supportsEntries: Bool { get }
     func memory() async throws -> MemoryResponse
     func saveMemory(section: MemorySection, content: String, loaded: String) async throws -> MemoryWriteResponse
 }
 
-struct MemoryFeatures: Equatable, Sendable {
-    let editsApplyNextSession: Bool
-    let supportsEntries: Bool
-
-    static let webui = MemoryFeatures(editsApplyNextSession: false, supportsEntries: false)
-    static let hermes = MemoryFeatures(editsApplyNextSession: true, supportsEntries: true)
-}
-
 extension APIClient: MemoryDataClient {
-    nonisolated var memoryFeatures: MemoryFeatures { .webui }
+    nonisolated var supportsEntries: Bool { false }
 
     func memory() async throws -> MemoryResponse {
         try await send(endpoint: .memory, method: "GET")
@@ -40,7 +32,7 @@ private struct MemoryWriteRequest: Encodable {
 }
 
 @MainActor final class HermesMemoryClient: MemoryDataClient {
-    nonisolated var memoryFeatures: MemoryFeatures { .hermes }
+    nonisolated var supportsEntries: Bool { true }
     let profile: String
     private let http: HermesConnection
 

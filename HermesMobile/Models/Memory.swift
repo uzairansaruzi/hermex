@@ -20,7 +20,6 @@ struct MemoryResponse: Decodable, Equatable {
     let projectContextWorkspace: String?
     let projectContextMtime: Double?
     let projectContextShadowed: Bool?
-    let externalNotesEnabled: Bool?
     var hiddenSections: Set<MemorySection> = []
     var characterLimits: [MemorySection: Int] = [:]
     var readOnlySections: Set<MemorySection> = []
@@ -37,7 +36,6 @@ struct MemoryResponse: Decodable, Equatable {
         projectContextWorkspace = nil
         projectContextMtime = nil
         projectContextShadowed = nil
-        externalNotesEnabled = nil
     }
 
     enum CodingKeys: String, CodingKey {
@@ -52,7 +50,6 @@ struct MemoryResponse: Decodable, Equatable {
         case projectContextWorkspace
         case projectContextMtime
         case projectContextShadowed
-        case externalNotesEnabled
     }
 
     init(from decoder: Decoder) throws {
@@ -77,7 +74,6 @@ struct MemoryResponse: Decodable, Equatable {
         } else {
             projectContextShadowed = nil
         }
-        externalNotesEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .externalNotesEnabled)) ?? nil
     }
 }
 

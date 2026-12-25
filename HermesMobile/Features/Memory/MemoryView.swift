@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct MemoryView: View {
-    let server: URL
     private let profile: String?
 
     @State private var viewModel: MemoryViewModel
@@ -9,13 +8,11 @@ struct MemoryView: View {
     @State private var refreshID = UUID()
 
     init(server: URL) {
-        self.server = server
         profile = nil
         _viewModel = State(initialValue: MemoryViewModel(server: server))
     }
 
     init(server: URL, client: any MemoryDataClient, profile: String) {
-        self.server = server
         self.profile = profile
         _viewModel = State(initialValue: MemoryViewModel(server: server, client: client))
     }
@@ -41,24 +38,7 @@ struct MemoryView: View {
                 }
             }
             .sheet(item: $editingSection) { section in
-                MemoryEditSheet(
-                    section: section,
-                    initialContent: viewModel.content(for: section),
-                    limit: viewModel.characterLimit(for: section),
-                    isReadOnly: viewModel.isReadOnly(section),
-                    notesNextSession: viewModel.features.editsApplyNextSession,
-                    supportsEntries: viewModel.features.supportsEntries && section != .soul,
-                    isSaving: viewModel.isSaving,
-                    isReloading: viewModel.isReloading,
-                    isConflicted: viewModel.conflictedSection == section,
-                    errorMessage: viewModel.actionErrorMessage
-                ) { content, loaded in
-                    let didSave = await viewModel.save(section: section, content: content, loaded: loaded)
-                    return didSave
-                } onReload: {
-                    let text = await viewModel.reload(section)
-                    return text
-                }
+                MemoryEditSheet(section: section, viewModel: viewModel)
             }
             .task(id: refreshID) {
                 await loadMemory()
@@ -99,7 +79,7 @@ struct MemoryView: View {
                             MemorySectionContent(
                                 section: section,
                                 content: viewModel.content(for: section),
-                                supportsEntries: viewModel.features.supportsEntries && section != .soul
+                                supportsEntries: viewModel.supportsEntries && section != .soul
                             )
                         }
                     }
@@ -110,14 +90,14 @@ struct MemoryView: View {
                         MemoryDocument(
                             title: String(localized: "Project Context"),
                             systemImage: "folder.badge.gearshape",
-                            modifiedAt: viewModel.projectContextMtime
+                            modifiedAt: viewModel.response?.projectContextMtime.map(Date.init(timeIntervalSince1970:))
                         ) {
-                            MarkdownRenderer(content: viewModel.projectContextText ?? "")
+                            MarkdownRenderer(content: viewModel.response?.projectContext ?? "")
                         }
                     } appFooter: {
                         ProjectContextSectionFooter(
                             detail: viewModel.projectContextDetail,
-                            isShadowed: viewModel.isProjectContextShadowed
+                            isShadowed: viewModel.response?.projectContextShadowed == true
                         )
                     }
                 }
@@ -283,16 +263,8 @@ private struct MemoryDraft {
 
 private struct MemoryEditSheet: View {
     let section: MemorySection
-    let limit: Int?
-    let isReadOnly: Bool
-    let notesNextSession: Bool
+    let viewModel: MemoryViewModel
     let supportsEntries: Bool
-    let isSaving: Bool
-    let isReloading: Bool
-    let isConflicted: Bool
-    let errorMessage: String?
-    let onSave: (String, String) async -> Bool
-    let onReload: () async -> String?
 
     @State private var draft: MemoryDraft
     @State private var removed: (entry: MemoryDraft.Entry, index: Int)?
@@ -306,47 +278,28 @@ private struct MemoryEditSheet: View {
     private enum Operation { case save, reload }
     @Environment(\.dismiss) private var dismiss
 
-    init(
-        section: MemorySection,
-        initialContent: String,
-        limit: Int?,
-        isReadOnly: Bool,
-        notesNextSession: Bool,
-        supportsEntries: Bool,
-        isSaving: Bool,
-        isReloading: Bool,
-        isConflicted: Bool,
-        errorMessage: String?,
-        onSave: @escaping (String, String) async -> Bool,
-        onReload: @escaping () async -> String?
-    ) {
+    init(section: MemorySection, viewModel: MemoryViewModel) {
         self.section = section
-        self.limit = limit
-        self.isReadOnly = isReadOnly
-        self.notesNextSession = notesNextSession
-        self.supportsEntries = supportsEntries
-        self.isSaving = isSaving
-        self.isReloading = isReloading
-        self.isConflicted = isConflicted
-        self.errorMessage = errorMessage
-        self.onSave = onSave
-        self.onReload = onReload
-        _draft = State(initialValue: MemoryDraft(initialContent, usesEntries: supportsEntries))
-        _loaded = State(initialValue: initialContent)
+        self.viewModel = viewModel
+        supportsEntries = viewModel.supportsEntries && section != .soul
+        let content = viewModel.content(for: section)
+        _draft = State(initialValue: MemoryDraft(content, usesEntries: supportsEntries))
+        _loaded = State(initialValue: content)
     }
 
-    private var isBusy: Bool { isSaving || isReloading || operation != nil }
-    private var needsReview: Bool { !isReadOnly && (isConflicted || review != nil) }
+    private var isReadOnly: Bool { viewModel.isReadOnly(section) }
+    private var isBusy: Bool { viewModel.isSaving || viewModel.isReloading || operation != nil }
+    private var needsReview: Bool { !isReadOnly && (viewModel.conflictedSection == section || review != nil) }
 
     var body: some View {
         let content = draft.text
-        let count = limit.map { MemoryCharacterCount(draft: content, limit: $0) }
+        let count = viewModel.characterLimit(for: section).map { MemoryCharacterCount(draft: content, limit: $0) }
         let hasChanges = supportsEntries
             ? MemoryCanonicalizer.canonical(content) != MemoryCanonicalizer.canonical(loaded)
             : content != loaded
         NavigationStack {
             VStack(spacing: 0) {
-                if needsReview || errorMessage != nil || isReadOnly || notesNextSession || count != nil {
+                if needsReview || viewModel.actionErrorMessage != nil || isReadOnly || viewModel.supportsEntries || count != nil {
                     ViewThatFits(in: .vertical) {
                         editorStatus(count).fixedSize(horizontal: false, vertical: true)
                         ScrollView { editorStatus(count) }
@@ -415,7 +368,7 @@ private struct MemoryEditSheet: View {
                         isEditingText = false
                         operation = .save
                     } label: {
-                        if isSaving {
+                        if viewModel.isSaving {
                             ProgressView()
                         } else {
                             Text("Save")
@@ -430,12 +383,12 @@ private struct MemoryEditSheet: View {
             guard let operation else { return }
             switch operation {
             case .save:
-                let saved = await onSave(content, loaded)
+                let saved = await viewModel.save(section: section, content: content, loaded: loaded)
                 guard !Task.isCancelled else { return }
                 self.operation = nil
                 if saved { dismiss() }
             case .reload:
-                let text = await onReload()
+                let text = await viewModel.reload(section)
                 guard !Task.isCancelled else { return }
                 self.operation = nil
                 guard let text else { return }
@@ -565,7 +518,7 @@ private struct MemoryEditSheet: View {
                 .frame(minHeight: 44)
             }
 
-            if let errorMessage {
+            if let errorMessage = viewModel.actionErrorMessage {
                 Text(errorMessage)
                     .font(AppFont.footnote())
                     .foregroundStyle(.red)
@@ -593,7 +546,7 @@ private struct MemoryEditSheet: View {
         Group {
             if isReadOnly {
                 Label("Read-only", systemImage: "lock.fill")
-            } else if notesNextSession {
+            } else if viewModel.supportsEntries {
                 Text("Edits apply from the agent's next session.")
             }
         }
