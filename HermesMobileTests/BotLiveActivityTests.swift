@@ -55,8 +55,8 @@ import XCTest
         let attributes = AgentRunActivityAttributes(sessionID: bot.key, sessionTitle: "Inbox Triage",
                                                     streamID: bot.streamID(turn: "100.0"),
                                                     startedAt: Date(timeIntervalSince1970: 100), bot: bot)
-        let running = AgentRunActivityStateReducer.initialState(sessionID: bot.key, sessionTitle: "Inbox Triage")
-        let final = AgentRunActivityStateReducer.final(status: .complete, activity: "Done", state: running)
+        let running = AgentRunActivityAttributes.ContentState.initial(sessionID: bot.key, sessionTitle: "Inbox Triage")
+        let final = running.final(.complete, "Done")
         let manager = AgentLiveActivityManager()
         XCTAssertFalse(manager.restoreOwnership(attributes: attributes, state: final))
         XCTAssertNil(manager.drivenSessionID)
@@ -73,7 +73,7 @@ import XCTest
         let attributes = AgentRunActivityAttributes(sessionID: bot.key, sessionTitle: "Inbox Triage",
                                                     streamID: bot.streamID(turn: "100.0"),
                                                     startedAt: Date(timeIntervalSince1970: 100), bot: bot)
-        let running = AgentRunActivityStateReducer.initialState(sessionID: bot.key, sessionTitle: "Inbox Triage")
+        let running = AgentRunActivityAttributes.ContentState.initial(sessionID: bot.key, sessionTitle: "Inbox Triage")
         let manager = AgentLiveActivityManager()
         XCTAssertTrue(manager.restoreOwnership(attributes: attributes, state: running))
         XCTAssertEqual(manager.drivenPushSessionIDForTesting, "tip")
@@ -150,7 +150,7 @@ import XCTest
         XCTAssertFalse(unstamped.updateTimeIsKnown)
         XCTAssertEqual(unstamped.detailChips, [.text("3 tools")], "A decode time is never presented as an update time")
 
-        var local = AgentRunActivityStateReducer.initialState(sessionID: "s", sessionTitle: "Plan",
+        var local = AgentRunActivityAttributes.ContentState.initial(sessionID: "s", sessionTitle: "Plan",
                                                                startedAt: Date().addingTimeInterval(-60))
         local.updatedAt = Date()
         let written = try JSONDecoder().decode(AgentRunActivityAttributes.ContentState.self, from: JSONEncoder().encode(local))
@@ -161,7 +161,7 @@ import XCTest
     func testLocalWritesKeepTheCountTheRelayShowed() throws {
         let shown = try JSONDecoder().decode(AgentRunActivityAttributes.ContentState.self,
                                              from: Data(#"{"v":1,"status":"running","tool_calls":3}"#.utf8))
-        let local = AgentRunActivityStateReducer.initialState(sessionID: "s", sessionTitle: "Plan")
+        let local = AgentRunActivityAttributes.ContentState.initial(sessionID: "s", sessionTitle: "Plan")
         XCTAssertEqual(local.keepingCounts(from: shown).chips, ["3 tools"])
         var counted = local
         counted.chips = ["Plan 2 of 5"]

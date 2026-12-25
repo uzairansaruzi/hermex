@@ -81,7 +81,7 @@ import Observation
         chat.model.setShowsLiveActivityResponseExcerpts(false)
         chat.receive(event(9, "message.delta", ["text": .string(" now")]))
         XCTAssertEqual(chat.spy.events, [
-            .reasoning("Check the config first."), .toolStarted(name: "terminal"), .toolCompleted,
+            .reasoning, .toolStarted(name: "terminal"), .toolCompleted,
             .interimAssistant("Let me look."), .token("Done"), .sessionTitle("Release plan"), .clearResponseExcerpt,
             .responding
         ])

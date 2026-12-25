@@ -40,11 +40,10 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertFalse(alerts(.runningCommand, .waiting), "the relay's generic waiting is never a local write")
         XCTAssertFalse(alerts(.responding, .complete))
 
-        let waiting = AgentRunActivityStateReducer.waitingForApproval(
-            state: AgentRunActivityStateReducer.initialState(sessionID: "s", sessionTitle: "Build", startedAt: Date())
-        )
-        let stale = AgentRunActivityStateReducer.stale(state: waiting)
-        XCTAssertFalse(alerts(stale.status, AgentRunActivityStateReducer.waitingForApproval(state: stale).status))
+        let waiting = AgentRunActivityAttributes.ContentState.initial(sessionID: "s", sessionTitle: "Build", startedAt: Date())
+            .changed { $0.show(.waitingForApproval) }
+        let stale = waiting.changed { $0.goStale() }
+        XCTAssertFalse(alerts(stale.status, stale.changed { $0.show(.waitingForApproval) }.status))
     }
 
     func testPendingAlertSurvivesASameStatusWriteAndDropsWhenTheAskEnds() {
@@ -95,16 +94,14 @@ final class LiveActivityTests: XCTestCase {
 
     func testTapDismissalRequiresExactActivityIdentityAndFinishedState() {
         for status: AgentRunActivityStatus in [.complete, .failed, .cancelled] {
-            let state = AgentRunActivityStateReducer.final(
-                status: status, activity: "Finished",
-                state: AgentRunActivityStateReducer.initialState(sessionID: "session", sessionTitle: "Run")
-            )
+            let state = AgentRunActivityAttributes.ContentState.initial(sessionID: "session", sessionTitle: "Run")
+                .final(status, "Finished")
             XCTAssertTrue(AgentLiveActivityTapPolicy.shouldDismiss(
                 requestedID: "tapped", activityID: "tapped", isFinal: state.isFinal, activityState: .active
             ), "Finished \(status) should dismiss")
         }
         for status: AgentRunActivityStatus in [.responding, .waiting, .waitingForApproval, .waitingForClarification] {
-            var state = AgentRunActivityStateReducer.initialState(sessionID: "session", sessionTitle: "Run")
+            var state = AgentRunActivityAttributes.ContentState.initial(sessionID: "session", sessionTitle: "Run")
             state.status = status
             for systemState: ActivityState in [.active, .stale] {
                 XCTAssertFalse(AgentLiveActivityTapPolicy.shouldDismiss(
@@ -138,7 +135,7 @@ final class LiveActivityTests: XCTestCase {
             (.failed, .failed, .failed),
             (.cancelled, .cancelled, .cancelled),
         ]
-        let base = AgentRunActivityStateReducer.initialState(sessionID: "session", sessionTitle: "Run")
+        let base = AgentRunActivityAttributes.ContentState.initial(sessionID: "session", sessionTitle: "Run")
         for (status, fresh, stale) in expected {
             var state = base
             state.status = status
@@ -198,7 +195,7 @@ final class LiveActivityTests: XCTestCase {
         streamClient.emit(.done(DoneStreamEvent()))
 
         XCTAssertEqual(manager.updates, [
-            .reasoning("I should inspect failures."),
+            .reasoning,
             .toolStarted(name: "shell_command"),
             .toolCompleted
         ], "Response text stays out of the Live Activity")
@@ -834,12 +831,12 @@ final class LiveActivityTests: XCTestCase {
         let manager = AgentLiveActivityManager()
         manager.start(sessionID: "session-1", server: server, sessionTitle: "Title", streamID: "stream-abc")
 
-        for _ in 0..<100 { manager.update(.reasoning("step")) }
+        for _ in 0..<100 { manager.update(.reasoning) }
         XCTAssertEqual(manager.immediateWriteCountForTesting, 1)
 
         manager.markStale()
-        manager.update(.reasoning("step"))
-        manager.update(.reasoning("step"))
+        manager.update(.reasoning)
+        manager.update(.reasoning)
         let state = try XCTUnwrap(manager.currentStateForTesting())
         XCTAssertEqual(state.status, .thinking)
         XCTAssertFalse(state.isStale)
@@ -859,7 +856,7 @@ final class LiveActivityTests: XCTestCase {
         for _ in 0..<1_000 { manager.update(.token("more ")) }
         XCTAssertEqual(manager.currentStateForTesting(), full)
 
-        manager.update(.reasoning("step"))
+        manager.update(.reasoning)
         manager.update(.token("more "))
         var state = try XCTUnwrap(manager.currentStateForTesting())
         XCTAssertEqual(state.status, .responding)
@@ -1077,7 +1074,7 @@ final class LiveActivityTests: XCTestCase {
                                 isFinished: { _ in false }, adopt: { _ in false }, end: { ended.append($1) })
         XCTAssertEqual(ended, [], "the host still runs the moved key")
 
-        let running = AgentRunActivityStateReducer.initialState(sessionID: "hermes:default:root", sessionTitle: "Run")
+        let running = AgentRunActivityAttributes.ContentState.initial(sessionID: "hermes:default:root", sessionTitle: "Run")
         XCTAssertTrue(relaunched.restoreOwnership(attributes: attributes(on: server), state: running))
         XCTAssertEqual(relaunched.drivenPushSessionIDForTesting, "tip-2")
     }
