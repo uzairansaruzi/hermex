@@ -5,30 +5,16 @@ import XCTest
 final class SessionRowAttentionStateTests: APIClientTestCase {
     private let unreadDefaults = UserDefaults.ephemeral()
 
-    func testApprovalBeatsInputAndWorking() {
-        let streaming = SessionSummary(sessionId: "s", activeStreamId: "stream-1")
-
-        XCTAssertEqual(
-            SessionRowAttentionState.resolve(
-                session: streaming,
-                hasPendingApproval: true,
-                hasPendingClarification: true
-            ),
-            .approval
-        )
-    }
-
-    func testInputBeatsWorking() {
-        let streaming = SessionSummary(sessionId: "s", isStreaming: true)
-
-        XCTAssertEqual(
-            SessionRowAttentionState.resolve(
-                session: streaming,
-                hasPendingApproval: false,
-                hasPendingClarification: true
-            ),
-            .input
-        )
+    func testApprovalBeatsInputAndInputBeatsWorking() {
+        let cases: [(session: SessionSummary, approval: Bool, state: SessionRowAttentionState)] = [
+            (SessionSummary(sessionId: "s", activeStreamId: "stream-1"), true, .approval),
+            (SessionSummary(sessionId: "s", isStreaming: true), false, .input)
+        ]
+        for (session, approval, state) in cases {
+            XCTAssertEqual(SessionRowAttentionState.resolve(
+                session: session, hasPendingApproval: approval, hasPendingClarification: true
+            ), state)
+        }
     }
 
     func testRowWithoutSuppliedStateFallsBackToTheSessionsOwnStream() {

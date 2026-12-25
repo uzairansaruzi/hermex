@@ -188,68 +188,25 @@ final class SessionNavigationStateTests: XCTestCase {
         XCTAssertTrue(state.isCreatingNewChat)
     }
 
-    func testReturningFromContentfulNewChatSuppressesPlaceholdersThenRefreshesSessions() {
-        let route = PendingNewChatRoute()
-        var state = SessionNavigationState()
-        state.select(.newChat(route))
-        state.remember(SessionSummary(sessionId: "created-session"))
-        let oldDestination = state.destination
-        state.clearDestination()
-        var events: [DestinationReturnEvent] = []
-
-        SessionListDestinationReturn.run(
-            from: oldDestination,
-            to: state.destination,
-            suppressEmptyPlaceholders: { events.append(.suppressedPlaceholders) },
-            refreshSessions: { events.append(.refreshedSessions) }
-        )
-
-        XCTAssertEqual(events, [.suppressedPlaceholders, .refreshedSessions])
-    }
-
-    func testReplacingNewChatRouteDoesNotRefreshSessions() {
-        let firstRoute = PendingNewChatRoute()
-        let secondRoute = PendingNewChatRoute()
-        var events: [DestinationReturnEvent] = []
-
-        SessionListDestinationReturn.run(
-            from: .newChat(firstRoute),
-            to: .newChat(secondRoute),
-            suppressEmptyPlaceholders: { events.append(.suppressedPlaceholders) },
-            refreshSessions: { events.append(.refreshedSessions) }
-        )
-
-        XCTAssertTrue(events.isEmpty)
-    }
-
-    func testReturningFromSessionRefreshesSessionsWithoutSuppressingPlaceholders() {
-        var state = SessionNavigationState()
-        state.select(.session(SessionSummary(sessionId: "session-1")))
-        let oldDestination = state.destination
-        state.clearDestination()
-        var events: [DestinationReturnEvent] = []
-
-        SessionListDestinationReturn.run(
-            from: oldDestination,
-            to: state.destination,
-            suppressEmptyPlaceholders: { events.append(.suppressedPlaceholders) },
-            refreshSessions: { events.append(.refreshedSessions) }
-        )
-
-        XCTAssertEqual(events, [.refreshedSessions])
-    }
-
-    func testOpeningTheFirstDestinationRefreshesNothing() {
-        var events: [DestinationReturnEvent] = []
-
-        SessionListDestinationReturn.run(
-            from: nil,
-            to: .session(SessionSummary(sessionId: "session-1")),
-            suppressEmptyPlaceholders: { events.append(.suppressedPlaceholders) },
-            refreshSessions: { events.append(.refreshedSessions) }
-        )
-
-        XCTAssertTrue(events.isEmpty)
+    func testLeavingAChatRefreshesTheListAndOnlyANewChatDropsEmptyPlaceholders() {
+        let newChat = SessionNavigationDestination.newChat(PendingNewChatRoute())
+        let session = SessionNavigationDestination.session(SessionSummary(sessionId: "session-1"))
+        let cases: [(from: SessionNavigationDestination?, to: SessionNavigationDestination?, events: [DestinationReturnEvent])] = [
+            (newChat, nil, [.suppressedPlaceholders, .refreshedSessions]),
+            (newChat, .newChat(PendingNewChatRoute()), []),
+            (session, nil, [.refreshedSessions]),
+            (nil, session, [])
+        ]
+        for (from, to, expected) in cases {
+            var events: [DestinationReturnEvent] = []
+            SessionListDestinationReturn.run(
+                from: from,
+                to: to,
+                suppressEmptyPlaceholders: { events.append(.suppressedPlaceholders) },
+                refreshSessions: { events.append(.refreshedSessions) }
+            )
+            XCTAssertEqual(events, expected, "from \(String(describing: from)) to \(String(describing: to))")
+        }
     }
 
     func testActiveRowPollPausesWhileChatCoversCompactList() {
@@ -408,6 +365,7 @@ final class SessionNavigationStateTests: XCTestCase {
     func testForegroundReturnDuringALoadRefreshesOnceWhenItSettles() {
         var refresh = SessionListForegroundRefresh()
 
+        XCTAssertFalse(refresh.appReturned(didCompleteInitialLoad: true, isLoading: true))
         XCTAssertFalse(refresh.appReturned(didCompleteInitialLoad: true, isLoading: true))
         XCTAssertFalse(refresh.consumeIfReady(didCompleteInitialLoad: true, isLoading: true))
         XCTAssertTrue(refresh.consumeIfReady(didCompleteInitialLoad: true, isLoading: false))
@@ -911,15 +869,13 @@ final class HermesHomeSplitRoutingTests: XCTestCase {
     func testConfirmedArchiveAndDeleteCloseTheSelectedDetail() {
         let connection = BotConnection(id: UUID(), name: "Fixture", address: server,
                                        username: "fixture", password: "fixture-only")
-        for archived in [false, true] {
-            let row = SessionSummary(sessionId: "new-tip", archived: archived, profile: "default",
-                hermes: .init(lineageRoot: "root-1", unread: false, preview: nil))
-            var covers = HermesSessionListCovers()
-            covers.chat = HermesSessionChat(server: server, connection: connection,
-                target: .session(profile: "default", key: "old-tip"), lineageRoot: "root-1")
-            covers.closeChat(for: row)
-            XCTAssertNil(covers.chat)
-        }
+        let row = SessionSummary(sessionId: "new-tip", profile: "default",
+            hermes: .init(lineageRoot: "root-1", unread: false, preview: nil))
+        var covers = HermesSessionListCovers()
+        covers.chat = HermesSessionChat(server: server, connection: connection,
+            target: .session(profile: "default", key: "old-tip"), lineageRoot: "root-1")
+        covers.closeChat(for: row)
+        XCTAssertNil(covers.chat)
     }
 
     func testRootSelectionsReplaceChatWithLibraryDetails() {

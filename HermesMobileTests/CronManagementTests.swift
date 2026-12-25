@@ -176,34 +176,6 @@ final class CronManagementViewModelTests: APIClientTestCase {
         XCTAssertNil(viewModel.actionErrorMessage)
     }
 
-    func testTasksViewModelLoadPopulatesDeliveryOptions() async throws {
-        let client = makeClient { request in
-            switch request.url?.path {
-            case "/api/crons":
-                return apiTestJSONResponse(#"{"jobs": []}"#, for: request)
-            case "/api/crons/status":
-                return apiTestJSONResponse(#"{"running": {}}"#, for: request)
-            case "/api/crons/delivery-options":
-                return apiTestJSONResponse(
-                    #"{"platforms": [{"value": "local", "label": "Local (save output only)"}]}"#,
-                    for: request
-                )
-            case "/api/crons/recent":
-                return apiTestJSONResponse(#"{"completions": []}"#, for: request)
-            default:
-                XCTFail("Unexpected request: \(request.url?.path ?? "nil")")
-                return apiTestJSONResponse("{}", for: request)
-            }
-        }
-        let viewModel = TasksViewModel(server: try XCTUnwrap(URL(string: "https://example.test")), client: client)
-
-        await viewModel.load()
-
-        XCTAssertEqual(viewModel.deliveryOptions?.count, 1)
-        XCTAssertEqual(viewModel.deliveryOptions?.first?.value, "local")
-        XCTAssertNil(viewModel.errorMessage)
-    }
-
     func testTasksViewModelLoadToleratesDeliveryOptionsAndRecentRunsFailures() async throws {
         let client = makeClient { request in
             switch request.url?.path {
@@ -229,6 +201,7 @@ final class CronManagementViewModelTests: APIClientTestCase {
         XCTAssertNil(viewModel.deliveryOptions, "Endpoint failure must fall back to free-text deliver entry.")
         XCTAssertEqual(viewModel.jobs.map(\.jobId), ["job123"], "Jobs must still load when delivery options fail.")
         XCTAssertNil(viewModel.errorMessage)
+        XCTAssertTrue(viewModel.recentRuns.isEmpty, "An older server without the endpoint leaves the group absent.")
     }
 
     private static let jobsJSON = #"{"jobs": [{"id": "job-a", "name": "Digest"}, {"id": null, "name": "Backup"}]}"#
@@ -241,7 +214,7 @@ final class CronManagementViewModelTests: APIClientTestCase {
             case "/api/crons/status":
                 return apiTestJSONResponse(#"{"running": {}}"#, for: request)
             case "/api/crons/delivery-options":
-                return apiTestJSONResponse(#"{"platforms": []}"#, for: request)
+                return apiTestJSONResponse(#"{"platforms": [{"value": "local", "label": "Local (save output only)"}]}"#, for: request)
             case "/api/crons/recent":
                 return apiTestJSONResponse("""
                 {
@@ -264,6 +237,7 @@ final class CronManagementViewModelTests: APIClientTestCase {
         await viewModel.load()
         await viewModel.recentRunsTask?.value
 
+        XCTAssertEqual(viewModel.deliveryOptions?.map(\.value), ["local"])
         XCTAssertEqual(viewModel.recentRuns.map(\.jobId), ["job-gone", "b-id", "job-a"], "Newest first; the entry without a usable time is dropped.")
         XCTAssertEqual(viewModel.recentRuns.map(\.outcome), [.failed, .completed, .unknown])
 

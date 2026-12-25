@@ -448,21 +448,11 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
     @MainActor
     func testAHermesTurnCardFindsSubfolderFilesByTheirRepositoryPath() async throws {
-        let git = HermesGitHost.client(cwd: HermesGitHost.repository + "/Sources") { request in
-            HermesGitHost.repositoryReply(request, rows: [("App.swift", 9, 9, "M", false), ("Sources/App.swift", 3, 1, "M", false),
-                                                          ("Sources/Model.swift", 2, 0, "M", false)],
-                                          flags: [("App.swift", false, true, false, false),
-                                                  ("Sources/App.swift", false, true, false, false),
-                                                  ("Sources/Model.swift", false, true, false, false)])
-        }
-        let availability = GitWorkspaceAvailabilityViewModel(git: git)
-        await availability.load()
-
-        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
+        let (git, summary) = await turnCard(cwd: HermesGitHost.repository + "/Sources", rows: [("App.swift", 9, 9), ("Sources/App.swift", 3, 1), ("Sources/Model.swift", 2, 0)], calls: [
             ToolCall(name: "write_file", preview: nil, args: ["path": .string("App.swift")]),
             ToolCall(name: "patch", preview: nil, args: ["path": .string("./App.swift")]),
             ToolCall(name: "patch", preview: nil, args: ["path": .string(HermesGitHost.repository + "/Sources/Model.swift")])
-        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
+        ])
         let diff = try await git.diff(for: try XCTUnwrap(summary.diffFiles.first))
 
         XCTAssertEqual(summary.changes.map(\.path), ["Sources/App.swift", "Sources/Model.swift"])
@@ -474,20 +464,10 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
     @MainActor
     func testAHermesTurnCardFollowsDotSegmentsFromTheChatsFolder() async throws {
-        let git = HermesGitHost.client(cwd: HermesGitHost.repository + "/Sources") { request in
-            HermesGitHost.repositoryReply(request, rows: [("README.md", 4, 0, "M", false), ("Sources/Model.swift", 2, 0, "M", false),
-                                                          ("Sources/README.md", 1, 0, "M", false)],
-                                          flags: [("README.md", false, true, false, false),
-                                                  ("Sources/Model.swift", false, true, false, false),
-                                                  ("Sources/README.md", false, true, false, false)])
-        }
-        let availability = GitWorkspaceAvailabilityViewModel(git: git)
-        await availability.load()
-
-        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
+        let (git, summary) = await turnCard(cwd: HermesGitHost.repository + "/Sources", rows: [("README.md", 4, 0), ("Sources/Model.swift", 2, 0), ("Sources/README.md", 1, 0)], calls: [
             ToolCall(name: "write_file", preview: nil, args: ["path": .string("../README.md")]),
             ToolCall(name: "patch", preview: nil, args: ["path": .string("Nested/../Model.swift")])
-        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
+        ])
         _ = try await git.diff(for: try XCTUnwrap(summary.diffFiles.first))
 
         XCTAssertEqual(summary.changes.map(\.path), ["README.md", "Sources/Model.swift"])
@@ -498,21 +478,10 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     @MainActor
     func testAHermesTurnCardMapsAFolderSpelledThroughASymlink() async throws {
         let root = "/private/tmp/app"
-        let git = HermesGitHost.client(cwd: "/tmp/app/Sources") { request in
-            HermesGitHost.repositoryReply(request, root: root,
-                                          rows: [("App.swift", 9, 9, "M", false), ("Sources/App.swift", 3, 1, "M", false),
-                                                 ("Sources/Model.swift", 2, 0, "M", false)],
-                                          flags: [("App.swift", false, true, false, false),
-                                                  ("Sources/App.swift", false, true, false, false),
-                                                  ("Sources/Model.swift", false, true, false, false)])
-        }
-        let availability = GitWorkspaceAvailabilityViewModel(git: git)
-        await availability.load()
-
-        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
+        let (git, summary) = await turnCard(cwd: "/tmp/app/Sources", root: root, rows: [("App.swift", 9, 9), ("Sources/App.swift", 3, 1), ("Sources/Model.swift", 2, 0)], calls: [
             ToolCall(name: "write_file", preview: nil, args: ["path": .string("App.swift")]),
             ToolCall(name: "patch", preview: nil, args: ["path": .string("/tmp/app/Sources/Model.swift")])
-        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
+        ])
         _ = try await git.diff(for: try XCTUnwrap(summary.diffFiles.first))
 
         XCTAssertEqual(summary.changes.map(\.path), ["Sources/App.swift", "Sources/Model.swift"])
@@ -524,22 +493,11 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     @MainActor
     func testAHermesTurnCardSkipsAPathItCannotPlaceThroughARenamedSymlink() async throws {
         let root = "/Users/me/projects/app"
-        let git = HermesGitHost.client(cwd: "/Users/me/current") { request in
-            HermesGitHost.repositoryReply(request, root: root,
-                                          rows: [("App.swift", 9, 9, "M", false), ("Sources/App.swift", 3, 1, "M", false),
-                                                 ("Sources/Model.swift", 2, 0, "M", false)],
-                                          flags: [("App.swift", false, true, false, false),
-                                                  ("Sources/App.swift", false, true, false, false),
-                                                  ("Sources/Model.swift", false, true, false, false)])
-        }
-        let availability = GitWorkspaceAvailabilityViewModel(git: git)
-        await availability.load()
-
-        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
+        let (_, summary) = await turnCard(cwd: "/Users/me/current", root: root, rows: [("App.swift", 9, 9), ("Sources/App.swift", 3, 1), ("Sources/Model.swift", 2, 0)], calls: [
             ToolCall(name: "write_file", preview: nil, args: ["path": .string("App.swift")]),
             ToolCall(name: "patch", preview: #"{"success": true, "resolved_path": "\#(root)/Sources/Model.swift"}"#,
                      args: ["path": .string("Model.swift")])
-        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
+        ])
 
         XCTAssertEqual(summary.changes.map(\.path), ["Sources/Model.swift"])
         XCTAssertEqual(summary.diffFiles.map(\.displayPath), ["Sources/Model.swift"])
@@ -549,20 +507,27 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     func testAHermesTurnCardKeepsEditsUnderIgnoredParentFoldersAndTmpAliases() async throws {
         XCTAssertEqual(HermesGitClient.rowPath("/tmp/app/App.swift", folder: "/private/tmp/app", root: "/private/tmp/app"), "App.swift")
         let root = "/Users/me/build/app"
-        let git = HermesGitHost.client(cwd: root) { request in
-            HermesGitHost.repositoryReply(request, root: root,
-                                          rows: [("Sources/Model.swift", 2, 0, "M", false)],
-                                          flags: [("Sources/Model.swift", false, true, false, false)])
+        let (_, summary) = await turnCard(cwd: root, root: root, rows: [("Sources/Model.swift", 2, 0)], calls: [
+            ToolCall(name: "patch", preview: #"{"success": true, "resolved_path": "\#(root)/Sources/Model.swift"}"#,
+                     args: ["path": .string("Sources/Model.swift")])
+        ])
+
+        XCTAssertEqual(summary.changes.map(\.path), ["Sources/Model.swift"])
+    }
+
+    @MainActor
+    private func turnCard(
+        cwd: String, root: String = HermesGitHost.repository, rows: [(path: String, added: Int, removed: Int)], calls: [ToolCall]
+    ) async -> (HermesGitClient, TurnFileChangeSummary) {
+        let git = HermesGitHost.client(cwd: cwd) { request in
+            HermesGitHost.repositoryReply(request, root: root, rows: rows.map { ($0.path, $0.added, $0.removed, "M", false) },
+                                          flags: rows.map { ($0.path, false, true, false, false) })
         }
         let availability = GitWorkspaceAvailabilityViewModel(git: git)
         await availability.load()
-
-        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
-            ToolCall(name: "patch", preview: #"{"success": true, "resolved_path": "\#(root)/Sources/Model.swift"}"#,
-                     args: ["path": .string("Sources/Model.swift")])
-        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
-
-        XCTAssertEqual(summary.changes.map(\.path), ["Sources/Model.swift"])
+        return (git, TurnFileChangeAggregator.summarize(
+            toolCalls: calls, files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:)
+        ))
     }
 
     @MainActor
