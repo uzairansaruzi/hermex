@@ -52,6 +52,6 @@ Lives in: `HermesMobile/Features/SessionList/SessionListView.swift`
 
 ## Attach refreshable to the session List, not the navigation container
 
-`.refreshable` sits on the session `List` itself. A refresh action set higher up is inherited by every `ScrollView` in pushed chats, which made the composer's attachment strip pullable.
+`.refreshable` sits on the session `List` itself. A refresh action set higher up is inherited by every `ScrollView` in pushed chats, which made the composer's attachment strip pullable. The Hermes list's Scheduled sessions screen carries its own.
 
-Lives in: `HermesMobile/Features/SessionList/SessionListView.swift`
+Lives in: `HermesMobile/Features/SessionList/SessionListView.swift`, `HermesMobile/Features/SessionList/HermesSessionListView.swift`

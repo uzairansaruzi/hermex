@@ -228,6 +228,7 @@ struct HermesSessionListView: View {
             if !viewModel.isViewingCachedData && !viewModel.hermesShowsAllProfiles && viewModel.archivedCount != 0 { archivedRow }
         }
         .listStyle(.plain)
+        .refreshable { await viewModel.refreshHermes(modelContext: modelContext) }
         .environment(\.defaultMinListRowHeight, 0)
         .environment(\.sessionProjectName, selectedProjectID.flatMap { id in
             viewModel.projects.first { $0.projectId == id }?.filterTitle
@@ -265,7 +266,6 @@ struct HermesSessionListView: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 22)
         }
-        .refreshable { await viewModel.refreshHermes(modelContext: modelContext) }
         .task(id: SessionSearchScope(query: searchText, retry: searchRetry, profile: profile,
                                      showsAll: viewModel.hermesShowsAllProfiles, showingScheduled: covers.showingScheduled)) {
             guard !covers.showingScheduled else { return }
@@ -645,8 +645,9 @@ struct HermesSessionListView: View {
     private var scheduledSessions: some View {
         ScheduledSessionsView(viewModel: viewModel, showsCronSessions: showsCronSessions,
                               showsMessageCount: showsMessageCount, showsWorkspace: showsWorkspace,
-                              selectedSessionID: nil, actions: actions, actionToast: actionToast,
+                              selectedSessionID: nil, actions: actions, actionToast: usesSplit ? nil : actionToast,
                               selectedProjectID: selectedProjectID, statusFilter: statusFilter, draftRows: draftRows)
+            .refreshable { await viewModel.refreshHermes(modelContext: modelContext) }
     }
 
     private var profile: String? { viewModel.hermesProfile ?? entry.profile }
