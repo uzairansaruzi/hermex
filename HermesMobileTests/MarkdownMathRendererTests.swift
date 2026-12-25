@@ -44,6 +44,12 @@ final class MarkdownMathRendererTests: XCTestCase {
         )
     }
 
+    func testWindowsLineEndsCloseFencesAndInlineSpans() {
+        let text = "```sh\r\n$a^2$\r\n```\r\nOwes $a+b\r\nand c+d$ but "
+        XCTAssertEqual(MarkdownMathFormatter.inlineMathImages(in: text + "$x^2$"),
+                       text + MarkdownMathFormatter.inlineMathImages(in: "$x^2$"))
+    }
+
     func testPriceAndPathWithoutMathOpenerStayPlain() {
         let input = String(repeating: "Plain prose line.\n", count: 50) + #"It costs $5 and saves to C:\Users\me."#
         XCTAssertFalse(MarkdownMathFormatter.mayContainMath(input))

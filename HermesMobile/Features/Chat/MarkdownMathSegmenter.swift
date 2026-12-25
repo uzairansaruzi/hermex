@@ -280,7 +280,7 @@ enum MarkdownMathProtection {
 
     private static func nextLineEnd(in characters: [Character], from startIndex: Int) -> Int {
         var index = startIndex
-        while index < characters.count, characters[index] != "\n" {
+        while index < characters.count, !characters[index].isNewline {
             index += 1
         }
         return index
