@@ -68,4 +68,10 @@ final class ReasoningSummaryFormatterTests: XCTestCase {
         XCTAssertEqual(ReasoningSummaryFormatter.summary(for: text), expected)
         XCTAssertEqual(ReasoningSummaryFormatter.latestThought(in: text), expected)
     }
+
+    func testStarsThatAreNotEmphasisStay() {
+        for text in ["3*4 + 5*6 = 42", "2**10 = 1024 and 2**5 = 32", "path/to/*.swift"] {
+            XCTAssertEqual(ReasoningSummaryFormatter.summary(for: text), text)
+        }
+    }
 }
