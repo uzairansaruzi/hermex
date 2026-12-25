@@ -233,10 +233,10 @@ final class MoveToHermesReconcileTests: XCTestCase {
         let wire = MoveHermesHost()
         wire.rows["dev|a"] = ["id": .string("a")]
 
-        let outcomes = await Reconcile.moveDrafts([plan("a", draftSession: "a")], webui: webui, hermes: hermes,
-                                                  connectionID: connection, store: store, on: wire)
+        let result = await Reconcile.moveDraft(plan("a", draftSession: "a"), webui: webui, hermes: hermes,
+                                               connectionID: connection, store: store, on: wire)
 
-        XCTAssertEqual(outcomes["a"], .moved(.moved))
+        XCTAssertEqual(result, .moved)
         let saved = await persistence.values
         XCTAssertNil(saved[source("a")])
         XCTAssertEqual(saved[destination("a")]?.text, "unsent")
@@ -249,31 +249,32 @@ final class MoveToHermesReconcileTests: XCTestCase {
         let store = ChatDraftStore(persistence: persistence)
         let wire = MoveHermesHost()
 
-        let outcomes = await Reconcile.moveDrafts([plan("child", draftSession: nil), plan("empty", draftSession: nil)],
-                                                  webui: webui, hermes: hermes, connectionID: connection, store: store, on: wire)
-
-        XCTAssertEqual(outcomes["child"], .unverified)
-        XCTAssertEqual(outcomes["empty"], .moved(.nothingToMove))
+        for (id, expected) in [("child", MoveToHermesDraftResult.unverified), ("empty", .nothingToMove)] {
+            let result = await Reconcile.moveDraft(plan(id, draftSession: nil), webui: webui, hermes: hermes,
+                                                   connectionID: connection, store: store, on: wire)
+            XCTAssertEqual(result, expected, id)
+        }
         let saved = await persistence.values
         XCTAssertEqual(saved[source("child")]?.text, "unsent")
         XCTAssertEqual(saved.count, 1)
     }
 
     func testDraftStaysWhenTheSessionChangedSincePlanning() async {
-        let ids = ["gone", "hidden", "child", "unreadable"]
-        let persistence = ReconcileDrafts(values: Dictionary(uniqueKeysWithValues: ids.map { (source($0), ChatDraft(text: $0)) }))
+        let expected: [String: MoveToHermesDraftResult] = ["gone": .missing, "hidden": .unverified, "child": .unverified, "unreadable": .failed]
+        let persistence = ReconcileDrafts(values: Dictionary(uniqueKeysWithValues: expected.keys.map { (source($0), ChatDraft(text: $0)) }))
         let store = ChatDraftStore(persistence: persistence)
         let wire = MoveHermesHost()
         wire.rows["dev|hidden"] = ["id": .string("hidden"), "hidden": .bool(true)]
         wire.rows["dev|child"] = ["id": .string("child"), "parent_session_id": .string("root")]
         wire.failingReads = ["unreadable"]
 
-        let outcomes = await Reconcile.moveDrafts(ids.map { plan($0, draftSession: $0) }, webui: webui, hermes: hermes,
+        for (id, result) in expected {
+            let moved = await Reconcile.moveDraft(plan(id, draftSession: id), webui: webui, hermes: hermes,
                                                   connectionID: connection, store: store, on: wire)
-
-        XCTAssertEqual(outcomes, ["gone": .missing, "hidden": .unverified, "child": .unverified, "unreadable": .failed])
+            XCTAssertEqual(moved, result, id)
+        }
         let saved = await persistence.values
-        XCTAssertEqual(Set(saved.keys), Set(ids.map(source)))
+        XCTAssertEqual(Set(saved.keys), Set(expected.keys.map(source)))
     }
 
     func testFailedCopySaveKeepsTheSourceAndAddsNothing() async {
@@ -283,10 +284,10 @@ final class MoveToHermesReconcileTests: XCTestCase {
         let wire = MoveHermesHost()
         wire.rows["dev|a"] = ["id": .string("a")]
 
-        let outcomes = await Reconcile.moveDrafts([plan("a", draftSession: "a")], webui: webui, hermes: hermes,
-                                                  connectionID: connection, store: store, on: wire)
+        let result = await Reconcile.moveDraft(plan("a", draftSession: "a"), webui: webui, hermes: hermes,
+                                               connectionID: connection, store: store, on: wire)
 
-        XCTAssertEqual(outcomes["a"], .failed)
+        XCTAssertEqual(result, .failed)
         let saved = await persistence.values
         XCTAssertEqual(saved[source("a")]?.text, "unsent")
         XCTAssertNil(saved[destination("a")])

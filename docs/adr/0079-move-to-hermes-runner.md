@@ -16,7 +16,7 @@ Lives in: `HermesMobile/Features/MoveToHermes/MoveToHermesRunner.swift`
 
 ## Recheck the move record just before each draft transfer
 
-`MoveToHermesReconcile.moveDrafts` asks `canTransfer` again just before each transfer, and the runner's check rereads the move record. Removing the destination server discards its drafts before its entry goes, so a draft moved after that point would be lost with them.
+`MoveToHermesReconcile.moveDraft` asks `canTransfer` again just before each transfer, and the runner's check rereads the move record. Removing the destination server discards its drafts before its entry goes, so a draft moved after that point would be lost with them.
 
 Lives in: `HermesMobile/Features/MoveToHermes/MoveToHermesRunner.swift`, `HermesMobile/Features/MoveToHermes/MoveToHermesReconcile.swift`
 

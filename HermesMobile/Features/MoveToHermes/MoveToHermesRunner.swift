@@ -291,7 +291,6 @@ struct MoveToHermesProgress {
         var registrar: @MainActor () -> (any PushPairingCopying)? = { PushRegistrar.shared }
         var drafts: @MainActor () -> ChatDraftStore = { .shared }
         var willWrite: @MainActor (MoveToHermesJournal.Write) throws -> Void = { _ in }
-        var now: () -> Date = Date.init
     }
 
     let sourceServerID: String
@@ -383,13 +382,10 @@ struct MoveToHermesProgress {
 
     struct Snapshot: Equatable {
         let report: MoveToHermesReport
-        let total: Int
         let copyLeft: Int
         let changesLeft: Int
         let draftsLeft: Int
         let unplanned: Int
-
-        var inHermes: Int { report.copied.count + report.alreadyThere.count + report.presentUnconfirmed.count }
     }
 
     func snapshot() async -> Snapshot? {
@@ -405,7 +401,7 @@ struct MoveToHermesProgress {
         let progress = MoveToHermesProgress(review: opened.review, events: opened.events)
         let waiting = await draftsWaiting(progress)
         let report = opened.finishedReport ?? progress.report(finishedEarly: false, draftsWaiting: waiting)
-        return Snapshot(report: report, total: opened.review.entries.count, copyLeft: progress.copyItems.count,
+        return Snapshot(report: report, copyLeft: progress.copyItems.count,
                         changesLeft: progress.operationsToApply.count, draftsLeft: waiting.count,
                         unplanned: progress.unplannedTargets.count)
     }
@@ -460,7 +456,7 @@ struct MoveToHermesProgress {
         let progress = MoveToHermesProgress(review: journal.review, events: journal.events)
         if Task.isCancelled || progress.hasWorkLeft {
             let report = progress.report(finishedEarly: false, draftsWaiting: await draftsWaiting(progress))
-            try? auth.updateMoveRecord(forSource: sourceServerID) { $0.report = report.summary(at: environment.now()) }
+            try? auth.updateMoveRecord(forSource: sourceServerID) { $0.report = report.summary(at: Date()) }
             state = .paused(Task.isCancelled ? .cancelled : .workLeft)
         } else {
             await finish(journal, early: false)
@@ -517,7 +513,7 @@ struct MoveToHermesProgress {
                     do { try logIntent(.importing(profile: dispatch.destination, ids: dispatch.ids, attempt: attempt), in: journal) }
                     catch { failure = error; throw error }
                 },
-                progress: { [self] done, _ in copyProgress = (settled + done, items.count) })
+                progress: { [self] done in copyProgress = (settled + done, items.count) })
             settled += group.count
             try log(.copied(outcomes, attempt: attempt), in: journal)
             if let failure { throw failure }
@@ -567,11 +563,11 @@ struct MoveToHermesProgress {
         let store = environment.drafts()
         for plan in plans {
             guard !Task.isCancelled else { return }
-            let outcomes = await MoveToHermesReconcile.moveDrafts([plan], webui: webui, hermes: hermes, connectionID: connectionID,
-                                                                 store: store, on: transport,
-                                                                 canTransfer: { [self] in record != nil && !Task.isCancelled })
+            let result = await MoveToHermesReconcile.moveDraft(plan, webui: webui, hermes: hermes, connectionID: connectionID,
+                                                               store: store, on: transport,
+                                                               canTransfer: { [self] in record != nil && !Task.isCancelled })
             guard record != nil else { throw Stop.destinationRemoved }
-            try log(.drafts(outcomes.mapValues(MoveToHermesDraftResult.init)), in: journal)
+            try log(.drafts([plan.target.chat.id: result]), in: journal)
         }
     }
 
@@ -601,7 +597,7 @@ struct MoveToHermesProgress {
                 return state = .paused(.saveFailed)
             }
         }
-        let now = environment.now()
+        let now = Date()
         do {
             try auth.updateMoveRecord(forSource: sourceServerID) { record in
                 record.completedAt = now

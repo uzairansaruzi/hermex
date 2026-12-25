@@ -114,7 +114,7 @@ struct MoveToHermesQuestion: Identifiable, Equatable {
     }
 
     var source: ServerAccount? { auth.servers.first { $0.id == sourceID && $0.kind == .webui } }
-    var sourceName: String { source.map(Self.name) ?? URL(string: sourceID)?.host ?? sourceID }
+    var sourceName: String { Self.name(of: sourceID, in: auth.servers) }
     private var sourceURL: URL? { URL(string: sourceID) }
 
     func open(_ entry: MoveToHermesEntry) {
@@ -464,14 +464,14 @@ struct MoveToHermesQuestion: Identifiable, Equatable {
         work = Task { await body() }
     }
 
-    private func refreshNotices() {
-        let notices = environment.notices()
-        let auth = auth
-        Task { await notices.refresh(auth) }
-    }
+    private func refreshNotices() { environment.notices().refresh(auth) }
 
     static func name(_ server: ServerAccount) -> String {
         server.displayName.isEmpty ? (URL(string: server.urlString)?.host ?? server.urlString) : server.displayName
+    }
+
+    static func name(of id: String, in servers: [ServerAccount]) -> String {
+        servers.first { $0.id == id }.map(name) ?? URL(string: id)?.host ?? id
     }
 }
 
@@ -502,18 +502,9 @@ struct MoveToHermesNotice: Equatable {
 @MainActor @Observable final class MoveToHermesNotices {
     static let shared = MoveToHermesNotices()
 
-    struct Move: Equatable {
-        let sourceID: String
-        let destinationID: String
-        let status: MoveToHermesPending.Status
-        var inHermes: Int?
-        var total: Int?
-    }
-
-    private(set) var moves: [Move] = []
+    private(set) var moves: [MoveToHermesPending] = []
     private(set) var running: Set<String> = []
     @ObservationIgnored private var closed: Set<String> = []
-    @ObservationIgnored private var refreshes = 0
     @ObservationIgnored private let environment: MoveToHermesRunner.Environment
 
     init(environment: MoveToHermesRunner.Environment = MoveToHermesRunner.Environment()) {
@@ -522,29 +513,8 @@ struct MoveToHermesNotice: Equatable {
 
     private static func key(_ source: String, _ destination: String) -> String { "\(source)\n\(destination)" }
 
-    func refresh(_ auth: AuthManager) async {
-        refreshes += 1
-        let generation = refreshes
-        var moves: [Move] = []
-        for pending in MoveToHermesPending.all(in: auth.servers, root: environment.root) {
-            var move = Move(sourceID: pending.sourceServerID, destinationID: pending.destinationID, status: pending.status)
-            switch pending.status {
-            case .unfinished:
-                let runner = MoveToHermesRunner(auth: auth, sourceServerID: pending.sourceServerID,
-                                                destinationID: pending.destinationID, environment: environment)
-                if let snapshot = await runner.snapshot() {
-                    move.inHermes = snapshot.inHermes
-                    move.total = snapshot.total
-                }
-            case .finished(let report):
-                move.inHermes = report.chatsInHermes
-                move.total = report.chatsListed
-            case .damaged, .unreadable, .needsRescan: break
-            }
-            moves.append(move)
-        }
-        guard generation == refreshes else { return }
-        self.moves = moves
+    func refresh(_ auth: AuthManager) {
+        moves = MoveToHermesPending.all(in: auth.servers, root: environment.root)
     }
 
     func setRunning(_ isRunning: Bool, source: String, destination: String) {
@@ -574,25 +544,25 @@ struct MoveToHermesNotice: Equatable {
         Self.banner(for: serverID, servers: servers, moves: moves, running: running)
     }
 
-    static func notice(forSource sourceID: String, servers: [ServerAccount], moves: [Move], running: Set<String>) -> MoveToHermesNotice? {
+    static func notice(forSource sourceID: String, servers: [ServerAccount], moves: [MoveToHermesPending], running: Set<String>) -> MoveToHermesNotice? {
         guard let destination = servers.first(where: { $0.movedWebuiServers.contains { $0.sourceServerID == sourceID } }),
               let record = destination.movedWebuiServers.first(where: { $0.sourceServerID == sourceID }) else { return nil }
         if running.contains(key(sourceID, destination.id)) {
             return MoveToHermesNotice(sourceID: sourceID, destination: destination, stage: .running, report: record.report)
         }
-        guard let move = moves.first(where: { $0.sourceID == sourceID && $0.destinationID == destination.id }) else {
+        guard let move = moves.first(where: { $0.sourceServerID == sourceID && $0.destinationID == destination.id }) else {
             return MoveToHermesNotice(sourceID: sourceID, destination: destination, stage: .moved, report: record.report)
         }
-        let stage: MoveToHermesNotice.Stage = switch move.status {
-        case .unfinished: .paused(canResume: true)
-        case .finished: .finished
-        case .damaged, .unreadable, .needsRescan: .paused(canResume: false)
+        let (stage, counted): (MoveToHermesNotice.Stage, MoveToHermesReport?) = switch move.status {
+        case .unfinished(let report): (.paused(canResume: true), report)
+        case .finished(let report): (.finished, report)
+        case .damaged, .unreadable, .needsRescan: (.paused(canResume: false), nil)
         }
         return MoveToHermesNotice(sourceID: sourceID, destination: destination, stage: stage,
-                                  inHermes: move.inHermes, total: move.total, report: record.report)
+                                  inHermes: counted?.chatsInHermes, total: counted?.chatsListed, report: record.report)
     }
 
-    static func banner(for serverID: String, servers: [ServerAccount], moves: [Move], running: Set<String>) -> MoveToHermesNotice? {
+    static func banner(for serverID: String, servers: [ServerAccount], moves: [MoveToHermesPending], running: Set<String>) -> MoveToHermesNotice? {
         if servers.contains(where: { $0.id == serverID && $0.kind == .webui }),
            let notice = notice(forSource: serverID, servers: servers, moves: moves, running: running) {
             return notice.stage == .running ? nil : notice
@@ -616,10 +586,7 @@ struct MoveToHermesNotice: Equatable {
            let record = destination.movedWebuiServers.first(where: { $0.sourceServerID == account.id }) {
             return sourceMessage(source: account, destination: destination, record: record, pairing: pairing)
         }
-        let moved = account.movedWebuiServers.map { record in
-            servers.first { $0.id == record.sourceServerID }.map(MoveToHermesModel.name)
-                ?? URL(string: record.sourceServerID)?.host ?? record.sourceServerID
-        }
+        let moved = account.movedWebuiServers.map { MoveToHermesModel.name(of: $0.sourceServerID, in: servers) }
         guard !moved.isEmpty else { return nil }
         let names = ListFormatter.localizedString(byJoining: moved)
         return String(localized: "Old links, Shortcuts and notifications for \(names), which moved here, stop opening. \(names) returns to normal if it’s still configured.")

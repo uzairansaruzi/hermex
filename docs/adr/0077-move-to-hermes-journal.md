@@ -34,6 +34,6 @@ Lives in: `HermesMobile/Features/MoveToHermes/MoveToHermesJournal.swift`
 
 ## Don't open a journal another runner holds
 
-`MoveToHermesRunner.snapshot` reads the move's journal without changing `state`, and returns nil while another runner has claimed it. Opening a journal cuts a torn last line, and that line could be the one the other runner is in the middle of writing.
+`MoveToHermesRunner.snapshot` reads the move's journal without changing `state`, and returns nil while another runner has claimed it. Opening a journal cuts a torn last line, and that line could be the one the other runner is in the middle of writing. `MoveToHermesPending.all` opens claimed journals too: it reads and `append` writes on the main actor without a break, so it never sees half a line.
 
 Lives in: `HermesMobile/Features/MoveToHermes/MoveToHermesRunner.swift`

@@ -33,18 +33,6 @@ enum MoveToHermesPairing: String, Codable, Sendable {
 
 enum MoveToHermesDraftResult: String, Codable, Sendable {
     case moved, alreadyMoved, nothingToMove, conflict, unverified, missing, failed
-
-    init(_ outcome: MoveToHermesReconcile.DraftOutcome) {
-        switch outcome {
-        case .moved(.moved): self = .moved
-        case .moved(.alreadyMoved): self = .alreadyMoved
-        case .moved(.nothingToMove): self = .nothingToMove
-        case .moved(.conflict): self = .conflict
-        case .unverified: self = .unverified
-        case .missing: self = .missing
-        case .failed: self = .failed
-        }
-    }
 }
 
 enum MoveToHermesEvent: Codable, Equatable, Sendable {
@@ -264,7 +252,7 @@ enum MoveToHermesEvent: Codable, Equatable, Sendable {
 
 struct MoveToHermesPending: Equatable {
     enum Status: Equatable {
-        case unfinished
+        case unfinished(MoveToHermesReport)
         case finished(MoveToHermesReport)
         case damaged
         case unreadable
@@ -285,7 +273,10 @@ struct MoveToHermesPending: Equatable {
                 owned.insert(folder.standardizedFileURL)
                 let status: Status?
                 switch MoveToHermesJournal.open(folder) {
-                case .ready(let journal): status = journal.finishedReport.map(Status.finished) ?? .unfinished
+                case .ready(let journal):
+                    let progress = MoveToHermesProgress(review: journal.review, events: journal.events)
+                    status = journal.finishedReport.map(Status.finished)
+                        ?? .unfinished(progress.report(finishedEarly: false, draftsWaiting: []))
                 case .missing: status = record.completedAt == nil ? .needsRescan : nil
                 case .damaged: status = .damaged
                 case .unreadable: status = .unreadable

@@ -41,13 +41,6 @@ enum MoveToHermesReconcile {
         case uncertain
     }
 
-    enum DraftOutcome: Equatable, Sendable {
-        case moved(ChatDraftTransfer)
-        case unverified
-        case missing
-        case failed
-    }
-
     static func targets(_ entries: [MoveToHermesScan.Entry], outcomes: [String: WebuiSessionTransfer.Outcome],
                         firstMove: Bool) -> [Target] {
         entries.compactMap { entry in
@@ -170,46 +163,27 @@ enum MoveToHermesReconcile {
     }
 
     @MainActor
-    static func moveDrafts(_ plans: [Plan], webui: URL, hermes: URL, connectionID: UUID,
-                           store: ChatDraftStore, on transport: any BotTransport,
-                           canTransfer: @MainActor () -> Bool = { true }) async -> [String: DraftOutcome] {
-        var outcomes: [String: DraftOutcome] = [:]
-        for plan in plans {
-            let id = plan.target.chat.id
-            let source = ChatDraftKey.session(server: webui, sessionID: id)
-            guard await store.draft(for: source)?.isEmpty == false else {
-                outcomes[id] = .moved(.nothingToMove)
-                continue
-            }
-            guard let session = plan.draftSession else {
-                outcomes[id] = .unverified
-                continue
-            }
-            switch await snapshot(session, in: plan.target.profile, on: transport) {
-            case .row(let row) where row.hidden || row.parent != nil:
-                outcomes[id] = .unverified
-                continue
-            case .row: break
-            case .missing:
-                outcomes[id] = .missing
-                continue
-            case .unread:
-                outcomes[id] = .failed
-                continue
-            }
-            let destination = ChatDraftKey.hermesSession(server: hermes, connectionID: connectionID,
-                                                         profile: plan.target.profile, key: session)
-            guard canTransfer() else {
-                outcomes[id] = .failed
-                continue
-            }
-            do {
-                outcomes[id] = .moved(try await store.transferDraft(from: source, to: destination))
-            } catch {
-                outcomes[id] = .failed
-            }
+    static func moveDraft(_ plan: Plan, webui: URL, hermes: URL, connectionID: UUID,
+                          store: ChatDraftStore, on transport: any BotTransport,
+                          canTransfer: @MainActor () -> Bool = { true }) async -> MoveToHermesDraftResult {
+        let source = ChatDraftKey.session(server: webui, sessionID: plan.target.chat.id)
+        guard await store.draft(for: source)?.isEmpty == false else { return .nothingToMove }
+        guard let session = plan.draftSession else { return .unverified }
+        switch await snapshot(session, in: plan.target.profile, on: transport) {
+        case .row(let row) where row.hidden || row.parent != nil: return .unverified
+        case .row: break
+        case .missing: return .missing
+        case .unread: return .failed
         }
-        return outcomes
+        let destination = ChatDraftKey.hermesSession(server: hermes, connectionID: connectionID,
+                                                     profile: plan.target.profile, key: session)
+        guard canTransfer(), let transfer = try? await store.transferDraft(from: source, to: destination) else { return .failed }
+        switch transfer {
+        case .moved: return .moved
+        case .alreadyMoved: return .alreadyMoved
+        case .nothingToMove: return .nothingToMove
+        case .conflict: return .conflict
+        }
     }
 
     struct Snapshot: Equatable, Sendable {

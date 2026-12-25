@@ -369,8 +369,8 @@ struct MoveToHermesSheet: View {
                     MoveToHermesStep(
                         state: snapshot.copyLeft > 0 ? .attention : .done, title: String(localized: "Copying chats"),
                         detail: snapshot.copyLeft > 0
-                            ? String(localized: "\(snapshot.inHermes) of \(snapshot.total) in \(destination). \(snapshot.copyLeft) still to try.")
-                            : String(localized: "\(snapshot.inHermes) of \(snapshot.total) in \(destination)."))
+                            ? String(localized: "\(report.chatsInHermes) of \(report.chatsListed) in \(destination). \(snapshot.copyLeft) still to try.")
+                            : String(localized: "\(report.chatsInHermes) of \(report.chatsListed) in \(destination)."))
                     MoveToHermesStep(
                         state: snapshot.changesLeft + snapshot.unplanned > 0 ? .attention : .done,
                         title: String(localized: "Titles, pins and folders"),
@@ -782,7 +782,7 @@ struct MoveToHermesBanner: View {
             .padding(.top, 8)
             .sessionsScreenListRow()
             .sheet(item: $request) { MoveToHermesSheet(auth: auth, sourceID: $0.sourceID, entry: $0.entry) }
-            .alert(notice.map { String(localized: "Remove \(sourceName($0.sourceID))?") } ?? "", isPresented: $isConfirmingRemove) {
+            .alert(notice.map { String(localized: "Remove \(MoveToHermesModel.name(of: $0.sourceID, in: auth.servers))?") } ?? "", isPresented: $isConfirmingRemove) {
                 Button("Cancel", role: .cancel) {}
                 if let notice { Button("Remove Server", role: .destructive) { remove(notice) } }
             } message: {
@@ -793,12 +793,8 @@ struct MoveToHermesBanner: View {
         }
     }
 
-    private func sourceName(_ sourceID: String) -> String {
-        auth.servers.first { $0.id == sourceID }.map(MoveToHermesModel.name) ?? URL(string: sourceID)?.host ?? sourceID
-    }
-
     private var invite: some View {
-        let source = sourceName(serverID)
+        let source = MoveToHermesModel.name(of: serverID, in: auth.servers)
         return HStack(spacing: 12) {
             Image(systemName: "arrow.right")
                 .font(AppFont.body(weight: .semibold))
@@ -894,10 +890,10 @@ private struct MoveToHermesNoticesRefresh: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(auth)
-            .task(id: auth.servers) { await MoveToHermesNotices.shared.refresh(auth) }
+            .task(id: auth.servers) { MoveToHermesNotices.shared.refresh(auth) }
             .onChange(of: scenePhase) {
                 guard scenePhase == .active else { return }
-                Task { await MoveToHermesNotices.shared.refresh(auth) }
+                MoveToHermesNotices.shared.refresh(auth)
             }
             .sheet(item: $auth.moveOffer) { MoveToHermesOfferSheet(auth: auth, offer: $0) }
             .sheet(item: $auth.moveQuestion) { MoveToHermesQuestionSheet(auth: auth, question: $0) }
@@ -994,8 +990,7 @@ private struct MoveToHermesQuestionSheet: View {
     }
 
     private var ask: some View {
-        let source = auth.servers.first { $0.id == question.sourceID }.map(MoveToHermesModel.name)
-            ?? URL(string: question.sourceID)?.host ?? question.sourceID
+        let source = MoveToHermesModel.name(of: question.sourceID, in: auth.servers)
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Image(systemName: "arrow.right")
@@ -1062,12 +1057,8 @@ private struct MoveToHermesOfferSheet: View {
         .presentationDetents(isBringing ? [.large] : [.medium, .large])
     }
 
-    private func name(_ id: String) -> String {
-        auth.servers.first { $0.id == id }.map(MoveToHermesModel.name) ?? URL(string: id)?.host ?? id
-    }
-
     private var question: some View {
-        let source = name(offer.sourceID)
+        let source = MoveToHermesModel.name(of: offer.sourceID, in: auth.servers)
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Signed in to \(URL(string: offer.destinationID)?.host ?? offer.destinationID)")
