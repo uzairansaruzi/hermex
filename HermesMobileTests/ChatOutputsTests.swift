@@ -31,9 +31,9 @@ final class ChatOutputsTests: XCTestCase {
 
     @MainActor
     func testShowInChatReachesTheToolCallThatWroteTheFile() async throws {
-        let calls = (0..<3).map { ToolCall(name: "write_file", preview: nil, args: ["path": .string("notes-\($0).txt")], isCompleted: true) }
+        let calls = (0..<21).map { ToolCall(name: "write_file", preview: nil, args: ["path": .string("notes-\($0).txt")], isCompleted: true) }
         let group = ToolCallGroup(anchorMessageID: "first", toolCalls: calls)
-        let target = group.transcriptRenderID(for: calls[0])
+        let target = group.transcriptRenderID(for: calls[10])
         let reached = expectation(description: "The chat scrolled to the tool call")
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -43,8 +43,12 @@ final class ChatOutputsTests: XCTestCase {
                 ToolActivityGroupView(group: group).padding(.vertical, 2_000)
             }
             .environment(\.revealedToolRenderID, target)
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 1_500 } action: { _, isThere in
-                if isThere { reached.fulfill() }
+            .onScrollGeometryChange(for: Bool.self) {
+                let groupHeight = $0.contentSize.height - 4_000
+                let depth = $0.contentOffset.y + $0.contentInsets.top - 2_000
+                return groupHeight > 0 && (0.4 * groupHeight...0.6 * groupHeight).contains(depth)
+            } action: { _, showsMiddleCall in
+                if showsMiddleCall { reached.fulfill() }
             }
             .task { proxy.scrollTo(target, anchor: .top) }
         })
