@@ -70,6 +70,7 @@ struct HermesUpdateMachine: Equatable {
     mutating func handle(_ event: Event, at now: Duration) {
         guard !isSettled else { return }
         skipUnwatched(until: now)
+        statusIsMissing = event == .statusMissing
         if isRechecking {
             isRechecking = false
             switch event {
@@ -91,7 +92,6 @@ struct HermesUpdateMachine: Equatable {
             }
         case .statusMissing:
             answered(at: now)
-            statusIsMissing = true
         case .status(let status):
             answered(at: now)
             lines = status.lines
