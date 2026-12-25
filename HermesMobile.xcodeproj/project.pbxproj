@@ -195,7 +195,7 @@
 		E1046000000000000000A005 /* HermesSessionListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1046000000000000000A006 /* HermesSessionListTests.swift */; };
 		E1048000000000000000A003 /* HermesSessionActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1048000000000000000A004 /* HermesSessionActionsTests.swift */; };
 		E1052000000000000000A003 /* HermesProjectsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1052000000000000000A004 /* HermesProjectsTests.swift */; };
-		19C1150000000000000000A3 /* CliSessionsSyncModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1150000000000000000A4 /* CliSessionsSyncModelTests.swift */; };
+		19C1150000000000000000A3 /* ServerSyncedToggleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1150000000000000000A4 /* ServerSyncedToggleTests.swift */; };
 		C03910000000000000000011 /* CronManagementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03900000000000000000011 /* CronManagementTests.swift */; };
 		D600000000000000000012 /* TaskRunHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D600000000000000000011 /* TaskRunHistoryTests.swift */; };
 		D500000000000000000002 /* TaskAgendaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D500000000000000000001 /* TaskAgendaTests.swift */; };
@@ -504,7 +504,7 @@
 		C012400000000000000006 /* AppIconChoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C012400000000000000005 /* AppIconChoiceTests.swift */; };
 		1A2B3C4D5E6F70000000110 /* ArchivedSessionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000111 /* ArchivedSessionsView.swift */; };
 		1A2B3C4D5E6F70000000112 /* ArchivedSessionsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000113 /* ArchivedSessionsViewModel.swift */; };
-		19C1150000000000000000A1 /* CliSessionsSyncModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1150000000000000000A2 /* CliSessionsSyncModel.swift */; };
+		19C1150000000000000000A1 /* ServerSyncedToggle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1150000000000000000A2 /* ServerSyncedToggle.swift */; };
 		1A2B3C4D5E6F70000000114 /* DefaultModelPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000115 /* DefaultModelPickerView.swift */; };
 		103200000000000000000002 /* DefaultProfilePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 103200000000000000000001 /* DefaultProfilePickerView.swift */; };
 		1A2B3C4D5E6F70000000130 /* ContextWindowSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000120 /* ContextWindowSnapshot.swift */; };
@@ -997,7 +997,7 @@
 		E1046000000000000000A006 /* HermesSessionListTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesSessionListTests.swift; sourceTree = "<group>"; };
 		E1048000000000000000A004 /* HermesSessionActionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesSessionActionsTests.swift; sourceTree = "<group>"; };
 		E1052000000000000000A004 /* HermesProjectsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesProjectsTests.swift; sourceTree = "<group>"; };
-		19C1150000000000000000A4 /* CliSessionsSyncModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CliSessionsSyncModelTests.swift; sourceTree = "<group>"; };
+		19C1150000000000000000A4 /* ServerSyncedToggleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSyncedToggleTests.swift; sourceTree = "<group>"; };
 		C03900000000000000000011 /* CronManagementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CronManagementTests.swift; sourceTree = "<group>"; };
 		D600000000000000000011 /* TaskRunHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskRunHistoryTests.swift; sourceTree = "<group>"; };
 		D500000000000000000001 /* TaskAgendaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskAgendaTests.swift; sourceTree = "<group>"; };
@@ -1306,7 +1306,7 @@
 		C012400000000000000005 /* AppIconChoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconChoiceTests.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000111 /* ArchivedSessionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivedSessionsView.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000113 /* ArchivedSessionsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivedSessionsViewModel.swift; sourceTree = "<group>"; };
-		19C1150000000000000000A2 /* CliSessionsSyncModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CliSessionsSyncModel.swift; sourceTree = "<group>"; };
+		19C1150000000000000000A2 /* ServerSyncedToggle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSyncedToggle.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000115 /* DefaultModelPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultModelPickerView.swift; sourceTree = "<group>"; };
 		103200000000000000000001 /* DefaultProfilePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultProfilePickerView.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000120 /* ContextWindowSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextWindowSnapshot.swift; sourceTree = "<group>"; };
@@ -1838,7 +1838,7 @@
 				E1046000000000000000A006 /* HermesSessionListTests.swift */,
 				E1048000000000000000A004 /* HermesSessionActionsTests.swift */,
 				E1052000000000000000A004 /* HermesProjectsTests.swift */,
-				19C1150000000000000000A4 /* CliSessionsSyncModelTests.swift */,
+				19C1150000000000000000A4 /* ServerSyncedToggleTests.swift */,
 				C03900000000000000000011 /* CronManagementTests.swift */,
 				D500000000000000000001 /* TaskAgendaTests.swift */,
 				D600000000000000000011 /* TaskRunHistoryTests.swift */,
@@ -2505,7 +2505,7 @@
 				E1582000000000000000A012 /* PluginInstallSheet.swift */,
 				E1582000000000000000A016 /* PluginDetailView.swift */,
 				E1582000000000000000A014 /* PluginDiscoverView.swift */,
-				19C1150000000000000000A2 /* CliSessionsSyncModel.swift */,
+				19C1150000000000000000A2 /* ServerSyncedToggle.swift */,
 				26AB000000000000000000F2 /* ProvidersView.swift */,
 				26AB000000000000000000F1 /* ProvidersViewModel.swift */,
 			);
@@ -3177,7 +3177,7 @@
 				E1582000000000000000A011 /* PluginInstallSheet.swift in Sources */,
 				E1582000000000000000A015 /* PluginDetailView.swift in Sources */,
 				E1582000000000000000A013 /* PluginDiscoverView.swift in Sources */,
-				19C1150000000000000000A1 /* CliSessionsSyncModel.swift in Sources */,
+				19C1150000000000000000A1 /* ServerSyncedToggle.swift in Sources */,
 				1A2B3C4D5E6F7000000000F8 /* AppConfig.swift in Sources */,
 				532000000000000000000001 /* RatingPromptState.swift in Sources */,
 				5320000000000000000000D1 /* DevAutoLogin.swift in Sources */,
@@ -3519,7 +3519,7 @@
 				E1046000000000000000A005 /* HermesSessionListTests.swift in Sources */,
 				E1048000000000000000A003 /* HermesSessionActionsTests.swift in Sources */,
 				E1052000000000000000A003 /* HermesProjectsTests.swift in Sources */,
-				19C1150000000000000000A3 /* CliSessionsSyncModelTests.swift in Sources */,
+				19C1150000000000000000A3 /* ServerSyncedToggleTests.swift in Sources */,
 				C03910000000000000000011 /* CronManagementTests.swift in Sources */,
 				D500000000000000000002 /* TaskAgendaTests.swift in Sources */,
 				D600000000000000000012 /* TaskRunHistoryTests.swift in Sources */,

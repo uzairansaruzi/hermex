@@ -53,19 +53,19 @@ struct WebuiServerSections: View {
             SettingsToggle(SessionRowDisplaySettings.showCronSessionsKey, default: true, "Cron Sessions", systemImage: "clock.arrow.2.circlepath")
 
             Toggle(isOn: Binding(
-                get: { model.cliSessionsSync.showsCliSessions },
-                set: { model.cliSessionsSync.setShowsCliSessions($0) }
+                get: { model.cliSessions.isOn },
+                set: { model.cliSessions.set($0) }
             )) {
                 SettingsLabel(title: String(localized: "CLI Sessions"), systemImage: "terminal")
             }
 
             Toggle(isOn: Binding(
-                get: { model.cliSessionsSync.showsClaudeCodeSessions },
-                set: { model.cliSessionsSync.setShowsClaudeCodeSessions($0) }
+                get: { model.claudeCodeSessions.isOn },
+                set: { model.claudeCodeSessions.set($0) }
             )) {
                 SettingsLabel(title: String(localized: "Claude Code Sessions"), systemImage: "chevron.left.forwardslash.chevron.right")
             }
-            .disabled(!model.cliSessionsSync.showsCliSessions)
+            .disabled(!model.cliSessions.isOn)
 
             SettingsToggle(SessionRowDisplaySettings.showSubagentSessionsKey, default: SessionRowDisplaySettings.defaultShowsSubagentSessions,
                            "Subagent Sessions", systemImage: "arrow.triangle.branch")
@@ -115,8 +115,7 @@ struct WebuiServerSections: View {
 
     @ViewBuilder
     private var sessionSyncFootnote: some View {
-        if let syncError = model.cliSessionsSync.syncErrorMessage
-            ?? model.cliSessionsSync.claudeCodeSyncErrorMessage {
+        if let syncError = model.cliSessions.errorMessage ?? model.claudeCodeSessions.errorMessage {
             Label {
                 Text(syncError)
             } icon: {
