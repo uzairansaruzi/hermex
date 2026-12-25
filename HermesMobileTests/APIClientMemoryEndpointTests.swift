@@ -15,8 +15,7 @@ final class APIClientMemoryEndpointTests: APIClientTestCase {
                 return apiTestJSONResponse("""
                 {
                   "project_context": "# Project",
-                  "project_context_shadowed": \(shadowed),
-                  "external_notes_enabled": "yes"
+                  "project_context_shadowed": \(shadowed)
                 }
                 """, for: request)
             }
@@ -25,7 +24,6 @@ final class APIClientMemoryEndpointTests: APIClientTestCase {
 
             XCTAssertEqual(response.projectContext, "# Project", shadowed)
             XCTAssertEqual(response.projectContextShadowed, expected, shadowed)
-            XCTAssertNil(response.externalNotesEnabled, shadowed)
         }
     }
 

@@ -16,7 +16,7 @@ final class GitDiffFileJumpTests: XCTestCase {
             inputs.append(input)
             patches[file.id] = ReviewDiffProgress.patch(for: file, state: input.state)
         }
-        review.apply(ReviewDiffRowBuilder.rows(for: inputs), patches: patches)
+        review.apply(inputs.flatMap(ReviewDiffRowBuilder.rows), patches: patches)
     }
 
     func testJumpOpensAFoldedFileForGoodKeepsItsViewedMarkAndScrollsAgainOnEveryPick() throws {

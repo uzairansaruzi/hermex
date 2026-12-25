@@ -23,6 +23,8 @@ final class ReviewDiffHighlightModel {
     private(set) var highlightTask: Task<Void, Never>?
 
     static let maxLinesPerRequest = 200
+    static let overscan = 40
+    static let rerequestThreshold = 20
     static let minimumContrast: CGFloat = 4.5
 
     private let highlight: Highlight
@@ -52,6 +54,12 @@ final class ReviewDiffHighlightModel {
             guard new != nil || old != nil else { continue }
             languagesByFileID[row.fileID] = Languages(new: new, old: old)
         }
+        requestHighlight()
+    }
+
+    func setRows(_ rows: [ReviewDiffRow], language: String?) {
+        self.rows = rows
+        languagesByFileID = language.map { [SourceFileRows.fileID: Languages(new: $0, old: $0)] } ?? [:]
         requestHighlight()
     }
 
@@ -86,7 +94,7 @@ final class ReviewDiffHighlightModel {
         guard let range else { return }
         if let requestedRange,
            abs(range.lowerBound - requestedRange.lowerBound) + abs(range.upperBound - requestedRange.upperBound)
-               < SourceFileViewModel.rerequestThreshold {
+               < Self.rerequestThreshold {
             return
         }
         requestHighlight()
@@ -105,9 +113,8 @@ final class ReviewDiffHighlightModel {
         guard !isCancelled, let visibleRange, !rows.isEmpty else { return }
         requestedRange = visibleRange
         guard highlightTask == nil else { return }
-        let overscan = SourceFileViewModel.highlightOverscan
-        let lower = max(0, visibleRange.lowerBound - overscan)
-        let upper = min(rows.count - 1, visibleRange.upperBound + overscan)
+        let lower = max(0, visibleRange.lowerBound - Self.overscan)
+        let upper = min(rows.count - 1, visibleRange.upperBound + Self.overscan)
         guard lower <= upper, let batch = nextBatch(in: lower...upper) else { return }
 
         let sides = Self.sides(of: batch.lines)

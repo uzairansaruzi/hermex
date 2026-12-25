@@ -95,11 +95,15 @@ struct GitCommitView: View {
                 batchActionsBar
 
                 ForEach(viewModel.trackedFiles) { file in
-                    GitCommitFileRow(
-                        file: file,
-                        isSelected: viewModel.isSelected(file),
-                        onTap: { viewModel.toggleSelection(file) }
-                    )
+                    let isSelected = viewModel.isSelected(file)
+                    Button {
+                        viewModel.toggleSelection(file)
+                    } label: {
+                        GitFileCard(file: file, isSelected: isSelected)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
 
                 if viewModel.status?.truncated == true {
@@ -249,10 +253,7 @@ struct GitCommitView: View {
     }
 
     private var discardIncludesUntracked: Bool {
-        let targets = viewModel.hasSelection
-            ? viewModel.trackedFiles.filter { viewModel.isSelected($0) }
-            : viewModel.trackedFiles
-        return targets.contains {
+        viewModel.targetFiles.contains {
             $0.untracked == true || $0.changeKind == .added || $0.changeKind == .renamed
         }
     }
@@ -262,58 +263,5 @@ struct GitCommitView: View {
         if await commit() {
             onCommitted()
         }
-    }
-}
-
-private struct GitCommitFileRow: View {
-    let file: GitFile
-    let isSelected: Bool
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 12) {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20))
-                    .foregroundStyle(isSelected ? Color.accentColor : Color(.appTextSecondary))
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(file.fileName)
-                        .font(AppFont.subheadline(weight: .semibold))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if let parent = file.parentDirectory {
-                        Text(parent)
-                            .font(AppFont.mono(style: .caption2))
-                            .foregroundStyle(.appSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-
-                Spacer(minLength: 6)
-
-                if file.staged == true {
-                    Text("Staged")
-                        .font(AppFont.caption2(weight: .semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.green.opacity(0.18), in: Capsule())
-                        .foregroundStyle(.green)
-                }
-                DiffCountsLabel(additions: file.additions ?? 0, deletions: file.deletions ?? 0)
-                GitStatusChip(kind: file.changeKind)
-            }
-            .padding(12)
-            .background(Color(.appSurface), in: .rect(cornerRadius: 12))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(isSelected ? Color.accentColor.opacity(0.5) : Color(.appSeparator).opacity(0.35), lineWidth: isSelected ? 1 : 0.5)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

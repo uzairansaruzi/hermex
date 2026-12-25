@@ -404,16 +404,7 @@ final class InsightsViewModel {
     }
 
     var chartBuckets: [UsageBucket] {
-        guard let serverInsights else { return [] }
-
-        if loadedTimeframe.isHourly {
-            return UsageBuckets.hourly(from: serverInsights.activityByHour ?? [])
-        }
-
-        return UsageBuckets.daily(
-            from: serverInsights.dailyTokens ?? [],
-            windowDays: periodDays
-        )
+        loadedTimeframe.isHourly ? UsageBuckets.hourly(from: activityByHour) : dailyBuckets
     }
 
     private var dailyBuckets: [UsageBucket] {
@@ -461,10 +452,6 @@ final class InsightsViewModel {
         case .tokens:
             return String(localized: "Tokens per day, \(loadedTimeframe.title)")
         }
-    }
-
-    var hourlyChartNote: String? {
-        nil
     }
 
     var totalsCells: [UsageTotalsCell] {

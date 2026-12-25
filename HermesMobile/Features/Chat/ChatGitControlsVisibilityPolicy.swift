@@ -2,7 +2,6 @@ enum ChatGitControlsVisibilityPolicy {
     static func showsInlineCommitButton(
         showsGitControls: Bool,
         hasRepository: Bool,
-        supportsWrites: Bool,
         isStreaming: Bool,
         latestMessageRole: String?,
         hasCommittableChanges: Bool,
@@ -10,7 +9,6 @@ enum ChatGitControlsVisibilityPolicy {
     ) -> Bool {
         showsGitControls
             && hasRepository
-            && supportsWrites
             && !isStreaming
             && latestMessageRole == "assistant"
             && (hasCommittableChanges || isCommitting)

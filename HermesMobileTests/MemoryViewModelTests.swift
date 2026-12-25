@@ -55,10 +55,10 @@ final class MemoryViewModelTests: XCTestCase {
 
         XCTAssertTrue(didSave)
         XCTAssertEqual(requestPaths, ["/api/memory/write", "/api/memory"])
-        XCTAssertEqual(viewModel.memoryText, "# Notes")
-        XCTAssertEqual(viewModel.userText, "# Profile")
-        XCTAssertEqual(viewModel.soulText, "# Updated Soul")
-        XCTAssertEqual(viewModel.soulMtime, Date(timeIntervalSince1970: 1_770_000_200))
+        XCTAssertEqual(viewModel.content(for: .memory), "# Notes")
+        XCTAssertEqual(viewModel.content(for: .user), "# Profile")
+        XCTAssertEqual(viewModel.content(for: .soul), "# Updated Soul")
+        XCTAssertEqual(viewModel.modifiedAt(for: .soul), Date(timeIntervalSince1970: 1_770_000_200))
         XCTAssertTrue(viewModel.hasLoaded)
         XCTAssertNil(viewModel.actionErrorMessage)
     }
@@ -108,8 +108,7 @@ final class MemoryViewModelTests: XCTestCase {
                   "name": "PROJECT.md",
                   "path": "/Users/test/PROJECT.md"
                 }
-              ],
-              "external_notes_enabled": true
+              ]
             }
             """, for: request)
         }
@@ -121,12 +120,9 @@ final class MemoryViewModelTests: XCTestCase {
         await viewModel.load()
 
         XCTAssertTrue(viewModel.showsProjectContext)
-        XCTAssertEqual(viewModel.projectContextText, "# Project rules")
-        XCTAssertEqual(viewModel.projectContextName, "AGENTS.md")
-        XCTAssertEqual(viewModel.projectContextWorkspace, "/Users/test/workspace")
-        XCTAssertEqual(viewModel.projectContextMtime, Date(timeIntervalSince1970: 1_770_000_300))
-        XCTAssertTrue(viewModel.isProjectContextShadowed)
-        XCTAssertEqual(viewModel.isExternalNotesEnabled, true)
+        XCTAssertEqual(viewModel.response?.projectContext, "# Project rules")
+        XCTAssertEqual(viewModel.response?.projectContextMtime, 1_770_000_300)
+        XCTAssertEqual(viewModel.response?.projectContextShadowed, true)
         XCTAssertEqual(viewModel.projectContextDetail, "AGENTS.md — /Users/test/workspace")
     }
 
@@ -153,7 +149,7 @@ final class MemoryViewModelTests: XCTestCase {
         await viewModel.load()
 
         XCTAssertFalse(viewModel.showsProjectContext)
-        XCTAssertFalse(viewModel.isProjectContextShadowed)
+        XCTAssertEqual(viewModel.response?.projectContextShadowed, false)
         XCTAssertEqual(viewModel.projectContextDetail, "/Users/test/workspace")
     }
 
@@ -191,7 +187,7 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.conflictedSection, .memory)
         XCTAssertNil(viewModel.actionErrorMessage)
         XCTAssertEqual(client.saves.map(\.loaded), ["On the host"])
-        XCTAssertEqual(viewModel.memoryText, "On the host", "Nothing is reloaded behind the draft")
+        XCTAssertEqual(viewModel.content(for: .memory), "On the host", "Nothing is reloaded behind the draft")
 
         let reloaded = await viewModel.reload(.memory)
 
@@ -257,7 +253,7 @@ final class MemoryViewModelTests: XCTestCase {
 
 @MainActor
 private final class StubMemoryClient: MemoryDataClient {
-    nonisolated var memoryFeatures: MemoryFeatures { .hermes }
+    nonisolated var supportsEntries: Bool { true }
     var response: MemoryResponse
     var saveError: Error?
     private(set) var saves: [(section: MemorySection, content: String, loaded: String)] = []

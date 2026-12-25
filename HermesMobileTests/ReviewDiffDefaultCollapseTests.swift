@@ -16,7 +16,7 @@ final class ReviewDiffDefaultCollapseTests: XCTestCase {
     }
 
     private func rows(_ files: [GitFile], _ state: ReviewDiffFileState) -> [ReviewDiffRow] {
-        ReviewDiffRowBuilder.rows(for: files.map { ReviewDiffFileInput(file: $0, state: state) })
+        files.flatMap { ReviewDiffRowBuilder.rows(for: ReviewDiffFileInput(file: $0, state: state)) }
     }
 
     private func foldsOnceLoaded(_ files: [GitFile], initialFile: GitFile?) throws -> Set<String> {

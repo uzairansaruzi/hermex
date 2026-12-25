@@ -19,7 +19,7 @@ struct GitActionsMenuButton: UIViewRepresentable {
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
 
     private var presentation: GitToolbarPresentation {
-        GitToolbarPresentation(hasRepository: git.hasRepository, isLoading: git.isLoading || git.isStatusLoading,
+        GitToolbarPresentation(hasRepository: git.hasRepository, isLoading: git.isLoading,
                                info: git.gitInfo, status: git.status, statusFailed: git.statusError != nil)
     }
 

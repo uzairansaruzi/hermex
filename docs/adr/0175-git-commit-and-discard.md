@@ -10,7 +10,7 @@ Lives in: `HermesMobile/Features/Workspace/GitWorkspaceViewModel.swift`, `Hermes
 
 ## Report a push failure apart from a commit that landed
 
-Once a commit has landed on the server, a failed push must not be reported as a total failure. `GitWorkspaceAvailabilityViewModel.quickCommit` keeps the commit's success path (refresh, SHA toast) and carries the push error separately in `GitQuickCommitResult.pushFailureMessage`. `GitCommitViewModel.runCommit` likewise still runs the success cleanup (clears the message and selection, bumps `committedRevision` so the caller refreshes the toolbar) and shows the push error in the sheet banner.
+Once a commit has landed on the server, a failed push must not be reported as a total failure. `GitWorkspaceAvailabilityViewModel.quickCommit` keeps the commit's success path (refresh, SHA toast) and carries the push error separately in `GitQuickCommitResult.pushFailureMessage`. `GitCommitViewModel.runCommit` likewise still runs the success cleanup (clears the message and selection and returns success, so the caller refreshes the toolbar) and shows the push error in the sheet banner.
 
 Lives in: `HermesMobile/Features/Workspace/GitWorkspaceViewModel.swift`
 

@@ -248,7 +248,6 @@ struct MessageComposerView: View {
     let onOpenFileReference: (String) -> Void
     let onOpenGitBranches: () -> Void
     let onSelectGitBranch: (GitCheckoutTarget) -> Void
-    let onCreateGitBranch: (GitCheckoutTarget) -> Void
     let onRefreshGitBranches: () -> Void
     var showsSessionControls = true
     var slashScope = SlashCommandScope.webui
@@ -1426,7 +1425,7 @@ struct MessageComposerView: View {
 
     @ViewBuilder
     private var gitBranchPicker: some View {
-        if showsGitControls, gitViewModel.hasRepository, gitViewModel.supportsBranches {
+        if showsGitControls, gitViewModel.hasRepository {
             GitBranchPickerButton(
                 currentBranch: gitViewModel.currentBranchName,
                 branches: gitViewModel.branches,
@@ -1436,7 +1435,6 @@ struct MessageComposerView: View {
                 allowsCreate: gitViewModel.supportsSync,
                 onOpenSheet: onOpenGitBranches,
                 onSelect: { if !holdsHostControls { onSelectGitBranch($0) } },
-                onCreate: { if !holdsHostControls { onCreateGitBranch($0) } },
                 onRefresh: onRefreshGitBranches,
                 showsPicker: $showsGitBranchPicker
             )

@@ -4,19 +4,10 @@ import XCTest
 @MainActor
 final class SourceFileViewModelTests: XCTestCase {
     private func loadedModel(lineCount: Int, path: String = "data.json") async -> SourceFileViewModel {
-        let model = SourceFileViewModel(path: path, serverLanguage: nil, highlighter: SourceHighlighter())
+        let model = SourceFileViewModel(path: path, serverLanguage: nil)
         let content = (0..<lineCount).map { "{\"n\": \($0)}" }.joined(separator: "\n")
         await model.load(content: content)
         return model
-    }
-
-    func testAppearanceChangeDuringLoadKeepsTheRows() async {
-        let model = SourceFileViewModel(path: "a.json", serverLanguage: nil, highlighter: SourceHighlighter())
-        let load = Task { await model.load(content: "{}\n{}\n{}") }
-        model.setColorScheme(isDark: true)
-        await load.value
-
-        XCTAssertEqual(model.rows.count, 3)
     }
 
     func testNewRowsDropTheSelectionAndOpenComment() async {
@@ -30,47 +21,27 @@ final class SourceFileViewModelTests: XCTestCase {
         XCTAssertNil(model.commentComposer.add(comment: "stale"))
     }
 
-    func testUnsupportedFileIsPlainTextAndNeverRequestsHighlighting() async {
+    func testUnsupportedFileNeverRequestsHighlighting() async {
         let model = await loadedModel(lineCount: 5, path: "notes.txt")
-        XCTAssertTrue(model.isPlainText)
-        model.visibleRowRangeChanged(0...4)
-        XCTAssertNil(model.highlightTask)
+        model.highlights.visibleRowRangeChanged(0...4)
+        XCTAssertNil(model.highlights.highlightTask)
     }
 
-    func testVisibleRowsAreColouredAndSmallScrollsDoNotReRequest() async throws {
-        let model = await loadedModel(lineCount: 500)
+    func testVisibleRowsAreColouredAndSmallScrollsDoNotReRequest() async {
+        let highlights = await loadedModel(lineCount: 500).highlights
 
-        model.visibleRowRangeChanged(0...30)
-        await model.highlightTask?.value
+        highlights.visibleRowRangeChanged(0...30)
+        await highlights.highlightTask?.value
 
-        XCTAssertNotNil(model.tokensByRowID["source:line:0"])
-        XCTAssertNotNil(model.tokensByRowID["source:line:70"], "Overscan colours rows just past the viewport.")
-        XCTAssertNil(model.tokensByRowID["source:line:71"])
-        XCTAssertNil(model.tokensByRowID["source:line:400"])
-        let version = model.tokensVersion
+        XCTAssertNotNil(highlights.tokensByRowID["source:line:0"])
+        XCTAssertNil(highlights.tokensByRowID["source:line:400"])
 
-        model.visibleRowRangeChanged(5...35)
-        XCTAssertNil(model.highlightTask, "Moving fewer than twenty rows keeps the last request.")
-        XCTAssertEqual(model.tokensVersion, version)
+        highlights.visibleRowRangeChanged(5...35)
+        XCTAssertNil(highlights.highlightTask, "Moving fewer than twenty rows keeps the last request.")
 
-        model.visibleRowRangeChanged(300...330)
-        await model.highlightTask?.value
-        XCTAssertNotNil(model.tokensByRowID["source:line:300"])
-        XCTAssertNotNil(model.tokensByRowID["source:line:0"], "Earlier colour survives later requests.")
-        XCTAssertGreaterThan(model.tokensVersion, version)
-    }
-
-    func testAppearanceChangeDropsColourAndRecoloursTheViewport() async {
-        let model = await loadedModel(lineCount: 50)
-        model.visibleRowRangeChanged(0...10)
-        await model.highlightTask?.value
-        let lightRun = model.tokensByRowID["source:line:0"]?.first
-
-        model.setColorScheme(isDark: true)
-        await model.highlightTask?.value
-
-        let darkRun = model.tokensByRowID["source:line:0"]?.first
-        XCTAssertNotNil(darkRun)
-        XCTAssertNotEqual(lightRun?.color, darkRun?.color, "Dark mode uses a different Highlightr theme.")
+        highlights.visibleRowRangeChanged(300...330)
+        await highlights.highlightTask?.value
+        XCTAssertNotNil(highlights.tokensByRowID["source:line:300"])
+        XCTAssertNotNil(highlights.tokensByRowID["source:line:0"], "Earlier colour survives later requests.")
     }
 }

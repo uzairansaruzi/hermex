@@ -17,55 +17,18 @@ enum UsageMetric: String, CaseIterable, Identifiable {
     }
 }
 
-enum UsageBucketDetail: Equatable {
-    case day(input: Int, output: Int, cacheRead: Int, sessions: Int, cost: Double)
-    case hour(sessions: Int)
-}
-
 struct UsageBucket: Identifiable, Equatable {
     let id: Int
     let label: String
-    let detail: UsageBucketDetail
+    var isHourly = false
+    var inputTokens = 0
+    var outputTokens = 0
+    var cacheReadTokens = 0
+    var sessions = 0
+    var cost = 0.0
 
-    var sessions: Int {
-        switch detail {
-        case let .day(_, _, _, sessions, _):
-            sessions
-        case let .hour(sessions):
-            sessions
-        }
-    }
-
-    var processedTokens: Int {
-        switch detail {
-        case let .day(input, output, _, _, _):
-            input + output
-        case .hour:
-            0
-        }
-    }
-
-    var cacheReadTokens: Int {
-        switch detail {
-        case let .day(_, _, cacheRead, _, _):
-            cacheRead
-        case .hour:
-            0
-        }
-    }
-
-    var cost: Double {
-        switch detail {
-        case let .day(_, _, _, _, cost):
-            cost
-        case .hour:
-            0
-        }
-    }
-
-    var hasActivity: Bool {
-        processedTokens > 0 || cacheReadTokens > 0 || sessions > 0
-    }
+    var processedTokens: Int { inputTokens + outputTokens }
+    var hasActivity: Bool { processedTokens > 0 || cacheReadTokens > 0 || sessions > 0 }
 }
 
 enum UsageChartSegment: String, Identifiable, CaseIterable {
@@ -147,13 +110,11 @@ enum UsageBuckets {
             return UsageBucket(
                 id: index,
                 label: usageDayLabel(date, calendar: calendar),
-                detail: .day(
-                    input: row?.inputTokens ?? 0,
-                    output: row?.outputTokens ?? 0,
-                    cacheRead: row?.cacheReadTokens ?? 0,
-                    sessions: row?.sessions ?? 0,
-                    cost: row?.cost ?? 0
-                )
+                inputTokens: row?.inputTokens ?? 0,
+                outputTokens: row?.outputTokens ?? 0,
+                cacheReadTokens: row?.cacheReadTokens ?? 0,
+                sessions: row?.sessions ?? 0,
+                cost: row?.cost ?? 0
             )
         }
     }
@@ -162,21 +123,10 @@ enum UsageBuckets {
         from rows: [InsightsActivityByHour],
         calendar: Calendar = usageCalendar
     ) -> [UsageBucket] {
-        let sessionsByHour = Dictionary(
-            rows.compactMap { row -> (Int, Int)? in
-                guard let hour = row.hour, (0...23).contains(hour) else { return nil }
-                return (hour, row.sessions ?? 0)
-            },
-            uniquingKeysWith: { _, latest in latest }
-        )
-
-        guard !sessionsByHour.isEmpty else { return [] }
-
-        return (0...23).map { hour in
-            UsageBucket(
-                id: hour,
-                label: usageHourLabel(hour, calendar: calendar),
-                detail: .hour(sessions: sessionsByHour[hour] ?? 0)
+        rows.compactMap { row in
+            guard let hour = row.hour, (0...23).contains(hour) else { return nil }
+            return UsageBucket(
+                id: hour, label: usageHourLabel(hour, calendar: calendar), isHourly: true, sessions: row.sessions ?? 0
             )
         }
     }
@@ -184,66 +134,57 @@ enum UsageBuckets {
 
 extension UsageBucket {
     func segments(for metric: UsageMetric) -> [(segment: UsageChartSegment, value: Double)] {
-        switch detail {
-        case let .day(input, output, cacheRead, _, cost):
-            switch metric {
-            case .tokens:
-                return [
-                    (.input, Double(input)),
-                    (.output, Double(output)),
-                    (.cacheRead, Double(cacheRead))
-                ]
-            case .cost:
-                return [(.cost, cost)]
-            }
-        case let .hour(sessions):
-            return [(.sessions, Double(sessions))]
+        if isHourly { return [(.sessions, Double(sessions))] }
+        switch metric {
+        case .tokens:
+            return [
+                (.input, Double(inputTokens)),
+                (.output, Double(outputTokens)),
+                (.cacheRead, Double(cacheReadTokens))
+            ]
+        case .cost:
+            return [(.cost, cost)]
         }
     }
 }
 
 func usageChartLegendSegments(buckets: [UsageBucket], metric: UsageMetric) -> [UsageChartSegment] {
-    guard metric == .tokens, buckets.contains(where: { if case .day = $0.detail { return true } else { return false } }) else {
-        return []
-    }
-    return [.input, .output, .cacheRead]
+    metric == .tokens && buckets.contains { !$0.isHourly } ? [.input, .output, .cacheRead] : []
 }
 
 extension UsageHeroFigure {
     static func selection(_ bucket: UsageBucket, metric: UsageMetric) -> UsageHeroFigure {
-        switch bucket.detail {
-        case let .day(_, _, cacheRead, sessions, cost):
-            let sessionsText = String(localized: "\(sessions) sessions")
-            let cachedText = cacheRead > 0
-                ? String(localized: "\(usageFormattedTokens(cacheRead)) cached")
-                : nil
-
-            switch metric {
-            case .tokens:
-                let caption = [cost > 0 ? usageFormattedCost(cost) : nil, cachedText, sessionsText]
-                    .compactMap { $0 }
-                    .joined(separator: " · ")
-                return UsageHeroFigure(
-                    label: bucket.label,
-                    value: usageFormattedTokens(bucket.processedTokens),
-                    caption: caption
-                )
-            case .cost:
-                let tokensText = String(localized: "\(usageFormattedTokens(bucket.processedTokens)) tokens")
-                let caption = [tokensText, cachedText, sessionsText]
-                    .compactMap { $0 }
-                    .joined(separator: " · ")
-                return UsageHeroFigure(
-                    label: bucket.label,
-                    value: usageFormattedCost(cost),
-                    caption: caption
-                )
-            }
-        case let .hour(sessions):
+        if bucket.isHourly {
             return UsageHeroFigure(
                 label: bucket.label,
-                value: sessions.formatted(.number),
+                value: bucket.sessions.formatted(.number),
                 caption: String(localized: "sessions started or updated in this hour")
+            )
+        }
+        let sessionsText = String(localized: "\(bucket.sessions) sessions")
+        let cachedText = bucket.cacheReadTokens > 0
+            ? String(localized: "\(usageFormattedTokens(bucket.cacheReadTokens)) cached")
+            : nil
+
+        switch metric {
+        case .tokens:
+            let caption = [bucket.cost > 0 ? usageFormattedCost(bucket.cost) : nil, cachedText, sessionsText]
+                .compactMap { $0 }
+                .joined(separator: " · ")
+            return UsageHeroFigure(
+                label: bucket.label,
+                value: usageFormattedTokens(bucket.processedTokens),
+                caption: caption
+            )
+        case .cost:
+            let tokensText = String(localized: "\(usageFormattedTokens(bucket.processedTokens)) tokens")
+            let caption = [tokensText, cachedText, sessionsText]
+                .compactMap { $0 }
+                .joined(separator: " · ")
+            return UsageHeroFigure(
+                label: bucket.label,
+                value: usageFormattedCost(bucket.cost),
+                caption: caption
             )
         }
     }
@@ -251,20 +192,16 @@ extension UsageHeroFigure {
 
 extension UsageBucket {
     var accessibilityValue: String {
-        switch detail {
-        case let .day(_, _, cacheRead, sessions, cost):
-            var parts = [String(localized: "\(usageFormattedTokens(processedTokens)) tokens")]
-            if cacheRead > 0 {
-                parts.append(String(localized: "\(usageFormattedTokens(cacheRead)) cached"))
-            }
-            parts.append(String(localized: "\(sessions) sessions"))
-            if cost > 0 {
-                parts.append(usageFormattedCost(cost))
-            }
-            return parts.joined(separator: ", ")
-        case let .hour(sessions):
-            return String(localized: "\(sessions) sessions")
+        if isHourly { return String(localized: "\(sessions) sessions") }
+        var parts = [String(localized: "\(usageFormattedTokens(processedTokens)) tokens")]
+        if cacheReadTokens > 0 {
+            parts.append(String(localized: "\(usageFormattedTokens(cacheReadTokens)) cached"))
         }
+        parts.append(String(localized: "\(sessions) sessions"))
+        if cost > 0 {
+            parts.append(usageFormattedCost(cost))
+        }
+        return parts.joined(separator: ", ")
     }
 }
 

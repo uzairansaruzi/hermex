@@ -7,16 +7,7 @@ struct ReviewDiffScrollTarget: Equatable {
     }
 
     let anchor: Anchor
-    let token: UUID
-
-    init(anchor: Anchor, token: UUID) {
-        self.anchor = anchor
-        self.token = token
-    }
-
-    init(fileID: String, token: UUID) {
-        self.init(anchor: .fileHeader(fileID), token: token)
-    }
+    let token = UUID()
 }
 
 struct ReviewDiffSurface: UIViewRepresentable {
@@ -39,11 +30,6 @@ struct ReviewDiffSurface: UIViewRepresentable {
     let onRefresh: () -> Void
 
     final class Coordinator {
-        var onToggleFile: (String) -> Void = { _ in }
-        var onToggleViewed: (String) -> Void = { _ in }
-        var onLinePress: (ReviewDiffLinePress) -> Void = { _ in }
-        var onRefresh: () -> Void = {}
-        var onVisibleRowRangeChange: ((ClosedRange<Int>?) -> Void)?
         var appliedRowsVersion = -1
         var appliedTokensVersion = -1
         var appliedScrollToken: UUID?
@@ -54,43 +40,37 @@ struct ReviewDiffSurface: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> ReviewDiffSurfaceView {
-        let view = ReviewDiffSurfaceView(presentation: presentation)
-        let coordinator = context.coordinator
-        view.onToggleFile = { coordinator.onToggleFile($0) }
-        view.onToggleViewed = { coordinator.onToggleViewed($0) }
-        view.onLinePress = { coordinator.onLinePress($0) }
-        view.onPullToRefresh = { coordinator.onRefresh() }
-        view.onVisibleRowRangeChange = { coordinator.onVisibleRowRangeChange?($0) }
-        return view
+        ReviewDiffSurfaceView(presentation: presentation)
     }
 
     func updateUIView(_ view: ReviewDiffSurfaceView, context: Context) {
         let coordinator = context.coordinator
-        coordinator.onToggleFile = onToggleFile
-        coordinator.onToggleViewed = onToggleViewed
-        coordinator.onLinePress = onLinePress
-        coordinator.onRefresh = onRefresh
-        coordinator.onVisibleRowRangeChange = onVisibleRowRangeChange
+        let canvas = view.canvas
+        canvas.onToggleFile = onToggleFile
+        canvas.onToggleViewed = onToggleViewed
+        canvas.onLinePress = onLinePress
+        view.onPullToRefresh = onRefresh
+        view.onVisibleRowRangeChange = onVisibleRowRangeChange
 
         if coordinator.appliedRowsVersion != rowsVersion {
             coordinator.appliedRowsVersion = rowsVersion
             view.setRows(rows)
         }
-        if view.wrapsLines != wrapsLines { view.wrapsLines = wrapsLines }
-        view.customCodeSize = customCodeSize.map { CGFloat($0) }
-        view.fontFamily = AppFontSettings.shared.family
+        view.setAppearance(
+            wrapsLines: wrapsLines, customCodeSize: customCodeSize.map { CGFloat($0) }, fontFamily: AppFontSettings.shared.family
+        )
         if coordinator.appliedTokensVersion != tokensVersion {
             coordinator.appliedTokensVersion = tokensVersion
-            view.tokensByRowID = tokensByRowID
+            canvas.tokensByRowID = tokensByRowID
         }
         view.setCollapsedFileIDs(collapsedFileIDs)
-        if view.viewedFileIDs != viewedFileIDs { view.viewedFileIDs = viewedFileIDs }
-        if view.selectedRowIDs != selectedRowIDs { view.selectedRowIDs = selectedRowIDs }
+        if canvas.viewedFileIDs != viewedFileIDs { canvas.viewedFileIDs = viewedFileIDs }
+        if canvas.selectedRowIDs != selectedRowIDs { canvas.selectedRowIDs = selectedRowIDs }
         view.setRefreshing(isRefreshing)
 
         if let scrollTarget, coordinator.appliedScrollToken != scrollTarget.token {
             coordinator.appliedScrollToken = scrollTarget.token
-            view.scroll(to: scrollTarget.anchor, animated: false)
+            view.scroll(to: scrollTarget.anchor)
         }
     }
 }

@@ -162,7 +162,7 @@ struct GitWorkspaceView: View {
             LazyVStack(alignment: .leading, spacing: 12) {
                 summaryHeader(changed: review.files.count, additions: review.totalAdditions,
                               deletions: review.totalDeletions, branch: review.branch) {
-                    if review.detached { GitDetachedChip() }
+                    if review.detached { GitChip(text: "Detached", tint: Color(.appTextSecondary)) }
                 }
 
                 if review.files.isEmpty {
@@ -200,7 +200,6 @@ struct GitWorkspaceView: View {
         additions: Int,
         deletions: Int,
         branch: String?,
-        note: LocalizedStringKey? = nil,
         @ViewBuilder accessory: () -> some View
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -219,12 +218,6 @@ struct GitWorkspaceView: View {
                     .truncationMode(.middle)
                 Spacer()
                 accessory()
-            }
-
-            if let note {
-                Text(note)
-                    .font(AppFont.footnote())
-                    .foregroundStyle(.appSecondary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -255,14 +248,17 @@ struct GitWorkspaceView: View {
     }
 }
 
-private struct GitDetachedChip: View {
+private struct GitChip: View {
+    let text: LocalizedStringKey
+    let tint: Color
+
     var body: some View {
-        Text("Detached")
+        Text(text)
             .font(AppFont.caption2(weight: .semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(Color(.appTextSecondary).opacity(0.18), in: Capsule())
-            .foregroundStyle(.appSecondary)
+            .background(tint.opacity(0.18), in: Capsule())
+            .foregroundStyle(tint)
     }
 }
 
@@ -304,25 +300,40 @@ struct DiffCountsLabel: View {
     }
 }
 
-struct GitFileCard: View {
+struct GitFileName: View {
     let file: GitFile
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(file.fileName)
-                    .font(AppFont.subheadline(weight: .semibold))
+        VStack(alignment: .leading, spacing: 3) {
+            Text(file.fileName)
+                .font(AppFont.subheadline(weight: .semibold))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if let parent = file.parentDirectory {
+                Text(parent)
+                    .font(AppFont.mono(style: .caption2))
+                    .foregroundStyle(.appSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if let parent = file.parentDirectory {
-                    Text(parent)
-                        .font(AppFont.mono(style: .caption2))
-                        .foregroundStyle(.appSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
             }
+        }
+    }
+}
+
+struct GitFileCard: View {
+    let file: GitFile
+    var isSelected: Bool?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let isSelected {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20))
+                    .foregroundStyle(isSelected ? Color.accentColor : Color(.appTextSecondary))
+            }
+            GitFileName(file: file)
             Spacer(minLength: 6)
+            if isSelected != nil, file.staged == true { GitChip(text: "Staged", tint: .green) }
             DiffCountsLabel(additions: file.additions ?? 0, deletions: file.deletions ?? 0)
             GitStatusChip(kind: file.changeKind)
         }
@@ -330,7 +341,10 @@ struct GitFileCard: View {
         .background(Color(.appSurface), in: .rect(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color(.appSeparator).opacity(0.35), lineWidth: 0.5)
+                .stroke(
+                    isSelected == true ? Color.accentColor.opacity(0.5) : Color(.appSeparator).opacity(0.35),
+                    lineWidth: isSelected == true ? 1 : 0.5
+                )
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -341,24 +355,17 @@ struct GitStatusChip: View {
     let kind: GitFile.ChangeKind
 
     var body: some View {
-        if let label {
-            Text(label)
-                .font(AppFont.caption2(weight: .semibold))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(tint.opacity(0.18), in: Capsule())
-                .foregroundStyle(tint)
-        }
+        if let label { GitChip(text: label, tint: tint) }
     }
 
-    private var label: String? {
+    private var label: LocalizedStringKey? {
         switch kind {
-        case .modified: return String(localized: "Modified")
-        case .added: return String(localized: "Added")
-        case .deleted: return String(localized: "Deleted")
-        case .renamed: return String(localized: "Renamed")
-        case .untracked: return String(localized: "Untracked")
-        case .conflict: return String(localized: "Conflict")
+        case .modified: return "Modified"
+        case .added: return "Added"
+        case .deleted: return "Deleted"
+        case .renamed: return "Renamed"
+        case .untracked: return "Untracked"
+        case .conflict: return "Conflict"
         case .ignored, .unknown: return nil
         }
     }

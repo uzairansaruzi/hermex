@@ -4,7 +4,7 @@ Area: workspace-git
 
 ## Block workspace list edits while a mutation is in flight
 
-`WorkspaceManagerView` applies `moveDisabled` and `deleteDisabled` to each row while `WorkspaceRegistryViewModel.isMutating`, blocking new drags and swipe-deletes. Actor reentrancy across the network await would otherwise let overlapping mutations race. The view model's generation guard is the second line of defense.
+`WorkspaceManagerView` applies `moveDisabled` and `deleteDisabled` to each row while `WorkspaceRegistryViewModel.isMutating`, blocking new drags and swipe-deletes. Actor reentrancy across the network await would otherwise let overlapping mutations race. As the second line of defense, the view model refuses an edit while another one is running.
 
 Lives in: `HermesMobile/Features/Workspace/WorkspaceManagerView.swift`
 

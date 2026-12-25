@@ -17,10 +17,6 @@ final class WorkspaceRegistryViewModel {
 
     private let client: APIClient
 
-    private var mutationGeneration = 0
-
-    private var inFlightMutations = 0
-
     init(server: URL) {
         client = APIClient(baseURL: server)
     }
@@ -62,7 +58,7 @@ final class WorkspaceRegistryViewModel {
                 name: trimmedName?.isEmpty == false ? trimmedName : nil,
                 create: create ? true : nil
             )
-        }.succeeded
+        }
     }
 
     @discardableResult
@@ -72,7 +68,7 @@ final class WorkspaceRegistryViewModel {
 
         return await performMutation {
             try await self.client.renameWorkspace(path: path, name: trimmedName)
-        }.succeeded
+        }
     }
 
     func requestRemoval(of workspace: WorkspaceRoot) {
@@ -90,11 +86,12 @@ final class WorkspaceRegistryViewModel {
 
         return await performMutation {
             try await self.client.removeWorkspace(path: path)
-        }.succeeded
+        }
     }
 
     @discardableResult
     func moveWorkspaces(fromOffsets source: IndexSet, toOffset destination: Int) async -> Bool {
+        guard !isMutating else { return false }
         let originalRows = rows
         var reorderedRows = originalRows
         reorderedRows.move(fromOffsets: source, toOffset: destination)
@@ -109,62 +106,40 @@ final class WorkspaceRegistryViewModel {
         }
         guard !paths.isEmpty else { return false }
 
-        let outcome = await performMutation {
+        let succeeded = await performMutation {
             try await self.client.reorderWorkspaces(paths: paths)
         }
-        if !outcome.succeeded, !outcome.superseded {
+        if !succeeded {
             let failureMessage = errorMessage
             await load()
             if errorMessage == nil {
                 errorMessage = failureMessage
             }
         }
-        return outcome.succeeded
-    }
-
-    private struct MutationOutcome {
-        let succeeded: Bool
-        let superseded: Bool
+        return succeeded
     }
 
     private func performMutation(
-        _ operation: @escaping () async throws -> WorkspaceMutationResponse
-    ) async -> MutationOutcome {
-        mutationGeneration += 1
-        let generation = mutationGeneration
-        inFlightMutations += 1
+        _ operation: () async throws -> WorkspaceMutationResponse
+    ) async -> Bool {
+        guard !isMutating else { return false }
         isMutating = true
         errorMessage = nil
-        defer {
-            inFlightMutations -= 1
-            isMutating = inFlightMutations > 0
-        }
+        defer { isMutating = false }
 
         do {
             let response = try await operation()
-            let superseded = generation != mutationGeneration
-            if response.ok == false {
-                if !superseded {
-                    record(WorkspaceMutationRejection(serverMessage: response.error))
-                }
-                return MutationOutcome(succeeded: false, superseded: superseded)
-            }
+            guard response.ok != false else { throw WorkspaceMutationRejection(serverMessage: response.error) }
             didMutateRegistry = true
-            guard !superseded else {
-                return MutationOutcome(succeeded: true, superseded: true)
-            }
             if let updated = response.workspaces {
                 workspaces = updated
             } else {
                 await load()
             }
-            return MutationOutcome(succeeded: true, superseded: false)
+            return true
         } catch {
-            let superseded = generation != mutationGeneration
-            if !superseded {
-                record(error)
-            }
-            return MutationOutcome(succeeded: false, superseded: superseded)
+            record(error)
+            return false
         }
     }
 

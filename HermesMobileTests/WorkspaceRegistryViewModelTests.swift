@@ -265,88 +265,9 @@ final class WorkspaceRegistryViewModelTests: APIClientTestCase {
     }
 
     @MainActor
-    func testStaleReorderResponseDoesNotClobberNewerOrder() async throws {
-        let threeWorkspacesJSON = """
-        {
-          "workspaces": [
-            {"path": "/Users/test/alpha", "name": "Alpha"},
-            {"path": "/Users/test/beta", "name": "Beta"},
-            {"path": "/Users/test/gamma", "name": "Gamma"}
-          ]
-        }
-        """
-        let firstReorderStarted = expectation(description: "first reorder request in flight")
-        let releaseFirstReorder = DispatchSemaphore(value: 0)
-        var reorderCallCount = 0
-
-        let client = makeClient { request in
-            switch request.url?.path {
-            case "/api/workspaces":
-                return apiTestJSONResponse(threeWorkspacesJSON, for: request)
-            case "/api/workspaces/reorder":
-                reorderCallCount += 1
-                if reorderCallCount == 1 {
-                    firstReorderStarted.fulfill()
-                    releaseFirstReorder.wait()
-                    return apiTestJSONResponse("""
-                    {
-                      "ok": true,
-                      "workspaces": [
-                        {"path": "/Users/test/beta", "name": "Beta"},
-                        {"path": "/Users/test/gamma", "name": "Gamma"},
-                        {"path": "/Users/test/alpha", "name": "Alpha"}
-                      ]
-                    }
-                    """, for: request)
-                }
-                return apiTestJSONResponse("""
-                {
-                  "ok": true,
-                  "workspaces": [
-                    {"path": "/Users/test/gamma", "name": "Gamma"},
-                    {"path": "/Users/test/alpha", "name": "Alpha"},
-                    {"path": "/Users/test/beta", "name": "Beta"}
-                  ]
-                }
-                """, for: request)
-            default:
-                XCTFail("Unexpected path: \(request.url?.path ?? "nil")")
-                return apiTestJSONResponse("{}", for: request)
-            }
-        }
-        let model = WorkspaceRegistryViewModel(client: client)
-        await model.load()
-
-        let firstMove = Task { @MainActor in
-            await model.moveWorkspaces(fromOffsets: IndexSet(integer: 0), toOffset: 3)
-        }
-        await fulfillment(of: [firstReorderStarted], timeout: 2)
-        XCTAssertTrue(model.isMutating)
-
-        let secondSucceeded = await model.moveWorkspaces(fromOffsets: IndexSet(integer: 0), toOffset: 3)
-        XCTAssertTrue(secondSucceeded)
-        XCTAssertEqual(
-            model.rows.map(\.path),
-            ["/Users/test/gamma", "/Users/test/alpha", "/Users/test/beta"]
-        )
-
-        releaseFirstReorder.signal()
-        let firstSucceeded = await firstMove.value
-        XCTAssertTrue(firstSucceeded)
-        XCTAssertEqual(
-            model.rows.map(\.path),
-            ["/Users/test/gamma", "/Users/test/alpha", "/Users/test/beta"],
-            "A stale reorder echo must not clobber a newer ordering."
-        )
-        XCTAssertFalse(model.isMutating, "isMutating must stay true until the last overlapping mutation settles, then clear.")
-        XCTAssertTrue(model.didMutateRegistry)
-    }
-
-    @MainActor
-    func testStaleRenameResponseDoesNotResurrectRemovedWorkspace() async throws {
+    func testASecondEditIsRefusedWhileOneIsRunning() async throws {
         let renameStarted = expectation(description: "rename request in flight")
         let releaseRename = DispatchSemaphore(value: 0)
-
         let client = makeClient { request in
             switch request.url?.path {
             case "/api/workspaces":
@@ -354,24 +275,7 @@ final class WorkspaceRegistryViewModelTests: APIClientTestCase {
             case "/api/workspaces/rename":
                 renameStarted.fulfill()
                 releaseRename.wait()
-                return apiTestJSONResponse("""
-                {
-                  "ok": true,
-                  "workspaces": [
-                    {"path": "/Users/test/alpha", "name": "Renamed Alpha"},
-                    {"path": "/Users/test/beta", "name": "Beta"}
-                  ]
-                }
-                """, for: request)
-            case "/api/workspaces/remove":
-                return apiTestJSONResponse("""
-                {
-                  "ok": true,
-                  "workspaces": [
-                    {"path": "/Users/test/alpha", "name": "Renamed Alpha"}
-                  ]
-                }
-                """, for: request)
+                return apiTestJSONResponse(Self.twoWorkspacesJSON, for: request)
             default:
                 XCTFail("Unexpected path: \(request.url?.path ?? "nil")")
                 return apiTestJSONResponse("{}", for: request)
@@ -379,28 +283,19 @@ final class WorkspaceRegistryViewModelTests: APIClientTestCase {
         }
         let model = WorkspaceRegistryViewModel(client: client)
         await model.load()
-        let beta = try XCTUnwrap(model.rows.first { $0.path == "/Users/test/beta" })
+        let beta = try XCTUnwrap(model.rows.last)
 
-        let renameTask = Task { @MainActor in
+        let rename = Task { @MainActor in
             await model.renameWorkspace(path: "/Users/test/alpha", to: "Renamed Alpha")
         }
         await fulfillment(of: [renameStarted], timeout: 2)
-        XCTAssertTrue(model.isMutating)
-
-        let removalSucceeded = await model.confirmRemoval(of: beta)
-        XCTAssertTrue(removalSucceeded)
-        XCTAssertEqual(model.rows.map(\.path), ["/Users/test/alpha"])
+        let removed = await model.confirmRemoval(of: beta)
+        XCTAssertFalse(removed)
 
         releaseRename.signal()
-        let renameSucceeded = await renameTask.value
-        XCTAssertTrue(renameSucceeded)
-        XCTAssertEqual(
-            model.rows.map(\.path),
-            ["/Users/test/alpha"],
-            "A stale rename echo must not resurrect a removed workspace."
-        )
+        let renamed = await rename.value
+        XCTAssertTrue(renamed)
         XCTAssertFalse(model.isMutating)
-        XCTAssertTrue(model.didMutateRegistry)
     }
 
     @MainActor

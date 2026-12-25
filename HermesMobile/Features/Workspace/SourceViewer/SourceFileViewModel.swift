@@ -6,119 +6,33 @@ import OSLog
 final class SourceFileViewModel {
     private(set) var rows: [ReviewDiffRow] = []
     private(set) var rowsVersion = 0
-    private(set) var tokensByRowID: [String: [SourceHighlightRun]] = [:]
-    private(set) var tokensVersion = 0
-    private(set) var isPlainText: Bool
     var selection = ReviewDiffSelection()
     var commentComposer = ReviewCommentComposer()
 
-    static let highlightOverscan = 40
-    static let rerequestThreshold = 20
+    let language: String?
+    let highlights = ReviewDiffHighlightModel()
 
-    private let highlighter: SourceHighlighter
-    private var language: String?
-    private var lines: [String] = []
-    private var highlightedLines: [Bool] = []
-    private var visibleRange: ClosedRange<Int>?
-    private var requestedRange: ClosedRange<Int>?
-    private var isDark = false
-    private var loadGeneration = 0
-    private var highlightGeneration = 0
-    private(set) var highlightTask: Task<Void, Never>?
-
-    init(path: String, serverLanguage: String?, highlighter: SourceHighlighter = .shared) {
-        self.highlighter = highlighter
-        let language = SourceHighlightLanguage.resolve(path: path, serverLanguage: serverLanguage)
-        self.language = language
-        isPlainText = language == nil
+    init(path: String, serverLanguage: String?) {
+        language = SourceHighlightLanguage.resolve(path: path, serverLanguage: serverLanguage)
     }
 
     func load(content: String) async {
-        loadGeneration += 1
-        let buildGeneration = loadGeneration
         let built = await Task.detached(priority: .userInitiated) {
             let state = reviewDiffSignposter.beginInterval("BuildSourceRows")
-            let lines = SourceFileRows.lines(in: content)
-            let rows = SourceFileRows.rows(for: lines)
+            let rows = SourceFileRows.rows(for: SourceFileRows.lines(in: content))
             reviewDiffSignposter.endInterval("BuildSourceRows", state, "rows=\(rows.count)")
-            return (lines, rows)
+            return rows
         }.value
-        guard buildGeneration == loadGeneration, !Task.isCancelled else { return }
-        lines = built.0
-        rows = built.1
+        guard !Task.isCancelled else { return }
+        rows = built
         rowsVersion += 1
         dropSelection()
-        resetHighlighting()
+        highlights.reset()
+        highlights.setRows(built, language: language)
     }
 
     func dropSelection() {
         selection.clear()
         commentComposer.discard()
-    }
-
-    func setColorScheme(isDark: Bool) {
-        guard isDark != self.isDark else { return }
-        self.isDark = isDark
-        resetHighlighting()
-    }
-
-    func visibleRowRangeChanged(_ range: ClosedRange<Int>?) {
-        visibleRange = range
-        guard let range, language != nil else { return }
-        if let requestedRange,
-           abs(range.lowerBound - requestedRange.lowerBound) + abs(range.upperBound - requestedRange.upperBound)
-               < Self.rerequestThreshold {
-            return
-        }
-        requestHighlight()
-    }
-
-    private func resetHighlighting() {
-        highlightGeneration += 1
-        tokensByRowID = [:]
-        tokensVersion += 1
-        highlightedLines = Array(repeating: false, count: lines.count)
-        requestedRange = nil
-        requestHighlight()
-    }
-
-    private func requestHighlight() {
-        guard let language, let visibleRange, !lines.isEmpty else { return }
-        requestedRange = visibleRange
-        guard highlightTask == nil else { return }
-
-        var lower = max(0, visibleRange.lowerBound - Self.highlightOverscan)
-        let windowEnd = min(lines.count - 1, visibleRange.upperBound + Self.highlightOverscan)
-        while lower <= windowEnd, highlightedLines[lower] { lower += 1 }
-        guard lower <= windowEnd else { return }
-        var upper = lower
-        while upper < windowEnd, !highlightedLines[upper + 1] { upper += 1 }
-
-        let slice = Array(lines[lower...upper])
-        let requestGeneration = highlightGeneration
-        let isDark = isDark
-        highlightTask = Task {
-            let result = await highlighter.highlight(lines: slice, language: language, isDark: isDark)
-            finishHighlight(result, range: lower...upper, generation: requestGeneration)
-        }
-    }
-
-    private func finishHighlight(_ result: [[SourceHighlightRun]]?, range: ClosedRange<Int>, generation: Int) {
-        highlightTask = nil
-        defer { requestHighlight() }
-        guard generation == highlightGeneration else { return }
-        guard let result else {
-            language = nil
-            isPlainText = true
-            return
-        }
-        for (offset, runs) in result.enumerated() {
-            let index = range.lowerBound + offset
-            highlightedLines[index] = true
-            if !runs.isEmpty {
-                tokensByRowID[SourceFileRows.rowID(forLineIndex: index)] = runs
-            }
-        }
-        tokensVersion += 1
     }
 }

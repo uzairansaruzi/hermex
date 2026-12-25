@@ -22,6 +22,6 @@ Lives in: `HermesMobile/Features/Workspace/ReviewDiff/ReviewDiffSurface.swift`
 
 ## Keep the viewport report free of observed mutations
 
-The surface calls `visibleRowRangeChanged(_:)` as the viewport moves, including mid-layout. `ReviewDiffHighlightModel` and `SourceFileViewModel` change only bookkeeping the view does not observe synchronously, so a report made mid-layout is safe.
+The surface calls `visibleRowRangeChanged(_:)` as the viewport moves, including mid-layout. `ReviewDiffHighlightModel`, which colours both diffs and source files, changes only bookkeeping the view does not observe synchronously, so a report made mid-layout is safe.
 
-Lives in: `HermesMobile/Features/Workspace/ReviewDiff/ReviewDiffHighlightModel.swift`, `HermesMobile/Features/Workspace/SourceViewer/SourceFileViewModel.swift`
+Lives in: `HermesMobile/Features/Workspace/ReviewDiff/ReviewDiffHighlightModel.swift`
