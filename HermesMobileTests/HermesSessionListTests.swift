@@ -235,7 +235,12 @@ import Observation
 
     func testPagesLoadInTurnAndAShortPageEndsTheList() async {
         let wire = HermesSessionListWire()
-        wire.pages["default"] = [0: page(rows(0..<100)), 100: page(rows(100..<130))]
+        let pinsTheFirstReadBrings = rows(30..<100).map { row in
+            var row = row
+            row.pinned = true
+            return row
+        }
+        wire.pages["default"] = [0: page(rows(0..<30) + pinsTheFirstReadBrings), 100: page(rows(100..<130))]
         let list = makeList(wire)
 
         await list.openHermes()

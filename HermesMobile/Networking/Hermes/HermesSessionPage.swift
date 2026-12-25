@@ -288,7 +288,7 @@ struct HermesSessionPages: Equatable {
             if !row.isRoomSession { rows.append(row) }
         }
         nextOffset += limit
-        hasMore = page.count >= limit && added > 0
+        hasMore = page.count >= limit && (added > 0 || limit < HermesREST.sessionPageSize)
     }
 
     func row(_ id: String) -> HermesSessionRow? { rows.first { $0.id == id } }

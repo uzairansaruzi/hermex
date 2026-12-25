@@ -1082,7 +1082,7 @@ list never shows. Each page also appends every pinned row its own rows missed, a
 included, so `HermesSessionPages` keeps a row once by identity (`_lineage_root_id`, which only
 a legacy compression chain carries, else `id`) and drops archived rows. A page shorter than
 its limit ends the list; a longer one can't tell back-filled pins from its own, so it reads on
-unless it brought no new row. The first hundred comes in two reads: 30 sessions
+unless a whole page of 100 brought no new row. The first hundred comes in two reads: 30 sessions
 (`HermesREST.firstSessionLimit`) and the 5 scheduled ones the home shows, then the rest of
 both, and until that lands the cached rows the first read left out stay listed. A row is opened and marked by its `id`, the chain's tip, and an
 unreadable row is skipped without shortening its page. Titles and `preview` (the first prompt,
