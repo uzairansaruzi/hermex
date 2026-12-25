@@ -5,11 +5,6 @@ import XCTest
 
 @MainActor
 final class ChatTranscriptRenderBudgetTests: XCTestCase {
-    override func tearDown() {
-        MockURLProtocol.requestHandler = nil
-        super.tearDown()
-    }
-
     func testTextOnlyTicksReRenderOnlyTheStreamingRow() async throws {
         let streamClient = PacingSpySSEStreamingClient()
         let ticks = ManualRevealTicks()
@@ -410,11 +405,6 @@ private struct WidthCrossingHome: View {
 
 @MainActor
 final class ChatTranscriptReflowTests: XCTestCase {
-    override func tearDown() {
-        MockURLProtocol.requestHandler = nil
-        super.tearDown()
-    }
-
     func testRewrapKeepsTheReaderAtTheSameShareOfTheirRow() async throws {
         let viewModel = try makeViewModel(turns: 10)
         await viewModel.loadMessages()

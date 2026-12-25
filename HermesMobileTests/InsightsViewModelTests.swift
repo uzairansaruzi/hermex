@@ -1,6 +1,7 @@
 import XCTest
 @testable import HermesMobile
 
+@MainActor
 final class InsightsViewModelTests: XCTestCase {
     func testTimeframeFilteringUsesMostRecentSessionTimestamp() throws {
         var calendar = Calendar(identifier: .gregorian)
@@ -26,7 +27,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertEqual(last90Days.map(\.title), ["Today", "Updated recently", "Last message recently", "Old"])
     }
 
-    @MainActor
     func testLoadFallsBackToLocalAnalyticsWhenServerInsightsFails() async throws {
         let now = Date().timeIntervalSince1970
         let decoder = JSONDecoder()
@@ -77,7 +77,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.fallbackReason, "Server insights unavailable")
     }
 
-    @MainActor
     func testLoadUsesServerInsightsWhenAvailable() async throws {
         let client = StubInsightsClient(
             insightsResult: .success(try decodeInsights("""
@@ -113,7 +112,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.sessions.isEmpty)
     }
 
-    @MainActor
     func testLoadKeepsExistingAnalyticsVisibleWhileTimeframeRefreshes() async throws {
         let client = DelayedInsightsClient(
             firstResponse: try decodeInsights("""
@@ -155,7 +153,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isRefreshing)
     }
 
-    @MainActor
     func testChartBucketsZeroFillTheWholeWindow() async throws {
         let viewModel = try await loadedViewModel(timeframe: .last7Days, json: """
         {
@@ -180,7 +177,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertEqual(buckets[6].processedTokens, 50)
     }
 
-    @MainActor
     func testHourlyWindowPlotsSessionsAndHidesTheMetricToggle() async throws {
         let hours = (0...23).map { #"{"hour": \#($0), "sessions": \#($0 == 9 ? 4 : 0)}"# }
         let viewModel = try await loadedViewModel(timeframe: .today, json: """
@@ -203,7 +199,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.heroFigure.value, "4")
     }
 
-    @MainActor
     func testMetricTogglePicksTheHeroFigureAndTheStackedSegments() async throws {
         let viewModel = try await loadedViewModel(timeframe: .last7Days, json: """
         {
@@ -231,7 +226,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.showsMetricToggle)
     }
 
-    @MainActor
     func testMetricDefaultsToTokensWhenTheServerPricesTheWindowAtZero() async throws {
         let viewModel = try await loadedViewModel(timeframe: .last7Days, json: """
         {
@@ -248,7 +242,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.metric, .cost)
     }
 
-    @MainActor
     func testPerActiveDayDividesByDaysWithActivityNotWindowLength() async throws {
         let viewModel = try await loadedViewModel(timeframe: .last7Days, json: """
         {
@@ -268,7 +261,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertEqual(processed.detail, "100 per active day")
     }
 
-    @MainActor
     func testTotalsCellsDropCacheFiguresTheServerDoesNotReport() async throws {
         let withCache = try await loadedViewModel(timeframe: .last7Days, json: """
         {
@@ -295,7 +287,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertNil(withoutCache.totalsCells.first { $0.id == "cacheHitRate" })
     }
 
-    @MainActor
     func testHermesFeaturesOffer24HoursAndMarkMessagesApproximate() async throws {
         let client = StubInsightsClient(
             insightsResult: .success(try decodeInsights("""
@@ -327,7 +318,6 @@ final class InsightsViewModelTests: XCTestCase {
                      "A rolling day has no per-active-day average")
     }
 
-    @MainActor
     func testWithoutASessionsFallbackAFailedReadIsTheError() async throws {
         let client = StubInsightsClient(
             insightsResult: .success(try decodeInsights(#"{"period_days": 30, "total_sessions": 5, "total_tokens": 350}"#)),
@@ -357,7 +347,6 @@ final class InsightsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.sessionCount, 9)
     }
 
-    @MainActor
     private func loadedViewModel(timeframe: AnalyticsTimeframe, json: String) async throws -> InsightsViewModel {
         let client = StubInsightsClient(
             insightsResult: .success(try decodeInsights(json)),

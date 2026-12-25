@@ -1,5 +1,4 @@
 import XCTest
-import Observation
 @testable import HermesMobile
 
 @MainActor final class HermesBranchDuplicateTests: XCTestCase {

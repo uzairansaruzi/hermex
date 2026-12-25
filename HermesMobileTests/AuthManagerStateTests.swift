@@ -412,7 +412,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testOnlyAHermesServersRefusedLoginSignsItOut() async throws {
-        defer { HermesHostFixture.reset() }
         let connections = HermesConnections(configuration: { HermesHostFixture.configuration { request in
             request.url?.path == "/auth/password-login" ? .json(401, .object(["error": .string("invalid_credentials")])) : nil
         } })
@@ -439,7 +438,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testASignInRecordsTheGatewayOnlyOnTheHermesServer() async throws {
-        defer { HermesHostFixture.reset() }
         var statuses = 0
         let connections = HermesConnections(configuration: { HermesHostFixture.configuration { request in
             guard request.url?.path == "/api/status" else { return nil }
@@ -614,7 +612,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testWebuiSignInAgainKeepsSavedCredentialsWithTheirServer() async throws {
-        defer { HermesHostFixture.reset() }
         let serverA = try XCTUnwrap(URL(string: "https://a.test"))
         let clientA = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
         let clientB = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false),
@@ -655,7 +652,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testTheConnectFormAddsAHermesServerFromOnboardingAndFromAddServer() async throws {
-        defer { HermesHostFixture.reset() }
         for entry in [OnboardingViewModel.Entry.onboarding, .addServer] {
             HermesHostFixture.reset()
             let keychain = InMemoryKeychainStore()
@@ -687,8 +683,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testAddServerSavesNothingAfterAFailedLiveCheck() async throws {
-        defer { HermesHostFixture.reset() }
-        HermesHostFixture.reset()
         let keychain = InMemoryKeychainStore()
         let manager = makeFormManager(keychain: keychain)
         await manager.configure(serverURLString: webuiServer.absoluteString, password: "")
@@ -707,8 +701,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testTheFormOpenedFromAMoveAddsTheHermesServerWithoutSwitching() async throws {
-        defer { HermesHostFixture.reset() }
-        HermesHostFixture.reset()
         let keychain = InMemoryKeychainStore()
         let manager = makeFormManager(keychain: keychain)
         await manager.configure(serverURLString: webuiServer.absoluteString, password: "")
@@ -754,7 +746,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testASavedSignInIsOfferedOnlyAtExactlyTheSameAddress() async throws {
-        defer { HermesHostFixture.reset() }
         let status = BotJSON.object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")]),
                                      "auth_flows": .array([.string("native_pkce")]),
                                      "version": .string("0.21.5"), "install_id": .string("install-1")])
@@ -802,7 +793,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testADashboardAtASavedWebuiAddressReplacesItOnlyAfterItsSignInSucceeds() async throws {
-        defer { HermesHostFixture.reset() }
         for entry in [OnboardingViewModel.Entry.onboarding, .addServer] {
             HermesHostFixture.reset()
             let keychain = InMemoryKeychainStore()
@@ -850,7 +840,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testASavedHermesServerIsNeverReplaced() async throws {
-        defer { HermesHostFixture.reset() }
         let keychain = InMemoryKeychainStore()
         let manager = try await makeHermesManager(keychain: keychain)
         let form = makeForm(entry: .addServer)
@@ -874,7 +863,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testOnboardingOpensASavedHermesServer() async throws {
-        defer { HermesHostFixture.reset() }
         for isSignedIn in [true, false] {
             HermesHostFixture.reset()
             let keychain = InMemoryKeychainStore()
@@ -899,7 +887,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testASavedPasswordLeavesTheFormWhenTheAddressChanges() async throws {
-        defer { HermesHostFixture.reset() }
         let rows: [(saved: String, typed: String, edited: String)] = [
             ("https://hermes.example", "hermes.example", "other.example"),
             ("http://hermes.local:9119", "hermes.local:9119", "https://hermes.local:9119")
@@ -929,7 +916,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testAReusedSignInStillChecksTheSavedInstallBeforeThePassword() async throws {
-        defer { HermesHostFixture.reset() }
         let status = BotJSON.object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")]),
                                      "version": .string("0.21.5"), "install_id": .string("another-install")])
         let keychain = InMemoryKeychainStore()
@@ -952,7 +938,6 @@ final class AuthManagerStateTests: XCTestCase {
     }
 
     func testASavedSignInNeverGoesDownTheWebuiPath() async throws {
-        defer { HermesHostFixture.reset() }
         let keychain = InMemoryKeychainStore()
         let preferences = UserDefaults.ephemeral()
         let webui = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))

@@ -1,18 +1,9 @@
 import XCTest
-import AVFoundation
-import ImageIO
 import SwiftData
-import UIKit
-import UniformTypeIdentifiers
 @testable import HermesMobile
 
+@MainActor
 final class SessionListMutationTests: XCTestCase {
-    override func tearDown() {
-        MockURLProtocol.requestHandler = nil
-        super.tearDown()
-    }
-
-    @MainActor
     func testPushSessionMissingFallsBackWithoutUsingCacheOrAnotherServer() async throws {
         let context = try makeContext()
         let server = URL(string: "https://example.test")!
@@ -33,7 +24,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(requests, 1)
     }
 
-    @MainActor
     func testPushSessionLoadsLiveAndKeepsRealFailuresVisible() async throws {
         for status in [200, 401, 503] {
             let viewModel = try makeViewModel { request in
@@ -51,7 +41,6 @@ final class SessionListMutationTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testLoadFallsBackToCachedSessionsForNetworkTimeout() async throws {
         let context = try makeContext()
         let serverURL = try XCTUnwrap(URL(string: "https://example.test"))
@@ -124,7 +113,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNotNil(viewModel.sessionLoadError)
     }
 
-    @MainActor
     func testSessionLoadErrorStaysScopedWhenRemoteSearchFails() async throws {
         let context = try makeContext()
         let viewModel = try makeViewModel { request in
@@ -163,7 +151,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testLoadFiltersEmptyUntitledPlaceholdersButKeepsRealUntitledRows() async throws {
         let context = try makeContext()
         let serverURL = try XCTUnwrap(URL(string: "https://example.test"))
@@ -257,7 +244,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(cachedIDs.count, expectedIDs.count)
     }
 
-    @MainActor
     func testLoadDoesNotUseCachedSessionsForRealServerError() async throws {
         let context = try makeContext()
         let serverURL = try XCTUnwrap(URL(string: "https://example.test"))
@@ -286,7 +272,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(viewModel.errorMessage, "The Hermes server hit an internal error. Check the server logs, then try again.")
     }
 
-    @MainActor
     func testCreateSessionReturnsEmptyPlaceholderWithoutInsertingIntoSessionList() async throws {
         let context = try makeContext()
         let serverURL = try XCTUnwrap(URL(string: "https://example.test"))
@@ -343,7 +328,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(viewModel.actionErrorMessage)
     }
 
-    @MainActor
     func testCreateSessionAfterProfileSwitchPinsProfileWithoutCookieOrWorkspaceLookup() async throws {
         var createdProfiles: [String] = []
         let viewModel = try makeViewModel { request in
@@ -391,7 +375,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(createdProfiles, ["work", "default", "work"])
     }
 
-    @MainActor
     func testCreateSessionSendsProjectIDWhenGiven() async throws {
         var sentProjectIDs: [String?] = []
         let viewModel = try makeNewSessionViewModel { body in
@@ -407,7 +390,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(blank?.projectId)
     }
 
-    @MainActor
     private func makeNewSessionViewModel(
         inspect: @escaping ([String: Any]) -> Void
     ) throws -> SessionListViewModel {
@@ -430,7 +412,6 @@ final class SessionListMutationTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testSettingsProfileSelectionWinsOverPendingRefreshAndImmediatelyCreatesInThatProfile() async throws {
         for refreshFails in [false, true] {
             let refreshStarted = expectation(description: "Old profile refresh started")
@@ -488,7 +469,6 @@ final class SessionListMutationTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testCreateSessionKeepsWorktreeBackedUntitledSessionWithoutCounts() async throws {
         let context = try makeContext()
         let serverURL = try XCTUnwrap(URL(string: "https://example.test"))
@@ -531,7 +511,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testSwitchActiveProfileCallsServerAndUpdatesPickerState() async throws {
         var requestedPaths: [String] = []
         let viewModel = try makeViewModel { request in
@@ -582,7 +561,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(viewModel.activeProfileErrorMessage)
     }
 
-    @MainActor
     func testSwitchActiveProfileFailureKeepsExistingProfileState() async throws {
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
@@ -622,7 +600,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNotNil(viewModel.activeProfileErrorMessage)
     }
 
-    @MainActor
     func testLoadActiveProfileFailureDoesNotOverwriteSessionListState() async throws {
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
@@ -653,7 +630,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(viewModel.activeProfileName)
     }
 
-    @MainActor
     func testInactiveActiveStreamStatusReloadsSessionsToClearStreamingIndicator() async throws {
         var loadCount = 0
         var requestPaths: [String] = []
@@ -700,7 +676,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(requestPaths, ["/api/sessions", "/api/chat/stream/status", "/api/sessions"])
     }
 
-    @MainActor
     func testAnUnauthorizedStreamStatusFailsTheRefresh() async throws {
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
@@ -723,7 +698,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(refreshResult, .failed)
     }
 
-    @MainActor
     func testPinArchiveMoveAndDeleteCallServerMutationThenReloadSessions() async throws {
         var loadCount = 0
         var mutationPaths: [String] = []
@@ -787,7 +761,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(viewModel.actionErrorMessage)
     }
 
-    @MainActor
     func testConcurrentSessionMutationsAreIgnoredWhileSameSessionIsInFlight() async throws {
         let firstPinRequestStarted = expectation(description: "first pin request started")
         let releaseFirstPin = DispatchSemaphore(value: 0)
@@ -850,7 +823,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(viewModel.actionErrorMessage)
     }
 
-    @MainActor
     func testRenameSessionUpdatesLocalRowAndCachedSession() async throws {
         var requestedPaths: [String] = []
         let context = try makeContext()
@@ -895,7 +867,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(viewModel.actionErrorMessage)
     }
 
-    @MainActor
     func testRenameSessionBlocksBlankTitleBeforeNetworkRequest() async throws {
         let viewModel = try makeViewModel { request in
             XCTFail("Blank session titles should not make network requests: \(request.url?.path ?? "nil")")
@@ -915,7 +886,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertFalse(viewModel.isRenamingSession)
     }
 
-    @MainActor
     func testRenameSessionFailureKeepsOldTitleAndKeepsTheReasonInTheSheet() async throws {
         var requestedPaths: [String] = []
         let viewModel = try makeViewModel { request in
@@ -953,7 +923,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertFalse(viewModel.isRenamingSession)
     }
 
-    @MainActor
     func testRowFailureDuringASuccessfulRenameStaysInTheListError() async throws {
         let renameStarted = expectation(description: "rename request started")
         let releaseRename = DispatchSemaphore(value: 0)
@@ -997,7 +966,7 @@ final class SessionListMutationTests: XCTestCase {
     func testCreateProjectThenMovesSessionAndUpdatesLocalLists() async throws {
         var loadCount = 0
         var requestedPaths: [String] = []
-        let viewModel = try await makeViewModel { request in
+        let viewModel = try makeViewModel { request in
             let path = request.url?.path
             requestedPaths.append(path ?? "")
 
@@ -1047,9 +1016,7 @@ final class SessionListMutationTests: XCTestCase {
         }
 
         await viewModel.load()
-        let session = try await MainActor.run {
-            try XCTUnwrap(viewModel.sessions.first)
-        }
+        let session = try XCTUnwrap(viewModel.sessions.first)
         let didMove = await viewModel.createProject(
             named: "  Client Work  ",
             color: "#7cb9ff",
@@ -1057,27 +1024,21 @@ final class SessionListMutationTests: XCTestCase {
         )
 
         XCTAssertTrue(didMove)
-        let projectIDs = await MainActor.run { viewModel.projects.compactMap(\.projectId) }
-        let projectName = await MainActor.run { viewModel.projects.first?.name }
-        let movedProjectID = await MainActor.run { viewModel.sessions.first?.projectId }
-        let isCreatingProject = await MainActor.run { viewModel.isCreatingProject }
-        let isMovingSession = await MainActor.run { viewModel.isMovingSession }
-        let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
 
-        XCTAssertEqual(projectIDs, ["project-new"])
-        XCTAssertEqual(projectName, "Client Work")
-        XCTAssertEqual(movedProjectID, "project-new")
+        XCTAssertEqual(viewModel.projects.compactMap(\.projectId), ["project-new"])
+        XCTAssertEqual(viewModel.projects.first?.name, "Client Work")
+        XCTAssertEqual(viewModel.sessions.first?.projectId, "project-new")
         XCTAssertEqual(
             requestedPaths,
             ["/api/sessions", "/api/projects/create", "/api/session/move", "/api/sessions"]
         )
-        XCTAssertFalse(isCreatingProject)
-        XCTAssertFalse(isMovingSession)
-        XCTAssertNil(actionErrorMessage)
+        XCTAssertFalse(viewModel.isCreatingProject)
+        XCTAssertFalse(viewModel.isMovingSession)
+        XCTAssertNil(viewModel.actionErrorMessage)
     }
 
     func testCreateProjectBlocksBlankNameBeforeNetworkRequest() async throws {
-        let viewModel = try await makeViewModel { request in
+        let viewModel = try makeViewModel { request in
             XCTFail("Blank project names should not make network requests: \(request.url?.path ?? "nil")")
             throw URLError(.badURL)
         }
@@ -1095,18 +1056,15 @@ final class SessionListMutationTests: XCTestCase {
         )
 
         XCTAssertFalse(didMove)
-        let sheetErrorMessage = await MainActor.run { viewModel.projectSheetErrorMessage }
-        let isCreatingProject = await MainActor.run { viewModel.isCreatingProject }
-        let isMovingSession = await MainActor.run { viewModel.isMovingSession }
 
-        XCTAssertEqual(sheetErrorMessage, "Enter a project name.")
-        XCTAssertFalse(isCreatingProject)
-        XCTAssertFalse(isMovingSession)
+        XCTAssertEqual(viewModel.projectSheetErrorMessage, "Enter a project name.")
+        XCTAssertFalse(viewModel.isCreatingProject)
+        XCTAssertFalse(viewModel.isMovingSession)
     }
 
     func testCreateProjectMoveFailureKeepsSessionUnmovedAndShowsError() async throws {
         var loadCount = 0
-        let viewModel = try await makeViewModel { request in
+        let viewModel = try makeViewModel { request in
             switch request.url?.path {
             case "/api/sessions":
                 loadCount += 1
@@ -1138,7 +1096,7 @@ final class SessionListMutationTests: XCTestCase {
         }
 
         await viewModel.load()
-        let before = await MainActor.run { viewModel.sessions }
+        let before = viewModel.sessions
         let session = try XCTUnwrap(before.first)
         let didMove = await viewModel.createProject(
             named: "Client Work",
@@ -1148,23 +1106,18 @@ final class SessionListMutationTests: XCTestCase {
 
         XCTAssertFalse(didMove)
         XCTAssertEqual(loadCount, 1)
-        let sessions = await MainActor.run { viewModel.sessions }
-        let projectIDs = await MainActor.run { viewModel.projects.compactMap(\.projectId) }
-        let sheetErrorMessage = await MainActor.run { viewModel.projectSheetErrorMessage }
-        let isCreatingProject = await MainActor.run { viewModel.isCreatingProject }
-        let isMovingSession = await MainActor.run { viewModel.isMovingSession }
 
-        XCTAssertEqual(sessions, before)
-        XCTAssertEqual(projectIDs, ["project-new"])
-        XCTAssertNotNil(sheetErrorMessage)
-        XCTAssertFalse(isCreatingProject)
-        XCTAssertFalse(isMovingSession)
+        XCTAssertEqual(viewModel.sessions, before)
+        XCTAssertEqual(viewModel.projects.compactMap(\.projectId), ["project-new"])
+        XCTAssertNotNil(viewModel.projectSheetErrorMessage)
+        XCTAssertFalse(viewModel.isCreatingProject)
+        XCTAssertFalse(viewModel.isMovingSession)
     }
 
     func testCreateEmptyProjectCreatesProjectWithoutMovingAnySession() async throws {
         var loadCount = 0
         var requestedPaths: [String] = []
-        let viewModel = try await makeViewModel { request in
+        let viewModel = try makeViewModel { request in
             let path = request.url?.path
             requestedPaths.append(path ?? "")
 
@@ -1203,29 +1156,23 @@ final class SessionListMutationTests: XCTestCase {
         )
 
         XCTAssertTrue(didCreate)
-        let projectIDs = await MainActor.run { viewModel.projects.compactMap(\.projectId) }
-        let projectName = await MainActor.run { viewModel.projects.first?.name }
-        let sessionProjectID = await MainActor.run { viewModel.sessions.first?.projectId }
-        let isCreatingProject = await MainActor.run { viewModel.isCreatingProject }
-        let isMovingSession = await MainActor.run { viewModel.isMovingSession }
-        let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
 
-        XCTAssertEqual(projectIDs, ["project-new"])
-        XCTAssertEqual(projectName, "Client Work")
-        XCTAssertNil(sessionProjectID)
+        XCTAssertEqual(viewModel.projects.compactMap(\.projectId), ["project-new"])
+        XCTAssertEqual(viewModel.projects.first?.name, "Client Work")
+        XCTAssertNil(viewModel.sessions.first?.projectId)
         XCTAssertFalse(requestedPaths.contains("/api/session/move"))
         XCTAssertEqual(
             requestedPaths,
             ["/api/sessions", "/api/projects/create", "/api/sessions"]
         )
-        XCTAssertFalse(isCreatingProject)
-        XCTAssertFalse(isMovingSession)
-        XCTAssertNil(actionErrorMessage)
+        XCTAssertFalse(viewModel.isCreatingProject)
+        XCTAssertFalse(viewModel.isMovingSession)
+        XCTAssertNil(viewModel.actionErrorMessage)
     }
 
     func testCreateEmptyProjectMissingProjectInResponseShowsError() async throws {
         var requestedPaths: [String] = []
-        let viewModel = try await makeViewModel { request in
+        let viewModel = try makeViewModel { request in
             let path = request.url?.path
             requestedPaths.append(path ?? "")
 
@@ -1244,19 +1191,16 @@ final class SessionListMutationTests: XCTestCase {
         )
 
         XCTAssertFalse(didCreate)
-        let projectIDs = await MainActor.run { viewModel.projects.compactMap(\.projectId) }
-        let sheetErrorMessage = await MainActor.run { viewModel.projectSheetErrorMessage }
-        let isCreatingProject = await MainActor.run { viewModel.isCreatingProject }
 
         XCTAssertEqual(requestedPaths, ["/api/projects/create"])
-        XCTAssertTrue(projectIDs.isEmpty)
-        XCTAssertEqual(sheetErrorMessage, "The server did not return the new project.")
-        XCTAssertFalse(isCreatingProject)
+        XCTAssertTrue(viewModel.projects.isEmpty)
+        XCTAssertEqual(viewModel.projectSheetErrorMessage, "The server did not return the new project.")
+        XCTAssertFalse(viewModel.isCreatingProject)
     }
 
     func testRenameProjectUpdatesLocalProject() async throws {
         var requestedPaths: [String] = []
-        let viewModel = try await makeViewModel { request in
+        let viewModel = try makeViewModel { request in
             let path = request.url?.path
             requestedPaths.append(path ?? "")
 
@@ -1295,27 +1239,22 @@ final class SessionListMutationTests: XCTestCase {
         }
 
         await viewModel.loadProjects()
-        let project = try await MainActor.run {
-            try XCTUnwrap(viewModel.projects.first)
-        }
+        let project = try XCTUnwrap(viewModel.projects.first)
         let didRename = await viewModel.rename(project, named: "  Client Archive  ", color: "#f5c542")
-        let projects = await MainActor.run { viewModel.projects }
-        let isRenamingProject = await MainActor.run { viewModel.isRenamingProject }
-        let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
 
         XCTAssertTrue(didRename)
-        XCTAssertEqual(projects.count, 1)
-        XCTAssertEqual(projects.first?.projectId, "project-1")
-        XCTAssertEqual(projects.first?.name, "Client Archive")
-        XCTAssertEqual(projects.first?.color, "#f5c542")
+        XCTAssertEqual(viewModel.projects.count, 1)
+        XCTAssertEqual(viewModel.projects.first?.projectId, "project-1")
+        XCTAssertEqual(viewModel.projects.first?.name, "Client Archive")
+        XCTAssertEqual(viewModel.projects.first?.color, "#f5c542")
         XCTAssertEqual(requestedPaths, ["/api/projects", "/api/projects/rename"])
-        XCTAssertFalse(isRenamingProject)
-        XCTAssertNil(actionErrorMessage)
+        XCTAssertFalse(viewModel.isRenamingProject)
+        XCTAssertNil(viewModel.actionErrorMessage)
     }
 
     func testRenameProjectFailureKeepsProject() async throws {
         var requestedPaths: [String] = []
-        let viewModel = try await makeViewModel { request in
+        let viewModel = try makeViewModel { request in
             let path = request.url?.path
             requestedPaths.append(path ?? "")
 
@@ -1347,26 +1286,22 @@ final class SessionListMutationTests: XCTestCase {
         }
 
         await viewModel.loadProjects()
-        let beforeProjects = await MainActor.run { viewModel.projects }
+        let beforeProjects = viewModel.projects
         let project = try XCTUnwrap(beforeProjects.first)
         let didRename = await viewModel.rename(project, named: "Client Archive", color: "#f5c542")
-        let projects = await MainActor.run { viewModel.projects }
-        let sheetErrorMessage = await MainActor.run { viewModel.projectSheetErrorMessage }
-        let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
-        let isRenamingProject = await MainActor.run { viewModel.isRenamingProject }
 
         XCTAssertFalse(didRename)
         XCTAssertEqual(requestedPaths, ["/api/projects", "/api/projects/rename"])
-        XCTAssertEqual(projects, beforeProjects)
-        XCTAssertNotNil(sheetErrorMessage)
-        XCTAssertNil(actionErrorMessage)
-        XCTAssertFalse(isRenamingProject)
+        XCTAssertEqual(viewModel.projects, beforeProjects)
+        XCTAssertNotNil(viewModel.projectSheetErrorMessage)
+        XCTAssertNil(viewModel.actionErrorMessage)
+        XCTAssertFalse(viewModel.isRenamingProject)
     }
 
     func testDeleteProjectRemovesProjectAndReloadsUnassignedSessions() async throws {
         var sessionLoadCount = 0
         var requestedPaths: [String] = []
-        let viewModel = try await makeViewModel { request in
+        let viewModel = try makeViewModel { request in
             let path = request.url?.path
             requestedPaths.append(path ?? "")
 
@@ -1424,20 +1359,14 @@ final class SessionListMutationTests: XCTestCase {
 
         await viewModel.load()
         await viewModel.loadProjects()
-        let project = try await MainActor.run {
-            try XCTUnwrap(viewModel.projects.first)
-        }
+        let project = try XCTUnwrap(viewModel.projects.first)
         let didDelete = await viewModel.delete(project)
-        let projectIDs = await MainActor.run { viewModel.projects.compactMap(\.projectId) }
-        let sessionProjectID = await MainActor.run { viewModel.sessions.first?.projectId }
-        let isDeletingProject = await MainActor.run { viewModel.isDeletingProject }
-        let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
 
         XCTAssertTrue(didDelete)
-        XCTAssertEqual(projectIDs, [])
-        XCTAssertNil(sessionProjectID)
-        XCTAssertFalse(isDeletingProject)
-        XCTAssertNil(actionErrorMessage)
+        XCTAssertEqual(viewModel.projects.compactMap(\.projectId), [])
+        XCTAssertNil(viewModel.sessions.first?.projectId)
+        XCTAssertFalse(viewModel.isDeletingProject)
+        XCTAssertNil(viewModel.actionErrorMessage)
         XCTAssertEqual(
             requestedPaths,
             ["/api/sessions", "/api/projects", "/api/projects/delete", "/api/sessions"]
@@ -1446,7 +1375,7 @@ final class SessionListMutationTests: XCTestCase {
 
     func testDeleteProjectFailureKeepsProjectAndSessions() async throws {
         var sessionLoadCount = 0
-        let viewModel = try await makeViewModel { request in
+        let viewModel = try makeViewModel { request in
             switch request.url?.path {
             case "/api/sessions":
                 sessionLoadCount += 1
@@ -1491,26 +1420,19 @@ final class SessionListMutationTests: XCTestCase {
 
         await viewModel.load()
         await viewModel.loadProjects()
-        let project = try await MainActor.run {
-            try XCTUnwrap(viewModel.projects.first)
-        }
-        let beforeSessions = await MainActor.run { viewModel.sessions }
-        let beforeProjects = await MainActor.run { viewModel.projects }
+        let project = try XCTUnwrap(viewModel.projects.first)
+        let beforeSessions = viewModel.sessions
+        let beforeProjects = viewModel.projects
         let didDelete = await viewModel.delete(project)
-        let sessions = await MainActor.run { viewModel.sessions }
-        let projects = await MainActor.run { viewModel.projects }
-        let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
-        let isDeletingProject = await MainActor.run { viewModel.isDeletingProject }
 
         XCTAssertFalse(didDelete)
         XCTAssertEqual(sessionLoadCount, 1)
-        XCTAssertEqual(sessions, beforeSessions)
-        XCTAssertEqual(projects, beforeProjects)
-        XCTAssertNotNil(actionErrorMessage)
-        XCTAssertFalse(isDeletingProject)
+        XCTAssertEqual(viewModel.sessions, beforeSessions)
+        XCTAssertEqual(viewModel.projects, beforeProjects)
+        XCTAssertNotNil(viewModel.actionErrorMessage)
+        XCTAssertFalse(viewModel.isDeletingProject)
     }
 
-    @MainActor
     func testSuccessfulMutationReturnsFalseWhenFollowUpReloadFails() async throws {
         var loadCount = 0
         let viewModel = try makeViewModel { request in
@@ -1549,7 +1471,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNotNil(viewModel.sessionLoadError)
     }
 
-    @MainActor
     func testArchivedSessionUnarchiveRemovesRowAndSendsSingleServerMutation() async throws {
         var archiveRequestCount = 0
         let viewModel = try makeArchivedViewModel { request in
@@ -1585,7 +1506,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(viewModel.actionErrorMessage)
     }
 
-    @MainActor
     func testArchivedSessionUnarchiveRejectionSurfacesServerMessage() async throws {
         let serverMessage = "Subagent sessions are view-only and cannot be archived from WebUI"
         let viewModel = try makeArchivedViewModel { request in
@@ -1619,7 +1539,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testArchiveOkFalseResponseIsNotTreatedAsSuccess() async throws {
         let refusals: [(archived: Bool, body: String, message: String)] = [
             (true, #"{"ok": false}"#, "The server could not archive this session."),
@@ -1660,7 +1579,6 @@ final class SessionListMutationTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testUnarchiveFromListSendsArchivedFalseAndReloadsRows() async throws {
         var loadCount = 0
         var archivedValues: [Bool] = []
@@ -1693,7 +1611,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(viewModel.actionErrorMessage)
     }
 
-    @MainActor
     func testDuplicateInsertsTheCopyWhenTheReloadOmitsIt() async throws {
         var branchCount = 0
         let source = try makeSessionSummary(
@@ -1750,7 +1667,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNotNil(viewModel.actionErrorMessage)
     }
 
-    @MainActor
     func testRemoteSessionSearchAppendsLoadedContentMatchesAfterLocalMatchesAndPreservesProjectScope() async throws {
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
@@ -1832,7 +1748,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testRemoteSessionSearchIgnoresStaleResultsWhenQueryChanges() async throws {
         let oldSearchStarted = expectation(description: "old search started")
         let releaseOldSearch = DispatchSemaphore(value: 0)
@@ -1911,7 +1826,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testRemoteSessionSearchExposesMatchPreviewPerSession() async throws {
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
@@ -2062,7 +1976,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testOpeningExternalSessionImportsAndCachesAuthoritativeSession() async throws {
         let context = try makeContext()
         let viewModel = try makeViewModel { request in
@@ -2134,7 +2047,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(cached.isStreaming, true)
     }
 
-    @MainActor
     func testOpeningExternalReadOnlySessionKeepsComposerBlocked() async throws {
         let viewModel = try makeViewModel { request in
             XCTAssertEqual(request.url?.path, "/api/session/import_cli")
@@ -2166,7 +2078,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertFalse(ChatComposerAccess(session: opened, isViewingCachedData: false).allowsEditing)
     }
 
-    @MainActor
     func testOpeningExternalSessionFallsBackToCanonicalDetailAndRemainsRefreshable() async throws {
         var requestedPaths: [String] = []
         let viewModel = try makeViewModel { request in
@@ -2236,7 +2147,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testOpeningExternalSessionFailureKeepsRowAndSurfacesServerMessage() async throws {
         let serverMessage = "Messaging sessions cannot be imported"
         var requestedPaths: [String] = []
@@ -2284,7 +2194,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testStaleCanonicalFallbackCannotReplaceNewerDestination() async throws {
         let detailRequestStarted = expectation(description: "canonical fallback request started")
         let releaseDetailRequest = DispatchSemaphore(value: 0)
@@ -2337,7 +2246,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(viewModel.actionErrorMessage)
     }
 
-    @MainActor
     func testOpeningSessionIDFollowsOnlyTheLiveImport() async throws {
         let importsStarted = (1...3).map { expectation(description: "import \($0) started") }
         let releaseImports = (1...3).map { _ in DispatchSemaphore(value: 0) }
@@ -2382,7 +2290,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(viewModel.openingSessionID)
     }
 
-    @MainActor
     func testDuplicatePolicyRejectsExternalSessionsBeforeAnyRequest() async throws {
         var requestedPaths: [String] = []
         let viewModel = try makeViewModel { request in
@@ -2527,7 +2434,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertFalse(parentHidden.shows(ordinaryCli))
     }
 
-    @MainActor
     func testScheduledSessionGroupsRespectCronVisibilityAndSearchWithoutCappingMatches() async throws {
         let viewModel = try makeViewModel { request in
             XCTAssertEqual(request.url?.path, "/api/sessions")
@@ -2572,7 +2478,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertFalse(hidden.showsDisclosure(isSearchActive: false))
     }
 
-    @MainActor
     func testVisibleActiveSessionsMatchStreamingRowsOfVisibleSessions() async throws {
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
@@ -2638,7 +2543,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testVisibleSessionsFiltersCronAndCliIndependently() async throws {
         let viewModel = try makeViewModel { request in
             XCTAssertEqual(request.url?.path, "/api/sessions")
@@ -2690,7 +2594,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testLocalSearchMatchesEveryWordInAnyOrderAcrossFields() async throws {
         let viewModel = try makeViewModel { request in
             XCTAssertEqual(request.url?.path, "/api/sessions")
@@ -2719,7 +2622,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testVisibleSessionsFiltersSubagentsAcrossSearchAndProjects() async throws {
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
@@ -2810,7 +2712,6 @@ final class SessionListMutationTests: XCTestCase {
         )
     }
 
-    @MainActor
     private func makeViewModel(
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) throws -> SessionListViewModel {
@@ -2849,7 +2750,6 @@ final class SessionListMutationTests: XCTestCase {
         return ModelContext(container)
     }
 
-    @MainActor
     private func makeArchivedViewModel(
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) throws -> ArchivedSessionsViewModel {

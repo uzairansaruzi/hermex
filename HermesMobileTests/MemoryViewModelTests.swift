@@ -1,18 +1,8 @@
 import XCTest
-import AVFoundation
-import ImageIO
-import SwiftData
-import UIKit
-import UniformTypeIdentifiers
 @testable import HermesMobile
 
+@MainActor
 final class MemoryViewModelTests: XCTestCase {
-    override func tearDown() {
-        MockURLProtocol.requestHandler = nil
-        super.tearDown()
-    }
-
-    @MainActor
     func testSaveWritesSelectedSectionAndReloadsMemory() async throws {
         var requestPaths: [String] = []
         let client = makeClient { request in
@@ -63,7 +53,6 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.actionErrorMessage)
     }
 
-    @MainActor
     func testSaveSurfacesRejectedResponseWithoutReloading() async throws {
         var requestPaths: [String] = []
         let client = makeClient { request in
@@ -89,7 +78,6 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.hasLoaded)
     }
 
-    @MainActor
     func testLoadSurfacesProjectContextDocument() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/memory")
@@ -126,7 +114,6 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.projectContextDetail, "AGENTS.md — /Users/test/workspace")
     }
 
-    @MainActor
     func testProjectContextSectionHiddenForBlankDocumentAndDetailOmitsEmptyParts() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/memory")
@@ -153,7 +140,6 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.projectContextDetail, "/Users/test/workspace")
     }
 
-    @MainActor
     func testOverTheHostsLimitNothingIsSentAndTheCountSaysByHowMuch() async throws {
         let client = StubMemoryClient(limits: [.memory: 10])
         let viewModel = MemoryViewModel(server: try XCTUnwrap(URL(string: "https://example.test")), client: client)
@@ -173,7 +159,6 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.characterLimit(for: .soul), "The soul has no limit")
     }
 
-    @MainActor
     func testAConflictKeepsTheDraftAndReloadReturnsTheHostsText() async throws {
         let client = StubMemoryClient(memory: "On the host")
         client.saveError = MemoryConflict()
@@ -206,7 +191,6 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertEqual(review.content(keepingDraft: []), server)
     }
 
-    @MainActor
     func testASectionReloadFindsReadOnlyIsNotSent() async throws {
         let client = StubMemoryClient(memory: "Prefers short PRs")
         let viewModel = MemoryViewModel(server: try XCTUnwrap(URL(string: "https://example.test")), client: client)
@@ -221,7 +205,6 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.conflictedSection)
     }
 
-    @MainActor
     func testHermesSectionsTheHostTurnsOffAreHiddenAndUnreadableOnesAreReadOnly() async throws {
         let client = StubMemoryClient()
         client.response.hiddenSections = [.user]

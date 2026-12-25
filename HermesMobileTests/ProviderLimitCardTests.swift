@@ -1,6 +1,7 @@
 import XCTest
 @testable import HermesMobile
 
+@MainActor
 final class ProviderLimitCardTests: XCTestCase {
     private let enUS = Locale(identifier: "en_US")
 
@@ -167,7 +168,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(activeOutsideTheCandidates, ["openai", "anthropic"])
     }
 
-    @MainActor
     func testLoadLimitsBuildsCardsInSelectionOrder() async throws {
         let client = QuotaStubClient(
             providers: ProvidersResponse(
@@ -190,7 +190,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(client.refreshFlags, [false, false])
     }
 
-    @MainActor
     func testFailingQuotaProbeLeavesAnalyticsAndErrorStateUntouched() async throws {
         let client = try openRouterClient(insights: #"{"period_days": 30, "total_tokens": 42}"#)
         client.quotas = [:]
@@ -205,7 +204,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertNil(viewModel.errorMessage)
     }
 
-    @MainActor
     func testFailingProvidersCallIsSilentAndLeavesAnalyticsAlone() async throws {
         let client = QuotaStubClient(
             providers: nil,
@@ -222,7 +220,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertNil(viewModel.errorMessage)
     }
 
-    @MainActor
     func testSlowQuotaProbeDoesNotDelayOrDisturbAnalytics() async throws {
         let client = try openRouterClient(insights: #"{"period_days": 30, "total_tokens": 99}"#)
         client.holdsQuota = true
@@ -243,7 +240,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(viewModel.limitCards.map(\.id), ["openrouter"])
     }
 
-    @MainActor
     func testFailedRefreshKeepsTheLastCardAndMarksItStale() async throws {
         let client = QuotaStubClient(
             providers: ProvidersResponse(
@@ -278,7 +274,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertTrue(viewModel.staleLimitIDs.isEmpty)
     }
 
-    @MainActor
     func testRefreshThatNoLongerQualifiesRemovesTheCard() async throws {
         let client = try openRouterClient()
         let viewModel = InsightsViewModel(client: client)
@@ -292,7 +287,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(client.refreshFlags, [false, true])
     }
 
-    @MainActor
     func testOnlyTheNewestFailedProvidersReadMarksCardsStale() async throws {
         let client = try openRouterClient()
         let viewModel = InsightsViewModel(client: client)
@@ -317,7 +311,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(viewModel.staleLimitIDs, ["openrouter"])
     }
 
-    @MainActor
     func testLoadingFlagStaysFalseWithoutCandidateProviders() async throws {
         let client = QuotaStubClient(
             providers: ProvidersResponse(
@@ -335,7 +328,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(client.quotaCallCount, 0)
     }
 
-    @MainActor
     func testSupersededLoadDoesNotClearTheNewerLoadsFlag() async throws {
         let client = try openRouterClient()
         client.holdsQuota = true
@@ -362,7 +354,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(viewModel.limitCards.map(\.id), ["openrouter"])
     }
 
-    @MainActor
     private func openRouterClient(insights: String? = nil) throws -> QuotaStubClient {
         QuotaStubClient(
             providers: ProvidersResponse(providers: [ProviderSummary(id: "openrouter", hasKey: true)], activeProvider: "openrouter"),

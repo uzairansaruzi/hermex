@@ -1,6 +1,7 @@
 import XCTest
 @testable import HermesMobile
 
+@MainActor
 final class SessionListCardTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 2_000_000_000)
 
@@ -11,7 +12,6 @@ final class SessionListCardTests: XCTestCase {
         return defaults
     }
 
-    @MainActor
     func testEachCardReachesItsThresholdOnTheSharedCounterAndImportTemporarilySuppressesIt() throws {
         for (card, threshold) in [(SessionListCard.tip, 25), (.star, 15)] {
             let defaults = try makeDefaults()
@@ -26,7 +26,6 @@ final class SessionListCardTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testDismissalLastsUntilTheNextFeatureReleaseAndHidesOnlyThatCard() throws {
         for card in [SessionListCard.tip, .star] {
             let other: SessionListCard = card == .tip ? .star : .tip
@@ -42,7 +41,6 @@ final class SessionListCardTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testOpeningALinkHidesOnlyThatCardForGood() throws {
         for card in [SessionListCard.tip, .star] {
             let other: SessionListCard = card == .tip ? .star : .tip
@@ -56,7 +54,6 @@ final class SessionListCardTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testBothCardsWaitSevenDaysAfterARatingRequest() throws {
         let defaults = try makeDefaults()
         defaults.set(now, forKey: RatingPromptSettings.lastRequestDateKey)
@@ -81,7 +78,6 @@ final class SessionListCardTests: XCTestCase {
         XCTAssertEqual(SessionListCard.choose(eligible: [.pluginUpdate, .tip], shownThisLaunch: .tip), .pluginUpdate)
     }
 
-    @MainActor
     func testADismissedPluginUpdateStaysHiddenUntilANewerVersionIsOfferedOnThatServer() throws {
         let defaults = try makeDefaults()
         let serverA = URL(string: "https://a.example.com")!
@@ -106,7 +102,6 @@ final class SessionListCardTests: XCTestCase {
         XCTAssertNotNil(relaunched.cardOffer(for: serverA), "A newer plugin brings the card back")
     }
 
-    @MainActor
     func testUsageReportsCardAsksFromFiveResponsesUntilAnswered() throws {
         let defaults = try makeDefaults()
         let reports = UsageReports(defaults: defaults, servers: { [] })
@@ -134,7 +129,6 @@ final class SessionListCardTests: XCTestCase {
                      "A first No thanks is permanent")
     }
 
-    @MainActor
     func testReducedMotionSchedulesNothingAndConsumesWelcome() async {
         let greeting = SessionListCardGreeting()
         var frames: [SessionListCardGreeting.Phase] = []
@@ -148,7 +142,6 @@ final class SessionListCardTests: XCTestCase {
         XCTAssertEqual(frames, [.neutral])
     }
 
-    @MainActor
     private func eligible(_ state: SessionListCardState, rating: RatingPromptState) -> Bool {
         state.isEligible(completedResponses: rating.policy.completedResponses, hasSharedImport: false, ratingPolicy: rating.policy, now: now)
     }

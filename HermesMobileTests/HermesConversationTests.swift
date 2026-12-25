@@ -316,7 +316,6 @@ import Observation
         host.always("session.resume", .init(result: canonicalSnapshot()))
         host.always("session.events.since", .init(result: BotFixtureWire.replay(
             latest: 2, epoch: "session-epoch", events: [frame(1, of: "tip"), frame(2, of: "tip")])))
-        addTeardownBlock { HermesHostFixture.reset() }
         let http = host.connection(record, canonical: true)
         let (conversation, owner) = attach(BotClient(http: http), .canonicalChat(profile: profile), reconnectDelay: { _ in })
         await conversation.activate()
@@ -368,7 +367,6 @@ import Observation
                         // test-wait: a factory default; a reconnect waits 1 s or more, so a test that reaches one passes its own delay.
                         reconnectDelay: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) })
         -> (HermesConversation, RecordingOwner, BotClient) {
-        addTeardownBlock { HermesHostFixture.reset() }
         let client = BotClient(http: host.connection(record))
         let (conversation, owner) = attach(client, target, now: now, reconnectDelay: reconnectDelay)
         return (conversation, owner, client)

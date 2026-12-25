@@ -1,10 +1,5 @@
 import XCTest
-import AVFoundation
-import ImageIO
 import os
-import SwiftData
-import UIKit
-import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class CronManagementModelTests: XCTestCase {
@@ -146,14 +141,8 @@ final class CronManagementModelTests: XCTestCase {
     }
 }
 
+@MainActor
 final class CronManagementViewModelTests: XCTestCase {
-    override func tearDown() {
-        MockURLProtocol.requestHandler = nil
-        HermesHostFixture.reset()
-        super.tearDown()
-    }
-
-    @MainActor
     func testTasksViewModelCreateInsertsReturnedJob() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/crons/create")
@@ -187,7 +176,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.actionErrorMessage)
     }
 
-    @MainActor
     func testTasksViewModelLoadPopulatesDeliveryOptions() async throws {
         let client = makeClient { request in
             switch request.url?.path {
@@ -216,7 +204,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.errorMessage)
     }
 
-    @MainActor
     func testTasksViewModelLoadToleratesDeliveryOptionsAndRecentRunsFailures() async throws {
         let client = makeClient { request in
             switch request.url?.path {
@@ -246,7 +233,6 @@ final class CronManagementViewModelTests: XCTestCase {
 
     private static let jobsJSON = #"{"jobs": [{"id": "job-a", "name": "Digest"}, {"id": null, "name": "Backup"}]}"#
 
-    @MainActor
     func testTasksViewModelLoadsRecentRunsNewestFirstAndMatchesJobs() async throws {
         let client = makeClient { request in
             switch request.url?.path {
@@ -286,7 +272,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.job(for: viewModel.recentRuns[0]), "A job missing from the list stays display-only.")
     }
 
-    @MainActor
     func testTasksViewModelKeepsTheNewestListReadInEitherArrivalOrder() async throws {
         for olderAnswersFirst in [true, false] {
             let sent = [expectation(description: "older read out"), expectation(description: "newer read out")]
@@ -324,7 +309,6 @@ final class CronManagementViewModelTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testTasksViewModelRefreshKeepsTheRowsWhileOutAndAfterAFailure() async throws {
         let refreshOut = expectation(description: "refresh out")
         let release = DispatchSemaphore(value: 0)
@@ -366,7 +350,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isLoading)
     }
 
-    @MainActor
     func testTasksViewModelLoadFinishesWhileRecentRunsAreStillInFlight() async throws {
         let releaseFeed = DispatchSemaphore(value: 0)
         let client = makeClient { request in
@@ -402,7 +385,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.recentRuns.map(\.jobId), ["job-a"])
     }
 
-    @MainActor
     func testTaskDetailViewModelWebuiRunNowShowsTheRunAtOnce() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/crons/run")
@@ -440,7 +422,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertFalse(TaskAgenda.matches(job, filter: .errors, isRunning: false))
     }
 
-    @MainActor
     func testAnEditKeepsTheScheduleAndMissedRunsUnlessTheyChange() async throws {
         let fields = HermesCronFixture.job("a1", profile: "research", [
             "catch_up": .bool(false),
@@ -474,7 +455,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertEqual(edits.map { $0.fields?["schedule"] }, [nil, .string(reset.schedule)])
     }
 
-    @MainActor
     func testTaskDetailViewModelDeletePublishesDeleteMutation() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/crons/delete")

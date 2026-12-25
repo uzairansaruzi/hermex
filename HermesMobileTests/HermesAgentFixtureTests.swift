@@ -111,7 +111,6 @@ import XCTest
         let live = try XCTUnwrap(signedIn["install_id"].text)
         let record = BotConnection(id: UUID(), name: "Webapp", address: URL(string: "https://webapp.example")!,
                                    username: "user", password: "secret")
-        defer { HermesHostFixture.reset() }
         for saved in [String?.none, live, "another-install"] {
             HermesHostFixture.reset()
             var statuses = 0
