@@ -238,7 +238,7 @@ struct ToolCallDiff: Equatable {
     private static func document(for text: String) -> MarkdownDiffDocument? {
         let key = text as NSString
         if let cached = cache.object(forKey: key) { return cached.document }
-        guard MarkdownDiffFormatter.fitsSizeGuards(text) else { return nil }
+        guard !text.isEmpty, MarkdownHighlightPolicy.fitsSizeLimits(text) else { return nil }
         let document = MarkdownDiffFormatter.parse(text)
         cache.setObject(CacheBox(document), forKey: key)
         return document

@@ -62,14 +62,9 @@ enum MarkdownDiffFormatter {
 
         let key = code as NSString
         if let cached = cache.object(forKey: key) { return cached.document }
-        let document = fitsSizeGuards(code) ? parse(code) : nil
+        let document = !code.isEmpty && MarkdownHighlightPolicy.fitsSizeLimits(code) ? parse(code) : nil
         if let document { cache.setObject(CacheBox(document), forKey: key) }
         return document
-    }
-
-    static func fitsSizeGuards(_ code: String) -> Bool {
-        MarkdownHighlightPolicy.decision(for: code, language: "diff", isStreaming: false)
-            == .plain(reason: .highRiskLanguage, normalizedLanguage: "diff")
     }
 
     private static let cache: NSCache<NSString, CacheBox> = {

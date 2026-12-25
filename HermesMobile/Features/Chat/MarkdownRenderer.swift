@@ -22,11 +22,8 @@ struct MarkdownRenderer: View {
             StreamingMarkdownRenderer(content: content)
         } else if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Text(verbatim: " ")
-        } else if let fallbackReason = MarkdownContentRenderingPolicy.fallbackReason(for: content) {
-            PlainMarkdownFallbackView(
-                content: content,
-                reason: fallbackReason
-            )
+        } else if MarkdownContentRenderingPolicy.isTooLarge(content) {
+            PlainMarkdownFallbackView(content: content)
         } else {
             markdownContent
         }
@@ -99,11 +96,8 @@ private struct StreamingMarkdownDisplayedContentView: View, Equatable {
     var body: some View {
         if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Text(verbatim: " ")
-        } else if let fallbackReason = MarkdownContentRenderingPolicy.fallbackReason(for: content) {
-            PlainMarkdownFallbackView(
-                content: content,
-                reason: fallbackReason
-            )
+        } else if MarkdownContentRenderingPolicy.isTooLarge(content) {
+            PlainMarkdownFallbackView(content: content)
         } else {
             streamingMarkdownContent
         }
@@ -255,8 +249,6 @@ private struct ChatCodeBlock: View {
     @State private var highlightedCode: NSAttributedString?
     @State private var showsAllDiffLines = false
 
-    private let logger = Logger.hermesMarkdownRendering
-
     var body: some View {
         let diff = MarkdownDiffFormatter.document(for: content, language: language, isStreaming: isStreaming)
         VStack(alignment: .leading, spacing: 0) {
@@ -397,22 +389,11 @@ private struct ChatCodeBlock: View {
         highlightedCode = nil
         let result = await highlighter.highlightedCode(for: request)
         guard !Task.isCancelled, request == highlightRequest else { return }
-
-        switch result {
-        case .highlighted(let attributedString):
-            highlightedCode = attributedString
-        case .plain(let reason, let normalizedLanguage):
-            highlightedCode = nil
-            logFallback(
-                reason: reason,
-                normalizedLanguage: normalizedLanguage,
-                code: request.code
-            )
-        }
+        highlightedCode = result
     }
 
     private var displayLanguage: String {
-        guard let name = normalizedLanguage else {
+        guard let name = MarkdownHighlightPolicy.languageToken(from: language) else {
             return String(localized: "Code")
         }
 
@@ -428,24 +409,6 @@ private struct ChatCodeBlock: View {
             return name.uppercased()
         default: return name.capitalized
         }
-    }
-
-    private var normalizedLanguage: String? {
-        language?
-            .split(whereSeparator: { $0.isWhitespace })
-            .first
-            .map(String.init)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .nilIfEmpty
-    }
-
-    private func logFallback(reason: MarkdownHighlightFallbackReason, normalizedLanguage: String?, code: String) {
-        guard reason != .empty else { return }
-
-        logger.info(
-            "Syntax highlighting fallback reason=\(reason.rawValue, privacy: .public) languageCategory=\(MarkdownHighlightPolicy.languageLogCategory(for: normalizedLanguage), privacy: .public) characters=\(code.count, privacy: .public) lines=\(MarkdownHighlightPolicy.lineCount(in: code), privacy: .public)"
-        )
     }
 }
 
@@ -833,26 +796,14 @@ enum MarkdownAttributedCodeFormatter {
     }
 }
 
-enum MarkdownContentFallbackReason: String, Equatable {
-    case tooManyCharacters
-    case tooManyLines
-}
-
 enum MarkdownContentRenderingPolicy {
     static let maxMarkdownCharacterCount = 80_000
     static let maxMarkdownLineCount = 2_000
     static let maxInlineElementsPerParagraph = 300
 
-    static func fallbackReason(for content: String) -> MarkdownContentFallbackReason? {
-        if content.count > maxMarkdownCharacterCount {
-            return .tooManyCharacters
-        }
-
-        if MarkdownHighlightPolicy.lineCount(in: content, stoppingAfter: maxMarkdownLineCount) > maxMarkdownLineCount {
-            return .tooManyLines
-        }
-
-        return nil
+    static func isTooLarge(_ content: String) -> Bool {
+        content.count > maxMarkdownCharacterCount
+            || MarkdownHighlightPolicy.lineCount(in: content, stoppingAfter: maxMarkdownLineCount) > maxMarkdownLineCount
     }
 
     static func hasTooManyInlineElements(_ markdown: String) -> Bool {
@@ -877,49 +828,13 @@ enum MarkdownContentRenderingPolicy {
     private static let inlineDelimiters = Set("`*_~[]<>!$\\".utf8)
 }
 
-enum MarkdownHighlightEngine: Equatable {
-    case splashSwift
-    case highlightr
-}
-
-enum MarkdownHighlightFallbackReason: String, Equatable {
-    case streaming
-    case empty
-    case missingLanguage
-    case unsupportedLanguage
-    case highRiskLanguage
-    case tooManyCharacters
-    case tooManyLines
-    case lineTooLong
-    case highlighterUnavailable
-    case cancelled
-}
-
-enum MarkdownHighlightDecision: Equatable {
-    case highlight(language: String, engine: MarkdownHighlightEngine)
-    case plain(reason: MarkdownHighlightFallbackReason, normalizedLanguage: String?)
-}
-
 enum MarkdownHighlightPolicy {
     static let maxHighlightedCodeCharacterCount = 80_000
     static let maxHighlightedCodeLineCount = 2_000
     static let maxHighlightedCodeLineLength = 4_000
-    private static let maxSplashLineLength = 200
+    static let maxSplashLineLength = 200
 
     private static let splashSwiftLanguages: Set<String> = ["swift"]
-    private static let highRiskLanguages: Set<String> = [
-        "ansi",
-        "console",
-        "diff",
-        "log",
-        "logs",
-        "output",
-        "patch",
-        "plain",
-        "terminal",
-        "text",
-        "txt"
-    ]
     static let highlightrLanguages: Set<String> = [
         "bash",
         "c",
@@ -965,45 +880,10 @@ enum MarkdownHighlightPolicy {
         "zsh": "bash"
     ]
 
-    static func decision(for code: String, language: String?, isStreaming: Bool) -> MarkdownHighlightDecision {
-        if isStreaming {
-            return .plain(reason: .streaming, normalizedLanguage: normalizedLanguage(from: language))
-        }
-
-        if code.isEmpty {
-            return .plain(reason: .empty, normalizedLanguage: normalizedLanguage(from: language))
-        }
-
-        if code.count > maxHighlightedCodeCharacterCount {
-            return .plain(reason: .tooManyCharacters, normalizedLanguage: normalizedLanguage(from: language))
-        }
-
-        if lineCount(in: code, stoppingAfter: maxHighlightedCodeLineCount) > maxHighlightedCodeLineCount {
-            return .plain(reason: .tooManyLines, normalizedLanguage: normalizedLanguage(from: language))
-        }
-
-        if containsLineLongerThan(maxHighlightedCodeLineLength, in: code) {
-            return .plain(reason: .lineTooLong, normalizedLanguage: normalizedLanguage(from: language))
-        }
-
-        guard let normalizedLanguage = normalizedLanguage(from: language) else {
-            return .plain(reason: .missingLanguage, normalizedLanguage: nil)
-        }
-
-        if highRiskLanguages.contains(normalizedLanguage) {
-            return .plain(reason: .highRiskLanguage, normalizedLanguage: normalizedLanguage)
-        }
-
-        if splashSwiftLanguages.contains(normalizedLanguage) {
-            let engine: MarkdownHighlightEngine = containsLineLongerThan(maxSplashLineLength, in: code) ? .highlightr : .splashSwift
-            return .highlight(language: normalizedLanguage, engine: engine)
-        }
-
-        if highlightrLanguages.contains(normalizedLanguage) {
-            return .highlight(language: normalizedLanguage, engine: .highlightr)
-        }
-
-        return .plain(reason: .unsupportedLanguage, normalizedLanguage: normalizedLanguage)
+    static func fitsSizeLimits(_ code: String) -> Bool {
+        code.count <= maxHighlightedCodeCharacterCount
+            && lineCount(in: code, stoppingAfter: maxHighlightedCodeLineCount) <= maxHighlightedCodeLineCount
+            && !containsLineLongerThan(maxHighlightedCodeLineLength, in: code)
     }
 
     static func canHighlight(language: String?) -> Bool {
@@ -1012,38 +892,11 @@ enum MarkdownHighlightPolicy {
     }
 
     static func normalizedLanguage(from language: String?) -> String? {
-        guard let token = language?
-            .split(whereSeparator: { $0.isWhitespace })
-            .first
-            .map(String.init)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .nilIfEmpty
-        else {
-            return nil
-        }
-
-        return languageAliases[token] ?? token
+        languageToken(from: language).map { languageAliases[$0] ?? $0 }
     }
 
-    static func languageLogCategory(for normalizedLanguage: String?) -> String {
-        guard let normalizedLanguage else {
-            return "missing"
-        }
-
-        if splashSwiftLanguages.contains(normalizedLanguage) {
-            return "splashSwift"
-        }
-
-        if highlightrLanguages.contains(normalizedLanguage) {
-            return "highlightr"
-        }
-
-        if highRiskLanguages.contains(normalizedLanguage) {
-            return "highRisk"
-        }
-
-        return "unsupported"
+    static func languageToken(from language: String?) -> String? {
+        language?.split(whereSeparator: \.isWhitespace).first?.lowercased()
     }
 
     static func lineCount(in text: String, stoppingAfter limit: Int? = nil) -> Int {
@@ -1125,11 +978,6 @@ struct MarkdownCodeHighlightRequest: Equatable {
     let isStreaming: Bool
 }
 
-enum MarkdownCodeHighlightResult {
-    case highlighted(NSAttributedString)
-    case plain(reason: MarkdownHighlightFallbackReason, normalizedLanguage: String?)
-}
-
 actor MarkdownCodeHighlighter {
     static let shared = MarkdownCodeHighlighter()
 
@@ -1149,45 +997,26 @@ actor MarkdownCodeHighlighter {
         return cache.object(forKey: Self.cacheKey(for: request))
     }
 
-    func highlightedCode(for request: MarkdownCodeHighlightRequest) -> MarkdownCodeHighlightResult {
-        if let cached = cachedHighlight(for: request) {
-            return .highlighted(cached)
-        }
+    func highlightedCode(for request: MarkdownCodeHighlightRequest) -> NSAttributedString? {
+        if let cached = cachedHighlight(for: request) { return cached }
 
-        let decision = MarkdownHighlightPolicy.decision(
-            for: request.code,
-            language: request.language,
-            isStreaming: request.isStreaming
-        )
+        guard !request.isStreaming, !request.code.isEmpty, !Task.isCancelled,
+              let language = MarkdownHighlightPolicy.normalizedLanguage(from: request.language),
+              MarkdownHighlightPolicy.canHighlight(language: language),
+              MarkdownHighlightPolicy.fitsSizeLimits(request.code)
+        else { return nil }
 
-        if case .highlight(let normalizedLanguage, _) = decision, Task.isCancelled {
-            return .plain(reason: .cancelled, normalizedLanguage: normalizedLanguage)
-        }
-
-        let highlighted: NSAttributedString
-        switch decision {
-        case .highlight(_, .splashSwift):
-            highlighted = SplashSwiftCodeHighlighter.highlightedAttributedString(
-                for: request.code,
-                colorScheme: request.colorScheme
-            )
-        case .highlight(let normalizedLanguage, .highlightr):
-            guard let result = highlightr(for: request.colorScheme)?.highlight(
-                request.code,
-                as: normalizedLanguage,
-                fastRender: true
-            ) else {
-                return .plain(reason: .highlighterUnavailable, normalizedLanguage: normalizedLanguage)
-            }
-            highlighted = result
-        case .plain(let reason, let normalizedLanguage):
-            return .plain(reason: reason, normalizedLanguage: normalizedLanguage)
-        }
+        let usesSplash = language == "swift"
+            && !MarkdownHighlightPolicy.containsLineLongerThan(MarkdownHighlightPolicy.maxSplashLineLength, in: request.code)
+        let result = usesSplash
+            ? SplashSwiftCodeHighlighter.highlightedAttributedString(for: request.code, colorScheme: request.colorScheme)
+            : highlightr(for: request.colorScheme)?.highlight(request.code, as: language, fastRender: true)
+        guard let highlighted = result else { return nil }
 
         let frozen = Self.removingAbsoluteFonts(from: highlighted)
         let key = Self.cacheKey(for: request)
         cache.setObject(frozen, forKey: key, cost: key.length + frozen.length)
-        return .highlighted(frozen)
+        return frozen
     }
 
     private func highlightr(for colorScheme: ColorScheme) -> Highlightr? {
@@ -1243,9 +1072,6 @@ private enum SplashSwiftCodeHighlighter {
 
 private struct PlainMarkdownFallbackView: View {
     let content: String
-    let reason: MarkdownContentFallbackReason
-
-    private let logger = Logger.hermesMarkdownRendering
 
     var body: some View {
         Text(verbatim: content)
@@ -1254,11 +1080,6 @@ private struct PlainMarkdownFallbackView: View {
             .foregroundStyle(.appPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .responseTextSelectionPolicy()
-            .onAppear {
-                logger.info(
-                    "Markdown plain fallback reason=\(reason.rawValue, privacy: .public) characters=\(content.count, privacy: .public) lines=\(MarkdownHighlightPolicy.lineCount(in: content), privacy: .public)"
-                )
-            }
     }
 }
 
@@ -1484,19 +1305,6 @@ struct TableCellWidthCap: Layout {
             proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
         )
     }
-}
-
-private extension String {
-    var nilIfEmpty: String? {
-        isEmpty ? nil : self
-    }
-}
-
-private extension Logger {
-    static let hermesMarkdownRendering = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "HermesMobile",
-        category: "MarkdownRendering"
-    )
 }
 
 private struct SelectableMarkdownHeading: View {

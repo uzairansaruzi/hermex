@@ -390,7 +390,7 @@ private struct AppearanceCodePreview: View {
         .accessibilityHidden(true)
         .task(id: request) {
             let request = request
-            if case .highlighted(let text) = await MarkdownCodeHighlighter.shared.highlightedCode(for: request),
+            if let text = await MarkdownCodeHighlighter.shared.highlightedCode(for: request),
                !Task.isCancelled {
                 highlight = (request, text)
             }
