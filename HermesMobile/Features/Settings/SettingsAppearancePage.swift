@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SettingsAppearancePage: View {
-    @AppStorage(AppTheme.storageKey) private var appThemeRawValue = AppTheme.system.rawValue
+    @AppStorage(AppTheme.storageKey) private var appTheme = AppTheme.system
     @AppStorage(AppAppearanceSettings.lightThemeKey) private var lightTheme = ColorTheme.default
     @AppStorage(AppAppearanceSettings.darkThemeKey) private var darkTheme = ColorTheme.default
     @AppStorage(AppAppearanceSettings.accentHexKey) private var accentHex: String?
@@ -94,9 +94,9 @@ struct SettingsAppearancePage: View {
     }
 
     private var schemePicker: some View {
-        Picker("Color Scheme", selection: $appThemeRawValue) {
+        Picker("Color Scheme", selection: $appTheme) {
             ForEach(AppTheme.allCases) { theme in
-                Text(theme.title).tag(theme.rawValue)
+                Text(theme.title).tag(theme)
             }
         }
     }

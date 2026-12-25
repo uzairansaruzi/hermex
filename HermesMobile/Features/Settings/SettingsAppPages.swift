@@ -1,15 +1,15 @@
 import SwiftUI
 
 struct SettingsComposerPage: View {
-    @AppStorage(StreamingSendBehavior.storageKey) private var streamingSendBehaviorRawValue = StreamingSendBehavior.steer.rawValue
-    @AppStorage(ComposerSTTProviderPreference.storageKey) private var sttProviderPreferenceRawValue = ComposerSTTProviderPreference.defaultValue.rawValue
+    @AppStorage(StreamingSendBehavior.storageKey) private var streamingSendBehavior = StreamingSendBehavior.steer
+    @AppStorage(ComposerSTTProviderPreference.storageKey) private var sttProviderPreference = ComposerSTTProviderPreference.defaultValue
 
     var body: some View {
         AppList {
             Section {
-                Picker(selection: $streamingSendBehaviorRawValue) {
+                Picker(selection: $streamingSendBehavior) {
                     ForEach(StreamingSendBehavior.allCases) { behavior in
-                        Text(behavior.settingsDescription).tag(behavior.rawValue)
+                        Text(behavior.settingsDescription).tag(behavior)
                     }
                 } label: {
                     SettingsLabel(
@@ -26,9 +26,9 @@ struct SettingsComposerPage: View {
             .id(SettingsTarget.sending)
 
             Section {
-                Picker(selection: $sttProviderPreferenceRawValue) {
+                Picker(selection: $sttProviderPreference) {
                     ForEach(ComposerSTTProviderPreference.allCases) { preference in
-                        Text(preference.title).tag(preference.rawValue)
+                        Text(preference.title).tag(preference)
                     }
                 } label: {
                     SettingsLabel(
@@ -91,7 +91,7 @@ struct SettingsChatPage: View {
             .id(SettingsTarget.messages)
 
             Section {
-                SettingsToggle(ChatTranscriptDisplaySettings.rtlChatLayoutEnabledKey, default: ChatTranscriptDisplaySettings.rtlChatLayoutDefaultEnabled,
+                SettingsToggle(ChatTranscriptDisplaySettings.rtlChatLayoutEnabledKey, default: ChatTranscriptDisplaySettings.isRightToLeftLanguage(),
                                "Right-to-Left Chat Layout", systemImage: "text.alignright")
             }
             .id(SettingsTarget.readingDirection)

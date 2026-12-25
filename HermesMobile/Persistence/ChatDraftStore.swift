@@ -131,9 +131,7 @@ protocol ChatDraftPersisting: Sendable {
 }
 
 actor ChatDraftFilePersistence: ChatDraftPersisting {
-    #if os(iOS)
     static let fileProtectionType = FileProtectionType.completeUntilFirstUserAuthentication
-    #endif
 
     private struct Document: Codable {
         let version: Int?
@@ -352,12 +350,10 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
     }
 
     private func setProtectedFileAttributes(at url: URL) throws {
-        #if os(iOS)
         try fileManager.setAttributes(
             [.protectionKey: Self.fileProtectionType],
             ofItemAtPath: url.path
         )
-        #endif
     }
 }
 

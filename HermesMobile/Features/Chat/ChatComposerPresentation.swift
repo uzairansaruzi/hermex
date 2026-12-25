@@ -276,9 +276,7 @@ struct ChatComposerActionAppearance {
     let tint: (fill: Color, label: Color)
 
     private var usesTheme: Bool {
-        PrimaryActionTintSettings.usesThemeColor(
-            isEnabled: tintsPrimaryActions, controlIsEnabled: !isDisabled
-        )
+        tintsPrimaryActions && !isDisabled
     }
 
     var background: Color {

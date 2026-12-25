@@ -903,10 +903,7 @@ struct SessionListView: View {
     }
 
     private var newSessionButtonUsesThemeColor: Bool {
-        PrimaryActionTintSettings.usesThemeColor(
-            isEnabled: tintsPrimaryActions,
-            controlIsEnabled: !viewModel.isViewingCachedData
-        )
+        tintsPrimaryActions && !viewModel.isViewingCachedData
     }
 
     private var newSessionButtonSolidThemeFill: Color? {

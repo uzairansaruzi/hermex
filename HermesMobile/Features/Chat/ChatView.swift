@@ -321,13 +321,13 @@ struct ChatView: View {
     @AppStorage(AppHaptics.streamingPulseIsEnabledKey) private var isStreamingPulseEnabled = false
     @AppStorage(SessionChatPreferences.dismissKeyboardKey) private var dismissKeyboardAfterSend = false
     @AppStorage(SessionChatPreferences.completionPositionKey) private var completionPosition = SessionChatPreferences.CompletionPosition.latest
-    @AppStorage(StreamingSendBehavior.storageKey) private var streamingSendBehaviorRawValue = StreamingSendBehavior.steer.rawValue
+    @AppStorage(StreamingSendBehavior.storageKey) private var streamingSendBehavior = StreamingSendBehavior.steer
     @AppStorage(ResponseCompletionNotifications.isEnabledKey) private var isResponseCompletionNotificationsEnabled = false
     @AppStorage(AgentRunLiveActivityPrivacy.showsResponseExcerptsKey) private var showsLiveActivityResponseExcerpts = false
     @AppStorage(HermesReplySpeech.enabledKey) private var readRepliesAloud = false
     @AppStorage(ChatTranscriptDisplaySettings.thinkingAndToolCardsKey) private var thinkingAndToolCards = ThinkingAndToolCards.collapsed
     @AppStorage(ChatTranscriptDisplaySettings.foldsSettledTurnsKey) private var foldsSettledTurns = true
-    @AppStorage(ChatTranscriptDisplaySettings.rtlChatLayoutEnabledKey) private var rtlChatLayoutEnabled = ChatTranscriptDisplaySettings.rtlChatLayoutDefaultEnabled
+    @AppStorage(ChatTranscriptDisplaySettings.rtlChatLayoutEnabledKey) private var rtlChatLayoutEnabled = ChatTranscriptDisplaySettings.isRightToLeftLanguage()
     @AppStorage(SectionVisibilitySettings.chatFilesKey) private var showsFilesButton = true
     @AppStorage(SectionVisibilitySettings.chatGitKey) private var showsGitControls = true
 
@@ -626,7 +626,7 @@ struct ChatView: View {
                     Task { await sendDraftMessage(behavior: .steer) }
                 }
             },
-            streamingSendBehavior: StreamingSendBehavior.storedValue(streamingSendBehaviorRawValue),
+            streamingSendBehavior: streamingSendBehavior,
             onSend: { behavior in
                 Task { await sendDraftMessage(behavior: behavior) }
             },
@@ -2729,7 +2729,7 @@ struct ChatView: View {
     }
 
     private var chatLayoutDirection: LayoutDirection {
-        ChatTranscriptDisplaySettings.chatLayoutDirection(rtlEnabled: rtlChatLayoutEnabled)
+        rtlChatLayoutEnabled ? .rightToLeft : .leftToRight
     }
 
     private var shouldFollowLatestMessage: Bool {
@@ -2748,12 +2748,9 @@ struct ChatView: View {
     }
 
     private var workingRowStartedAt: Date? {
-        ChatWorkingRowPolicy.startedAt(
-            activeRunStartedAt: viewModel.activeRunStartedAt,
-            isCancellingStream: viewModel.isCancellingStream,
-            hasPendingClarificationPrompt: viewModel.clarificationPrompt != nil || viewModel.approvalPrompt != nil
-                || viewModel.isWaitingForUser
-        )
+        guard !viewModel.isCancellingStream, viewModel.clarificationPrompt == nil, viewModel.approvalPrompt == nil,
+              !viewModel.isWaitingForUser else { return nil }
+        return viewModel.activeRunStartedAt
     }
 
     private var transcriptBottomInsetHeight: CGFloat {
@@ -3197,7 +3194,7 @@ struct ChatView: View {
 
         let outcome: ChatSendOutcome
         if viewModel.activeStreamID != nil {
-            let behavior = behavior ?? StreamingSendBehavior.storedValue(streamingSendBehaviorRawValue)
+            let behavior = behavior ?? streamingSendBehavior
             if ChatScrollPolicy.streamingSendReArmsFollow(behavior) {
                 prepareTranscriptForExplicitSend()
             }

@@ -2,9 +2,7 @@ import CryptoKit
 import Foundation
 import SwiftUI
 import UserNotifications
-#if canImport(UIKit)
 import UIKit
-#endif
 
 enum TipJar {
     static let dismissedReleaseKey = "tipJar.dismissedRelease"
@@ -52,10 +50,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .dark:
             .dark
         }
-    }
-
-    static func storedValue(_ rawValue: String) -> AppTheme {
-        AppTheme(rawValue: rawValue) ?? .system
     }
 }
 
@@ -160,12 +154,13 @@ enum HeaderLogoColor {
     }
 
     static func prefersDarkForeground(for rawValue: String) -> Bool {
-        guard let components = rgbComponents(for: rawValue) else {
-            return true
-        }
+        guard let color = UIColor(hexRGB: rawValue) else { return true }
 
-        let luminance = (0.2126 * components.red) + (0.7152 * components.green) + (0.0722 * components.blue)
-        return luminance > 0.62
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        color.getRed(&red, green: &green, blue: &blue, alpha: nil)
+        return (0.2126 * red) + (0.7152 * green) + (0.0722 * blue) > 0.62
     }
 
     static func displayName(for rawValue: String) -> String {
@@ -183,7 +178,6 @@ enum HeaderLogoColor {
     }
 
     static func hexString(from color: Color) -> String? {
-        #if canImport(UIKit)
         let uiColor = UIColor(color)
         var red: CGFloat = 0
         var green: CGFloat = 0
@@ -195,51 +189,22 @@ enum HeaderLogoColor {
         }
 
         return hexString(red: red, green: green, blue: blue)
-        #else
-        return nil
-        #endif
     }
 
     private static func clampedByte(_ component: CGFloat) -> Int {
         min(255, max(0, Int(round(component * 255))))
     }
-
-    private static func rgbComponents(for rawValue: String) -> (red: Double, green: Double, blue: Double)? {
-        guard let hex = normalizedHex(rawValue),
-              let value = UInt32(String(hex.dropFirst()), radix: 16)
-        else {
-            return rgbComponents(for: defaultHex)
-        }
-
-        return (
-            Double((value & 0xFF0000) >> 16) / 255.0,
-            Double((value & 0x00FF00) >> 8) / 255.0,
-            Double(value & 0x0000FF) / 255.0
-        )
-    }
 }
 
 extension Color {
     init?(hexRGB rawValue: String) {
-        guard let hex = HeaderLogoColor.normalizedHex(rawValue),
-              let value = UInt32(String(hex.dropFirst()), radix: 16) else {
-            return nil
-        }
-
-        self.init(
-            red: Double((value & 0xFF0000) >> 16) / 255.0,
-            green: Double((value & 0x00FF00) >> 8) / 255.0,
-            blue: Double(value & 0x0000FF) / 255.0
-        )
+        guard let color = UIColor(hexRGB: rawValue) else { return nil }
+        self.init(uiColor: color)
     }
 }
 
 enum PrimaryActionTintSettings {
     static let isEnabledKey = "appearance.tintsPrimaryActionsWithThemeColor"
-
-    static func usesThemeColor(isEnabled: Bool, controlIsEnabled: Bool) -> Bool {
-        isEnabled && controlIsEnabled
-    }
 
     static func colors(accentHex: String?, serverHex: String) -> (fill: Color, label: Color) {
         if accentHex.flatMap(HeaderLogoColor.normalizedHex) != nil {
@@ -316,23 +281,11 @@ enum ChatTranscriptDisplaySettings {
 
     static let rtlChatLayoutEnabledKey = "chatTranscript.rtlChatLayoutEnabled"
 
-    static func chatLayoutDirection(rtlEnabled: Bool) -> LayoutDirection {
-        rtlEnabled ? .rightToLeft : .leftToRight
-    }
-
     static func isRightToLeftLanguage(
         preferredLanguages: [String] = Locale.preferredLanguages
     ) -> Bool {
         guard let primary = preferredLanguages.first else { return false }
         return Locale.Language(identifier: primary).characterDirection == .rightToLeft
-    }
-
-    static var rtlChatLayoutDefaultEnabled: Bool {
-        isRightToLeftLanguage()
-    }
-
-    static func isCardExpanded(userToggled: Bool?, startsExpanded: Bool) -> Bool {
-        userToggled ?? startsExpanded
     }
 
     static func shouldUseStreamingBubbleRendering(
@@ -377,12 +330,6 @@ enum BotModeGate {
 
     static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: isEnabledKey)
-    }
-}
-
-enum RTLLayout {
-    static func horizontalOffset(_ x: CGFloat, isRightToLeft: Bool) -> CGFloat {
-        isRightToLeft ? -x : x
     }
 }
 
@@ -502,19 +449,6 @@ enum ChatActiveRunStatusPolicy {
 
         guard hasActiveStream else { return nil }
         return ChatActiveRunStatusPresentation(kind: .active, startedAt: activeRunStartedAt, isCompacting: isCompacting)
-    }
-}
-
-enum ChatWorkingRowPolicy {
-    static func startedAt(
-        activeRunStartedAt: Date?,
-        isCancellingStream: Bool,
-        hasPendingClarificationPrompt: Bool
-    ) -> Date? {
-        guard let activeRunStartedAt, !isCancellingStream, !hasPendingClarificationPrompt else {
-            return nil
-        }
-        return activeRunStartedAt
     }
 }
 
@@ -757,10 +691,6 @@ enum StreamingSendBehavior: String, CaseIterable, Identifiable, SendChoice {
             String(localized: "Send after response")
         }
     }
-
-    static func storedValue(_ rawValue: String) -> StreamingSendBehavior {
-        StreamingSendBehavior(rawValue: rawValue) ?? .steer
-    }
 }
 
 enum ComposerSTTProviderPreference: String, CaseIterable, Identifiable {
@@ -784,8 +714,12 @@ enum ComposerSTTProviderPreference: String, CaseIterable, Identifiable {
         }
     }
 
-    static func storedValue(_ rawValue: String) -> ComposerSTTProviderPreference {
-        ComposerSTTProviderPreference(rawValue: rawValue) ?? defaultValue
+    var order: [ComposerSTTProvider] {
+        switch self {
+        case .serverFirst: [.server, .onDevice]
+        case .onDeviceFirst: [.onDevice, .server]
+        case .onDeviceOnly: [.onDevice]
+        }
     }
 }
 
@@ -800,20 +734,7 @@ enum ComposerSTTProviderPolicy {
         serverConfigured: Bool,
         onDeviceSupported: Bool
     ) -> [ComposerSTTProvider] {
-        switch preference {
-        case .serverFirst:
-            return compactProviders(
-                (.server, serverConfigured),
-                (.onDevice, onDeviceSupported)
-            )
-        case .onDeviceFirst:
-            return compactProviders(
-                (.onDevice, onDeviceSupported),
-                (.server, serverConfigured)
-            )
-        case .onDeviceOnly:
-            return compactProviders((.onDevice, onDeviceSupported))
-        }
+        preference.order.filter { $0 == .server ? serverConfigured : onDeviceSupported }
     }
 
     static func fallbackProvider(
@@ -822,27 +743,13 @@ enum ComposerSTTProviderPolicy {
         serverConfigured: Bool,
         onDeviceSupported: Bool
     ) -> ComposerSTTProvider? {
-        let providers = orderedProviders(
+        orderedProviders(
             preference: preference,
             serverConfigured: serverConfigured,
             onDeviceSupported: onDeviceSupported
         )
-        guard let failedIndex = providers.firstIndex(of: failedProvider) else {
-            return nil
-        }
-
-        let fallbackIndex = providers.index(after: failedIndex)
-        guard fallbackIndex < providers.endIndex else {
-            return nil
-        }
-        return providers[fallbackIndex]
-    }
-
-    private static func compactProviders(
-        _ candidates: (ComposerSTTProvider, Bool)...
-    ) -> [ComposerSTTProvider] {
-        candidates.compactMap { provider, isAvailable in
-            isAvailable ? provider : nil
-        }
+        .drop { $0 != failedProvider }
+        .dropFirst()
+        .first
     }
 }

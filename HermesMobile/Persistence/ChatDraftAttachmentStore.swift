@@ -31,9 +31,7 @@ enum ChatDraftAttachmentReadFailure: Equatable {
 actor ChatDraftAttachmentStore: ChatDraftAttachmentStoring {
     static let shared = ChatDraftAttachmentStore()
 
-    #if os(iOS)
     static let fileProtectionType = FileProtectionType.completeUntilFirstUserAuthentication
-    #endif
 
     private static let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "HermesMobile",
@@ -116,12 +114,10 @@ actor ChatDraftAttachmentStore: ChatDraftAttachmentStoring {
     }
 
     private func setProtectedFileAttributes(at url: URL) throws {
-        #if os(iOS)
         try fileManager.setAttributes(
             [.protectionKey: Self.fileProtectionType],
             ofItemAtPath: url.path
         )
-        #endif
     }
 
     private func fileURL(for fileName: String) throws -> URL {

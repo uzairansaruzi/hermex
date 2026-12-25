@@ -103,11 +103,8 @@ import UIKit
     }
 
     private static var themeStyle: UIUserInterfaceStyle {
-        switch AppTheme.storedValue(UserDefaults.standard.string(forKey: AppTheme.storageKey) ?? "") {
-        case .system: .unspecified
-        case .light: .light
-        case .dark: .dark
-        }
+        let theme = UserDefaults.standard.string(forKey: AppTheme.storageKey).flatMap(AppTheme.init)
+        return UIUserInterfaceStyle(theme?.colorScheme)
     }
 }
 
