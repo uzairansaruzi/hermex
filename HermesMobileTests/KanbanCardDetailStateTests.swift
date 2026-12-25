@@ -215,17 +215,14 @@ final class KanbanCardDetailStateTests: XCTestCase {
 }
 
 private extension KanbanCardDetailEnvelope {
-    static let baseline: Self = decodeDetail(
+    static let baseline: Self = kanbanDecode(
         #"{"task":{"id":"CARD-1","title":"One","status":"ready"},"comments":[],"events":[],"links":{"parents":[],"children":[]},"runs":[],"read_only":false}"#
     )
-    static let withComment: Self = decodeDetail(
+    static let withComment: Self = kanbanDecode(
         #"{"task":{"id":"CARD-1","title":"One","status":"done"},"comments":[{"id":1,"body":"Ready for review"}],"events":[],"links":{"parents":[],"children":[]},"runs":[],"read_only":false}"#
     )
-    static let done: Self = decodeDetail(
+    static let done: Self = kanbanDecode(
         #"{"task":{"id":"CARD-1","title":"One","status":"done"},"comments":[],"read_only":false}"#
-    )
-    static let otherServer: Self = decodeDetail(
-        #"{"task":{"id":"CARD-2","title":"Two","status":"ready"},"comments":[],"read_only":false}"#
     )
 }
 
@@ -241,8 +238,4 @@ private extension KanbanAddCommentResponse {
 private extension KanbanWorkerLog {
     static let absent: Self = kanbanDecode(#"{"task_id":"CARD-1","exists":false,"size_bytes":0,"content":"","truncated":false}"#)
     static let truncatedFixture: Self = kanbanDecode(#"{"task_id":"CARD-1","exists":true,"size_bytes":70000,"content":"tail","truncated":true}"#)
-}
-
-private func decodeDetail(_ json: String) -> KanbanCardDetailEnvelope {
-    kanbanDecode(json)
 }

@@ -342,44 +342,24 @@ final class KanbanFeatureStateTests: XCTestCase {
     }
 
     func testBoardRowPresentationSeparatesLocalBrowsingFromApplicableMenuActions() {
-        let ordinary: KanbanBoard = kanbanDecode(
-            #"{"slug":"release","name":"Release"}"#
-        )
-        let ordinaryPresentation = KanbanBoardRowPresentation(
-            board: ordinary,
-            selectedBoardSlug: "main",
-            sharedActiveBoardSlug: "main",
-            canManageBoards: true
-        )
-        XCTAssertEqual(ordinaryPresentation.browseSlug, "release")
-        XCTAssertEqual(ordinaryPresentation.actions, [.edit, .makeActive, .archive])
-        XCTAssertTrue(ordinaryPresentation.mutationsAreEnabled)
-        XCTAssertFalse(ordinaryPresentation.isBrowsing)
-        XCTAssertFalse(ordinaryPresentation.isActive)
-
-        let activePresentation = KanbanBoardRowPresentation(
-            board: ordinary,
-            selectedBoardSlug: "release",
-            sharedActiveBoardSlug: "release",
-            canManageBoards: true
-        )
-        XCTAssertNil(activePresentation.browseSlug)
-        XCTAssertEqual(activePresentation.actions, [.edit, .archive])
-        XCTAssertTrue(activePresentation.isActive)
-        XCTAssertTrue(activePresentation.isBrowsing)
-
-        let defaultBoard: KanbanBoard = kanbanDecode(
-            #"{"slug":"default","name":"Default"}"#
-        )
-        let defaultPresentation = KanbanBoardRowPresentation(
-            board: defaultBoard,
-            selectedBoardSlug: "release",
-            sharedActiveBoardSlug: "release",
-            canManageBoards: true
-        )
-        XCTAssertEqual(defaultPresentation.browseSlug, "default")
-        XCTAssertEqual(defaultPresentation.actions, [.edit, .makeActive])
-        XCTAssertFalse(defaultPresentation.actions.contains(.archive))
+        let rows: [(board: String, selected: String, active: String, browses: String?, actions: [KanbanBoardRowAction])] = [
+            ("release", "main", "main", "release", [.edit, .makeActive, .archive]),
+            ("release", "release", "release", nil, [.edit, .archive]),
+            ("default", "release", "release", "default", [.edit, .makeActive])
+        ]
+        for row in rows {
+            let presentation = KanbanBoardRowPresentation(
+                board: kanbanDecode(#"{"slug":"\#(row.board)"}"#),
+                selectedBoardSlug: row.selected,
+                sharedActiveBoardSlug: row.active,
+                canManageBoards: true
+            )
+            XCTAssertEqual(presentation.browseSlug, row.browses, "\(row)")
+            XCTAssertEqual(presentation.actions, row.actions, "\(row)")
+            XCTAssertEqual(presentation.isBrowsing, row.selected == row.board, "\(row)")
+            XCTAssertEqual(presentation.isActive, row.active == row.board, "\(row)")
+            XCTAssertTrue(presentation.mutationsAreEnabled, "\(row)")
+        }
     }
 
     func testARetriedCardsAgeCountsFromItsCurrentRun() {
@@ -1188,13 +1168,7 @@ final class KanbanFeatureStateTests: XCTestCase {
         await state.load()
 
         let creation = Task {
-            await state.createBoard(KanbanCreateBoardRequest(
-                slug: "release",
-                name: "Release",
-                description: "",
-                icon: "",
-                color: ""
-            ))
+            await state.createBoard(KanbanFixtures.createRelease)
         }
         await fulfillment(of: [heldCreate], timeout: 5)
         XCTAssertEqual(state.boardMutationState?.phase, .updating)
@@ -1271,13 +1245,7 @@ final class KanbanFeatureStateTests: XCTestCase {
 
         XCTAssertEqual(state.state, .partial)
         XCTAssertFalse(state.canManageBoards)
-        await state.createBoard(KanbanCreateBoardRequest(
-            slug: "release",
-            name: "Release",
-            description: "",
-            icon: "",
-            color: ""
-        ))
+        await state.createBoard(KanbanFixtures.createRelease)
         XCTAssertEqual(client.createBoard.count, 0)
     }
 
@@ -1339,13 +1307,7 @@ final class KanbanFeatureStateTests: XCTestCase {
         await state.archiveBoard(slug: "default")
         XCTAssertEqual(client.archiveBoard.count, 0)
 
-        await state.createBoard(KanbanCreateBoardRequest(
-            slug: "release",
-            name: "Release",
-            description: "",
-            icon: "",
-            color: ""
-        ))
+        await state.createBoard(KanbanFixtures.createRelease)
 
         XCTAssertEqual(state.boardMutationState?.phase, .succeeded)
         XCTAssertEqual(state.selectedBoardSlug, "default")
@@ -1406,13 +1368,7 @@ final class KanbanFeatureStateTests: XCTestCase {
         await state.load()
 
         let creation = Task {
-            await state.createBoard(KanbanCreateBoardRequest(
-                slug: "release",
-                name: "Release",
-                description: "",
-                icon: "",
-                color: ""
-            ))
+            await state.createBoard(KanbanFixtures.createRelease)
         }
         await fulfillment(of: [heldCreate], timeout: 5)
         XCTAssertEqual(state.boardMutationState?.phase, .updating)
@@ -1447,13 +1403,7 @@ final class KanbanFeatureStateTests: XCTestCase {
         )
 
         await state.load()
-        await state.createBoard(KanbanCreateBoardRequest(
-            slug: "release",
-            name: "Release",
-            description: "",
-            icon: "",
-            color: ""
-        ))
+        await state.createBoard(KanbanFixtures.createRelease)
 
         XCTAssertEqual(state.state, .partial)
         XCTAssertEqual(state.unavailableWriteCapabilities, [.boardManagement])
@@ -1537,6 +1487,7 @@ private func bulkSnapshot(firstStatus: String, secondStatus: String) -> KanbanBo
 }
 
 private enum KanbanFixtures {
+    static let createRelease = KanbanCreateBoardRequest(slug: "release", name: "Release", description: "", icon: "", color: "")
     static let configuration: KanbanConfiguration = kanbanDecode(#"{"columns":["triage","todo","ready","running","blocked","done"],"read_only":false}"#)
     static let boards: KanbanBoardsResponse = kanbanDecode(#"{"boards":[{"slug":"main","name":"Main"}],"current":"main","read_only":false}"#)
     static let readOnlyBoard: KanbanBoardsResponse = kanbanDecode(#"{"boards":[{"slug":"main","name":"Main","read_only":true}],"current":"main","read_only":false}"#)
