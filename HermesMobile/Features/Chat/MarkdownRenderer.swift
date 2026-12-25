@@ -786,7 +786,7 @@ actor MarkdownCodeHighlighter {
         else { return nil }
 
         let usesSplash = language == "swift"
-            && !MarkdownHighlightPolicy.containsLineLongerThan(MarkdownHighlightPolicy.maxSplashLineLength, in: request.code)
+            && MarkdownHighlightPolicy.lineMetrics(of: request.code).longest <= MarkdownHighlightPolicy.maxSplashLineLength
         let result = usesSplash
             ? SplashSwiftCodeHighlighter.highlightedAttributedString(for: request.code, colorScheme: request.colorScheme)
             : highlightr(for: request.colorScheme)?.highlight(request.code, as: language, fastRender: true)
