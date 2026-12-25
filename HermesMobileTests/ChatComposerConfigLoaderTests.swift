@@ -4,7 +4,7 @@ import XCTest
 final class ChatComposerConfigLoaderTests: APIClientTestCase {
     func testLoadUsesSessionProfileDefaultAndRefreshesCommands() async throws {
         let openRouterModel = "deepseek/deepseek-chat-v3-0324:free"
-        let requestPaths = ConfigRequestLog()
+        let requestPaths = LockedBox([String]())
         let client = makeClient { request in
             requestPaths.append(request.url?.path ?? "")
 
@@ -75,7 +75,7 @@ final class ChatComposerConfigLoaderTests: APIClientTestCase {
         XCTAssertNil(result.state.supportsReasoningEffort)
         XCTAssertEqual(result.state.workspaceSuggestions, ["/tmp/workspace"])
         XCTAssertEqual(result.state.agentCommands.map(\.name), ["status"])
-        let paths = requestPaths.values
+        let paths = requestPaths.value
         XCTAssertEqual(Array(paths.prefix(2)), ["/api/profiles", "/api/profile/switch"])
         XCTAssertEqual(
             Set(paths.dropFirst(2)),
@@ -203,7 +203,7 @@ final class ChatComposerConfigLoaderTests: APIClientTestCase {
     }
 
     func testLoadReturnsPartialStateAndStillRefreshesCommandsWhenConfigurationFails() async throws {
-        let requestPaths = ConfigRequestLog()
+        let requestPaths = LockedBox([String]())
         let client = makeClient { request in
             requestPaths.append(request.url?.path ?? "")
 
@@ -247,21 +247,8 @@ final class ChatComposerConfigLoaderTests: APIClientTestCase {
         XCTAssertEqual(result.state.agentCommands.map(\.name), ["status"])
         XCTAssertTrue(result.state.workspaceRoots.isEmpty)
         XCTAssertNil(result.state.currentWorkspace)
-        XCTAssertFalse(requestPaths.values.contains("/api/reasoning"))
-        XCTAssertEqual(requestPaths.values.first, "/api/profiles")
-    }
-}
-
-private final class ConfigRequestLog: @unchecked Sendable {
-    private let lock = NSLock()
-    private var paths: [String] = []
-
-    func append(_ path: String) {
-        lock.withLock { paths.append(path) }
-    }
-
-    var values: [String] {
-        lock.withLock { paths }
+        XCTAssertFalse(requestPaths.value.contains("/api/reasoning"))
+        XCTAssertEqual(requestPaths.value.first, "/api/profiles")
     }
 }
 

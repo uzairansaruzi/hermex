@@ -6,7 +6,7 @@ import XCTest
 @MainActor
 final class ChatTranscriptRenderBudgetTests: XCTestCase {
     func testTextOnlyTicksReRenderOnlyTheStreamingRow() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
         let ticks = ManualRevealTicks()
         let viewModel = try makeViewModel(settledReplies: 10, streamClient: streamClient, revealTick: ticks.tick)
         await viewModel.loadMessages()
@@ -44,7 +44,7 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
     }
 
     func testReasoningTicksReRenderOnlyTheActivityAnchor() async throws {
-        let streamClient = PacingSpySSEStreamingClient()
+        let streamClient = SpySSEStreamingClient()
         let ticks = ManualRevealTicks()
         let viewModel = try makeViewModel(settledReplies: 10, streamClient: streamClient, revealTick: ticks.tick)
         await viewModel.loadMessages()
@@ -115,7 +115,7 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
     }
 
     private func hostSettledReply(controls: TranscriptHostControls) async throws -> (UIWindow, String) {
-        let viewModel = try makeViewModel(settledReplies: 1, streamClient: PacingSpySSEStreamingClient(), revealTick: {})
+        let viewModel = try makeViewModel(settledReplies: 1, streamClient: SpySSEStreamingClient(), revealTick: {})
         await viewModel.loadMessages()
         let row = try XCTUnwrap(viewModel.displayedTranscriptMessages.last?.renderID)
         return (host(BudgetTranscriptHost(viewModel: viewModel, controls: controls)), row)
@@ -124,7 +124,7 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
     private func revealTick(
         _ number: Int,
         text: String,
-        streamClient: PacingSpySSEStreamingClient,
+        streamClient: SpySSEStreamingClient,
         ticks: ManualRevealTicks,
         viewModel: ChatViewModel,
         window: UIWindow
@@ -156,7 +156,7 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
     }
 
     func testFindAddsAnIncomingMatchInTheSameRowWithoutMovingTheReader() async throws {
-        let stream = PacingSpySSEStreamingClient()
+        let stream = SpySSEStreamingClient()
         let ticks = ManualRevealTicks()
         let model = try makeViewModel(settledReplies: 2, streamClient: stream, revealTick: ticks.tick)
         await model.loadMessages()
@@ -187,7 +187,7 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
     }
 
     func testFindKeepsItsSelectedMessageWhenEarlierHistoryLoads() async throws {
-        let model = try makeViewModel(settledReplies: 0, streamClient: PacingSpySSEStreamingClient(), revealTick: ManualRevealTicks().tick)
+        let model = try makeViewModel(settledReplies: 0, streamClient: SpySSEStreamingClient(), revealTick: ManualRevealTicks().tick)
         MockURLProtocol.requestHandler = { request in
             let earlier = request.url?.query?.contains("msg_before") == true
             return apiTestJSONResponse("""
@@ -216,7 +216,7 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
 
     func testSteppingBetweenFindMatchesDoesNotRedrawUnrelatedMessages() async throws {
         let ticks = ManualRevealTicks()
-        let model = try makeViewModel(settledReplies: 10, streamClient: PacingSpySSEStreamingClient(), revealTick: ticks.tick)
+        let model = try makeViewModel(settledReplies: 10, streamClient: SpySSEStreamingClient(), revealTick: ticks.tick)
         await model.loadMessages()
         let find = ChatFind()
         find.open()
@@ -244,7 +244,7 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
 
     private func makeViewModel(
         settledReplies: Int,
-        streamClient: PacingSpySSEStreamingClient,
+        streamClient: SpySSEStreamingClient,
         revealTick: @escaping @Sendable () async throws -> Void
     ) throws -> ChatViewModel {
         let turns = (0..<settledReplies).map { index in
@@ -272,8 +272,8 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
             server: server,
             client: APIClient(baseURL: server, session: URLSession(configuration: configuration)),
             streamClient: streamClient,
-            approvalStreamClient: PacingSpySSEStreamingClient(),
-            clarifyStreamClient: PacingSpySSEStreamingClient(),
+            approvalStreamClient: SpySSEStreamingClient(),
+            clarifyStreamClient: SpySSEStreamingClient(),
             streamingScrollCoalescingDelayNanoseconds: 1_000_000,
             streamingRevealTick: revealTick
         )
@@ -777,9 +777,9 @@ final class ChatTranscriptReflowTests: XCTestCase {
             session: SessionSummary(sessionId: "session-abc", title: "Reflow", workspace: "/tmp/workspace"),
             server: server,
             client: APIClient(baseURL: server, session: URLSession(configuration: configuration)),
-            streamClient: PacingSpySSEStreamingClient(),
-            approvalStreamClient: PacingSpySSEStreamingClient(),
-            clarifyStreamClient: PacingSpySSEStreamingClient()
+            streamClient: SpySSEStreamingClient(),
+            approvalStreamClient: SpySSEStreamingClient(),
+            clarifyStreamClient: SpySSEStreamingClient()
         )
     }
 }

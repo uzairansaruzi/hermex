@@ -3,21 +3,6 @@ import XCTest
 
 final class FilePathSearchTests: APIClientTestCase {
 
-    private final class RequestLog: @unchecked Sendable {
-        private let lock = NSLock()
-        private var paths: [String] = []
-
-        func record(_ path: String) {
-            lock.lock(); defer { lock.unlock() }
-            paths.append(path)
-        }
-
-        var listedPaths: [String] {
-            lock.lock(); defer { lock.unlock() }
-            return paths
-        }
-    }
-
     private func entryJSON(_ name: String, path: String, type: String, extra: String = "") -> String {
         #"{"name": "\#(name)", "path": "\#(path)", "type": "\#(type)", "is_dir": \#(type == "dir")\#(extra)}"#
     }
@@ -38,11 +23,11 @@ final class FilePathSearchTests: APIClientTestCase {
         return components?.queryItems?.first { $0.name == "path" }?.value ?? "."
     }
 
-    private func makeListingClient(log: RequestLog, failingPaths: Set<String> = []) -> APIClient {
+    private func makeListingClient(log: LockedBox<[String]>, failingPaths: Set<String> = []) -> APIClient {
         makeClient { [self] request in
             XCTAssertEqual(request.url?.path, "/api/list")
             let path = listedPath(in: request)
-            log.record(path)
+            log.append(path)
             if failingPaths.contains(path) {
                 return apiTestJSONResponse(#"{"error": "boom"}"#, for: request, status: 500)
             }
@@ -55,12 +40,12 @@ final class FilePathSearchTests: APIClientTestCase {
 
     @MainActor
     func testAnEmptyQueryListsTheWorkspaceRootFoldersFirst() async {
-        let log = RequestLog()
+        let log = LockedBox([String]())
         let search = ComposerFilePathSearch()
 
         await search.search("", sessionID: "s1", apiClient: makeListingClient(log: log))
 
-        XCTAssertEqual(log.listedPaths, ["."])
+        XCTAssertEqual(log.value, ["."])
         XCTAssertEqual(search.matches.map(\.path), ["src", "README.md"])
         XCTAssertEqual(search.matches.first?.isDirectory, true)
         XCTAssertFalse(search.isLoading)
@@ -68,32 +53,32 @@ final class FilePathSearchTests: APIClientTestCase {
 
     @MainActor
     func testAPathQueryListsOnlyTheFolderItNamesAndRanksItsEntries() async {
-        let log = RequestLog()
+        let log = LockedBox([String]())
         let search = ComposerFilePathSearch()
 
         await search.search("src/Ch", sessionID: "s1", apiClient: makeListingClient(log: log))
 
-        XCTAssertEqual(log.listedPaths, ["src"])
+        XCTAssertEqual(log.value, ["src"])
         XCTAssertEqual(search.matches.map(\.path), ["src/Chat", "src/chores.md"])
         XCTAssertEqual(search.matches.first?.parentPath, "src")
     }
 
     @MainActor
     func testARepeatedFolderIsListedOnlyOnce() async {
-        let log = RequestLog()
+        let log = LockedBox([String]())
         let search = ComposerFilePathSearch()
         let client = makeListingClient(log: log)
 
         await search.search("", sessionID: "s1", apiClient: client)
         await search.search("RE", sessionID: "s1", apiClient: client)
 
-        XCTAssertEqual(log.listedPaths, ["."])
+        XCTAssertEqual(log.value, ["."])
         XCTAssertEqual(search.matches.map(\.path), ["README.md"])
     }
 
     @MainActor
     func testAnEntryWhoseNameHoldsASpaceIsNeverOffered() async {
-        let log = RequestLog()
+        let log = LockedBox([String]())
         let search = ComposerFilePathSearch()
 
         await search.search("src/", sessionID: "s1", apiClient: makeListingClient(log: log))
@@ -104,18 +89,18 @@ final class FilePathSearchTests: APIClientTestCase {
 
     @MainActor
     func testAQueryThatClimbsOutOfTheWorkspaceIsNeverRequested() async {
-        let log = RequestLog()
+        let log = LockedBox([String]())
         let search = ComposerFilePathSearch()
 
         await search.search("../etc/pa", sessionID: "s1", apiClient: makeListingClient(log: log))
 
-        XCTAssertTrue(log.listedPaths.isEmpty)
+        XCTAssertTrue(log.value.isEmpty)
         XCTAssertTrue(search.matches.isEmpty)
     }
 
     @MainActor
     func testAFailedListingReadsAsNoMatches() async {
-        let log = RequestLog()
+        let log = LockedBox([String]())
         let search = ComposerFilePathSearch()
 
         await search.search(
@@ -130,13 +115,13 @@ final class FilePathSearchTests: APIClientTestCase {
 
     @MainActor
     func testAStaleListingNeverOverwritesANewerQuery() async {
-        let log = RequestLog()
+        let log = LockedBox([String]())
         let rootStarted = expectation(description: "root listing started")
         let releaseRoot = DispatchSemaphore(value: 0)
 
         let client = makeClient { [self] request in
             let path = listedPath(in: request)
-            log.record(path)
+            log.append(path)
             if path == "." {
                 rootStarted.fulfill()
                 releaseRoot.wait()
@@ -159,14 +144,14 @@ final class FilePathSearchTests: APIClientTestCase {
 
     @MainActor
     func testAListingThatResolvesAfterAResetIsNeverCached() async throws {
-        let log = RequestLog()
+        let log = LockedBox([String]())
         let listingStarted = expectation(description: "root listing started")
         let releaseListing = DispatchSemaphore(value: 0)
 
         let client = makeClient { [self] request in
             let path = listedPath(in: request)
-            log.record(path)
-            if log.listedPaths.count == 1 {
+            log.append(path)
+            if log.value.count == 1 {
                 listingStarted.fulfill()
                 releaseListing.wait()
             }
@@ -185,7 +170,7 @@ final class FilePathSearchTests: APIClientTestCase {
 
         await search.search("", sessionID: "s1", apiClient: client)
 
-        XCTAssertEqual(log.listedPaths, [".", "."])
+        XCTAssertEqual(log.value, [".", "."])
         XCTAssertEqual(search.matches.map(\.path), ["src", "README.md"])
     }
 
@@ -217,13 +202,13 @@ final class FilePathSearchTests: APIClientTestCase {
 
     @MainActor
     func testSwitchingSessionDropsTheCachedListings() async {
-        let log = RequestLog()
+        let log = LockedBox([String]())
         let search = ComposerFilePathSearch()
         let client = makeListingClient(log: log)
 
         await search.search("", sessionID: "s1", apiClient: client)
         await search.search("", sessionID: "s2", apiClient: client)
 
-        XCTAssertEqual(log.listedPaths, [".", "."])
+        XCTAssertEqual(log.value, [".", "."])
     }
 }

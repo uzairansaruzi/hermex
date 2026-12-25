@@ -2101,7 +2101,6 @@ import SwiftUI
         let turn: HermesChatTurnCoordinator
         let host: BotSocketHost
         let client: BotClient
-        let liveActivity: TitleRecordingLiveActivity
 
         @MainActor func receive(_ frame: BotJSON) {
             client.onEvent?(frame["method"].text == "event" ? frame["params"] : frame)
@@ -2153,17 +2152,16 @@ import SwiftUI
                                              isNetworkAvailable: { true },
                                              ratingPromptState: ratingPromptState ?? isolatedRatingState(),
                                              noticeTimer: noticeTimer)
-        let liveActivity = TitleRecordingLiveActivity()
         let model = ChatViewModel(
             session: SessionSummary(profile: profile), server: URL(string: "https://hermes.example")!,
-            liveActivityManager: liveActivity, streamingScrollCoalescingDelayNanoseconds: 0,
+            liveActivityManager: SpyLiveActivityManager(), streamingScrollCoalescingDelayNanoseconds: 0,
             draftStore: drafts ?? ChatDraftStore(persistence: InMemoryDraftPersistence(), debounceDuration: .seconds(60)),
             backend: .hermes(turn)
         )
         await model.loadMessages()
         addTeardownBlock { @MainActor in model.suspendStreamForBackground() }
         if create == nil { XCTAssertEqual(engine.connectionState, .connected) }
-        return Chat(model: model, turn: turn, host: host, client: client, liveActivity: liveActivity)
+        return Chat(model: model, turn: turn, host: host, client: client)
     }
 
     private func isolatedRatingState() -> RatingPromptState {
@@ -2398,16 +2396,6 @@ import SwiftUI
     }
 
     func fire(_ index: Int) { expiries[index]() }
-}
-
-private final class TitleRecordingLiveActivity: AgentLiveActivityManaging {
-    private(set) var titles: [String] = []
-    func start(sessionID: String, server: URL, sessionTitle: String, streamID: String?, startedAt: Date) {}
-    func update(_ event: AgentLiveActivityEvent) {
-        if case .sessionTitle(let title) = event { titles.append(title) }
-    }
-    func markStale() {}
-    func end(status: AgentRunActivityStatus, activity: String, errorSummary: String?) {}
 }
 
 private actor InMemoryDraftPersistence: ChatDraftPersisting {

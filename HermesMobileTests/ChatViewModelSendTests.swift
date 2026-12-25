@@ -1889,7 +1889,7 @@ final class ChatViewModelSendTests: XCTestCase {
     func testApprovalFallbackPollingFailureStaysDiagnosticOnly() async throws {
         let streamClient = SpySSEStreamingClient()
         let approvalStreamClient = SpySSEStreamingClient()
-        let approvalPendingRequests = LockedCounter()
+        let approvalPendingRequests = LockedBox(0)
         let pollHandled = expectation(description: "the failed poll was handled")
         let pollingIntervals = ChatPollingIntervals(
             approvalNanoseconds: 100_000_000,
@@ -1915,7 +1915,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
         approvalStreamClient.emit(.transportError("approval stream failed"))
         await fulfillment(of: [pollHandled], timeout: 5)
-        XCTAssertEqual(approvalPendingRequests.count, 1)
+        XCTAssertEqual(approvalPendingRequests.value, 1)
 
         XCTAssertEqual(viewModel.activeStreamID, "stream-123")
         XCTAssertNil(viewModel.sendErrorMessage)
@@ -1928,7 +1928,7 @@ final class ChatViewModelSendTests: XCTestCase {
     func testApprovalFallbackFindsLateApprovalAfterEmptyIdleProbe() async throws {
         let streamClient = SpySSEStreamingClient()
         let approvalStreamClient = SpySSEStreamingClient()
-        let approvalPendingRequests = LockedCounter()
+        let approvalPendingRequests = LockedBox(0)
         let approvalAppeared = expectation(description: "late approval appeared")
         let pollingIntervals = ChatPollingIntervals(
             approvalNanoseconds: 10_000_000,
@@ -1966,7 +1966,7 @@ final class ChatViewModelSendTests: XCTestCase {
         approvalStreamClient.emit(.transportError("approval stream failed"))
         await fulfillment(of: [approvalAppeared], timeout: 2)
 
-        XCTAssertGreaterThanOrEqual(approvalPendingRequests.count, 2)
+        XCTAssertGreaterThanOrEqual(approvalPendingRequests.value, 2)
         XCTAssertEqual(viewModel.approvalPrompt?.pending.approvalId, "approval-1")
         viewModel.cleanupPollingTasks()
     }
@@ -1976,9 +1976,9 @@ final class ChatViewModelSendTests: XCTestCase {
         let streamClient = SpySSEStreamingClient()
         let approvalStreamClient = SpySSEStreamingClient()
         let clarifyStreamClient = SpySSEStreamingClient()
-        let approvalPendingRequests = LockedCounter()
-        let clarificationPendingRequests = LockedCounter()
-        let backgroundStatusRequests = LockedCounter()
+        let approvalPendingRequests = LockedBox(0)
+        let clarificationPendingRequests = LockedBox(0)
+        let backgroundStatusRequests = LockedBox(0)
         let slept = expectation(description: "the approval, clarification and background polls are asleep")
         slept.expectedFulfillmentCount = 3
         let cancelled = expectation(description: "cleanup cancelled each sleeping poll")
@@ -2028,9 +2028,9 @@ final class ChatViewModelSendTests: XCTestCase {
         viewModel.cleanupPollingTasks()
         await fulfillment(of: [cancelled], timeout: 5)
 
-        XCTAssertEqual(approvalPendingRequests.count, 1)
-        XCTAssertEqual(clarificationPendingRequests.count, 1)
-        XCTAssertEqual(backgroundStatusRequests.count, 1)
+        XCTAssertEqual(approvalPendingRequests.value, 1)
+        XCTAssertEqual(clarificationPendingRequests.value, 1)
+        XCTAssertEqual(backgroundStatusRequests.value, 1)
     }
 
     @MainActor
@@ -2526,7 +2526,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
         let didStart = await viewModel.sendMessage("Third question")
         XCTAssertTrue(didStart)
-        let probe = ObservationChangeProbe()
+        let probe = LockedBox(0)
         withObservationTracking {
             _ = viewModel.displayedReasoningGroups
             _ = viewModel.reasoningGroupsByAnchorID
@@ -3361,7 +3361,7 @@ final class ChatViewModelSendTests: XCTestCase {
             in: context
         )
 
-        let sessionRequests = LockedCounter()
+        let sessionRequests = LockedBox(0)
         let sessionRequestStarted = expectation(description: "session request started")
         let releaseSessionResponse = DispatchSemaphore(value: 0)
         let viewModel = try makeViewModel { request in
@@ -3385,13 +3385,13 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.loadMessages(modelContext: context, usesInitialPrefetch: true)
 
         XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Fresh answer"])
-        XCTAssertEqual(sessionRequests.count, 1)
+        XCTAssertEqual(sessionRequests.value, 1)
     }
 
     @MainActor
     func testLoadMessagesWithoutInitialPrefetchDiscardsItAndRefetches() async throws {
         let context = try makeContext()
-        let sessionRequests = LockedCounter()
+        let sessionRequests = LockedBox(0)
         let prefetchStarted = expectation(description: "prefetch started")
         let releasePrefetch = DispatchSemaphore(value: 0)
         let viewModel = try makeViewModel { request in
@@ -3413,13 +3413,13 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await viewModel.loadMessages(modelContext: context, usesInitialPrefetch: true)
         XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Fresh answer"])
-        XCTAssertEqual(sessionRequests.count, 3)
+        XCTAssertEqual(sessionRequests.value, 3)
     }
 
     @MainActor
     func testCleanupPollingTasksDiscardsTheInitialPrefetch() async throws {
         let context = try makeContext()
-        let sessionRequests = LockedCounter()
+        let sessionRequests = LockedBox(0)
         let prefetchStarted = expectation(description: "prefetch started")
         let releasePrefetch = DispatchSemaphore(value: 0)
         let viewModel = try makeViewModel { request in
@@ -3441,14 +3441,14 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.loadMessages(modelContext: context, usesInitialPrefetch: true)
 
         XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Fresh answer"])
-        XCTAssertEqual(sessionRequests.count, 2)
+        XCTAssertEqual(sessionRequests.value, 2)
     }
 
     @MainActor
     func testInitialLoadRefetchesWhenAStreamStartedAfterThePrefetch() async throws {
         let context = try makeContext()
         let streamClient = SpySSEStreamingClient()
-        let sessionRequests = LockedCounter()
+        let sessionRequests = LockedBox(0)
         let prefetchStarted = expectation(description: "prefetch started")
         let releasePrefetch = DispatchSemaphore(value: 0)
         let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
@@ -3475,7 +3475,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await viewModel.loadMessages(modelContext: context, usesInitialPrefetch: true)
 
-        XCTAssertEqual(sessionRequests.count, 2)
+        XCTAssertEqual(sessionRequests.value, 2)
         XCTAssertEqual(viewModel.activeStreamID, "stream-123")
         XCTAssertTrue(viewModel.messages.contains { $0.content == "After send" })
     }
@@ -3592,7 +3592,7 @@ final class ChatViewModelSendTests: XCTestCase {
         let context = try makeContext()
         let sessionRequestStarted = expectation(description: "nil-context session reload started")
         let releaseSessionResponse = DispatchSemaphore(value: 0)
-        let sessionLoadCount = LockedCounter()
+        let sessionLoadCount = LockedBox(0)
         let streamClient = SpySSEStreamingClient()
         let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
             "/api/chat/start": chatStarted(stream: "stream-late-context"),
@@ -3643,7 +3643,7 @@ final class ChatViewModelSendTests: XCTestCase {
         await nilContextReconnect.value
         await contextReconnect.value
 
-        XCTAssertEqual(sessionLoadCount.count, 2)
+        XCTAssertEqual(sessionLoadCount.value, 2)
         XCTAssertEqual(viewModel.messages.filter { $0.messageId == optimisticID }.count, 1)
         XCTAssertEqual(
             try CacheStore.cachedMessages(
@@ -3893,7 +3893,7 @@ final class ChatViewModelSendTests: XCTestCase {
     @MainActor
     func testStaleActiveStreamInactiveWithoutFinalAssistantStopsChecking() async throws {
         let streamClient = SpySSEStreamingClient()
-        let liveActivityManager = SpyChatLiveActivityManager()
+        let liveActivityManager = SpyLiveActivityManager()
         let viewModel = try makeViewModel(
             streamClient: streamClient,
             liveActivityManager: liveActivityManager,
@@ -3934,7 +3934,7 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.activeStreamRecoveryState, .idle)
         XCTAssertEqual(streamClient.stopCount, 1)
         XCTAssertEqual(liveActivityManager.ends, [
-            SpyChatLiveActivityManager.End(
+            SpyLiveActivityManager.End(
                 status: .failed,
                 activity: "Response failed",
                 errorSummary: nil
@@ -4499,7 +4499,7 @@ final class ChatViewModelSendTests: XCTestCase {
     func testComposerConfigurationUsesSessionProfileDefaultBeforeSending() async throws {
         let openRouterModel = "deepseek/deepseek-chat-v3-0324:free"
         let streamClient = SpySSEStreamingClient()
-        let requestPaths = LockedStrings()
+        let requestPaths = LockedBox([String]())
         let viewModel = try makeViewModel(
             streamClient: streamClient,
             sessionSummary: makeSession(model: nil, modelProvider: nil, profile: "work"),
@@ -4565,7 +4565,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
         XCTAssertTrue(didStart)
         XCTAssertEqual(streamClient.startedURLs.count, 1)
-        XCTAssertTrue(requestPaths.values.contains("/api/profile/switch"))
+        XCTAssertTrue(requestPaths.value.contains("/api/profile/switch"))
     }
 
     @MainActor
@@ -4574,7 +4574,7 @@ final class ChatViewModelSendTests: XCTestCase {
         let selectedWorkspace = "/tmp/selected-workspace"
         let firstProfilesStarted = expectation(description: "first profiles request started")
         let releaseFirstProfiles = DispatchSemaphore(value: 0)
-        let profileRequests = LockedCounter()
+        let profileRequests = LockedBox(0)
         var didReleaseFirstProfiles = false
         func releaseProfilesIfNeeded() {
             guard !didReleaseFirstProfiles else { return }
@@ -4670,7 +4670,7 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.selectedWorkspacePath, selectedWorkspace)
         XCTAssertEqual(viewModel.selectedModelID, "gpt-5.4")
         XCTAssertEqual(viewModel.selectedModelProviderID, "openai")
-        XCTAssertEqual(profileRequests.count, 2)
+        XCTAssertEqual(profileRequests.value, 2)
         XCTAssertNil(viewModel.composerConfigurationErrorMessage)
     }
 
@@ -4704,7 +4704,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
     @MainActor
     func testDraftSettingsRestoreStopsWhenSavedProfileSwitchFails() async throws {
-        let requestPaths = LockedStrings()
+        let requestPaths = LockedBox([String]())
         let viewModel = try makeViewModel(
             sessionSummary: makeSession(model: "gpt-5.4", modelProvider: "openai", profile: "work")
         ) { request in
@@ -4772,8 +4772,8 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.selectedProfileName, "work")
         XCTAssertEqual(viewModel.selectedModelID, "gpt-5.4")
         XCTAssertEqual(viewModel.selectedWorkspacePath, "/tmp/workspace")
-        XCTAssertEqual(requestPaths.values.last, "/api/profile/switch")
-        XCTAssertFalse(requestPaths.values.contains("/api/session/update"))
+        XCTAssertEqual(requestPaths.value.last, "/api/profile/switch")
+        XCTAssertFalse(requestPaths.value.contains("/api/session/update"))
     }
 
     @MainActor
@@ -6831,7 +6831,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
     @MainActor
     func testAcceptedSteerCarriesAttachmentNote() async throws {
-        let attachmentStore = RecordingSendDraftAttachmentStore()
+        let attachmentStore = RecordingAttachmentStore()
         var steerText: String?
         let viewModel = try makeViewModel(draftAttachmentStore: attachmentStore, handler: routes([
             "/api/upload": { request in
@@ -6935,7 +6935,7 @@ final class ChatViewModelSendTests: XCTestCase {
     @MainActor
     func testSuccessfulQueuedSendDeletesItsDurableDraftCopy() async throws {
         let streamClient = SpySSEStreamingClient()
-        let attachmentStore = RecordingSendDraftAttachmentStore()
+        let attachmentStore = RecordingAttachmentStore()
         var chatStartCount = 0
         let viewModel = try makeViewModel(
             streamClient: streamClient,
@@ -7245,8 +7245,8 @@ final class ChatViewModelSendTests: XCTestCase {
             sessionID: "session-abc",
             in: context
         )
-        let sessionRequests = LockedCounter()
-        let asked = LockedStrings()
+        let sessionRequests = LockedBox(0)
+        let asked = LockedBox([String]())
         let viewModel = try makeViewModel { request in
             let path = request.url?.path ?? ""
             switch path {
@@ -7267,7 +7267,7 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.loadPersonalitySuggestions()
         await viewModel.loadSkillSlashSuggestions()
 
-        XCTAssertEqual(asked.values, [])
+        XCTAssertEqual(asked.value, [])
 
         await viewModel.loadMessages(modelContext: context)
         XCTAssertFalse(viewModel.showsOfflineCache)
@@ -7312,7 +7312,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
     @MainActor
     func testTheAtPanelListsTheSessionsWorkspace() async throws {
-        let listed = LockedStrings()
+        let listed = LockedBox([String]())
         let viewModel = try makeViewModel { [self] request in
             XCTAssertEqual(request.url?.path, "/api/list")
             let query = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)?.queryItems
@@ -7325,13 +7325,13 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await viewModel.searchFilePaths("a/")
 
-        XCTAssertEqual(listed.values, ["a"])
+        XCTAssertEqual(listed.value, ["a"])
         XCTAssertEqual(viewModel.filePathSearch.matches.map(\.path), ["a/b.md", "a/c.md"])
     }
 
     @MainActor
     func testARestoredDraftReferenceIsConfirmedAgainstTheWorkspace() async throws {
-        let listed = LockedStrings()
+        let listed = LockedBox([String]())
         let viewModel = try makeViewModel { [self] request in
             XCTAssertEqual(request.url?.path, "/api/list")
             let path = listedPath(in: request)
@@ -7343,7 +7343,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await viewModel.loadFileChipReferences(draft: "read @a/b.md please")
 
-        XCTAssertEqual(listed.values, ["a"])
+        XCTAssertEqual(listed.value, ["a"])
         XCTAssertTrue(viewModel.fileChipPaths.contains("a/b.md"))
         XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
         XCTAssertEqual(viewModel.transcriptRelayoutScrollToken, 1)
@@ -7351,7 +7351,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
     @MainActor
     func testACandidateItsFolderDoesNotHoldIsNeverDrawnAsAChip() async throws {
-        let listed = LockedStrings()
+        let listed = LockedBox([String]())
         let viewModel = try makeViewModel { [self] request in
             let path = listedPath(in: request)
             listed.append(path)
@@ -7361,7 +7361,7 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.loadFileChipReferences(draft: "see @a/missing.md now")
         await viewModel.loadFileChipReferences(draft: "see @a/missing.md now")
 
-        XCTAssertEqual(listed.values, ["a"])
+        XCTAssertEqual(listed.value, ["a"])
         XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "a/missing.md"))
         XCTAssertEqual(viewModel.transcriptRelayoutScrollToken, 0)
     }
@@ -7375,8 +7375,8 @@ final class ChatViewModelSendTests: XCTestCase {
             sessionID: "session-abc",
             in: context
         )
-        let sessionRequests = LockedCounter()
-        let listed = LockedStrings()
+        let sessionRequests = LockedBox(0)
+        let listed = LockedBox([String]())
         let viewModel = try makeViewModel { [self] request in
             if request.url?.path == "/api/session" {
                 guard sessionRequests.increment() > 1 else { throw URLError(.timedOut) }
@@ -7391,19 +7391,19 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertTrue(viewModel.showsOfflineCache)
         await viewModel.loadFileChipReferences(draft: "read @a/b.md please")
 
-        XCTAssertEqual(listed.values, [])
+        XCTAssertEqual(listed.value, [])
 
         await viewModel.loadMessages(modelContext: context)
         XCTAssertFalse(viewModel.showsOfflineCache)
         await viewModel.loadFileChipReferences(draft: "read @a/b.md please")
 
-        XCTAssertEqual(listed.values, ["a"])
+        XCTAssertEqual(listed.value, ["a"])
         XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
     }
 
     @MainActor
     func testTwoReferencesInOneFolderCostOneListing() async throws {
-        let listed = LockedStrings()
+        let listed = LockedBox([String]())
         let viewModel = try makeViewModel { [self] request in
             let path = listedPath(in: request)
             listed.append(path)
@@ -7412,14 +7412,14 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await viewModel.loadFileChipReferences(draft: "@a/b.md and @a/c.md together")
 
-        XCTAssertEqual(listed.values, ["a"])
+        XCTAssertEqual(listed.value, ["a"])
         XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
         XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/c.md"))
     }
 
     @MainActor
     func testACancelledCallerDoesNotCancelTheConfirmation() async throws {
-        let listed = LockedStrings()
+        let listed = LockedBox([String]())
         let listingStarted = expectation(description: "listing started")
         let releaseListing = DispatchSemaphore(value: 0)
 
@@ -7438,17 +7438,17 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await viewModel.loadFileChipReferences(draft: "@a/b.md here")
 
-        XCTAssertEqual(listed.values, ["a"])
+        XCTAssertEqual(listed.value, ["a"])
         XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
     }
 
     @MainActor
     func testAFailedListingIsRetriedByTheNextCaller() async throws {
-        let attempts = LockedStrings()
+        let attempts = LockedBox([String]())
         let viewModel = try makeViewModel { [self] request in
             let path = listedPath(in: request)
             attempts.append(path)
-            if attempts.values.count == 1 {
+            if attempts.value.count == 1 {
                 return apiTestJSONResponse(#"{"error": "boom"}"#, for: request, status: 500)
             }
             return apiTestJSONResponse(try XCTUnwrap(fileListingJSON(for: path)), for: request)
@@ -7459,13 +7459,13 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await viewModel.loadFileChipReferences(draft: "@a/b.md here")
 
-        XCTAssertEqual(attempts.values, ["a", "a"])
+        XCTAssertEqual(attempts.value, ["a", "a"])
         XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
     }
 
     @MainActor
     func testAPickedPathIsNeverRecheckedAgainstTheServer() async throws {
-        let listed = LockedStrings()
+        let listed = LockedBox([String]())
         let viewModel = try makeViewModel { [self] request in
             let path = listedPath(in: request)
             listed.append(path)
@@ -7477,12 +7477,12 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await viewModel.loadFileChipReferences(draft: "@a/b.md here")
 
-        XCTAssertTrue(listed.values.isEmpty)
+        XCTAssertTrue(listed.value.isEmpty)
     }
 
     @MainActor
     func testAWorkspaceChangeDropsConfirmedFileChipsAndAsksAgain() async throws {
-        let listed = LockedStrings()
+        let listed = LockedBox([String]())
         let viewModel = try makeViewModel { [self] request in
             guard request.url?.path == "/api/list" else {
                 return apiTestJSONResponse(#"""
@@ -7509,7 +7509,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await viewModel.loadFileChipReferences(draft: "@a/b.md here")
 
-        XCTAssertEqual(listed.values, ["a", "a"])
+        XCTAssertEqual(listed.value, ["a", "a"])
         XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
     }
 
@@ -7531,7 +7531,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
     @MainActor
     func testAWorkspaceChangeCancelsTheConfirmationPassInFlight() async throws {
-        let listed = LockedStrings()
+        let listed = LockedBox([String]())
         let listingStarted = expectation(description: "first listing started")
         let releaseListing = DispatchSemaphore(value: 0)
 
@@ -7544,7 +7544,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
             let path = listedPath(in: request)
             listed.append(path)
-            if listed.values.count == 1 {
+            if listed.value.count == 1 {
                 listingStarted.fulfill()
                 releaseListing.wait()
             }
@@ -7562,12 +7562,12 @@ final class ChatViewModelSendTests: XCTestCase {
         releaseListing.signal()
         await stale.value
 
-        XCTAssertEqual(listed.values, ["a"])
+        XCTAssertEqual(listed.value, ["a"])
         XCTAssertTrue(viewModel.fileChipPaths.isEmpty)
 
         await viewModel.loadFileChipReferences(draft: draft)
 
-        XCTAssertEqual(listed.values, ["a", "a", "e"])
+        XCTAssertEqual(listed.value, ["a", "a", "e"])
         XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
         XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "e/b.md"))
     }
@@ -7575,7 +7575,7 @@ final class ChatViewModelSendTests: XCTestCase {
     @MainActor
     func testEveryFolderIsAnsweredBeyondOneBatch() async throws {
         let folders = (0..<25).map { "d\($0)" }
-        let listed = LockedStrings()
+        let listed = LockedBox([String]())
         let viewModel = try makeViewModel { [self] request in
             let path = listedPath(in: request)
             listed.append(path)
@@ -7588,7 +7588,7 @@ final class ChatViewModelSendTests: XCTestCase {
         let draft = folders.map { "@\($0)/f.md" }.joined(separator: " ") + " done"
         await viewModel.loadFileChipReferences(draft: draft)
 
-        XCTAssertEqual(listed.values, folders)
+        XCTAssertEqual(listed.value, folders)
         for folder in folders {
             XCTAssertTrue(
                 viewModel.composerChipCatalog.containsFile(path: "\(folder)/f.md"),
@@ -7599,12 +7599,12 @@ final class ChatViewModelSendTests: XCTestCase {
 
     @MainActor
     func testReplacingAMiddleUserMessageIsRescanned() async throws {
-        let loads = LockedStrings()
+        let loads = LockedBox([String]())
         let viewModel = try makeViewModel { [self] request in
             switch request.url?.path {
             case "/api/session":
                 loads.append("session")
-                let firstUserContent = loads.values.count == 1 ? "hello" : "look at @a/b.md"
+                let firstUserContent = loads.value.count == 1 ? "hello" : "look at @a/b.md"
                 return apiTestJSONResponse("""
                 {
                   "session": {
@@ -7681,7 +7681,7 @@ final class ChatViewModelSendTests: XCTestCase {
         listenAudioSession: (any ListenAudioSessionControlling)? = nil,
         listenRemoteControlCenter: (any ListenRemoteControlControlling)? = nil,
         listenAudioPlayerFactory: (@MainActor (Data) throws -> any ListenAudioPlaying)? = nil,
-        draftAttachmentStore: any ChatDraftAttachmentStoring = RecordingSendDraftAttachmentStore(),
+        draftAttachmentStore: any ChatDraftAttachmentStoring = RecordingAttachmentStore(),
         draftStore: ChatDraftStore? = nil,
         userDefaults: UserDefaults = .standard,
         serverURL: URL? = nil,
@@ -7709,7 +7709,7 @@ final class ChatViewModelSendTests: XCTestCase {
             streamClient: resolvedStreamClient,
             approvalStreamClient: approvalStreamClient ?? SpySSEStreamingClient(),
             clarifyStreamClient: clarifyStreamClient ?? SpySSEStreamingClient(),
-            liveActivityManager: liveActivityManager ?? SpyChatLiveActivityManager(),
+            liveActivityManager: liveActivityManager ?? SpyLiveActivityManager(),
             pollingIntervals: pollingIntervals,
             steeringConfirmationDismissDelay: steeringConfirmationDismissDelay,
             streamingScrollCoalescingDelayNanoseconds: streamingScrollCoalescingDelayNanoseconds,
@@ -8232,66 +8232,6 @@ private func chatStarted(stream: String = "stream-123", session: String = "sessi
     }
 }
 
-private final class LockedStrings: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: [String] = []
-
-    func append(_ value: String) {
-        lock.lock()
-        defer { lock.unlock() }
-
-        stored.append(value)
-    }
-
-    var values: [String] {
-        lock.lock()
-        defer { lock.unlock() }
-
-        return stored
-    }
-}
-
-private final class LockedCounter {
-    private let lock = NSLock()
-    private var value = 0
-
-    func increment() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-
-        value += 1
-        return value
-    }
-
-    var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-
-        return value
-    }
-}
-
-@MainActor
-private final class SpyChatLiveActivityManager: AgentLiveActivityManaging {
-    struct End: Equatable {
-        let status: AgentRunActivityStatus
-        let activity: String
-        let errorSummary: String?
-    }
-
-    private(set) var ends: [End] = []
-
-    func start(sessionID: String, server: URL, sessionTitle: String, streamID: String?, startedAt: Date) {}
-
-    func update(_ event: AgentLiveActivityEvent) {}
-
-    func markStale() {}
-
-    func end(status: AgentRunActivityStatus, activity: String, errorSummary: String?) {
-        ends.append(End(status: status, activity: activity, errorSummary: errorSummary))
-    }
-}
-
 private final class ListenCallRecorder {
     private(set) var events: [String] = []
     func record(_ event: String) { events.append(event) }
@@ -8344,37 +8284,6 @@ private final class SpyOnDeviceSpeech {
         await hold?()
         try Task.checkCancellation()
         return Self.audio
-    }
-}
-
-private actor RecordingSendDraftAttachmentStore: ChatDraftAttachmentStoring {
-    private var nextFileNumber = 1
-    private var deletedFileNames: [String] = []
-
-    func save(data: Data, suggestedFilename: String) async throws -> String {
-        let fileName = "saved-\(nextFileNumber)-\(URL(fileURLWithPath: suggestedFilename).lastPathComponent)"
-        nextFileNumber += 1
-        return fileName
-    }
-
-    func retainedFileBytes() async throws -> [String: Int] { throw CocoaError(.fileReadUnknown) }
-
-    func data(named fileName: String) async throws -> Data {
-        Data()
-    }
-
-    func fileURL(named fileName: String) async throws -> URL {
-        throw CocoaError(.fileNoSuchFile)
-    }
-
-    func delete(named fileName: String) async {
-        deletedFileNames.append(fileName)
-    }
-
-    func sweep(keepingReferenced fileNames: Set<String>, olderThan maxAge: TimeInterval) async {}
-
-    func deletedNames() -> [String] {
-        deletedFileNames
     }
 }
 
@@ -8479,34 +8388,6 @@ private final class SpyListenRemoteControlCenter: ListenRemoteControlControlling
 
     func fireChangePlaybackPosition(_ position: TimeInterval) {
         changePlaybackPositionHandler?(position)
-    }
-}
-
-@Observable private final class SpySSEStreamingClient: SSEStreamingClient {
-    private(set) var startedURLs: [URL] = []
-    private(set) var stopCount = 0
-    private(set) var lastEventID: String?
-    @ObservationIgnored private var onEvent: (@MainActor (SSEEvent) -> Void)?
-    @ObservationIgnored var automaticallyFlushPendingStreamingContent = true
-    @ObservationIgnored var flushPendingStreamingContent: (() -> Void)?
-
-    func start(url: URL, onEvent: @escaping @MainActor (SSEEvent) -> Void) {
-        startedURLs.append(url)
-        lastEventID = nil
-        self.onEvent = onEvent
-    }
-
-    func stop() {
-        stopCount += 1
-    }
-
-    @MainActor
-    func emit(_ event: SSEEvent, lastEventID: String? = nil) {
-        self.lastEventID = lastEventID
-        onEvent?(event)
-        if automaticallyFlushPendingStreamingContent {
-            flushPendingStreamingContent?()
-        }
     }
 }
 

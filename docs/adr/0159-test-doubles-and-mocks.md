@@ -10,7 +10,7 @@ Lives in: `HermesMobileTests/APIClientTests.swift`
 
 ## Default test view models to a spy Live Activity manager
 
-The test `makeViewModel` helper defaults `liveActivityManager` to `SpyChatLiveActivityManager`, so unit tests never drive ActivityKit. ActivityKit's synchronous reads can hold the main actor for seconds and starve a test's waits.
+The test `makeViewModel` helper defaults `liveActivityManager` to `SpyLiveActivityManager`, so unit tests never drive ActivityKit. ActivityKit's synchronous reads can hold the main actor for seconds and starve a test's waits.
 
 Lives in: `HermesMobileTests/ChatViewModelSendTests.swift`
 

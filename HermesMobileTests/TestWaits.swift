@@ -44,3 +44,32 @@ struct CallCount {
         return expectation
     }
 }
+
+final class LockedBox<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: Value
+
+    init(_ initial: Value) {
+        storage = initial
+    }
+
+    var value: Value { lock.withLock { storage } }
+
+    @discardableResult
+    func mutate<Result>(_ body: (inout Value) -> Result) -> Result {
+        lock.withLock { body(&storage) }
+    }
+}
+
+extension LockedBox<Int> {
+    @discardableResult
+    func increment() -> Int {
+        mutate { $0 += 1; return $0 }
+    }
+}
+
+extension LockedBox<[String]> {
+    func append(_ text: String) {
+        mutate { $0.append(text) }
+    }
+}
