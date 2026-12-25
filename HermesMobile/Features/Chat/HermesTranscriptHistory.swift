@@ -71,7 +71,7 @@ struct HermesTranscriptHistory: Equatable {
     static func id(_ row: BotJSON) -> Int? { row["id"].integer }
 
     static func lastPrompt(in rows: [BotJSON]) -> Int? {
-        rows.last { $0["role"].text == "user" && $0["display_kind"].text != "hidden" }.flatMap(id)
+        rows.last(where: HermesTranscriptProjection.isPrompt).flatMap(id)
     }
 }
 
@@ -469,7 +469,7 @@ enum HermesTranscriptProjection {
                 }
                 let text = Self.text(row)
                 guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                      role == "assistant" || !text.drop(while: \.isWhitespace).hasPrefix("[System:") else { continue }
+                      role == "assistant" || !isHostNotice(text) else { continue }
                 let id = "\(root)/row-\(rowID)"
                 flush(anchor: id)
                 let isDelegationCompletion = kind == HermesDelegationCompletion.displayKind
@@ -525,6 +525,14 @@ enum HermesTranscriptProjection {
             }
         }
         return open
+    }
+
+    static func isPrompt(_ row: BotJSON) -> Bool {
+        row["role"].text == "user" && row["display_kind"].text != "hidden" && !isHostNotice(text(row))
+    }
+
+    private static func isHostNotice(_ text: String) -> Bool {
+        text.drop(while: \.isWhitespace).hasPrefix("[System:")
     }
 
     private static func text(_ row: BotJSON) -> String {

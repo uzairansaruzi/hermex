@@ -2274,7 +2274,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         if let hermesTurn {
             guard !isLoadingOlderMessages, hasOlderMessages else { return false }
             isLoadingOlderMessages = true
-            defer { isLoadingOlderMessages = false }
+            defer {
+                isLoadingOlderMessages = false
+                if awaitsRestOfNewestPage { restOfNewestPageRequest += 1 }
+            }
             return await hermesTurn.loadOlderHistory()
         }
         guard let sessionID else {

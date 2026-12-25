@@ -49,17 +49,18 @@ import Observation
         var turn = (1...100).map { row($0, "assistant", "Step \($0)") }
         turn[59] = row(60, "user", "Build it")
         turn[89] = row(90, "user", "[System: Your previous tool call was cut off.]", ["display_kind": .string("hidden")])
+        turn[94] = row(95, "user", "[System: The model was switched to fast.]", ["display_kind": .string("model_switch")])
         let chat = await openChat(pages: [0: turn], loadsRestOfNewestPage: false)
         XCTAssertTrue(chat.model.messages.contains { $0.content == "Build it" })
     }
 
     func testTheRestOfTheNewestPageIsAskedForAgainWhenItsReadIsCutShort() async {
         let chat = await openChat(pages: [0: (101...200).map(alternating)], loadsRestOfNewestPage: false)
-        for reconnects in [false, true] {
+        for (manual, reconnects) in [(false, false), (false, true), (true, true)] {
             let parked = expectation(description: "the rest is on its way")
             HermesHostFixture.onPark = { parked.fulfill() }
             _ = HermesHostFixture.configuration { _ in .park }
-            let rest = Task { await chat.model.loadRestOfNewestPage() }
+            let rest = Task { manual ? await chat.model.loadOlderMessages() : await chat.model.loadRestOfNewestPage() }
             await fulfillment(of: [parked], timeout: 2)
 
             _ = HermesHostFixture.configuration { chat.pages.answer($0) }
@@ -72,7 +73,7 @@ import Observation
             let asked = chat.model.restOfNewestPageRequest
             HermesHostFixture.releaseParked()
             _ = await rest.value
-            XCTAssertGreaterThan(chat.model.restOfNewestPageRequest, asked, reconnects ? "a reconnect" : "its view went away")
+            XCTAssertGreaterThan(chat.model.restOfNewestPageRequest, asked, "manual: \(manual), reconnects: \(reconnects)")
         }
 
         await chat.model.loadRestOfNewestPage()
