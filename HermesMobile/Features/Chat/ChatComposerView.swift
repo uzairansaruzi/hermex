@@ -205,8 +205,6 @@ struct MessageComposerView: View {
     var attachmentTransfer: AttachmentTransfer?
     var sendingAttachmentIDs: Set<UUID> = []
     let isUploadingAttachment: Bool
-    let attachmentUploadCount: Int
-    let attachmentUploadGeneration: Int
     let isSendingVoiceNote: Bool
     let autoStartsVoiceInput: Bool
     let apiClient: APIClient?
@@ -298,7 +296,6 @@ struct MessageComposerView: View {
     @State private var sendHoldWorkItem: DispatchWorkItem?
     @GestureState private var isPressingSend = false
 
-    @State private var deferredUploadFocusPhase: DeferredUploadFocusPhase = .none
     @State private var showMediaPicker = false
     @State private var pendingAttachmentSource: HermexAttachmentSource?
     @State private var showPhotoPicker = false
@@ -321,12 +318,6 @@ struct MessageComposerView: View {
 
     private var holdsHostControls: Bool {
         !access.allowsHostControls
-    }
-
-    private enum DeferredUploadFocusPhase: Equatable {
-        case none
-        case waitingForUploadStart(afterGeneration: Int)
-        case waitingForUploadsToFinish
     }
 
     private var slashTrigger: ComposerSlashTrigger? {
@@ -778,6 +769,7 @@ struct MessageComposerView: View {
             guard !Task.isCancelled, selectedPhotos == items else { return }
             addPhotos(media)
             selectedPhotos = []
+            restoreFocusAfterPresentationDismissalSettles()
         } catch {
             guard !Task.isCancelled, selectedPhotos == items else { return }
             selectedPhotos = []
@@ -787,7 +779,6 @@ struct MessageComposerView: View {
 
     private func addPhotos(_ media: [HermexPickedMedia]) {
         guard !media.isEmpty else { return }
-        deferFocusRestoreUntilUploadCompletes()
         onPhotoMediaSelected(media)
     }
 
@@ -848,9 +839,6 @@ struct MessageComposerView: View {
         ) { result in
             switch result {
             case let .success(urls):
-                if !urls.isEmpty {
-                    deferFocusRestoreUntilUploadCompletes()
-                }
                 onFileURLsSelected(urls)
             case let .failure(error):
                 if isFileImporterCancellation(error) {
@@ -859,7 +847,6 @@ struct MessageComposerView: View {
                 }
 
                 shouldRestoreFocusAfterPresentation = false
-                deferredUploadFocusPhase = .none
                 noticeMessage = error.localizedDescription
             }
         }
@@ -897,25 +884,6 @@ struct MessageComposerView: View {
         }
         .onChange(of: showFileImporter) { _, isPresented in
             if !isPresented {
-                restoreFocusAfterPresentationDismissalSettles()
-            }
-        }
-        .onChange(of: attachmentUploadGeneration) { _, newGeneration in
-            handleDeferredUploadStart(newGeneration)
-        }
-        .onChange(of: attachmentUploadCount) { _, newCount in
-            handleDeferredUploadCountChange(newCount)
-        }
-        .onChange(of: uploadAttachmentErrorMessage) { _, newValue in
-            if newValue != nil {
-                if deferredUploadFocusPhase != .none {
-                    shouldRestoreFocusAfterPresentation = true
-                }
-                deferredUploadFocusPhase = .none
-            } else if attachmentUploadCount > 0, shouldRestoreFocusAfterPresentation {
-                shouldRestoreFocusAfterPresentation = false
-                deferredUploadFocusPhase = .waitingForUploadsToFinish
-            } else {
                 restoreFocusAfterPresentationDismissalSettles()
             }
         }
@@ -1962,7 +1930,7 @@ struct MessageComposerView: View {
     }
 
     private var canFocusTextView: Bool {
-        toolSearch == nil && !modelSelector.isPresented && !isReadOnly && !isUploadingAttachment && uploadAttachmentErrorMessage == nil
+        toolSearch == nil && !modelSelector.isPresented && !isReadOnly
     }
 
     private func prepareForComposerPresentation() {
@@ -1982,7 +1950,7 @@ struct MessageComposerView: View {
 
     private func restoreFocusAfterPresentationIfNeeded() {
         guard shouldRestoreFocusAfterPresentation, !showMediaPicker, !showPhotoPicker, selectedPhotos.isEmpty,
-              photoImportError == nil, uploadAttachmentErrorMessage == nil else { return }
+              photoImportError == nil else { return }
         shouldRestoreFocusAfterPresentation = false
         requestTextViewFocusIfPossible()
     }
@@ -1995,41 +1963,6 @@ struct MessageComposerView: View {
             guard shouldRestoreFocusAfterPresentation else { return }
             restoreFocusAfterPresentationIfNeeded()
         }
-    }
-
-    private func deferFocusRestoreUntilUploadCompletes() {
-        guard shouldRestoreFocusAfterPresentation else { return }
-        shouldRestoreFocusAfterPresentation = false
-        deferredUploadFocusPhase = .waitingForUploadStart(afterGeneration: attachmentUploadGeneration)
-    }
-
-    private func handleDeferredUploadStart(_ newGeneration: Int) {
-        guard case let .waitingForUploadStart(afterGeneration) = deferredUploadFocusPhase,
-              newGeneration > afterGeneration
-        else { return }
-
-        if attachmentUploadCount == 0 {
-            restoreFocusAfterDeferredUploadIfNeeded()
-        } else {
-            deferredUploadFocusPhase = .waitingForUploadsToFinish
-        }
-    }
-
-    private func handleDeferredUploadCountChange(_ newCount: Int) {
-        guard case .waitingForUploadsToFinish = deferredUploadFocusPhase else { return }
-        if newCount == 0 {
-            restoreFocusAfterDeferredUploadIfNeeded()
-        }
-    }
-
-    private func restoreFocusAfterDeferredUploadIfNeeded() {
-        guard deferredUploadFocusPhase != .none else { return }
-        deferredUploadFocusPhase = .none
-        guard !showMediaPicker, !showPhotoPicker, uploadAttachmentErrorMessage == nil else {
-            shouldRestoreFocusAfterPresentation = true
-            return
-        }
-        requestTextViewFocusIfPossible()
     }
 
     private func requestTextViewFocusIfPossible() {

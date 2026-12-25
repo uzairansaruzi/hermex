@@ -610,8 +610,6 @@ struct ChatView: View {
             attachmentTransfer: viewModel.attachmentTransfer,
             sendingAttachmentIDs: viewModel.sendingAttachmentIDs,
             isUploadingAttachment: viewModel.isUploadingAttachment || isRestoringDraftAttachments,
-            attachmentUploadCount: viewModel.attachmentUploadCount,
-            attachmentUploadGeneration: viewModel.attachmentUploadGeneration,
             isSendingVoiceNote: viewModel.isSendingVoiceNote,
             autoStartsVoiceInput: autoStartsVoiceInput,
             apiClient: viewModel.client,

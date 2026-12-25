@@ -30,7 +30,6 @@ final class ChatAttachmentCoordinator {
     private(set) var activeUploadCount = 0
     private var stagingIDs: Set<UUID> = [] { didSet { refreshAttachmentSlots() } }
     private var stagingBytes = 0
-    private(set) var uploadStartGeneration = 0
 
     weak var delegate: ChatAttachmentCoordinatorDelegate?
 
@@ -251,7 +250,6 @@ final class ChatAttachmentCoordinator {
         let stagingID = UUID()
         stagingIDs.insert(stagingID)
         activeUploadCount += 1
-        uploadStartGeneration += 1
         defer {
             stagingIDs.remove(stagingID)
             activeUploadCount = max(activeUploadCount - 1, 0)
@@ -393,7 +391,6 @@ final class ChatAttachmentCoordinator {
         let uploadFilename = reserveUploadFilename(preferredFilename: displayFilename)
 
         activeUploadCount += 1
-        uploadStartGeneration += 1
         defer {
             releaseReservedUploadFilename(uploadFilename)
             activeUploadCount = max(activeUploadCount - 1, 0)
