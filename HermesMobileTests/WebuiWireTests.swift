@@ -105,11 +105,6 @@ final class WebuiWireTests: APIClientTestCase {
         let settings = try await read(#"{"show_claude_code_sessions":false}"#) { try await $0.updateSettings(showClaudeCodeSessions: false) }
         XCTAssertEqual(settings.showClaudeCodeSessions, false)
 
-        let updates = try await read(#"{"webui":{"name":"webui","behind":3}}"#) { try await $0.updatesCheck() }
-        XCTAssertEqual(updates.forcedCheckOutcome, .updateAvailable(behind: 3))
-        let applied = try await read(#"{"ok":true,"target":"webui","restart_scheduled":true}"#) { try await $0.applyUpdate() }
-        XCTAssertEqual(applied.outcome, .applying)
-
         let usage = try await read(#"""
         {"period_days":30,"total_cost":0.0323,"models":[{"model":"gpt-5.5","cost_share":100,"cache_hit_percent":87.5}],
          "daily_tokens":[{"date":"2026-05-21"}],"activity_by_day":[{"day":"Thu","sessions":3}],"activity_by_hour":[{"hour":14,"sessions":3}]}

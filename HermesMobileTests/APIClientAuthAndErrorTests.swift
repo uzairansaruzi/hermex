@@ -99,33 +99,6 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         XCTAssertEqual(expired, [server])
     }
 
-    func testVanishedSessionResponseUsesRecoveryMessage() async throws {
-        let client = makeClient { request in
-            let response = HTTPURLResponse(
-                url: try XCTUnwrap(request.url),
-                statusCode: 404,
-                httpVersion: nil,
-                headerFields: ["Content-Type": "application/json"]
-            )
-            let body = Data(#"{"error":"Session not found"}"#.utf8)
-            return (try XCTUnwrap(response), body)
-        }
-
-        do {
-            _ = try await client.session(id: "missing-session")
-            XCTFail("Expected vanished-session HTTP error")
-        } catch let APIError.http(statusCode, body) {
-            XCTAssertEqual(statusCode, 404)
-            XCTAssertEqual(body, #"{"error":"Session not found"}"#)
-            XCTAssertEqual(
-                APIError.http(statusCode: statusCode, body: body).localizedDescription,
-                "That session no longer exists on the server. Reopen another session or create a new one."
-            )
-        } catch {
-            XCTFail("Expected vanished-session HTTP error, got \(error)")
-        }
-    }
-
     func testCloudflareErrorDoesNotExposeRawHTMLBody() async throws {
         let client = makeClient { request in
             let response = HTTPURLResponse(
@@ -184,15 +157,21 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         }
     }
 
-    func testForbiddenSurfacesMessageAndDetailPayloadShapes() {
-        XCTAssertEqual(
-            APIError.http(statusCode: 403, body: #"{"message":"Workspace is locked"}"#).localizedDescription,
-            "The server refused the request: Workspace is locked"
-        )
-        XCTAssertEqual(
-            APIError.http(statusCode: 403, body: #"{"detail":"Not permitted"}"#).localizedDescription,
-            "The server refused the request: Not permitted"
-        )
+    func testHTTPErrorsShowTheServersOwnReason() {
+        let cases: [(status: Int, body: String, message: String)] = [
+            (404, #"{"error":"Session not found"}"#,
+             "That session no longer exists on the server. Reopen another session or create a new one."),
+            (403, #"{"message":"Workspace is locked"}"#, "The server refused the request: Workspace is locked"),
+            (403, #"{"detail":"Not permitted"}"#, "The server refused the request: Not permitted"),
+            (409, #"{"ok": false, "error": "Approval prompt expired or not found.", "stale": true}"#,
+             "Server returned HTTP 409: Approval prompt expired or not found."),
+            (409, #"{"error": "Session belongs to a different profile", "code": "session_profile_mismatch", "profile": "work"}"#,
+             "Server returned HTTP 409: Session belongs to a different profile")
+        ]
+
+        for (status, body, message) in cases {
+            XCTAssertEqual(APIError.http(statusCode: status, body: body).localizedDescription, message)
+        }
     }
 
     func testForbiddenWithoutStructuredBodyUsesGenericFallback() {
@@ -297,21 +276,7 @@ final class APIClientAuthAndErrorTests: APIClientTestCase {
         XCTAssertEqual(incomplete.agentRuntimeStale, .incomplete)
     }
 
-    func testOtherConflictsKeepServerCopy() {
-        XCTAssertEqual(
-            APIError.http(
-                statusCode: 409,
-                body: #"{"ok": false, "error": "Approval prompt expired or not found.", "stale": true}"#
-            ).localizedDescription,
-            "Server returned HTTP 409: Approval prompt expired or not found."
-        )
-        XCTAssertEqual(
-            APIError.http(
-                statusCode: 409,
-                body: #"{"error": "Session belongs to a different profile", "code": "session_profile_mismatch", "profile": "work"}"#
-            ).localizedDescription,
-            "Server returned HTTP 409: Session belongs to a different profile"
-        )
+    func testOtherConflictsAreNotAStaleAgentRuntime() {
         XCTAssertNil(APIError.http(statusCode: 409, body: #"{"stale": true}"#).agentRuntimeStale)
         let oddType = APIError.http(
             statusCode: 409,

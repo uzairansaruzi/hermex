@@ -29,54 +29,19 @@ final class APIClientSessionExportTests: APIClientTestCase {
         XCTAssertEqual(file.filename, "hermes-abc-123.html")
     }
 
-    func testFilenameParsesUnquotedToken() {
-        let filename = SessionExportFile.filename(
-            contentDisposition: "attachment; filename=export.json",
-            fallbackTitle: nil,
-            sessionID: "s1",
-            format: .json
-        )
-        XCTAssertEqual(filename, "export.json")
-    }
+    func testFilenameComesFromTheHeaderThenTheTitleThenTheSession() {
+        let cases: [(header: String?, title: String?, format: SessionExportFormat, name: String)] = [
+            ("attachment; filename=export.json", nil, .json, "export.json"),
+            ("attachment; filename=\"../../etc/passwd\"", nil, .html, "passwd"),
+            (nil, "  Fix: build/CI \n pipeline  ", .html, "Fix build CI pipeline.html"),
+            ("inline", "   ", .json, "hermes-s1.json"),
+            (nil, String(repeating: "a", count: 200), .json, String(repeating: "a", count: 80) + ".json")
+        ]
 
-    func testFilenameStripsPathComponentsFromHeader() {
-        let filename = SessionExportFile.filename(
-            contentDisposition: "attachment; filename=\"../../etc/passwd\"",
-            fallbackTitle: nil,
-            sessionID: "s1",
-            format: .html
-        )
-        XCTAssertEqual(filename, "passwd")
-    }
-
-    func testFilenameSanitizesTitleFallback() {
-        let filename = SessionExportFile.filename(
-            contentDisposition: nil,
-            fallbackTitle: "  Fix: build/CI \n pipeline  ",
-            sessionID: "s1",
-            format: .html
-        )
-        XCTAssertEqual(filename, "Fix build CI pipeline.html")
-    }
-
-    func testFilenameUsesSessionIDWhenTitleUnusable() {
-        let filename = SessionExportFile.filename(
-            contentDisposition: "inline",
-            fallbackTitle: "   ",
-            sessionID: "abc-123",
-            format: .json
-        )
-        XCTAssertEqual(filename, "hermes-abc-123.json")
-    }
-
-    func testFilenameTruncatesVeryLongTitles() {
-        let longTitle = String(repeating: "a", count: 200)
-        let filename = SessionExportFile.filename(
-            contentDisposition: nil,
-            fallbackTitle: longTitle,
-            sessionID: "s1",
-            format: .json
-        )
-        XCTAssertEqual(filename, String(repeating: "a", count: 80) + ".json")
+        for (header, title, format, name) in cases {
+            XCTAssertEqual(SessionExportFile.filename(
+                contentDisposition: header, fallbackTitle: title, sessionID: "s1", format: format
+            ), name)
+        }
     }
 }
