@@ -19,9 +19,3 @@ Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
 Math and LaTeX are read left-to-right regardless of the chat direction (#259). `DisplayMathView` applies `forcedLeftToRight()`, since mirroring would reverse equations inside an RTL message.
 
 Lives in: `HermesMobile/Features/Chat/DisplayMathView.swift`
-
-## Re-clamp the transcript's horizontal offset on content-width changes under RTL
-
-`ChatVerticalScrollAxisGuardView` pins the vertical-only transcript's horizontal offset to its layout-direction-aware leading edge. Under RTL that rest offset depends on `contentSize.width`, so a width change (a wide table or streaming code block loading) re-clamps immediately instead of waiting for the next offset or bounds change (#259).
-
-Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`

@@ -512,7 +512,7 @@ final class ChatTranscriptReflowTests: XCTestCase {
     }
 
     func testRightToLeftReplyWithCodeStaysOnScreen() async throws {
-        let viewModel = try makeViewModel(turns: 1, reply: "שלום עולם\\n\\n```\\nls -la\\n```\\n\\nעוד טקסט")
+        let viewModel = try makeViewModel(turns: 1, reply: "שלום עולם\\n\\n```\\n\(String(repeating: "ls -la ", count: 60))\\n```\\n\\nעוד טקסט")
         await viewModel.loadMessages()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = UIHostingController(
@@ -529,6 +529,8 @@ final class ChatTranscriptReflowTests: XCTestCase {
         let frame = reply.convert(reply.bounds, to: window)
         XCTAssertGreaterThanOrEqual(frame.minX, 0)
         XCTAssertLessThanOrEqual(frame.maxX, window.bounds.width)
+        let scrollView = try XCTUnwrap(transcriptScrollView(in: window))
+        XCTAssertLessThanOrEqual(scrollView.contentSize.width, scrollView.bounds.width)
     }
 
     func testNarrowForcedLeftToRightContentHugsTheRightToLeftLeadingEdge() async throws {
