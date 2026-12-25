@@ -182,6 +182,25 @@ final class ResponseSelectionVisibilityTests: XCTestCase {
         XCTAssertEqual(scroll.contentSize.height, originalHeight, accuracy: 1)
     }
 
+    func testATranscriptCountsAsMovingUntilItsScrollEnds() async throws {
+        let transcript = MovingTranscript()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        window.rootViewController = UIHostingController(rootView: transcript)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await render(window)
+        XCTAssertEqual(transcript.log.isMoving, [])
+
+        let ended = expectation(description: "the scroll ended")
+        transcript.log.onEnd = ended.fulfill
+        withAnimation(.linear(duration: 0.1)) { transcript.log.position.scrollTo(edge: .bottom) }
+        await fulfillment(of: [ended], timeout: 5)
+
+        XCTAssertEqual(transcript.log.isMoving, [true, false])
+    }
+
     private func isSelectable(_ message: ChatMessage, in view: UIView) throws -> Bool {
         let text = try XCTUnwrap(message.content)
         let prefix = String(text.prefix(12))
@@ -203,6 +222,36 @@ final class ResponseSelectionVisibilityTests: XCTestCase {
     private func renderVisibleRows(_ window: UIWindow) async {
         await render(window)
         await render(window)
+    }
+}
+
+private struct MovingTranscript: View {
+    @MainActor @Observable
+    final class Log {
+        var position = ScrollPosition(edge: .top)
+        @ObservationIgnored var isMoving: [Bool] = []
+        @ObservationIgnored var onEnd: () -> Void = {}
+    }
+
+    private struct Reply: View {
+        let log: Log
+        @Environment(\.transcriptMotion) private var motion
+
+        var body: some View {
+            Color.clear.frame(height: 5_000).onChange(of: motion?.isScrolling) { _, isScrolling in
+                log.isMoving.append(isScrolling ?? false)
+                if isScrolling == false { log.onEnd() }
+            }
+        }
+    }
+
+    @State var log = Log()
+
+    var body: some View {
+        @Bindable var log = log
+        ScrollView { Reply(log: log) }
+            .scrollPosition($log.position)
+            .preparesResponseSelectionAtRest()
     }
 }
 
