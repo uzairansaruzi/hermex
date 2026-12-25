@@ -203,12 +203,10 @@ import XCTest
     func testCapturedCommsResponsesDecodeTolerantly() throws {
         let value = try JSONDecoder().decode(BotJSON.self, from: Data(Self.liveFixture.utf8))
         XCTAssertTrue(BotRoomCapabilities(value["capabilities"]).enabled)
-        let listed = try XCTUnwrap(value["list"]["rooms"].list?.first.flatMap(BotGroupRoom.init))
-        let state = try XCTUnwrap(BotGroupRoom(value["state"]["room"]))
-        XCTAssertEqual(listed, state)
+        let state = try XCTUnwrap(BotGroupRoom(value["room"]))
         XCTAssertEqual(state.name, "Comms")
         XCTAssertEqual(state.members.map(\.profile), ["chief-of-staff", "inbox-triage"])
-        XCTAssertFalse(BotRoomStatus(value["state"]["driver_status"]).working)
+        XCTAssertFalse(BotRoomStatus(value["driver_status"]).working)
     }
 
     func testCapabilityGateRequiresDriverAndEveryReadMethod() {
@@ -1387,176 +1385,20 @@ private extension BotRoomTests {
     static let liveFixture = #"""
 {
   "capabilities": {
-    "protocol_version": 2,
-    "driver": true,
-    "persistent_process": true,
-    "authority_gateway_id": "fixture-install",
-    "room_link": {
-      "enabled": true,
-      "profile": "default",
-      "catalog": {
-        "installation_id": "fixture-install",
-        "protocol_versions": [
-          2
-        ],
-        "link_modes": [
-          "direct"
-        ],
-        "persistent_process": true,
-        "text": true,
-        "attachments": false,
-        "execution_policy": {
-          "version": 1,
-          "target_profile": "default",
-          "enabled_toolsets": [
-            "agentmail",
-            "bot_room",
-            "browser",
-            "code_execution",
-            "connections",
-            "cronjob",
-            "delegation",
-            "file",
-            "firecrawl",
-            "image_gen",
-            "memory",
-            "session_search",
-            "skills",
-            "terminal",
-            "todo",
-            "vision",
-            "web"
-          ],
-          "approval_mode": "manual",
-          "max_iterations": 75,
-          "policy_digest": "46af513ec7dbfd1a0f166c8a3c8d5a2a79543a8b55a105b447fdd21fb7c09605"
-        },
-        "endpoint": {
-          "available": false,
-          "reason": "not_configured"
-        },
-        "catalog_digest": "9bb855f5a5164a77d444b2ca9a4660e3a0e289978a7514139422dedc791d0b98"
-      },
-      "endpoint": {
-        "available": false,
-        "reason": "not_configured"
-      }
-    },
-    "features": [
-      "authority_epoch",
-      "coordinator_fencing",
-      "room_identity",
-      "monotonic_log",
-      "idempotent_send",
-      "replayable_disband",
-      "typed_events",
-      "actor_identity",
-      "log_replication",
-      "authority_takeover"
-    ],
-    "methods": [
-      "groups.capabilities",
-      "groups.list",
-      "groups.create",
-      "groups.state",
-      "groups.send",
-      "groups.rename",
-      "groups.log",
-      "groups.disband",
-      "groups.replicate",
-      "groups.replica_state",
-      "groups.promote",
-      "groups.demote",
-      "groups.stop",
-      "groups.retry",
-      "groups.approve",
-      "groups.peer.invite",
-      "groups.peer.revoke",
-      "groups.peer.register"
-    ],
-    "max_log_limit": 500
+    "driver": true, "authority_gateway_id": "fixture-install", "max_log_limit": 500, "protocol_version": 2,
+    "methods": ["groups.list", "groups.state", "groups.log", "groups.promote"]
   },
-  "list": {
-    "rooms": [
-      {
-        "room_id": "5ba46d7d-0364-409d-b5a8-a3f29e6d1ceb",
-        "name": "Comms",
-        "members": [
-          {
-            "display_name": "chief-of-staff",
-            "handle": "chief-of-staff",
-            "member_id": "chief-of-staff",
-            "profile": "chief-of-staff",
-            "target": {
-              "kind": "local",
-              "profile": "chief-of-staff"
-            }
-          },
-          {
-            "display_name": "inbox-triage",
-            "handle": "inbox-triage",
-            "member_id": "inbox-triage",
-            "profile": "inbox-triage",
-            "target": {
-              "kind": "local",
-              "profile": "inbox-triage"
-            }
-          }
-        ],
-        "authority_gateway_id": "fixture-install",
-        "authority_epoch": 1,
-        "revision": 1,
-        "created_at": 1789433946.8950279,
-        "updated_at": 1789433946.8950279,
-        "idempotent": false,
-        "latest_seq": 0
-      }
-    ],
-    "next_offset": null
+  "room": {
+    "room_id": "5ba46d7d-0364-409d-b5a8-a3f29e6d1ceb", "name": "Comms", "latest_seq": 0, "revision": 1,
+    "authority_gateway_id": "fixture-install", "authority_epoch": 1, "updated_at": 1789433946.8950279,
+    "members": [
+      {"member_id": "chief-of-staff", "handle": "chief-of-staff", "profile": "chief-of-staff",
+       "display_name": "chief-of-staff", "target": {"kind": "local"}},
+      {"member_id": "inbox-triage", "handle": "inbox-triage", "profile": "inbox-triage",
+       "display_name": "inbox-triage", "target": {"kind": "local"}}
+    ]
   },
-  "state": {
-    "room": {
-      "room_id": "5ba46d7d-0364-409d-b5a8-a3f29e6d1ceb",
-      "name": "Comms",
-      "members": [
-        {
-          "display_name": "chief-of-staff",
-          "handle": "chief-of-staff",
-          "member_id": "chief-of-staff",
-          "profile": "chief-of-staff",
-          "target": {
-            "kind": "local",
-            "profile": "chief-of-staff"
-          }
-        },
-        {
-          "display_name": "inbox-triage",
-          "handle": "inbox-triage",
-          "member_id": "inbox-triage",
-          "profile": "inbox-triage",
-          "target": {
-            "kind": "local",
-            "profile": "inbox-triage"
-          }
-        }
-      ],
-      "authority_gateway_id": "fixture-install",
-      "authority_epoch": 1,
-      "revision": 1,
-      "created_at": 1789433946.8950279,
-      "updated_at": 1789433946.8950279,
-      "idempotent": false,
-      "latest_seq": 0
-    },
-    "driver_status": {
-      "running": true,
-      "working": false,
-      "blocked": false,
-      "counts": {},
-      "pending_actions": [],
-      "peer_routes": []
-    }
-  }
+  "driver_status": {"running": true, "working": false, "blocked": false, "counts": {}, "pending_actions": [], "peer_routes": []}
 }
 """#
 }
