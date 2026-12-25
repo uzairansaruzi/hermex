@@ -144,7 +144,8 @@ final class ArchivedSessionsViewModel {
         let shown = pages.rows.count
         do {
             repeat {
-                let page = try await wire.sessionPage(profile: profile, offset: self.pages.nextOffset, archived: true)
+                let page = try await wire.sessionPage(profile: profile, offset: self.pages.nextOffset,
+                                                      limit: self.pages.nextLimit, archived: true)
                 guard serial == readSerial else { return }
                 var pages = self.pages
                 pages.append(page)
@@ -206,7 +207,7 @@ final class ArchivedSessionsViewModel {
             let wire = try await connectedWire(hermes, for: serial)
             let profile = try await listedProfile(hermes, on: wire)
             var pages = HermesSessionPages(archived: true)
-            pages.append(try await wire.sessionPage(profile: profile, offset: 0, archived: true))
+            pages.append(try await wire.sessionPage(profile: profile, offset: 0, limit: pages.nextLimit, archived: true))
             guard serial == readSerial else { return }
             pagesRead += 1
             show(pages)

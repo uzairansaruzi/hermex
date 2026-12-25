@@ -271,8 +271,8 @@ extension HermesAttemptRecord.Outcome {
     func sessionMessages(_ key: String, profile: String, offset: Int?) async throws -> [BotJSON]?
     var onSpeechInvalidated: (() -> Void)? { get set }
     func speechSocket(profile: String) async throws -> any BotSocket
-    func sessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage
-    func scheduledSessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage
+    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage
+    func scheduledSessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage
     func archivedSessionCount(profile: String) async throws -> Int
     func searchScheduledSessions(query: String, profile: String, limit: Int) async throws -> [HermesSessionSearchResult]
     func sessionScanPage(profile: String, offset: Int) async throws -> HermesScanPage
@@ -350,11 +350,11 @@ extension BotTransport {
         try await sessionMessages(key, profile: profile, offset: nil)
     }
 
-    func sessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage {
+    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
         throw BotFailure.unsupported
     }
 
-    func scheduledSessionPage(profile: String, offset: Int, archived: Bool) async throws -> HermesSessionPage {
+    func scheduledSessionPage(profile: String, offset: Int, limit: Int, archived: Bool) async throws -> HermesSessionPage {
         throw BotFailure.unsupported
     }
 

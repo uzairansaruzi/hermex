@@ -22,7 +22,7 @@ limit, so read the value there.
 | SwiftData reads of the newest cached messages are fetch-limited | `CacheStore.cachedMessages(limit:)`, `CacheStore.cachedHermesMessages(limit:)` | `Cache Read` / `Cache Write` signposts (`rows=`). `CacheStoreTests` covers correctness, not the limit. |
 | Live frames held during a Hermes attach are bounded, matching the host's per-session replay ring | `HermesConversation.heldFrameLimit` | `HermesConversationTests` (the flood test past `heldFrameLimit`) |
 | Signposts carry static names and integer metadata only | `PerformanceSignposts.swift` header | Review only |
-| Launch paints cached rows first, then the host's first page | `LaunchSignpost` | `scripts/benchmark-sim-launch` (`Launch` and `live` medians) |
+| Launch paints cached rows first, then the host's newest sessions after one short read; the rest of the page follows | `LaunchSignpost`; `HermesREST.firstSessionLimit` | `scripts/benchmark-sim-launch` (`Launch` and `live` medians), `HermesOfflineCacheTests.testTheNewestRowsGoLiveOverTheCachedOnesUntilTheRestArrive` |
 | Debug instruments compile out of Release | `HitchMeter` (`#if DEBUG`), `RenderProbe` (Release `hit` is an empty inlined stub) | review only |
 | No continuously repainting animation; every animation respects Reduce Motion | `AGENTS.md` § Taste | Review only. `repeatForever` has zero uses in `HermesMobile/` today. One owner-approved exception: the Thinking slider in Model settings and its Settings picker (`ThinkingSliderTrack`, #1550) repaint at up to 60 fps while on screen, and only there. Reduce Motion stills them. |
 
