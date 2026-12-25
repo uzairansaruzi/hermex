@@ -81,11 +81,8 @@ struct StreamingMarkdownRenderer: View {
                 await Task.yield()
                 guard !Task.isCancelled else { return }
                 guard displayedContent != content else { return }
-                let signpost = performanceSignposter.beginInterval("Streaming Text Layout", id: performanceSignposter.makeSignpostID())
+                performanceSignposter.emitEvent("Streaming Text Shown", "bytes=\(content.utf8.count, privacy: .public)")
                 displayedContent = content
-                DispatchQueue.main.async {
-                    performanceSignposter.endInterval("Streaming Text Layout", signpost, "bytes=\(content.utf8.count, privacy: .public)")
-                }
             }
     }
 }

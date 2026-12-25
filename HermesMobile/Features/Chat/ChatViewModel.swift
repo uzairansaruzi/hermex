@@ -8040,7 +8040,10 @@ extension ChatViewModel: HermesChatTurnDelegate {
         let next = added + kept
         messagesOffset = Self.hermesMessagesOffset(keeping: kept, at: messagesOffset + start, in: next)
         hermesCachedWorkAnchorIDs = []
-        let signpost = performanceSignposter.beginInterval("Older Rows Layout", id: performanceSignposter.makeSignpostID())
+        performanceSignposter.emitEvent(
+            "Older Rows Added",
+            "added=\(added.count, privacy: .public) messages=\(next.count, privacy: .public)"
+        )
         messages = next
         hermesHeldRowIDs = []
         awaitsRestOfNewestPage = false
@@ -8060,12 +8063,6 @@ extension ChatViewModel: HermesChatTurnDelegate {
         hermesCompaction = transcript.compaction
         recomputeCompressionReferenceCard()
         cacheHermesHistory(transcript)
-        DispatchQueue.main.async {
-            performanceSignposter.endInterval(
-                "Older Rows Layout", signpost,
-                "added=\(added.count, privacy: .public) messages=\(next.count, privacy: .public)"
-            )
-        }
     }
 
     func hermesHistoryDidFail(_ error: Error, message: String) {
