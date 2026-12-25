@@ -4327,6 +4327,7 @@ struct ChatView: View {
 
         followScrollGeneration += 1
         let generation = followScrollGeneration
+        continuity.reader.window.willScroll()
 
         Task { @MainActor in
             await Task.yield()

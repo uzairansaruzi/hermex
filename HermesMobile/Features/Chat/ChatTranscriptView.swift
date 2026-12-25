@@ -302,6 +302,7 @@ struct ChatTranscriptView: View {
                 }
                 .task(id: completedResponseRenderID) {
                     guard let renderID = completedResponseRenderID else { return }
+                    reader.window.reveal(renderID)
                     await Task.yield()
                     guard !Task.isCancelled else { return }
                     find?.close()
@@ -378,8 +379,9 @@ struct ChatTranscriptView: View {
         scrollPositionController.stopMomentum()
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
-        if let key = turnFolds.collapsedTurn(hiding: target.renderID, expanded: expandedTurnKeys) {
-            withTransaction(transaction) { onToggleTurnFold(key) }
+        withTransaction(transaction) {
+            if let key = turnFolds.collapsedTurn(hiding: target.renderID, expanded: expandedTurnKeys) { onToggleTurnFold(key) }
+            reader.window.reveal(target.renderID)
         }
         await Task.yield()
         guard !Task.isCancelled, find.target == target, !find.readerMoved else { return }
@@ -423,6 +425,17 @@ struct ChatTranscriptView: View {
             for: .sizeChanges
         )
         .frame(width: viewportWidth)
+        .onScrollGeometryChange(for: TranscriptWindow.Headroom.self, of: TranscriptWindow.Headroom.init) { _, headroom in
+            reader.window.headroom = headroom
+        }
+        .onScrollPhaseChange { _, phase in reader.window.phase = phase }
+        .background {
+            EarlierRows(window: reader.window, controller: scrollPositionController, isFollowing: isFollowingLatestContent,
+                        oldest: displayedTranscriptMessages.first?.renderID) {
+                scrollPositionController.stopMomentum()
+                pinReader(proxy: proxy)
+            }
+        }
         if promptPage != nil {
             scroll
         } else {
@@ -467,18 +480,10 @@ struct ChatTranscriptView: View {
         )
 
         return VStack(spacing: transcriptSpacing) {
-            if let forkOrigin {
-                ForkOriginRowView(origin: forkOrigin, onOpen: onOpenForkParent)
-            }
-
-            olderMessagesButton(proxy: proxy)
-
-            if let compressionReferenceCard, compressionReferenceCard.afterRenderID == nil {
-                compressionReferenceCardView(compressionReferenceCard)
-                    .reportsReflowFrame(Self.compressionCardFrameID, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
-            }
-
-            TranscriptRows(messages: displayedTranscriptMessages, handlers: handlers) { transcriptMessage in
+            TranscriptRows(
+                messages: displayedTranscriptMessages, window: promptPage == nil ? reader.window : nil,
+                top: topOfChat(proxy: proxy, layout: layout, isFollowing: isFollowing), handlers: handlers
+            ) { transcriptMessage in
                 let isReasoningAnchor = reasoningAnchorMessageID == transcriptMessage.anchorID
                 let isToolCallAnchor = toolCallAnchorMessageID == transcriptMessage.anchorID
                 let isStreamingRow = streamingAssistantMessageID != nil
@@ -635,6 +640,20 @@ struct ChatTranscriptView: View {
                 ChatVerticalScrollAxisGuard()
             }
             .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private func topOfChat(proxy: ScrollViewProxy, layout: ChatScrollPositionController.Layout, isFollowing: Bool) -> some View {
+        if let forkOrigin {
+            ForkOriginRowView(origin: forkOrigin, onOpen: onOpenForkParent)
+        }
+
+        olderMessagesButton(proxy: proxy)
+
+        if let compressionReferenceCard, compressionReferenceCard.afterRenderID == nil {
+            compressionReferenceCardView(compressionReferenceCard)
+                .reportsReflowFrame(Self.compressionCardFrameID, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
         }
     }
 
@@ -934,15 +953,54 @@ private final class TranscriptRowActions {
     }
 }
 
-private struct TranscriptRows<Content: View>: View {
+private struct EarlierRows: View {
+    private struct Need: Equatable {
+        let isPresent: Bool
+        let isFollowing: Bool
+        let oldest: String?
+    }
+
+    let window: TranscriptWindow
+    let controller: ChatScrollPositionController
+    let isFollowing: Bool
+    let oldest: String?
+    let holdTop: () -> Void
+
+    var body: some View {
+        Color.clear
+            .task(id: Need(isPresent: window.needsRows, isFollowing: isFollowing, oldest: oldest)) {
+                while window.needsRows, window.hidesRows, !Task.isCancelled {
+                    if window.canStep() { step() }
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+            }
+    }
+
+    private func step() {
+        let isAnimating = controller.isScrollAnimating || window.phase == .animating
+        if isAnimating, controller.isAtTop {
+            holdTop()
+            withTransaction(\.disablesAnimations, true) { window.add(.max) }
+        } else if !isAnimating, controller.allowsRowsAbove {
+            if !isFollowing { controller.holdReadingRow() }
+            withTransaction(\.disablesAnimations, true) { window.add() }
+        }
+    }
+}
+
+private struct TranscriptRows<Top: View, Content: View>: View {
     let messages: [TranscriptMessage]
+    let window: TranscriptWindow?
+    let top: Top
     let handlers: TranscriptRowActions.Handlers
     let content: (TranscriptMessage) -> TranscriptRowContent
     @ViewBuilder let render: (TranscriptRowStore.Row) -> Content
     @State private var store = TranscriptRowStore()
 
     var body: some View {
-        ForEach(store.update(messages, handlers: handlers, content: content), content: render)
+        let start = window?.start(in: messages) { content($0).isVisible(handlers) } ?? 0
+        if start == 0 { top }
+        ForEach(store.update(messages[start...], handlers: handlers, content: content), content: render)
     }
 }
 
@@ -963,7 +1021,7 @@ private final class TranscriptRowStore {
     private var rows: [Row] = []
 
     func update(
-        _ messages: [TranscriptMessage],
+        _ messages: ArraySlice<TranscriptMessage>,
         handlers: TranscriptRowActions.Handlers,
         content: (TranscriptMessage) -> TranscriptRowContent
     ) -> [Row] {
@@ -977,10 +1035,11 @@ private final class TranscriptRowStore {
             actions = TranscriptRowActions(handlers)
         }
 
+        let added = rows.first.flatMap { first in messages.firstIndex { $0.renderID == first.id } }.map { $0 - messages.startIndex } ?? 0
         rows = messages.enumerated().map { index, message in
             let value = content(message)
-            if rows.indices.contains(index) {
-                let previous = rows[index]
+            if rows.indices.contains(index - added) {
+                let previous = rows[index - added]
                 RenderProbe.hit(.transcriptMessageBlockCompared)
                 if previous.actions === actions, previous.content == value { return previous }
                 RenderProbe.hit(.transcriptMessageBlockUnequal)
@@ -1042,15 +1101,9 @@ private struct TranscriptRowContent: Equatable {
     @MainActor
     @ViewBuilder
     func view(actions: TranscriptRowActions) -> some View {
-        let showsBubble = foldState?.hidesBubble != true && actions.handlers.shouldRenderMessageRow(transcriptMessage.message)
-        let hasVisibleContent = foldState?.fold != nil || (showsActivity && rendersActivity) || showsBubble
-        let foldedQuestions = ChatTranscriptMessageBlock.foldedQuestionLines(
-            in: toolCallGroups + (liveToolCalls.isEmpty ? [] : [ToolCallGroup.live(anchorMessageID: toolCallAnchorMessageID,
-                                                                                 toolCalls: liveToolCalls)]),
-            foldState: foldState,
-            showsThinkingAndToolCards: showsThinkingAndToolCards
-        )
-        if hasVisibleContent || !foldedQuestions.isEmpty {
+        let showsBubble = self.showsBubble(actions.handlers)
+        let foldedQuestions = self.foldedQuestions
+        if isVisible(actions.handlers) {
             VStack(alignment: .leading, spacing: transcriptSpacing) {
                 if let fold = foldState?.fold {
                     TranscriptTurnFoldRowView(
@@ -1112,6 +1165,25 @@ private struct TranscriptRowContent: Equatable {
             .modifier(ChatFindHighlight(renderID: transcriptMessage.renderID,
                                        speaker: transcriptMessage.message.role == "user" ? .user : .assistant))
         }
+    }
+
+    @MainActor
+    func isVisible(_ handlers: TranscriptRowActions.Handlers) -> Bool {
+        foldState?.fold != nil || showsActivity && rendersActivity || showsBubble(handlers) || !foldedQuestions.isEmpty
+    }
+
+    private func showsBubble(_ handlers: TranscriptRowActions.Handlers) -> Bool {
+        foldState?.hidesBubble != true && handlers.shouldRenderMessageRow(transcriptMessage.message)
+    }
+
+    @MainActor
+    private var foldedQuestions: [ClarifyResult.Line] {
+        ChatTranscriptMessageBlock.foldedQuestionLines(
+            in: toolCallGroups + (liveToolCalls.isEmpty ? [] : [ToolCallGroup.live(anchorMessageID: toolCallAnchorMessageID,
+                                                                                 toolCalls: liveToolCalls)]),
+            foldState: foldState,
+            showsThinkingAndToolCards: showsThinkingAndToolCards
+        )
     }
 
     private var foldTransition: AnyTransition {
