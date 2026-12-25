@@ -64,11 +64,6 @@ final class SharedDraftStoreTests: XCTestCase {
         XCTAssertEqual(sharedImport.attachments.first?.typeIdentifier, "com.adobe.pdf")
         XCTAssertEqual(sharedImport.attachments.first?.data, attachmentData)
         XCTAssertNil(try HermesShareDraft.loadPendingImport(from: directory))
-        XCTAssertFalse(
-            FileManager.default.fileExists(
-                atPath: directory.appendingPathComponent(HermesShareDraft.pendingAttachmentsDirectoryName).path
-            )
-        )
     }
 
     func testReservedAttachmentsAreMappedFromStagedFiles() throws {
@@ -292,45 +287,6 @@ final class SharedDraftStoreTests: XCTestCase {
             try HermesShareDraft.savePendingDraft("Unsaved share", in: fileURL)
         )
         XCTAssertEqual(try Data(contentsOf: fileURL), originalData)
-    }
-
-    func testPendingImportDecodesLegacyDraftOnlyPayload() throws {
-        let directory = try temporaryDirectory()
-        let payloadURL = directory.appendingPathComponent(HermesShareDraft.pendingDraftFileName)
-        let legacyPayload = """
-        {
-          "draft": "Legacy note",
-          "createdAt": 1800000002
-        }
-        """
-        try Data(legacyPayload.utf8).write(to: payloadURL)
-
-        let sharedImport = try XCTUnwrap(try HermesShareDraft.loadPendingImport(from: directory))
-
-        XCTAssertEqual(sharedImport.draft, "Legacy note")
-        XCTAssertTrue(sharedImport.attachments.isEmpty)
-    }
-
-    func testMalformedLegacyPayloadDoesNotBlockTransactionalInbox() throws {
-        let directory = try temporaryDirectory()
-        try HermesShareDraft.savePendingDraft("Valid new share", in: directory)
-
-        let legacyPayloadURL = directory.appendingPathComponent(HermesShareDraft.pendingDraftFileName)
-        try Data("not json".utf8).write(to: legacyPayloadURL)
-        let legacyAttachmentsURL = directory.appendingPathComponent(
-            HermesShareDraft.pendingAttachmentsDirectoryName,
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(at: legacyAttachmentsURL, withIntermediateDirectories: true)
-        try Data("orphan".utf8).write(to: legacyAttachmentsURL.appendingPathComponent("orphan.txt"))
-
-        let reservation = try XCTUnwrap(
-            try HermesShareDraft.reserveNextPendingImport(from: directory)
-        )
-
-        XCTAssertEqual(reservation.sharedImport.draft, "Valid new share")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyPayloadURL.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyAttachmentsURL.path))
     }
 
     func testEmptyPendingDraftIsNotWritten() throws {
@@ -945,20 +901,6 @@ final class SharedDraftStoreTests: XCTestCase {
         for file in files {
             XCTAssertFalse(String(decoding: try Data(contentsOf: file), as: UTF8.self).contains("other.example"), file.path)
         }
-    }
-
-    func testAShortcutTextQueuedWithAServerURLStillOpensThere() throws {
-        let inbox = try temporaryDirectory()
-        try HermesShareDraft.saveShortcutText("Hi", for: SharedShortcutDestination(server: studio, profile: nil), in: inbox)
-        let payload = try XCTUnwrap(FileManager.default.enumerator(at: inbox, includingPropertiesForKeys: nil))
-            .compactMap { $0 as? URL }.first { $0.lastPathComponent == "payload.json" }
-        var record = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: XCTUnwrap(payload))) as? [String: Any])
-        record["serverKey"] = nil
-        record["server"] = studio.absoluteString
-        try JSONSerialization.data(withJSONObject: record).write(to: XCTUnwrap(payload))
-
-        let queued = try XCTUnwrap(try HermesShareDraft.reserveNextPendingImport(from: inbox))
-        XCTAssertEqual(queued.sharedImport.shortcut, SharedShortcutDestination(server: studio, profile: nil))
     }
 
     func testTheSameShortcutRunTwiceIsTwoTextsInOrder() throws {

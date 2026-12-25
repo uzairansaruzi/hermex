@@ -9,7 +9,6 @@ struct SharedDraftPayload: Codable, Equatable {
     let attachments: [SharedAttachmentPayload]?
     let source: String?
     let serverKey: String?
-    let server: String?
     let profile: String?
     let skippedItems: [SharedSkippedItem]?
     let additionalSkippedCount: Int?
@@ -30,7 +29,6 @@ struct SharedDraftPayload: Codable, Equatable {
         self.attachments = attachments.isEmpty ? nil : attachments
         source = shortcut?.origin.rawValue
         serverKey = shortcut?.serverKey
-        server = nil
         profile = shortcut?.profile
         skippedItems = skipped.items.isEmpty ? nil : skipped.items
         additionalSkippedCount = skipped.additionalCount == 0 ? nil : skipped.additionalCount
@@ -171,9 +169,6 @@ enum HermesShareDraft {
             ?? "group.com.uzairansar.hermesmobile"
     }
 
-    static let pendingDraftFileName = "pending-share-draft.json"
-    static let pendingAttachmentsDirectoryName = "pending-share-attachments"
-
     static let inboxDirectoryName = "share-inbox-v1"
     static let pendingItemsDirectoryName = "pending"
     static let reservedItemsDirectoryName = "reserved"
@@ -311,7 +306,6 @@ enum HermesShareDraft {
         owner: String = reservationOwner
     ) throws -> SharedImportReservation? {
         try prepareInbox(in: directory, fileManager: fileManager)
-        try migrateLegacyPendingImportIfNeeded(in: directory, fileManager: fileManager, now: now)
         try recoverExpiredReservations(
             in: directory,
             fileManager: fileManager,
@@ -378,7 +372,6 @@ enum HermesShareDraft {
         kinds: SharedImportKinds = .all
     ) throws -> Bool {
         try prepareInbox(in: directory, fileManager: fileManager)
-        try migrateLegacyPendingImportIfNeeded(in: directory, fileManager: fileManager, now: now)
         try recoverExpiredReservations(
             in: directory,
             fileManager: fileManager,
@@ -568,43 +561,6 @@ enum HermesShareDraft {
         }
     }
 
-    private static func migrateLegacyPendingImportIfNeeded(
-        in directory: URL,
-        fileManager: FileManager,
-        now: Date
-    ) throws {
-        let legacyPayloadURL = pendingDraftURL(in: directory)
-        guard fileManager.fileExists(atPath: legacyPayloadURL.path) else {
-            return
-        }
-
-        let legacyData = try Data(contentsOf: legacyPayloadURL)
-        let payload: SharedDraftPayload
-        do {
-            payload = try JSONDecoder().decode(SharedDraftPayload.self, from: legacyData)
-        } catch {
-            try? fileManager.removeItem(at: legacyPayloadURL)
-            try? fileManager.removeItem(at: pendingAttachmentsDirectoryURL(in: directory))
-            return
-        }
-        let draft = (payload.draft ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let loaded = loadAttachments(from: payload, in: pendingAttachmentsDirectoryURL(in: directory))
-        let sharedImport = normalizedImport(draft: draft, attachments: loaded.attachments, skipped: loaded.skipped)
-
-        if !sharedImport.isEmpty {
-            try enqueue(
-                sharedImport,
-                itemID: contentID(for: sharedImport),
-                createdAt: payload.createdAt ?? now,
-                in: directory,
-                fileManager: fileManager
-            )
-        }
-
-        try fileManager.removeItem(at: legacyPayloadURL)
-        try? fileManager.removeItem(at: pendingAttachmentsDirectoryURL(in: directory))
-    }
-
     private static func recoverExpiredReservations(
         in directory: URL,
         fileManager: FileManager,
@@ -691,7 +647,6 @@ enum HermesShareDraft {
             guard
                 let origin = ImportedTextOrigin(rawValue: source),
                 let serverKey = payload.serverKey
-                    ?? payload.server.flatMap(URL.init(string:)).map(SharedShortcutDestination.key)
             else {
                 throw CocoaError(.fileReadCorruptFile)
             }
@@ -847,14 +802,6 @@ enum HermesShareDraft {
 
     private static func attachmentsURL(in itemURL: URL) -> URL {
         itemURL.appendingPathComponent(attachmentsDirectoryName, isDirectory: true)
-    }
-
-    private static func pendingDraftURL(in directory: URL) -> URL {
-        directory.appendingPathComponent(pendingDraftFileName, isDirectory: false)
-    }
-
-    private static func pendingAttachmentsDirectoryURL(in directory: URL) -> URL {
-        directory.appendingPathComponent(pendingAttachmentsDirectoryName, isDirectory: true)
     }
 
     private static func uniqueNonEmptyStrings(_ values: [String]) -> [String] {

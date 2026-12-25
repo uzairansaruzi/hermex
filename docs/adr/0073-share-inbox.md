@@ -28,7 +28,7 @@ Lives in: `HermesMobile/Features/Share/SharedDraftStore.swift`
 
 ## Drop malformed share records so they never block the inbox
 
-`HermesShareDraft` deletes a malformed, incomplete or expired inbox record instead of throwing, so it can't block later valid shares. A malformed legacy single-slot payload is dropped too: the legacy format has no partial recovery path, and keeping it would permanently block valid records in the transactional inbox.
+`HermesShareDraft` deletes a malformed, incomplete or expired inbox record instead of throwing, so it can't block later valid shares.
 
 Lives in: `HermesMobile/Features/Share/SharedDraftStore.swift`
 
