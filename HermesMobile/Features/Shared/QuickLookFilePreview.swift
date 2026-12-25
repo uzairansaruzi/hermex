@@ -24,8 +24,7 @@ final class QuickLookTemporaryFile: Sendable {
     }
 
     private init(named name: String) throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("quick-look-\(UUID().uuidString)", isDirectory: true)
+        let directory = TemporaryFile.quickLook.newDirectoryURL()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let filename = name.split(separator: "/").last.map(String.init) ?? ""
         url = directory.appendingPathComponent(

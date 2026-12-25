@@ -7,6 +7,24 @@ import XCTest
         super.tearDown()
     }
 
+    func testTheLaunchSweepRemovesOnlyHermexsOwnLeftovers() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("sweep-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let leftovers = ["quick-look-A/clip.mp4", "session-exports/A/chat.json", "transcript-media-A.mp4", "listen-A.wav",
+                         "\(UUID().uuidString)/clip.mp4"]
+        let kept = ["voice-note-A.m4a", "hermex-composer-stt-A.wav", "\(UUID().uuidString).m4a", "system/unknown.bin"]
+        for path in leftovers + kept {
+            let file = directory.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: file)
+        }
+
+        TemporaryFile.sweepLeftovers(in: directory)
+
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: directory.path)),
+                       Set(kept.map { $0.split(separator: "/").first.map(String.init) ?? $0 }))
+    }
+
     func testAContentRangeMustStartAtTheOffsetAndCoverTheRequest() throws {
         XCTAssertEqual(try HermesByteRange.total(of: "bytes 100-199/36899035", start: 100, length: 100), 36_899_035)
         XCTAssertEqual(try HermesByteRange.total(of: "bytes 36000000-36899034/36899035", start: 36_000_000, length: nil),

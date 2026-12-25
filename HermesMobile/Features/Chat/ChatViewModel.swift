@@ -9115,8 +9115,7 @@ enum OnDeviceSpeech {
 private final class OnDeviceSpeechRender: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     private let text: String
     private let synthesizer = AVSpeechSynthesizer()
-    private let url = FileManager.default.temporaryDirectory
-        .appendingPathComponent("listen-\(UUID().uuidString).caf")
+    private let url = TemporaryFile.listen.newURL(fileExtension: "caf")
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Data, Error>?
     private var isCancelled = false

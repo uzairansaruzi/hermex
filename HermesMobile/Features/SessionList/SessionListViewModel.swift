@@ -230,18 +230,7 @@ final class SessionListViewModel {
         let resolvedClient = client ?? APIClient(baseURL: server)
         self.client = resolvedClient
         self.sessionMutator = SessionMutator(client: resolvedClient)
-
-        _ = Self.sweepLeakedExportsOnce
     }
-
-    nonisolated static var exportsRootDirectory: URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent("session-exports", isDirectory: true)
-    }
-
-    nonisolated private static let sweepLeakedExportsOnce: Void = {
-        try? FileManager.default.removeItem(at: exportsRootDirectory)
-    }()
 
     func visibleSessions(
         searchText: String,
@@ -1247,8 +1236,7 @@ final class SessionListViewModel {
                 ? client.exportSession(id: sessionId, format: format, fallbackTitle: session.title)
                 : exportHermesSession(session, key: sessionId, format: format)
 
-            let directory = Self.exportsRootDirectory
-                .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let directory = TemporaryFile.sessionExport.newDirectoryURL()
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
             let fileURL = directory.appendingPathComponent(file.filename)

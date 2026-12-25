@@ -3,6 +3,39 @@ import Photos
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum TemporaryFile: String, CaseIterable {
+    case sessionExport = "session-exports"
+    case quickLook = "quick-look"
+    case transcriptMedia = "transcript-media"
+    case transcriptPoster = "transcript-poster"
+    case photoImport = "Hermex-Photo-Import"
+    case listen
+
+    func newURL(fileExtension: String) -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(rawValue)-\(UUID().uuidString).\(fileExtension)", isDirectory: false)
+    }
+
+    func newDirectoryURL() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(rawValue)-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    static func sweepLeftovers(in directory: URL = FileManager.default.temporaryDirectory) {
+        let entries = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        for entry in entries where isLeftover(entry) {
+            try? FileManager.default.removeItem(at: entry)
+        }
+    }
+
+    private static func isLeftover(_ entry: URL) -> Bool {
+        let name = entry.lastPathComponent
+        if allCases.contains(where: { name == $0.rawValue || name.hasPrefix("\($0.rawValue)-") }) { return true }
+        let isFileExporterCopy = UUID(uuidString: name) != nil
+        return isFileExporterCopy && (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+}
+
 struct ExportedFileDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
 
@@ -126,8 +159,7 @@ private struct StagedPhotoLibraryVideo {
             throw PhotoLibrarySaveError.videoFileUnavailable
         }
 
-        let directoryURL = fileManager.temporaryDirectory
-            .appendingPathComponent("Hermex-Photo-Import-\(UUID().uuidString)", isDirectory: true)
+        let directoryURL = TemporaryFile.photoImport.newDirectoryURL()
         do {
             try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: false)
             let filename = sourceURL.lastPathComponent.isEmpty ? "Hermex Video.mp4" : sourceURL.lastPathComponent

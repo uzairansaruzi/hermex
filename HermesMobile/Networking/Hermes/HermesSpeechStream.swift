@@ -182,7 +182,7 @@ import Foundation
 }
 
 final class HermesSpeechClip: Sendable {
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent("listen-\(UUID().uuidString).wav")
+    let url = TemporaryFile.listen.newURL(fileExtension: "wav")
 
     private init() {}
 
