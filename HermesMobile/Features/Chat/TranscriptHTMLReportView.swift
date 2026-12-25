@@ -193,7 +193,7 @@ struct TranscriptHTMLReportView<FileCard: View>: View {
         let attach: Int?
     }
 
-    private var isVisible: Bool { selectionScope?.collectsGlyphs ?? true }
+    private var isVisible: Bool { selectionScope.map { $0.reach == .visible } ?? true }
 
     private var cacheKey: String {
         HTMLReportCache.key(namespace: cacheNamespace, reference: reference, width: width,

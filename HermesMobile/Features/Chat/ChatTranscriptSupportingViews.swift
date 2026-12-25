@@ -928,7 +928,7 @@ private struct LoadsOnceVisibleModifier<ID: Equatable>: ViewModifier {
     private var isVisible: Bool {
         switch placement {
         case .unmeasured: false
-        case .outsideScrollView: selectionScope?.collectsGlyphs ?? true
+        case .outsideScrollView: selectionScope.map { $0.reach == .visible } ?? true
         case let .inScrollView(isVisible): isVisible
         }
     }

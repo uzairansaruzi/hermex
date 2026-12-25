@@ -71,3 +71,13 @@ Lives in: `HermesMobile/Features/Chat/ResponseTextSelection.swift`
 `ResponseTextSelection` keeps the hosted content's height as state and reads it in `updateUIViewController`. The content can grow after its first layout (MarkdownUI block margins, async code highlighting); reading the height there turns that growth into an update, so SwiftUI asks `sizeThatFits` again instead of keeping a stale height that lets the reply spill under the rows above and below it.
 
 Lives in: `HermesMobile/Features/Chat/ResponseTextSelection.swift`
+
+## Prepare text for selection only at rest
+
+Drawing a reply so it can be selected costs far more than drawing it plainly, since it records the place of every glyph. Replies used to switch that on as they scrolled into view, and a fast scroll through 100 messages on the iPhone 17e simulator missed 228 frames. Without it the same scroll missed 2 or 3.
+
+`View.preparesResponseSelectionAtRest()` tells replies when the transcript is scrolling, and `ResponseSelectionScope.follow(_:in:)` turns the recording on once a reply is on screen and the transcript is still. It stays on while the reply is within two screens and turns off beyond that: leaving it on for every reply once seen froze the chat for up to 444 ms.
+
+A finger resting on a still transcript (`.tracking`) doesn't count as scrolling, so a long press can select. Media loading follows `reach` alone and doesn't wait for the scroll to end.
+
+Lives in: `HermesMobile/Features/Chat/ResponseTextSelection.swift`

@@ -1,11 +1,35 @@
 import SwiftUI
 import UIKit
 
+@MainActor @Observable
+final class TranscriptMotion {
+    var isScrolling = false
+}
+
+extension EnvironmentValues {
+    @Entry var transcriptMotion: TranscriptMotion?
+}
+
+private struct PreparesSelectionAtRest: ViewModifier {
+    @State private var motion = TranscriptMotion()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.transcriptMotion, motion)
+            .onScrollPhaseChange { _, phase in
+                if phase != .tracking { motion.isScrolling = phase != .idle }
+            }
+    }
+}
+
+extension View {
+    func preparesResponseSelectionAtRest() -> some View { modifier(PreparesSelectionAtRest()) }
+}
+
 struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
     let identity: String
     var inputs: AnyHashable?
-    var collectsGlyphs = true
-    var isFar = false
+    var reach = ScrollReach.visible
     var onAskHermex: ((String) -> Void)?
     var onReply: (() -> Void)?
     @ViewBuilder let content: () -> Content
@@ -20,16 +44,18 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
     @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
     @Environment(\.openURL) private var openURL
     @Environment(\.chatFindMatch) private var searchHighlight
+    @Environment(\.transcriptMotion) private var motion
     @State private var contentHeight: CGFloat = 0
 
     func makeUIViewController(context: Context) -> ResponseSelectionController {
-        ResponseSelectionController()
+        let controller = ResponseSelectionController()
+        controller.scope.collectsGlyphs = false
+        return controller
     }
 
     func updateUIViewController(_ controller: ResponseSelectionController, context: Context) {
         RenderProbe.hit(.responseSelectionUpdate)
-        controller.scope.collectsGlyphs = collectsGlyphs
-        if controller.scope.isFar != isFar { controller.scope.isFar = isFar }
+        controller.scope.follow(reach, in: motion)
         controller.input.onAskHermex = onAskHermex
         controller.input.onReply = onReply
         controller.openURL = openURL
@@ -127,15 +153,17 @@ final class ResponseSelectionController: UIViewController {
     }
 }
 
-@Observable
+@MainActor @Observable
 final class ResponseSelectionScope {
+    private(set) var reach = ScrollReach.visible
     var collectsGlyphs = true
-    var isFar = false
     weak var input: ResponseSelectionInput?
     init(input: ResponseSelectionInput) { self.input = input }
 
-    var reach: ScrollReach {
-        if isFar { .far } else if collectsGlyphs { .visible } else { .nearby }
+    func follow(_ reach: ScrollReach, in motion: TranscriptMotion?) {
+        if self.reach != reach { self.reach = reach }
+        let collects = reach == .visible || reach == .nearby && collectsGlyphs
+        if collectsGlyphs != collects, motion?.isScrolling != true { collectsGlyphs = collects }
     }
 }
 

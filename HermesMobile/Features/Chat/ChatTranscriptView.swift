@@ -230,6 +230,7 @@ struct ChatTranscriptView: View {
                 ZStack(alignment: .bottom) {
                     scrollingRows(proxy: proxy, viewportWidth: viewportWidth, contentWidth: contentWidth)
                     .scrollDismissesKeyboard(.interactively)
+                    .preparesResponseSelectionAtRest()
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         Color(.appCanvas)
                             .ignoresSafeArea(.container, edges: .bottom)

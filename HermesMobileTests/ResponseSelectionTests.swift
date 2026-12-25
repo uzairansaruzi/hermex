@@ -195,7 +195,8 @@ final class ResponseSelectionTests: XCTestCase {
 
 @MainActor
 final class ResponseSelectionVisibilityTests: XCTestCase {
-    func testOffscreenResponsesDeferGlyphRenderingAndRemainSelectableWhenScrolledIntoView() async throws {
+    func testResponsesBecomeSelectableOnceTheyRestOnScreen() async throws {
+        let motion = TranscriptMotion()
         let messages = (0..<40).map { index in
             ChatMessage(role: "assistant", content: String(repeating: "Response \(index). Text that wraps onto several lines.\n\n", count: index == 0 ? 30 : 6), timestamp: 1, messageId: "selection-\(index)")
         }
@@ -204,7 +205,7 @@ final class ResponseSelectionVisibilityTests: XCTestCase {
                 ForEach(messages) { MessageBubbleView(message: $0, transcriptMediaCacheNamespace: "https://webui.example|test") }
             }
             .padding(12)
-        })
+        }.environment(\.transcriptMotion, motion))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
@@ -218,20 +219,44 @@ final class ResponseSelectionVisibilityTests: XCTestCase {
         XCTAssertGreaterThan(leaves.count, 100, "The fixture must materialize offscreen text too")
         let collected = leaves.filter { !($0.geometry?.glyphs.isEmpty ?? true) }
         XCTAssertLessThan(collected.count, leaves.count / 2, "Scrolling must not rasterize selection text throughout the transcript")
-        try assertSelectable(message: messages[0], in: host.view)
+        XCTAssertTrue(try isSelectable(messages[0], in: host.view))
 
+        motion.isScrolling = true
         scroll.setContentOffset(CGPoint(x: 0, y: originalHeight - scroll.bounds.height + scroll.adjustedContentInset.bottom), animated: false)
         await renderVisibleRows(window)
-        try assertSelectable(message: messages[39], in: host.view)
+        XCTAssertFalse(try isSelectable(messages[39], in: host.view), "A moving transcript must not rebuild the text of the rows it reaches")
+
+        motion.isScrolling = false
+        await renderVisibleRows(window)
+        XCTAssertTrue(try isSelectable(messages[39], in: host.view))
         XCTAssertEqual(scroll.contentSize.height, originalHeight, accuracy: 1, "Enabling selection must not change text layout")
 
         scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
         await renderVisibleRows(window)
-        try assertSelectable(message: messages[0], in: host.view)
+        XCTAssertTrue(try isSelectable(messages[0], in: host.view))
         XCTAssertEqual(scroll.contentSize.height, originalHeight, accuracy: 1)
     }
 
-    private func assertSelectable(message: ChatMessage, in view: UIView) throws {
+    func testATranscriptCountsAsMovingUntilItsScrollEnds() async throws {
+        let transcript = MovingTranscript()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        window.rootViewController = UIHostingController(rootView: transcript)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await render(window)
+        XCTAssertEqual(transcript.log.isMoving, [])
+
+        let ended = expectation(description: "the scroll ended")
+        transcript.log.onEnd = ended.fulfill
+        withAnimation(.linear(duration: 0.1)) { transcript.log.position.scrollTo(edge: .bottom) }
+        await fulfillment(of: [ended], timeout: 5)
+
+        XCTAssertEqual(transcript.log.isMoving, [true, false])
+    }
+
+    private func isSelectable(_ message: ChatMessage, in view: UIView) throws -> Bool {
         let text = try XCTUnwrap(message.content)
         let prefix = String(text.prefix(12))
         let leaf = try XCTUnwrap(descendants(view, of: ResponseSelectionLeafView.self).first { $0.text.hasPrefix(prefix) })
@@ -241,8 +266,8 @@ final class ResponseSelectionVisibilityTests: XCTestCase {
         input.selectAll(nil)
         let range = try XCTUnwrap(input.selectedTextRange)
         XCTAssertEqual(input.text(in: range)?.trimmingCharacters(in: .whitespacesAndNewlines), text.trimmingCharacters(in: .whitespacesAndNewlines))
-        XCTAssertFalse(input.selectionRects(for: range).isEmpty, "Visible responses need real selection handles")
         input.selectedTextRange = nil
+        return !input.selectionRects(for: range).isEmpty
     }
 
     private func descendants<T: UIView>(_ view: UIView, of type: T.Type) -> [T] {
@@ -252,6 +277,36 @@ final class ResponseSelectionVisibilityTests: XCTestCase {
     private func renderVisibleRows(_ window: UIWindow) async {
         await render(window)
         await render(window)
+    }
+}
+
+private struct MovingTranscript: View {
+    @MainActor @Observable
+    final class Log {
+        var position = ScrollPosition(edge: .top)
+        @ObservationIgnored var isMoving: [Bool] = []
+        @ObservationIgnored var onEnd: () -> Void = {}
+    }
+
+    private struct Reply: View {
+        let log: Log
+        @Environment(\.transcriptMotion) private var motion
+
+        var body: some View {
+            Color.clear.frame(height: 5_000).onChange(of: motion?.isScrolling) { _, isScrolling in
+                log.isMoving.append(isScrolling ?? false)
+                if isScrolling == false { log.onEnd() }
+            }
+        }
+    }
+
+    @State var log = Log()
+
+    var body: some View {
+        @Bindable var log = log
+        ScrollView { Reply(log: log) }
+            .scrollPosition($log.position)
+            .preparesResponseSelectionAtRest()
     }
 }
 
