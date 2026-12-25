@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Fail when a UI string the compiler extracted is missing from Localizable.xcstrings.
+"""Fail when Localizable.xcstrings doesn't match the UI strings the compiler extracted.
 
 The app, Live Activity widget, and Notification Service Extension build with
 SWIFT_EMIT_LOC_STRINGS=YES, so every Swift compile already writes a `.stringsdata`
 file listing the localizable keys that source file uses. This reads those files
-from an existing build (no extra build) and checks each `Localizable` key against
-HermesMobile/Resources/Localizable.xcstrings. Only presence is checked: stale
-catalog keys and `shouldTranslate: false` entries never fail it, and empty
-translations are LocalizationCatalogTests' job.
+from an existing build (no extra build) and fails on a `Localizable` key that
+HermesMobile/Resources/Localizable.xcstrings lacks, on a catalog key no target
+uses, and on a key the catalog lists twice. Empty translations are
+LocalizationCatalogTests' job.
 
 PR CI runs it after the build; locally:
 
@@ -15,6 +15,7 @@ PR CI runs it after the build; locally:
 """
 
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -48,10 +49,8 @@ def extracted_keys(derived_data, configuration):
             if source.is_absolute() and not source.exists():
                 continue
             for entry in data.get("tables", {}).get(TABLE, []):
-                key = entry.get("key")
-                if key:
-                    line = entry.get("location", {}).get("startingLine", 0)
-                    keys.setdefault(key, {}).setdefault((display_path(source), line), set()).add(target)
+                line = entry.get("location", {}).get("startingLine", 0)
+                keys.setdefault(entry["key"], {}).setdefault((display_path(source), line), set()).add(target)
     return keys
 
 
@@ -64,7 +63,7 @@ def display_path(source):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Fail when an extracted UI string is missing from Localizable.xcstrings.",
+        description="Fail when Localizable.xcstrings doesn't match the extracted UI strings.",
         epilog="example: python3 ci/check_string_catalog.py --derived-data DerivedData",
     )
     parser.add_argument("--derived-data", required=True, help="DerivedData path of a finished HermesMobile build")
@@ -73,12 +72,32 @@ def main():
     args = parser.parse_args()
 
     keys = extracted_keys(args.derived_data, args.configuration)
-    known = json.loads(args.catalog.read_text())["strings"]
-    missing = sorted(key for key in keys if key not in known)
-    if not missing:
-        print(f"Localizable.xcstrings covers all {len(keys)} extracted keys from {', '.join(TARGETS)}.")
-        return 0
+    # Lists of pairs instead of objects: a dict would hide a key's second copy.
+    catalog = dict(json.loads(args.catalog.read_text(), object_pairs_hook=list))["strings"]
+    known = Counter(key for key, _ in catalog)
+    missing = sorted(keys.keys() - known.keys())
+    unused = sorted(known.keys() - keys.keys())
+    doubled = sorted(key for key, copies in known.items() if copies > 1)
+    if missing:
+        report_missing(missing, keys)
+    if unused:
+        report(unused, "that no target uses. Delete these entries")
+    if doubled:
+        report(doubled, "twice. Delete one copy of each")
+    if missing or unused or doubled:
+        return 1
+    print(f"Localizable.xcstrings matches all {len(keys)} extracted keys from {', '.join(TARGETS)}.")
+    return 0
 
+
+def report(keys, problem):
+    print(f"HermesMobile/Resources/Localizable.xcstrings lists {len(keys)} key(s) {problem}:\n")
+    for key in keys:
+        print(f"  {json.dumps(key, ensure_ascii=False)}")
+    print()
+
+
+def report_missing(missing, keys):
     annotate = os.environ.get("GITHUB_ACTIONS") == "true"
     print(f"{len(missing)} UI string(s) are missing from HermesMobile/Resources/Localizable.xcstrings:\n")
     for key in missing:
@@ -95,9 +114,8 @@ def main():
         "  - UI copy: add the key to Localizable.xcstrings with a translation for every shipped\n"
         "    language (\"state\" : \"needs_review\"); follow docs/agents/i18n.md > Editing the catalog.\n"
         "  - Debug-only copy (#if DEBUG): stop extraction with Text(verbatim:) or a plain String.\n"
-        "Placeholder- or symbol-only keys belong in the catalog with \"shouldTranslate\" : false."
+        "Placeholder- or symbol-only keys belong in the catalog with \"shouldTranslate\" : false.\n"
     )
-    return 1
 
 
 if __name__ == "__main__":
