@@ -202,6 +202,10 @@ def server_env(home, base):
         "UV_NATIVE_TLS": "true",
         "HERMES_HOME": str(home),
         "HERMES_GATEWAY_LOCK_DIR": str(home / "locks"),
+        # Otherwise every Profile fetches Hermes's default plugins in a detached process that
+        # outlives the server and refills the home while it is being deleted. The config setting
+        # covers only its own Profile.
+        "HERMES_DISABLE_LAZY_INSTALLS": "1",
         "HERMES_DASHBOARD_BASIC_AUTH_USERNAME": USERNAME,
         "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD": PASSWORD,
         "HERMES_DASHBOARD_PUBLIC_URL": PUBLIC_URL,
