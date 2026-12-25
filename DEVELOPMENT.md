@@ -418,16 +418,18 @@ The `HERMEX_DEV_*` environment variables (`HERMEX_DEV_SERVER_URL`, `HERMEX_DEV_P
 
 ### Recording signposts
 
-`HermesMobile/Config/PerformanceSignposts.swift` marks eight intervals in every build, under the bundle ID as subsystem (`com.uzairansar.hermesmobile`, or `com.uzairansar.hermesmobile.branch` for Hermex Branch) and category `Performance`. Metadata is counts only; never add text, titles, paths, URLs, or IDs.
+`HermesMobile/Config/PerformanceSignposts.swift` marks ten intervals in every build, under the bundle ID as subsystem (`com.uzairansar.hermesmobile`, or `com.uzairansar.hermesmobile.branch` for Hermex Branch) and category `Performance`. Metadata is counts only; never add text, titles, paths, URLs, or IDs.
 
 | Interval | Measures | Metadata |
 |---|---|---|
 | `Launch` | The app's `init` to the first frame after a home list (webui or Hermes) holds session rows, cached or read; rows in a collapsed group count | `rows` |
 | `Session Open` | A session-list open (tap or keyboard, or a Hermes list pushing its chat) to the first transcript frame, or to the empty state when the transcript is empty | `messages` |
 | `Load Earlier` | Load earlier (button or pull) to the layout of the prepended rows | `messages` |
+| `Older Rows Layout` | Older Hermes rows going into the open chat, to their layout: the rest of the newest page, or a page from Load earlier. Includes their `Cache Write`, not the read from the host | `added`, `messages` |
 | `Transcript Apply` | Painting the cached transcript, or applying a reloaded one | `messages` |
 | `Markdown Parse` | Parsing one markdown block | `chars` |
 | `Stream Batch Apply` | Applying one batch of streamed tokens and reasoning: each reveal tick of a stream (`forced=0`), or a flush on completion, cancel, error, interim reply or snapshot (`forced=1`; completion can flush more than once) | `mutated` (0 or 1), `forced` (0 or 1) |
+| `Streaming Text Layout` | A streaming reply showing its newest text, to its layout | `bytes` |
 | `Cache Read` | A SwiftData read of cached sessions or messages | `rows` |
 | `Cache Write` | A SwiftData write of cached sessions or messages | `rows` |
 
