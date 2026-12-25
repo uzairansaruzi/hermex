@@ -106,6 +106,7 @@ struct HermesMobileApp: App {
 
     init() {
         LaunchSignpost.begin()
+        TemporaryFile.sweepLeftovers()
         cacheContainer = CacheContainer.open()
         CacheContainer.purgeOldHistoryAfterLaunch(in: cacheContainer)
         _ = RatingPromptState.shared

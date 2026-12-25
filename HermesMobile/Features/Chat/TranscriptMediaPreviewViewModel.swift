@@ -250,9 +250,7 @@ final class TranscriptMediaPreviewViewModel {
     }
 
     private func writeTemporaryVideoFile(_ data: Data) throws -> URL {
-        let ext = reference.videoFileExtension
-        let filename = "transcript-media-\(UUID().uuidString).\(ext)"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+        let url = TemporaryFile.transcriptMedia.newURL(fileExtension: reference.videoFileExtension)
         try data.write(to: url, options: [.atomic])
         return url
     }

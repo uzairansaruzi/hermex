@@ -156,8 +156,7 @@ enum TranscriptVideoPoster {
     }
 
     static func posterData(fromVideoData data: Data, fileExtension: String) async -> Data? {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("transcript-poster-\(UUID().uuidString).\(fileExtension)")
+        let url = TemporaryFile.transcriptPoster.newURL(fileExtension: fileExtension)
         do {
             try data.write(to: url, options: [.atomic])
         } catch {
