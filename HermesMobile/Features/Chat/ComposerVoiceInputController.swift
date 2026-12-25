@@ -42,7 +42,6 @@ final class ComposerVoiceInputController {
     }
     private(set) var errorMessage: String?
     private(set) var deniedPermission: ComposerVoicePermission?
-    private(set) var liveTranscript = ""
     private(set) var captureStartedAt: Date?
     @ObservationIgnored let levelMeter = ComposerVoiceLevelMeter()
 
@@ -60,7 +59,6 @@ final class ComposerVoiceInputController {
     private var draftUpdateSession = ComposerVoiceDraftUpdateSession()
     private var draftState: (() -> ComposerVoiceDraftState)?
     private var updateDraft: ((ComposerVoiceDraftUpdate) -> Void)?
-    private var suppressNextRecognitionError = false
     private var activatedAudioSessionForRecording = false
     private var audioTapInstalled = false
     private var ownsAudioCapture = false
@@ -89,7 +87,7 @@ final class ComposerVoiceInputController {
         speechRecognizerFactory: @escaping (Locale) -> (any ComposerSpeechRecognizing)? = { SFSpeechRecognizer(locale: $0) },
         supportedLocales: @escaping () -> Set<Locale> = { SFSpeechRecognizer.supportedLocales() },
         audioEngineFactory: @escaping () -> AVAudioEngine = { AVAudioEngine() },
-        microphonePermission: @escaping () async -> Bool = { await ComposerVoiceMicrophonePermissionRequester.request() },
+        microphonePermission: @escaping () async -> Bool = { await AVAudioApplication.requestRecordPermission() },
         speechAuthorization: @escaping () async -> SFSpeechRecognizerAuthorizationStatus = {
             await withCheckedContinuation { continuation in
                 SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
@@ -199,7 +197,6 @@ final class ComposerVoiceInputController {
 
     func stopKeepingTranscript() {
         startID = nil
-        suppressNextRecognitionError = true
         switch state {
         case .serverListening:
             stopServerRecordingAndTranscribe()
@@ -231,10 +228,8 @@ final class ComposerVoiceInputController {
         toggleTask?.cancel()
         toggleTask = nil
         startID = nil
-        suppressNextRecognitionError = true
         cancelServerTranscription()
         stopAcceptingDraftUpdates()
-        discardServerRecording()
         stopAudio(cancelTask: true)
         state = .idle
     }
@@ -252,10 +247,7 @@ final class ComposerVoiceInputController {
 
         logger.info("Voice input start requested")
         dismissError()
-        liveTranscript = ""
-        suppressNextRecognitionError = false
         cancelServerTranscription()
-        discardServerRecording()
         draftUpdateSession.begin(draftState())
         self.draftState = draftState
         self.updateDraft = updateDraft
@@ -270,13 +262,9 @@ final class ComposerVoiceInputController {
         )
 
         guard let provider = providers.first else {
-            fail(
-                unavailableMessage(
-                    serverConfigured: canUseServer,
-                    onDeviceSupported: canUseOnDevice
-                ),
-                logCategory: .speechUnavailable
-            )
+            fail(providerPreference == .onDeviceOnly
+                ? String(localized: "On-device speech recognition is not available for the current locale.")
+                : String(localized: "Speech-to-text is not available right now."))
             return
         }
 
@@ -294,22 +282,19 @@ final class ComposerVoiceInputController {
     }
 
     private func startServerProvider(startID: UUID) async {
-        let isMicrophonePermissionGranted = await requestMicrophonePermission()
+        let isMicrophonePermissionGranted = await microphonePermission()
         logger.info("Server voice input microphone permission completed granted=\(isMicrophonePermissionGranted, privacy: .public)")
         guard self.startID == startID, state == .requestingPermission, !Task.isCancelled else { return }
         guard isMicrophonePermissionGranted else {
             fail(
                 String(localized: "Microphone access is disabled. Enable it in Settings to use voice input."),
-                logCategory: .microphonePermission
+                denied: .microphone
             )
             return
         }
 
         guard mayRecord() else {
-            fail(
-                ComposerVoiceInputError.appNotActive.localizedDescription,
-                logCategory: .appNotActive
-            )
+            fail(ComposerVoiceInputError.appNotActive.localizedDescription)
             return
         }
 
@@ -317,11 +302,7 @@ final class ComposerVoiceInputController {
             try startServerRecording()
             state = .serverListening
         } catch {
-            await fallbackOrFail(
-                from: .server,
-                message: error.localizedDescription,
-                logCategory: Self.logCategory(for: error)
-            )
+            await fallbackOrFail(from: .server, message: error.localizedDescription)
         }
     }
 
@@ -329,40 +310,36 @@ final class ComposerVoiceInputController {
         guard let speechRecognizer = onDeviceSpeechRecognizerForRecording() else {
             await fallbackOrFail(
                 from: .onDevice,
-                message: String(localized: "On-device speech recognition is not available for the current locale."),
-                logCategory: .speechUnavailable
+                message: String(localized: "On-device speech recognition is not available for the current locale.")
             )
             return
         }
 
-        let speechStatus = await requestSpeechAuthorization()
-        logger.info("Voice input speech authorization completed status=\(Self.logDescription(for: speechStatus), privacy: .public)")
+        let speechStatus = await speechAuthorization()
+        logger.info("Voice input speech authorization completed status=\(speechStatus.rawValue, privacy: .public)")
         guard self.startID == startID, state == .requestingPermission, !Task.isCancelled else { return }
         guard speechStatus == .authorized else {
             await fallbackOrFail(
                 from: .onDevice,
                 message: Self.speechAuthorizationMessage(for: speechStatus),
-                logCategory: speechStatus == .denied ? .speechDenied : .speechAuthorization
+                denied: speechStatus == .denied ? .speechRecognition : nil
             )
             return
         }
 
-        let isMicrophonePermissionGranted = await requestMicrophonePermission()
+        let isMicrophonePermissionGranted = await microphonePermission()
         logger.info("Voice input microphone permission completed granted=\(isMicrophonePermissionGranted, privacy: .public)")
         guard self.startID == startID, state == .requestingPermission, !Task.isCancelled else { return }
         guard isMicrophonePermissionGranted else {
             fail(
                 String(localized: "Microphone access is disabled. Enable it in Settings to use voice input."),
-                logCategory: .microphonePermission
+                denied: .microphone
             )
             return
         }
 
         guard mayRecord() else {
-            fail(
-                ComposerVoiceInputError.appNotActive.localizedDescription,
-                logCategory: .appNotActive
-            )
+            fail(ComposerVoiceInputError.appNotActive.localizedDescription)
             return
         }
 
@@ -370,18 +347,14 @@ final class ComposerVoiceInputController {
             try startRecognition(speechRecognizer: speechRecognizer)
             state = .listening
         } catch {
-            await fallbackOrFail(
-                from: .onDevice,
-                message: error.localizedDescription,
-                logCategory: Self.logCategory(for: error)
-            )
+            await fallbackOrFail(from: .onDevice, message: error.localizedDescription)
         }
     }
 
     private func fallbackOrFail(
         from failedProvider: ComposerSTTProvider,
         message: String,
-        logCategory: VoiceInputFailureLogCategory
+        denied: ComposerVoicePermission? = nil
     ) async {
         guard let id = startID, !Task.isCancelled, !isSuspended else { return }
         let fallback = ComposerSTTProviderPolicy.fallbackProvider(
@@ -392,29 +365,13 @@ final class ComposerVoiceInputController {
         )
 
         guard let fallback else {
-            fail(message, logCategory: logCategory)
+            fail(message, denied: denied)
             return
         }
 
         logger.info("Voice input falling back after \(String(describing: failedProvider), privacy: .public)")
         state = .requestingPermission
         await start(provider: fallback, startID: id)
-    }
-
-    private func unavailableMessage(serverConfigured: Bool, onDeviceSupported: Bool) -> String {
-        if providerPreference == .onDeviceOnly {
-            return String(localized: "On-device speech recognition is not available for the current locale.")
-        }
-
-        if !serverConfigured && !onDeviceSupported {
-            return String(localized: "Speech-to-text is not available right now.")
-        }
-
-        if !serverConfigured {
-            return String(localized: "Server speech-to-text is not configured.")
-        }
-
-        return String(localized: "On-device speech recognition is not available for the current locale.")
     }
 
     static let serverRecordingSettings: [String: Any] = [
@@ -499,25 +456,17 @@ final class ComposerVoiceInputController {
 
     private func completeServerTranscription(_ transcript: String, recordingURL: URL, transcriptionID: UUID) {
         if !transcript.isEmpty {
-            liveTranscript = transcript
             writeTranscript(transcript)
         }
         stopAcceptingDraftUpdates()
         cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
         state = .idle
-        suppressNextRecognitionError = false
     }
 
     private func stopServerRecordingAndTranscribe() {
-        guard state == .serverListening, let recordingURL else {
-            discardServerRecording()
-            stopAudio(cancelTask: true)
-            state = .idle
-            return
-        }
+        guard let recordingURL else { return }
         stopAudio(cancelTask: true)
         state = .transcribing
-        liveTranscript = ""
         beginTranscription(recordingURL: recordingURL)
     }
 
@@ -541,10 +490,7 @@ final class ComposerVoiceInputController {
 
         guard let transcribe else {
             cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            fail(
-                String(localized: "Server speech-to-text is not configured."),
-                logCategory: .speechUnavailable
-            )
+            fail(String(localized: "Server speech-to-text is not configured."))
             return
         }
 
@@ -574,7 +520,7 @@ final class ComposerVoiceInputController {
             fileSize = try Self.serverRecordingFileSize(at: recordingURL)
         } catch {
             cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            fail(error.localizedDescription, logCategory: .speechUnavailable)
+            fail(error.localizedDescription)
             return
         }
 
@@ -652,13 +598,13 @@ final class ComposerVoiceInputController {
               let speechRecognizer = onDeviceSpeechRecognizerForRecording()
         else {
             cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            fail(message, logCategory: .speechUnavailable)
+            fail(message)
             return
         }
 
         await waitUntilResumed()
         guard isActiveTranscription(transcriptionID), !Task.isCancelled else { return }
-        let speechStatus = await requestSpeechAuthorization()
+        let speechStatus = await speechAuthorization()
         guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
             cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
             return
@@ -666,7 +612,7 @@ final class ComposerVoiceInputController {
         guard speechStatus == .authorized else {
             cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
             fail(Self.speechAuthorizationMessage(for: speechStatus),
-                 logCategory: speechStatus == .denied ? .speechDenied : .speechAuthorization)
+                 denied: speechStatus == .denied ? .speechRecognition : nil)
             return
         }
 
@@ -681,20 +627,15 @@ final class ComposerVoiceInputController {
                 return
             }
 
-            liveTranscript = transcript
             guard !transcript.isEmpty else {
                 cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-                fail(
-                    String(localized: "Transcription returned no text."),
-                    logCategory: .speechUnavailable
-                )
+                fail(String(localized: "Transcription returned no text."))
                 return
             }
             writeTranscript(transcript)
             stopAcceptingDraftUpdates()
             cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
             state = .idle
-            suppressNextRecognitionError = false
         } catch {
             await waitUntilResumed()
             guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
@@ -703,7 +644,7 @@ final class ComposerVoiceInputController {
             }
 
             cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            fail(error.localizedDescription, logCategory: .speechUnavailable)
+            fail(error.localizedDescription)
         }
     }
 
@@ -763,10 +704,6 @@ final class ComposerVoiceInputController {
         stopAudio(cancelTask: true)
         logger.info("Voice input audio startup preparing")
 
-        guard mayRecord() else {
-            throw ComposerVoiceInputError.appNotActive
-        }
-
         let audioSession = AVAudioSession.sharedInstance()
         try audioSession.setCategory(
             ComposerVoiceAudioSessionConfiguration.category,
@@ -791,7 +728,6 @@ final class ComposerVoiceInputController {
 
         let audioEngine = audioEngineFactory()
         self.audioEngine = audioEngine
-        try ComposerVoiceInputStartPolicy.validateAudioEngine(isRunning: audioEngine.isRunning)
 
         let inputNode = audioEngine.inputNode
         let recordingFormat = inputNode.outputFormat(forBus: 0)
@@ -827,27 +763,17 @@ final class ComposerVoiceInputController {
 
     private func handleRecognition(result: SFSpeechRecognitionResult?, error: Error?) {
         if let result {
-            liveTranscript = result.bestTranscription.formattedString
-            guard writeTranscript(liveTranscript) else {
+            guard writeTranscript(result.bestTranscription.formattedString) else {
                 stopKeepingTranscript()
                 return
             }
         }
 
-        if let error {
+        if error != nil || result?.isFinal == true {
             stopAcceptingDraftUpdates()
             stopAudio(cancelTask: false)
             state = .idle
-            if suppressNextRecognitionError {
-                suppressNextRecognitionError = false
-                return
-            }
-            errorMessage = error.localizedDescription
-        } else if result?.isFinal == true {
-            stopAcceptingDraftUpdates()
-            stopAudio(cancelTask: false)
-            state = .idle
-            suppressNextRecognitionError = false
+            if let error { errorMessage = error.localizedDescription }
         }
     }
 
@@ -937,17 +863,6 @@ final class ComposerVoiceInputController {
         }
     }
 
-    private func discardServerRecording() {
-        cancelLiveTranscription()
-        serverRecorder.onFinish = nil
-        serverRecorder.stop()
-
-        if let recordingURL {
-            try? FileManager.default.removeItem(at: recordingURL)
-            self.recordingURL = nil
-        }
-    }
-
     private func cancelServerTranscription() {
         cancelLiveTranscription()
         transcriptionTask?.cancel()
@@ -982,28 +897,14 @@ final class ComposerVoiceInputController {
         return speechRecognizer
     }
 
-    private func fail(_ message: String, logCategory: VoiceInputFailureLogCategory) {
-        logger.error("Voice input failed category=\(logCategory.rawValue, privacy: .public)")
-        suppressNextRecognitionError = false
+    private func fail(_ message: String, denied: ComposerVoicePermission? = nil) {
+        logger.error("Voice input failed: \(message)")
         stopAcceptingDraftUpdates()
         cancelServerTranscription()
-        discardServerRecording()
         stopAudio(cancelTask: true)
         state = .idle
-        switch logCategory {
-        case .microphonePermission: deniedPermission = .microphone
-        case .speechDenied: deniedPermission = .speechRecognition
-        default: deniedPermission = nil
-        }
+        deniedPermission = denied
         errorMessage = message
-    }
-
-    private func requestSpeechAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {
-        await speechAuthorization()
-    }
-
-    private func requestMicrophonePermission() async -> Bool {
-        await microphonePermission()
     }
 
     private static func speechAuthorizationMessage(for status: SFSpeechRecognizerAuthorizationStatus) -> String {
@@ -1020,52 +921,10 @@ final class ComposerVoiceInputController {
             return String(localized: "Speech recognition is not available right now.")
         }
     }
-
-    private static func logDescription(for status: SFSpeechRecognizerAuthorizationStatus) -> String {
-        switch status {
-        case .denied:
-            return "denied"
-        case .restricted:
-            return "restricted"
-        case .notDetermined:
-            return "notDetermined"
-        case .authorized:
-            return "authorized"
-        @unknown default:
-            return "unknown"
-        }
-    }
-
-    private static func logCategory(for error: Error) -> VoiceInputFailureLogCategory {
-        guard let voiceError = error as? ComposerVoiceInputError else {
-            return .audioStartup
-        }
-
-        switch voiceError {
-        case .noAudioInput:
-            return .noAudioInput
-        case .invalidInputFormat:
-            return .invalidInputFormat
-        case .appNotActive:
-            return .appNotActive
-        case .audioEngineAlreadyRunning, .audioRecorderStartFailed:
-            return .audioEngineAlreadyRunning
-        }
-    }
 }
 
 private final class SpeechRecognitionContinuationBox {
     var didResume = false
-}
-
-enum ComposerVoiceMicrophonePermissionRequester {
-    static func request() async -> Bool {
-        await withCheckedContinuation { continuation in
-            AVAudioApplication.requestRecordPermission { isGranted in
-                continuation.resume(returning: isGranted)
-            }
-        }
-    }
 }
 
 enum ComposerVoiceAudioSessionConfiguration {
@@ -1078,7 +937,6 @@ enum ComposerVoiceInputError: LocalizedError {
     case noAudioInput
     case invalidInputFormat
     case appNotActive
-    case audioEngineAlreadyRunning
     case audioRecorderStartFailed
 
     var errorDescription: String? {
@@ -1089,8 +947,6 @@ enum ComposerVoiceInputError: LocalizedError {
             return String(localized: "Voice input is not available because the microphone input format is invalid.")
         case .appNotActive:
             return String(localized: "Voice input can start only while Hermex is active.")
-        case .audioEngineAlreadyRunning:
-            return String(localized: "Voice input is already preparing the microphone. Try again in a moment.")
         case .audioRecorderStartFailed:
             return String(localized: "Voice input could not start recording. Try again in a moment.")
         }
@@ -1100,18 +956,6 @@ enum ComposerVoiceInputError: LocalizedError {
 enum ComposerVoicePermission {
     case microphone
     case speechRecognition
-}
-
-enum VoiceInputFailureLogCategory: String {
-    case speechDenied
-    case speechUnavailable
-    case speechAuthorization
-    case microphonePermission
-    case appNotActive
-    case noAudioInput
-    case invalidInputFormat
-    case audioEngineAlreadyRunning
-    case audioStartup
 }
 
 enum ComposerSpeechLocalePolicy {
@@ -1184,12 +1028,6 @@ enum ComposerVoiceInputStartPolicy {
             sampleRate: sampleRate,
             channelCount: UInt32(max(inputNumberOfChannels, 0))
         )
-    }
-
-    static func validateAudioEngine(isRunning: Bool) throws {
-        guard !isRunning else {
-            throw ComposerVoiceInputError.audioEngineAlreadyRunning
-        }
     }
 }
 

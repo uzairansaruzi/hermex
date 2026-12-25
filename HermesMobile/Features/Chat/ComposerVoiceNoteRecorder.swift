@@ -40,7 +40,7 @@ final class ComposerVoiceNoteRecorder {
 
     init(
         recorderFactory: @escaping (URL) throws -> AVAudioRecorder = { try AVAudioRecorder(url: $0, settings: ComposerVoiceNoteRecorder.recordingSettings) },
-        permissionRequester: @escaping () async -> Bool = { await ComposerVoiceMicrophonePermissionRequester.request() }
+        permissionRequester: @escaping () async -> Bool = { await AVAudioApplication.requestRecordPermission() }
     ) {
         self.recorderFactory = recorderFactory
         self.permissionRequester = permissionRequester
