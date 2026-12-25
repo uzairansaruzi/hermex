@@ -131,7 +131,7 @@ import OSLog
 
     private func writePlatformNoteIfChanged(profile: String) async -> Bool {
         do {
-            let config = try JSONDecoder().decode(BotJSON.self, from: try await data(.config(profile: profile)))
+            let config = try JSONDecoder().decode(BotJSON.self, from: try await data(.config(profile: profile, includeDefaults: false)))
             if config["platform_hints"][HermesCall.source]["append"].text != HermesREST.platformNote {
                 _ = try await data(.setPlatformNote(profile: profile))
             }

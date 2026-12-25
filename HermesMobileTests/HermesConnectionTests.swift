@@ -610,8 +610,9 @@ import XCTest
             let config = HermesHostFixture.requests.filter { $0.url?.path == "/api/config" }
             XCTAssertEqual(config.map { $0.httpMethod ?? "" }, ["GET"] + Array(repeating: "PUT", count: row.writes), "\(row.hints)")
             for request in config {
-                XCTAssertEqual(URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)?.queryItems,
-                               [URLQueryItem(name: "profile", value: "research")])
+                let items = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+                XCTAssertTrue(items.contains(URLQueryItem(name: "profile", value: "research")))
+                XCTAssertEqual(items.contains(URLQueryItem(name: "include_defaults", value: "false")), request.httpMethod == "GET")
             }
             if let write = config.first(where: { $0.httpMethod == "PUT" }) {
                 XCTAssertEqual(HermesCronFixture.body(write), .object(["config": .object(["platform_hints": .object([
