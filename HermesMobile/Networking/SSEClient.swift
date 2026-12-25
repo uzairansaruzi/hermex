@@ -95,7 +95,6 @@ struct TitleStreamEvent: Decodable, Equatable {
 }
 
 struct ToolStreamEvent: Decodable, Equatable {
-    let eventType: String?
     let name: String?
     let preview: String?
     let args: [String: JSONValue]?
@@ -105,7 +104,6 @@ struct ToolStreamEvent: Decodable, Equatable {
     let imagePath: String?
 
     enum CodingKeys: String, CodingKey {
-        case eventType = "event_type"
         case name
         case preview
         case args
@@ -119,7 +117,6 @@ struct ToolStreamEvent: Decodable, Equatable {
     }
 
     init(
-        eventType: String?,
         name: String?,
         preview: String?,
         args: [String: JSONValue]?,
@@ -128,7 +125,6 @@ struct ToolStreamEvent: Decodable, Equatable {
         stableID: String? = nil,
         imagePath: String? = nil
     ) {
-        self.eventType = eventType
         self.name = name
         self.preview = preview
         self.args = args
@@ -140,7 +136,6 @@ struct ToolStreamEvent: Decodable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        eventType = container.decodeLossyStringIfPresent(forKey: .eventType)
         name = container.decodeLossyStringIfPresent(forKey: .name)
         preview = container.decodeLossyStringIfPresent(forKey: .preview)
         args = try? container.decodeIfPresent([String: JSONValue].self, forKey: .args)
@@ -347,7 +342,6 @@ private extension TitleStreamEvent {
 
 private extension ToolStreamEvent {
     init() {
-        eventType = nil
         name = nil
         preview = nil
         args = nil

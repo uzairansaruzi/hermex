@@ -7,7 +7,6 @@ struct WorkspacesResponse: Decodable, Equatable {
 
 struct WorkspaceSuggestionsResponse: Decodable, Equatable {
     let suggestions: [String]?
-    let prefix: String?
 }
 
 struct WorkspaceRoot: Decodable, Equatable, Sendable {
@@ -70,9 +69,6 @@ struct ReorderWorkspacesRequest: Encodable, Equatable {
 
 struct DirectoryListResponse: Decodable, Equatable {
     let entries: [WorkspaceEntry]?
-    let path: String?
-    let workspace: String?
-    let error: String?
 }
 
 struct WorkspaceEntry: Decodable, Hashable, Identifiable {
@@ -85,7 +81,6 @@ struct WorkspaceEntry: Decodable, Hashable, Identifiable {
     let path: String?
     let type: String?
     let size: Int?
-    let modified: Double?
     let isDirectory: Bool?
     let targetOutsideWorkspace: Bool?
 
@@ -94,7 +89,6 @@ struct WorkspaceEntry: Decodable, Hashable, Identifiable {
         path: String?,
         type: String? = nil,
         size: Int? = nil,
-        modified: Double? = nil,
         isDirectory: Bool? = nil,
         targetOutsideWorkspace: Bool? = nil
     ) {
@@ -102,7 +96,6 @@ struct WorkspaceEntry: Decodable, Hashable, Identifiable {
         self.path = path
         self.type = type
         self.size = size
-        self.modified = modified
         self.isDirectory = isDirectory
         self.targetOutsideWorkspace = targetOutsideWorkspace
     }
@@ -112,7 +105,6 @@ struct WorkspaceEntry: Decodable, Hashable, Identifiable {
         case path
         case type
         case size
-        case modified
         case isDirectory
         case isDir
         case targetOutsideWorkspace
@@ -124,7 +116,6 @@ struct WorkspaceEntry: Decodable, Hashable, Identifiable {
         path = try container.decodeIfPresent(String.self, forKey: .path)
         type = try container.decodeIfPresent(String.self, forKey: .type)
         size = try container.decodeIfPresent(Int.self, forKey: .size)
-        modified = try container.decodeIfPresent(Double.self, forKey: .modified)
         isDirectory = try container.decodeIfPresent(Bool.self, forKey: .isDirectory)
             ?? container.decodeIfPresent(Bool.self, forKey: .isDir)
         targetOutsideWorkspace = try container.decodeIfPresent(Bool.self, forKey: .targetOutsideWorkspace)
@@ -134,16 +125,14 @@ struct WorkspaceEntry: Decodable, Hashable, Identifiable {
 struct FileResponse: Decodable, Equatable {
     let content: String?
     let path: String?
-    let name: String?
     let language: String?
     let size: Int?
     let lines: Int?
-    let error: String?
     var isBinary = false
     var isTruncated = false
     var isPreviewOnly = false
 
     enum CodingKeys: String, CodingKey {
-        case content, path, name, language, size, lines, error
+        case content, path, language, size, lines
     }
 }

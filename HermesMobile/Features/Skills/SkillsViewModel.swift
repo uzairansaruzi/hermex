@@ -136,8 +136,7 @@ final class SkillsViewModel {
                 description: skill.description,
                 path: skill.path,
                 disabled: disabled,
-                tags: skill.tags,
-                relatedSkills: skill.relatedSkills
+                tags: skill.tags
             )
         }
     }

@@ -43,8 +43,6 @@ final class APIClientMemoryEndpointTests: APIClientTestCase {
         let response = try await client.writeMemory(section: .soul, content: "# Soul")
 
         XCTAssertNil(response.ok)
-        XCTAssertNil(response.section)
-        XCTAssertNil(response.path)
     }
 }
 

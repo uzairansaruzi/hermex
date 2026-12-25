@@ -59,7 +59,7 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
         let window = host(BudgetTranscriptHost(viewModel: viewModel))
         defer { window.isHidden = true; window.rootViewController = nil; streamClient.emit(.cancelled) }
         _ = await viewModel.sendMessage("Think between tools")
-        streamClient.emit(.toolStarted(ToolStreamEvent(eventType: nil, name: "terminal", preview: nil,
+        streamClient.emit(.toolStarted(ToolStreamEvent(name: "terminal", preview: nil,
                                                      args: nil, duration: nil, isError: nil, stableID: "first")))
         window.rootViewController?.view.setNeedsLayout()
         window.layoutIfNeeded()

@@ -180,7 +180,6 @@ final class LiveActivityTests: XCTestCase {
 
         streamClient.emit(.reasoning("I should inspect failures."))
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: nil,
             name: "shell_command",
             preview: nil,
             args: nil,
@@ -190,7 +189,6 @@ final class LiveActivityTests: XCTestCase {
         streamClient.emit(.token("Done."))
         streamClient.emit(.interimAssistant(InterimAssistantStreamEvent(text: "Private interim.", alreadyStreamed: false)))
         streamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: nil,
             name: "shell_command",
             preview: nil,
             args: nil,
@@ -409,7 +407,6 @@ final class LiveActivityTests: XCTestCase {
         let didStart = await viewModel.sendMessage("Keep working")
         XCTAssertTrue(didStart)
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: nil,
             name: "shell_command",
             preview: nil,
             args: nil,
@@ -607,9 +604,8 @@ final class LiveActivityTests: XCTestCase {
     private func statusResponse(active: Bool, terminalState: String? = nil) -> ChatStreamStatusResponse {
         ChatStreamStatusResponse(
             active: active,
-            streamId: nil,
             replayAvailable: nil,
-            journal: terminalState.map { RunJournalStatus(terminal: true, terminalState: $0) }
+            journal: terminalState.map { RunJournalStatus(terminalState: $0) }
         )
     }
 

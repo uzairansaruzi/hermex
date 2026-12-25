@@ -2168,7 +2168,6 @@ final class ChatViewModelSendTests: XCTestCase {
 
         streamClient.emit(.reasoning("I need to inspect the workspace."))
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool.started",
             name: "read_file",
             preview: "Reading PROJECT_SPEC.md",
             args: ["path": .string("PROJECT_SPEC.md")],
@@ -2179,7 +2178,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertTrue(viewModel.liveToolCalls.first?.id.hasPrefix("live-tool-") == true)
 
         streamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: "tool.completed",
             name: "read_file",
             preview: "Read PROJECT_SPEC.md",
             args: ["path": .string("PROJECT_SPEC.md")],
@@ -2222,7 +2220,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.reasoningAnchorMessageID, liveAssistantID)
 
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool.started",
             name: "terminal",
             preview: "pwd",
             args: ["cmd": .string("pwd")],
@@ -2302,7 +2299,6 @@ final class ChatViewModelSendTests: XCTestCase {
 
         streamClient.emit(.reasoning("Check the next step."))
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool.started",
             name: "read_file",
             preview: "Reading README.md",
             args: ["path": .string("README.md")],
@@ -2424,7 +2420,6 @@ final class ChatViewModelSendTests: XCTestCase {
 
         streamClient.emit(.reasoning("I need to inspect the workspace."))
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool.started",
             name: "read_file",
             preview: "Reading CURRENT.md",
             args: ["path": .string("CURRENT.md")],
@@ -2613,7 +2608,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(replayQueryItems.first(where: { $0.name == "after_seq" })?.value, "0")
 
         let replayedToolStart = ToolStreamEvent(
-            eventType: "tool.started",
             name: "read_file",
             preview: "Reading report.txt",
             args: ["path": .string("/tmp/report.txt")],
@@ -2622,7 +2616,6 @@ final class ChatViewModelSendTests: XCTestCase {
             stableID: "tool-1"
         )
         let replayedToolCompletion = ToolStreamEvent(
-            eventType: "tool.completed",
             name: "read_file",
             preview: "Read report.txt",
             args: ["path": .string("/tmp/report.txt")],
@@ -2932,7 +2925,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertTrue(didStart)
 
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool",
             name: "skill_view",
             preview: "xurl",
             args: ["name": .string("xurl")],
@@ -2940,7 +2932,6 @@ final class ChatViewModelSendTests: XCTestCase {
             isError: nil
         )))
         streamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: "tool_complete",
             name: "skill_view",
             preview: "X/Twitter via xurl CLI",
             args: ["name": .string("xurl")],
@@ -2948,7 +2939,6 @@ final class ChatViewModelSendTests: XCTestCase {
             isError: false
         )))
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool",
             name: "terminal",
             preview: "which xurl",
             args: ["command": .string("which xurl")],
@@ -2956,7 +2946,6 @@ final class ChatViewModelSendTests: XCTestCase {
             isError: nil
         )))
         streamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: "tool_complete",
             name: "terminal",
             preview: "xurl not installed",
             args: ["command": .string("which xurl")],
@@ -3000,7 +2989,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertTrue(viewModel.liveToolCalls.isEmpty)
         XCTAssertEqual(viewModel.completedToolCallGroups.count, 1)
         XCTAssertEqual(viewModel.completedToolCallGroups.first?.anchorMessageID, "assistant-skills")
-        XCTAssertEqual(viewModel.completedToolCallGroups.first?.activityTitle, "Activity: 2 tools")
         XCTAssertEqual(viewModel.completedToolCallGroups.first?.toolCalls.map(\.name), ["skill_view", "terminal"])
         XCTAssertEqual(viewModel.completedToolCallGroups.first?.toolCalls.first?.id, "toolu-skill-xurl")
         XCTAssertEqual(viewModel.completedToolCallGroups.first?.toolCalls.first?.preview, "X/Twitter via xurl CLI")
@@ -3020,7 +3008,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertTrue(didStart)
 
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool",
             name: "terminal",
             preview: "pwd",
             args: nil,
@@ -3028,7 +3015,6 @@ final class ChatViewModelSendTests: XCTestCase {
             isError: nil
         )))
         streamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: "tool_complete",
             name: "terminal",
             preview: "/tmp/workspace",
             args: nil,
@@ -3036,7 +3022,6 @@ final class ChatViewModelSendTests: XCTestCase {
             isError: false
         )))
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool",
             name: "search_files",
             preview: "README",
             args: nil,
@@ -3044,7 +3029,6 @@ final class ChatViewModelSendTests: XCTestCase {
             isError: nil
         )))
         streamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: "tool_complete",
             name: "search_files",
             preview: "README.md",
             args: nil,
@@ -3111,7 +3095,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertTrue(viewModel.liveToolCalls.isEmpty)
         XCTAssertEqual(viewModel.completedToolCallGroups.count, 1)
         XCTAssertEqual(viewModel.completedToolCallGroups.first?.anchorMessageID, "assistant-tools")
-        XCTAssertEqual(viewModel.completedToolCallGroups.first?.activityTitle, "Activity: 2 tools")
         XCTAssertEqual(viewModel.completedToolCallGroups.first?.toolCalls.map(\.name), ["terminal", "search_files"])
         XCTAssertEqual(viewModel.completedToolCallGroups.first?.toolCalls.map(\.id), ["call-terminal", "call-search"])
         XCTAssertEqual(viewModel.completedToolCallGroups.first?.toolCalls.first?.preview, "/tmp/workspace")
@@ -4284,7 +4267,6 @@ final class ChatViewModelSendTests: XCTestCase {
             """),
         ]))
         let startedTool = ToolStreamEvent(
-            eventType: "tool.started",
             name: "run_command",
             preview: "Running tests",
             args: ["cmd": .string("xcodebuild test")],
@@ -4292,7 +4274,6 @@ final class ChatViewModelSendTests: XCTestCase {
             isError: nil
         )
         let completedTool = ToolStreamEvent(
-            eventType: "tool.completed",
             name: "run_command",
             preview: "Passed tests",
             args: ["cmd": .string("xcodebuild test")],
@@ -4337,7 +4318,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertTrue(didStart)
 
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool.started",
             name: "run_command",
             preview: "Running first check",
             args: ["cmd": .string("swift test")],
@@ -4346,7 +4326,6 @@ final class ChatViewModelSendTests: XCTestCase {
             stableID: "call-first"
         )))
         streamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: "tool.completed",
             name: "run_command",
             preview: "First check passed",
             args: ["cmd": .string("swift test")],
@@ -4355,7 +4334,6 @@ final class ChatViewModelSendTests: XCTestCase {
             stableID: "call-first"
         )))
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool.started",
             name: "run_command",
             preview: "Running second check",
             args: ["cmd": .string("swift test")],
@@ -4367,7 +4345,6 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(20))
 
         streamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: "tool.completed",
             name: "run_command",
             preview: "Second check passed",
             args: ["cmd": .string("swift test")],
@@ -4400,7 +4377,6 @@ final class ChatViewModelSendTests: XCTestCase {
         let didStart = await viewModel.sendMessage("Inspect logs")
         XCTAssertTrue(didStart)
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool.started",
             name: "run_command",
             preview: "Running tests",
             args: ["cmd": .string("xcodebuild test")],
@@ -4432,7 +4408,6 @@ final class ChatViewModelSendTests: XCTestCase {
 
         originalStreamClient.emit(.reasoning("Planning the tiger story."))
         originalStreamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool.started",
             name: "read_file",
             preview: "Reading jungle notes",
             args: ["path": .string("notes.md")],
@@ -4440,7 +4415,6 @@ final class ChatViewModelSendTests: XCTestCase {
             isError: nil
         )))
         originalStreamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: "tool.completed",
             name: "read_file",
             preview: "Read jungle notes",
             args: ["path": .string("notes.md")],

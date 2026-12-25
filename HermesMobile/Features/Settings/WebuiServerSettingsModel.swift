@@ -7,7 +7,7 @@ import SwiftUI
     var isLoadingServerSettings = false
     var serverVersion: String?
     var serverSettingsError: String?
-    var serverUpdateState: UpdatesCheckResponse.WebUIUpdateState?
+    var serverUpdateState: UpdatesCheckResponse.ForcedCheckOutcome?
     var updateApplyPhase: ServerUpdateApplyPhase = .idle
     var isConfirmingUpdate = false
     var updateApplyMessage: String?
@@ -70,7 +70,7 @@ import SwiftUI
 
         do {
             let updates = try await client.updatesCheck()
-            serverUpdateState = updates.webuiUpdateState
+            serverUpdateState = updates.forcedCheckOutcome
         } catch {
             serverUpdateState = nil
         }
@@ -106,7 +106,7 @@ import SwiftUI
 
         do {
             let response = try await client.updatesCheckForced()
-            serverUpdateState = response.webuiUpdateState
+            serverUpdateState = response.forcedCheckOutcome
             forcedCheckOutcome = response.forcedCheckOutcome
         } catch {
             forcedCheckOutcome = .error
@@ -169,7 +169,7 @@ import SwiftUI
             }
 
             let newVersion = settings.webuiVersion
-            let updateState = (try? await client.updatesCheck())?.webuiUpdateState ?? .unavailable
+            let updateState = (try? await client.updatesCheck())?.forcedCheckOutcome ?? .error
             let restartConfirmed = (newVersion != nil && newVersion != previousVersion)
                 || updateState == .upToDate
 

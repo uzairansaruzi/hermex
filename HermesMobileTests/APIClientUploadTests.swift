@@ -42,7 +42,6 @@ final class APIClientUploadTests: APIClientTestCase {
 
         let response = try await client.uploadFile(sessionID: "abc123", data: Data("hello".utf8), filename: "test.jpg")
 
-        XCTAssertEqual(response.filename, "test.jpg")
         XCTAssertEqual(response.path, "/tmp/workspace/test.jpg")
         XCTAssertEqual(response.size, 5)
         XCTAssertEqual(response.mime, "image/jpeg")

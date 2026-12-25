@@ -36,7 +36,6 @@ struct FileTreeNode: Identifiable, Hashable {
             path: path,
             type: entry.type,
             size: entry.size,
-            modified: entry.modified,
             isDirectory: entry.isDirectory,
             targetOutsideWorkspace: entry.targetOutsideWorkspace
         )

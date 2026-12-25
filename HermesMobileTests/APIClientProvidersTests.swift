@@ -48,7 +48,6 @@ final class APIClientProvidersTests: APIClientTestCase {
         let codex = try XCTUnwrap(providers.first)
         XCTAssertEqual(codex.displayName, "OpenAI Codex")
         XCTAssertEqual(codex.hasKey, true)
-        XCTAssertEqual(codex.configurable, false)
         XCTAssertEqual(codex.keySource, "oauth")
         XCTAssertEqual(codex.authError, "OAuth token expired — run hermes auth login openai-codex")
         XCTAssertEqual(codex.models?.map(\.id), ["gpt-5.5", "gpt-5.5-codex"])

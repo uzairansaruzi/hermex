@@ -169,7 +169,6 @@ import XCTest
         XCTAssertEqual(Self.fileRequests.map(Self.queryPath), [Self.cwd + "/Sources/App.swift"])
         XCTAssertEqual(file.content, "let a = 1\nlet b = 2\n")
         XCTAssertEqual(file.path, "Sources/App.swift")
-        XCTAssertEqual(file.name, "App.swift")
         XCTAssertEqual(file.language, "swift")
         XCTAssertEqual(file.size, 900_000)
         XCTAssertNil(file.lines)

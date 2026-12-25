@@ -26,7 +26,6 @@ final class APIClientUpdatesApplyTests: APIClientTestCase {
         let response = try await client.applyUpdate()
 
         XCTAssertEqual(response.ok, true)
-        XCTAssertEqual(response.target, "webui")
         XCTAssertEqual(response.outcome, .applying)
     }
 
@@ -43,7 +42,6 @@ final class APIClientUpdatesApplyTests: APIClientTestCase {
         """)
 
         XCTAssertEqual(response.restartBlocked, true)
-        XCTAssertEqual(response.activeStreams, 1)
         XCTAssertEqual(response.outcome, .restartBlocked)
         XCTAssertTrue(response.displayMessage(default: "fallback").contains("active chat stream"))
     }

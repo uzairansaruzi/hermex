@@ -33,9 +33,7 @@ import Foundation
         guard let root = try await repositoryRoot() else { return nil }
         let summary = try Self.json(try await send(.gitStatus(repository: root)))
         guard summary.fields != nil else { return nil }
-        let changed = summary["changed"].integer ?? 0
-        let untracked = summary["untracked"].integer ?? 0
-        return GitInfo(branch: Self.branch(summary), dirty: changed, modified: changed - untracked, untracked: untracked,
+        return GitInfo(branch: Self.branch(summary), dirty: summary["changed"].integer ?? 0,
                        ahead: summary["ahead"].integer, behind: summary["behind"].integer, isGit: true)
     }
 
@@ -119,8 +117,8 @@ import Foundation
 
     private static func diff(_ text: String?, path: String, kind: String?) -> GitDiff {
         let tooLarge = (text?.utf8.count ?? 0) > maximumDiffBytes
-        return GitDiff(path: path, kind: kind, binary: isBinary(text ?? ""),
-                       tooLarge: tooLarge, additions: nil, deletions: nil, diff: tooLarge ? nil : text)
+        return GitDiff(kind: kind, binary: isBinary(text ?? ""),
+                       tooLarge: tooLarge, diff: tooLarge ? nil : text)
     }
 
     private func currentContent(of path: String, root: String) async throws -> GitDiff {
@@ -133,7 +131,7 @@ import Foundation
             return "diff --git a/\(path) b/\(path)\n--- /dev/null\n+++ b/\(path)\n"
                 + (lines.isEmpty ? "" : "@@ -0,0 +1,\(lines.count) @@\n" + lines.map { "+\($0)\n" }.joined())
         }
-        return GitDiff(path: path, kind: nil, binary: binary, tooLarge: tooLarge, additions: nil, deletions: nil,
+        return GitDiff(kind: nil, binary: binary, tooLarge: tooLarge,
                        diff: binary || tooLarge ? nil : diff)
     }
 
@@ -186,15 +184,14 @@ import Foundation
                            conflict: flag?["conflicted"].flag ?? (letter == "U"),
                            additions: row["added"].integer, deletions: row["removed"].integer)
         }
-        let totals = GitTotals(changed: summary["changed"].integer ?? files.count, staged: summary["staged"].integer,
-                               unstaged: summary["unstaged"].integer, untracked: summary["untracked"].integer,
+        let totals = GitTotals(changed: summary["changed"].integer ?? files.count, untracked: summary["untracked"].integer,
                                conflicts: summary["conflicted"].integer)
-        return GitStatus(isGit: true, branch: branch(summary), upstream: nil, ahead: summary["ahead"].integer,
+        return GitStatus(isGit: true, branch: branch(summary), ahead: summary["ahead"].integer,
                          behind: summary["behind"].integer, totals: totals, files: files, truncated: rows == nil ? nil : false,
                          detached: summary["detached"].flag)
     }
 
-    private nonisolated static let notARepository = GitStatus(isGit: false, branch: nil, upstream: nil, ahead: nil,
+    private nonisolated static let notARepository = GitStatus(isGit: false, branch: nil, ahead: nil,
                                                               behind: nil, totals: nil, files: nil, truncated: nil)
 
     private nonisolated static func branch(_ summary: BotJSON) -> String? {
@@ -243,7 +240,7 @@ import Foundation
         guard (summary["conflicted"].integer ?? 0) == 0 else { throw HermesGitRefusal.conflictedCommit }
         guard (summary["staged"].integer ?? 0) > 0 else { throw HermesGitRefusal.nothingStaged }
         try await write(.gitCommit(repository: root, message: message), dispatch, deadline: .provisioning)
-        return try await committed(root, paths: nil)
+        return try await committed(root)
     }
 
     private func commitSelected(_ files: [GitFile], message: String, root: String,
@@ -284,12 +281,12 @@ import Foundation
         for path in restaged where !selected.contains(path) {
             do { try await write(.gitStage(repository: root, file: path), dispatch) } catch { restored = false }
         }
-        return try await committed(root, paths: selected, stagingRestored: restored)
+        return try await committed(root, stagingRestored: restored)
     }
 
-    private func committed(_ root: String, paths: [String]?, stagingRestored: Bool = true) async throws -> GitCommitResponse {
+    private func committed(_ root: String, stagingRestored: Bool = true) async throws -> GitCommitResponse {
         let sha = (try? Self.json(try await send(.gitHead(repository: root)))).flatMap { Self.text($0["sha"]) }
-        return GitCommitResponse(ok: true, commit: sha.map { String($0.prefix(7)) }, paths: paths,
+        return GitCommitResponse(commit: sha.map { String($0.prefix(7)) },
                                  status: try? await status(), git: nil, stagingNotRestored: !stagingRestored)
     }
 
@@ -346,7 +343,7 @@ import Foundation
         } catch { throw HermesGitRefusal.noMessage }
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty else { throw HermesGitRefusal.noMessage }
-        return GitCommitMessageResponse(ok: true, message: message, truncated: diff.count > Self.messageDiffCharacters)
+        return GitCommitMessageResponse(message: message, truncated: diff.count > Self.messageDiffCharacters)
     }
 
     func branches() async throws -> GitBranches? {
@@ -356,12 +353,10 @@ import Foundation
             rows.compactMap { row -> GitBranchRef? in
                 guard (row["isRemote"].flag == true) == remote, let name = Self.text(row["name"]),
                       !remote || Self.shortName(name) != nil else { return nil }
-                return GitBranchRef(name: name, sha: nil, updated: nil, updatedRelative: nil, author: nil, subject: nil,
-                                    upstream: nil, ahead: nil, behind: nil, isDefault: row["isDefault"].flag)
+                return GitBranchRef(name: name, subject: nil, ahead: nil, behind: nil, isDefault: row["isDefault"].flag)
             }
         }
-        return GitBranches(isGit: true, current: nil, detached: nil, head: nil, local: refs(false), remote: refs(true),
-                           upstream: nil, ahead: nil, behind: nil)
+        return GitBranches(current: nil, detached: nil, local: refs(false), remote: refs(true))
     }
 
     func checkout(_ target: GitCheckoutTarget, stashingChanges: Bool) async throws -> GitCheckoutResponse {
@@ -448,9 +443,8 @@ import Foundation
     }
 
     private nonisolated static func switched(to branch: String, status: GitStatus?) -> GitCheckoutResponse {
-        GitCheckoutResponse(ok: true, message: nil, status: status, git: nil, branches: nil, currentBranch: branch,
-                            stashName: nil, stashed: nil, restoredStash: nil, restoreFailed: nil, restoreError: nil,
-                            restoreStash: nil)
+        GitCheckoutResponse(message: nil, status: status, git: nil, branches: nil, currentBranch: branch,
+                            restoreFailed: nil, restoreError: nil)
     }
 
     private nonisolated static func shortName(_ ref: String) -> String? {

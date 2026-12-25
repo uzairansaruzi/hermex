@@ -786,9 +786,9 @@ final class ChatAttachmentPreviewViewModel {
             return .unavailable(String(localized: "Preview is not available for this file type."))
         }
         return .text(FileResponse(
-            content: text.text, path: nil, name: item.displayName, language: nil, size: byteCount,
+            content: text.text, path: nil, language: nil, size: byteCount,
             lines: text.isWhole ? HermesWorkspaceFileClient.lineCount(text.text) : nil,
-            error: nil, isTruncated: !text.isWhole
+            isTruncated: !text.isWhole
         ))
     }
 

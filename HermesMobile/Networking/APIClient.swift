@@ -1,5 +1,7 @@
 import Foundation
 
+struct UnreadReply: Decodable {}
+
 actor APIClient {
     static let sessionExpired = Notification.Name("webuiSessionExpired")
 

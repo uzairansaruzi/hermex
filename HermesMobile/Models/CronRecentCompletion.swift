@@ -23,8 +23,6 @@ struct CronRecentCompletion: Decodable, Equatable, Identifiable {
     let name: String?
     let status: String?
     let completedAt: Date
-    let sessionId: String?
-    let messageCount: Int?
 
     enum Outcome {
         case completed, failed, stopped, unknown
@@ -51,17 +49,13 @@ struct CronRecentCompletion: Decodable, Equatable, Identifiable {
         case name
         case status
         case completedAt
-        case sessionId
-        case messageCount
     }
 
-    init(jobId: String?, name: String?, status: String?, completedAt: Date, sessionId: String? = nil, messageCount: Int? = nil) {
+    init(jobId: String?, name: String?, status: String?, completedAt: Date) {
         self.jobId = jobId
         self.name = name
         self.status = status
         self.completedAt = completedAt
-        self.sessionId = sessionId
-        self.messageCount = messageCount
     }
 
     init(from decoder: Decoder) throws {
@@ -79,8 +73,6 @@ struct CronRecentCompletion: Decodable, Equatable, Identifiable {
         jobId = container.decodeLossyStringIfPresent(forKey: .jobId)
         name = container.decodeLossyStringIfPresent(forKey: .name)
         status = container.decodeLossyStringIfPresent(forKey: .status)
-        sessionId = container.decodeLossyStringIfPresent(forKey: .sessionId)
-        messageCount = container.decodeLossyIntIfPresent(forKey: .messageCount)
     }
 
     static func newestFirst(_ completions: [CronRecentCompletion]) -> [CronRecentCompletion] {

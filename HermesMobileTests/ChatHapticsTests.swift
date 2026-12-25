@@ -83,10 +83,8 @@ final class ChatHapticsTests: XCTestCase {
                 path: nil,
                 isDefault: nil,
                 isActive: true,
-                gatewayRunning: nil,
                 model: nil,
                 provider: nil,
-                hasEnv: nil,
                 skillCount: nil
             ),
             startNewSession: false

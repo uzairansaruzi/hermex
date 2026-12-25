@@ -69,11 +69,10 @@ struct HermesWorkspaceContext: Hashable, Sendable {
             return WorkspaceEntry(name: name, path: path == FileTree.rootPath ? name : path + "/" + name,
                                   type: isDirectory ? "dir" : "file", isDirectory: isDirectory)
         }
-        return DirectoryListResponse(entries: entries, path: path, workspace: nil, error: nil)
+        return DirectoryListResponse(entries: entries)
     }
 
     func file(path: String) async throws -> FileResponse {
-        let name = path.split(separator: "/").last.map(String.init)
         let body: Data
         do {
             let file = try await workspacePath(path)
@@ -86,10 +85,10 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         let isTruncated = reply["truncated"].flag == true
         let text = isBinary ? nil : reply["text"].text
         return FileResponse(
-            content: text, path: path, name: name,
+            content: text, path: path,
             language: reply["language"].text, size: reply["byteSize"].integer,
             lines: isTruncated ? nil : text.map(Self.lineCount),
-            error: nil, isBinary: isBinary, isTruncated: isTruncated, isPreviewOnly: true
+            isBinary: isBinary, isTruncated: isTruncated, isPreviewOnly: true
         )
     }
 

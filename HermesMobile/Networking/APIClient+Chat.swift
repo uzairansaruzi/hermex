@@ -81,7 +81,7 @@ extension APIClient {
         sessionID: String,
         response: String,
         clarifyID: String?
-    ) async throws -> ClarificationRespondResponse {
+    ) async throws -> UnreadReply {
         try await send(
             endpoint: .clarifyRespond,
             method: "POST",

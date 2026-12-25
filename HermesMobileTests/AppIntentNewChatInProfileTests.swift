@@ -322,12 +322,9 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         cache.save([
-            ProfileSummary(name: "  ", path: nil, isDefault: nil, isActive: nil,
-                           gatewayRunning: nil, model: nil, provider: nil, hasEnv: nil, skillCount: nil),
-            ProfileSummary(name: "default", path: nil, isDefault: true, isActive: true,
-                           gatewayRunning: nil, model: "gpt", provider: "openai", hasEnv: nil, skillCount: nil),
-            ProfileSummary(name: "dev", path: nil, isDefault: false, isActive: false,
-                           gatewayRunning: nil, model: nil, provider: nil, hasEnv: nil, skillCount: nil)
+            ProfileSummary(name: "  ", path: nil, isDefault: nil, isActive: nil, model: nil, provider: nil, skillCount: nil),
+            ProfileSummary(name: "default", path: nil, isDefault: true, isActive: true, model: "gpt", provider: "openai", skillCount: nil),
+            ProfileSummary(name: "dev", path: nil, isDefault: false, isActive: false, model: nil, provider: nil, skillCount: nil)
         ])
 
         let loaded = cache.loadEntities()
@@ -340,10 +337,8 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
         let (cache, suite, defaults) = makeIsolatedCache()
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        let dev = ProfileSummary(name: "dev", path: nil, isDefault: nil, isActive: nil,
-                                 gatewayRunning: nil, model: nil, provider: nil, hasEnv: nil, skillCount: nil)
-        let prod = ProfileSummary(name: "prod", path: nil, isDefault: nil, isActive: nil,
-                                  gatewayRunning: nil, model: nil, provider: nil, hasEnv: nil, skillCount: nil)
+        let dev = ProfileSummary(name: "dev", path: nil, isDefault: nil, isActive: nil, model: nil, provider: nil, skillCount: nil)
+        let prod = ProfileSummary(name: "prod", path: nil, isDefault: nil, isActive: nil, model: nil, provider: nil, skillCount: nil)
 
         XCTAssertTrue(cache.save([dev]), "first non-empty write is a change")
         XCTAssertFalse(cache.save([dev]), "identical write is not a change")

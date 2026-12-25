@@ -2,7 +2,6 @@ import Foundation
 import ImageIO
 
 struct UploadResponse: Codable {
-    let filename: String?
     let path: String?
     let size: Int?
     let mime: String?

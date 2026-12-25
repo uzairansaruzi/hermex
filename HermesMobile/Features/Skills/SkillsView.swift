@@ -473,7 +473,7 @@ struct SkillDetailView: View {
                             .padding(.horizontal)
                     }
 
-                    if client.skillsFeatures.hasLinkedFiles, let linkedFiles = detail.linkedFiles, !linkedFiles.isEmpty {
+                    if let linkedFiles = detail.linkedFiles, !linkedFiles.isEmpty {
                         SkillLinkedFilesSection(
                             fileNames: linkedFiles,
                             onSelect: { fileName in

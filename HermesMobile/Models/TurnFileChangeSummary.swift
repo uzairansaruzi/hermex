@@ -10,10 +10,6 @@ struct TurnFileChange: Identifiable, Equatable {
 
     var id: String { path }
 
-    var fileName: String {
-        path.split(separator: "/").last.map(String.init) ?? path
-    }
-
     enum Action: Equatable {
         case edited
         case added
@@ -34,8 +30,6 @@ struct TurnFileChange: Identifiable, Equatable {
 struct TurnFileChangeSummary: Equatable {
     let changes: [TurnFileChange]
     var scope: GitReviewScope?
-
-    static let empty = TurnFileChangeSummary(changes: [])
 
     var hasChanges: Bool { !changes.isEmpty }
     var totalAdditions: Int { changes.reduce(0) { $0 + $1.additions } }

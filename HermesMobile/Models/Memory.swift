@@ -83,37 +83,8 @@ struct MemoryResponse: Decodable, Equatable {
 
 struct MemoryWriteResponse: Decodable, Equatable {
     let ok: Bool?
-    let section: MemorySection?
-    let path: String?
     let error: String?
-
-    enum CodingKeys: String, CodingKey {
-        case ok
-        case section
-        case path
-        case error
-    }
-
-    init(saved section: MemorySection) {
-        ok = true
-        self.section = section
-        path = nil
-        error = nil
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        ok = try container.decodeIfPresent(Bool.self, forKey: .ok)
-        if let rawSection = try container.decodeIfPresent(String.self, forKey: .section) {
-            section = MemorySection(rawValue: rawSection)
-        } else {
-            section = nil
-        }
-        path = try container.decodeIfPresent(String.self, forKey: .path)
-        error = try container.decodeIfPresent(String.self, forKey: .error)
-    }
 }
-
 
 enum MemoryCanonicalizer {
     static let separator = "\n§\n"

@@ -90,8 +90,7 @@ import Foundation
         (try await gateway(.profilesList(includeSessions: false))["profiles"].list ?? []).compactMap { row in
             guard let name = row["name"].text, !name.isEmpty else { return nil }
             return ProfileSummary(name: name, path: nil, isDefault: row["is_default"].flag, isActive: nil,
-                                  gatewayRunning: nil, model: row["model"].text, provider: row["provider"].text,
-                                  hasEnv: nil, skillCount: nil)
+                                  model: row["model"].text, provider: row["provider"].text, skillCount: nil)
         }
     }
 
@@ -103,21 +102,19 @@ import Foundation
     func cronOutput(jobID _: String, limit _: Int?) async throws -> CronOutputResponse { throw BotFailure.unsupported }
 
     func cronHistory(jobID: String, profile: String?, offset: Int, limit _: Int) async throws -> CronRunHistoryResponse {
-        guard offset == 0 else { return CronRunHistoryResponse(jobId: jobID, runs: [], total: nil, offset: offset) }
+        guard offset == 0 else { return CronRunHistoryResponse(runs: [], total: nil) }
         let page = try await send(.cronRuns(id: jobID, profile: profile, limit: 100))
-        return CronRunHistoryResponse(jobId: jobID, runs: try Self.decoder.decode(HermesCronRuns.self, from: page).runs,
-                                      total: nil, offset: offset)
+        return CronRunHistoryResponse(runs: try Self.decoder.decode(HermesCronRuns.self, from: page).runs, total: nil)
     }
 
     func cronRunDetail(jobID: String, profile: String?, run: CronRunHistoryItem) async throws -> CronRunDetailResponse {
         if let output = run.scriptOutput {
-            return CronRunDetailResponse(jobId: jobID, filename: run.filename, content: output, snippet: nil)
+            return CronRunDetailResponse(content: output, snippet: nil)
         }
         let answer = try await reply(.sessionMessages(key: run.filename, profile: profile ?? ""))
         guard answer.status != 404 else { throw HermesCronRunUnavailable() }
         let messages = try Self.json(try Self.accepted(answer))["messages"].list ?? []
-        return CronRunDetailResponse(jobId: jobID, filename: run.filename, content: HermesChatSideTasks.result(messages),
-                                     snippet: nil)
+        return CronRunDetailResponse(content: HermesChatSideTasks.result(messages), snippet: nil)
     }
 
     private func send(_ rest: HermesREST) async throws -> Data {
@@ -213,8 +210,6 @@ private struct HermesCronRuns: Decodable {
                 estimatedCostUsd: row.decodeLossyDoubleIfPresent(forKey: .actualCostUsd)
                     ?? row.decodeLossyDoubleIfPresent(forKey: .estimatedCostUsd),
                 durationSeconds: started.flatMap { start in ended.map { $0.timeIntervalSince(start) } },
-                inputTokens: input,
-                outputTokens: output,
                 totalTokens: (input == nil && output == nil) || tokens.overflow ? nil : tokens.partialValue
             ))
             run.startedAt = started

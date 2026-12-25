@@ -7,8 +7,6 @@ struct GitInfoResponse: Decodable, Equatable {
 struct GitInfo: Decodable, Equatable {
     let branch: String?
     let dirty: Int?
-    let modified: Int?
-    let untracked: Int?
     let ahead: Int?
     let behind: Int?
     let isGit: Bool?
@@ -21,7 +19,6 @@ struct GitStatusResponse: Decodable, Equatable {
 struct GitStatus: Decodable, Equatable {
     let isGit: Bool?
     let branch: String?
-    let upstream: String?
     let ahead: Int?
     let behind: Int?
     let totals: GitTotals?
@@ -43,8 +40,6 @@ struct GitStatus: Decodable, Equatable {
 
 struct GitTotals: Decodable, Equatable {
     let changed: Int?
-    let staged: Int?
-    let unstaged: Int?
     let untracked: Int?
     let conflicts: Int?
 }
@@ -62,7 +57,6 @@ struct GitFile: Decodable, Equatable, Identifiable {
     let conflict: Bool?
     let additions: Int?
     let deletions: Int?
-    let binary: Bool?
 
     enum CodingKeys: String, CodingKey {
         case path
@@ -76,7 +70,6 @@ struct GitFile: Decodable, Equatable, Identifiable {
         case conflict
         case additions
         case deletions
-        case binary
     }
 
     init(from decoder: Decoder) throws {
@@ -92,7 +85,6 @@ struct GitFile: Decodable, Equatable, Identifiable {
         conflict = container.decodeLossyBoolIfPresent(forKey: .conflict)
         additions = container.decodeLossyIntIfPresent(forKey: .additions)
         deletions = container.decodeLossyIntIfPresent(forKey: .deletions)
-        binary = container.decodeLossyBoolIfPresent(forKey: .binary)
 
         if let stablePath = Self.stablePath(path: path, workspacePath: workspacePath, oldPath: oldPath) {
             id = stablePath
@@ -124,7 +116,6 @@ extension GitFile {
         self.conflict = conflict
         self.additions = additions
         self.deletions = deletions
-        binary = nil
     }
 
     enum ChangeKind: Equatable {
@@ -211,25 +202,15 @@ struct GitBranchesResponse: Decodable, Equatable {
 }
 
 struct GitBranches: Decodable, Equatable {
-    let isGit: Bool?
     let current: String?
     let detached: Bool?
-    let head: String?
     let local: [GitBranchRef]?
     let remote: [GitBranchRef]?
-    let upstream: String?
-    let ahead: Int?
-    let behind: Int?
 }
 
 struct GitBranchRef: Decodable, Equatable {
     let name: String?
-    let sha: String?
-    let updated: Int?
-    let updatedRelative: String?
-    let author: String?
     let subject: String?
-    let upstream: String?
     let ahead: Int?
     let behind: Int?
     var isDefault: Bool? = nil
@@ -247,7 +228,6 @@ struct GitCheckoutTarget: Equatable, Identifiable {
     var track = false
 
     var id: String { "\(mode.rawValue):\(ref):\(newBranch ?? "")" }
-    var displayName: String { newBranch ?? ref }
 }
 
 struct GitRemoteActionResponse: Decodable, Equatable {
@@ -257,45 +237,31 @@ struct GitRemoteActionResponse: Decodable, Equatable {
 }
 
 struct GitCheckoutResponse: Decodable, Equatable {
-    let ok: Bool?
     let message: String?
     let status: GitStatus?
     let git: GitStatus?
     let branches: GitBranches?
     let currentBranch: String?
-    let stashName: String?
-    let stashed: Bool?
-    let restoredStash: GitRestoredStash?
     let restoreFailed: Bool?
     let restoreError: String?
-    let restoreStash: GitRestoredStash?
 
     var resolvedStatus: GitStatus? { status ?? git }
 }
 
-struct GitRestoredStash: Decodable, Equatable {
-    let ref: String?
-    let branch: String?
-    let message: String?
-}
-
 struct GitMutationResponse: Decodable, Equatable {
-    let ok: Bool?
     let git: GitStatus?
 
     var resolvedStatus: GitStatus? { git }
 }
 
 struct GitCommitResponse: Decodable, Equatable {
-    let ok: Bool?
     let commit: String?
-    let paths: [String]?
     let status: GitStatus?
     let git: GitStatus?
     var stagingNotRestored = false
 
     enum CodingKeys: String, CodingKey {
-        case ok, commit, paths, status, git
+        case commit, status, git
     }
 
     var resolvedStatus: GitStatus? { status ?? git }
@@ -306,7 +272,6 @@ struct GitCommitResponse: Decodable, Equatable {
 }
 
 struct GitCommitMessageResponse: Decodable, Equatable {
-    let ok: Bool?
     let message: String?
     let truncated: Bool?
 }
@@ -316,12 +281,9 @@ struct GitDiffResponse: Decodable, Equatable {
 }
 
 struct GitDiff: Decodable, Equatable {
-    let path: String?
     let kind: String?
     let binary: Bool?
     let tooLarge: Bool?
-    let additions: Int?
-    let deletions: Int?
     let diff: String?
 }
 

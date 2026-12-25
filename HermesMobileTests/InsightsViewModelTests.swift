@@ -332,7 +332,7 @@ final class InsightsViewModelTests: XCTestCase {
     func testWithoutASessionsFallbackAFailedReadIsTheError() async throws {
         let client = StubInsightsClient(
             insightsResult: .success(try decodeInsights(#"{"period_days": 30, "total_sessions": 5, "total_tokens": 350}"#)),
-            sessionsResult: .success(SessionsResponse(sessions: [], cliCount: nil, archivedCount: nil, serverTime: nil, serverTz: nil)),
+            sessionsResult: .success(SessionsResponse(sessions: [], archivedCount: nil)),
             features: .hermes
         )
         let viewModel = InsightsViewModel(client: client)

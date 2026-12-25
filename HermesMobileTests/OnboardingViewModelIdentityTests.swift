@@ -83,7 +83,7 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
 
         func health() async throws -> HealthResponse {
             await gatekeeper.gate(.health)
-            return HealthResponse(status: "ok", sessions: nil, activeStreams: nil, uptimeSeconds: nil)
+            return HealthResponse(status: "ok")
         }
 
         func authStatus() async throws -> AuthStatusResponse {
@@ -98,11 +98,11 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
 
         func login(password: String) async throws -> LoginResponse {
             configuredPasswords.append(password)
-            return LoginResponse(ok: true, message: nil, error: nil)
+            return LoginResponse(ok: true)
         }
 
         func logout() async throws -> LoginResponse {
-            LoginResponse(ok: true, message: nil, error: nil)
+            LoginResponse(ok: true)
         }
     }
 

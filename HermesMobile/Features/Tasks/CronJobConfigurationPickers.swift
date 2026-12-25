@@ -276,10 +276,8 @@ struct CronJobProfilePickerSheet: View {
                 path: nil,
                 isDefault: nil,
                 isActive: nil,
-                gatewayRunning: nil,
                 model: nil,
                 provider: nil,
-                hasEnv: nil,
                 skillCount: nil
             )
         ] + profiles

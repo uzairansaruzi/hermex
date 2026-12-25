@@ -125,8 +125,8 @@ enum HermesProfilePreference {
 
     var profileOptions: [ProfileSummary] {
         profiles.map {
-            ProfileSummary(name: $0, path: nil, isDefault: nil, isActive: nil, gatewayRunning: nil,
-                           model: nil, provider: nil, hasEnv: nil, skillCount: nil)
+            ProfileSummary(name: $0, path: nil, isDefault: nil, isActive: nil,
+                           model: nil, provider: nil, skillCount: nil)
         }
     }
 

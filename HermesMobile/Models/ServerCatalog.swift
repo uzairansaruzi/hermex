@@ -2,13 +2,11 @@ import Foundation
 
 struct ChatStartResponse: Decodable, Equatable {
     let streamId: String?
-    let sessionId: String?
     let pendingStartedAt: Double?
     let error: String?
 
     enum CodingKeys: String, CodingKey {
         case streamId
-        case sessionId
         case pendingStartedAt
         case error
     }
@@ -16,7 +14,6 @@ struct ChatStartResponse: Decodable, Equatable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         streamId = container.decodeLossyStringIfPresent(forKey: .streamId)
-        sessionId = container.decodeLossyStringIfPresent(forKey: .sessionId)
         pendingStartedAt = container.decodeLossyDoubleIfPresent(forKey: .pendingStartedAt)
         error = container.decodeLossyStringIfPresent(forKey: .error)
     }
@@ -29,28 +26,22 @@ struct ChatStartResponse: Decodable, Equatable {
 
 struct ChatCancelResponse: Decodable, Equatable {
     let ok: Bool?
-    let cancelled: Bool?
-    let streamId: String?
     let error: String?
 }
 
 struct ChatStreamStatusResponse: Decodable, Equatable {
     let active: Bool?
-    let streamId: String?
     let replayAvailable: Bool?
     let journal: RunJournalStatus?
 }
 
 struct RunJournalStatus: Decodable, Equatable {
-    let terminal: Bool?
     let terminalState: String?
 }
 
 struct ChatSteerResponse: Decodable, Equatable {
     let accepted: Bool?
     let fallback: String?
-    let streamId: String?
-    let error: String?
 }
 
 enum ChatSteerOutcome {
@@ -62,15 +53,11 @@ enum ChatSteerOutcome {
 
 struct BtwStartResponse: Decodable, Equatable {
     let streamId: String?
-    let sessionId: String?
-    let parentSessionId: String?
     let error: String?
 }
 
 struct BackgroundStartResponse: Decodable, Equatable {
     let taskId: String?
-    let streamId: String?
-    let sessionId: String?
     let error: String?
 }
 
@@ -82,12 +69,10 @@ struct BackgroundResult: Decodable, Equatable {
     let taskId: String?
     let prompt: String?
     let answer: String?
-    let completedAt: Double?
 }
 
 struct ModelsResponse: Decodable, Equatable {
     let groups: [JSONValue]?
-    let models: [JSONValue]?
     let defaultModel: String?
     let activeProvider: String?
 }
@@ -101,20 +86,16 @@ struct AgentCommand: Decodable, Equatable, Identifiable, Sendable {
 
     let name: String?
     let description: String?
-    let category: String?
     let aliases: [String]?
     let argsHint: String?
-    let subcommands: [String]?
     let cliOnly: Bool?
     let gatewayOnly: Bool?
 
     enum CodingKeys: String, CodingKey {
         case name
         case description
-        case category
         case aliases
         case argsHint
-        case subcommands
         case cliOnly
         case gatewayOnly
     }
@@ -122,19 +103,15 @@ struct AgentCommand: Decodable, Equatable, Identifiable, Sendable {
     init(
         name: String?,
         description: String? = nil,
-        category: String? = nil,
         aliases: [String]? = nil,
         argsHint: String? = nil,
-        subcommands: [String]? = nil,
         cliOnly: Bool? = nil,
         gatewayOnly: Bool? = nil
     ) {
         self.name = name
         self.description = description
-        self.category = category
         self.aliases = aliases
         self.argsHint = argsHint
-        self.subcommands = subcommands
         self.cliOnly = cliOnly
         self.gatewayOnly = gatewayOnly
     }
@@ -143,10 +120,8 @@ struct AgentCommand: Decodable, Equatable, Identifiable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = container.decodeLossyStringIfPresent(forKey: .name)
         description = container.decodeLossyStringIfPresent(forKey: .description)
-        category = container.decodeLossyStringIfPresent(forKey: .category)
         aliases = try? container.decodeIfPresent([String].self, forKey: .aliases)
         argsHint = container.decodeLossyStringIfPresent(forKey: .argsHint)
-        subcommands = try? container.decodeIfPresent([String].self, forKey: .subcommands)
         cliOnly = container.decodeLossyBoolIfPresent(forKey: .cliOnly)
         gatewayOnly = container.decodeLossyBoolIfPresent(forKey: .gatewayOnly)
     }
@@ -177,12 +152,6 @@ struct ProviderSummary: Decodable, Equatable, Sendable {
     let id: String?
     let displayName: String?
     let hasKey: Bool?
-    let configurable: Bool?
-    let isSelfHosted: Bool?
-    let baseUrl: String?
-    let isPluginProvider: Bool?
-    let isOauth: Bool?
-    let isCustom: Bool?
     let keySource: String?
     let authError: String?
     let models: [ProviderModel]?
@@ -192,12 +161,6 @@ struct ProviderSummary: Decodable, Equatable, Sendable {
         case id
         case displayName
         case hasKey
-        case configurable
-        case isSelfHosted
-        case baseUrl
-        case isPluginProvider
-        case isOauth
-        case isCustom
         case keySource
         case authError
         case models
@@ -208,12 +171,6 @@ struct ProviderSummary: Decodable, Equatable, Sendable {
         id: String?,
         displayName: String? = nil,
         hasKey: Bool? = nil,
-        configurable: Bool? = nil,
-        isSelfHosted: Bool? = nil,
-        baseUrl: String? = nil,
-        isPluginProvider: Bool? = nil,
-        isOauth: Bool? = nil,
-        isCustom: Bool? = nil,
         keySource: String? = nil,
         authError: String? = nil,
         models: [ProviderModel]? = nil,
@@ -222,12 +179,6 @@ struct ProviderSummary: Decodable, Equatable, Sendable {
         self.id = id
         self.displayName = displayName
         self.hasKey = hasKey
-        self.configurable = configurable
-        self.isSelfHosted = isSelfHosted
-        self.baseUrl = baseUrl
-        self.isPluginProvider = isPluginProvider
-        self.isOauth = isOauth
-        self.isCustom = isCustom
         self.keySource = keySource
         self.authError = authError
         self.models = models
@@ -239,12 +190,6 @@ struct ProviderSummary: Decodable, Equatable, Sendable {
         id = container.decodeLossyStringIfPresent(forKey: .id)
         displayName = container.decodeLossyStringIfPresent(forKey: .displayName)
         hasKey = container.decodeLossyBoolIfPresent(forKey: .hasKey)
-        configurable = container.decodeLossyBoolIfPresent(forKey: .configurable)
-        isSelfHosted = container.decodeLossyBoolIfPresent(forKey: .isSelfHosted)
-        baseUrl = container.decodeLossyStringIfPresent(forKey: .baseUrl)
-        isPluginProvider = container.decodeLossyBoolIfPresent(forKey: .isPluginProvider)
-        isOauth = container.decodeLossyBoolIfPresent(forKey: .isOauth)
-        isCustom = container.decodeLossyBoolIfPresent(forKey: .isCustom)
         keySource = container.decodeLossyStringIfPresent(forKey: .keySource)
         authError = container.decodeLossyStringIfPresent(forKey: .authError)
         models = try? container.decodeIfPresent([ProviderModel].self, forKey: .models)
@@ -281,55 +226,25 @@ struct ProviderModel: Decodable, Equatable, Sendable {
 }
 
 struct SettingsResponse: Decodable, Equatable {
-    let botName: String?
     let webuiVersion: String?
-    let agentVersion: String?
-    let theme: String?
-    let checkForUpdates: Bool?
     let showCliSessions: Bool?
     let showClaudeCodeSessions: Bool?
-    let maxTokens: Int?
-    let maxTokensEffective: Int?
-    let authEnabled: Bool?
-    let passwordAuthEnabled: Bool?
-    let passkeysEnabled: Bool?
-    let passwordlessEnabled: Bool?
     let ttsVoice: String?
     let ttsEngine: String?
 
     private enum CodingKeys: String, CodingKey {
-        case botName
         case webuiVersion
-        case agentVersion
-        case theme
-        case checkForUpdates
         case showCliSessions
         case showClaudeCodeSessions
-        case maxTokens
-        case maxTokensEffective
-        case authEnabled
-        case passwordAuthEnabled
-        case passkeysEnabled
-        case passwordlessEnabled
         case ttsVoice
         case ttsEngine
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        botName = container.decodeLossyStringIfPresent(forKey: .botName)
         webuiVersion = container.decodeLossyStringIfPresent(forKey: .webuiVersion)
-        agentVersion = container.decodeLossyStringIfPresent(forKey: .agentVersion)
-        theme = container.decodeLossyStringIfPresent(forKey: .theme)
-        checkForUpdates = container.decodeLossyBoolIfPresent(forKey: .checkForUpdates)
         showCliSessions = container.decodeLossyBoolIfPresent(forKey: .showCliSessions)
         showClaudeCodeSessions = container.decodeLossyBoolIfPresent(forKey: .showClaudeCodeSessions)
-        maxTokens = container.decodeLossyIntIfPresent(forKey: .maxTokens)
-        maxTokensEffective = container.decodeLossyIntIfPresent(forKey: .maxTokensEffective)
-        authEnabled = container.decodeLossyBoolIfPresent(forKey: .authEnabled)
-        passwordAuthEnabled = container.decodeLossyBoolIfPresent(forKey: .passwordAuthEnabled)
-        passkeysEnabled = container.decodeLossyBoolIfPresent(forKey: .passkeysEnabled)
-        passwordlessEnabled = container.decodeLossyBoolIfPresent(forKey: .passwordlessEnabled)
         ttsVoice = try? container.decode(String.self, forKey: .ttsVoice)
         ttsEngine = try? container.decode(String.self, forKey: .ttsEngine)
     }
@@ -337,35 +252,20 @@ struct SettingsResponse: Decodable, Equatable {
 
 struct DefaultModelResponse: Decodable, Equatable {
     let ok: Bool?
-    let model: String?
 }
 
 struct UpdatesCheckResponse: Decodable, Equatable {
     let webui: UpdateTargetInfo?
-    let agent: UpdateTargetInfo?
-    let checkedAt: Double?
     let disabled: Bool?
 }
 
 struct UpdateTargetInfo: Decodable, Equatable {
-    let name: String?
     let behind: Int?
-    let currentSha: String?
-    let latestSha: String?
-    let branch: String?
-    let repoUrl: String?
-    let compareUrl: String?
     let error: String?
     let staleCheck: Bool?
 }
 
 extension UpdatesCheckResponse {
-    enum WebUIUpdateState: Equatable {
-        case upToDate
-        case updateAvailable(behind: Int)
-        case unavailable
-    }
-
     enum ForcedCheckOutcome: Equatable {
         case updateAvailable(behind: Int)
         case upToDate
@@ -392,28 +292,12 @@ extension UpdatesCheckResponse {
 
         return .upToDate
     }
-
-    var webuiUpdateState: WebUIUpdateState {
-        switch forcedCheckOutcome {
-        case let .updateAvailable(behind):
-            return .updateAvailable(behind: behind)
-        case .upToDate:
-            return .upToDate
-        case .disabled, .error:
-            return .unavailable
-        }
-    }
 }
 
 struct UpdatesApplyResponse: Decodable, Equatable {
     let ok: Bool?
     let message: String?
-    let target: String?
-    let conflict: Bool?
-    let diverged: Bool?
     let restartBlocked: Bool?
-    let activeStreams: Int?
-    let activeRuns: Int?
 }
 
 extension UpdatesApplyResponse {
@@ -447,13 +331,10 @@ extension UpdatesApplyResponse {
 }
 
 struct ReasoningStatusResponse: Decodable, Equatable {
-    let ok: Bool?
-    let showReasoning: Bool?
     let reasoningEffort: String?
     let effort: String?
     let supportedEfforts: [String]?
     let supportsReasoningEffort: Bool?
-    let error: String?
 
     var effectiveEffort: String? {
         reasoningEffort ?? effort
@@ -496,9 +377,7 @@ struct PersonalitySummary: Decodable, Equatable, Hashable, Identifiable {
 }
 
 struct PersonalitySetResponse: Decodable, Equatable {
-    let ok: Bool?
     let personality: String?
-    let prompt: String?
     let error: String?
 }
 
@@ -515,7 +394,6 @@ struct ProfilesResponse: Decodable, Equatable {
 }
 
 struct ProfileCreateResponse: Decodable, Equatable {
-    let ok: Bool?
     let profile: ProfileSummary?
     let error: String?
 }
@@ -557,10 +435,8 @@ struct ProfileSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
     let path: String?
     let isDefault: Bool?
     let isActive: Bool?
-    let gatewayRunning: Bool?
     let model: String?
     let provider: String?
-    let hasEnv: Bool?
     let skillCount: Int?
 
     var displayName: String {
@@ -624,7 +500,7 @@ struct ModelCatalogGroup: Identifiable, Equatable, Sendable {
         name: String,
         providerID: String?,
         models: [ModelCatalogOption],
-        extraModels: [ModelCatalogOption]
+        extraModels: [ModelCatalogOption] = []
     ) {
         self.id = id
         self.name = name
@@ -633,21 +509,6 @@ struct ModelCatalogGroup: Identifiable, Equatable, Sendable {
         self.extraModels = extraModels
         var seen = Set<String>()
         self.allModels = (models + extraModels).filter { seen.insert($0.id).inserted }
-    }
-
-    init(
-        id: String,
-        name: String,
-        providerID: String?,
-        models: [ModelCatalogOption]
-    ) {
-        self.init(
-            id: id,
-            name: name,
-            providerID: providerID,
-            models: models,
-            extraModels: []
-        )
     }
 }
 
@@ -712,14 +573,6 @@ extension Collection where Element == ModelCatalogOption {
 extension ModelsResponse {
     var catalogGroups: [ModelCatalogGroup] {
         ModelCatalogParser.parseGroups(from: self)
-    }
-
-    func displayName(for modelID: String?) -> String? {
-        guard let modelID else { return nil }
-        return catalogGroups
-            .flatMap(\.allModels)
-            .first(where: { $0.id == modelID })?
-            .displayName
     }
 }
 

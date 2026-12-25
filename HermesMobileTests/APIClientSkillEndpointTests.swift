@@ -21,10 +21,7 @@ final class APIClientSkillEndpointTests: APIClientTestCase {
             """, for: request)
         }
 
-        let response = try await client.toggleSkill(name: "swift-refactor", enabled: false)
-        XCTAssertEqual(response.ok, true)
-        XCTAssertEqual(response.name, "swift-refactor")
-        XCTAssertEqual(response.enabled, false)
+        _ = try await client.toggleSkill(name: "swift-refactor", enabled: false)
     }
 
     func testSkillContentBuildsExpectedQueryAndDecodesResponse() async throws {

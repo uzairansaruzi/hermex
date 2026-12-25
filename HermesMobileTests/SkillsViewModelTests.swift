@@ -91,7 +91,6 @@ final class SkillsViewModelTests: APIClientTestCase {
 }
 
 @MainActor private final class ScriptedSkillsClient: SkillsDataClient {
-    nonisolated var skillsFeatures: SkillsFeatures { .hermes }
     var toggleError: Error?
     private(set) var toggles: [(name: String, enabled: Bool)] = []
     private let list: [SkillSummary]
@@ -101,9 +100,9 @@ final class SkillsViewModelTests: APIClientTestCase {
     func skills() async throws -> SkillsResponse { SkillsResponse(skills: list) }
     func skillContent(name _: String, file _: String?) async throws -> SkillDetailResponse { throw BotFailure.unsupported }
 
-    func toggleSkill(name: String, enabled: Bool) async throws -> ToggleSkillResponse {
+    func toggleSkill(name: String, enabled: Bool) async throws -> UnreadReply {
         toggles.append((name, enabled))
         if let toggleError { throw toggleError }
-        return ToggleSkillResponse(ok: true, name: name, enabled: enabled)
+        return UnreadReply()
     }
 }

@@ -254,17 +254,17 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
         _ = await viewModel.sendMessage("Run the check")
 
         streamClient.emit(.toolStarted(ToolStreamEvent(
-            eventType: "tool.started", name: "terminal", preview: "Running", args: ["cmd": .string("check")],
+            name: "terminal", preview: "Running", args: ["cmd": .string("check")],
             duration: nil, isError: nil, stableID: "stable-call"
         )))
         streamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: "tool.completed", name: "terminal", preview: "Failed", args: nil,
+            name: "terminal", preview: "Failed", args: nil,
             duration: 2.5, isError: true, stableID: "stable-call"
         )))
         let presentationID = try XCTUnwrap(viewModel.liveToolCalls.first?.presentationID)
 
         streamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: "tool.completed", name: nil, preview: nil, args: nil,
+            name: nil, preview: nil, args: nil,
             duration: nil, isError: nil, stableID: "stable-call"
         )))
         XCTAssertEqual(viewModel.liveToolCalls.first?.duration, 2.5)
@@ -272,7 +272,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
         XCTAssertEqual(viewModel.liveToolCalls.first?.presentationID, presentationID)
 
         streamClient.emit(.toolCompleted(ToolStreamEvent(
-            eventType: "tool.completed", name: nil, preview: "Verified", args: nil,
+            name: nil, preview: "Verified", args: nil,
             duration: 3.0, isError: false, stableID: "stable-call"
         )))
         XCTAssertEqual(viewModel.liveToolCalls.first?.duration, 3.0)
@@ -329,7 +329,7 @@ final class ChatViewModelStreamingPaceTests: XCTestCase {
     }
 
     private func activityTool(_ id: String) -> ToolStreamEvent {
-        ToolStreamEvent(eventType: nil, name: "terminal", preview: nil, args: nil,
+        ToolStreamEvent(name: "terminal", preview: nil, args: nil,
                         duration: nil, isError: nil, stableID: id)
     }
 

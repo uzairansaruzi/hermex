@@ -63,7 +63,6 @@ final class APIClientWorkspaceFileTests: APIClientTestCase {
         XCTAssertEqual(project.projectId, "123")
         XCTAssertEqual(project.name, "true")
         XCTAssertEqual(project.color, "456")
-        XCTAssertEqual(project.createdAt, 1_770_000_000)
     }
 
     func testWorkspacesToleratesLegacyStringEntries() async throws {
@@ -136,7 +135,6 @@ final class APIClientWorkspaceFileTests: APIClientTestCase {
 
         let response = try await client.directoryList(sessionID: "abc123", path: ".")
 
-        XCTAssertEqual(response.path, ".")
         XCTAssertEqual(response.entries?.count, 3)
         XCTAssertEqual(response.entries?[0].name, "Sources")
         XCTAssertEqual(response.entries?[0].type, "dir")

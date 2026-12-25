@@ -40,7 +40,6 @@ final class APIClientChatEndpointTests: APIClientTestCase {
         )
 
         XCTAssertEqual(response.streamId, "stream-openrouter")
-        XCTAssertEqual(response.sessionId, "session-openrouter")
     }
 
     func testPendingAttachmentBuildsBrowserCompatibleChatMessageText() {
