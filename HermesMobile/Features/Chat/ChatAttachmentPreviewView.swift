@@ -78,8 +78,6 @@ struct ChatAttachmentPreviewItem: Identifiable, Equatable {
 }
 
 struct ChatAttachmentPreviewView: View {
-    let onAPIError: (Error) -> Void
-
     private let item: ChatAttachmentPreviewItem
     @State private var viewModel: ChatAttachmentPreviewViewModel
     @Environment(\.dismiss) private var dismiss
@@ -92,11 +90,9 @@ struct ChatAttachmentPreviewView: View {
         session: SessionSummary,
         server: URL,
         item: ChatAttachmentPreviewItem,
-        draftAttachmentStore: any ChatDraftAttachmentStoring,
-        onAPIError: @escaping (Error) -> Void
+        draftAttachmentStore: any ChatDraftAttachmentStoring
     ) {
         self.item = item
-        self.onAPIError = onAPIError
         _viewModel = State(initialValue: ChatAttachmentPreviewViewModel(
             session: session, server: server, item: item, draftAttachmentStore: draftAttachmentStore
         ))
@@ -334,9 +330,6 @@ struct ChatAttachmentPreviewView: View {
     private func loadAttachment(force: Bool = false) async {
         await viewModel.load(force: force)
         guard !Task.isCancelled else { return }
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 }
 
@@ -580,8 +573,6 @@ private struct StagedPasteTextView: UIViewRepresentable {
 }
 
 struct ChatAttachmentImageLightbox: View {
-    let onAPIError: (Error) -> Void
-
     private let item: ChatAttachmentPreviewItem
     private let page: ImageLightboxPage
     @State private var viewModel: ChatAttachmentPreviewViewModel
@@ -592,12 +583,10 @@ struct ChatAttachmentImageLightbox: View {
         server: URL,
         item: ChatAttachmentPreviewItem,
         page: ImageLightboxPage,
-        draftAttachmentStore: any ChatDraftAttachmentStoring = ChatDraftAttachmentStore.shared,
-        onAPIError: @escaping (Error) -> Void
+        draftAttachmentStore: any ChatDraftAttachmentStoring = ChatDraftAttachmentStore.shared
     ) {
         self.item = item
         self.page = page
-        self.onAPIError = onAPIError
         _viewModel = State(
             initialValue: ChatAttachmentPreviewViewModel(
                 session: session, server: server, item: item, draftAttachmentStore: draftAttachmentStore
@@ -650,9 +639,6 @@ struct ChatAttachmentImageLightbox: View {
     private func loadAttachment(force: Bool = false) async {
         await viewModel.load(force: force)
         guard !Task.isCancelled else { return }
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 }
 
@@ -674,7 +660,6 @@ final class ChatAttachmentPreviewViewModel {
     private(set) var previewImage: UIImage?
     private(set) var isLoading = false
     private(set) var errorMessage: String?
-    private(set) var lastError: Error?
 
     init(
         session: SessionSummary,
@@ -719,7 +704,6 @@ final class ChatAttachmentPreviewViewModel {
 
         isLoading = true
         errorMessage = nil
-        lastError = nil
 
         do {
             if item.inferredIsImage {
@@ -748,7 +732,6 @@ final class ChatAttachmentPreviewViewModel {
             }
         } catch {
             guard generation == loadGeneration, !Task.isCancelled else { return }
-            lastError = error
             errorMessage = error.localizedDescription
         }
     }
@@ -756,7 +739,6 @@ final class ChatAttachmentPreviewViewModel {
     private func loadDraftCopy(named fileName: String, generation: Int) async {
         isLoading = true
         errorMessage = nil
-        lastError = nil
         let store = draftAttachmentStore
         do {
             let content: FilePreviewContent

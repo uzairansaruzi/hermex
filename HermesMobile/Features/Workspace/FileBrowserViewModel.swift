@@ -23,7 +23,6 @@ final class FileBrowserViewModel {
     private(set) var selectedPath: String?
     private(set) var isLoadingRoot = false
     private(set) var errorMessage: String?
-    private(set) var lastError: Error?
 
     private var hasLoadedInitialRoot = false
     private var hasRestoredExpansion = false
@@ -62,11 +61,6 @@ final class FileBrowserViewModel {
         tree.children(of: path)?.count
     }
 
-    func takeLastError() -> Error? {
-        defer { lastError = nil }
-        return lastError
-    }
-
     func loadInitialRootIfNeeded() async {
         guard !hasLoadedInitialRoot else { return }
         hasLoadedInitialRoot = true
@@ -93,7 +87,6 @@ final class FileBrowserViewModel {
         failedPaths = [:]
         selectedPath = nil
         errorMessage = nil
-        lastError = nil
         isLoadingRoot = false
         hasRestoredExpansion = false
         hasLoadedInitialRoot = true
@@ -132,7 +125,6 @@ final class FileBrowserViewModel {
         let generation = bumpGeneration(for: FileTree.rootPath)
         isLoadingRoot = true
         errorMessage = nil
-        lastError = nil
 
         do {
             let response = try await files.directoryList(path: FileTree.rootPath)
@@ -151,7 +143,6 @@ final class FileBrowserViewModel {
                 if failure.isMissing { dropTree() }
                 errorMessage = failure.localizedDescription
             } else if !error.isCancellation {
-                lastError = error
                 errorMessage = error.localizedDescription
             } else if !tree.isRootLoaded {
                 hasLoadedInitialRoot = false
@@ -183,7 +174,6 @@ final class FileBrowserViewModel {
         let generation = bumpGeneration(for: path)
         loadingPaths[path] = generation
         failedPaths[path] = nil
-        lastError = nil
         defer {
             if loadingPaths[path] == generation {
                 loadingPaths[path] = nil
@@ -201,7 +191,6 @@ final class FileBrowserViewModel {
             if error is WorkspaceFolderReadFailure {
                 failedPaths[path] = error.localizedDescription
             } else if !error.isCancellation {
-                lastError = error
                 failedPaths[path] = error.localizedDescription
             }
         }

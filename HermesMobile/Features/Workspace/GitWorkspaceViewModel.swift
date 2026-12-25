@@ -10,7 +10,6 @@ final class GitWorkspaceViewModel {
     private(set) var status: GitStatus?
     private(set) var isLoading = false
     private(set) var errorMessage: String?
-    private(set) var lastError: Error?
     private var hasLoaded = false
 
     private(set) var branchReview: GitBranchReview?
@@ -48,7 +47,6 @@ final class GitWorkspaceViewModel {
 
     @MainActor
     func loadIfNeeded() async {
-        lastError = nil
         switch scope {
         case .uncommitted, .since: guard !hasLoaded else { return }
         case .branch: guard !hasLoadedBranch else { return }
@@ -74,7 +72,6 @@ final class GitWorkspaceViewModel {
         let read = statusRead
         isLoading = true
         errorMessage = nil
-        lastError = nil
         defer { if read == statusRead { isLoading = false } }
 
         do {
@@ -85,7 +82,6 @@ final class GitWorkspaceViewModel {
             progress?.prune(to: loaded, in: git.reviewScope)
         } catch {
             guard read == statusRead, !Task.isCancelled else { return }
-            lastError = error
             errorMessage = error.localizedDescription
         }
     }
@@ -97,7 +93,6 @@ final class GitWorkspaceViewModel {
         let read = branchRead
         isLoadingBranch = true
         branchErrorMessage = nil
-        lastError = nil
         defer { if read == branchRead { isLoadingBranch = false } }
 
         do {
@@ -108,7 +103,6 @@ final class GitWorkspaceViewModel {
             if let review { progress?.prune(toListed: review.files, in: git.progressScope(.branch, base: review.base)) }
         } catch {
             guard read == branchRead, !Task.isCancelled else { return }
-            lastError = error
             branchReview = nil
             branchErrorMessage = error.localizedDescription
         }
@@ -122,7 +116,6 @@ final class GitWorkspaceAvailabilityViewModel {
     private(set) var hasRepository = false
     private(set) var isLoading = false
     private(set) var isStatusLoading = false
-    private(set) var lastError: Error?
     private(set) var gitInfo: GitInfo?
     private(set) var status: GitStatus?
     private(set) var statusError: Error?
@@ -212,7 +205,6 @@ final class GitWorkspaceAvailabilityViewModel {
     func load() async {
         guard let git else {
             hasRepository = false
-            lastError = nil
             return
         }
 
@@ -224,7 +216,6 @@ final class GitWorkspaceAvailabilityViewModel {
             gitInfo = info
             hasRepository = info?.isGit == true
             supportsSync = await sync
-            lastError = nil
 
             if hasRepository {
                 refreshPullRequest()
@@ -253,7 +244,6 @@ final class GitWorkspaceAvailabilityViewModel {
             gitInfo = nil
             status = nil
             statusError = nil
-            lastError = error
         }
 
         isLoading = false
@@ -801,7 +791,6 @@ final class GitCommitViewModel {
     private(set) var status: GitStatus?
     private(set) var isLoading = false
     private(set) var loadErrorMessage: String?
-    private(set) var lastError: Error?
 
     private(set) var selectedPaths: Set<String> = []
 
@@ -856,12 +845,10 @@ final class GitCommitViewModel {
         }
         isLoading = true
         loadErrorMessage = nil
-        lastError = nil
         do {
             status = try await git.status()
             pruneSelectionToCurrentFiles()
         } catch {
-            lastError = error
             loadErrorMessage = error.localizedDescription
         }
         isLoading = false

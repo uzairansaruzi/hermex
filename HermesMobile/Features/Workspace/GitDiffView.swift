@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct GitDiffView: View {
-    let onAPIError: (Error) -> Void
     let onAddToPrompt: ((String) -> Void)?
     let onReturnToChat: (() -> Void)?
 
@@ -37,7 +36,6 @@ struct GitDiffView: View {
         scope: GitReviewScope = .uncommitted,
         base: String? = nil,
         progress: ReviewProgressStore,
-        onAPIError: @escaping (Error) -> Void,
         onAddToPrompt: ((String) -> Void)? = nil,
         onReturnToChat: (() -> Void)? = nil
     ) {
@@ -45,7 +43,6 @@ struct GitDiffView: View {
         self.files = files
         self.initialFile = initialFile
         self.scope = scope
-        self.onAPIError = onAPIError
         self.onAddToPrompt = onAddToPrompt
         self.onReturnToChat = onReturnToChat
         _scrollTarget = State(initialValue: initialFile.map { ReviewDiffScrollTarget(fileID: $0.id, token: UUID()) })
@@ -221,8 +218,7 @@ struct GitDiffView: View {
             maxConcurrent: Self.maxConcurrentDiffLoads,
             fetch: { [scope] file in await Self.fetchDiff(for: file, in: scope, git: git) },
             isCurrent: { generation == loadGeneration },
-            publish: publish,
-            onError: onAPIError
+            publish: publish
         )
     }
 
@@ -237,12 +233,12 @@ struct GitDiffView: View {
                                   git: any GitDataClient) async -> ReviewDiffLoader.FileResult? {
         do {
             guard let diff = try await git.diff(for: file, in: scope) else {
-                return ReviewDiffLoader.FileResult(fileID: file.id, state: .failed(String(localized: "Could Not Load Changes")), error: nil)
+                return ReviewDiffLoader.FileResult(fileID: file.id, state: .failed(String(localized: "Could Not Load Changes")))
             }
-            return ReviewDiffLoader.FileResult(fileID: file.id, state: .loaded(diff), error: nil)
+            return ReviewDiffLoader.FileResult(fileID: file.id, state: .loaded(diff))
         } catch {
             if error.isCancellation { return nil }
-            return ReviewDiffLoader.FileResult(fileID: file.id, state: .failed(error.localizedDescription), error: error)
+            return ReviewDiffLoader.FileResult(fileID: file.id, state: .failed(error.localizedDescription))
         }
     }
 }
@@ -251,7 +247,6 @@ enum ReviewDiffLoader {
     struct FileResult {
         let fileID: String
         let state: ReviewDiffFileState
-        let error: Error?
     }
 
     struct Coalescing {
@@ -274,8 +269,7 @@ enum ReviewDiffLoader {
         fetch: @escaping @Sendable (GitFile) async -> FileResult?,
         buildRows: @escaping @Sendable (ReviewDiffFileInput) -> [ReviewDiffRow] = { ReviewDiffRowBuilder.rows(for: $0) },
         isCurrent: () -> Bool,
-        publish: (_ rows: [ReviewDiffRow], _ patches: [String: Int]) -> Void,
-        onError: (Error) -> Void
+        publish: (_ rows: [ReviewDiffRow], _ patches: [String: Int]) -> Void
     ) async {
         var rowsByFileID: [String: [ReviewDiffRow]] = [:]
         for file in files {
@@ -300,7 +294,6 @@ enum ReviewDiffLoader {
             ordered.insert(firstFile, at: 0)
         }
         var inFlight = 0
-        var reportedError = false
         await withTaskGroup(of: Event.self) { group in
             var queue = ordered.makeIterator()
             func enqueueNext() {
@@ -332,10 +325,6 @@ enum ReviewDiffLoader {
                     rowsByFileID[result.fileID] = rows
                     patchesByFileID[result.fileID] = patch
                     pending += 1
-                    if let error = result.error, !reportedError {
-                        reportedError = true
-                        onError(error)
-                    }
                     enqueueNext()
                     if inFlight == 0 {
                         publishRows()

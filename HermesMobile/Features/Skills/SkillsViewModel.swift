@@ -7,7 +7,6 @@ final class SkillsViewModel {
     private(set) var skills: [SkillSummary] = []
     private(set) var isLoading = true
     private(set) var errorMessage: String?
-    private(set) var lastError: Error?
     private(set) var togglingSkillNames: Set<String> = []
     private(set) var toggleErrorMessage: String?
 
@@ -23,7 +22,6 @@ final class SkillsViewModel {
     func load() async {
         isLoading = true
         errorMessage = nil
-        lastError = nil
         defer { isLoading = false }
 
         let read = beginRead()
@@ -31,7 +29,6 @@ final class SkillsViewModel {
             show(try await client.skills(), from: read)
         } catch {
             guard read > newestReadShown else { return }
-            lastError = error
             errorMessage = error.localizedDescription
         }
     }
@@ -80,7 +77,6 @@ final class SkillsViewModel {
         guard let name = skill.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
         guard togglingSkillNames.insert(name).inserted else { return }
 
-        lastError = nil
         toggleErrorMessage = nil
         updateSkill(named: name, disabled: !enabled)
         newestReadShown = readsSent
@@ -92,7 +88,6 @@ final class SkillsViewModel {
             await load()
         } catch {
             updateSkill(named: name, disabled: enabled)
-            lastError = error
             toggleErrorMessage = error.localizedDescription
         }
     }

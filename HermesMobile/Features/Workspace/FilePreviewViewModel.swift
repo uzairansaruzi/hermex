@@ -13,7 +13,6 @@ final class FilePreviewViewModel {
     private(set) var isExporting = false
     private(set) var errorMessage: String?
     private(set) var exportErrorMessage: String?
-    private(set) var lastError: Error?
     private var exportData: Data?
     private var loadGeneration = 0
 
@@ -82,7 +81,6 @@ final class FilePreviewViewModel {
         defer { if generation == loadGeneration { isLoading = false } }
         errorMessage = nil
         exportErrorMessage = nil
-        lastError = nil
 
         do {
             if isRasterImagePath {
@@ -134,7 +132,6 @@ final class FilePreviewViewModel {
             preview = .unavailable(String(localized: "Preview is not available for this file type."))
         } catch {
             guard generation == loadGeneration, !Task.isCancelled else { return }
-            lastError = error
             errorMessage = error.localizedDescription
         }
     }
@@ -155,7 +152,6 @@ final class FilePreviewViewModel {
 
         isExporting = true
         exportErrorMessage = nil
-        lastError = nil
         defer {
             isExporting = false
         }
@@ -165,7 +161,6 @@ final class FilePreviewViewModel {
             exportData = data
             return payload(with: data)
         } catch {
-            lastError = error
             exportErrorMessage = error.localizedDescription
             throw error
         }

@@ -20,11 +20,11 @@ Lives in: `HermesMobile/Auth/AuthManager.swift`
 
 Lives in: `HermesMobile/Auth/AuthManager.swift`
 
-## Ignore webui 401s while a Hermes server is active
+## Sign out only the webui server whose session expired
 
-`AuthManager.handleAPIError` returns early when the active server is a Hermes server. A webui 401 is never about a Hermes server's own sign-in, and a late reply from a webui screen a server switch left behind must not sign the Hermes server out (#899).
+`APIClient` posts `APIClient.sessionExpired` with its server when that server answers 401, and `AuthManager.webuiSessionExpired(server:)` signs out only while that webui server is the active one. A late reply from a webui screen a server switch left behind must not sign out the server now open, Hermes (#899) or webui. Nothing is posted for an `/api/auth/` route (webui answers sign-out with 401 once the session has expired), for a 401 another origin sent after a redirect, or by the Move to Hermes copy client, which has its own cookies.
 
-Lives in: `HermesMobile/Auth/AuthManager.swift`
+Lives in: `HermesMobile/Networking/APIClient.swift`, `HermesMobile/Auth/AuthManager.swift`
 
 ## Clear a removed server's cache before its registry entry
 

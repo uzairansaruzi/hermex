@@ -564,20 +564,20 @@ struct HermesSessionListView: View {
             }
         }
         .navigationDestination(item: $navigation.covers.tasks) { entry in
-            TasksView(server: entry.server, onAPIError: { _ in }, client: entry.client, newTaskProfile: entry.newTaskProfile,
+            TasksView(server: entry.server, client: entry.client, newTaskProfile: entry.newTaskProfile,
                       changes: entry.connection)
                 .id(entry.id)
         }
         .navigationDestination(item: $navigation.covers.skills) { entry in
-            SkillsView(client: entry.client, profile: entry.client.profile, changes: entry.connection, onAPIError: { _ in })
+            SkillsView(client: entry.client, profile: entry.client.profile, changes: entry.connection)
                 .id(entry.id)
         }
         .navigationDestination(item: $navigation.covers.memory) { entry in
-            MemoryView(server: entry.server, client: entry.client, profile: entry.client.profile, onAPIError: { _ in })
+            MemoryView(server: entry.server, client: entry.client, profile: entry.client.profile)
                 .id(entry.id)
         }
         .navigationDestination(item: $navigation.covers.insights) { entry in
-            InsightsView(client: entry.client, profile: entry.client.profile, limitsScope: entry.limitsScope, onAPIError: { _ in })
+            InsightsView(client: entry.client, profile: entry.client.profile, limitsScope: entry.limitsScope)
                 .id(entry.id)
         }
         .navigationDestination(isPresented: $navigation.covers.showingKanban) {
@@ -612,15 +612,14 @@ struct HermesSessionListView: View {
                 SessionNeedsYouBanner(session: viewModel.sessionNeedingYou(excluding: covers.building(chat).listedKeys), open: actions.open)
             }
         } else if let entry = covers.tasks {
-            TasksView(server: entry.server, onAPIError: { _ in }, client: entry.client, newTaskProfile: entry.newTaskProfile,
+            TasksView(server: entry.server, client: entry.client, newTaskProfile: entry.newTaskProfile,
                       changes: entry.connection).id(entry.id)
         } else if let entry = covers.skills {
-            SkillsView(client: entry.client, profile: entry.client.profile, changes: entry.connection, onAPIError: { _ in }).id(entry.id)
+            SkillsView(client: entry.client, profile: entry.client.profile, changes: entry.connection).id(entry.id)
         } else if let entry = covers.memory {
-            MemoryView(server: entry.server, client: entry.client, profile: entry.client.profile, onAPIError: { _ in }).id(entry.id)
+            MemoryView(server: entry.server, client: entry.client, profile: entry.client.profile).id(entry.id)
         } else if let entry = covers.insights {
-            InsightsView(client: entry.client, profile: entry.client.profile, limitsScope: entry.limitsScope,
-                         onAPIError: { _ in }).id(entry.id)
+            InsightsView(client: entry.client, profile: entry.client.profile, limitsScope: entry.limitsScope).id(entry.id)
         } else if covers.showingKanban {
             KanbanView(server: entry.server, hermes: HermesConnections.shared.connection(for: entry.connection, server: entry.server),
                        mine: profile)

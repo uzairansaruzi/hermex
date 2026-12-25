@@ -1787,7 +1787,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
         XCTAssertFalse(didRespond)
         XCTAssertEqual(viewModel.approvalPrompt?.pending.approvalId, "approval-1")
-        XCTAssertNotNil(viewModel.lastError)
+        XCTAssertNotNil(viewModel.approvalErrorMessage)
         XCTAssertEqual(viewModel.approvalErrorMessage, viewModel.sendErrorMessage)
         XCTAssertEqual(viewModel.activeStreamID, "stream-123")
     }
@@ -1919,7 +1919,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(approvalPendingRequests.count, 1)
 
         XCTAssertEqual(viewModel.activeStreamID, "stream-123")
-        XCTAssertNil(viewModel.lastError)
         XCTAssertNil(viewModel.sendErrorMessage)
         XCTAssertNil(viewModel.approvalErrorMessage)
 
@@ -3196,7 +3195,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertTrue(viewModel.liveReasoningText.isEmpty)
         XCTAssertTrue(viewModel.pinnedLocalNotices.isEmpty)
         XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNotNil(viewModel.lastError)
         XCTAssertFalse(didSend)
         XCTAssertEqual(viewModel.sendErrorMessage, "Reconnect to the server to send a message.")
     }
@@ -3220,7 +3218,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertTrue(viewModel.messages.isEmpty)
         XCTAssertFalse(viewModel.isViewingCachedData)
         XCTAssertNotNil(viewModel.errorMessage)
-        XCTAssertNotNil(viewModel.lastError)
     }
 
     @MainActor
@@ -3251,7 +3248,6 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertTrue(viewModel.messages.isEmpty)
         XCTAssertFalse(viewModel.isViewingCachedData)
         XCTAssertEqual(viewModel.errorMessage, "The Hermes server hit an internal error. Check the server logs, then try again.")
-        XCTAssertNotNil(viewModel.lastError)
     }
 
     @MainActor
@@ -6020,12 +6016,10 @@ final class ChatViewModelSendTests: XCTestCase {
         let deleted = await viewModel.loadForkParent(id: "deleted-parent")
         XCTAssertNil(deleted)
         XCTAssertEqual(viewModel.messageActionErrorMessage, "The original chat is no longer on this server.")
-        XCTAssertNil(viewModel.lastError)
 
         let elsewhere = await viewModel.loadForkParent(id: "other-profile-parent")
         XCTAssertNil(elsewhere)
         XCTAssertEqual(viewModel.messageActionErrorMessage, "The original chat is no longer on this server.")
-        XCTAssertNil(viewModel.lastError)
         XCTAssertEqual(requestedIDs, ["parent-1", "deleted-parent", "other-profile-parent"])
     }
 
@@ -6447,7 +6441,7 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
-    func testSteerNetworkErrorKeepsRunAndLastError() async throws {
+    func testSteerNetworkErrorKeepsTheRun() async throws {
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
             case "/api/chat/start":
@@ -6471,10 +6465,6 @@ final class ChatViewModelSendTests: XCTestCase {
             viewModel.steerFailureMessage,
             "Couldn't steer\nThis device is offline. Connect to the internet, then try again."
         )
-        guard case let .network(underlying)? = viewModel.lastError as? APIError else {
-            return XCTFail("Expected the steer's network error, got \(String(describing: viewModel.lastError))")
-        }
-        XCTAssertEqual((underlying as? URLError)?.code, .notConnectedToInternet)
     }
 
     @MainActor
@@ -6769,10 +6759,6 @@ final class ChatViewModelSendTests: XCTestCase {
             viewModel.sendErrorMessage,
             "This device is offline. Connect to the internet, then try again."
         )
-        guard case let .network(underlying)? = viewModel.lastError as? APIError else {
-            return XCTFail("Expected the steer's network error, got \(String(describing: viewModel.lastError))")
-        }
-        XCTAssertEqual((underlying as? URLError)?.code, .notConnectedToInternet)
     }
 
     @MainActor

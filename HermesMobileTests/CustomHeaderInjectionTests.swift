@@ -238,7 +238,7 @@ final class CustomHeaderAuthManagerTests: XCTestCase {
         )
         XCTAssertNotNil(keychain.scopedValue(.customHeaders, scope: "https://proxy.test"))
 
-        manager.handleAPIError(APIError.unauthorized)
+        manager.webuiSessionExpired(server: try XCTUnwrap(URL(string: "https://proxy.test")))
         XCTAssertNotNil(keychain.scopedValue(.customHeaders, scope: "https://proxy.test"))
         XCTAssertEqual(store.snapshot().map(\.name), ["Authorization"])
 

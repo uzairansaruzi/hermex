@@ -196,6 +196,8 @@ extension APIClient {
         configuration.httpCookieAcceptPolicy = .always
         configuration.httpShouldSetCookies = true
         let session = URLSession(configuration: configuration)
-        return (APIClient(baseURL: baseURL, session: session, customHeaderProvider: { headers }), session)
+        let client = APIClient(baseURL: baseURL, session: session, reportsExpiredSession: false,
+                               customHeaderProvider: { headers })
+        return (client, session)
     }
 }

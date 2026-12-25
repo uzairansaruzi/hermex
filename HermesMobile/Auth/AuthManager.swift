@@ -531,21 +531,11 @@ final class AuthManager {
         timeoutTask.cancel()
     }
 
-    func handleAPIError(_ error: Error) {
-        guard case APIError.unauthorized = error else {
-            return
-        }
-        if let server = state.server, kind(of: server) == .hermes { return }
-
+    func webuiSessionExpired(server: URL) {
+        guard state == .loggedIn(server: server), kind(of: server) == .webui else { return }
         lastErrorMessage = String(localized: "Your session expired. Sign in again.")
-
-        switch state {
-        case .loggedIn(let server), .loggedOut(let server):
-            clearSessionCookies(for: server)
-            state = .loggedOut(server: server)
-        case .unconfigured:
-            clearLocalAuth(for: nil)
-        }
+        clearSessionCookies(for: server)
+        state = .loggedOut(server: server)
     }
 
     private func clearLocalAuth(for server: URL?) {

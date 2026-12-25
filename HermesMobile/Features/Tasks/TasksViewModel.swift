@@ -22,7 +22,6 @@ final class TasksViewModel {
     private(set) var actionErrorMessage: String?
     private(set) var actionNotice: String?
     private(set) var saveWarning: String?
-    private(set) var lastError: Error?
 
     var filter: TaskFilter = .all
 
@@ -55,7 +54,6 @@ final class TasksViewModel {
     func load() async {
         isLoading = true
         errorMessage = nil
-        lastError = nil
         defer { isLoading = false }
 
         if client.cronFeatures.hasRecentRunsFeed {
@@ -70,7 +68,6 @@ final class TasksViewModel {
             show(try await listResponse, from: read)
             deliveryOptions = await deliveryOptionsResponse
         } catch {
-            lastError = error
             errorMessage = error.localizedDescription
         }
     }
@@ -196,7 +193,6 @@ final class TasksViewModel {
 
         isMutating = true
         actionErrorMessage = nil
-        lastError = nil
         defer { isMutating = false }
 
         do {
@@ -226,7 +222,6 @@ final class TasksViewModel {
             }
             return true
         } catch {
-            lastError = error
             actionErrorMessage = error.localizedDescription
             return false
         }
@@ -274,7 +269,6 @@ final class TasksViewModel {
         if let follower = runNowFollowers[jobID] {
             let accepted = await follower.stop()
             if !follower.isStopping { stoppingJobIDs.remove(jobID) }
-            lastError = follower.lastError
             if !accepted {
                 if !Task.isCancelled { actionErrorMessage = follower.actionErrorMessage }
             } else if let notice = follower.actionNotice {
@@ -333,7 +327,6 @@ final class TasksViewModel {
 
         pendingActionJobIDs.insert(jobID)
         actionErrorMessage = nil
-        lastError = nil
         defer { pendingActionJobIDs.remove(jobID) }
 
         let detail = TaskDetailViewModel(
@@ -346,7 +339,6 @@ final class TasksViewModel {
         )
 
         let succeeded = await action(detail)
-        lastError = detail.lastError
 
         guard succeeded else {
             if !Task.isCancelled {

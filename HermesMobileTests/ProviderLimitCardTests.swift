@@ -210,7 +210,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(viewModel.totalTokens, 42)
         XCTAssertEqual(viewModel.dataSource, .server)
         XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor
@@ -228,7 +227,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertTrue(viewModel.limitCards.isEmpty)
         XCTAssertEqual(viewModel.totalTokens, 7)
         XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor
@@ -252,7 +250,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(viewModel.totalTokens, 99)
         XCTAssertTrue(viewModel.limitCards.isEmpty)
         XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNil(viewModel.lastError)
 
         client.releaseHeldQuota()
         await limits.value

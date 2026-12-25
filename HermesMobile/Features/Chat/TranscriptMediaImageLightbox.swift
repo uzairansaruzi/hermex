@@ -20,8 +20,6 @@ extension ImageLightboxGallery where Item == TranscriptMediaPreviewItem {
 }
 
 struct TranscriptMediaImageLightbox: View {
-    let onAPIError: (Error) -> Void
-
     private let item: TranscriptMediaPreviewItem
     private let page: ImageLightboxPage
     @State private var viewModel: TranscriptMediaPreviewViewModel
@@ -35,12 +33,10 @@ struct TranscriptMediaImageLightbox: View {
         server: URL,
         files: (any WorkspaceFileClient)?,
         item: TranscriptMediaPreviewItem,
-        page: ImageLightboxPage,
-        onAPIError: @escaping (Error) -> Void
+        page: ImageLightboxPage
     ) {
         self.item = item
         self.page = page
-        self.onAPIError = onAPIError
         _viewModel = State(
             initialValue: TranscriptMediaPreviewViewModel(
                 server: server,
@@ -149,9 +145,6 @@ struct TranscriptMediaImageLightbox: View {
 
     private func loadMedia(force: Bool = false) async {
         await viewModel.load(force: force)
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 
     private func shareMedia() async {
@@ -163,7 +156,6 @@ struct TranscriptMediaImageLightbox: View {
             sharedFile = try await QuickLookTemporaryFile.write(data: payload.data, name: payload.filename)
         } catch {
             errorMessage = error.localizedDescription
-            onAPIError(error)
         }
     }
 
@@ -180,7 +172,6 @@ struct TranscriptMediaImageLightbox: View {
             saveConfirmationMessage = String(localized: "Media saved to Photos.")
         } catch {
             errorMessage = error.localizedDescription
-            onAPIError(error)
         }
     }
 }

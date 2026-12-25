@@ -322,7 +322,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private(set) var cacheErrorMessage: String?
 
     private(set) var isClearingConversation = false
-    private(set) var lastError: Error?
     private(set) var displayTitle: String
     private(set) var listeningMessageID: String?
     private(set) var streamingScrollTrigger = 0
@@ -1099,7 +1098,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         isLoadingComposerConfiguration = true
         composerConfigurationErrorMessage = nil
-        lastError = nil
         defer { isLoadingComposerConfiguration = false }
 
         repeat {
@@ -1117,7 +1115,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             applyComposerConfigurationState(result.state)
 
             if let error = result.configurationError {
-                lastError = error
                 composerConfigurationErrorMessage = error.localizedDescription
             }
         } while needsComposerConfigurationReload
@@ -1210,7 +1207,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         isUpdatingComposerConfiguration = true
         composerConfigurationErrorMessage = nil
-        lastError = nil
         defer { isUpdatingComposerConfiguration = false }
 
         do {
@@ -1238,7 +1234,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             return true
         } catch {
             guard self.sessionID == sessionID, !Task.isCancelled else { return false }
-            lastError = error
             composerConfigurationErrorMessage = error.localizedDescription
             return false
         }
@@ -1275,15 +1270,9 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     func refreshWorkspaceRoots() async {
-        guard !isViewingCachedData else { return }
-
-        do {
-            let response = try await client.workspaces()
-            workspaceRoots = response.workspaces ?? []
-            workspaceSuggestions = workspaceRoots.compactMap(\.path)
-        } catch {
-            lastError = error
-        }
+        guard !isViewingCachedData, let response = try? await client.workspaces() else { return }
+        workspaceRoots = response.workspaces ?? []
+        workspaceSuggestions = workspaceRoots.compactMap(\.path)
     }
 
     func loadWorkspaceSuggestions(prefix: String) async {
@@ -1303,7 +1292,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         } catch {
             guard !Task.isCancelled else { return }
             workspaceSuggestions = []
-            lastError = error
             composerConfigurationErrorMessage = error.localizedDescription
         }
     }
@@ -1327,7 +1315,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                     self.personalitySuggestions = (try await self.client.personalities()).slashAutocompleteNames
                     self.hasLoadedPersonalitySuggestions = true
                 } catch {
-                    self.lastError = error
                     self.composerConfigurationErrorMessage = error.localizedDescription
                     if self.personalitySuggestions.isEmpty {
                         self.personalitySuggestions = ["none"]
@@ -1350,14 +1337,11 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         } else {
             load = Task { [weak self] in
                 guard let self else { return }
-                do {
-                    let response = try await self.client.skills()
+                if let response = try? await self.client.skills() {
                     self.applySkillSlashSuggestions(
                         SlashSkillFormatter.suggestions(from: response.skills ?? [])
                     )
                     self.hasLoadedSkillSlashSuggestions = true
-                } catch {
-                    self.lastError = error
                 }
                 self.skillSlashSuggestionsLoad = nil
             }
@@ -1402,7 +1386,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         currentWorkspace = workspace
         isUpdatingComposerConfiguration = true
         composerConfigurationErrorMessage = nil
-        lastError = nil
         defer { isUpdatingComposerConfiguration = false }
 
         do {
@@ -1419,7 +1402,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             return true
         } catch {
             currentWorkspace = previousWorkspace
-            lastError = error
             composerConfigurationErrorMessage = error.localizedDescription
             return false
         }
@@ -1529,7 +1511,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         isUpdatingComposerConfiguration = true
         composerConfigurationErrorMessage = nil
-        lastError = nil
         defer { isUpdatingComposerConfiguration = false }
 
         do {
@@ -1568,7 +1549,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
             return ProfileSwitchOutcome(session: SessionSummary(from: session))
         } catch {
-            lastError = error
             composerConfigurationErrorMessage = error.localizedDescription
             return nil
         }
@@ -1612,7 +1592,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         isUpdatingComposerConfiguration = true
         composerConfigurationErrorMessage = nil
-        lastError = nil
         defer { isUpdatingComposerConfiguration = false }
 
         do {
@@ -1623,7 +1602,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             selectedReasoningEffort = response.effectiveEffort ?? selectedEffort
             return true
         } catch {
-            lastError = error
             composerConfigurationErrorMessage = error.localizedDescription
             return false
         }
@@ -1953,7 +1931,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         isLoading = true
         errorMessage = nil
         cacheErrorMessage = nil
-        lastError = nil
         defer { isLoading = false }
 
         let previousMessages = messages
@@ -2079,7 +2056,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 }
                 return
             }
-            lastError = error
+            let loadError = error
             latestServerLoadHadAssistantResponseAfterLatestUser = false
             if CacheFallbackPolicy.shouldUseCache(for: error), let modelContext {
                 do {
@@ -2137,7 +2114,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                     }
                     cacheErrorMessage = error.localizedDescription
                     isViewingCachedData = false
-                    errorMessage = lastError?.localizedDescription
+                    errorMessage = loadError.localizedDescription
                 }
             } else {
                 if renderedCacheFirst {
@@ -2297,7 +2274,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         isLoadingOlderMessages = true
         errorMessage = nil
         cacheErrorMessage = nil
-        lastError = nil
         defer { isLoadingOlderMessages = false }
 
         do {
@@ -2356,7 +2332,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
             return didAddMessages
         } catch {
-            lastError = error
             errorMessage = error.localizedDescription
             return false
         }
@@ -2968,7 +2943,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         prepareDraftForHandoff()
         drafts.moveDraft(from: sourceKey, to: targetKey)
         didHandOffCompressionDraft = true
-        lastError = nil
         sendErrorMessage = nil
         return continuation
     }
@@ -3114,7 +3088,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         let files = mode.startsTurn && shown == nil && delivering == nil ? attachmentCoordinator.pendingAttachments : []
         guard !text.isEmpty || !files.isEmpty, !stagedFilesAreSending else { return .kept }
         sendErrorMessage = nil
-        lastError = nil
         promptJump?.backToLatest()
         if !files.isEmpty { attachmentCoordinator.setUploadAttachmentError(nil) }
         let promptID = "local-\(UUID().uuidString)"
@@ -3426,7 +3399,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         isSendingVoiceNote = true
         setUploadAttachmentError(nil)
         sendErrorMessage = nil
-        lastError = nil
         defer { isSendingVoiceNote = false }
 
         let transcript: String
@@ -3444,7 +3416,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             }
             transcript = text
         } catch {
-            lastError = error
             setUploadAttachmentError(error.localizedDescription)
             return false
         }
@@ -3497,7 +3468,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         let profile = Self.compressionProfile(currentProfile)
         isStartingChat = true
         sendErrorMessage = nil
-        lastError = nil
         archiveLiveActivityForNewTurn()
         streamCoordinator.prepareForNewResponse()
         responseCompletionNeedsTranscriptRefresh = false
@@ -3567,7 +3537,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             if allowsCompressionContinuation,
                let rotation = (error as? APIError)?.sessionRotation,
                rotation.continuationSessionID != sessionID {
-                lastError = error
                 sendErrorMessage = error.localizedDescription
                 compressionContinuationID = rotation.continuationSessionID
                 await resolveCompressionContinuation(id: rotation.continuationSessionID, from: sessionID,
@@ -3585,7 +3554,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 streamCoordinator.start(streamID: streamID)
                 return false
             }
-            lastError = error
             sendErrorMessage = error.localizedDescription
             sendErrorRuntimeStale = (error as? APIError)?.agentRuntimeStale
             return false
@@ -3606,7 +3574,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             }
         } catch {
             guard generation == chatSendGeneration, !Task.isCancelled else { return }
-            lastError = error
             sendErrorMessage = error.localizedDescription
         }
     }
@@ -3645,7 +3612,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         isSubmittingGoal = true
         goalErrorMessage = nil
         sendErrorMessage = nil
-        lastError = nil
         defer { isSubmittingGoal = false }
 
         do {
@@ -3680,7 +3646,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 modelContext: modelContext
             )
         } catch {
-            lastError = error
             goalErrorMessage = error.localizedDescription
             sendErrorMessage = goalErrorMessage
             return false
@@ -3703,7 +3668,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         isSubmittingGoal = true
         goalErrorMessage = nil
         sendErrorMessage = nil
-        lastError = nil
         defer { isSubmittingGoal = false }
 
         let reply: HermesGoalReply
@@ -3953,9 +3917,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             }
             return .executed(message: nil)
         case .refused(let transportError):
-            if let transportError {
-                lastError = transportError
-            }
             if activeStreamID == steeredStreamID {
                 let title = String(localized: "Couldn't steer")
                 steerFailureMessage = transportError.map { "\(title)\n\($0.localizedDescription)" } ?? title
@@ -4112,7 +4073,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             startBtwStream(streamID: streamID, question: question)
             return .executed(message: nil)
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -4153,7 +4113,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             startBackgroundPollingIfNeeded(parentSessionID: sessionID)
             return .executed(message: String(localized: "Background task started. I'll add the result here when it completes."))
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -4329,7 +4288,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         isUpdatingComposerConfiguration = true
         composerConfigurationErrorMessage = nil
         sendErrorMessage = nil
-        lastError = nil
         defer { isUpdatingComposerConfiguration = false }
 
         do {
@@ -4347,7 +4305,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             await refreshReasoningEffortGating()
             return .executed(message: nil)
         } catch {
-            lastError = error
             composerConfigurationErrorMessage = error.localizedDescription
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
@@ -4386,7 +4343,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         isUpdatingComposerConfiguration = true
         composerConfigurationErrorMessage = nil
         sendErrorMessage = nil
-        lastError = nil
         defer { isUpdatingComposerConfiguration = false }
 
         do {
@@ -4403,7 +4359,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             workspaceSuggestions = workspaceRoots.compactMap(\.path)
             return .executed(message: nil)
         } catch {
-            lastError = error
             composerConfigurationErrorMessage = error.localizedDescription
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
@@ -4433,7 +4388,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         isUpdatingComposerConfiguration = true
         composerConfigurationErrorMessage = nil
         sendErrorMessage = nil
-        lastError = nil
         defer { isUpdatingComposerConfiguration = false }
 
         do {
@@ -4456,7 +4410,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             }
             return .executed(message: nil)
         } catch {
-            lastError = error
             composerConfigurationErrorMessage = error.localizedDescription
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
@@ -4477,7 +4430,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             return .unsupported(friendlyMessage: String(localized: "Wait for the current response to finish before renaming the session."))
         }
 
-        lastError = nil
         sendErrorMessage = nil
 
         do {
@@ -4488,7 +4440,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             displayTitle = Self.displayTitle(from: response.session?.title ?? title)
             return .executed(message: String(localized: "Title set to **\(displayTitle)**."))
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -4531,7 +4482,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         let normalized = requestedPersonality.lowercased()
         let name = Self.personalityClearArgs.contains(normalized) ? "" : requestedPersonality
 
-        lastError = nil
         sendErrorMessage = nil
 
         do {
@@ -4546,7 +4496,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
             return .executed(message: String(localized: "Personality set to **\(response.personality ?? name)**."))
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -4559,7 +4508,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 return (name, personality.description ?? "")
             })
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -4792,7 +4740,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
             return .executed(message: SlashSkillFormatter.message(for: suggestions, query: SlashSkillFormatter.skillQuery(from: args)))
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -4816,7 +4763,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             }
             return .unsupported(friendlyMessage: sendErrorMessage ?? String(localized: "Could not send the skill message."))
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -5032,7 +4978,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         isForkingMessage = true
         messageActionErrorMessage = nil
-        lastError = nil
         sendErrorMessage = nil
         defer { isForkingMessage = false }
 
@@ -5060,7 +5005,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
             return .openedSession(SessionSummary(from: forkedSessionDetail))
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -5075,7 +5019,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         }
 
         isUpdatingComposerConfiguration = true
-        lastError = nil
         sendErrorMessage = nil
         composerConfigurationErrorMessage = nil
         defer { isUpdatingComposerConfiguration = false }
@@ -5094,7 +5037,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
             return .openedSession(SessionSummary(from: session))
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -5117,7 +5059,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         let focusTopic = args.trimmingCharacters(in: .whitespacesAndNewlines)
 
         isCompressingSession = true
-        lastError = nil
         sendErrorMessage = nil
         messageActionErrorMessage = nil
         defer { isCompressingSession = false }
@@ -5176,7 +5117,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 headline: response.summary?.headline, tokenLine: response.summary?.tokenLine, focus: response.focusTopic
             ))
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -5225,7 +5165,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             return .unsupported(friendlyMessage: String(localized: "The server did not provide a session ID."))
         }
 
-        lastError = nil
         sendErrorMessage = nil
         isClearingConversation = true
         defer { isClearingConversation = false }
@@ -5251,7 +5190,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
             return .executed(message: nil)
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -5275,7 +5213,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             return .unsupported(friendlyMessage: String(localized: "The server did not provide a session ID."))
         }
 
-        lastError = nil
         sendErrorMessage = nil
 
         do {
@@ -5285,13 +5222,12 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             }
 
             await loadMessages()
-            if let lastError {
-                return .unsupported(friendlyMessage: lastError.localizedDescription)
+            if let errorMessage {
+                return .unsupported(friendlyMessage: errorMessage)
             }
 
             return .executed(message: nil)
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -5316,7 +5252,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         }
 
         isStartingChat = true
-        lastError = nil
         sendErrorMessage = nil
         archiveLiveActivityForNewTurn()
         streamCoordinator.prepareForNewResponse()
@@ -5350,8 +5285,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 completedReasoningGroups = []
             } else {
                 await loadMessages()
-                if let lastError {
-                    return .unsupported(friendlyMessage: lastError.localizedDescription)
+                if let errorMessage {
+                    return .unsupported(friendlyMessage: errorMessage)
                 }
             }
 
@@ -5393,7 +5328,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             )
             return .executed(message: nil)
         } catch {
-            lastError = error
             return .unsupported(friendlyMessage: error.localizedDescription)
         }
     }
@@ -5542,7 +5476,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         isForkingMessage = true
         messageActionErrorMessage = nil
-        lastError = nil
         defer { isForkingMessage = false }
 
         do {
@@ -5577,7 +5510,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             }
             return forkedSession
         } catch {
-            lastError = error
             messageActionErrorMessage = error.localizedDescription
             return nil
         }
@@ -5676,7 +5608,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     func loadForkParent(id parentSessionID: String) async -> SessionSummary? {
         messageActionErrorMessage = nil
-        lastError = nil
         let missingMessage = String(localized: "The original chat is no longer on this server.")
 
         do {
@@ -5690,7 +5621,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             if let apiError = error as? APIError, Self.isMissingForkParent(apiError) {
                 messageActionErrorMessage = missingMessage
             } else {
-                lastError = error
                 messageActionErrorMessage = error.localizedDescription
             }
             return nil
@@ -5742,7 +5672,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         isEditingMessage = true
         messageActionErrorMessage = nil
-        lastError = nil
         defer { isEditingMessage = false }
 
         do {
@@ -5809,7 +5738,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             )
             return true
         } catch {
-            lastError = error
             messageActionErrorMessage = error.localizedDescription
             return false
         }
@@ -5848,7 +5776,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         isRegeneratingMessage = true
         messageActionErrorMessage = nil
-        lastError = nil
         stopListening()
         defer { isRegeneratingMessage = false }
 
@@ -5907,7 +5834,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             )
             return true
         } catch {
-            lastError = error
             messageActionErrorMessage = error.localizedDescription
             return false
         }
@@ -6039,7 +5965,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                                         reconnect: String, retrying: HermesChatActivity.RetryTarget? = nil) async -> String? {
         guard !isHermesSubmissionUncertain else { return reconnect }
         sendErrorMessage = nil
-        lastError = nil
         let first = messages.firstIndex { $0.rowID == rowID } ?? messages.lastIndex(where: Self.opensHermesTurn).flatMap {
             retrying?.showsPrompt == true && messages[$0].rowID == nil ? $0 : nil
         }
@@ -6145,7 +6070,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         isCancellingStream = true
         sendErrorMessage = nil
-        lastError = nil
         defer { isCancellingStream = false }
 
         if let hermesTurn {
@@ -6169,7 +6093,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
             return true
         } catch {
-            lastError = error
             sendErrorMessage = error.localizedDescription
             return false
         }
@@ -6519,11 +6442,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                           !self.backgroundPromptsByTaskID.isEmpty
                     else { break pollingLoop }
 
-                    do {
-                        let response = try await self.client.backgroundStatus(sessionID: parentSessionID)
+                    if let response = try? await self.client.backgroundStatus(sessionID: parentSessionID) {
                         self.handleBackgroundResults(response.results ?? [])
-                    } catch {
-                        self.lastError = error
                     }
 
                     guard !Task.isCancelled, !self.backgroundPromptsByTaskID.isEmpty else {
@@ -6730,7 +6650,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         reasoningAnchorMessageID = nil
         toolCallAnchorMessageID = nil
     }
-
 
     @discardableResult
     private func ensureStreamingAssistantMessage() -> String {
@@ -7636,11 +7555,9 @@ extension ChatViewModel: ChatPendingActionCoordinatorDelegate {
 
     func pendingActionCoordinatorWillSubmitAction() {
         sendErrorMessage = nil
-        lastError = nil
     }
 
     func pendingActionCoordinatorDidFailAction(_ error: Error) {
-        lastError = error
         sendErrorMessage = error.localizedDescription
     }
 }
@@ -7648,14 +7565,6 @@ extension ChatViewModel: ChatPendingActionCoordinatorDelegate {
 extension ChatViewModel: ChatAttachmentCoordinatorDelegate {
     var attachmentSessionID: String? { sessionID }
     var attachmentIsViewingCachedData: Bool { isViewingCachedData }
-
-    func attachmentCoordinatorWillUpload() {
-        lastError = nil
-    }
-
-    func attachmentCoordinatorDidFail(_ error: Error) {
-        lastError = error
-    }
 }
 
 extension ChatViewModel: ChatStreamCoordinatorDelegate {
@@ -7766,7 +7675,6 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     }
 
     func streamCoordinatorDidReceiveRecoveryError(_ error: Error) {
-        lastError = error
         sendErrorMessage = error.localizedDescription
         sendErrorIsFromStreamRecovery = true
     }

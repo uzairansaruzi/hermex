@@ -4,7 +4,7 @@ Area: settings-onboarding-auth
 
 ## Keep custom headers through session expiry
 
-A session-expiry sign-out (`AuthManager.handleAPIError` on `APIError.unauthorized`) keeps the server's scoped custom headers, so signing in again behind the proxy still works. A full sign-out forgets the server and its scoped headers.
+A session-expiry sign-out (`AuthManager.webuiSessionExpired(server:)`) keeps the server's scoped custom headers, so signing in again behind the proxy still works. A full sign-out forgets the server and its scoped headers.
 
 Lives in: `HermesMobile/Auth/AuthManager.swift`, `HermesMobileTests/CustomHeaderInjectionTests.swift`
 

@@ -22,7 +22,6 @@ final class ArchivedSessionsViewModel {
     private(set) var deletingSessionIDs: Set<String> = []
     private(set) var errorMessage: String?
     private(set) var actionErrorMessage: String?
-    private(set) var lastError: Error?
     private(set) var hasMore = false
     private(set) var isLoadingMore = false
     private(set) var hermesProfile: String?
@@ -54,7 +53,6 @@ final class ArchivedSessionsViewModel {
         isLoading = true
         errorMessage = nil
         actionErrorMessage = nil
-        lastError = nil
 
         do {
             let response = try await client.sessions(includeArchived: true)
@@ -63,7 +61,6 @@ final class ArchivedSessionsViewModel {
             }
         } catch {
             if !error.isCancellation {
-                lastError = error
                 errorMessage = error.localizedDescription
             }
         }
@@ -88,7 +85,6 @@ final class ArchivedSessionsViewModel {
 
         unarchivingSessionIDs.insert(sessionId)
         actionErrorMessage = nil
-        lastError = nil
         defer {
             unarchivingSessionIDs.remove(sessionId)
         }
@@ -109,7 +105,6 @@ final class ArchivedSessionsViewModel {
         } catch {
             restore(removedSession)
             if !error.isCancellation {
-                lastError = error
                 actionErrorMessage = error.localizedDescription
             }
             return false

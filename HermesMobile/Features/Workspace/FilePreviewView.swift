@@ -8,7 +8,6 @@ struct FilePreviewView: View {
         case source
     }
 
-    let onAPIError: (Error) -> Void
     let onAddToPrompt: ((String) -> Void)?
     let onMentionFile: ((WorkspaceFileMention) -> Void)?
     let onReturnToChat: (() -> Void)?
@@ -33,14 +32,12 @@ struct FilePreviewView: View {
         entry: WorkspaceEntry,
         initialLine: Int? = nil,
         prefetchedFile: Task<FileResponse, Error>? = nil,
-        onAPIError: @escaping (Error) -> Void,
         onAddToPrompt: ((String) -> Void)? = nil,
         onMentionFile: ((WorkspaceFileMention) -> Void)? = nil,
         onReturnToChat: (() -> Void)? = nil
     ) {
         self.entry = entry
         self.initialLine = initialLine
-        self.onAPIError = onAPIError
         self.onAddToPrompt = onAddToPrompt
         self.onMentionFile = onMentionFile
         self.onReturnToChat = onReturnToChat
@@ -452,9 +449,6 @@ struct FilePreviewView: View {
 
     private func loadFile() async {
         await viewModel.load()
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 
     private func exportFile() async {
@@ -466,7 +460,6 @@ struct FilePreviewView: View {
             isFileExporterPresented = true
         } catch {
             exportErrorMessage = error.localizedDescription
-            onAPIError(error)
         }
     }
 
@@ -486,7 +479,6 @@ struct FilePreviewView: View {
             saveConfirmationMessage = String(localized: "Image saved to Photos.")
         } catch {
             exportErrorMessage = error.localizedDescription
-            onAPIError(error)
         }
     }
 

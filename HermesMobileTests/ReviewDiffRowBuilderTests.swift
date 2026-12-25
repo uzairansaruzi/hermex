@@ -99,7 +99,7 @@ final class ReviewDiffRowBuilderTests: XCTestCase {
 
     private func loadedDiff(for file: GitFile) throws -> ReviewDiffLoader.FileResult {
         let raw = "@@ -1,2 +1,2 @@\n context\n-let \(file.id) = old\n+let \(file.id) = new"
-        return ReviewDiffLoader.FileResult(fileID: file.id, state: .loaded(try diff(raw)), error: nil)
+        return ReviewDiffLoader.FileResult(fileID: file.id, state: .loaded(try diff(raw)))
     }
 
     @MainActor
@@ -121,8 +121,7 @@ final class ReviewDiffRowBuilderTests: XCTestCase {
             publish: { rows, patches in
                 published.append(rows)
                 lastPatches = patches
-            },
-            onError: { XCTFail("Unexpected error \($0)") }
+            }
         )
 
         XCTAssertEqual(counter.loadedBuilds, files.count, "Each file parses and word-diffs once, not once per later answer.")
@@ -154,8 +153,7 @@ final class ReviewDiffRowBuilderTests: XCTestCase {
                 publish: { rows, _ in
                     let loadingFiles = Set(rows.filter { $0.kind == .notice(String(localized: "Loading…")) }.map(\.fileID))
                     if loadingFiles == ["c.swift"] { bothEarlyFilesShown.fulfill() }
-                },
-                onError: { XCTFail("Unexpected error \($0)") }
+                }
             )
         }
 
@@ -210,8 +208,7 @@ final class ReviewDiffRowBuilderTests: XCTestCase {
                     return results[file.id]
                 },
                 isCurrent: { true },
-                publish: { rows, _ in published.append(rows) },
-                onError: { XCTFail("Unexpected error \($0)") }
+                publish: { rows, _ in published.append(rows) }
             )
         }
 
@@ -250,8 +247,7 @@ final class ReviewDiffRowBuilderTests: XCTestCase {
                 publish: { _, patches in
                     publishedPatches.append(patches)
                     if patches.keys.contains("a.swift") { aPainted.fulfill() }
-                },
-                onError: { XCTFail("Unexpected error \($0)") }
+                }
             )
         }
 

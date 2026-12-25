@@ -1,19 +1,16 @@
 import SwiftUI
 
 struct InsightsView: View {
-    let onAPIError: (Error) -> Void
     private let profile: String?
 
     @State private var viewModel: InsightsViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(server: URL, onAPIError: @escaping (Error) -> Void) {
-        self.init(client: APIClient(baseURL: server), onAPIError: onAPIError)
+    init(server: URL) {
+        self.init(client: APIClient(baseURL: server))
     }
 
-    init(client: any InsightsDataClient, profile: String? = nil, limitsScope: ProviderLimitsPublisher.Scope? = nil,
-         onAPIError: @escaping (Error) -> Void) {
-        self.onAPIError = onAPIError
+    init(client: any InsightsDataClient, profile: String? = nil, limitsScope: ProviderLimitsPublisher.Scope? = nil) {
         self.profile = profile
         _viewModel = State(initialValue: InsightsViewModel(client: client, publishesLimits: limitsScope))
     }
@@ -169,10 +166,6 @@ struct InsightsView: View {
 
     private func loadInsights() async {
         await viewModel.load()
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 }
 

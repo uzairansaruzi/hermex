@@ -1,20 +1,25 @@
 import Foundation
 
 actor APIClient {
+    static let sessionExpired = Notification.Name("webuiSessionExpired")
+
     let baseURL: URL
     let session: URLSession
     let publicMediaSession: URLSession
     private let decoder: JSONDecoder
     private let encoder: JSONEncoder
+    private let reportsExpiredSession: Bool
     private let customHeaderProvider: @Sendable () -> [CustomHeader]
 
     init(
         baseURL: URL,
         session: URLSession? = nil,
         publicMediaSession: URLSession? = nil,
+        reportsExpiredSession: Bool = true,
         customHeaderProvider: @escaping @Sendable () -> [CustomHeader] = { CustomHeaderStore.shared.snapshot() }
     ) {
         self.baseURL = baseURL
+        self.reportsExpiredSession = reportsExpiredSession
         self.customHeaderProvider = customHeaderProvider
 
         self.session = session ?? Self.sharedSession
@@ -163,7 +168,7 @@ actor APIClient {
 
         if let httpResponse = response as? HTTPURLResponse {
             if mapsUnauthorized && httpResponse.statusCode == 401 {
-                throw APIError.unauthorized
+                throw unauthorized(by: httpResponse)
             }
             if (200..<300).contains(httpResponse.statusCode),
                httpResponse.expectedContentLength > Int64(limit) {
@@ -192,7 +197,7 @@ actor APIClient {
             throw APIError.http(statusCode: -1, body: nil)
         }
         if mapsUnauthorized && httpResponse.statusCode == 401 {
-            throw APIError.unauthorized
+            throw unauthorized(by: httpResponse)
         }
         guard (200..<300).contains(httpResponse.statusCode) else {
             throw APIError.http(
@@ -237,14 +242,18 @@ actor APIClient {
             throw APIError.network(underlying: error)
         }
 
-        return try Self.mappedHTTPResponse(
-            data: data,
-            response: response,
-            requireSuccess: requireSuccess
-        )
+        return try mappedHTTPResponse(data: data, response: response, requireSuccess: requireSuccess)
     }
 
-    private static func mappedHTTPResponse(
+    private func unauthorized(by response: HTTPURLResponse) -> APIError {
+        if reportsExpiredSession, let url = response.url, Self.isSameOrigin(url, as: baseURL),
+           !url.path.contains("/api/auth/") {
+            NotificationCenter.default.post(name: Self.sessionExpired, object: baseURL)
+        }
+        return .unauthorized
+    }
+
+    private func mappedHTTPResponse(
         data: Data,
         response: URLResponse,
         requireSuccess: Bool
@@ -254,7 +263,7 @@ actor APIClient {
         }
 
         if httpResponse.statusCode == 401 {
-            throw APIError.unauthorized
+            throw unauthorized(by: httpResponse)
         }
 
         if requireSuccess {
@@ -306,7 +315,7 @@ actor APIClient {
         }
 
         if mapsUnauthorized && httpResponse.statusCode == 401 {
-            throw APIError.unauthorized
+            throw unauthorized(by: httpResponse)
         }
 
         guard (200..<300).contains(httpResponse.statusCode) else {

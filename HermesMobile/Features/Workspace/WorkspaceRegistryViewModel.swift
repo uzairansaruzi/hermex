@@ -8,7 +8,6 @@ final class WorkspaceRegistryViewModel {
     private(set) var isLoading = false
     private(set) var isMutating = false
     private(set) var errorMessage: String?
-    private(set) var lastError: Error?
 
     private(set) var managementUnavailable = false
 
@@ -37,7 +36,6 @@ final class WorkspaceRegistryViewModel {
     func load() async {
         isLoading = true
         errorMessage = nil
-        lastError = nil
         defer { isLoading = false }
 
         do {
@@ -116,11 +114,9 @@ final class WorkspaceRegistryViewModel {
         }
         if !outcome.succeeded, !outcome.superseded {
             let failureMessage = errorMessage
-            let failure = lastError
             await load()
             if errorMessage == nil {
                 errorMessage = failureMessage
-                lastError = failure
             }
         }
         return outcome.succeeded
@@ -139,7 +135,6 @@ final class WorkspaceRegistryViewModel {
         inFlightMutations += 1
         isMutating = true
         errorMessage = nil
-        lastError = nil
         defer {
             inFlightMutations -= 1
             isMutating = inFlightMutations > 0
@@ -174,7 +169,6 @@ final class WorkspaceRegistryViewModel {
     }
 
     private func record(_ error: Error) {
-        lastError = error
         errorMessage = error.localizedDescription
         if case APIError.http(let statusCode, _) = error, statusCode == 404 {
             managementUnavailable = true

@@ -155,7 +155,7 @@ How Hermex adapts it:
   and on runs) are dropped from every reply before it is decoded, so no view or log can show them.
 - **Errors.** A transport failure is offline, 502–504 and 520–530 are server unavailable,
   and a refused or replaced sign-in reads as signed out. The sign-out itself stays with
-  `HermesConnection`, never `onAPIError`.
+  `HermesConnection`.
 - **Live updates.** One socket per open Board, pinned to it, from the Board's
   `latest_event_id`. Every connect mints a fresh `POST /api/auth/ws-ticket` ticket through
   `HermesConnection` (never the gateway's) and sends the connection headers on the upgrade,

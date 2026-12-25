@@ -43,7 +43,6 @@ final class AppFontTests: XCTestCase {
             ChatView(
                 session: SessionSummary(title: "Synthetic chat", workspace: "/workspace"),
                 server: URL(string: "https://font.invalid")!,
-                onAPIError: { _ in },
                 loadsInitialMessages: false
             )
             .overlay {

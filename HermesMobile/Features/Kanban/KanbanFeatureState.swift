@@ -165,7 +165,6 @@ enum KanbanDispatchAccessibility {
     private static func metric(_ label: String.LocalizationValue, _ count: Int?) -> String {
         "\(String(localized: label)): \(count.map(String.init) ?? String(localized: "Unknown"))"
     }
-
 }
 
 enum KanbanDispatchCopy {
@@ -412,7 +411,6 @@ final class KanbanFeatureState {
     private let archiveUndoLifetime: TimeInterval
     private let sleep: @MainActor @Sendable (Duration) async throws -> Void
     private let now: @MainActor @Sendable () -> Date
-    private let onAPIError: (Error) -> Void
     private let defaults: UserDefaults
     private var isVisible = false
     private var sceneIsActive = true
@@ -448,7 +446,6 @@ final class KanbanFeatureState {
             try await Task.sleep(for: duration)
         },
         now: @escaping @MainActor @Sendable () -> Date = { Date() },
-        onAPIError: @escaping (Error) -> Void = { _ in },
         defaults: UserDefaults = .standard
     ) {
         self.server = server
@@ -460,7 +457,6 @@ final class KanbanFeatureState {
         self.archiveUndoLifetime = archiveUndoLifetime
         self.sleep = sleep
         self.now = now
-        self.onAPIError = onAPIError
         self.defaults = defaults
     }
 
@@ -895,7 +891,6 @@ final class KanbanFeatureState {
                 archiveUndo = recoveryUndo(from: undo, card: card)
             }
         } catch {
-            forwardAuthentication(error)
             if isNotFound(error) {
                 archiveUndo = nil
                 uncertainProtectedCards[undo.cardID] = nil
@@ -994,7 +989,6 @@ final class KanbanFeatureState {
             detailRefreshRevision &+= 1
         } catch {
             guard activeCardMutationIDs[cardID] == checkID, selectedBoardSlug == board else { return }
-            forwardAuthentication(error)
             if isNotFound(error) {
                 uncertainProtectedCards[cardID] = nil
                 removeCardFromSnapshot(cardID)
@@ -1110,7 +1104,6 @@ final class KanbanFeatureState {
             guard isCurrent(loadID) else { return }
             report = nil
             state = Self.classify(error)
-            forwardAuthentication(error)
         }
     }
 
@@ -1404,7 +1397,6 @@ final class KanbanFeatureState {
                 clearDispatchIfCurrent(generation)
                 return
             }
-            forwardAuthentication(error)
             markOfflineIfNeeded(error)
             if isDispatcherIncompatible(error) {
                 dispatcherCapabilityIsIncompatible = true
@@ -1619,7 +1611,6 @@ final class KanbanFeatureState {
             cardID: cardID,
             board: board,
             client: client,
-            onAPIError: onAPIError,
             onDetailLoaded: { [weak self] detail in
                 self?.acknowledgeLoadedCardDetail(detail)
             },
@@ -1700,7 +1691,6 @@ final class KanbanFeatureState {
                 action: action
             ))
         } catch {
-            forwardAuthentication(error)
             markCapabilityUnavailableIfNeeded(.bulkActions, error: error)
         }
 
@@ -1735,14 +1725,7 @@ final class KanbanFeatureState {
                     card: authoritative,
                     outcome: intendedResultIsPresent ? .succeeded : .failed
                 ))
-            case let .failure(error):
-                members.append(bulkMember(
-                    cardID: cardID,
-                    card: original,
-                    outcome: .outcomeUncertain
-                ))
-                forwardAuthentication(error)
-            case nil:
+            case .failure, nil:
                 members.append(bulkMember(
                     cardID: cardID,
                     card: original,
@@ -1901,7 +1884,6 @@ final class KanbanFeatureState {
                 restoreFailedOptimisticMutation(cardID: cardID, baseline: baseline, kind: kind, phase: .failed)
                 return
             }
-            forwardAuthentication(error)
             markCapabilityUnavailableIfNeeded(.cardWorkflow, error: error)
             if isDefinitiveWriteFailure(error) {
                 restoreFailedOptimisticMutation(
@@ -1956,7 +1938,6 @@ final class KanbanFeatureState {
             }
         } catch {
             guard activeCardMutationIDs[cardID] == mutationID else { return }
-            forwardAuthentication(error)
             if isNotFound(error) {
                 removeCardFromSnapshot(cardID)
                 finishMutation(cardID: cardID, kind: kind, phase: .failed)
@@ -2022,7 +2003,6 @@ final class KanbanFeatureState {
             finishMutation(cardID: cardID, kind: kind, phase: .succeeded)
         } catch {
             guard activeCardMutationIDs[cardID] == mutationID else { return }
-            forwardAuthentication(error)
             if isDefinitiveWriteFailure(error) {
                 finishMutation(cardID: cardID, kind: kind, phase: .failed, message: KanbanWriteRefusal.message(for: error))
             } else {
@@ -2073,7 +2053,6 @@ final class KanbanFeatureState {
             )
         } catch {
             guard activeCardMutationIDs[cardID] == mutationID else { return }
-            forwardAuthentication(error)
             markCapabilityUnavailableIfNeeded(.cardWorkflow, error: error)
             if isDefinitiveWriteFailure(error) {
                 pendingDependencyChanges[cardID] = nil
@@ -2110,7 +2089,6 @@ final class KanbanFeatureState {
             finishMutation(cardID: cardID, kind: kind, phase: succeeded ? .succeeded : .failed)
         } catch {
             guard activeCardMutationIDs[cardID] == mutationID else { return }
-            forwardAuthentication(error)
             pendingDependencyChanges[cardID] = nil
             finishMutation(
                 cardID: cardID,
@@ -2310,7 +2288,6 @@ final class KanbanFeatureState {
                 return
             }
             guard continueBoardMutation(mutationGeneration, kind: kind) else { return }
-            forwardAuthentication(error)
             markCapabilityUnavailableIfNeeded(.boardManagement, error: error)
             definitiveFailure = isDefinitiveWriteFailure(error)
             refusal = KanbanWriteRefusal.message(for: error)
@@ -2375,7 +2352,6 @@ final class KanbanFeatureState {
         } catch {
             guard boardCollectionExpectationIsCurrent(expectation) else { return nil }
             markOfflineIfNeeded(error)
-            forwardAuthentication(error)
             return nil
         }
     }
@@ -2563,7 +2539,6 @@ final class KanbanFeatureState {
             }
             refreshFailed = true
             markOfflineIfNeeded(error)
-            forwardAuthentication(error)
             return .failed
         }
     }
@@ -2770,7 +2745,6 @@ final class KanbanFeatureState {
         } catch {
             guard isCurrentLiveWork(board: board, generation: generation) else { return }
             markOfflineIfNeeded(error)
-            forwardAuthentication(error)
         }
     }
 
@@ -2851,7 +2825,6 @@ final class KanbanFeatureState {
         } catch {
             guard isCurrent(loadID), selectedBoardSlug == board else { return }
             capabilityWarnings.insert(.statsUnavailable)
-            forwardAuthentication(error)
         }
 
         do {
@@ -2861,7 +2834,6 @@ final class KanbanFeatureState {
         } catch {
             guard isCurrent(loadID), selectedBoardSlug == board else { return }
             capabilityWarnings.insert(.profileHistoryUnavailable)
-            forwardAuthentication(error)
         }
         updatePartialState()
     }
@@ -2875,7 +2847,6 @@ final class KanbanFeatureState {
         } catch {
             guard isCurrentBoardLoad(boardLoadID, board: board) else { return }
             capabilityWarnings.insert(.statsUnavailable)
-            forwardAuthentication(error)
         }
 
         do {
@@ -2886,7 +2857,6 @@ final class KanbanFeatureState {
         } catch {
             guard isCurrentBoardLoad(boardLoadID, board: board) else { return }
             capabilityWarnings.insert(.profileHistoryUnavailable)
-            forwardAuthentication(error)
         }
         supplementaryRefreshPending = false
         updatePartialState()
@@ -2944,10 +2914,6 @@ final class KanbanFeatureState {
 
     private func isCurrentBoardLoad(_ loadID: UUID, board: String) -> Bool {
         activeBoardLoadID == loadID && selectedBoardSlug == board && !Task.isCancelled
-    }
-
-    private func forwardAuthentication(_ error: Error) {
-        if case APIError.unauthorized = error { onAPIError(error) }
     }
 
     private static func classify(_ error: Error) -> KanbanCompatibilityState {

@@ -2,23 +2,20 @@ import SwiftUI
 
 struct MemoryView: View {
     let server: URL
-    let onAPIError: (Error) -> Void
     private let profile: String?
 
     @State private var viewModel: MemoryViewModel
     @State private var editingSection: MemorySection?
     @State private var refreshID = UUID()
 
-    init(server: URL, onAPIError: @escaping (Error) -> Void) {
+    init(server: URL) {
         self.server = server
-        self.onAPIError = onAPIError
         profile = nil
         _viewModel = State(initialValue: MemoryViewModel(server: server))
     }
 
-    init(server: URL, client: any MemoryDataClient, profile: String, onAPIError: @escaping (Error) -> Void) {
+    init(server: URL, client: any MemoryDataClient, profile: String) {
         self.server = server
-        self.onAPIError = onAPIError
         self.profile = profile
         _viewModel = State(initialValue: MemoryViewModel(server: server, client: client))
     }
@@ -57,15 +54,9 @@ struct MemoryView: View {
                     errorMessage: viewModel.actionErrorMessage
                 ) { content, loaded in
                     let didSave = await viewModel.save(section: section, content: content, loaded: loaded)
-                    if !Task.isCancelled, let lastError = viewModel.lastError {
-                        onAPIError(lastError)
-                    }
                     return didSave
                 } onReload: {
                     let text = await viewModel.reload(section)
-                    if !Task.isCancelled, let lastError = viewModel.lastError {
-                        onAPIError(lastError)
-                    }
                     return text
                 }
             }
@@ -141,10 +132,6 @@ struct MemoryView: View {
 
     private func loadMemory() async {
         await viewModel.load()
-
-        if !Task.isCancelled, let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 }
 

@@ -18,6 +18,9 @@ struct ContentView: View {
                                        isBotModeEnabled: isBotModeEnabled)
             })
             .moveToHermesNotices(authManager)
+            .onReceive(NotificationCenter.default.publisher(for: APIClient.sessionExpired).receive(on: DispatchQueue.main)) { note in
+                if let server = note.object as? URL { authManager.webuiSessionExpired(server: server) }
+            }
             .onOpenURL(perform: handleOpenURL)
             .task {
                 guard !didCheckInitialPendingShare else { return }

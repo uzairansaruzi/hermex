@@ -5,7 +5,6 @@ struct ChatOutputsView: View {
     let files: HermesWorkspaceFileClient
     let namespace: String
     let navigation: ChatOutputNavigation
-    let onAPIError: (Error) -> Void
     let loadEarlier: () async -> Bool
     let showInChat: (ChatOutputs.Item) -> Void
 
@@ -64,7 +63,7 @@ struct ChatOutputsView: View {
         .fullScreenCover(item: $gallery) { gallery in
             ImageLightboxPager(gallery: gallery) { output, page in
                 TranscriptMediaImageLightbox(
-                    server: files.context.server, files: files, item: output.preview, page: page, onAPIError: onAPIError
+                    server: files.context.server, files: files, item: output.preview, page: page
                 )
             }
             .preserveNavigationOnResize()
@@ -76,7 +75,7 @@ struct ChatOutputsView: View {
                         guard isCurrent else { throw BotFailure.stale }
                         return try chat.hermesMediaFile(path: path)
                     },
-                    item: output.preview, onAPIError: onAPIError
+                    item: output.preview
                 )
                 .preserveNavigationOnResize()
             } else {

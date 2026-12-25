@@ -32,7 +32,6 @@ final class TranscriptMediaPreviewViewModel {
     private(set) var originalByteCount: Int?
     private(set) var isLoading = false
     private(set) var errorMessage: String?
-    private(set) var lastError: Error?
 
     init(
         server: URL,
@@ -92,7 +91,6 @@ final class TranscriptMediaPreviewViewModel {
 
         isLoading = true
         errorMessage = nil
-        lastError = nil
         defer {
             if loadGeneration == generation {
                 isLoading = false
@@ -150,7 +148,6 @@ final class TranscriptMediaPreviewViewModel {
         } catch {
             guard !Task.isCancelled, loadGeneration == generation else { return }
             stopPlayback()
-            lastError = error
             errorMessage = error.localizedDescription
             isPastPreviewCap = !exportsOriginalFile && error as? BotArtifactFailure == .tooLarge
         }
@@ -214,7 +211,6 @@ final class TranscriptMediaPreviewViewModel {
         loadGeneration += 1
         stopPlayback()
         isLoading = false
-        lastError = error
         errorMessage = error?.localizedDescription ?? String(localized: "Could not load media.")
     }
 

@@ -29,7 +29,6 @@ final class SessionListMutationTests: XCTestCase {
         }
         let result = await viewModel.loadSessionForDeepLink(id: "missing", modelContext: context, isPush: true)
         XCTAssertNil(result)
-        XCTAssertNil(viewModel.lastError)
         XCTAssertNil(viewModel.actionErrorMessage)
         XCTAssertEqual(requests, 1)
     }
@@ -44,15 +43,10 @@ final class SessionListMutationTests: XCTestCase {
             let result = await viewModel.loadSessionForDeepLink(id: "s1", isPush: true)
             if status == 200 {
                 XCTAssertEqual(result?.sessionId, "s1")
-                XCTAssertNil(viewModel.lastError)
+                XCTAssertNil(viewModel.actionErrorMessage)
             } else {
                 XCTAssertNil(result)
-                XCTAssertNotNil(viewModel.lastError)
-                if status == 401 {
-                    guard let error = viewModel.lastError, case APIError.unauthorized = error else {
-                        return XCTFail("Push lookup must preserve the error that sends the app to sign-in")
-                    }
-                }
+                XCTAssertNotNil(viewModel.actionErrorMessage)
             }
         }
     }
@@ -127,7 +121,7 @@ final class SessionListMutationTests: XCTestCase {
         )
         XCTAssertTrue(viewModel.isViewingCachedData)
         XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNotNil(viewModel.lastError)
+        XCTAssertNotNil(viewModel.sessionLoadError)
     }
 
     @MainActor
@@ -161,7 +155,7 @@ final class SessionListMutationTests: XCTestCase {
 
         await viewModel.searchSessions(query: "later", debounceNanoseconds: 0)
 
-        XCTAssertFalse(CacheFallbackPolicy.shouldUseCache(for: try XCTUnwrap(viewModel.lastError)))
+        XCTAssertNotNil(viewModel.searchErrorMessage)
         XCTAssertTrue(CacheFallbackPolicy.shouldUseCache(for: try XCTUnwrap(viewModel.sessionLoadError)))
         XCTAssertEqual(
             viewModel.errorMessage,
@@ -290,7 +284,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertTrue(viewModel.sessions.isEmpty)
         XCTAssertFalse(viewModel.isViewingCachedData)
         XCTAssertEqual(viewModel.errorMessage, "The Hermes server hit an internal error. Check the server logs, then try again.")
-        XCTAssertNotNil(viewModel.lastError)
     }
 
     @MainActor
@@ -348,7 +341,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(requestedPaths, ["/api/workspaces", "/api/session/new"])
         XCTAssertFalse(viewModel.isCreatingSession)
         XCTAssertNil(viewModel.actionErrorMessage)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor
@@ -397,7 +389,6 @@ final class SessionListMutationTests: XCTestCase {
         let blankOverride = await viewModel.createSession(profile: "  ")
         XCTAssertEqual(blankOverride?.profile, "work")
         XCTAssertEqual(createdProfiles, ["work", "default", "work"])
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor
@@ -414,7 +405,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(sentProjectIDs, ["p1", nil], "a blank project is no project")
         XCTAssertEqual(created?.projectId, "p1")
         XCTAssertNil(blank?.projectId)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor
@@ -591,7 +581,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertFalse(viewModel.isSwitchingActiveProfile)
         XCTAssertNil(viewModel.switchingActiveProfileName)
         XCTAssertNil(viewModel.activeProfileErrorMessage)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor
@@ -633,7 +622,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertFalse(viewModel.isSwitchingActiveProfile)
         XCTAssertNil(viewModel.switchingActiveProfileName)
         XCTAssertNotNil(viewModel.activeProfileErrorMessage)
-        XCTAssertNotNil(viewModel.lastError)
     }
 
     @MainActor
@@ -665,7 +653,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(viewModel.errorMessage)
         XCTAssertNotNil(viewModel.activeProfileErrorMessage)
         XCTAssertNil(viewModel.activeProfileName)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor
@@ -716,7 +703,7 @@ final class SessionListMutationTests: XCTestCase {
     }
 
     @MainActor
-    func testActiveStreamStatusUnauthorizedIsPreservedForAuthHandling() async throws {
+    func testAnUnauthorizedStreamStatusFailsTheRefresh() async throws {
         let viewModel = try makeViewModel { request in
             switch request.url?.path {
             case "/api/chat/stream/status":
@@ -736,12 +723,6 @@ final class SessionListMutationTests: XCTestCase {
         let refreshResult = await viewModel.refreshActiveSessionStatesIfNeeded(streamIDs: ["stream-123"])
 
         XCTAssertEqual(refreshResult, .failed)
-        guard let lastError = viewModel.lastError,
-              case APIError.unauthorized = lastError
-        else {
-            XCTFail("Expected unauthorized lastError, got \(String(describing: viewModel.lastError))")
-            return
-        }
     }
 
     @MainActor
@@ -806,7 +787,6 @@ final class SessionListMutationTests: XCTestCase {
             ["/api/session/pin", "/api/session/archive", "/api/session/move", "/api/session/delete"]
         )
         XCTAssertNil(viewModel.actionErrorMessage)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor
@@ -870,7 +850,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(finalCounts.loadCount, 2)
         XCTAssertFalse(viewModel.isMutating(session))
         XCTAssertNil(viewModel.actionErrorMessage)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor
@@ -916,7 +895,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(cachedSessions.first?.title, "Launch Notes")
         XCTAssertFalse(viewModel.isRenamingSession)
         XCTAssertNil(viewModel.actionErrorMessage)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor
@@ -936,7 +914,6 @@ final class SessionListMutationTests: XCTestCase {
 
         XCTAssertFalse(didRename)
         XCTAssertEqual(viewModel.renameErrorMessage, "Enter a session title.")
-        XCTAssertNil(viewModel.lastError)
         XCTAssertFalse(viewModel.isRenamingSession)
     }
 
@@ -975,7 +952,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(viewModel.sessions.first?.title, "Planning")
         XCTAssertNotNil(viewModel.renameErrorMessage)
         XCTAssertNil(viewModel.actionErrorMessage)
-        XCTAssertNotNil(viewModel.lastError)
         XCTAssertFalse(viewModel.isRenamingSession)
     }
 
@@ -1089,7 +1065,6 @@ final class SessionListMutationTests: XCTestCase {
         let isCreatingProject = await MainActor.run { viewModel.isCreatingProject }
         let isMovingSession = await MainActor.run { viewModel.isMovingSession }
         let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
-        let lastError = await MainActor.run { viewModel.lastError }
 
         XCTAssertEqual(projectIDs, ["project-new"])
         XCTAssertEqual(projectName, "Client Work")
@@ -1101,7 +1076,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertFalse(isCreatingProject)
         XCTAssertFalse(isMovingSession)
         XCTAssertNil(actionErrorMessage)
-        XCTAssertNil(lastError)
     }
 
     func testCreateProjectBlocksBlankNameBeforeNetworkRequest() async throws {
@@ -1124,12 +1098,10 @@ final class SessionListMutationTests: XCTestCase {
 
         XCTAssertFalse(didMove)
         let sheetErrorMessage = await MainActor.run { viewModel.projectSheetErrorMessage }
-        let lastError = await MainActor.run { viewModel.lastError }
         let isCreatingProject = await MainActor.run { viewModel.isCreatingProject }
         let isMovingSession = await MainActor.run { viewModel.isMovingSession }
 
         XCTAssertEqual(sheetErrorMessage, "Enter a project name.")
-        XCTAssertNil(lastError)
         XCTAssertFalse(isCreatingProject)
         XCTAssertFalse(isMovingSession)
     }
@@ -1181,14 +1153,12 @@ final class SessionListMutationTests: XCTestCase {
         let sessions = await MainActor.run { viewModel.sessions }
         let projectIDs = await MainActor.run { viewModel.projects.compactMap(\.projectId) }
         let sheetErrorMessage = await MainActor.run { viewModel.projectSheetErrorMessage }
-        let lastError = await MainActor.run { viewModel.lastError }
         let isCreatingProject = await MainActor.run { viewModel.isCreatingProject }
         let isMovingSession = await MainActor.run { viewModel.isMovingSession }
 
         XCTAssertEqual(sessions, before)
         XCTAssertEqual(projectIDs, ["project-new"])
         XCTAssertNotNil(sheetErrorMessage)
-        XCTAssertNotNil(lastError)
         XCTAssertFalse(isCreatingProject)
         XCTAssertFalse(isMovingSession)
     }
@@ -1241,7 +1211,6 @@ final class SessionListMutationTests: XCTestCase {
         let isCreatingProject = await MainActor.run { viewModel.isCreatingProject }
         let isMovingSession = await MainActor.run { viewModel.isMovingSession }
         let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
-        let lastError = await MainActor.run { viewModel.lastError }
 
         XCTAssertEqual(projectIDs, ["project-new"])
         XCTAssertEqual(projectName, "Client Work")
@@ -1254,7 +1223,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertFalse(isCreatingProject)
         XCTAssertFalse(isMovingSession)
         XCTAssertNil(actionErrorMessage)
-        XCTAssertNil(lastError)
     }
 
     func testCreateEmptyProjectMissingProjectInResponseShowsError() async throws {
@@ -1336,7 +1304,6 @@ final class SessionListMutationTests: XCTestCase {
         let projects = await MainActor.run { viewModel.projects }
         let isRenamingProject = await MainActor.run { viewModel.isRenamingProject }
         let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
-        let lastError = await MainActor.run { viewModel.lastError }
 
         XCTAssertTrue(didRename)
         XCTAssertEqual(projects.count, 1)
@@ -1346,7 +1313,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(requestedPaths, ["/api/projects", "/api/projects/rename"])
         XCTAssertFalse(isRenamingProject)
         XCTAssertNil(actionErrorMessage)
-        XCTAssertNil(lastError)
     }
 
     func testRenameProjectFailureKeepsProject() async throws {
@@ -1389,7 +1355,6 @@ final class SessionListMutationTests: XCTestCase {
         let projects = await MainActor.run { viewModel.projects }
         let sheetErrorMessage = await MainActor.run { viewModel.projectSheetErrorMessage }
         let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
-        let lastError = await MainActor.run { viewModel.lastError }
         let isRenamingProject = await MainActor.run { viewModel.isRenamingProject }
 
         XCTAssertFalse(didRename)
@@ -1397,7 +1362,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(projects, beforeProjects)
         XCTAssertNotNil(sheetErrorMessage)
         XCTAssertNil(actionErrorMessage)
-        XCTAssertNotNil(lastError)
         XCTAssertFalse(isRenamingProject)
     }
 
@@ -1470,14 +1434,12 @@ final class SessionListMutationTests: XCTestCase {
         let sessionProjectID = await MainActor.run { viewModel.sessions.first?.projectId }
         let isDeletingProject = await MainActor.run { viewModel.isDeletingProject }
         let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
-        let lastError = await MainActor.run { viewModel.lastError }
 
         XCTAssertTrue(didDelete)
         XCTAssertEqual(projectIDs, [])
         XCTAssertNil(sessionProjectID)
         XCTAssertFalse(isDeletingProject)
         XCTAssertNil(actionErrorMessage)
-        XCTAssertNil(lastError)
         XCTAssertEqual(
             requestedPaths,
             ["/api/sessions", "/api/projects", "/api/projects/delete", "/api/sessions"]
@@ -1540,7 +1502,6 @@ final class SessionListMutationTests: XCTestCase {
         let sessions = await MainActor.run { viewModel.sessions }
         let projects = await MainActor.run { viewModel.projects }
         let actionErrorMessage = await MainActor.run { viewModel.actionErrorMessage }
-        let lastError = await MainActor.run { viewModel.lastError }
         let isDeletingProject = await MainActor.run { viewModel.isDeletingProject }
 
         XCTAssertFalse(didDelete)
@@ -1548,7 +1509,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertEqual(sessions, beforeSessions)
         XCTAssertEqual(projects, beforeProjects)
         XCTAssertNotNil(actionErrorMessage)
-        XCTAssertNotNil(lastError)
         XCTAssertFalse(isDeletingProject)
     }
 
@@ -1588,7 +1548,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertFalse(didArchive)
         XCTAssertEqual(loadCount, 2)
         XCTAssertEqual(viewModel.sessions, before)
-        XCTAssertNotNil(viewModel.lastError)
         XCTAssertNotNil(viewModel.sessionLoadError)
     }
 
@@ -2321,7 +2280,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(opened)
         XCTAssertEqual(viewModel.sessions, [listed])
         XCTAssertEqual(viewModel.actionErrorMessage, serverMessage)
-        XCTAssertNotNil(viewModel.lastError)
         XCTAssertEqual(
             requestedPaths,
             ["/api/sessions", "/api/session/import_cli", "/api/session"]
@@ -2379,7 +2337,6 @@ final class SessionListMutationTests: XCTestCase {
         XCTAssertNil(staleResult)
         XCTAssertTrue(viewModel.sessions.isEmpty)
         XCTAssertNil(viewModel.actionErrorMessage)
-        XCTAssertNil(viewModel.lastError)
     }
 
     @MainActor

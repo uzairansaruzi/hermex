@@ -55,7 +55,6 @@ final class SkillsViewModelTests: APIClientTestCase {
 
         XCTAssertEqual(paths, ["/api/skills", "/api/skills/toggle", "/api/skills"])
         XCTAssertEqual(model.skills.first?.disabled, true)
-        XCTAssertNil(model.lastError)
     }
 
     @MainActor

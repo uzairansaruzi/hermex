@@ -10,7 +10,7 @@ Lives in: `HermesMobile/Features/Insights/InsightsView.swift`
 
 ## Load quota limits apart from analytics and never as an error
 
-`InsightsViewModel.loadLimits` runs separately from `load()` so the chart never waits on a cold account-limits probe. Its failures never set `errorMessage` or `lastError`: quota is a bonus panel and must not put an error over the analytics the user came for. A failure with nothing on screen stays silent; one with cards showing keeps them as they were and marks them in `staleLimitIDs` (#1408), so a network blip does not look like a vanished subscription. `refresh` bypasses the server's 45 s probe cache and belongs only to the toolbar button and pull-to-refresh. Each load that settles the cards hands them to the Limits widget with a ticket taken before the first read, so a server switch meanwhile drops them (#1409); a failed providers read publishes nothing.
+`InsightsViewModel.loadLimits` runs separately from `load()` so the chart never waits on a cold account-limits probe. Its failures never set `errorMessage`: quota is a bonus panel and must not put an error over the analytics the user came for. A failure with nothing on screen stays silent; one with cards showing keeps them as they were and marks them in `staleLimitIDs` (#1408), so a network blip does not look like a vanished subscription. `refresh` bypasses the server's 45 s probe cache and belongs only to the toolbar button and pull-to-refresh. Each load that settles the cards hands them to the Limits widget with a ticket taken before the first read, so a server switch meanwhile drops them (#1409); a failed providers read publishes nothing.
 
 Lives in: `HermesMobile/Features/Insights/InsightsViewModel.swift`
 

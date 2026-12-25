@@ -3,7 +3,6 @@ import SwiftUI
 struct FileBrowserView: View {
     private enum Scope { case chat, workspace }
 
-    let onAPIError: (Error) -> Void
     let onAddToPrompt: ((String) -> Void)?
     let onMentionFile: ((WorkspaceFileMention) -> Void)?
     let onReturnToChat: (() -> Void)?
@@ -24,7 +23,6 @@ struct FileBrowserView: View {
         files: (any WorkspaceFileClient)?,
         search: FileWorkspaceSearch? = nil,
         chatOutputs: ChatOutputsView? = nil,
-        onAPIError: @escaping (Error) -> Void,
         onAddToPrompt: ((String) -> Void)? = nil,
         onMentionFile: ((WorkspaceFileMention) -> Void)? = nil,
         onReturnToChat: (() -> Void)? = nil
@@ -32,7 +30,6 @@ struct FileBrowserView: View {
         self.files = files
         self.search = search
         self.chatOutputs = chatOutputs
-        self.onAPIError = onAPIError
         self.onAddToPrompt = onAddToPrompt
         self.onMentionFile = onMentionFile
         self.onReturnToChat = onReturnToChat
@@ -64,7 +61,6 @@ struct FileBrowserView: View {
             guard !Task.isCancelled else { return }
             await viewModel.loadInitialRootIfNeeded()
             guard !Task.isCancelled else { return }
-            handleLastError()
         }
         .preserveNavigationOnResize()
         .navigationTitle("Files")
@@ -75,7 +71,6 @@ struct FileBrowserView: View {
                 files: viewModel.files,
                 entry: node.entry,
                 prefetchedFile: openedFilePrefetch,
-                onAPIError: onAPIError,
                 onAddToPrompt: onAddToPrompt,
                 onMentionFile: mentionAction,
                 onReturnToChat: onReturnToChat
@@ -120,7 +115,6 @@ struct FileBrowserView: View {
                 Button("Try Again") {
                     Task {
                         await viewModel.retryRoot()
-                        handleLastError()
                     }
                 }
             }
@@ -147,7 +141,6 @@ struct FileBrowserView: View {
             .scrollDismissesKeyboard(.interactively)
             .refreshable {
                 await viewModel.refresh()
-                handleLastError()
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if viewModel.isLoadingRoot {
@@ -172,7 +165,6 @@ struct FileBrowserView: View {
                         Button("Try Again") {
                             Task {
                                 await viewModel.retryRoot()
-                                handleLastError()
                             }
                         }
                         .font(AppFont.footnote(weight: .semibold))
@@ -320,7 +312,6 @@ struct FileBrowserView: View {
         if node.isDirectory {
             Task {
                 await viewModel.toggleDirectory(node.path)
-                handleLastError()
             }
             return
         }
@@ -335,19 +326,12 @@ struct FileBrowserView: View {
         openedFilePrefetch = nil
         openedFile = node
     }
-
-    private func handleLastError() {
-        if let error = viewModel.takeLastError() {
-            onAPIError(error)
-        }
-    }
 }
 
 private struct WorkspaceLoadKey: Equatable {
     let scope: String?
     let requested: Bool
 }
-
 
 private extension FileTreeNode {
     var canMention: Bool { !isDirectory && !isSymlink && entry.targetOutsideWorkspace != true }

@@ -152,14 +152,11 @@ import XCTest
         ]
         for row in rows {
             HermesHostFixture.reset()
-            var forwarded: [Error] = []
-            let state = KanbanFeatureState(server: server, client: HermesKanbanClient(http: host([row.path: row.reply])),
-                                           onAPIError: { forwarded.append($0) })
+            let state = KanbanFeatureState(server: server, client: HermesKanbanClient(http: host([row.path: row.reply])))
 
             await state.load()
 
             XCTAssertEqual(state.state, row.state, "\(row.path) \(row.reply)")
-            XCTAssertTrue(forwarded.isEmpty, "a Hermes sign-out goes through the connection, not onAPIError")
         }
     }
 

@@ -64,7 +64,6 @@ struct SessionListArchiveToastRoute: Equatable {
 
 @MainActor
 struct SessionListView: View {
-
     @Bindable var authManager: AuthManager
     let server: URL
     private let draftStore: ChatDraftStore
@@ -276,7 +275,6 @@ struct SessionListView: View {
                             moving: session,
                             modelContext: modelContext
                         )
-                        handleLastError()
 
                         if didMove {
                             sessionPendingProjectCreation = nil
@@ -300,7 +298,6 @@ struct SessionListView: View {
                             color: color,
                             modelContext: modelContext
                         )
-                        handleLastError()
 
                         if didCreate {
                             isPresentingProjectCreation = false
@@ -320,7 +317,6 @@ struct SessionListView: View {
                 } onSave: { name, color in
                     Task {
                         let didRename = await viewModel.rename(project, named: name, color: color)
-                        handleLastError()
 
                         if didRename {
                             projectPendingRename = nil
@@ -579,7 +575,6 @@ struct SessionListView: View {
             ChatView(
                 session: session,
                 server: server,
-                onAPIError: authManager.handleAPIError,
                 draftStore: draftStore,
                 continuity: navigationState.chatContinuity
             )
@@ -594,7 +589,6 @@ struct SessionListView: View {
                 projectID: route.projectID,
                 server: server,
                 viewModel: viewModel,
-                onAPIError: authManager.handleAPIError,
                 onSessionCreated: rememberCreatedSession,
                 draftStore: draftStore
             )
@@ -619,17 +613,17 @@ struct SessionListView: View {
             case .bots:
                 BotsInboxView(server: server, pendingDestination: $pendingBotDestination)
             case .tasks:
-                TasksView(server: server, onAPIError: authManager.handleAPIError)
+                TasksView(server: server)
             case .kanban:
-                KanbanView(server: server, onAPIError: authManager.handleAPIError)
+                KanbanView(server: server)
             case .skills:
-                SkillsView(server: server, onAPIError: authManager.handleAPIError)
+                SkillsView(server: server)
             case .memory:
-                MemoryView(server: server, onAPIError: authManager.handleAPIError)
+                MemoryView(server: server)
             case .insights:
-                InsightsView(server: server, onAPIError: authManager.handleAPIError)
+                InsightsView(server: server)
             case .archived:
-                ArchivedSessionsView(server: server, onAPIError: authManager.handleAPIError)
+                ArchivedSessionsView(server: server)
             case .scheduled:
                 ScheduledSessionsView(
                     viewModel: viewModel,
@@ -1162,19 +1156,15 @@ struct SessionListView: View {
     }
 
     private func refreshActiveSessionRows(_ taskID: ActiveSessionMonitorTaskID) async {
-        let refreshResult = await viewModel.refreshActiveSessionStatesIfNeeded(
+        await viewModel.refreshActiveSessionStatesIfNeeded(
             streamIDs: taskID.streamIDs,
             modelContext: modelContext
         )
-        if refreshResult == .reloaded || refreshResult == .failed {
-            handleLastError()
-        }
     }
 
     @MainActor
     private func switchActiveProfile(_ profile: ProfileSummary) async {
         let didSwitch = await viewModel.switchActiveProfile(profile)
-        handleLastError()
 
         guard didSwitch else { return }
 
@@ -1194,14 +1184,12 @@ struct SessionListView: View {
     private func loadSessionRows() async {
         await viewModel.load(modelContext: modelContext)
         guard !Task.isCancelled else { return }
-        handleLastError()
     }
 
     private func loadProjectsIfLive() async {
         guard !viewModel.isViewingCachedData else { return }
         await viewModel.loadProjects()
         guard !Task.isCancelled else { return }
-        handleLastError()
     }
 
     private func togglePinned(_ session: SessionSummary) async {
@@ -1211,7 +1199,6 @@ struct SessionListView: View {
             modelContext: modelContext,
             animation: SessionListMotion.sessionMutationAnimation(reduceMotion: reduceMotion)
         )
-        handleLastError()
 
         if didChangePinState {
             SessionHaptics.pinStateChanged(isEnabled: isHapticsEnabled)
@@ -1225,7 +1212,6 @@ struct SessionListView: View {
             modelContext: modelContext,
             animation: SessionListMotion.sessionMutationAnimation(reduceMotion: reduceMotion)
         )
-        handleLastError()
 
         if didArchive {
             removeSessionFromNavigation(session)
@@ -1267,7 +1253,6 @@ struct SessionListView: View {
             modelContext: modelContext,
             animation: SessionListMotion.sessionMutationAnimation(reduceMotion: reduceMotion)
         )
-        handleLastError()
 
         if didUnarchive {
             SessionHaptics.archiveStateChanged(isEnabled: isHapticsEnabled)
@@ -1280,7 +1265,6 @@ struct SessionListView: View {
             modelContext: modelContext,
             animation: SessionListMotion.sessionMutationAnimation(reduceMotion: reduceMotion)
         )
-        handleLastError()
 
         if didDelete {
             await draftStore.discardDraft(for: draftKey(for: session))
@@ -1298,7 +1282,6 @@ struct SessionListView: View {
     private func rename(_ session: SessionSummary, to title: String) async -> Bool {
         let didChangeTitle = normalizedTitle(title) != normalizedTitle(session.title)
         let didRename = await viewModel.rename(session, to: title, modelContext: modelContext)
-        handleLastError()
 
         if didRename, didChangeTitle {
             SessionHaptics.sessionRenamed(isEnabled: isHapticsEnabled)
@@ -1309,7 +1292,6 @@ struct SessionListView: View {
 
     private func duplicate(_ session: SessionSummary) async {
         let duplicatedSession = await viewModel.duplicate(session, modelContext: modelContext)
-        handleLastError()
 
         if let duplicatedSession {
             selectSession(duplicatedSession)
@@ -1318,12 +1300,10 @@ struct SessionListView: View {
 
     private func move(_ session: SessionSummary, to projectID: String?) async {
         await viewModel.move(session, to: projectID, modelContext: modelContext)
-        handleLastError()
     }
 
     private func export(_ session: SessionSummary, format: SessionExportFormat) async {
         let fileURL = await viewModel.export(session, format: format)
-        handleLastError()
 
         if let fileURL {
             sessionExportShareItem = SessionExportShareItem(fileURL: fileURL)
@@ -1333,7 +1313,6 @@ struct SessionListView: View {
     private func delete(_ project: ProjectSummary) async {
         let deletedProjectID = project.projectId
         let didDelete = await viewModel.delete(project, modelContext: modelContext)
-        handleLastError()
 
         if didDelete, selectedProjectID == deletedProjectID {
             selectedProjectID = nil
@@ -1344,12 +1323,6 @@ struct SessionListView: View {
         guard let title else { return nil }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private func handleLastError() {
-        if let lastError = viewModel.lastError {
-            authManager.handleAPIError(lastError)
-        }
     }
 
     private func openPendingSharedImportIfNeeded() {
@@ -1390,7 +1363,6 @@ struct SessionListView: View {
             pendingWebuiPush = nil
             return
         }
-        handleLastError()
         guard authManager.state == .loggedIn(server: server) else { return }
         pendingWebuiPush = nil
         if let session { selectSession(session) }
@@ -1420,7 +1392,6 @@ struct SessionListView: View {
         if let session {
             selectSession(session)
         }
-        handleLastError()
     }
 
     private func openRequestedNewChatIfNeeded() {
@@ -1509,7 +1480,6 @@ struct SessionListView: View {
     private func persistLastSelectedSession() {
         SessionNavigationPersistence.save(navigationState.lastSelectedSessionID, for: server)
     }
-
 }
 
 enum SessionListInitialLoad {
@@ -1737,7 +1707,6 @@ private struct PendingNewChatView: View {
 
     let server: URL
     let viewModel: SessionListViewModel
-    let onAPIError: (Error) -> Void
     let onSessionCreated: (SessionSummary) -> Void
     let initialAttachments: [SharedAttachmentImport]
     let shareNotice: SharedSkipsNotice?
@@ -1765,13 +1734,11 @@ private struct PendingNewChatView: View {
         projectID: String? = nil,
         server: URL,
         viewModel: SessionListViewModel,
-        onAPIError: @escaping (Error) -> Void,
         onSessionCreated: @escaping (SessionSummary) -> Void = { _ in },
         draftStore: ChatDraftStore? = nil
     ) {
         self.server = server
         self.viewModel = viewModel
-        self.onAPIError = onAPIError
         self.onSessionCreated = onSessionCreated
         self.initialAttachments = initialAttachments
         self.shareNotice = shareNotice
@@ -1788,7 +1755,6 @@ private struct PendingNewChatView: View {
                 ChatView(
                     session: createdSession,
                     server: server,
-                    onAPIError: onAPIError,
                     initialDraft: draftMessage,
                     initialQuotes: draftQuotes,
                     initialAttachments: initialAttachments,
@@ -1910,9 +1876,6 @@ private struct PendingNewChatView: View {
             projectID: projectID
         )
         guard !Task.isCancelled else { return }
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
 
         if let session {
             let sessionKey = draftKey(for: session)
@@ -1925,7 +1888,6 @@ private struct PendingNewChatView: View {
             createdSession = session
         } else {
             creationErrorMessage = viewModel.actionErrorMessage
-                ?? viewModel.lastError?.localizedDescription
                 ?? String(localized: "Could not start a new chat.")
             viewModel.clearActionError()
             didStartCreation = false

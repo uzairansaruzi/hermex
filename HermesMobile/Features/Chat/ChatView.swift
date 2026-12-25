@@ -333,7 +333,6 @@ struct ChatView: View {
 
     let session: SessionSummary
     let server: URL
-    let onAPIError: (Error) -> Void
     let loadsInitialMessages: Bool
     let autoStartsVoiceInput: Bool
     let draftStore: ChatDraftStore
@@ -467,7 +466,6 @@ struct ChatView: View {
     init(
         session: SessionSummary,
         server: URL,
-        onAPIError: @escaping (Error) -> Void,
         initialDraft: String = "",
         initialQuotes: [ComposerQuote] = [],
         initialAttachments: [SharedAttachmentImport] = [],
@@ -487,7 +485,6 @@ struct ChatView: View {
     ) {
         self.session = session
         self.server = server
-        self.onAPIError = onAPIError
         self.loadsInitialMessages = loadsInitialMessages
         self.autoStartsVoiceInput = autoStartsVoiceInput
         self.draftStore = draftStore ?? .shared
@@ -542,7 +539,6 @@ struct ChatView: View {
             session: SessionSummary(title: hermesSession.title, model: hermesSession.model,
                                     profile: hermesSession.target.profile),
             server: hermesSession.server,
-            onAPIError: { _ in },
             shareNotice: hermesSession.shareNotice,
             autoStartsVoiceInput: hermesSession.autoStartsVoiceInput,
             hermesSession: hermesSession,
@@ -857,8 +853,7 @@ struct ChatView: View {
                 server: server,
                 files: transcriptMediaFiles,
                 item: item,
-                page: page,
-                onAPIError: onAPIError
+                page: page
             )
         }
         .preserveNavigationOnResize()
@@ -869,8 +864,7 @@ struct ChatView: View {
             server: server,
             files: transcriptMediaFiles,
             openMedia: isHermesSession ? viewModel.hermesMediaFile(path:) : nil,
-            item: item,
-            onAPIError: onAPIError
+            item: item
         )
     }
 
@@ -905,7 +899,6 @@ struct ChatView: View {
                 files: workspaceFiles,
                 entry: WorkspaceEntry(name: reference.name, path: reference.path),
                 initialLine: reference.line,
-                onAPIError: onAPIError,
                 onAddToPrompt: reviewCommentHook,
                 onMentionFile: fileMentionHook,
                 onReturnToChat: { openedFileReference = nil }
@@ -1213,10 +1206,6 @@ struct ChatView: View {
                         handleActiveStreamChange()
                         watchRun(replacing: nil, with: viewModel.activeStreamID)
                     }
-
-                    if let lastError = viewModel.lastError {
-                        onAPIError(lastError)
-                    }
                 }
             }
             .onChange(of: viewModel.responseCompletionHapticTrigger) {
@@ -1283,7 +1272,7 @@ struct ChatView: View {
                 }
             }
             .navigationDestination(item: $pushedSession) { session in
-                ChatView(session: session, server: server, onAPIError: onAPIError)
+                ChatView(session: session, server: server)
                     .preserveNavigationOnResize()
             }
             .navigationDestination(item: $pushedHermesSession) { chat in
@@ -1304,8 +1293,7 @@ struct ChatView: View {
                     session: session,
                     server: server,
                     item: item,
-                    draftAttachmentStore: draftAttachmentStore,
-                    onAPIError: onAPIError
+                    draftAttachmentStore: draftAttachmentStore
                 )
             }
             .onChange(of: attachmentPreviewItem == nil) { _, isDismissed in
@@ -1333,8 +1321,7 @@ struct ChatView: View {
                         session: session,
                         server: server,
                         item: item,
-                        page: page,
-                        onAPIError: onAPIError
+                        page: page
                     )
                 }
                 .preserveNavigationOnResize()
@@ -1608,7 +1595,6 @@ struct ChatView: View {
             GitWorkspaceView(
                 git: gitAvailabilityViewModel.git,
                 progress: reviewProgress,
-                onAPIError: onAPIError,
                 onAddToPrompt: reviewCommentHook,
                 onReturnToChat: closeGitPresentation
             )
@@ -1616,7 +1602,6 @@ struct ChatView: View {
             GitCommitView(
                 git: gitAvailabilityViewModel.git,
                 writesDisabled: gitWriteAvailability.writesDisabled,
-                onAPIError: onAPIError,
                 onCommitted: {
                     Task { await gitAvailabilityViewModel.refreshAfterExternalMutation() }
                 }
@@ -1660,7 +1645,6 @@ struct ChatView: View {
                 initialFile: initial,
                 scope: scope,
                 progress: reviewProgress,
-                onAPIError: onAPIError,
                 onAddToPrompt: reviewCommentHook,
                 onReturnToChat: closeGitPresentation
             )
@@ -2265,7 +2249,7 @@ struct ChatView: View {
             .disabled(viewModel.isViewingCachedData || viewModel.hermesWorkspace == nil)
         } else {
             NavigationLink {
-                FileBrowserView(files: workspaceFiles, onAPIError: onAPIError, onAddToPrompt: reviewCommentHook)
+                FileBrowserView(files: workspaceFiles, onAddToPrompt: reviewCommentHook)
             } label: {
                 Label("Files", systemImage: "folder")
             }
@@ -2283,9 +2267,8 @@ struct ChatView: View {
                     search: viewModel.workspaceFileSearch,
                     chatOutputs: ChatOutputsView(chat: viewModel, files: files, namespace: namespace,
                                                  navigation: outputNavigation,
-                                                 onAPIError: onAPIError, loadEarlier: loadEarlierChatOutputs,
+                                                 loadEarlier: loadEarlierChatOutputs,
                                                  showInChat: showChatOutput),
-                    onAPIError: onAPIError,
                     onAddToPrompt: reviewCommentHook,
                     onMentionFile: fileMentionHook
                 )
@@ -3027,9 +3010,6 @@ struct ChatView: View {
 
         isInitialComposerContentReady = true
         applyInitialComposerFocusPolicyIfNeeded()
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 
     private func endSessionOpenSignpost() {
@@ -3092,10 +3072,6 @@ struct ChatView: View {
         if appliesInitialFocus {
             applyInitialComposerFocusPolicyIfNeeded()
         }
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 
     private func loadOlderMessages() async -> Bool {
@@ -3106,9 +3082,6 @@ struct ChatView: View {
         let messages = viewModel.messages.count
         DispatchQueue.main.async {
             performanceSignposter.endInterval("Load Earlier", signpost, "messages=\(messages, privacy: .public)")
-        }
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
         }
 
         return didLoad
@@ -3128,10 +3101,6 @@ struct ChatView: View {
         let didSubmit = await viewModel.submitGoal(args: args, modelContext: modelContext)
         if didSubmit, clearsDraftOnSuccess {
             goalDraft = ""
-        }
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
         }
     }
 
@@ -3163,10 +3132,6 @@ struct ChatView: View {
             submittedDraft: pending.draft,
             submittedDraftRevision: pending.draftRevision
         )
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 
     private func sendDraftMessage(behavior: StreamingSendBehavior?) async {
@@ -3210,9 +3175,6 @@ struct ChatView: View {
                     restoreUnsentEdit(unsent)
                 }
             }
-            if let lastError = viewModel.lastError {
-                onAPIError(lastError)
-            }
             return
         }
 
@@ -3251,9 +3213,6 @@ struct ChatView: View {
                         break
                     }
                 }
-                if let lastError = viewModel.lastError {
-                    onAPIError(lastError)
-                }
                 return
             }
         }
@@ -3291,10 +3250,6 @@ struct ChatView: View {
         case .waiting:
             applySubmissionFocus()
         }
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 
     private func sendVoiceNote(audioData: Data, filename: String) async {
@@ -3311,10 +3266,6 @@ struct ChatView: View {
             onConversationStarted()
             ChatHaptics.messageSent(isEnabled: isHapticsEnabled)
             offerNotificationsIfNeeded()
-        }
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
         }
     }
 
@@ -3743,10 +3694,6 @@ struct ChatView: View {
         if didCancel {
             ChatHaptics.streamCancelled(isEnabled: isHapticsEnabled)
         }
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 
     private func forkFromMessage(_ context: MessageActionContext) async {
@@ -3755,10 +3702,6 @@ struct ChatView: View {
             return
         }
         let session = await viewModel.forkFromMessage(context, modelContext: modelContext)
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
 
         if let session {
             pushedSession = session
@@ -3797,9 +3740,6 @@ struct ChatView: View {
         Task {
             let parent = await viewModel.loadForkParent(id: forkOrigin.parentSessionID)
             isOpeningForkParent = false
-            if let lastError = viewModel.lastError {
-                onAPIError(lastError)
-            }
             if let parent {
                 pushedSession = parent
             }
@@ -3846,10 +3786,6 @@ struct ChatView: View {
             recordsInteraction: false
         )
         pendingProfileSelection = nil
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
 
         if outcome != nil {
             ChatHaptics.configurationSelected(isEnabled: isHapticsEnabled)
@@ -4113,10 +4049,6 @@ struct ChatView: View {
             Task {
                 await viewModel.reconnectStreamIfNeeded(modelContext: modelContext)
                 watchRun(replacing: nil, with: viewModel.activeStreamID)
-
-                if let lastError = viewModel.lastError {
-                    onAPIError(lastError)
-                }
             }
         case .inactive:
             break
@@ -4138,17 +4070,12 @@ struct ChatView: View {
             }
             guard !Task.isCancelled else { return }
             reconnectAttempt = nil
-            if let lastError = viewModel.lastError { onAPIError(lastError) }
         }
     }
 
     private func handleNetworkPathChange() {
         Task {
             await viewModel.networkPathDidChange(modelContext: modelContext)
-
-            if let lastError = viewModel.lastError {
-                onAPIError(lastError)
-            }
         }
     }
 
@@ -4166,7 +4093,6 @@ struct ChatView: View {
             Task { await gitAvailabilityViewModel.refreshAfterExternalMutation() }
             return
         }
-
 
         completionScrollPolicy.begin(streamID: activeStreamID, isFollowing: shouldFollowLatestMessage)
         hydratedCompletionStreamID = nil
@@ -4486,10 +4412,6 @@ struct ChatView: View {
             restoreUnsentEdit(unsent)
             editDraft = ""
         }
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 
     private func beginRegenerateResponse(_ context: MessageActionContext) {
@@ -4508,10 +4430,6 @@ struct ChatView: View {
 
         _ = await viewModel.regenerateAssistantResponse(context, modelContext: modelContext)
         if let unsent = viewModel.takeUnsentHermesEdit() { restoreUnsentEdit(unsent) }
-
-        if let lastError = viewModel.lastError {
-            onAPIError(lastError)
-        }
     }
 
     private func restoreUnsentEdit(_ text: String) {

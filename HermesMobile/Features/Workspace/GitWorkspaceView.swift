@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct GitWorkspaceView: View {
-    let onAPIError: (Error) -> Void
     let onAddToPrompt: ((String) -> Void)?
     let onReturnToChat: (() -> Void)?
 
@@ -24,12 +23,10 @@ struct GitWorkspaceView: View {
     init(
         git: (any GitDataClient)?,
         progress: ReviewProgressStore,
-        onAPIError: @escaping (Error) -> Void,
         onAddToPrompt: ((String) -> Void)? = nil,
         onReturnToChat: (() -> Void)? = nil
     ) {
         self.git = git
-        self.onAPIError = onAPIError
         self.onAddToPrompt = onAddToPrompt
         self.onReturnToChat = onReturnToChat
         self.progress = progress
@@ -50,7 +47,6 @@ struct GitWorkspaceView: View {
                 }
                 .task(id: viewModel.scope) {
                     await viewModel.loadIfNeeded()
-                    handleLastError()
                 }
         }
         .onDisappear { retryTask?.cancel() }
@@ -65,7 +61,6 @@ struct GitWorkspaceView: View {
                 scope: opened.scope,
                 base: opened.base,
                 progress: progress,
-                onAPIError: onAPIError,
                 onAddToPrompt: onAddToPrompt,
                 onReturnToChat: onReturnToChat
             )
@@ -257,11 +252,6 @@ struct GitWorkspaceView: View {
 
     private func reload() async {
         await viewModel.load()
-        handleLastError()
-    }
-
-    private func handleLastError() {
-        if let lastError = viewModel.lastError { onAPIError(lastError) }
     }
 }
 

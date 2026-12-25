@@ -3,7 +3,6 @@ import SwiftUI
 @MainActor @Observable final class WebuiServerSettingsModel {
     let server: URL
     let cliSessionsSync: CliSessionsSyncModel
-    private let onAPIError: (Error) -> Void
 
     var isLoadingServerSettings = false
     var serverVersion: String?
@@ -23,9 +22,8 @@ import SwiftUI
     var showsDefaultModelPicker = false
     var showsDefaultProfilePicker = false
 
-    init(server: URL, onAPIError: @escaping (Error) -> Void) {
+    init(server: URL) {
         self.server = server
-        self.onAPIError = onAPIError
         cliSessionsSync = CliSessionsSyncModel(server: server) { value in
             let client = APIClient(baseURL: server)
             _ = try await client.updateSettings(showCliSessions: value)
@@ -65,7 +63,6 @@ import SwiftUI
                 serverSettingsError = String(localized: "Unknown")
             }
         } catch {
-            onAPIError(error)
             serverSettingsError = String(localized: "Unavailable")
         }
 
@@ -112,7 +109,6 @@ import SwiftUI
             serverUpdateState = response.webuiUpdateState
             forcedCheckOutcome = response.forcedCheckOutcome
         } catch {
-            onAPIError(error)
             forcedCheckOutcome = .error
         }
 
@@ -138,7 +134,6 @@ import SwiftUI
         do {
             response = try await client.applyUpdate(target: "webui")
         } catch {
-            onAPIError(error)
             updateApplyMessage = String(localized: "Could not reach the server to start the update.")
             updateApplyPhase = .failed
             return

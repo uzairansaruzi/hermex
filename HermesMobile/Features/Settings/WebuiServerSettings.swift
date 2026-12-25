@@ -46,7 +46,7 @@ struct WebuiServerSections: View {
 
         Section {
             NavigationLink {
-                ArchivedSessionsView(server: server, onAPIError: authManager.handleAPIError)
+                ArchivedSessionsView(server: server)
             } label: {
                 SettingsLabel(title: String(localized: "Archived Sessions"), systemImage: "archivebox")
             }
