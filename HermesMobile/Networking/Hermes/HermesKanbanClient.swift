@@ -24,26 +24,18 @@ struct HermesKanbanClient: KanbanDataClient {
     }
 
     func kanbanBoard(_ request: KanbanBoardRequest) async throws -> KanbanBoardSnapshot {
-        let snapshot: KanbanBoardSnapshot = try await read(.kanbanBoard(
+        var snapshot: KanbanBoardSnapshot = try await read(.kanbanBoard(
             board: request.board,
             tenant: request.tenant,
             includeArchived: request.includeArchived
         ))
-        let changed = request.since.map { $0 != snapshot.latestEventID } ?? snapshot.changed
-        let assignee = (request.onlyMine ? mine : request.assignee).flatMap { $0.isEmpty ? nil : $0 }
-        guard assignee != nil || changed != snapshot.changed else { return snapshot }
-        return KanbanBoardSnapshot(
-            columns: assignee.map { assignee in
-                snapshot.columns?.map { column in
-                    KanbanColumn(name: column.name, cards: column.cards?.filter { $0.assignee == assignee })
-                }
-            } ?? snapshot.columns,
-            tenants: snapshot.tenants,
-            assignees: snapshot.assignees,
-            changed: changed,
-            latestEventID: snapshot.latestEventID,
-            readOnly: snapshot.readOnly
-        )
+        if let since = request.since { snapshot.changed = since != snapshot.latestEventID }
+        if let assignee = request.onlyMine ? mine : request.assignee, !assignee.isEmpty {
+            snapshot.columns = snapshot.columns?.map { column in
+                KanbanColumn(name: column.name, cards: column.cards?.filter { $0.assignee == assignee })
+            }
+        }
+        return snapshot
     }
 
     func kanbanStats(board: String) async throws -> KanbanStats {

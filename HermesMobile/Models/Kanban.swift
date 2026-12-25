@@ -195,25 +195,9 @@ struct KanbanBoardRequest: Equatable, Sendable {
     let board: String
     var tenant: String?
     var assignee: String?
-    var includeArchived: Bool
-    var onlyMine: Bool
+    var includeArchived = false
+    var onlyMine = false
     var since: Int?
-
-    init(
-        board: String,
-        tenant: String? = nil,
-        assignee: String? = nil,
-        includeArchived: Bool = false,
-        onlyMine: Bool = false,
-        since: Int? = nil
-    ) {
-        self.board = board
-        self.tenant = tenant
-        self.assignee = assignee
-        self.includeArchived = includeArchived
-        self.onlyMine = onlyMine
-        self.since = since
-    }
 
     var queryItems: [URLQueryItem] {
         var items = [URLQueryItem(name: "board", value: board)]
@@ -333,7 +317,7 @@ enum KanbanDispatchResponseError: Error, Equatable, Sendable {
 }
 
 struct KanbanConfiguration: Decodable, Equatable, Sendable {
-    let columns: [String]?
+    var columns: [String]?
     let assignees: [String]?
     let readOnly: Bool?
 
@@ -351,14 +335,10 @@ struct KanbanConfiguration: Decodable, Equatable, Sendable {
         readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
     }
 
-    private init(copying configuration: KanbanConfiguration, columns: [String]) {
-        self.columns = columns
-        assignees = configuration.assignees
-        readOnly = configuration.readOnly
-    }
-
     func adoptingColumns(of snapshot: KanbanBoardSnapshot) -> KanbanConfiguration {
-        KanbanConfiguration(copying: self, columns: (snapshot.columns ?? []).compactMap(\.name))
+        var copy = self
+        copy.columns = (snapshot.columns ?? []).compactMap(\.name)
+        return copy
     }
 }
 
@@ -424,32 +404,16 @@ struct KanbanBoard: Decodable, Equatable, Sendable {
 }
 
 struct KanbanBoardSnapshot: Decodable, Equatable, Sendable {
-    let columns: [KanbanColumn]?
+    var columns: [KanbanColumn]?
     let tenants: [String]?
     let assignees: [String]?
-    let changed: Bool?
+    var changed: Bool?
     let latestEventID: Int?
     let readOnly: Bool?
 
     enum CodingKeys: String, CodingKey {
         case columns, tenants, assignees, changed, readOnly
         case latestEventID = "latestEventId"
-    }
-
-    init(
-        columns: [KanbanColumn]?,
-        tenants: [String]?,
-        assignees: [String]?,
-        changed: Bool?,
-        latestEventID: Int?,
-        readOnly: Bool?
-    ) {
-        self.columns = columns
-        self.tenants = tenants
-        self.assignees = assignees
-        self.changed = changed
-        self.latestEventID = latestEventID
-        self.readOnly = readOnly
     }
 
     init(from decoder: Decoder) throws {
@@ -487,7 +451,7 @@ struct KanbanColumn: Decodable, Equatable, Sendable {
 struct KanbanCard: Decodable, Equatable, Sendable {
     let cardID: String?
     let title: String?
-    let status: KanbanStatus?
+    var status: KanbanStatus?
     let assignee: String?
     let body: String?
     let tenant: String?
@@ -500,10 +464,10 @@ struct KanbanCard: Decodable, Equatable, Sendable {
     let workspacePath: String?
     let skills: [String]?
     let maxRuntimeSeconds: Int?
-    let currentRunID: String?
-    let claimLock: String?
-    let claimExpires: String?
-    let workerID: String?
+    var currentRunID: String?
+    var claimLock: String?
+    var claimExpires: String?
+    var workerID: String?
     let modelOverride: String?
     let providerOverride: String?
     let reasoningEffort: String?
@@ -519,54 +483,6 @@ struct KanbanCard: Decodable, Equatable, Sendable {
         case claimLock, claimExpires
         case workerID = "workerPid"
         case startedAt, currentRunStartedAt
-    }
-
-    init(
-        cardID: String?,
-        title: String?,
-        status: KanbanStatus?,
-        assignee: String?,
-        body: String?,
-        tenant: String?,
-        priority: Int?,
-        commentCount: Int?,
-        linkCounts: KanbanLinkCounts?,
-        age: KanbanCardAge?,
-        createdAt: String?,
-        workspaceKind: String?,
-        workspacePath: String?,
-        skills: [String]?,
-        maxRuntimeSeconds: Int?,
-        currentRunID: String?,
-        claimLock: String?,
-        claimExpires: String?,
-        workerID: String?,
-        modelOverride: String? = nil,
-        providerOverride: String? = nil,
-        reasoningEffort: String? = nil
-    ) {
-        self.cardID = cardID
-        self.title = title
-        self.status = status
-        self.assignee = assignee
-        self.body = body
-        self.tenant = tenant
-        self.priority = priority
-        self.commentCount = commentCount
-        self.linkCounts = linkCounts
-        self.age = age
-        self.createdAt = createdAt
-        self.workspaceKind = workspaceKind
-        self.workspacePath = workspacePath
-        self.skills = skills
-        self.maxRuntimeSeconds = maxRuntimeSeconds
-        self.currentRunID = currentRunID
-        self.claimLock = claimLock
-        self.claimExpires = claimExpires
-        self.workerID = workerID
-        self.modelOverride = modelOverride
-        self.providerOverride = providerOverride
-        self.reasoningEffort = reasoningEffort
     }
 
     init(from decoder: Decoder) throws {
@@ -616,30 +532,15 @@ struct KanbanCard: Decodable, Equatable, Sendable {
     }
 
     func replacingStatus(_ status: String) -> KanbanCard {
-        KanbanCard(
-            cardID: cardID,
-            title: title,
-            status: KanbanStatus(rawValue: status),
-            assignee: assignee,
-            body: body,
-            tenant: tenant,
-            priority: priority,
-            commentCount: commentCount,
-            linkCounts: linkCounts,
-            age: age,
-            createdAt: createdAt,
-            workspaceKind: workspaceKind,
-            workspacePath: workspacePath,
-            skills: skills,
-            maxRuntimeSeconds: maxRuntimeSeconds,
-            currentRunID: status == "running" ? currentRunID : nil,
-            claimLock: status == "running" ? claimLock : nil,
-            claimExpires: status == "running" ? claimExpires : nil,
-            workerID: status == "running" ? workerID : nil,
-            modelOverride: modelOverride,
-            providerOverride: providerOverride,
-            reasoningEffort: reasoningEffort
-        )
+        var copy = self
+        copy.status = KanbanStatus(rawValue: status)
+        if status != "running" {
+            copy.currentRunID = nil
+            copy.claimLock = nil
+            copy.claimExpires = nil
+            copy.workerID = nil
+        }
+        return copy
     }
 }
 

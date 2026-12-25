@@ -2177,34 +2177,20 @@ final class KanbanFeatureState {
     }
 
     private func replaceCardInSnapshot(_ card: KanbanCard) {
-        guard let snapshot, let cardID = normalized(card.cardID),
-              let destination = normalized(card.status?.rawValue) else { return }
+        guard let snapshot else { return }
         markBoardActivity()
-        var destinationFound = false
-        var columns = (snapshot.columns ?? []).map { column in
-            var cards = (column.cards ?? []).filter { normalized($0.cardID) != cardID }
-            if column.name == destination {
-                cards.append(card)
-                destinationFound = true
-            }
-            return KanbanColumn(name: column.name, cards: cards)
-        }
-        if !destinationFound, destination != "archived" || includeArchived {
-            columns.append(KanbanColumn(name: destination, cards: [card]))
-        }
-        self.snapshot = snapshotReplacingColumns(snapshot, columns: columns)
+        self.snapshot = snapshotReplacing(card, in: snapshot)
     }
 
     private func removeCardFromSnapshot(_ cardID: String) {
         guard let snapshot else { return }
         markBoardActivity()
-        let columns = (snapshot.columns ?? []).map { column in
+        self.snapshot?.columns = (snapshot.columns ?? []).map { column in
             KanbanColumn(
                 name: column.name,
                 cards: (column.cards ?? []).filter { normalized($0.cardID) != cardID }
             )
         }
-        self.snapshot = snapshotReplacingColumns(snapshot, columns: columns)
     }
 
     private func applyingPendingOptimism(to response: KanbanBoardSnapshot) -> KanbanBoardSnapshot {
@@ -2236,21 +2222,9 @@ final class KanbanFeatureState {
         if !destinationFound, destination != "archived" || includeArchived {
             columns.append(KanbanColumn(name: destination, cards: [card]))
         }
-        return snapshotReplacingColumns(snapshot, columns: columns)
-    }
-
-    private func snapshotReplacingColumns(
-        _ snapshot: KanbanBoardSnapshot,
-        columns: [KanbanColumn]
-    ) -> KanbanBoardSnapshot {
-        KanbanBoardSnapshot(
-            columns: columns,
-            tenants: snapshot.tenants,
-            assignees: snapshot.assignees,
-            changed: snapshot.changed,
-            latestEventID: snapshot.latestEventID,
-            readOnly: snapshot.readOnly
-        )
+        var copy = snapshot
+        copy.columns = columns
+        return copy
     }
 
     private func isDefinitiveWriteFailure(_ error: Error) -> Bool {
