@@ -282,44 +282,22 @@ final class MarkdownMathRendererTests: XCTestCase {
         XCTAssertNil(highlighter.cachedHighlight(for: request))
     }
 
-    func testMarkdownPlainCodeFormatterPreservesVisibleBlankLines() {
-        let lines = MarkdownPlainCodeFormatter.lines(in: "first\n\nthird")
-
-        XCTAssertEqual(lines.count, 3)
-        XCTAssertEqual(lines[0].segments.map(\.text), ["first"])
-        XCTAssertEqual(lines[1].segments.map(\.text), [" "])
-        XCTAssertEqual(lines[2].segments.map(\.text), ["third"])
+    func testCodeTextPreservesVisibleBlankLines() {
+        XCTAssertEqual(CodeText.plain("first\n\nthird").lines, [.plain("first"), .plain(" "), .plain("third")])
     }
 
-    func testMarkdownPlainCodeFormatterSegmentsVeryLongLines() {
-        let longLine = String(repeating: "x", count: MarkdownPlainCodeFormatter.maxSegmentLength + 12)
-        let lines = MarkdownPlainCodeFormatter.lines(in: longLine)
-
-        XCTAssertEqual(lines.count, 1)
-        XCTAssertEqual(lines[0].segments.count, 2)
-        XCTAssertEqual(lines[0].segments[0].text.count, MarkdownPlainCodeFormatter.maxSegmentLength)
-        XCTAssertEqual(lines[0].segments[1].text.count, 12)
-    }
-
-    func testMarkdownAttributedCodeFormatterSegmentsVeryLongHighlightedLines() {
-        let longLine = String(repeating: "x", count: MarkdownAttributedCodeFormatter.maxSegmentLength + 12)
+    func testCodeTextSegmentsVeryLongHighlightedLines() {
+        let longLine = String(repeating: "x", count: CodeText.maxSegmentLength + 12)
         let attributedCode = NSMutableAttributedString(string: "first\n\(longLine)")
         attributedCode.addAttribute(.foregroundColor, value: UIColor.systemPink, range: NSRange(location: 0, length: 5))
 
-        let lines = MarkdownAttributedCodeFormatter.lines(in: attributedCode)
+        let lines = CodeText.highlighted(attributedCode).lines
 
         XCTAssertEqual(lines.count, 2)
-        XCTAssertEqual(lines[0].segments.map(\.attributedText.string), ["first"])
-        XCTAssertEqual(
-            lines[0].segments[0].attributedText.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor,
-            .systemPink
-        )
-        XCTAssertEqual(lines[1].segments.count, 2)
-        XCTAssertEqual(
-            lines[1].segments[0].attributedText.string.count,
-            MarkdownAttributedCodeFormatter.maxSegmentLength
-        )
-        XCTAssertEqual(lines[1].segments[1].attributedText.string.count, 12)
+        XCTAssertEqual(lines[0].segments, [.highlighted(NSAttributedString(
+            string: "first", attributes: [.foregroundColor: UIColor.systemPink]
+        ))])
+        XCTAssertEqual(lines[1].segments.map(\.string.count), [CodeText.maxSegmentLength, 12])
     }
 
     func testJoinedHighlightedCodeLinesKeepTheirTextAndColors() {
@@ -330,12 +308,12 @@ final class MarkdownMathRendererTests: XCTestCase {
             code.append(NSAttributedString(string: "line \(row)", attributes: [.foregroundColor: color]))
         }
 
-        let lines = MarkdownAttributedCodeFormatter.joinedLines(in: code)
+        let lines = CodeText.highlighted(code).joinedLines
         XCTAssertLessThan(lines.count, 10, "Each line drawn adds to the cost of every streamed update")
         let joined = NSMutableAttributedString()
         for line in lines {
             if joined.length > 0 { joined.append(NSAttributedString(string: "\n")) }
-            line.segments.forEach { joined.append($0.attributedText) }
+            for case let .highlighted(text) in line.segments { joined.append(text) }
         }
 
         XCTAssertEqual(joined, code)

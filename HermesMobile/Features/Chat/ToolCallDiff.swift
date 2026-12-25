@@ -278,7 +278,7 @@ struct ToolCallDiff: Equatable {
 
     private static func lines(of text: String) -> [String] {
         guard !text.isEmpty else { return [] }
-        return MarkdownPlainCodeFormatter.rawLines(in: droppingFinalLineBreak(text))
+        return CodeText.rawLines(in: droppingFinalLineBreak(text)).map(String.init)
     }
 
     private static func droppingFinalLineBreak(_ text: String) -> String {

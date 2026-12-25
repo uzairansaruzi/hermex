@@ -13,7 +13,7 @@ struct MarkdownDiffLine: Equatable, Identifiable {
     let id: Int
     let kind: MarkdownDiffLineKind
     let text: String
-    let segments: [MarkdownPlainCodeSegment]
+    let segments: [CodeText]
 }
 
 struct MarkdownDiffDocument: Equatable {
@@ -84,7 +84,7 @@ enum MarkdownDiffFormatter {
         var deletions = 0
         var remaining: (old: Int, new: Int)?
 
-        for (index, text) in MarkdownPlainCodeFormatter.rawLines(in: code).enumerated() {
+        for (index, text) in CodeText.rawLines(in: code).map(String.init).enumerated() {
             let kind: MarkdownDiffLineKind
             if text.hasPrefix("@@") {
                 kind = .hunk
@@ -113,7 +113,7 @@ enum MarkdownDiffFormatter {
                     id: index,
                     kind: kind,
                     text: text,
-                    segments: MarkdownPlainCodeFormatter.segments(in: text)
+                    segments: CodeText.plain(text.isEmpty ? " " : text).segments
                 )
             )
         }
@@ -205,7 +205,7 @@ struct DiffCodeBlockText: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
         } else {
-            UnwrappedCodeLine(segments: line.segments, text: \.text) { Text(verbatim: $0.text) }
+            UnwrappedCodeLine(segments: line.segments)
         }
     }
 
