@@ -122,6 +122,7 @@ final class ResponseSelectionTests: XCTestCase {
         let short = (5...20).map { "line\($0) = \($0)" }
         let code = ["line1 = 1", "", "line3 = 3", long] + short
         let input = await selectionInput(for: "```\n\(code.joined(separator: "\n"))\n```")
+        XCTAssertLessThan(input.leaves.allObjects.count, code.count / 2, "Each view adds to the cost of every streamed update")
         input.selectAll(nil)
         let text = try XCTUnwrap(input.text(in: XCTUnwrap(input.selectedTextRange))) as NSString
         XCTAssertEqual(text.components(separatedBy: "\n").map { $0 == " " ? "" : $0 }.prefix(code.count), code[...])

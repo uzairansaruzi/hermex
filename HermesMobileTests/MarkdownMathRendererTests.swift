@@ -342,8 +342,10 @@ final class MarkdownMathRendererTests: XCTestCase {
             code.append(NSAttributedString(string: "line \(row)", attributes: [.foregroundColor: color]))
         }
 
+        let lines = MarkdownAttributedCodeFormatter.joinedLines(in: code)
+        XCTAssertLessThan(lines.count, 10, "Each line drawn adds to the cost of every streamed update")
         let joined = NSMutableAttributedString()
-        for line in MarkdownAttributedCodeFormatter.joinedLines(in: code) {
+        for line in lines {
             if joined.length > 0 { joined.append(NSAttributedString(string: "\n")) }
             line.segments.forEach { joined.append($0.attributedText) }
         }
