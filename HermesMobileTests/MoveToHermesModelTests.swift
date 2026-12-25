@@ -12,7 +12,7 @@ final class MoveToHermesModelTests: XCTestCase {
     private var auth: AuthManager!
     private var host: MoveHermesHost!
     private var drafts: ChatDraftStore!
-    private var draftFile: ModelDrafts!
+    private var draftFile: BotMemoryDrafts!
     private var pairingReads = 0
     private var liveActivities: Set<String> = []
     private var notices: MoveToHermesNotices!
@@ -23,7 +23,7 @@ final class MoveToHermesModelTests: XCTestCase {
         try keychain.save(webui.absoluteString, forKey: .serverURL)
         relaunch()
         host = MoveHermesHost()
-        draftFile = ModelDrafts()
+        draftFile = BotMemoryDrafts()
         drafts = ChatDraftStore(persistence: draftFile)
         pairingReads = 0
         liveActivities = []
@@ -786,7 +786,7 @@ final class MoveToHermesModelTests: XCTestCase {
         }
         environment.webuiConfiguration = configuration
         environment.cookies = { _ in [] }
-        environment.registrar = { ModelRegistrar() }
+        environment.registrar = { RunnerRegistrar(sourcePaired: true) }
         environment.drafts = { [unowned self] in drafts }
         return environment
     }
@@ -851,20 +851,4 @@ final class MoveToHermesModelTests: XCTestCase {
                                         kind: .hermes, movedWebuiServers: [record])
         return (source, [source, destination])
     }
-}
-
-@MainActor private final class ModelRegistrar: PushPairingCopying {
-    func pairing(for server: URL) -> PushPairing? {
-        guard server.host == "webui.example" else { return nil }
-        return PushPairing(relayURL: URL(string: "https://relay.example")!, installKey: String(repeating: "a", count: 64), previewKey: "k")
-    }
-    func copyPairing(from source: URL, to destination: URL, matching install: PushPairing,
-                     isConfigured: @escaping @MainActor (URL) -> Bool) async throws -> MovePushPairingOutcome { .copied }
-}
-
-private actor ModelDrafts: ChatDraftPersisting {
-    private var values: [ChatDraftKey: ChatDraft] = [:]
-    func seed(_ drafts: [ChatDraftKey: ChatDraft]) { values = drafts }
-    func load() -> [ChatDraftKey: ChatDraft] { values }
-    func write(_ drafts: [ChatDraftKey: ChatDraft]) throws { values = drafts }
 }

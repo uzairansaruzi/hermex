@@ -358,7 +358,7 @@ import XCTest
 
         wire.roster = [row("keep")]
         wire.emit("sessions.changed")
-        await settle(inbox) { $0.profiles.map(\.id) == ["keep"] }
+        await waitUntil("the kept bot") { inbox.profiles.map(\.id) == ["keep"] }
 
         let root = { (id: UUID, profile: String) in
             try CacheStore.cachedHermesBotChatRoot(serverURL: self.server, connectionID: id, profile: profile, in: context)
@@ -398,8 +398,11 @@ import XCTest
         XCTAssertEqual(purged, 0)
         XCTAssertEqual(wire.listCalls, 1, "no automatic retry or re-read")
 
+        wire.roster.append(row("new"))
         wire.emit("sessions.changed")
-        await settle(inbox) { $0.profiles.map(\.id) == ["triage"] && wire.listCalls == 2 }
+        await waitUntil("the second roster") { inbox.profiles.count == 2 }
+        XCTAssertEqual(Set(inbox.profiles.map(\.id)), ["triage", "new"])
+        XCTAssertEqual(wire.listCalls, 2)
         XCTAssertEqual(purged, 0)
     }
 
@@ -414,7 +417,7 @@ import XCTest
         XCTAssertEqual(purged, [], "nothing is dropped on a guess")
 
         wire.emit("sessions.changed")
-        await settle(inbox) { $0.profiles.map(\.id) == ["keep"] }
+        await waitUntil("the kept bot") { inbox.profiles.map(\.id) == ["keep"] }
         XCTAssertEqual(purged, ["triage"], "the host confirmed the bot is gone, so its drafts and cache go too")
         XCTAssertEqual(BotUnreadStore(defaults: defaults).load(connectionID: inbox.connection!.id).keys.sorted(), ["keep"])
     }
@@ -432,19 +435,6 @@ import XCTest
         let creator = BotCreator(server: server, connection: connection, roster: roster.compactMap(BotProfile.init),
                                  source: source, store: store, makeWire: { _ in wire }, onCreated: onCreated)
         return (creator, wire)
-    }
-
-    private func settle(_ inbox: BotInbox, until condition: @escaping @MainActor (BotInbox) -> Bool) async {
-        let done = expectation(description: "inbox settled")
-        Task { @MainActor in
-            while !condition(inbox) {
-                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    withObservationTracking { _ = condition(inbox) } onChange: { continuation.resume() }
-                }
-            }
-            done.fulfill()
-        }
-        await fulfillment(of: [done], timeout: 5)
     }
 
     private func makeInbox(wires: [BotInboxFixtureWire], purge: @escaping @MainActor (UUID, String) async -> Void) throws -> BotInbox {

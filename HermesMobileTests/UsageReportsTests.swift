@@ -13,8 +13,8 @@ final class UsageReportsTests: XCTestCase {
         super.setUp()
         UsageReportFixture.reset()
         servers = [
-            Self.server("https://mac.tail1234.ts.net:9119", kind: .hermes, version: "0.14.2"),
-            Self.server("https://webui.example.com", kind: .webui, version: nil),
+            account(URL(string: "https://mac.tail1234.ts.net:9119")!, .hermes, version: "0.14.2"),
+            account(URL(string: "https://webui.example.com")!, .webui),
         ]
     }
 
@@ -48,7 +48,7 @@ final class UsageReportsTests: XCTestCase {
     }
 
     func testReportNamesNoServerAndReportsOnlyPlainReleases() throws {
-        servers.append(Self.server("https://canary.example.org", kind: .hermes, version: "0.21.4+canary.my-host"))
+        servers.append(account(URL(string: "https://canary.example.org")!, .hermes, version: "0.21.4+canary.my-host"))
         let report = UsageReport(version: 1, tallies: UsageTallies(week: UsageWeekID(containing: now)),
                                  firstReportOfMonth: true, installDate: now, device: device, servers: servers,
                                  settings: .init(pushEnabled: false, appLock: false))
@@ -63,9 +63,9 @@ final class UsageReportsTests: XCTestCase {
 
     func testOnlyFormatTwoReportsEachServersGateway() throws {
         servers[0].hermesGateway = .webapp
-        servers.append(Self.server("https://dash.example.org", kind: .hermes, version: "0.21.5"))
+        servers.append(account(URL(string: "https://dash.example.org")!, .hermes, version: "0.21.5"))
         servers[2].hermesGateway = .dashboard
-        servers.append(Self.server("https://new.example.org", kind: .hermes, version: "0.21.5"))
+        servers.append(account(URL(string: "https://new.example.org")!, .hermes, version: "0.21.5"))
         func report(_ version: Int) -> UsageReport {
             UsageReport(version: version, tallies: UsageTallies(week: UsageWeekID(containing: now)),
                         firstReportOfMonth: true, installDate: now, device: device, servers: servers,
@@ -217,12 +217,6 @@ final class UsageReportsTests: XCTestCase {
                      readSettings: { _ in .init(pushEnabled: true, appLock: false) },
                      device: device ?? { [device = self.device] in device },
                      session: URLSession(configuration: UsageReportFixture.configuration()), buildSends: true)
-    }
-
-    private static func server(_ url: String, kind: ServerKind, version: String?) -> ServerAccount {
-        ServerAccount(id: url, urlString: url, displayName: "My Mac", initials: "MM",
-                      headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: .distantPast, updatedAt: .distantPast,
-                      kind: kind, serverVersion: version)
     }
 }
 

@@ -1,4 +1,3 @@
-import UserNotifications
 import XCTest
 @testable import HermesMobile
 
@@ -214,7 +213,7 @@ final class MoveToHermesCommitTests: XCTestCase {
         XCTAssertNotEqual(copy.notificationGeneration, stored.notificationGeneration)
         XCTAssertEqual(harness.store.pairings[source], stored)
         XCTAssertEqual(harness.reads, 1)
-        XCTAssertEqual(harness.relay.calls, 0)
+        XCTAssertEqual(harness.relayCalls, 0)
     }
 
     func testAnotherHostCopiesNothing() async throws {
@@ -225,7 +224,7 @@ final class MoveToHermesCommitTests: XCTestCase {
 
         XCTAssertEqual(outcome, .differentInstall)
         XCTAssertNil(harness.store.pairings[destination])
-        XCTAssertEqual(harness.relay.calls, 0)
+        XCTAssertEqual(harness.relayCalls, 0)
     }
 
     func testAnExistingDestinationPairingStaysAndTheHostIsNeverRead() async throws {
@@ -241,7 +240,7 @@ final class MoveToHermesCommitTests: XCTestCase {
         let unpaired = await harness.carry(source, destination, reads: pairing(install: "a"))
         XCTAssertEqual(unpaired, .sourceUnpaired)
         XCTAssertEqual(harness.reads, 0)
-        XCTAssertEqual(harness.relay.calls, 0)
+        XCTAssertEqual(harness.relayCalls, 0)
     }
 
     func testAnUnreadableHostOrARemovedDestinationCopiesNothing() async throws {
@@ -253,7 +252,7 @@ final class MoveToHermesCommitTests: XCTestCase {
         let removed = await harness.carry(source, destination, reads: pairing(install: "a"), configured: false)
         XCTAssertEqual(removed, .unchecked)
         XCTAssertNil(harness.store.pairings[destination], "No hidden pairing for a server that went")
-        XCTAssertEqual(harness.relay.calls, 0)
+        XCTAssertEqual(harness.relayCalls, 0)
     }
 
     private func connection(password: String = "secret") -> BotConnection {
@@ -304,6 +303,8 @@ final class MoveToHermesCommitTests: XCTestCase {
 final class FailingKeychain: KeychainStoring {
     struct WriteFailed: Error {}
     var failingKeys: Set<KeychainStore.Key> = []
+    var scopedSavesToRefuse = 0
+    var scopedLoadsToRefuse = 0
     private let base = InMemoryKeychainStore()
 
     func save(_ value: String, forKey key: KeychainStore.Key) throws {
@@ -314,20 +315,25 @@ final class FailingKeychain: KeychainStoring {
     func delete(_ key: KeychainStore.Key) throws { try base.delete(key) }
     func save(_ value: String, forKey key: KeychainStore.Key, scope: String) throws {
         if failingKeys.contains(key) { throw WriteFailed() }
+        if scopedSavesToRefuse > 0 { scopedSavesToRefuse -= 1; throw WriteFailed() }
         try base.save(value, forKey: key, scope: scope)
     }
-    func load(_ key: KeychainStore.Key, scope: String) throws -> String? { try base.load(key, scope: scope) }
+    func load(_ key: KeychainStore.Key, scope: String) throws -> String? {
+        if scopedLoadsToRefuse > 0 { scopedLoadsToRefuse -= 1; throw URLError(.cannotOpenFile) }
+        return try base.load(key, scope: scope)
+    }
     func delete(_ key: KeychainStore.Key, scope: String) throws { try base.delete(key, scope: scope) }
     func scopedValue(_ key: KeychainStore.Key, scope: String) -> String? { base.scopedValue(key, scope: scope) }
 }
 
 @MainActor
 private final class PairingHarness {
-    let store = MemoryPairingStore()
-    let relay = CountingRelay()
+    let store = InMemoryPushPairingStore()
+    let relay = RecordingPushRelay()
     private(set) var reads = 0
-    private lazy var registrar = PushRegistrar(store: store, relay: relay, remoteNotifications: NoRemoteNotifications(),
-                                               authorization: NoAuthorization(), identity: nil)
+    private lazy var registrar = PushRegistrar(store: store, relay: relay, remoteNotifications: RecordingRemoteNotifications(),
+                                               authorization: SpyResponseCompletionNotificationScheduler(status: .denied), identity: nil)
+    var relayCalls: Int { relay.registrations.count + relay.deletions.count }
 
     func carry(_ source: URL, _ destination: URL, reads pairing: PushPairing?, configured: Bool = true) async -> MovePushPairingOutcome {
         await MovePushPairing.carry(from: source, to: destination, registrar: registrar,
@@ -337,32 +343,4 @@ private final class PairingHarness {
             return pairing
         }
     }
-}
-
-@MainActor
-private final class MemoryPairingStore: PushPairingStoring {
-    var pairings: [URL: PushPairing] = [:]
-    func pairing(for server: URL) throws -> PushPairing? { pairings[server] }
-    func save(_ pairing: PushPairing, for server: URL) throws { pairings[server] = pairing }
-    func remove(for server: URL) throws { pairings[server] = nil }
-    func allPairings() throws -> [URL: PushPairing] { pairings }
-}
-
-@MainActor
-private final class CountingRelay: PushRelayRegistering {
-    private(set) var calls = 0
-    func registerDevice(token: String, identity: PushBuildIdentity, pairing: PushPairing) async throws { calls += 1 }
-    func deleteDevice(token: String, pairing: PushPairing) async throws { calls += 1 }
-}
-
-@MainActor
-private struct NoRemoteNotifications: RemoteNotificationRegistering {
-    func registerForRemoteNotifications() {}
-    func unregisterForRemoteNotifications() {}
-}
-
-private struct NoAuthorization: ResponseCompletionNotificationScheduling {
-    func authorizationStatus() async -> UNAuthorizationStatus { .denied }
-    func requestAuthorization() async -> Bool { false }
-    func schedule(_ request: ResponseCompletionNotificationRequest) async {}
 }

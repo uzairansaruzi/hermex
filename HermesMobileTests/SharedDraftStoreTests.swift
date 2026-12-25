@@ -300,12 +300,6 @@ final class SharedDraftStoreTests: XCTestCase {
     private let hermes = URL(string: "https://studio.example:9119")!
     private let webui = URL(string: "https://webui.example")!
 
-    private func account(_ server: URL, _ kind: ServerKind) -> ServerAccount {
-        ServerAccount(id: server.absoluteString, urlString: server.absoluteString, displayName: "", initials: "",
-                      headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: Date(timeIntervalSince1970: 0),
-                      updatedAt: Date(timeIntervalSince1970: 0), kind: kind)
-    }
-
     private func reservation(_ draft: String, _ attachments: [SharedAttachmentImport] = []) -> SharedImportReservation {
         SharedImportReservation(itemID: UUID().uuidString, reservationID: UUID().uuidString, createdAt: Date(timeIntervalSince1970: 0),
                                 sharedImport: SharedImport(draft: draft, attachments: attachments))

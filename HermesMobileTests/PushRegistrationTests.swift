@@ -14,7 +14,7 @@ final class PushRegistrationTests: XCTestCase {
         let harness = Harness()
         harness.deliverTokenOnRegister("ab12")
         try await harness.registrar.enable(harness.pairing(install: installA), for: serverA)
-        let scheduler = CompletionScheduler()
+        let scheduler = SpyResponseCompletionNotificationScheduler(status: .authorized)
         func schedule(_ server: URL, _ outcome: ResponseCompletionOutcome = .completed) async -> Bool {
             await ResponseCompletionNotificationService.scheduleRunEndedIfAllowed(
                 outcome, sessionID: "same-id", title: "Chat", server: server,
@@ -30,7 +30,7 @@ final class PushRegistrationTests: XCTestCase {
         try await harness.registrar.disable(for: serverA)
         let disabled = await schedule(serverA)
         XCTAssertTrue(disabled)
-        XCTAssertEqual(scheduler.count, 2)
+        XCTAssertEqual(scheduler.scheduledRequests.count, 2)
     }
 
     func testForgetWipesTheKeysEvenWhenTheRelayCannotBeReached() async throws {
@@ -1226,7 +1226,7 @@ private final class Harness {
 }
 
 @MainActor
-private final class InMemoryPushPairingStore: PushPairingStoring {
+final class InMemoryPushPairingStore: PushPairingStoring {
     var pairings: [URL: PushPairing] = [:]
     var saveError: (any Error)?
     var failedSaveAttempts: Set<Int> = []
@@ -1248,7 +1248,7 @@ private final class InMemoryPushPairingStore: PushPairingStoring {
 }
 
 @MainActor
-private final class RecordingPushRelay: PushRelayRegistering {
+final class RecordingPushRelay: PushRelayRegistering {
     struct Registration: Equatable {
         let token: String
         let installKey: String
@@ -1303,7 +1303,7 @@ private final class RecordingPushRelay: PushRelayRegistering {
 }
 
 @MainActor
-private final class RecordingRemoteNotifications: RemoteNotificationRegistering {
+final class RecordingRemoteNotifications: RemoteNotificationRegistering {
     private(set) var registerCount = 0
     private(set) var unregisterCount = 0
     var onRegister: (() -> Void)?
@@ -1410,11 +1410,4 @@ private func XCTAssertThrowsErrorAsync<T, E: Error & Equatable>(
         await deleteHold?()
         if failure { throw PushRelayError.transport }
     }
-}
-
-private final class CompletionScheduler: ResponseCompletionNotificationScheduling {
-    var count = 0
-    func authorizationStatus() async -> UNAuthorizationStatus { .authorized }
-    func requestAuthorization() async -> Bool { true }
-    func schedule(_ request: ResponseCompletionNotificationRequest) async { count += 1 }
 }

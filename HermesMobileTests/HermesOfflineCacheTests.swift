@@ -384,7 +384,7 @@ import XCTest
         await visit.model.loadMessages(modelContext: context)
 
         let wire = HermesOfflineWire(rows: [row(1, "user", "Hi"), row(2, "assistant", "Hello."), row(3, "user", "Sent from Desktop")])
-        let connected = Gate()
+        let connected = QueryGate()
         wire.connectGate = connected
         let chat = makeChat(wire)
         let load = Task { await chat.model.loadMessages(modelContext: context) }
@@ -632,7 +632,7 @@ import XCTest
 
         let wire = HermesOfflineWire(rows: [row(1, "user", "Hi"), row(2, "assistant", "Hello."), row(3, "user", "Sent from Desktop")])
         wire.tip = "compacted"
-        let connected = Gate()
+        let connected = QueryGate()
         wire.connectGate = connected
         let chat = makeChat(wire, target: .canonicalChat(profile: "default"))
         let load = Task { await chat.model.loadMessages(modelContext: context) }
@@ -790,7 +790,7 @@ import XCTest
         let wire = HermesOfflineWire(rows: [])
         wire.canonicalRoot = "remade"
         wire.messagesFailure = BotFailure.rejected(502)
-        let connected = Gate()
+        let connected = QueryGate()
         wire.connectGate = connected
         let chat = makeChat(wire, target: .canonicalChat(profile: "default"))
         let load = Task { await chat.model.loadMessages(modelContext: context) }
@@ -891,7 +891,7 @@ import XCTest
     func testAReadUnderWayDuringAClearLeavesTheCacheEmpty() async throws {
         let context = try makeContext()
         let wire = HermesOfflineWire(rows: [row(1, "user", "Hi")])
-        let read = Gate()
+        let read = QueryGate()
         wire.messagesGate = read
         let asked = expectation(description: "the history read is out")
         asked.assertForOverFulfill = false
@@ -930,13 +930,13 @@ import XCTest
 
     private struct Chat {
         let model: ChatViewModel
-        let reconnect: Gate
+        let reconnect: QueryGate
     }
 
     private func makeChat(_ wire: HermesOfflineWire, target: ConversationTarget = .session(profile: "default", key: "tip"),
                           server: URL? = nil, botChatRoot: String? = nil, linkedRoot: String? = nil,
                           lineageRoot: String? = nil) -> Chat {
-        let gate = Gate()
+        let gate = QueryGate()
         let server = server ?? self.server
         let engine = HermesConversation(server: server, connection: connection, target: target, linkedRoot: linkedRoot,
                                         wire: wire, reconnectDelay: { _ in await gate.wait() })
@@ -967,7 +967,7 @@ import XCTest
     private let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
                                            username: "user", password: "secret")
     private var now = Date(timeIntervalSince1970: 1_790_000_000)
-    private var deadline = Gate()
+    private var deadline = QueryGate()
     private var returned: [(text: String, reason: HermesWaitingSend.Return)] = []
 
     func testAnOfflineSendWaitsThenGoesOutOnceOnReconnect() async throws {
@@ -985,7 +985,7 @@ import XCTest
         XCTAssertEqual(wire.prompts, [])
 
         wire.connectFailure = nil
-        let reply = Gate()
+        let reply = QueryGate()
         wire.submitGate = reply
         chat.reconnect.open()
         await waitUntil("it goes out") { chat.model.messages.last?.content == "Ship it" }
@@ -1023,11 +1023,11 @@ import XCTest
 
         wire.connectFailure = nil
         wire.submitFailure = URLError(.networkConnectionLost)
-        let reply = Gate()
+        let reply = QueryGate()
         wire.submitGate = reply
         chat.reconnect.open()
         await waitUntil("it goes out") { chat.model.messages.last?.content == "Ship it" }
-        wire.connectGate = Gate()
+        wire.connectGate = QueryGate()
         reply.open()
         await waitUntil("it came back") { chat.model.waitingSend == nil }
 
@@ -1058,7 +1058,7 @@ import XCTest
         XCTAssertEqual(returned.last?.reason, .expired)
         XCTAssertEqual(returned.last?.text, "Later\n\nShip it\n\nAnd this")
 
-        deadline = Gate()
+        deadline = QueryGate()
         _ = await chat.model.send("Much later", isPlainText: true)
         now += HermesWaitingSend.lifetime
         wire.connectFailure = nil
@@ -1117,7 +1117,7 @@ import XCTest
         let chat = makeChat(wire)
         await chat.model.loadMessages(modelContext: try makeContext())
         let key = try XCTUnwrap(chat.model.hermesDraftKey)
-        let connect = Gate()
+        let connect = QueryGate()
         wire.connectGate = connect
         wire.connectFailure = URLError(.notConnectedToInternet)
         chat.model.suspendStreamForBackground()
@@ -1211,11 +1211,11 @@ import XCTest
         let model: ChatViewModel
         let engine: HermesConversation
         let drafts: ChatDraftStore
-        let reconnect: Gate
+        let reconnect: QueryGate
     }
 
     private func makeChat(_ wire: HermesOfflineWire, persistence: any ChatDraftPersisting = BotMemoryDrafts()) -> Chat {
-        let gate = Gate()
+        let gate = QueryGate()
         let engine = HermesConversation(server: server, connection: connection, target: .session(profile: "default", key: "tip"),
                                         wire: wire, reconnectDelay: { _ in await gate.wait() })
         let drafts = ChatDraftStore(persistence: persistence, debounceDuration: .seconds(60))
@@ -1263,36 +1263,20 @@ private actor HookedDrafts: ChatDraftPersisting {
     }
 }
 
-@MainActor private final class Gate {
-    private var isOpen = false
-    private var waiting: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        guard !isOpen else { return }
-        await withCheckedContinuation { waiting.append($0) }
-    }
-
-    func open() {
-        isOpen = true
-        waiting.forEach { $0.resume() }
-        waiting = []
-    }
-}
-
 @MainActor private final class HermesOfflineWire: BotTestWire {
     var canonicalRoot = "root"
     var tip = "tip"
-    var connectGate: Gate?
+    var connectGate: QueryGate?
     var connectFailure: Error?
     var replayFailure: Error?
     var messagesFailure: Error?
-    var messagesGate: Gate?
+    var messagesGate: QueryGate?
     var onRead: (() -> Void)?
     var running = false
     var rows: [BotJSON]
     var earlierRows: [BotJSON] = []
     private(set) var prompts: [String] = []
-    var submitGate: Gate?
+    var submitGate: QueryGate?
     var submitFailure: Error?
 
     init(rows: [BotJSON]) { self.rows = rows }

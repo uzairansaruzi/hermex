@@ -165,8 +165,19 @@ private struct ScenePhased<Content: View>: View {
     var body: some View { content.environment(\.scenePhase, driver.phase) }
 }
 
+func account(_ server: URL, _ kind: ServerKind, named name: String = "", version: String? = nil, moved sources: [URL] = []) -> ServerAccount {
+    ServerAccount(id: server.absoluteString, urlString: server.absoluteString, displayName: name, initials: "",
+                  headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: Date(timeIntervalSince1970: 0),
+                  updatedAt: Date(timeIntervalSince1970: 0), kind: kind, serverVersion: version,
+                  movedWebuiServers: sources.map {
+                      MovedWebuiServer(sourceServerID: $0.absoluteString,
+                                       profiles: [MovedWebuiProfile(source: "default", destination: .hermes(profile: "work"))])
+                  })
+}
+
 actor BotMemoryDrafts: ChatDraftPersisting {
     var values: [ChatDraftKey: ChatDraft] = [:]
+    func seed(_ drafts: [ChatDraftKey: ChatDraft]) { values = drafts }
     func load() -> [ChatDraftKey: ChatDraft] { values }
     func write(_ drafts: [ChatDraftKey: ChatDraft]) { values = drafts }
 }

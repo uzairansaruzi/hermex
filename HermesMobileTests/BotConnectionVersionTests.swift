@@ -315,7 +315,9 @@ final class BotConnectionVersionTests: XCTestCase {
         XCTAssertNil(model.saved)
         XCTAssertEqual(model.errorMessage, BotFailure.rejected(401).localizedDescription)
 
-        let failing = BotConnectionSetup(server: server, store: BotConnectionStore(keychain: ConnectionSetupFailingKeychain()),
+        let keychain = FailingKeychain()
+        keychain.failingKeys = [.botConnection]
+        let failing = BotConnectionSetup(server: server, store: BotConnectionStore(keychain: keychain),
             makeWire: { _ in ConnectionSetupWire() }, discard: { _ in XCTFail("Failed save must not discard") })
         failing.address = "hermes.example"; failing.username = "me"; failing.password = "password"
         let saved = await failing.connect()
@@ -549,15 +551,6 @@ final class BotConnectionVersionTests: XCTestCase {
         return .object(["profiles": .array([])])
     }
     override func close() { closeCount += 1 }
-}
-
-private struct ConnectionSetupFailingKeychain: KeychainStoring {
-    func save(_ value: String, forKey key: KeychainStore.Key) throws { throw CocoaError(.fileWriteNoPermission) }
-    func load(_ key: KeychainStore.Key) throws -> String? { nil }
-    func delete(_ key: KeychainStore.Key) throws {}
-    func save(_ value: String, forKey key: KeychainStore.Key, scope: String) throws { throw CocoaError(.fileWriteNoPermission) }
-    func load(_ key: KeychainStore.Key, scope: String) throws -> String? { nil }
-    func delete(_ key: KeychainStore.Key, scope: String) throws {}
 }
 
 @MainActor final class BotHostStatusTests: XCTestCase {

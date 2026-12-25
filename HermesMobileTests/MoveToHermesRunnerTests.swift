@@ -10,7 +10,7 @@ final class MoveToHermesRunnerTests: XCTestCase {
     private var keychain: FailingKeychain!
     private var auth: AuthManager!
     private var host: MoveHermesHost!
-    private var drafts: RunnerDrafts!
+    private var drafts: BotMemoryDrafts!
     private var registrar: RunnerRegistrar!
     private var failingWrite: ((MoveToHermesJournal.Write) -> Bool)?
     private var duringRemoval: (@MainActor () async -> Void)?
@@ -30,7 +30,7 @@ final class MoveToHermesRunnerTests: XCTestCase {
             forgetPush: { [unowned self] _ in await self.duringRemoval?() }
         )
         host = MoveHermesHost()
-        drafts = RunnerDrafts()
+        drafts = BotMemoryDrafts()
         registrar = RunnerRegistrar()
         failingWrite = nil
         MoveWebuiFixture.reset()
@@ -690,10 +690,12 @@ final class MoveToHermesRunnerTests: XCTestCase {
     }
 }
 
-@MainActor private final class RunnerRegistrar: PushPairingCopying {
-    var sourcePaired = false
+@MainActor final class RunnerRegistrar: PushPairingCopying {
+    var sourcePaired: Bool
     private(set) var reads = 0
     var onRead: (() -> Void)?
+
+    init(sourcePaired: Bool = false) { self.sourcePaired = sourcePaired }
 
     func pairing(for server: URL) -> PushPairing? {
         guard sourcePaired, server.host == "webui.example" else { return nil }
@@ -710,12 +712,4 @@ final class MoveToHermesRunnerTests: XCTestCase {
         reads += 1
         onRead?()
     }
-}
-
-private actor RunnerDrafts: ChatDraftPersisting {
-    private(set) var values: [ChatDraftKey: ChatDraft] = [:]
-
-    func seed(_ drafts: [ChatDraftKey: ChatDraft]) { values = drafts }
-    func load() -> [ChatDraftKey: ChatDraft] { values }
-    func write(_ drafts: [ChatDraftKey: ChatDraft]) throws { values = drafts }
 }

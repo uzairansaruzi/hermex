@@ -6,12 +6,6 @@ import XCTest
     private let studio = URL(string: "https://studio.example")!
     private let webui = URL(string: "https://webui.example")!
 
-    private func account(_ server: URL, _ kind: ServerKind) -> ServerAccount {
-        ServerAccount(id: server.absoluteString, urlString: server.absoluteString, displayName: "", initials: "",
-                      headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: Date(timeIntervalSince1970: 0),
-                      updatedAt: Date(timeIntervalSince1970: 0), kind: kind)
-    }
-
     private func tap(_ server: URL, _ profile: String = "work") throws -> BotWidgetDestination {
         let url = try XCTUnwrap(BotWidgetDestination(serverKey: BotHistoryCache.Scope.key(server), profile: profile).url)
         XCTAssertNil(HermesDeepLink.botDestination(from: url), "Never read as a bot link")

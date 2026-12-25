@@ -499,7 +499,7 @@ import XCTest
 
     func testARotatedTokenTheKeychainRefusedIsSavedAtTheNextRotation() async throws {
         let server = URL(string: "https://hermes.example")!
-        let keychain = RefusingKeychain()
+        let keychain = FailingKeychain()
         try BotConnectionStore(keychain: keychain).save(oauthRecord(refreshToken: "refresh-0"), server: server)
         var refreshes = 0, pairings = 0
         let connections = HermesConnections(configuration: { HermesHostFixture.configuration { request in
@@ -515,10 +515,10 @@ import XCTest
             default: return nil
             }
         } }, keychain: keychain)
-        keychain.refusesScopedSaves = 1
+        keychain.scopedSavesToRefuse = 1
 
         let http = connections.connection(for: oauthRecord(refreshToken: "refresh-0"), server: server)
-        keychain.refusesScopedLoads = 1
+        keychain.scopedLoadsToRefuse = 1
         do { try await http.signIn(); XCTFail("Expected the Keychain read to fail") } catch {}
         XCTAssertEqual(refreshes, 0)
         _ = try await http.data(.pushPairing)
@@ -877,25 +877,6 @@ import XCTest
         do { try await body(); XCTFail("\(label): expected stale") }
         catch { XCTAssertEqual(error as? BotFailure, .stale, label) }
     }
-}
-
-private final class RefusingKeychain: KeychainStoring {
-    private let base = InMemoryKeychainStore()
-    var refusesScopedSaves = 0
-    var refusesScopedLoads = 0
-
-    func save(_ value: String, forKey key: KeychainStore.Key) throws { try base.save(value, forKey: key) }
-    func load(_ key: KeychainStore.Key) throws -> String? { try base.load(key) }
-    func delete(_ key: KeychainStore.Key) throws { try base.delete(key) }
-    func save(_ value: String, forKey key: KeychainStore.Key, scope: String) throws {
-        if refusesScopedSaves > 0 { refusesScopedSaves -= 1; throw URLError(.cannotWriteToFile) }
-        try base.save(value, forKey: key, scope: scope)
-    }
-    func load(_ key: KeychainStore.Key, scope: String) throws -> String? {
-        if refusesScopedLoads > 0 { refusesScopedLoads -= 1; throw URLError(.cannotOpenFile) }
-        return try base.load(key, scope: scope)
-    }
-    func delete(_ key: KeychainStore.Key, scope: String) throws { try base.delete(key, scope: scope) }
 }
 
 final class HermesHostFixture: URLProtocol {

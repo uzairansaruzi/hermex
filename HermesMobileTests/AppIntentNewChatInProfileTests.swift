@@ -15,9 +15,8 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func account(_ id: String, _ kind: ServerKind) -> ServerAccount {
-        ServerAccount(id: id, urlString: id, displayName: "", initials: "", headerLogoColorHex: HeaderLogoColor.defaultHex,
-                      createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 0), kind: kind)
+    private func account(_ id: String, _ kind: ServerKind, named name: String = "") -> ServerAccount {
+        HermesMobileTests.account(URL(string: id)!, kind, named: name)
     }
 
     func testTheProfileListComesOnlyFromAWebuiServer() throws {
@@ -32,12 +31,6 @@ final class AppIntentNewChatInProfileTests: XCTestCase {
                        "The webui server New Chat in Profile switches to")
         XCTAssertNil(profileServer("https://hermes.example", [hermes]))
         XCTAssertNil(profileServer(nil, [first]))
-    }
-
-    private func account(_ id: String, _ kind: ServerKind, named name: String) -> ServerAccount {
-        var named = account(id, kind)
-        named.displayName = name
-        return named
     }
 
     func testAHermesProfileIdNamesItsServerAndRoundTrips() throws {

@@ -1487,16 +1487,7 @@ import SwiftUI
     }
 
     private func settle(_ inbox: BotInbox, until condition: @escaping @MainActor (BotInbox) -> Bool) async {
-        let done = expectation(description: "inbox settled")
-        Task { @MainActor in
-            while !condition(inbox) {
-                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    withObservationTracking { _ = condition(inbox) } onChange: { continuation.resume() }
-                }
-            }
-            done.fulfill()
-        }
-        await fulfillment(of: [done], timeout: 5)
+        await waitUntil("inbox settled") { condition(inbox) }
     }
 }
 
