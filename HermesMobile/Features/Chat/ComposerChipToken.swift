@@ -63,14 +63,10 @@ struct ComposerChipCatalog: Equatable {
     private let filePaths: Set<String>
     let bots: [String: ComposerBotReference]
 
-    static let empty = ComposerChipCatalog(labelsBySlug: [:], filePaths: [])
+    static let empty = ComposerChipCatalog(labelsBySlug: [:], filePaths: [], bots: [:])
+}
 
-    private init(labelsBySlug: [String: String], filePaths: Set<String>, bots: [String: ComposerBotReference] = [:]) {
-        self.bots = bots
-        self.labelsBySlug = labelsBySlug
-        self.filePaths = filePaths
-    }
-
+extension ComposerChipCatalog {
     init(skills: [SkillSlashSuggestion], filePaths: Set<String> = [], bots: [String: ComposerBotReference] = [:]) {
         self.bots = bots
         var labels: [String: String] = [:]
@@ -114,27 +110,10 @@ enum ComposerChipTokenizer {
         var tokens: [ComposerChipToken] = []
         var index = 0
 
-        while index < text.length {
-            let marker = text.character(at: index)
-            guard marker == slash || marker == at,
-                  index == 0 || isWhitespaceOrNewline(text.character(at: index - 1))
-            else {
-                index += 1
-                continue
-            }
-
-            var end = index + 1
-            while end < text.length, isBodyUnit(text.character(at: end), after: marker) {
-                end += 1
-            }
-
-            guard end > index + 1 else {
-                index += 1
-                continue
-            }
-
-            let range = NSRange(location: index, length: end - index)
+        while let range = nextReference(in: text, from: index) {
             let source = text.substring(with: range)
+            let marker = text.character(at: range.location)
+            let end = range.upperBound
             index = end
 
             let body = String(source.dropFirst())
@@ -153,7 +132,7 @@ enum ComposerChipTokenizer {
                 label = String(body.split(separator: "/").last ?? Substring(body))
             }
 
-            let isClosed = end < text.length && isWhitespaceOrNewline(text.character(at: end))
+            let isClosed = end < text.length && text.character(at: end).isWhitespaceOrNewline
             let isPreservedTail = end == text.length
                 && (isComplete || previous.contains { $0.range == range && $0.source == source })
             guard isClosed || isPreservedTail else { continue }
@@ -167,7 +146,7 @@ enum ComposerChipTokenizer {
                 let range = mention.range
                 let source = text.substring(with: range)
                 let end = range.upperBound
-                let isClosed = end < text.length && isWhitespaceOrNewline(text.character(at: end))
+                let isClosed = end < text.length && text.character(at: end).isWhitespaceOrNewline
                 let isPreservedTail = end == text.length
                     && (isComplete || previous.contains { $0.range == range && $0.source == source })
                 guard isClosed || isPreservedTail,
@@ -209,45 +188,32 @@ enum ComposerChipTokenizer {
         var seen: Set<String> = []
         var index = 0
 
-        while index < text.length {
-            guard text.character(at: index) == at,
-                  index == 0 || isWhitespaceOrNewline(text.character(at: index - 1))
-            else {
-                index += 1
-                continue
-            }
-
-            var end = index + 1
-            while end < text.length, isBodyUnit(text.character(at: end), after: at) {
-                end += 1
-            }
-
-            let path = text.substring(with: NSRange(location: index + 1, length: end - index - 1))
-            let isClosed = end < text.length || isComplete
-            index = end
-
-            guard isClosed, !path.isEmpty, seen.insert(path).inserted else { continue }
-            candidates.append(path)
+        while let range = nextReference(in: text, from: index) {
+            index = range.upperBound
+            guard text.character(at: range.location) == at, index < text.length || isComplete else { continue }
+            let path = text.substring(with: NSRange(location: range.location + 1, length: range.length - 1))
+            if seen.insert(path).inserted { candidates.append(path) }
         }
 
         return candidates
     }
 
     static func mayContainReference(_ draft: String) -> Bool {
-        let text = draft as NSString
-        var index = 0
+        nextReference(in: draft as NSString, from: 0) != nil
+    }
 
-        while index < text.length - 1 {
+    private static func nextReference(in text: NSString, from start: Int) -> NSRange? {
+        var index = start
+        while index < text.length {
             let marker = text.character(at: index)
-            if marker == slash || marker == at,
-               index == 0 || isWhitespaceOrNewline(text.character(at: index - 1)),
-               isBodyUnit(text.character(at: index + 1), after: marker) {
-                return true
+            if marker == slash || marker == at, index == 0 || text.character(at: index - 1).isWhitespaceOrNewline {
+                var end = index + 1
+                while end < text.length, isBodyUnit(text.character(at: end), after: marker) { end += 1 }
+                if end > index + 1 { return NSRange(location: index, length: end - index) }
             }
             index += 1
         }
-
-        return false
+        return nil
     }
 
     private static func isBodyUnit(_ unit: UInt16, after marker: UInt16) -> Bool {
@@ -259,20 +225,15 @@ enum ComposerChipTokenizer {
             || scalar == "-"
             || scalar == "_"
     }
+}
 
-    private static func isWhitespaceOrNewline(_ unit: UInt16) -> Bool {
-        guard let scalar = Unicode.Scalar(UInt32(unit)) else { return false }
+extension UInt16 {
+    var isWhitespaceOrNewline: Bool {
+        guard let scalar = Unicode.Scalar(UInt32(self)) else { return false }
         return CharacterSet.whitespacesAndNewlines.contains(scalar)
     }
 }
 
-private struct ComposerChipCatalogKey: EnvironmentKey {
-    static let defaultValue = ComposerChipCatalog.empty
-}
-
 extension EnvironmentValues {
-    var composerChipCatalog: ComposerChipCatalog {
-        get { self[ComposerChipCatalogKey.self] }
-        set { self[ComposerChipCatalogKey.self] = newValue }
-    }
+    @Entry var composerChipCatalog = ComposerChipCatalog.empty
 }

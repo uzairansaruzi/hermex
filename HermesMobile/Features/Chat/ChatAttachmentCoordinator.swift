@@ -23,22 +23,13 @@ protocol ChatAttachmentCoordinatorDelegate: AnyObject {
 @MainActor
 @Observable
 final class ChatAttachmentCoordinator {
-    private(set) var pendingAttachments: [PendingAttachment] = []
+    private(set) var pendingAttachments: [PendingAttachment] = [] { didSet { refreshAttachmentSlots() } }
     private(set) var uploadAttachmentErrorMessage: String?
     private var skippedAttachments: [SkippedBotAttachment] = []
     private(set) var localAttachmentPreviews: [String: [String: Data]] = [:]
-    private var activeUploadCount = 0
-    private var stagingIDs: Set<UUID> = []
+    private(set) var activeUploadCount = 0
+    private var stagingIDs: Set<UUID> = [] { didSet { refreshAttachmentSlots() } }
     private var stagingBytes = 0
-    private(set) var uploadStartGeneration = 0
-
-    var isUploadingAttachment: Bool {
-        activeUploadCount > 0
-    }
-
-    var uploadInFlightCount: Int {
-        activeUploadCount
-    }
 
     weak var delegate: ChatAttachmentCoordinatorDelegate?
 
@@ -102,11 +93,7 @@ final class ChatAttachmentCoordinator {
         }
         let stagingID = UUID()
         stagingIDs.insert(stagingID)
-        refreshAttachmentSlots()
-        defer {
-            stagingIDs.remove(stagingID)
-            refreshAttachmentSlots()
-        }
+        defer { stagingIDs.remove(stagingID) }
         guard let draftFileName = await saveDraftCopy(data, filename: filename, attachmentID: stagingID) else {
             return nil
         }
@@ -124,7 +111,6 @@ final class ChatAttachmentCoordinator {
             return nil
         }
         pendingAttachments.append(attachment)
-        refreshAttachmentSlots()
         return attachment
     }
 
@@ -243,7 +229,6 @@ final class ChatAttachmentCoordinator {
                 isClipboardPaste: draftAttachment.isClipboardPaste
             )
             pendingAttachments.append(attachment)
-            refreshAttachmentSlots()
             return attachment
         }
         guard let attachment = await performUpload(
@@ -258,7 +243,6 @@ final class ChatAttachmentCoordinator {
             return nil
         }
         pendingAttachments.append(attachment)
-        refreshAttachmentSlots()
         return attachment
     }
 
@@ -266,12 +250,9 @@ final class ChatAttachmentCoordinator {
         let stagingID = UUID()
         stagingIDs.insert(stagingID)
         activeUploadCount += 1
-        uploadStartGeneration += 1
-        refreshAttachmentSlots()
         defer {
             stagingIDs.remove(stagingID)
             activeUploadCount = max(activeUploadCount - 1, 0)
-            refreshAttachmentSlots()
         }
         let skip = { (reason: SkippedBotAttachment.Reason) -> PendingAttachment? in
             self.reportAttachmentError(SkippedBotAttachment(name: filename, reason: reason), filename: filename)
@@ -304,7 +285,6 @@ final class ChatAttachmentCoordinator {
             isImage: prepared.image, thumbnailData: thumbnail, draftFileName: file, isClipboardPaste: isClipboardPaste
         )
         pendingAttachments.append(attachment)
-        refreshAttachmentSlots()
         return attachment
     }
 
@@ -356,7 +336,6 @@ final class ChatAttachmentCoordinator {
     func consumeSentAttachments(_ sent: [PendingAttachment]) async {
         let ids = Set(sent.map(\.id))
         pendingAttachments.removeAll { ids.contains($0.id) }
-        refreshAttachmentSlots()
         for attachment in sent {
             guard let file = attachment.draftFileName else { continue }
             await deleteDraftCopy(named: file, attachmentID: attachment.id)
@@ -412,7 +391,6 @@ final class ChatAttachmentCoordinator {
         let uploadFilename = reserveUploadFilename(preferredFilename: displayFilename)
 
         activeUploadCount += 1
-        uploadStartGeneration += 1
         defer {
             releaseReservedUploadFilename(uploadFilename)
             activeUploadCount = max(activeUploadCount - 1, 0)
@@ -441,7 +419,7 @@ final class ChatAttachmentCoordinator {
                 mime: response.mime ?? "application/octet-stream",
                 size: response.size,
                 isImage: response.isImage ?? false,
-                thumbnailData: await Self.thumbnailData(for: response, originalData: data, previewData: previewData),
+                thumbnailData: response.isImage == true ? await Self.thumbnail(of: previewData ?? data) : nil,
                 draftFileName: draftFileName,
                 isClipboardPaste: isClipboardPaste
             )
@@ -455,13 +433,11 @@ final class ChatAttachmentCoordinator {
 
     func clearPendingAttachments() {
         pendingAttachments.removeAll()
-        refreshAttachmentSlots()
         setUploadAttachmentError(nil)
     }
 
     func removePendingAttachment(id: UUID) {
         pendingAttachments.removeAll { $0.id == id }
-        refreshAttachmentSlots()
     }
 
     func setUploadAttachmentError(_ message: String?) {
@@ -500,27 +476,13 @@ final class ChatAttachmentCoordinator {
     }
 
     func attachmentImageData(path: String) async -> Data? {
-        guard let sessionID = delegate?.attachmentSessionID else { return nil }
-
-        do {
-            let data = try await client.rawFileData(sessionID: sessionID, path: path)
-            return await ImagePreviewDownsampler.previewDataAsync(
-                from: data,
-                maxPixelSize: ImagePreviewDownsampler.attachmentMaxPixelSize
-            )
-        } catch {
-            return nil
-        }
+        guard let data = await attachmentRawData(path: path) else { return nil }
+        return await Self.thumbnail(of: data)
     }
 
     func attachmentRawData(path: String) async -> Data? {
         guard let sessionID = delegate?.attachmentSessionID else { return nil }
-
-        do {
-            return try await client.rawFileData(sessionID: sessionID, path: path)
-        } catch {
-            return nil
-        }
+        return try? await client.rawFileData(sessionID: sessionID, path: path)
     }
 
     func transcriptMediaThumbnail(for reference: TranscriptMediaReference) async throws -> Data? {
@@ -543,20 +505,12 @@ final class ChatAttachmentCoordinator {
             sessionID: sessionID,
             limit: BotArtifactBuffer.maximumBytes
         )
-        return await ImagePreviewDownsampler.previewDataAsync(
-            from: data,
-            maxPixelSize: ImagePreviewDownsampler.attachmentMaxPixelSize
-        ) ?? data
+        return await Self.thumbnail(of: data) ?? data
     }
 
     func transcriptMediaData(for reference: TranscriptMediaReference) async -> Data? {
         guard let sessionID = delegate?.attachmentSessionID else { return nil }
-
-        do {
-            return try await client.transcriptMediaData(for: reference, sessionID: sessionID)
-        } catch {
-            return nil
-        }
+        return try? await client.transcriptMediaData(for: reference, sessionID: sessionID)
     }
 
     func prepareForSend(localMessageID: String) -> ChatAttachmentSendPreparation {
@@ -571,18 +525,8 @@ final class ChatAttachmentCoordinator {
             )
         }
 
-        var previews: [String: Data] = [:]
-        for pending in attachmentsForSend {
-            if let data = pending.thumbnailData {
-                previews[pending.path] = data
-            }
-        }
-        if !previews.isEmpty {
-            localAttachmentPreviews[localMessageID] = previews
-        }
-
+        keepLocalPreviews(of: attachmentsForSend, forMessageID: localMessageID)
         pendingAttachments.removeAll()
-        refreshAttachmentSlots()
         return ChatAttachmentSendPreparation(
             attachments: attachmentsForSend,
             messageAttachments: messageAttachments
@@ -594,27 +538,23 @@ final class ChatAttachmentCoordinator {
         guard !attachments.isEmpty else { return }
         let existingIDs = Set(pendingAttachments.map(\.id))
         pendingAttachments = attachments.filter { !existingIDs.contains($0.id) } + pendingAttachments
-        refreshAttachmentSlots()
     }
 
     func appendPendingAttachments(_ attachments: [PendingAttachment]) {
         protectRestoringAttachments(attachments.map(ChatDraftAttachment.init(pending:)))
         guard !attachments.isEmpty else { return }
         pendingAttachments += attachments
-        refreshAttachmentSlots()
     }
 
     func consumePendingAttachments() -> [PendingAttachment] {
         let attachments = pendingAttachments
         pendingAttachments.removeAll()
-        refreshAttachmentSlots()
         return attachments
     }
 
     func replacePendingAttachments(_ attachments: [PendingAttachment]) {
         protectRestoringAttachments(attachments.map(ChatDraftAttachment.init(pending:)))
         pendingAttachments = attachments
-        refreshAttachmentSlots()
     }
 
     func removeLocalPreviews(messageID: String) {
@@ -623,7 +563,9 @@ final class ChatAttachmentCoordinator {
 
     func keepLocalPreviews(of attachments: [PendingAttachment], forMessageID messageID: String) {
         var previews: [String: Data] = [:]
-        for attachment in attachments { previews[attachment.name] = attachment.thumbnailData }
+        for attachment in attachments {
+            previews[attachment.path.isEmpty ? attachment.name : attachment.path] = attachment.thumbnailData
+        }
         if !previews.isEmpty { localAttachmentPreviews[messageID] = previews }
     }
 
@@ -681,18 +623,5 @@ final class ChatAttachmentCoordinator {
         }
 
         return "\(safeBaseName)-\(suffix).\(fileExtension)"
-    }
-
-    nonisolated private static func thumbnailData(
-        for response: UploadResponse,
-        originalData: Data,
-        previewData: Data?
-    ) async -> Data? {
-        guard response.isImage == true else { return nil }
-
-        return await ImagePreviewDownsampler.previewDataAsync(
-            from: previewData ?? originalData,
-            maxPixelSize: ImagePreviewDownsampler.attachmentMaxPixelSize
-        )
     }
 }

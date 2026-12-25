@@ -527,7 +527,7 @@ import UIKit
         _ = await paste.value
 
         XCTAssertEqual(coordinator.pendingAttachments, [])
-        XCTAssertFalse(coordinator.isUploadingAttachment)
+        XCTAssertEqual(coordinator.activeUploadCount, 0)
         let copiesLeft = await copies.count
         XCTAssertEqual(copiesLeft, 0)
     }
@@ -552,7 +552,7 @@ import UIKit
         XCTAssertEqual(coordinator.pendingAttachments.map(\.name), ["notes.txt", "pasted-text.txt"])
         XCTAssertEqual(edited.id, paste.id)
         XCTAssertEqual(edited.size, 7)
-        XCTAssertFalse(coordinator.isUploadingAttachment)
+        XCTAssertEqual(coordinator.activeUploadCount, 0)
         let copiesLeft = await copies.count
         XCTAssertEqual(copiesLeft, 2, "The old copy goes")
         let outgoing = try await coordinator.outgoingAttachments([edited])[0].data()

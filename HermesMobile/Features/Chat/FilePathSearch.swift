@@ -10,22 +10,6 @@ final class ComposerFilePathSearch {
         let parentPath: String
         let isDirectory: Bool
 
-        init(path: String, name: String, parentPath: String, isDirectory: Bool) {
-            self.path = path
-            self.name = name
-            self.parentPath = parentPath
-            self.isDirectory = isDirectory
-        }
-
-        init(node: FileTreeNode) {
-            self.init(
-                path: node.path,
-                name: node.name,
-                parentPath: Self.parentPath(of: node.path),
-                isDirectory: node.isDirectory
-            )
-        }
-
         static func parentPath(of path: String) -> String {
             let parent = FileTree.parentPath(of: path)
             return parent == FileTree.rootPath ? "" : parent
@@ -185,5 +169,16 @@ final class ComposerFilePathSearch {
             }
             .prefix(matchLimit)
             .map { Match(node: $0.node) }
+    }
+}
+
+extension ComposerFilePathSearch.Match {
+    init(node: FileTreeNode) {
+        self.init(
+            path: node.path,
+            name: node.name,
+            parentPath: Self.parentPath(of: node.path),
+            isDirectory: node.isDirectory
+        )
     }
 }

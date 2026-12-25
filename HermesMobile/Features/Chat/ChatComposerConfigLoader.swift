@@ -9,44 +9,12 @@ struct ChatComposerConfigState: Equatable, Sendable {
     var selectedReasoningEffort: String?
     var supportedReasoningEfforts: [String]?
     var supportsReasoningEffort: Bool?
-    var modelCatalogGroups: [ModelCatalogGroup]
-    var agentCommands: [AgentCommand]
-    var workspaceRoots: [WorkspaceRoot]
-    var workspaceSuggestions: [String]
-    var profileOptions: [ProfileSummary]
-    var isSingleProfileMode: Bool
-
-    init(
-        currentWorkspace: String? = nil,
-        currentModel: String? = nil,
-        currentModelProvider: String? = nil,
-        currentProfile: String? = nil,
-        selectedProfileName: String? = nil,
-        selectedReasoningEffort: String? = nil,
-        supportedReasoningEfforts: [String]? = nil,
-        supportsReasoningEffort: Bool? = nil,
-        modelCatalogGroups: [ModelCatalogGroup] = [],
-        agentCommands: [AgentCommand] = [],
-        workspaceRoots: [WorkspaceRoot] = [],
-        workspaceSuggestions: [String] = [],
-        profileOptions: [ProfileSummary] = [],
-        isSingleProfileMode: Bool = false
-    ) {
-        self.currentWorkspace = currentWorkspace
-        self.currentModel = currentModel
-        self.currentModelProvider = currentModelProvider
-        self.currentProfile = currentProfile
-        self.selectedProfileName = selectedProfileName
-        self.selectedReasoningEffort = selectedReasoningEffort
-        self.supportedReasoningEfforts = supportedReasoningEfforts
-        self.supportsReasoningEffort = supportsReasoningEffort
-        self.modelCatalogGroups = modelCatalogGroups
-        self.agentCommands = agentCommands
-        self.workspaceRoots = workspaceRoots
-        self.workspaceSuggestions = workspaceSuggestions
-        self.profileOptions = profileOptions
-        self.isSingleProfileMode = isSingleProfileMode
-    }
+    var modelCatalogGroups: [ModelCatalogGroup] = []
+    var agentCommands: [AgentCommand] = []
+    var workspaceRoots: [WorkspaceRoot] = []
+    var workspaceSuggestions: [String] = []
+    var profileOptions: [ProfileSummary] = []
+    var isSingleProfileMode = false
 }
 
 struct ChatComposerConfigLoadResult: Sendable {

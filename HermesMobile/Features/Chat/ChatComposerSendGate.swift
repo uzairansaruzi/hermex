@@ -1,14 +1,6 @@
 import Foundation
 
 enum ChatComposerSendGate {
-    static func showsStopButton(
-        isWaitingForStream: Bool,
-        hasText: Bool,
-        hasQuotes: Bool
-    ) -> Bool {
-        isWaitingForStream && !hasText && !hasQuotes
-    }
-
     static func isDisabled(
         hasText: Bool,
         hasQuotes: Bool = false,
@@ -39,12 +31,6 @@ struct ChatComposerAccess: Equatable {
     }
 
     var allowsHostControls: Bool { allowsEditing && !isOffline }
-}
-
-enum ChatComposerNewChatPolicy {
-    static func showsControls(hasMessages: Bool, serverMessageCount: Int?, isStreaming: Bool) -> Bool {
-        !hasMessages && (serverMessageCount ?? 0) == 0 && !isStreaming
-    }
 }
 
 struct ChatComposerControlGate {
@@ -117,9 +103,7 @@ struct ChatComposerSendButton: Equatable {
 
     init(isWaitingForStream: Bool, hasText: Bool, hasQuotes: Bool, defaultBehavior: StreamingSendBehavior,
          stagedFilesDropSteer: Bool = false, waitsForConnection: Bool = false) {
-        showsStop = ChatComposerSendGate.showsStopButton(
-            isWaitingForStream: isWaitingForStream, hasText: hasText, hasQuotes: hasQuotes
-        ) && !stagedFilesDropSteer
+        showsStop = isWaitingForStream && !hasText && !hasQuotes && !stagedFilesDropSteer
         queuesStagedFilesOnly = stagedFilesDropSteer && !hasText && !hasQuotes
         let behavior: StreamingSendBehavior =
             stagedFilesDropSteer && (queuesStagedFilesOnly || defaultBehavior == .steer) ? .queue : defaultBehavior
@@ -183,10 +167,6 @@ enum SessionChatPreferences {
     enum CompletionPosition: String, CaseIterable {
         case latest
         case beginning
-
-        static func storedValue(_ rawValue: String) -> Self {
-            Self(rawValue: rawValue) ?? .latest
-        }
 
         var title: String {
             switch self {

@@ -320,7 +320,7 @@ struct ChatView: View {
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(AppHaptics.streamingPulseIsEnabledKey) private var isStreamingPulseEnabled = false
     @AppStorage(SessionChatPreferences.dismissKeyboardKey) private var dismissKeyboardAfterSend = false
-    @AppStorage(SessionChatPreferences.completionPositionKey) private var completionPositionRawValue = SessionChatPreferences.CompletionPosition.latest.rawValue
+    @AppStorage(SessionChatPreferences.completionPositionKey) private var completionPosition = SessionChatPreferences.CompletionPosition.latest
     @AppStorage(StreamingSendBehavior.storageKey) private var streamingSendBehaviorRawValue = StreamingSendBehavior.steer.rawValue
     @AppStorage(ResponseCompletionNotifications.isEnabledKey) private var isResponseCompletionNotificationsEnabled = false
     @AppStorage(AgentRunLiveActivityPrivacy.showsResponseExcerptsKey) private var showsLiveActivityResponseExcerpts = false
@@ -610,8 +610,6 @@ struct ChatView: View {
             attachmentTransfer: viewModel.attachmentTransfer,
             sendingAttachmentIDs: viewModel.sendingAttachmentIDs,
             isUploadingAttachment: viewModel.isUploadingAttachment || isRestoringDraftAttachments,
-            attachmentUploadCount: viewModel.attachmentUploadCount,
-            attachmentUploadGeneration: viewModel.attachmentUploadGeneration,
             isSendingVoiceNote: viewModel.isSendingVoiceNote,
             autoStartsVoiceInput: autoStartsVoiceInput,
             apiClient: viewModel.client,
@@ -1689,15 +1687,14 @@ struct ChatView: View {
         )
     }
 
+    private var showsTurnEndGit: Bool {
+        showsGitControls && gitAvailabilityViewModel.hasRepository
+            && viewModel.activeStreamID == nil && latestTranscriptMessageRole == "assistant"
+    }
+
     private var inlineCommitContext: ChatInlineCommitContext? {
-        guard ChatGitControlsVisibilityPolicy.showsInlineCommitButton(
-            showsGitControls: showsGitControls,
-            hasRepository: gitAvailabilityViewModel.hasRepository,
-            isStreaming: viewModel.activeStreamID != nil,
-            latestMessageRole: latestTranscriptMessageRole,
-            hasCommittableChanges: gitAvailabilityViewModel.hasCommittableChanges,
-            isCommitting: gitAvailabilityViewModel.isCommitting
-        ) else { return nil }
+        guard showsTurnEndGit, gitAvailabilityViewModel.hasCommittableChanges || gitAvailabilityViewModel.isCommitting
+        else { return nil }
         return ChatInlineCommitContext(
             runningPhase: gitAvailabilityViewModel.commitPhase,
             isDisabled: gitWriteAvailability.writesDisabled || gitAvailabilityViewModel.isWriteLocked
@@ -1706,12 +1703,8 @@ struct ChatView: View {
     }
 
     private var turnChangesRecapSummary: TurnFileChangeSummary? {
-        guard ChatGitControlsVisibilityPolicy.showsTurnChangesRecap(
-            showsGitControls: showsGitControls,
-            hasRepository: gitAvailabilityViewModel.hasRepository,
-            isStreaming: viewModel.activeStreamID != nil,
-            latestMessageRole: latestTranscriptMessageRole
-        ), let rows = gitAvailabilityViewModel.turnChangeRows(since: viewModel.hermesTurnBase) else { return nil }
+        guard showsTurnEndGit,
+              let rows = gitAvailabilityViewModel.turnChangeRows(since: viewModel.hermesTurnBase) else { return nil }
         let git = gitAvailabilityViewModel.git
         let summary = TurnFileChangeAggregator.summarize(
             toolCalls: viewModel.latestTurnToolCalls,
@@ -1879,11 +1872,9 @@ struct ChatView: View {
 
     private var composerOffersStop: Bool {
         guard requestInsetID != nil, !session.isSessionReadOnly, !composerHidesStop else { return false }
-        return ChatComposerSendGate.showsStopButton(
-            isWaitingForStream: viewModel.activeStreamID != nil,
-            hasText: !draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            hasQuotes: !draftQuotes.isEmpty
-        ) && (!isHermesSession || viewModel.pendingAttachments.isEmpty)
+        return viewModel.activeStreamID != nil && draftQuotes.isEmpty
+            && draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (!isHermesSession || viewModel.pendingAttachments.isEmpty)
     }
 
     private func clarificationInset(maximumExpandedHeight: CGFloat) -> some View {
@@ -2890,11 +2881,7 @@ struct ChatView: View {
     }
 
     private var showsNewChatControls: Bool {
-        ChatComposerNewChatPolicy.showsControls(
-            hasMessages: !viewModel.messages.isEmpty,
-            serverMessageCount: session.messageCount,
-            isStreaming: viewModel.activeStreamID != nil
-        )
+        viewModel.messages.isEmpty && (session.messageCount ?? 0) == 0 && viewModel.activeStreamID == nil
     }
 
     private func copyTranscriptMessage(_ context: MessageActionContext) {
@@ -3173,7 +3160,7 @@ struct ChatView: View {
         if submittedContent.quotes.isEmpty,
            submittedDraft.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/"),
            !isHermesSession {
-            if parsedCommand?.handler == .clientSide(.clear), viewModel.clearConversationRefusal == nil {
+            if parsedCommand?.action == .clear, viewModel.clearConversationRefusal == nil {
                 pendingClearConfirmation = PendingClearConfirmation(
                     draft: submittedDraft,
                     draftRevision: submittedDraftRevision
@@ -3197,8 +3184,8 @@ struct ChatView: View {
                     await openCompressionContinuationIfNeeded()
                 }
                 if result.isSuccessfulSubmission {
-                    switch parsedCommand?.handler {
-                    case .serverSide(.queue), .serverSide(.steer), .serverSide(.interrupt):
+                    switch parsedCommand?.action {
+                    case .queue, .steer, .interrupt:
                         applySubmissionFocus()
                     default:
                         break
@@ -3430,11 +3417,11 @@ struct ChatView: View {
     }
 
     private func shouldRenderAsLocalNotice(_ command: SlashCommand?) -> Bool {
-        command?.handler == .serverSide(.compress) ||
-            command?.handler == .serverSide(.queue) ||
-            command?.handler == .serverSide(.steer) ||
-            command?.handler == .serverSide(.interrupt) ||
-            command?.handler == .serverSide(.background)
+        command?.action == .compress ||
+            command?.action == .queue ||
+            command?.action == .steer ||
+            command?.action == .interrupt ||
+            command?.action == .background
     }
 
     private static func slashCommandName(for behavior: StreamingSendBehavior) -> String {
@@ -4118,7 +4105,7 @@ struct ChatView: View {
               completionScrollPolicy.consumeCompletion(
                   streamID: streamID,
                   enabled: !chatFind.isPresented
-                      && SessionChatPreferences.CompletionPosition.storedValue(completionPositionRawValue) == .beginning,
+                      && completionPosition == .beginning,
                   sceneIsActive: scenePhase == .active
               ) else { return }
         hydratedCompletionStreamID = nil

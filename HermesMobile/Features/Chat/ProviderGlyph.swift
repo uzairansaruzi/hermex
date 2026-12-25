@@ -42,75 +42,50 @@ enum ProviderGlyphKind: String, CaseIterable, Sendable {
             .lowercased()
             .filter(\.isLetter)
 
-        switch normalized {
-        case "actual", "actualcomputer", "theactualcomputercompany":
-            return .actual
-        case "alibaba", "alibabacloud", "aliyun", "dashscope", "qwen":
-            return .alibaba
-        case "anthropic", "claude", "claudeagent", "claudecode":
-            return .anthropic
-        case "arcee", "arceeai":
-            return .arcee
-        case "cloudflare", "cloudflareai", "cloudflareaigateway", "aigateway", "cfgateway":
-            return .cloudflare
-        case "command", "commandcode":
-            return .commandCode
-        case "deepinfra":
-            return .deepInfra
-        case "deepseek":
-            return .deepSeek
-        case "fireworks", "fireworksai":
-            return .fireworks
-        case "gmi", "gmicloud":
-            return .gmi
-        case "google", "googleai", "googleaistudio", "googlegemini", "gemini", "vertex", "vertexai":
-            return .google
-        case "kilo", "kilocode":
-            return .kiloCode
-        case "lmstudio", "elementlabs":
-            return .lmStudio
-        case "meta", "metallama", "llama":
-            return .meta
-        case "microsoft", "azure", "azureopenai", "copilot", "github", "githubcopilot", "githubmodels":
-            return .microsoft
-        case "minimax", "minimaxcn", "minimaxchina":
-            return .miniMax
-        case "mistral", "mistralai":
-            return .mistral
-        case "moonshot", "moonshotai", "kimi", "kimicoding":
-            return .moonshot
-        case "nebius":
-            return .nebius
-        case "nous", "nousportal", "nousresearch":
-            return .nous
-        case "novita", "novitaai":
-            return .novita
-        case "nvidia", "nvidianim", "nim", "nemotron":
-            return .nvidia
-        case "ollama", "ollamacloud":
-            return .ollama
-        case "openai", "openaiapi", "openaicodex", "codex", "chatgpt":
-            return .openAI
-        case "opencode", "opencodego", "opencodezen", "opencodefree":
-            return .openCode
-        case "openrouter":
-            return .openRouter
-        case "ramp", "ramprouter", "router":
-            return .ramp
-        case "step", "stepfun":
-            return .stepFun
-        case "upstage":
-            return .upstage
-        case "xai", "grok", "xaioauth":
-            return .xAI
-        case "xiaomi", "xiaomimimo", "mimo":
-            return .xiaomi
-        case "zai", "glm", "zhipu", "zhipuai":
-            return .zhipu
-        default:
-            return familyPrefixes.first { normalized.hasPrefix($0.prefix) }?.kind
-        }
+        return ProviderGlyphKind(rawValue: normalized)
+            ?? aliases[normalized]
+            ?? familyPrefixes.first { normalized.hasPrefix($0.prefix) }?.kind
     }
+
+    private static let aliases: [String: ProviderGlyphKind] = [
+        "actualcomputer": .actual,
+        "theactualcomputercompany": .actual,
+        "aliyun": .alibaba,
+        "dashscope": .alibaba,
+        "arceeai": .arcee,
+        "cloudflareai": .cloudflare,
+        "cloudflareaigateway": .cloudflare,
+        "aigateway": .cloudflare,
+        "cfgateway": .cloudflare,
+        "command": .commandCode,
+        "fireworksai": .fireworks,
+        "gmicloud": .gmi,
+        "vertex": .google,
+        "vertexai": .google,
+        "kilo": .kiloCode,
+        "elementlabs": .lmStudio,
+        "metallama": .meta,
+        "llama": .meta,
+        "github": .microsoft,
+        "githubcopilot": .microsoft,
+        "githubmodels": .microsoft,
+        "nousportal": .nous,
+        "nousresearch": .nous,
+        "novitaai": .novita,
+        "nim": .nvidia,
+        "nemotron": .nvidia,
+        "codex": .openAI,
+        "chatgpt": .openAI,
+        "ramprouter": .ramp,
+        "router": .ramp,
+        "step": .stepFun,
+        "grok": .xAI,
+        "xiaomimimo": .xiaomi,
+        "mimo": .xiaomi,
+        "zai": .zhipu,
+        "glm": .zhipu,
+        "zhipuai": .zhipu,
+    ]
 
     private static let familyPrefixes: [(prefix: String, kind: ProviderGlyphKind)] = [
         ("alibaba", .alibaba),

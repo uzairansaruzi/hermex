@@ -205,8 +205,6 @@ struct MessageComposerView: View {
     var attachmentTransfer: AttachmentTransfer?
     var sendingAttachmentIDs: Set<UUID> = []
     let isUploadingAttachment: Bool
-    let attachmentUploadCount: Int
-    let attachmentUploadGeneration: Int
     let isSendingVoiceNote: Bool
     let autoStartsVoiceInput: Bool
     let apiClient: APIClient?
@@ -298,7 +296,6 @@ struct MessageComposerView: View {
     @State private var sendHoldWorkItem: DispatchWorkItem?
     @GestureState private var isPressingSend = false
 
-    @State private var deferredUploadFocusPhase: DeferredUploadFocusPhase = .none
     @State private var showMediaPicker = false
     @State private var pendingAttachmentSource: HermexAttachmentSource?
     @State private var showPhotoPicker = false
@@ -321,12 +318,6 @@ struct MessageComposerView: View {
 
     private var holdsHostControls: Bool {
         !access.allowsHostControls
-    }
-
-    private enum DeferredUploadFocusPhase: Equatable {
-        case none
-        case waitingForUploadStart(afterGeneration: Int)
-        case waitingForUploadsToFinish
     }
 
     private var slashTrigger: ComposerSlashTrigger? {
@@ -447,27 +438,30 @@ struct MessageComposerView: View {
         ParsedSlashQuery(query: slashQuery ?? "", scope: slashScope)
     }
 
-    private var slashAutocompleteLoadKey: String {
-        guard toolSearch == nil else { return "" }
-        guard showsSlashAutocomplete,
-              let command = parsedSlashQuery.command
-        else {
-            return showsSlashAutocomplete ? "skills" : ""
+    private struct SlashSuggestionLoad: Hashable {
+        enum List: Hashable {
+            case skills
+            case personalities
+            case workspaces(String)
         }
 
-        guard parsedSlashQuery.isSubArgMode else {
-            return "skills"
-        }
+        let list: List?
+        let isOffline: Bool
+    }
+
+    private var slashSuggestionList: SlashSuggestionLoad.List? {
+        guard showsSlashAutocomplete, toolSearch == nil else { return nil }
+        guard parsedSlashQuery.isSubArgMode, let command = parsedSlashQuery.command else { return .skills }
 
         switch command.subArgs {
         case .workspaces:
-            return "workspace:\(parsedSlashQuery.argQuery)"
+            return .workspaces(parsedSlashQuery.argQuery)
         case .personalities:
-            return "personalities"
+            return .personalities
         case .skills:
-            return "skills"
+            return .skills
         case .models, .reasoningLevels, .goalActions, .none:
-            return ""
+            return nil
         }
     }
 
@@ -498,27 +492,7 @@ struct MessageComposerView: View {
                 reasoningLevels: slashScope.isHermes
                     ? supportedReasoningEfforts ?? [] : SlashCommandCatalog.reasoningLevels,
                 hostCompletion: hostSlashCompletion,
-                onSelectCommand: { command in
-                    pickCompletion("/\(command.name) ")
-                },
-                onSelectSkillCommand: { skill in
-                    pickCompletion("/\(skill.slashName) ")
-                },
-                onSelectAgentCommand: { command in
-                    pickCompletion("/\(command.name) ")
-                },
-                onSelectSkillSubArg: { skill in
-                    pickCompletion("/skills \(skill.slashName) ")
-                },
-                onSelectSubArg: { subArg in
-                    pickCompletion("/\(parsedSlashQuery.commandName) \(subArg)")
-                },
-                onSelectHostArgument: { item in
-                    if let completion = hostSlashCompletion, let trigger = slashTrigger,
-                       completion.applies(to: trigger.text) {
-                        pickCompletion(completion.applying(item))
-                    }
-                }
+                onPick: pickCompletion
             )
         }
     }
@@ -707,8 +681,8 @@ struct MessageComposerView: View {
         .task(id: ComposerChipTokenizer.fileReferenceCandidates(in: draftMessage)) {
             await onFileReferenceCandidatesChange(draftMessage)
         }
-        .task(id: [slashAutocompleteLoadKey, access.isOffline ? "offline" : ""]) {
-            await loadSlashAutocompleteSubArgsIfNeeded()
+        .task(id: SlashSuggestionLoad(list: slashSuggestionList, isOffline: access.isOffline)) {
+            await loadSlashSuggestions()
         }
         .task(id: hostSlashArgumentText) {
             await onCompleteHostSlashArgument(hostSlashArgumentText)
@@ -779,12 +753,9 @@ struct MessageComposerView: View {
     }
 
     private var imageCapacity: Int {
-        HermexAttachmentPickerPolicy.availableCapacity(
-            existingCount: pendingAttachments.count,
-            maximum: uploadsAttachmentsOnSend
-                ? HermexAttachmentPickerPolicy.maximumBotAttachments
-                : HermexAttachmentPickerPolicy.maximumSessionImages
-        )
+        max(0, (uploadsAttachmentsOnSend
+            ? HermexAttachmentPickerPolicy.maximumBotAttachments
+            : HermexAttachmentPickerPolicy.maximumSessionImages) - pendingAttachments.count)
     }
 
     private func importPhotos(_ items: [PhotosPickerItem]) async {
@@ -798,6 +769,7 @@ struct MessageComposerView: View {
             guard !Task.isCancelled, selectedPhotos == items else { return }
             addPhotos(media)
             selectedPhotos = []
+            restoreFocusAfterPresentationDismissalSettles()
         } catch {
             guard !Task.isCancelled, selectedPhotos == items else { return }
             selectedPhotos = []
@@ -807,7 +779,6 @@ struct MessageComposerView: View {
 
     private func addPhotos(_ media: [HermexPickedMedia]) {
         guard !media.isEmpty else { return }
-        deferFocusRestoreUntilUploadCompletes()
         onPhotoMediaSelected(media)
     }
 
@@ -868,9 +839,6 @@ struct MessageComposerView: View {
         ) { result in
             switch result {
             case let .success(urls):
-                if !urls.isEmpty {
-                    deferFocusRestoreUntilUploadCompletes()
-                }
                 onFileURLsSelected(urls)
             case let .failure(error):
                 if isFileImporterCancellation(error) {
@@ -879,7 +847,6 @@ struct MessageComposerView: View {
                 }
 
                 shouldRestoreFocusAfterPresentation = false
-                deferredUploadFocusPhase = .none
                 noticeMessage = error.localizedDescription
             }
         }
@@ -917,25 +884,6 @@ struct MessageComposerView: View {
         }
         .onChange(of: showFileImporter) { _, isPresented in
             if !isPresented {
-                restoreFocusAfterPresentationDismissalSettles()
-            }
-        }
-        .onChange(of: attachmentUploadGeneration) { _, newGeneration in
-            handleDeferredUploadStart(newGeneration)
-        }
-        .onChange(of: attachmentUploadCount) { _, newCount in
-            handleDeferredUploadCountChange(newCount)
-        }
-        .onChange(of: uploadAttachmentErrorMessage) { _, newValue in
-            if newValue != nil {
-                if deferredUploadFocusPhase != .none {
-                    shouldRestoreFocusAfterPresentation = true
-                }
-                deferredUploadFocusPhase = .none
-            } else if attachmentUploadCount > 0, shouldRestoreFocusAfterPresentation {
-                shouldRestoreFocusAfterPresentation = false
-                deferredUploadFocusPhase = .waitingForUploadsToFinish
-            } else {
                 restoreFocusAfterPresentationDismissalSettles()
             }
         }
@@ -1384,26 +1332,15 @@ struct MessageComposerView: View {
         await onLoadSkillSuggestions()
     }
 
-    private func loadSlashAutocompleteSubArgsIfNeeded() async {
-        guard showsSlashAutocomplete, toolSearch == nil else {
-            return
-        }
-
-        guard parsedSlashQuery.isSubArgMode,
-              let command = parsedSlashQuery.command
-        else {
-            await onLoadSkillSuggestions()
-            return
-        }
-
-        switch command.subArgs {
-        case .workspaces:
-            await onLoadWorkspaceSuggestions(parsedSlashQuery.argQuery)
+    private func loadSlashSuggestions() async {
+        switch slashSuggestionList {
+        case .workspaces(let query):
+            await onLoadWorkspaceSuggestions(query)
         case .personalities:
             await onLoadPersonalitySuggestions()
         case .skills:
             await onLoadSkillSuggestions()
-        case .models, .reasoningLevels, .goalActions, .none:
+        case nil:
             break
         }
     }
@@ -1993,7 +1930,7 @@ struct MessageComposerView: View {
     }
 
     private var canFocusTextView: Bool {
-        toolSearch == nil && !modelSelector.isPresented && !isReadOnly && !isUploadingAttachment && uploadAttachmentErrorMessage == nil
+        toolSearch == nil && !modelSelector.isPresented && !isReadOnly
     }
 
     private func prepareForComposerPresentation() {
@@ -2013,7 +1950,7 @@ struct MessageComposerView: View {
 
     private func restoreFocusAfterPresentationIfNeeded() {
         guard shouldRestoreFocusAfterPresentation, !showMediaPicker, !showPhotoPicker, selectedPhotos.isEmpty,
-              photoImportError == nil, uploadAttachmentErrorMessage == nil else { return }
+              photoImportError == nil else { return }
         shouldRestoreFocusAfterPresentation = false
         requestTextViewFocusIfPossible()
     }
@@ -2026,41 +1963,6 @@ struct MessageComposerView: View {
             guard shouldRestoreFocusAfterPresentation else { return }
             restoreFocusAfterPresentationIfNeeded()
         }
-    }
-
-    private func deferFocusRestoreUntilUploadCompletes() {
-        guard shouldRestoreFocusAfterPresentation else { return }
-        shouldRestoreFocusAfterPresentation = false
-        deferredUploadFocusPhase = .waitingForUploadStart(afterGeneration: attachmentUploadGeneration)
-    }
-
-    private func handleDeferredUploadStart(_ newGeneration: Int) {
-        guard case let .waitingForUploadStart(afterGeneration) = deferredUploadFocusPhase,
-              newGeneration > afterGeneration
-        else { return }
-
-        if attachmentUploadCount == 0 {
-            restoreFocusAfterDeferredUploadIfNeeded()
-        } else {
-            deferredUploadFocusPhase = .waitingForUploadsToFinish
-        }
-    }
-
-    private func handleDeferredUploadCountChange(_ newCount: Int) {
-        guard case .waitingForUploadsToFinish = deferredUploadFocusPhase else { return }
-        if newCount == 0 {
-            restoreFocusAfterDeferredUploadIfNeeded()
-        }
-    }
-
-    private func restoreFocusAfterDeferredUploadIfNeeded() {
-        guard deferredUploadFocusPhase != .none else { return }
-        deferredUploadFocusPhase = .none
-        guard !showMediaPicker, !showPhotoPicker, uploadAttachmentErrorMessage == nil else {
-            shouldRestoreFocusAfterPresentation = true
-            return
-        }
-        requestTextViewFocusIfPossible()
     }
 
     private func requestTextViewFocusIfPossible() {

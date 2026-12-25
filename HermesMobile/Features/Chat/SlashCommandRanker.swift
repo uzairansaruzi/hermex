@@ -5,13 +5,6 @@ struct SlashRankableFields: Sendable {
     var label: String?
     var shortDescription: String?
     var description: String?
-
-    init(name: String, label: String? = nil, shortDescription: String? = nil, description: String? = nil) {
-        self.name = name
-        self.label = label
-        self.shortDescription = shortDescription
-        self.description = description
-    }
 }
 
 enum SlashCommandRanker {

@@ -96,9 +96,7 @@ final class ComposerVoiceInputController {
         serverRecorder: (any ComposerServerRecording)? = nil,
         liveAudioCapture: (any ComposerLiveAudioCapturing)? = nil,
         mayRecord: @escaping @MainActor () -> Bool = {
-            ComposerVoiceInputStartPolicy.canStart(
-                appIsActive: UIApplication.shared.applicationState == .active,
-                appIsLocked: AppLock.shared.isLocked)
+            UIApplication.shared.applicationState == .active && !AppLock.shared.isLocked
         }
     ) {
         self.speechRecognizerFactory = speechRecognizerFactory
@@ -1011,10 +1009,6 @@ enum ComposerSpeechLocalePolicy {
 }
 
 enum ComposerVoiceInputStartPolicy {
-    static func canStart(appIsActive: Bool, appIsLocked: Bool = false) -> Bool {
-        appIsActive && !appIsLocked
-    }
-
     static func validateAudioSessionInput(
         isInputAvailable: Bool,
         sampleRate: Double,

@@ -12,29 +12,16 @@ final class ContextWindowIndicatorTests: XCTestCase {
                        "the last tick still reads cold when it wakes slightly early")
     }
 
-    func testPresentationBecomesInteractiveWhenPercentageLoads() {
-        let snapshot = ContextWindowSnapshot(
-            contextLength: 100_000,
-            thresholdTokens: nil,
-            lastPromptTokens: 25_000,
-            inputTokens: nil,
-            outputTokens: nil,
-            estimatedCost: nil
-        )
-        let presentation = ContextWindowIndicatorPresentation(snapshot: snapshot)
-
-        XCTAssertTrue(presentation.isInteractive)
-        XCTAssertEqual(presentation.percentage, 0.25)
-
+    func testPercentageCountsInputTokensAndNeedsAContextLength() {
         func percentage(contextLength: Int, inputTokens: Int) -> Double? {
-            ContextWindowIndicatorPresentation(snapshot: ContextWindowSnapshot(
+            ContextWindowSnapshot(
                 contextLength: contextLength,
                 thresholdTokens: nil,
                 lastPromptTokens: nil,
                 inputTokens: inputTokens,
                 outputTokens: nil,
                 estimatedCost: nil
-            )).percentage
+            ).percentage
         }
         XCTAssertEqual(percentage(contextLength: 128_000, inputTokens: 12_800), 0.1)
         XCTAssertNil(percentage(contextLength: 0, inputTokens: 1_000))

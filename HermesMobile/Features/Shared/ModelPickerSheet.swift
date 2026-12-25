@@ -56,7 +56,7 @@ struct ModelPickerSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var currentGroupID: String?
     @State private var sectionExpansion = ComposerModelPickerSectionExpansionState()
-    @State private var overflowExpansion = ModelPickerOverflowExpansionState()
+    @State private var expandedOverflowGroupIDs: Set<String> = []
     @State private var compactHeight = false
     @FocusState private var focusedField: ModelPickerDraft.Field?
 
@@ -503,7 +503,7 @@ struct ModelPickerSheet: View {
     }
 
     private func displayedModels(in group: ModelCatalogGroup) -> [ModelCatalogOption] {
-        var options = overflowExpansion.displayedModels(in: group)
+        var options = expandedOverflowGroupIDs.contains(group.id) ? group.allModels : group.models
         if trimmedSearchQuery.isEmpty, group.id == currentGroupID,
            let index = options.firstIndex(where: isSelected), index > 0 {
             let active = options.remove(at: index)
@@ -525,10 +525,14 @@ struct ModelPickerSheet: View {
     }
 
     private func overflowToggle(for group: ModelCatalogGroup) -> some View {
-        let isExpanded = overflowExpansion.isExpanded(groupID: group.id)
+        let isExpanded = expandedOverflowGroupIDs.contains(group.id)
 
         return Button {
-            overflowExpansion.setExpanded(!isExpanded, groupID: group.id)
+            if isExpanded {
+                expandedOverflowGroupIDs.remove(group.id)
+            } else {
+                expandedOverflowGroupIDs.insert(group.id)
+            }
         } label: {
             HStack(spacing: 8) {
                 Text(
@@ -819,7 +823,7 @@ struct ModelPickerSheet: View {
             option: option,
             modelGroups: modelGroups,
             searchQuery: trimmedSearchQuery,
-            overflowExpansion: overflowExpansion
+            expandedOverflowGroupIDs: expandedOverflowGroupIDs
         )
         guard !isRendered else { return nil }
 
@@ -832,11 +836,13 @@ struct ModelPickerSheet: View {
         option: ModelCatalogOption,
         modelGroups: [ModelCatalogGroup],
         searchQuery: String,
-        overflowExpansion: ModelPickerOverflowExpansionState = .init()
+        expandedOverflowGroupIDs: Set<String> = []
     ) -> Bool {
         let renderedOptions: [ModelCatalogOption]
         if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            renderedOptions = modelGroups.flatMap { overflowExpansion.displayedModels(in: $0) }
+            renderedOptions = modelGroups.flatMap {
+                expandedOverflowGroupIDs.contains($0.id) ? $0.allModels : $0.models
+            }
         } else {
             renderedOptions = modelGroups.flatMap(\.allModels)
         }

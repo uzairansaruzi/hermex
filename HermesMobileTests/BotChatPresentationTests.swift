@@ -100,7 +100,7 @@ import XCTest
         await settle(window)
         XCTAssertTrue(editor.isFirstResponder, "Opening attachment choices must retain keyboard focus.")
         let overlay = try XCTUnwrap(descendants(window).first {
-            $0.accessibilityIdentifier == HermexAttachmentPickerPresentation.overlayHostAccessibilityIdentifier
+            $0.accessibilityIdentifier == "HermexAttachmentPickerOverlay"
         })
         let rootView = try XCTUnwrap(window.rootViewController?.view)
         XCTAssertTrue(overlay.superview === rootView.superview)
@@ -110,7 +110,7 @@ import XCTest
         await settle(window)
         XCTAssertTrue(editor.isFirstResponder, "Closing attachment choices must retain keyboard focus.")
         XCTAssertFalse(descendants(window).contains {
-            $0.accessibilityIdentifier == HermexAttachmentPickerPresentation.overlayHostAccessibilityIdentifier
+            $0.accessibilityIdentifier == "HermexAttachmentPickerOverlay"
         })
     }
 
@@ -430,8 +430,7 @@ private struct SessionChatPresentationFixture: View {
             selectedProfileName: nil, selectedProfileTitle: "Default", selectedReasoningEffort: nil,
             supportedReasoningEfforts: nil, supportsReasoningEffort: false, showsReasoningControl: false,
             isUpdatingConfiguration: false, pendingAttachments: [], isUploadingAttachment: false,
-            attachmentUploadCount: 0, attachmentUploadGeneration: 0, isSendingVoiceNote: false,
-            autoStartsVoiceInput: false, apiClient: nil, sessionID: nil, server: URL(string: "https://webui.example")!,
+            isSendingVoiceNote: false, autoStartsVoiceInput: false, apiClient: nil, sessionID: nil, server: URL(string: "https://webui.example")!,
             searchFilePaths: nil, chipFilePaths: [],
             filePathSearch: paths, uploadAttachmentErrorMessage: nil, steerFailure: nil,
             streamingSendBehavior: .steer, onSend: { _ in },

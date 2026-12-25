@@ -133,14 +133,6 @@ final class ChatComposerSendGateTests: XCTestCase {
         XCTAssertNil(status(.model, nil, error: "old"))
     }
 
-    func testNewChatControlsShowOnlyBeforeTheFirstMessage() {
-        XCTAssertTrue(ChatComposerNewChatPolicy.showsControls(hasMessages: false, serverMessageCount: nil, isStreaming: false))
-        XCTAssertTrue(ChatComposerNewChatPolicy.showsControls(hasMessages: false, serverMessageCount: 0, isStreaming: false))
-        XCTAssertFalse(ChatComposerNewChatPolicy.showsControls(hasMessages: true, serverMessageCount: 0, isStreaming: false))
-        XCTAssertFalse(ChatComposerNewChatPolicy.showsControls(hasMessages: false, serverMessageCount: 4, isStreaming: false))
-        XCTAssertFalse(ChatComposerNewChatPolicy.showsControls(hasMessages: false, serverMessageCount: 0, isStreaming: true))
-    }
-
     func testHeaderSubtitleNamesWorkspaceAndProfile() {
         XCTAssertEqual(ChatToolbarSubtitleResolver.subtitle(workspacePath: "/repo/hermes", profileTitle: "Default"), "hermes · Default")
         XCTAssertEqual(ChatToolbarSubtitleResolver.subtitle(workspacePath: "/repo/hermes", profileTitle: "Profile"), "hermes")

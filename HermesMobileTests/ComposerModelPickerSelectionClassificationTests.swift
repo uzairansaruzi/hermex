@@ -39,14 +39,11 @@ final class ComposerModelPickerSelectionClassificationTests: XCTestCase {
     }
 
     func testOverflowSelectionWithExpandedGroupIsRendered() {
-        var overflowExpansion = ModelPickerOverflowExpansionState()
-        overflowExpansion.setExpanded(true, groupID: "openrouter")
-
         let rendered = ModelPickerSheet.isRenderedByCurrentPicker(
             option: overflowModel,
             modelGroups: groups,
             searchQuery: "",
-            overflowExpansion: overflowExpansion
+            expandedOverflowGroupIDs: ["openrouter"]
         )
 
         XCTAssertTrue(rendered)

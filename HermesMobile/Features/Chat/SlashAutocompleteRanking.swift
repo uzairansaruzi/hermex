@@ -10,10 +10,6 @@ struct SlashAutocompleteResults: Equatable, Sendable {
     var commandRowCount: Int {
         commands.count + skills.count + agentCommands.count
     }
-
-    var hasNoCommandRows: Bool {
-        commandRowCount == 0
-    }
 }
 
 struct SlashAutocompleteRanking: Equatable, Sendable {
@@ -81,8 +77,6 @@ struct AgentSlashCommandSuggestion: Identifiable, Equatable, Sendable {
     let argHint: String?
     let aliases: [String]
 
-    private let serverDescription: String?
-
     var id: String { name.lowercased() }
 
     init?(_ command: AgentCommand) {
@@ -94,8 +88,7 @@ struct AgentSlashCommandSuggestion: Identifiable, Equatable, Sendable {
         }
 
         self.name = name
-        serverDescription = Self.nonEmpty(command.description)
-        description = serverDescription
+        description = Self.nonEmpty(command.description)
         argHint = Self.nonEmpty(command.argsHint)
         aliases = command.aliases ?? []
     }
@@ -104,8 +97,7 @@ struct AgentSlashCommandSuggestion: Identifiable, Equatable, Sendable {
         _ query: String,
         in commands: [AgentCommand],
         excluding excludedNames: Set<String> = [],
-        matchingAliases: Bool = false,
-        limit: Int = SlashCommandRanker.resultLimit
+        matchingAliases: Bool = false
     ) -> [AgentSlashCommandSuggestion] {
         var seen = excludedNames
         var candidates: [AgentSlashCommandSuggestion] = []
@@ -117,8 +109,8 @@ struct AgentSlashCommandSuggestion: Identifiable, Equatable, Sendable {
         }
 
         guard matchingAliases, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return SlashCommandRanker.rank(candidates, matching: query, limit: limit) { suggestion in
-                SlashRankableFields(name: suggestion.name, description: suggestion.serverDescription)
+            return SlashCommandRanker.rank(candidates, matching: query) { suggestion in
+                SlashRankableFields(name: suggestion.name, description: suggestion.description)
             }
         }
 
@@ -126,24 +118,14 @@ struct AgentSlashCommandSuggestion: Identifiable, Equatable, Sendable {
             ([suggestion.name] + suggestion.aliases).map { (suggestion: suggestion, name: $0) }
         }
         let ranked = SlashCommandRanker.rank(entries, matching: query, limit: entries.count) { entry in
-            SlashRankableFields(name: entry.name, description: entry.suggestion.serverDescription)
+            SlashRankableFields(name: entry.name, description: entry.suggestion.description)
         }
         var listed = Set<String>()
         var results: [AgentSlashCommandSuggestion] = []
-        for entry in ranked where results.count < limit && listed.insert(entry.suggestion.id).inserted {
+        for entry in ranked where results.count < SlashCommandRanker.resultLimit && listed.insert(entry.suggestion.id).inserted {
             results.append(entry.suggestion)
         }
         return results
-    }
-
-    static func command(named name: String, in commands: [AgentCommand]) -> AgentSlashCommandSuggestion? {
-        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !lower.isEmpty else { return nil }
-        guard SlashCommandCatalog.command(named: lower) == nil else { return nil }
-
-        return commands.lazy.compactMap(AgentSlashCommandSuggestion.init).first { suggestion in
-            suggestion.name.lowercased() == lower
-        }
     }
 
     private static func nonEmpty(_ value: String?) -> String? {
