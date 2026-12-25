@@ -41,34 +41,15 @@ struct ImageLightboxView<Actions: View>: View {
     let title: String
     let path: String?
     let imageAccessibilityLabel: String
-    let page: ImageLightboxPage?
+    let page: ImageLightboxPage
     let onRetry: () -> Void
-    let actions: Actions
+    @ViewBuilder let actions: Actions
 
-    @State private var ownShowsChrome = true
     @State private var isZoomed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    init(
-        content: ImageLightboxContent,
-        title: String,
-        path: String?,
-        imageAccessibilityLabel: String,
-        page: ImageLightboxPage? = nil,
-        onRetry: @escaping () -> Void,
-        @ViewBuilder actions: () -> Actions
-    ) {
-        self.content = content
-        self.title = title
-        self.path = path
-        self.imageAccessibilityLabel = imageAccessibilityLabel
-        self.page = page
-        self.onRetry = onRetry
-        self.actions = actions()
-    }
 
     var body: some View {
         ZStack {
@@ -82,18 +63,14 @@ struct ImageLightboxView<Actions: View>: View {
         .preferredColorScheme(.dark)
     }
 
-    private var showsChrome: Binding<Bool> {
-        page?.showsChrome ?? $ownShowsChrome
-    }
-
     private var positionText: String? {
-        guard let position = page?.position, position.count > 1 else { return nil }
+        guard let position = page.position, position.count > 1 else { return nil }
         return String(localized: "\(position.index + 1) of \(position.count)")
     }
 
     private var isChromeVisible: Bool {
         guard case .image = content, !voiceOverEnabled else { return true }
-        return showsChrome.wrappedValue && !isZoomed
+        return page.showsChrome.wrappedValue && !isZoomed
     }
 
     @ViewBuilder
@@ -111,13 +88,13 @@ struct ImageLightboxView<Actions: View>: View {
         case let .image(image, _):
             ZoomableImageView(
                 image: image,
-                viewport: page?.viewport,
+                viewport: page.viewport,
                 reduceMotion: reduceMotion,
-                onSingleTap: { showsChrome.wrappedValue.toggle() },
+                onSingleTap: { page.showsChrome.wrappedValue.toggle() },
                 onZoomChange: { zoomed in
                     guard zoomed != isZoomed else { return }
                     isZoomed = zoomed
-                    page?.onZoomChange(zoomed)
+                    page.onZoomChange(zoomed)
                 },
                 onDismiss: { dismiss() }
             )
@@ -126,7 +103,7 @@ struct ImageLightboxView<Actions: View>: View {
             .accessibilityLabel(imageAccessibilityLabel)
             .accessibilityValue(positionText ?? "")
             .accessibilityAddTraits(.isImage)
-            .modifier(ImageLightboxStepAction(onStep: positionText == nil ? nil : page?.onStep))
+            .modifier(ImageLightboxStepAction(onStep: positionText == nil ? nil : page.onStep))
 
         case let .failure(message):
             VStack(spacing: 14) {
@@ -251,27 +228,6 @@ struct ImageLightboxView<Actions: View>: View {
     }
 }
 
-extension ImageLightboxView where Actions == EmptyView {
-    init(
-        content: ImageLightboxContent,
-        title: String,
-        path: String?,
-        imageAccessibilityLabel: String,
-        page: ImageLightboxPage? = nil,
-        onRetry: @escaping () -> Void
-    ) {
-        self.init(
-            content: content,
-            title: title,
-            path: path,
-            imageAccessibilityLabel: imageAccessibilityLabel,
-            page: page,
-            onRetry: onRetry,
-            actions: { EmptyView() }
-        )
-    }
-}
-
 private struct ImageLightboxStepAction: ViewModifier {
     let onStep: ((Int) -> Void)?
 
@@ -293,20 +249,8 @@ private struct ImageLightboxStepAction: ViewModifier {
 struct ImageLightboxActionButton: View {
     let systemImage: String
     let accessibilityLabel: String
-    let isDisabled: Bool
+    var isDisabled = false
     let action: () -> Void
-
-    init(
-        systemImage: String,
-        accessibilityLabel: String,
-        isDisabled: Bool = false,
-        action: @escaping () -> Void
-    ) {
-        self.systemImage = systemImage
-        self.accessibilityLabel = accessibilityLabel
-        self.isDisabled = isDisabled
-        self.action = action
-    }
 
     var body: some View {
         Button(action: action) {

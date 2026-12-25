@@ -592,7 +592,7 @@ struct ChatAttachmentImageLightbox: View {
             imageAccessibilityLabel: item.displayName,
             page: page,
             onRetry: { refreshID += 1 }
-        )
+        ) {}
         .task(id: refreshID) {
             await loadAttachment(force: refreshID > 0)
         }
