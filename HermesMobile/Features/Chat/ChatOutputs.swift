@@ -40,7 +40,7 @@ struct ChatOutputs {
         func destination(
             in rows: [TranscriptMessage], showsCards: Bool, headings: [String: TranscriptTurnSpeaker],
             terminalReplies: Set<String>, folds: TranscriptTurnFolds, expanded: Set<String>, bottom: String
-        ) -> (renderID: String, expand: String?)? {
+        ) -> (renderID: String, row: String?, expand: String?)? {
             var row = rows.first { $0.anchorID == anchorID }
             guard row != nil || anchorID == nil else { return nil }
             let tool = showsCards ? toolRenderID : nil
@@ -53,7 +53,7 @@ struct ChatOutputs {
                 } ?? rows.first { headings[$0.renderID] != nil }
             }
             let turn = row.flatMap { folds.turnHidingOutput(at: $0.renderID, tool: tool != nil, expanded: expanded) }
-            return (tool ?? row?.renderID ?? bottom, turn)
+            return (tool ?? row?.renderID ?? bottom, row?.renderID, turn)
         }
     }
 

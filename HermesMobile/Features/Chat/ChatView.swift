@@ -2351,6 +2351,7 @@ struct ChatView: View {
             expanded: viewModel.expandedTurnKeys, bottom: bottomAnchorID
         ) else { return }
         if let turn = target.expand { viewModel.expandedTurnKeys.insert(turn) }
+        if let row = target.row { continuity.reader.window.reveal(row) }
         shouldRestoreComposerFocusAfterPreview = false
         showsChatFiles = false
         continuity.reader.visible?.cancelPreservation()
@@ -4314,6 +4315,7 @@ struct ChatView: View {
 
         followScrollGeneration += 1
         let generation = followScrollGeneration
+        continuity.reader.window.willScroll()
 
         Task { @MainActor in
             await Task.yield()

@@ -8,6 +8,36 @@ Area: chat-transcript
 
 Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
 
+## Draw the newest rows first
+
+A row in the transcript's eager `VStack` costs time even off screen. Opening a chat drew its newest 100 messages, which took up to 2.3 s when they held a lot of code on the iPhone 17e simulator, and each streamed update passed over all of them again. `TranscriptWindow` opens a chat with its newest 20 rows drawn. `EarlierRows` adds two at a time as the reader nears the first one: within six screens of it at rest, within two while the chat moves. A row stays once it is drawn. A row that shows nothing, such as a tool step in a folded turn, isn't counted.
+
+Rows that aren't drawn are still loaded, so Find searches them. Before the chat scrolls to a match, `reveal` draws it with 20 rows above it, so the match can sit part-way down the screen. A history page opened from Jump to Prompt draws all its rows.
+
+The window belongs to `TranscriptReader`, so it survives a size-class rebuild and starts over when the chat is opened again. It remembers its first row by render ID: older history that arrives above that row waits until the reader gets there, and when the ID is gone after a rebuild of the history, the newest 20 rows show.
+
+A status-bar tap scrolls to the top without a scroll phase, and rows added on the way left the reader short of it. `EarlierRows` therefore adds nothing while `isScrollAnimating`. Once that scroll reaches the top it holds the reader there and draws every row at once.
+
+After a `scrollTo`, SwiftUI sets the offset again in a later turn. When rows were added in the same update as the scroll, it still used the heights from before them: a chat opened 146 to 237 points above its end and stopped following, and a Find match landed a turn too low. `willScroll` marks each scroll the chat asks for, and `EarlierRows` skips its next five steps, about 80 ms.
+
+Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`, `HermesMobile/Features/Chat/ChatTranscriptView.swift`
+
+## Follow the reader's row while rows are added above it
+
+SwiftUI reports the rows' new places about 5 ms before it resizes the scroll view, and a frame can be shown in between. Moving the offset at the first of the two showed one wrong frame, so `ChatScrollPositionController` measures how far the first visible row moved and applies it when `contentSize` changes.
+
+While a finger or momentum moves the chat, that distance is added to the current offset, which keeps the momentum. At rest `holdReadingRow` arms the hold a disclosure uses and moves its target along with the row, because SwiftUI puts its opening bottom anchor back on a size change until a finger has scrolled the chat, for example after a size-class rebuild. A reader who follows the live edge needs neither. No rows are added while another hold keeps the offset fixed.
+
+Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
+
+## Identify tool rows by the ID that Show in Chat scrolls to
+
+When a `ForEach` has string IDs, `scrollTo` with a string searches only those and skips an `.id` set on the row itself (measured on iOS 27.3). Tool rows had both, so Show in Chat did nothing for a file written by a tool once #1967 put all of a group's calls in one `ForEach`. `ToolActivityGroupView` now uses the scroll target as the `ForEach` ID.
+
+A call in a message that isn't drawn has no row to scroll to, so `showChatOutput` reveals its message first.
+
+Lives in: `HermesMobile/Features/Chat/ToolActivityGroupView.swift`, `HermesMobile/Features/Chat/ChatView.swift`
+
 ## Keep a search reader in place when a reply lands
 
 After a fold, SwiftUI can reapply the initial bottom anchor when the message count changes, even after the reader has scrolled away from a selected match. While that selection is active the transcript uses the same brief offset hold as a disclosure. Selecting a different match releases the hold. Each match is a message, and a long message uses the first highlighted glyph to place the matching passage in view.

@@ -13,10 +13,10 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
     func testTextOnlyTicksReRenderOnlyTheStreamingRow() async throws {
         let streamClient = PacingSpySSEStreamingClient()
         let ticks = ManualRevealTicks()
-        let viewModel = try makeViewModel(settledReplies: 20, streamClient: streamClient, revealTick: ticks.tick)
+        let viewModel = try makeViewModel(settledReplies: 10, streamClient: streamClient, revealTick: ticks.tick)
         await viewModel.loadMessages()
         let settledRenderIDs = viewModel.displayedTranscriptMessages.map(\.renderID)
-        XCTAssertEqual(settledRenderIDs.count, 40, "Each settled turn must show its prompt and reply")
+        XCTAssertEqual(settledRenderIDs.count, 20, "Each settled turn must show its prompt and reply")
 
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let window = host(BudgetTranscriptHost(viewModel: viewModel))
@@ -51,10 +51,10 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
     func testReasoningTicksReRenderOnlyTheActivityAnchor() async throws {
         let streamClient = PacingSpySSEStreamingClient()
         let ticks = ManualRevealTicks()
-        let viewModel = try makeViewModel(settledReplies: 20, streamClient: streamClient, revealTick: ticks.tick)
+        let viewModel = try makeViewModel(settledReplies: 10, streamClient: streamClient, revealTick: ticks.tick)
         await viewModel.loadMessages()
         let settledRenderIDs = viewModel.displayedTranscriptMessages.map(\.renderID)
-        XCTAssertEqual(settledRenderIDs.count, 40, "Each settled turn must show its prompt and reply")
+        XCTAssertEqual(settledRenderIDs.count, 20, "Each settled turn must show its prompt and reply")
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let window = host(BudgetTranscriptHost(viewModel: viewModel))
         defer { window.isHidden = true; window.rootViewController = nil; streamClient.emit(.cancelled) }
@@ -221,7 +221,7 @@ final class ChatTranscriptRenderBudgetTests: XCTestCase {
 
     func testSteppingBetweenFindMatchesDoesNotRedrawUnrelatedMessages() async throws {
         let ticks = ManualRevealTicks()
-        let model = try makeViewModel(settledReplies: 20, streamClient: PacingSpySSEStreamingClient(), revealTick: ticks.tick)
+        let model = try makeViewModel(settledReplies: 10, streamClient: PacingSpySSEStreamingClient(), revealTick: ticks.tick)
         await model.loadMessages()
         let find = ChatFind()
         find.open()
@@ -416,15 +416,15 @@ final class ChatTranscriptReflowTests: XCTestCase {
     }
 
     func testRewrapKeepsTheReaderAtTheSameShareOfTheirRow() async throws {
-        let viewModel = try makeViewModel(turns: 20)
+        let viewModel = try makeViewModel(turns: 10)
         await viewModel.loadMessages()
         let rows = viewModel.displayedTranscriptMessages.map(\.renderID)
-        XCTAssertEqual(rows.count, 40)
+        XCTAssertEqual(rows.count, 20)
         let controls = TranscriptHostControls()
         controls.settledPlan = HermesPlan(.object(["todos": .array([
             .object(["id": .string("a"), "content": .string("Read the replies"), "status": .string("in_progress")])
         ])]))
-        controls.settledPlanAfterRenderID = rows[25]
+        controls.settledPlanAfterRenderID = rows[15]
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = UIHostingController(rootView: BudgetTranscriptHost(viewModel: viewModel, controls: controls))
         window.makeKeyAndVisible()
@@ -458,12 +458,57 @@ final class ChatTranscriptReflowTests: XCTestCase {
             return (readingLine - rewrapped.top) / rewrapped.height
         }
 
-        let rotated = await shareAfter(in: rows[21], before: rows[22]) { window.frame = CGRect(x: 0, y: 0, width: 844, height: 390) }
+        let rotated = await shareAfter(in: rows[11], before: rows[12]) { window.frame = CGRect(x: 0, y: 0, width: 844, height: 390) }
         XCTAssertEqual(rotated, 0.4, accuracy: 0.02, "Rotation moved the reader off their passage")
-        let largerText = await shareAfter(in: rows[21], before: rows[22]) { controls.dynamicTypeSize = .xxxLarge }
+        let largerText = await shareAfter(in: rows[11], before: rows[12]) { controls.dynamicTypeSize = .xxxLarge }
         XCTAssertEqual(largerText, 0.4, accuracy: 0.02, "A text-size change moved the reader off their passage")
-        let onPlan = await shareAfter(in: "hermes-plan", before: rows[26]) { window.frame = CGRect(x: 0, y: 0, width: 390, height: 844) }
+        let onPlan = await shareAfter(in: "hermes-plan", before: rows[16]) { window.frame = CGRect(x: 0, y: 0, width: 390, height: 844) }
         XCTAssertEqual(onPlan, 0.4, accuracy: 0.02, "Rotation moved the reader off the plan they were reading")
+    }
+
+    func testFindLandsOnHiddenMatchesAndStaysWhileOlderMessagesFillIn() async throws {
+        let model = try makeViewModel(turns: 60, reply: "A short reply that takes a few lines on a phone, so many messages are still hidden near the match.")
+        await model.loadMessages()
+        let find = ChatFind()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        window.rootViewController = UIHostingController(rootView: BudgetTranscriptHost(viewModel: model)
+            .background { ChatFindDriver(find: find, model: model) }
+            .environment(\.chatFind, find)
+            .environment(\.sidebarFind, find))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await settle(window) { self.reply(startingWith: "Answer 59.", in: window) != nil }
+        XCTAssertNil(reply(startingWith: "Answer 20.", in: window), "A chat must open without drawing its older messages")
+
+        find.open()
+        find.query = "0."
+        find.search()
+        await settle(window) { find.revealedTarget != nil }
+        for _ in 0..<3 {
+            find.step(-1)
+            await settle(window) { find.revealedTarget == find.target }
+        }
+        await settle(window) { self.reply(startingWith: "Answer 0.", in: window) != nil }
+
+        XCTAssertNotNil(reply(startingWith: "Answer 0.", in: window), "Older messages must fill in near the reader")
+        let match = try XCTUnwrap(reply(startingWith: "Answer 20.", in: window))
+        XCTAssertEqual(match.convert(match.bounds, to: window).midY, window.bounds.height * 0.35, accuracy: 60)
+    }
+
+    func testTheDrawnRowsStartWhereTheyDidWhenHistoryChanges() {
+        func rows(_ indices: Range<Int>, prefix: String = "row") -> [TranscriptMessage] {
+            indices.map { index in
+                TranscriptMessage(loadedIndex: index, renderID: "\(prefix)-\(index)", anchorID: "\(index)",
+                                  message: ChatMessage(role: "user", content: "\(index)", timestamp: nil, messageId: nil))
+            }
+        }
+        let window = TranscriptWindow()
+
+        XCTAssertEqual(window.start(in: rows(100..<200)) { $0.loadedIndex != 190 }, 79, "A folded row takes no space")
+        XCTAssertEqual(window.start(in: rows(0..<202)) { _ in true }, 179)
+        XCTAssertEqual(window.start(in: rows(0..<50, prefix: "rebuilt")) { _ in true }, 30)
     }
 
     func testRightToLeftReplyWithCodeStaysOnScreen() async throws {

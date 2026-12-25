@@ -406,8 +406,87 @@ struct ChatScrollObserver: UIViewRepresentable {
     }
 }
 
+@MainActor @Observable
+final class TranscriptWindow {
+    enum Headroom {
+        case short
+        case fair
+        case ample
+
+        init(_ geometry: ScrollGeometry) {
+            let screens = geometry.visibleRect.minY / max(1, geometry.containerSize.height)
+            self = screens < 2 ? .short : screens < 6 ? .fair : .ample
+        }
+    }
+
+    static let openingRows = 20
+    static let rowsPerStep = 2
+    private static let stepsPerScroll = 5
+
+    private(set) var needsRows = false
+    private var updates = 0
+    @ObservationIgnored private(set) var hidesRows = false
+    @ObservationIgnored private var oldestShown: String?
+    @ObservationIgnored private var rowsToAdd = 0
+    @ObservationIgnored private var rowToReveal: String?
+    @ObservationIgnored private var stepsToSkip = 0
+    @ObservationIgnored var headroom = Headroom.ample { didSet { updateNeed() } }
+    @ObservationIgnored var phase = ScrollPhase.idle { didSet { updateNeed() } }
+
+    nonisolated init() {}
+
+    func start(in rows: [TranscriptMessage], isDrawn: (TranscriptMessage) -> Bool) -> Int {
+        _ = updates
+        func index(of id: String?) -> Int? { id.flatMap { id in rows.firstIndex { $0.renderID == id } } }
+
+        let shown = index(of: oldestShown)
+        var start = shown ?? rows.endIndex
+        if shown == nil || start > 0 && !hidesRows && headroom == .short { rowsToAdd = Self.openingRows }
+        if let target = index(of: rowToReveal) {
+            start = min(start, target)
+            rowsToAdd = max(rowsToAdd, Self.openingRows - rows[start..<target].count(where: isDrawn))
+        }
+        while start > 0, rowsToAdd > 0 {
+            start -= 1
+            if isDrawn(rows[start]) { rowsToAdd -= 1 }
+        }
+        rowsToAdd = 0
+        rowToReveal = nil
+        oldestShown = rows.indices.contains(start) ? rows[start].renderID : nil
+        hidesRows = start > 0
+        return start
+    }
+
+    func add(_ count: Int = rowsPerStep) {
+        guard hidesRows else { return }
+        rowsToAdd = count
+        updates += 1
+    }
+
+    func reveal(_ renderID: String) {
+        willScroll()
+        guard hidesRows else { return }
+        rowToReveal = renderID
+        updates += 1
+    }
+
+    func willScroll() { stepsToSkip = Self.stepsPerScroll }
+
+    func canStep() -> Bool {
+        guard stepsToSkip > 0 else { return true }
+        stepsToSkip -= 1
+        return false
+    }
+
+    private func updateNeed() {
+        let needed = phase == .idle ? headroom != .ample : headroom == .short
+        if needsRows != needed { needsRows = needed }
+    }
+}
+
 @MainActor final class TranscriptReader {
     let disclosures = TranscriptDisclosures()
+    let window = TranscriptWindow()
     private var transcriptsOnScreen: [ChatScrollPositionController] = []
     private var lastTranscript: ChatScrollPositionController?
     var visible: ChatScrollPositionController? { transcriptsOnScreen.last }
@@ -464,6 +543,11 @@ final class ChatScrollPositionController {
     private var undoesSwiftUIAnchors = false
     private var pendingPlace: ChatScrollPolicy.ReadingPlace?
     private var lastPlace: ChatScrollPolicy.ReadingPlace?
+    private var readingRow: (id: String, minY: CGFloat)?
+    private var readingShift: CGFloat = 0
+    private var contentWasResized = false
+    private var holdsReadingRow = false
+    private var resizeObservation: NSKeyValueObservation?
     var resyncToTop: (() -> Void)?
 
     var isPreservingPosition: Bool { baselineOffsetY != nil }
@@ -472,11 +556,23 @@ final class ChatScrollPositionController {
         mode == .hold && isPreservingPosition
     }
 
+    var allowsRowsAbove: Bool { mode == .prepend || holdsReadingRow }
+
+    var isScrollAnimating: Bool { scrollView?.isScrollAnimating ?? false }
+
+    var isAtTop: Bool {
+        scrollView.map { $0.contentOffset.y <= 1 - $0.adjustedContentInset.top } ?? false
+    }
+
     func attach(to scrollView: UIScrollView, contentView: UIView? = nil) {
         self.contentView = contentView ?? self.contentView
         guard scrollView !== self.scrollView else { return }
         cancelPreservation()
         self.scrollView = scrollView
+        readingShift = 0
+        resizeObservation = scrollView.observe(\.contentSize) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.contentResized() }
+        }
         if let pendingPlace {
             self.pendingPlace = nil
             keep(pendingPlace, in: scrollView, undoesSwiftUIAnchors: true)
@@ -492,6 +588,7 @@ final class ChatScrollPositionController {
             }
         }
         rowFramesLayout = layout
+        if !isFollowing { followReadingRow(id: id, movedTo: frame.minY) }
         rowFrames[id] = frame
         if mode == .reflow, reflowPlace?.dependsOnFrame(of: id) == true {
             applyCompensation()
@@ -560,6 +657,58 @@ final class ChatScrollPositionController {
         keep(place, in: scrollView, undoesSwiftUIAnchors: true)
     }
 
+    func holdReadingRow() {
+        guard !isPreservingPosition else { return }
+        holdPosition {}
+        holdsReadingRow = isPreservingPosition
+    }
+
+    private func followReadingRow(id: String, movedTo minY: CGFloat) {
+        guard let scrollView, holdsReadingRow || !isPreservingPosition && Self.isMoving(scrollView) else { return }
+        if readingRow == nil {
+            let top = (baselineOffsetY ?? scrollView.contentOffset.y + readingShift) + scrollView.adjustedContentInset.top
+                - contentOriginY(in: scrollView)
+            readingRow = rowFrames
+                .filter { $0.value.height > 0 && $0.value.maxY > top }
+                .min { $0.value.minY < $1.value.minY }
+                .map { ($0.key, $0.value.minY) }
+            guard readingRow != nil else { return }
+            nextTurn { $0.readingRow = nil }
+        }
+        guard let row = readingRow, row.id == id, row.minY != minY else { return }
+        readingRow?.minY = minY
+        if let baselineOffsetY {
+            self.baselineOffsetY = baselineOffsetY + minY - row.minY
+            if contentWasResized { applyCompensation() }
+        } else {
+            readingShift += minY - row.minY
+            if contentWasResized { applyReadingShift() }
+        }
+    }
+
+    private func contentResized() {
+        guard readingShift == 0 else { return applyReadingShift() }
+        contentWasResized = true
+        nextTurn { $0.contentWasResized = false }
+    }
+
+    private func applyReadingShift() {
+        defer { readingShift = 0 }
+        guard !isPreservingPosition, let scrollView else { return }
+        let offset = scrollView.contentOffset.y
+        scrollView.contentOffset.y = max(offset + readingShift, min(offset, -scrollView.adjustedContentInset.top))
+    }
+
+    private static func isMoving(_ scrollView: UIScrollView) -> Bool {
+        scrollView.isDragging || scrollView.isTracking || scrollView.isDecelerating
+    }
+
+    private func nextTurn(_ body: @escaping @MainActor (ChatScrollPositionController) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self.map(body) }
+        }
+    }
+
     private func contentOriginY(in scrollView: UIScrollView) -> CGFloat {
         contentView.map { $0.convert(CGPoint.zero, to: scrollView).y } ?? 0
     }
@@ -567,6 +716,7 @@ final class ChatScrollPositionController {
     func detach() {
         lastPlace = readingPlace
         cancelPreservation()
+        resizeObservation = nil
         scrollView = nil
     }
 
@@ -761,6 +911,7 @@ final class ChatScrollPositionController {
         baselineOffsetY = nil
         reflowPlace = nil
         undoesSwiftUIAnchors = false
+        holdsReadingRow = false
         isApplyingCompensation = false
     }
 
