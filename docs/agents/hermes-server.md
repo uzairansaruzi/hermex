@@ -720,7 +720,8 @@ identity is its `key`, never its name.
 - An install takes minutes: it clones, scans, syncs packages and loads the plugin, and a small one
   took 55 s. A catalog install sends only `catalog_name`, so the host resolves the repo and pin and
   enforces its removal list; a name it doesn't list is never retried as a repository. Every refusal
-  is a bare 5026, so the sentence `… already exists …` is the only sign that Replace applies.
+  is a bare 5026, so a message that starts with `Plugin '…' already exists` is the only
+  sign that Replace applies.
 - The install's `force` means two things: replace the existing copy, and accept a caution scan on a
   repo source. A dangerous scan stays blocked, and a catalog install at its pin is trusted. Replace's
   confirmation says so, because at this pin the findings can't be shown. A forced replacement of an

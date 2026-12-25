@@ -16,7 +16,7 @@ Lives in: `HermesMobile/Networking/Hermes/HermesCall.swift`
 
 ## Detect an existing plugin from the host's refusal text
 
-`PluginsModel.install` maps a `BotSettingFailure.rejected` whose message contains "already exists" to `.alreadyExists`, the only case that offers Replace. At the pinned Hermes commit the host's sentence is its only signal for this refusal.
+`PluginsModel.install` maps a `BotSettingFailure.rejected` whose message starts with the host's sentence `Plugin '…' already exists` to `.alreadyExists`, the only case that offers Replace. At the pinned Hermes commit that sentence is the host's only signal for this refusal. It has to stand at the start, because a security-scan refusal quotes the plugin's own code and a failed download quotes the Git server.
 
 Lives in: `HermesMobile/Features/Settings/PluginsModel.swift`
 

@@ -281,9 +281,9 @@ import XCTest
         guard case .alreadyExists = exists else { return XCTFail("Expected Replace to be offered, got \(exists)") }
         XCTAssertEqual(host.requests.filter { $0["params"]["force"].flag == true }.count, 0, "nothing replaces on its own")
 
-        host.next("plugins.manage", .init(error: 5026, message: "enable refused: a dependency conflict"))
+        host.next("plugins.manage", .init(error: 5026, message: "Security scan blocked plugin install: caution\n\nMEDIUM setup.py:3 \"Plugin 'x' already exists\""))
         let refused = await model.install(.repo("owner/repo"), profile: "default", replace: false, enable: true)
-        XCTAssertEqual(refused, .refused("enable refused: a dependency conflict"))
+        guard case .refused = refused else { return XCTFail("A scan that quotes the plugin's own code is no offer to replace, got \(refused)") }
 
         host.next("plugins.manage", .init(result: installed("apify")))
         _ = await model.install(.catalog(name: "apify", pin: ""), profile: "default", replace: true, enable: true)

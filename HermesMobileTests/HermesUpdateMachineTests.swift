@@ -53,6 +53,16 @@ final class HermesUpdateMachineTests: XCTestCase {
         XCTAssertEqual(machine.state, .done(version: "0.22.0"))
     }
 
+    func testAMissingStatusIsAskedForAgainAfterOneOtherRead() {
+        for next in [HermesUpdateMachine.Event.receipt(nil), .unreachable] {
+            var machine = newRun()
+            machine.handle(.statusMissing, at: .seconds(3))
+            XCTAssertEqual(machine.nextRead, .receipt)
+            machine.handle(next, at: .seconds(6))
+            XCTAssertEqual(machine.nextRead, .status)
+        }
+    }
+
     func testANullExitCodeOrAnEarlierRunsReceiptKeepsWaitingForThisRunsReceipt() {
         var machine = newRun()
 
