@@ -26,6 +26,12 @@ Lives in: `HermesMobile/Features/Screen/ScreenControl.swift`
 
 Lives in: `HermesMobileTests/TaskRunHistoryTests.swift`
 
+## Ignore requests left over from an earlier test
+
+A chat test can end while a page read it started is still on its way to the loading thread. `HermesHostFixture.reset()` had already emptied the log by then, so the next test counted that request as its own and failed. Each configuration now carries the current run's ID in a header, `reset()` starts a new run, and the fixture cancels a request from an earlier run without logging or answering it. A connection made before a `reset()` therefore stops working; make a new one after it.
+
+Lives in: `HermesMobileTests/HermesConnectionTests.swift`
+
 ## Give a short RPC deadline only to the call under test
 
 `HermesGateway` normally applies one `rpcDeadline` to every call on its socket. A test that asserted a completion's 50 ms expiry put that deadline on the chat's handshake, resume, replay and closing `subagent.list` too, and on a loaded CI runner one of those missed it and failed with a transport error (#1475). `HermesGateway.Options.callDeadline` lets `HermesChatTurnTests.openChat(completionDeadline:)` give only `complete.path` the short deadline on the same socket while every other RPC keeps the default 30 s.
