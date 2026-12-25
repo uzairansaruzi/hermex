@@ -18,9 +18,9 @@ struct ComposerFileTrigger: Equatable {
         var index = caret - 1
         while index >= 0 {
             let unit = draft.character(at: index)
-            if isWhitespaceOrNewline(unit) { return nil }
+            if unit.isWhitespaceOrNewline { return nil }
 
-            if unit == Self.at, index == 0 || isWhitespaceOrNewline(draft.character(at: index - 1)) {
+            if unit == Self.at, index == 0 || draft.character(at: index - 1).isWhitespaceOrNewline {
                 let range = NSRange(location: index, length: caret - index)
                 return ComposerFileTrigger(range: range, text: draft.substring(with: range))
             }
@@ -33,10 +33,5 @@ struct ComposerFileTrigger: Equatable {
 
     func applying(_ replacement: String, to draft: String) -> (draft: String, selection: NSRange) {
         ComposerTextEdit(range: range, replacement: replacement).applyingCompletion(to: draft)
-    }
-
-    private static func isWhitespaceOrNewline(_ unit: UInt16) -> Bool {
-        guard let scalar = Unicode.Scalar(UInt32(unit)) else { return false }
-        return CharacterSet.whitespacesAndNewlines.contains(scalar)
     }
 }

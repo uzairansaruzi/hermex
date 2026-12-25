@@ -168,10 +168,6 @@ enum SessionChatPreferences {
         case latest
         case beginning
 
-        static func storedValue(_ rawValue: String) -> Self {
-            Self(rawValue: rawValue) ?? .latest
-        }
-
         var title: String {
             switch self {
             case .latest: String(localized: "Keep at latest content")

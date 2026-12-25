@@ -78,7 +78,7 @@ struct SettingsComposerPage: View {
 struct SettingsChatPage: View {
     @AppStorage(ChatTranscriptDisplaySettings.thinkingAndToolCardsKey) private var thinkingAndToolCards = ThinkingAndToolCards.collapsed
     @AppStorage(ChatTranscriptDisplaySettings.foldsSettledTurnsKey) private var foldsSettledTurns = true
-    @AppStorage(SessionChatPreferences.completionPositionKey) private var completionPositionRawValue = SessionChatPreferences.CompletionPosition.latest.rawValue
+    @AppStorage(SessionChatPreferences.completionPositionKey) private var completionPosition = SessionChatPreferences.CompletionPosition.latest
     @AppStorage(ChatTranscriptDisplaySettings.showsAssistantTurnTimestampsKey) private var showsAssistantTurnTimestamps = ChatTranscriptDisplaySettings.defaultShowsTimestamps
     @AppStorage(ChatTranscriptDisplaySettings.showsResponseSpeedKey) private var showsResponseSpeed = false
     @AppStorage(ChatTranscriptDisplaySettings.rtlChatLayoutEnabledKey) private var rtlChatLayoutEnabled = ChatTranscriptDisplaySettings.rtlChatLayoutDefaultEnabled
@@ -102,9 +102,9 @@ struct SettingsChatPage: View {
                     )
                 }
 
-                Picker(selection: $completionPositionRawValue) {
-                    ForEach(SessionChatPreferences.CompletionPosition.allCases, id: \.rawValue) { position in
-                        Text(position.title).tag(position.rawValue)
+                Picker(selection: $completionPosition) {
+                    ForEach(SessionChatPreferences.CompletionPosition.allCases, id: \.self) { position in
+                        Text(position.title).tag(position)
                     }
                 } label: {
                     SettingsLabel(title: String(localized: "Position after response completes"), systemImage: "text.alignleft")

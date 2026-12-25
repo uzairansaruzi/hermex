@@ -122,15 +122,4 @@ enum BotAttachmentUpload {
         return "[The user attached an image: \(name)]\n"
             + "[Examine it with the vision_analyze tool using image_url: \(path)]"
     }
-
-    static func typedText(of prompt: String) -> String {
-        let image = /\[The user attached an image: [^\n]*\]\n\[Examine it with the vision_analyze tool using image_url: (?:\/|[A-Za-z]:[\\\/])[^\n]*\]/
-        let file = /@file:[`"']?(?:[^\n]*\/)?[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}-[^\n\/]+/
-        var blocks = prompt.components(separatedBy: "\n\n")
-        while let last = blocks.last?.trimmingCharacters(in: .whitespacesAndNewlines),
-              last.wholeMatch(of: file) != nil || last.wholeMatch(of: image) != nil {
-            blocks.removeLast()
-        }
-        return blocks.joined(separator: "\n\n")
-    }
 }

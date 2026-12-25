@@ -20,7 +20,7 @@ struct ComposerSlashTrigger: Equatable {
             let unit = draft.character(at: index)
             if isNewline(unit) { break }
 
-            if unit == slash, index == 0 || isWhitespaceOrNewline(draft.character(at: index - 1)) {
+            if unit == slash, index == 0 || draft.character(at: index - 1).isWhitespaceOrNewline {
                 starts.append(index)
             }
 
@@ -78,7 +78,7 @@ struct ComposerSlashTrigger: Equatable {
     private static func isAtDraftStart(_ draft: NSString, before start: Int) -> Bool {
         var index = start - 1
         while index >= 0 {
-            guard isWhitespaceOrNewline(draft.character(at: index)) else { return false }
+            guard draft.character(at: index).isWhitespaceOrNewline else { return false }
             index -= 1
         }
         return true
@@ -95,11 +95,6 @@ struct ComposerSlashTrigger: Equatable {
 
         let argument = body[body.index(after: space)...].drop(while: { $0.isWhitespace })
         return !argument.contains(where: { $0.isWhitespace })
-    }
-
-    private static func isWhitespaceOrNewline(_ unit: UInt16) -> Bool {
-        guard let scalar = Unicode.Scalar(UInt32(unit)) else { return false }
-        return CharacterSet.whitespacesAndNewlines.contains(scalar)
     }
 
     private static func isNewline(_ unit: UInt16) -> Bool {

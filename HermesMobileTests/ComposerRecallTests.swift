@@ -58,37 +58,6 @@ final class ComposerRecallTests: XCTestCase {
         XCTAssertEqual(ComposerRecall.lastSentText(in: messages), "fix the build")
     }
 
-    func testBotChatAttachmentRefsAreStrippedAndAnAttachmentOnlySendIsSkipped() {
-        let image = BotAttachmentUpload.imageReference(path: "/home/hermes/.hermes/images/photo.jpg")
-        let messages = [
-            message("user", "hello"),
-            message("assistant", "Hi."),
-            message("user", "\n\n" + image),
-            message("user", "@file:/home/hermes/.hermes/attachments/3F2504E0-4F89-41D3-9A0C-0305E82C3301-report.pdf")
-        ]
-        let typedAndAttached = [message(
-            "user",
-            "compare these\n\n@file:`attachments/0B6B4C1E-2D7A-4E8F-9C3B-5A1D2E3F4A5B-my notes.md`\n\n" + image
-        )]
-
-        XCTAssertEqual(
-            ComposerRecall.lastSentText(in: messages, typedText: BotAttachmentUpload.typedText(of:)), "hello"
-        )
-        XCTAssertEqual(
-            ComposerRecall.lastSentText(in: typedAndAttached, typedText: BotAttachmentUpload.typedText(of:)),
-            "compare these"
-        )
-    }
-
-    func testATypedFileReferenceInBotChatIsKept() {
-        let messages = [message("user", "read this\n\n@file:docs/notes.md")]
-
-        XCTAssertEqual(
-            ComposerRecall.lastSentText(in: messages, typedText: BotAttachmentUpload.typedText(of:)),
-            "read this\n\n@file:docs/notes.md"
-        )
-    }
-
     private func recallCommand(in textView: ComposerChipTextView) -> UIKeyCommand? {
         textView.keyCommands?.first { $0.input == UIKeyCommand.inputUpArrow }
     }

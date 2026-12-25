@@ -3,14 +3,11 @@ import SwiftUI
 struct HorizontalOverflowEdgeFades: Equatable {
     static let scrollEpsilon: CGFloat = 4
 
-    let leading: Bool
-    let trailing: Bool
+    var leading = false
+    var trailing = false
+}
 
-    init(leading: Bool = false, trailing: Bool = false) {
-        self.leading = leading
-        self.trailing = trailing
-    }
-
+extension HorizontalOverflowEdgeFades {
     init(
         offset: CGFloat,
         contentWidth: CGFloat,
