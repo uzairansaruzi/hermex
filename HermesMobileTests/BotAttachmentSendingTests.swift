@@ -64,10 +64,8 @@ import UIKit
                        "a reply without `mime_type` keeps the type the phone encoded")
         for body in [#"{"path":"/images/photo.jpg"}"#, #"{"ok":true,"path":"https://other.example/photo.jpg"}"#] {
             BotArtifactHTTPFixture.handler = { _ in (200, [:], Data(body.utf8)) }
-            do {
-                _ = try await BotAttachmentUpload.send(request, on: session)
-                XCTFail("Missing or invalid acknowledgment accepted")
-            } catch { XCTAssertEqual(error as? BotFailure, .unsupported) }
+            await XCTAssertThrowsErrorAsync(try await BotAttachmentUpload.send(request, on: session),
+                                            BotFailure.unsupported, "Missing or invalid acknowledgment accepted")
         }
     }
 }

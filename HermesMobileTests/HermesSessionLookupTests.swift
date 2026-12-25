@@ -235,12 +235,7 @@ import XCTest
         wire.rows = ["default": ["abc": row("abc", "default")]]
         wire.failures = ["research": BotFailure.rejected(503)]
 
-        do {
-            let outcome = try await HermesSessionLookup.resolve(link("abc", profile: nil), on: wire)
-            XCTFail("Expected the failure, got \(outcome)")
-        } catch {
-            XCTAssertEqual(error as? BotFailure, .rejected(503))
-        }
+        await XCTAssertThrowsErrorAsync(try await HermesSessionLookup.resolve(link("abc", profile: nil), on: wire), BotFailure.rejected(503))
     }
 
     func testAnEmptyProfileWithoutADefaultOpensNothing() async throws {

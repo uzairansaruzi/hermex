@@ -124,24 +124,16 @@ import XCTest
         let proxy = HermesInsightsHost(usage: Self.usage(totals: [:]), models: Self.models([]), counts: .object([:])) { request in
             request.url?.path == "/api/analytics/models" ? .json(503, .string("Service Unavailable")) : nil
         }
-        do {
-            _ = try await proxy.client(profile: "default").insights(days: 7)
-            XCTFail("Expected the proxy failure")
-        } catch {
-            XCTAssertEqual(error as? BotFailure, .rejected(503))
-        }
+        await XCTAssertThrowsErrorAsync(try await proxy.client(profile: "default").insights(days: 7),
+                                        BotFailure.rejected(503), "Expected the proxy failure")
     }
 
     func testTheGatewaysUnavailableStoreIsTheSameError() async throws {
         let host = HermesInsightsHost(usage: Self.usage(totals: [:]), models: Self.models([]),
                                       countsError: .object(["code": .number(5017), "message": .string("Session storage is unavailable")]))
 
-        do {
-            _ = try await host.client(profile: "default").insights(days: 90)
-            XCTFail("Expected the store failure")
-        } catch {
-            XCTAssertEqual(error as? HermesInsightsUnavailable, HermesInsightsUnavailable())
-        }
+        await XCTAssertThrowsErrorAsync(try await host.client(profile: "default").insights(days: 90),
+                                        HermesInsightsUnavailable(), "Expected the store failure")
     }
 
     func testAnOpenGateOffersTheProfilesProvidersAndReadsTheirLimits() async throws {

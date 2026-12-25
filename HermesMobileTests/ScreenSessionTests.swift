@@ -185,12 +185,7 @@ import XCTest
         var options = RFBClient.Options()
         options.keepalive = .milliseconds(1)
         let client = RFBClient(socket: socket, options: options) { _ in }
-        do {
-            try await client.run()
-            XCTFail("run only returns by throwing")
-        } catch {
-            XCTAssertEqual(error as? RFBStreamEnd, .silent)
-        }
+        await XCTAssertThrowsErrorAsync(try await client.run(), RFBStreamEnd.silent, "run only returns by throwing")
     }
 
     func testStartingAStoppedScreenStreamsIt() async throws {

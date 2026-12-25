@@ -1378,22 +1378,6 @@ private extension Data {
     }
 }
 
-private func XCTAssertThrowsErrorAsync<T, E: Error & Equatable>(
-    _ expression: @autoclosure () async throws -> T,
-    _ expected: E,
-    file: StaticString = #filePath,
-    line: UInt = #line
-) async {
-    do {
-        _ = try await expression()
-        XCTFail("expected \(expected)", file: file, line: line)
-    } catch let error as E {
-        XCTAssertEqual(error, expected, file: file, line: line)
-    } catch {
-        XCTFail("expected \(expected), got \(error)", file: file, line: line)
-    }
-}
-
 @MainActor private final class ActivityRelaySpy: PushActivityRelaying {
     struct Call { let action: String; let install: String; let session: String }
     var calls: [Call] = []

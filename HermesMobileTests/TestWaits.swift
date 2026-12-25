@@ -73,3 +73,20 @@ extension LockedBox<[String]> {
         mutate { $0.append(text) }
     }
 }
+
+func XCTAssertThrowsErrorAsync<T, E: Error & Equatable>(
+    _ expression: @autoclosure () async throws -> T,
+    _ expected: E,
+    _ message: String = "",
+    file: StaticString = #filePath,
+    line: UInt = #line
+) async {
+    do {
+        _ = try await expression()
+        XCTFail("expected \(expected). \(message)", file: file, line: line)
+    } catch let error as E {
+        XCTAssertEqual(error, expected, message, file: file, line: line)
+    } catch {
+        XCTFail("expected \(expected), got \(error). \(message)", file: file, line: line)
+    }
+}

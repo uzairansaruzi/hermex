@@ -108,8 +108,7 @@ import XCTest
         XCTAssertEqual(HermesHostFixture.requests.last?.url?.query, "lines=40")
 
         missing = true
-        do { _ = try await client.status(); XCTFail("Expected the 404") }
-        catch { XCTAssertEqual(error as? BotFailure, .rejected(404)) }
+        await XCTAssertThrowsErrorAsync(try await client.status(), BotFailure.rejected(404), "Expected the 404")
     }
 
     func testTheReceiptIsItsSummaryOrNilWhenNoUpdateHasRun() async throws {

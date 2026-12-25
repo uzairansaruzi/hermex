@@ -995,9 +995,7 @@ import XCTest
         }
 
         answer = (500, .null)
-        do { _ = try await client.companionRoutes(); XCTFail("A server error is not a closed gate") } catch {
-            XCTAssertEqual(error as? BotFailure, .rejected(500))
-        }
+        await XCTAssertThrowsErrorAsync(try await client.companionRoutes(), BotFailure.rejected(500), "A server error is not a closed gate")
     }
 
     func testUpdatingReinstallsRestartsAndReadsTheNewlyLoadedVersion() async throws {

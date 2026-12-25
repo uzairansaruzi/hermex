@@ -158,12 +158,8 @@ import XCTest
     func testAHostErrorIsAFailureAndStillCleansUp() async throws {
         let wire = GenerationWire()
         wire.onBtw = { $0.send("draft-1", task: "t1", text: "error: no model") }
-        do {
-            _ = try await BotAvatarGeneration.ask("prompt", profile: "scout", transport: wire, validateDispatch: nil)
-            XCTFail("should fail")
-        } catch {
-            XCTAssertEqual(error as? BotAvatarGeneration.Failure, .host("no model"))
-        }
+        await XCTAssertThrowsErrorAsync(try await BotAvatarGeneration.ask("prompt", profile: "scout", transport: wire, validateDispatch: nil),
+                                        BotAvatarGeneration.Failure.host("no model"), "should fail")
         await wire.waitForCleanup()
         XCTAssertTrue(wire.methods.contains("session.delete"))
     }
@@ -188,12 +184,8 @@ import XCTest
     func testADroppedSocketFailsTheWait() async throws {
         let wire = GenerationWire()
         wire.onBtw = { $0.onDisconnect?(BotFailure.stale) }
-        do {
-            _ = try await BotAvatarGeneration.ask("prompt", profile: "scout", transport: wire, validateDispatch: nil)
-            XCTFail("should fail")
-        } catch {
-            XCTAssertEqual(error as? BotAvatarGeneration.Failure, .disconnected)
-        }
+        await XCTAssertThrowsErrorAsync(try await BotAvatarGeneration.ask("prompt", profile: "scout", transport: wire, validateDispatch: nil),
+                                        BotAvatarGeneration.Failure.disconnected, "should fail")
     }
 
     func testASecondCallWaitsForAStoppedOneToLetGoOfTheSocket() async throws {
