@@ -45,7 +45,7 @@ struct GitDiffView: View {
         self.scope = scope
         self.onAddToPrompt = onAddToPrompt
         self.onReturnToChat = onReturnToChat
-        _scrollTarget = State(initialValue: initialFile.map { ReviewDiffScrollTarget(fileID: $0.id, token: UUID()) })
+        _scrollTarget = State(initialValue: initialFile.map { ReviewDiffScrollTarget(anchor: .fileHeader($0.id)) })
         let progressScope = git?.progressScope(scope, base: base)
         _review = State(initialValue: ReviewDiffProgress(files: files, initialFile: initialFile, store: progress, scope: progressScope))
     }

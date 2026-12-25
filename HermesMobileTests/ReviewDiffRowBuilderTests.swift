@@ -126,8 +126,8 @@ final class ReviewDiffRowBuilderTests: XCTestCase {
 
         XCTAssertEqual(counter.loadedBuilds, files.count, "Each file parses and word-diffs once, not once per later answer.")
         XCTAssertEqual(published.count, 5)
-        XCTAssertEqual(published.first, ReviewDiffRowBuilder.rows(for: files.map { ReviewDiffFileInput(file: $0, state: .loading) }))
-        let expected = ReviewDiffRowBuilder.rows(for: files.map { ReviewDiffFileInput(file: $0, state: results[$0.id]!.state) })
+        XCTAssertEqual(published.first, files.flatMap { ReviewDiffRowBuilder.rows(for: ReviewDiffFileInput(file: $0, state: .loading)) })
+        let expected = files.flatMap { ReviewDiffRowBuilder.rows(for: ReviewDiffFileInput(file: $0, state: results[$0.id]!.state)) }
         XCTAssertEqual(published.last, expected, "The final rows match a full build, in display order.")
         XCTAssertEqual(Set(lastPatches.keys), Set(files.map(\.id)), "Every loaded patch reaches the review's viewed marks.")
     }

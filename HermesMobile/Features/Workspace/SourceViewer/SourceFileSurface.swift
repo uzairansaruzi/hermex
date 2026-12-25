@@ -124,7 +124,7 @@ struct SourceFileSurface: View {
               targetLine >= 1, targetLine <= viewModel.rows.count else { return }
         let rowID = SourceFileRows.rowID(forLineIndex: targetLine - 1)
         viewModel.selection.tap(rowID: rowID, fileID: SourceFileRows.fileID)
-        scrollTarget = ReviewDiffScrollTarget(anchor: .row(rowID), token: UUID())
+        scrollTarget = ReviewDiffScrollTarget(anchor: .row(rowID))
     }
 
     private func handleLinePress(_ press: ReviewDiffLinePress) {

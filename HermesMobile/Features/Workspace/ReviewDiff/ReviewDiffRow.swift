@@ -105,10 +105,6 @@ struct ReviewDiffFileInput: Equatable {
 }
 
 enum ReviewDiffRowBuilder {
-    static func rows(for inputs: [ReviewDiffFileInput]) -> [ReviewDiffRow] {
-        inputs.flatMap(rows(for:))
-    }
-
     static func rows(for input: ReviewDiffFileInput) -> [ReviewDiffRow] {
         let file = input.file
         let fileID = file.id

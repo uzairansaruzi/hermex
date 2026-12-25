@@ -25,7 +25,7 @@ final class ReviewProgressStoreTests: XCTestCase {
         let inputs = files.map { ReviewDiffFileInput(file: $0, state: states[$0.id] ?? .loading) }
         var patches: [String: Int] = [:]
         for input in inputs { patches[input.file.id] = ReviewDiffProgress.patch(for: input.file, state: input.state) }
-        review.apply(ReviewDiffRowBuilder.rows(for: inputs), patches: patches)
+        review.apply(inputs.flatMap(ReviewDiffRowBuilder.rows), patches: patches)
     }
 
     private func status(_ files: [GitFile]?, isGit: Bool = true, truncated: Bool?) -> GitStatus {

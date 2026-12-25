@@ -123,20 +123,20 @@ final class ReviewDiffCanvasViewTests: XCTestCase {
         view.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
         view.layoutIfNeeded()
         view.setRows(rows)
-        view.scroll(to: .row("s:30"), animated: false)
-        let before = view.verticalOffset
+        view.scroll(to: .row("s:30"))
+        let before = view.canvas.verticalOffset
         XCTAssertGreaterThan(before, 0)
-        let topRow = try XCTUnwrap(view.rows.first { row in
+        let topRow = try XCTUnwrap(view.canvas.rows.first { row in
             guard let frame = view.frame(forRowID: row.id) else { return false }
             return frame.minY <= before && before < frame.minY + frame.height
         })
         XCTAssertNotEqual(topRow.id, "s:30", "The target sits 30 % down, so the top row is above it.")
         let screenYBefore = try XCTUnwrap(view.frame(forRowID: topRow.id)).minY - before
 
-        view.wrapsLines = true
+        view.setAppearance(wrapsLines: true, customCodeSize: nil, fontFamily: view.canvas.fontFamily)
 
-        XCTAssertGreaterThan(view.verticalOffset, before, "Wrapped rows above pushed the content down.")
-        let screenYAfter = try XCTUnwrap(view.frame(forRowID: topRow.id)).minY - view.verticalOffset
+        XCTAssertGreaterThan(view.canvas.verticalOffset, before, "Wrapped rows above pushed the content down.")
+        let screenYAfter = try XCTUnwrap(view.frame(forRowID: topRow.id)).minY - view.canvas.verticalOffset
         XCTAssertEqual(screenYAfter, screenYBefore, accuracy: 0.5)
     }
 
@@ -150,8 +150,8 @@ final class ReviewDiffCanvasViewTests: XCTestCase {
         view.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
         view.layoutIfNeeded()
         view.setRows(loading("a") + loading("b") + loading("c") + read)
-        view.scroll(to: .row("r:line:20"), animated: false)
-        func readingY() throws -> CGFloat { try XCTUnwrap(view.frame(forRowID: "r:line:20")).minY - view.verticalOffset }
+        view.scroll(to: .row("r:line:20"))
+        func readingY() throws -> CGFloat { try XCTUnwrap(view.frame(forRowID: "r:line:20")).minY - view.canvas.verticalOffset }
         let before = try readingY()
 
         view.setRows(loaded("a") + loading("b") + loading("c") + read)
@@ -163,7 +163,7 @@ final class ReviewDiffCanvasViewTests: XCTestCase {
         XCTAssertEqual(try readingY(), before, accuracy: 0.5)
 
         view.setCollapsedFileIDs(["a", "b", "c", "r"])
-        XCTAssertEqual(view.verticalOffset, try XCTUnwrap(view.frame(forRowID: "r:header")).minY, accuracy: 0.5)
+        XCTAssertEqual(view.canvas.verticalOffset, try XCTUnwrap(view.frame(forRowID: "r:header")).minY, accuracy: 0.5)
     }
 
     func testDeleteStripesStayInsideTheDirtyRect() throws {
@@ -186,14 +186,14 @@ final class ReviewDiffCanvasViewTests: XCTestCase {
         view.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
         view.layoutIfNeeded()
         view.setRows([header("a"), notice("a"), header("b"), notice("b")])
-        view.scrollToFile("b", animated: false)
-        XCTAssertEqual(view.verticalOffset, 0, "Everything fits, so the jump is clamped.")
+        view.scroll(to: .fileHeader("b"))
+        XCTAssertEqual(view.canvas.verticalOffset, 0, "Everything fits, so the jump is clamped.")
 
         view.setRows([header("a")] + (0..<60).map { line("a", $0) } + [header("b"), notice("b")])
 
         let headerB = try XCTUnwrap(view.frame(forRowID: "b:header"))
-        XCTAssertGreaterThanOrEqual(headerB.minY, view.verticalOffset)
-        XCTAssertLessThanOrEqual(headerB.minY + headerB.height, view.verticalOffset + 300)
+        XCTAssertGreaterThanOrEqual(headerB.minY, view.canvas.verticalOffset)
+        XCTAssertLessThanOrEqual(headerB.minY + headerB.height, view.canvas.verticalOffset + 300)
     }
 
     func testScrollToTopReleasesAHeldFileJump() {
@@ -202,12 +202,12 @@ final class ReviewDiffCanvasViewTests: XCTestCase {
         view.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
         view.layoutIfNeeded()
         view.setRows([header("a"), notice("a"), header("b"), notice("b")])
-        view.scrollToFile("b", animated: false)
+        view.scroll(to: .fileHeader("b"))
 
         XCTAssertTrue(view.scrollViewShouldScrollToTop(UIScrollView()))
         view.setRows([header("a")] + (0..<60).map { line("a", $0) } + [header("b"), notice("b")])
 
-        XCTAssertEqual(view.verticalOffset, 0)
+        XCTAssertEqual(view.canvas.verticalOffset, 0)
     }
 
     func testStickyHeaderReportsItsPinnedFrame() {

@@ -2,73 +2,26 @@ import UIKit
 
 final class ReviewDiffSurfaceView: UIView, UIScrollViewDelegate {
     private let scrollView = UIScrollView()
-    private let canvas: ReviewDiffCanvasView
+    let canvas: ReviewDiffCanvasView
     private let refreshControl = UIRefreshControl()
     private var pendingScroll: ReviewDiffScrollTarget.Anchor?
-    private var pendingScrollAnimated = false
     private var heldFileID: String?
     private var reportedVisibleRowRange: ClosedRange<Int>?
 
     var onPullToRefresh: (() -> Void)?
     var onVisibleRowRangeChange: ((ClosedRange<Int>?) -> Void)?
-    var onToggleFile: ((String) -> Void)? {
-        get { canvas.onToggleFile }
-        set { canvas.onToggleFile = newValue }
-    }
-    var onToggleViewed: ((String) -> Void)? {
-        get { canvas.onToggleViewed }
-        set { canvas.onToggleViewed = newValue }
-    }
-    var onLinePress: ((ReviewDiffLinePress) -> Void)? {
-        get { canvas.onLinePress }
-        set { canvas.onLinePress = newValue }
-    }
-
-    var rows: [ReviewDiffRow] { canvas.rows }
-    var collapsedFileIDs: Set<String> { canvas.collapsedFileIDs }
-    var viewedFileIDs: Set<String> {
-        get { canvas.viewedFileIDs }
-        set { canvas.viewedFileIDs = newValue }
-    }
-    var selectedRowIDs: Set<String> {
-        get { canvas.selectedRowIDs }
-        set { canvas.selectedRowIDs = newValue }
-    }
-    var wrapsLines: Bool {
-        get { canvas.wrapsLines }
-        set {
-            guard newValue != canvas.wrapsLines else { return }
-            let anchor = currentRowAnchor()
-            canvas.wrapsLines = newValue
-            restore(anchor)
-        }
-    }
-    var customCodeSize: CGFloat? {
-        get { canvas.customCodeSize }
-        set {
-            guard newValue != canvas.customCodeSize else { return }
-            let anchor = currentRowAnchor()
-            canvas.customCodeSize = newValue
-            restore(anchor)
-        }
-    }
-    var fontFamily: AppFontFamily {
-        get { canvas.fontFamily }
-        set {
-            guard newValue != canvas.fontFamily else { return }
-            let anchor = currentRowAnchor()
-            canvas.fontFamily = newValue
-            restore(anchor)
-        }
-    }
-    var verticalOffset: CGFloat { scrollView.contentOffset.y }
 
     func frame(forRowID rowID: String) -> (minY: CGFloat, height: CGFloat)? {
-        rows.firstIndex { $0.id == rowID }.flatMap { canvas.layout.frame(forRowAt: $0) }
+        canvas.rows.firstIndex { $0.id == rowID }.flatMap { canvas.layout.frame(forRowAt: $0) }
     }
-    var tokensByRowID: [String: [SourceHighlightRun]] {
-        get { canvas.tokensByRowID }
-        set { canvas.tokensByRowID = newValue }
+
+    func setAppearance(wrapsLines: Bool, customCodeSize: CGFloat?, fontFamily: AppFontFamily) {
+        guard wrapsLines != canvas.wrapsLines || customCodeSize != canvas.customCodeSize || fontFamily != canvas.fontFamily else { return }
+        let anchor = currentRowAnchor()
+        canvas.wrapsLines = wrapsLines
+        canvas.customCodeSize = customCodeSize
+        canvas.fontFamily = fontFamily
+        restore(anchor)
     }
 
     init(presentation: ReviewDiffPresentation = .diff) {
@@ -111,7 +64,7 @@ final class ReviewDiffSurfaceView: UIView, UIScrollViewDelegate {
         let anchor = currentAnchor()
         canvas.setRows(rows)
         if let heldFileID {
-            scroll(to: .fileHeader(heldFileID), animated: false)
+            scroll(to: .fileHeader(heldFileID))
         } else {
             restore(anchor)
             applyPendingScrollIfNeeded()
@@ -129,15 +82,10 @@ final class ReviewDiffSurfaceView: UIView, UIScrollViewDelegate {
         restore(anchor)
     }
 
-    func scroll(to anchor: ReviewDiffScrollTarget.Anchor, animated: Bool) {
+    func scroll(to anchor: ReviewDiffScrollTarget.Anchor) {
         heldFileID = nil
         pendingScroll = anchor
-        pendingScrollAnimated = animated
         applyPendingScrollIfNeeded()
-    }
-
-    func scrollToFile(_ fileID: String, animated: Bool) {
-        scroll(to: .fileHeader(fileID), animated: animated)
     }
 
     func setRefreshing(_ refreshing: Bool) {
@@ -167,7 +115,7 @@ final class ReviewDiffSurfaceView: UIView, UIScrollViewDelegate {
 
     private func restore(_ anchor: Anchor?) {
         guard let anchor, let headerOffset = canvas.layout.fileHeaderOffset(forFileID: anchor.fileID) else { return }
-        setVerticalOffset(headerOffset - anchor.screenY, animated: false)
+        setVerticalOffset(headerOffset - anchor.screenY)
     }
 
     private struct RowAnchor {
@@ -184,7 +132,7 @@ final class ReviewDiffSurfaceView: UIView, UIScrollViewDelegate {
 
     private func restore(_ anchor: RowAnchor?) {
         guard let anchor, let frame = canvas.layout.frame(forRowAt: anchor.rowIndex) else { return }
-        setVerticalOffset(frame.minY - anchor.screenY, animated: false)
+        setVerticalOffset(frame.minY - anchor.screenY)
     }
 
     private func applyPendingScrollIfNeeded() {
@@ -197,23 +145,22 @@ final class ReviewDiffSurfaceView: UIView, UIScrollViewDelegate {
             target = frame(forRowID: rowID).map { $0.minY - max(0, (bounds.height - $0.height) * 0.3) }
         }
         guard let target else {
-            if !rows.isEmpty { pendingScroll = nil }
+            if !canvas.rows.isEmpty { pendingScroll = nil }
             return
         }
         pendingScroll = nil
-        let landed = setVerticalOffset(target, animated: pendingScrollAnimated)
+        let landed = setVerticalOffset(target)
         if case .fileHeader(let fileID) = anchor, abs(landed - target) > 0.5 {
             heldFileID = fileID
         }
     }
 
     @discardableResult
-    private func setVerticalOffset(_ target: CGFloat, animated: Bool) -> CGFloat {
+    private func setVerticalOffset(_ target: CGFloat) -> CGFloat {
         let maxOffset = max(scrollView.contentSize.height - scrollView.bounds.height, 0)
         let clamped = min(max(target, 0), maxOffset)
-        let shouldAnimate = animated && abs(scrollView.contentOffset.y - clamped) > 0.5
-        scrollView.setContentOffset(CGPoint(x: 0, y: clamped), animated: shouldAnimate)
-        if !shouldAnimate { updateViewportFrame() }
+        scrollView.setContentOffset(CGPoint(x: 0, y: clamped), animated: false)
+        updateViewportFrame()
         return clamped
     }
 

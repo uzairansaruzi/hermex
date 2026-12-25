@@ -102,6 +102,6 @@ private struct GitDiffFileJumpRow: View {
 extension GitDiffView {
     static func jump(to fileID: String, review: inout ReviewDiffProgress) -> ReviewDiffScrollTarget {
         review.reveal(fileID)
-        return ReviewDiffScrollTarget(fileID: fileID, token: UUID())
+        return ReviewDiffScrollTarget(anchor: .fileHeader(fileID))
     }
 }
