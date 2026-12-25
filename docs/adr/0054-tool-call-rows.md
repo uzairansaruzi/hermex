@@ -4,7 +4,7 @@ Area: chat-transcript
 
 ## Count webui's tool result snippet cap in Unicode scalars
 
-A webui server cuts a tool result at `_TOOL_RESULT_SNIPPET_MAX` (`ToolCallDiff.snippetLimit`, 4,000), and Python slices by code point, so `ToolCallDiff.ResultReading` counts the cap in `unicodeScalars`. A cut result is never unescaped: a cut JSON envelope would then read as a diff.
+A webui server cuts a tool result at `_TOOL_RESULT_SNIPPET_MAX` (`ToolCallDiff.snippetLimit`, 4,000), and Python slices by code point, so `ToolCallDiff.ResultReading` counts the cap in `unicodeScalars`.
 
 Lives in: `HermesMobile/Features/Chat/ToolCallDiff.swift`
 

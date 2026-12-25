@@ -71,14 +71,14 @@ enum ToolCallDisplayFormatter {
         return ToolCallResultDisplay(
             title: String(localized: "Result"),
             text: resultText,
-            isMonospaced: isTerminalTool(toolName) || resultText.contains("\n") || parsedText != nil
+            isMonospaced: isTerminalTool(toolName) || resultText.contains(where: \.isNewline) || parsedText != nil
         )
     }
 
     private static func readableResultText(from value: JSONValue, toolName: String?) -> String? {
         switch value {
         case .string(let value):
-            return nonEmpty(normalizedDisplayString(value))
+            return nonEmpty(value)
         case .number, .bool:
             return value.inlineDisplayText
         case .object(let object):
@@ -170,12 +170,11 @@ enum ToolCallDisplayFormatter {
     private static func readableEnvelopeValue(_ value: JSONValue, toolName: String?) -> String? {
         switch value {
         case .string(let string):
-            let normalized = normalizedDisplayString(string)
-            if let parsed = parsedJSONValue(from: normalized),
+            if let parsed = parsedJSONValue(from: string),
                let text = readableResultText(from: parsed, toolName: toolName) {
                 return text
             }
-            return nonEmpty(normalized)
+            return nonEmpty(string)
         case .number, .bool:
             return value.inlineDisplayText
         case .object:
@@ -218,7 +217,7 @@ enum ToolCallDisplayFormatter {
 
         switch value {
         case .string(let value):
-            return nonEmpty(normalizedDisplayString(value))
+            return nonEmpty(value)
         case .number, .bool:
             return value.inlineDisplayText
         case .object, .array:
@@ -254,33 +253,7 @@ enum ToolCallDisplayFormatter {
     }
 
     static func parsedJSONValue(from text: String) -> JSONValue? {
-        let candidates = jsonCandidates(from: text)
-
-        for candidate in candidates {
-            guard let value = decodedJSONValue(from: candidate) else { continue }
-            return unwrappedNestedJSONValue(value)
-        }
-
-        return nil
-    }
-
-    private static func jsonCandidates(from text: String) -> [String] {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        var candidates = [trimmed]
-
-        if trimmed.contains(#"\""#) {
-            let normalizedQuotes = trimmed.replacingOccurrences(of: #"\""#, with: #"""#)
-            if normalizedQuotes != trimmed {
-                candidates.append(normalizedQuotes)
-            }
-        }
-
-        if let data = trimmed.data(using: .utf8),
-           let decodedString = try? JSONDecoder().decode(String.self, from: data) {
-            candidates.append(decodedString)
-        }
-
-        return candidates
+        decodedJSONValue(from: text.trimmingCharacters(in: .whitespacesAndNewlines)).map(unwrappedNestedJSONValue)
     }
 
     private static func decodedJSONValue(from text: String) -> JSONValue? {
@@ -312,25 +285,13 @@ enum ToolCallDisplayFormatter {
         let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed?.isEmpty == false ? trimmed : nil
     }
-
-    static func normalizedDisplayString(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: #"\\r\\n"#, with: "\n")
-            .replacingOccurrences(of: #"\r\n"#, with: "\n")
-            .replacingOccurrences(of: #"\\n"#, with: "\n")
-            .replacingOccurrences(of: #"\n"#, with: "\n")
-            .replacingOccurrences(of: #"\\t"#, with: "\t")
-            .replacingOccurrences(of: #"\t"#, with: "\t")
-    }
 }
 
 private extension JSONValue {
     var inlineDisplayText: String? {
         switch self {
         case .string(let value):
-            let text = ToolCallDisplayFormatter.normalizedDisplayString(value)
-            return text.contains("\n") ? nil : text
+            return value.contains(where: \.isNewline) ? nil : value
         case .number(let value):
             return Int64(exactly: value).map { String($0) } ?? "\(value)"
         case .bool(let value):
@@ -378,9 +339,8 @@ private extension JSONValue {
                 }
                 .joined(separator: "\n")
         case .string(let value):
-            let text = ToolCallDisplayFormatter.normalizedDisplayString(value)
-            return text
-                .split(separator: "\n", omittingEmptySubsequences: false)
+            return value
+                .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
                 .map { "\(indent)\($0)" }
                 .joined(separator: "\n")
         case .number, .bool, .null:

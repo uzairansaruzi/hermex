@@ -52,20 +52,15 @@ final class ToolCallDiffTests: XCTestCase {
         XCTAssertEqual(diff.consumedArgumentKeys, ["old_string", "new_string"])
     }
 
-    func testEscapedAndDoubleEncodedResultsResolveTheSameDiff() throws {
-        let plain = try patchResult(diff: unifiedDiff)
-        let escaped = plain.replacingOccurrences(of: "\"", with: #"\""#)
-        let doubleEncoded = try json(plain)
-        for preview in [escaped, doubleEncoded] {
-            let diff = try XCTUnwrap(ToolCallDiff.resolve(for: call("patch", preview: preview, args: [:])), preview)
-            XCTAssertEqual(diff.source, .resultDiff, preview)
-            XCTAssertEqual(diff.counts, ToolCallDiff.Counts(additions: 3, deletions: 1), preview)
-            XCTAssertEqual(
-                diff.document.lines.map(\.kind),
-                [.fileHeader, .fileHeader, .hunk, .context, .context, .removed, .added, .added, .added, .context],
-                preview
-            )
-        }
+    func testADoubleEncodedResultResolvesTheSameDiff() throws {
+        let preview = try json(try patchResult(diff: unifiedDiff))
+        let diff = try XCTUnwrap(ToolCallDiff.resolve(for: call("patch", preview: preview, args: [:])))
+        XCTAssertEqual(diff.source, .resultDiff)
+        XCTAssertEqual(diff.counts, ToolCallDiff.Counts(additions: 3, deletions: 1))
+        XCTAssertEqual(
+            diff.document.lines.map(\.kind),
+            [.fileHeader, .fileHeader, .hunk, .context, .context, .removed, .added, .added, .added, .context]
+        )
     }
 
     private func withHints(_ result: String, paddedTo length: Int? = nil) -> String {

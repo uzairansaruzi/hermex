@@ -275,7 +275,7 @@ struct ToolCallDetailBodyView: View {
     }
 
     private static func fitsOnOneTextLine(_ text: String) -> Bool {
-        text.split(separator: "\n").allSatisfy { $0.count <= 500 }
+        text.split(whereSeparator: \.isNewline).allSatisfy { $0.count <= 500 }
     }
 
     @ViewBuilder
