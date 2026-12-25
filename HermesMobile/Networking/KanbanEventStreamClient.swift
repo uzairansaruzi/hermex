@@ -103,7 +103,10 @@ final class KanbanEventStreamClient: KanbanEventStreamingClient {
             .url(relativeTo: server)
         let handler = Handler(onFrame: onFrame, onFailure: onFailure)
         var config = EventSource.Config(handler: handler, url: url)
-        config.connectionErrorHandler = { _ in .shutdown }
+        config.connectionErrorHandler = { [handler] error in
+            handler.onError(error: error)
+            return .shutdown
+        }
         config.headers = customHeaderProvider().merged(under: [
             "Accept": "text/event-stream",
             "Cache-Control": "no-cache, no-transform",
