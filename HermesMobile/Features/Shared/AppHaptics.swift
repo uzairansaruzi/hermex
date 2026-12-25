@@ -39,10 +39,3 @@ enum AppHaptics {
         }
     }
 }
-
-@MainActor
-enum ChatHaptics {
-    static func copied(isEnabled: Bool) {
-        AppHaptics.play(.light)
-    }
-}

@@ -72,7 +72,6 @@ struct ChatAttachmentPreviewView: View {
     @State private var viewModel: ChatAttachmentPreviewViewModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCodeLines = false
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @State private var refreshID = 0
     @State private var selectableText: SelectableTextPresentation?
 
@@ -179,7 +178,7 @@ struct ChatAttachmentPreviewView: View {
             }
             Button {
                 UIPasteboard.general.string = file.content ?? ""
-                ChatHaptics.copied(isEnabled: isHapticsEnabled)
+                AppHaptics.play(.light)
             } label: {
                 Label("Copy Contents", systemImage: "doc.on.doc")
             }

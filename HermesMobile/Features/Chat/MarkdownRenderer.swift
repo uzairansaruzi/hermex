@@ -240,7 +240,6 @@ private struct ChatCodeBlock: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCodeBlockLines = false
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @State private var highlightedCode: NSAttributedString?
     @State private var showsAllDiffLines = false
 
@@ -281,7 +280,7 @@ private struct ChatCodeBlock: View {
                     glyphWeight: .semibold
                 ) {
                     UIPasteboard.general.string = content
-                    ChatHaptics.copied(isEnabled: isHapticsEnabled)
+                    AppHaptics.play(.light)
                 }
                 .foregroundStyle(SwiftUI.Color(.appText))
             }
