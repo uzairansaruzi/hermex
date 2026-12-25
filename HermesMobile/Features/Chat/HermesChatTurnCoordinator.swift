@@ -1897,7 +1897,6 @@ struct HermesLostTurn: Equatable {
 
     private static func toolEvent(_ payload: BotJSON, completed: Bool) -> ToolStreamEvent {
         ToolStreamEvent(
-            eventType: completed ? "tool.complete" : "tool.start",
             name: payload["name"].text,
             preview: completed ? payload["result"].toolResultPreview : nil,
             args: payload["args"].argumentDictionary,

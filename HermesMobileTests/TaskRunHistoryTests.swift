@@ -272,8 +272,7 @@ final class TaskRunHistoryTests: APIClientTestCase {
         XCTAssertEqual(newest.startedAt, Date(timeIntervalSince1970: 1_791_291_600))
         XCTAssertEqual(newest.modified, Date(timeIntervalSince1970: 1_791_291_642))
         XCTAssertFalse(newest.isRunning)
-        XCTAssertEqual(newest.usage, CronRunUsage(model: "hermex-stub", estimatedCostUsd: 0.0123, durationSeconds: 42,
-                                                  inputTokens: 1200, outputTokens: 340, totalTokens: 1540))
+        XCTAssertEqual(newest.usage, CronRunUsage(model: "hermex-stub", estimatedCostUsd: 0.0123, durationSeconds: 42, totalTokens: 1540))
         XCTAssertNil(viewModel.historyErrorMessage)
         XCTAssertFalse(viewModel.canLoadMoreRuns)
         XCTAssertEqual(viewModel.remainingRunCount, 0)

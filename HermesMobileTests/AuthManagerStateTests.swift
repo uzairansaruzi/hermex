@@ -291,7 +291,7 @@ final class AuthManagerStateTests: XCTestCase {
         let clientA = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
         let clientB = MockAuthAPIClient(
             authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false),
-            loginResponse: LoginResponse(ok: false, message: nil, error: "nope")
+            loginResponse: LoginResponse(ok: false)
         )
         let manager = AuthManager(
             keychain: keychain,
@@ -611,7 +611,7 @@ final class AuthManagerStateTests: XCTestCase {
         let serverA = try XCTUnwrap(URL(string: "https://a.test"))
         let clientA = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false))
         let clientB = MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false),
-                                        loginResponse: LoginResponse(ok: false, message: nil, error: "nope"))
+                                        loginResponse: LoginResponse(ok: false))
         var sent: [(server: String, headers: [String])] = []
         let keychain = InMemoryKeychainStore()
         let manager = AuthManager(keychain: keychain, clientFactory: { url, headers in

@@ -2,53 +2,37 @@ import Foundation
 
 struct SessionsResponse: Decodable {
     let sessions: [SessionSummary]?
-    let cliCount: Int?
     let archivedCount: Int?
-    let serverTime: Double?
-    let serverTz: String?
 
     enum CodingKeys: String, CodingKey {
-        case sessions, cliCount, archivedCount, serverTime, serverTz
+        case sessions, archivedCount
     }
 
     init(
         sessions: [SessionSummary]? = nil,
-        cliCount: Int? = nil,
-        archivedCount: Int? = nil,
-        serverTime: Double? = nil,
-        serverTz: String? = nil
+        archivedCount: Int? = nil
     ) {
         self.sessions = sessions
-        self.cliCount = cliCount
         self.archivedCount = archivedCount
-        self.serverTime = serverTime
-        self.serverTz = serverTz
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         sessions = SessionSummary.decodingRowsIndependently(from: container, forKey: .sessions)
-        cliCount = container.decodeLossyIntIfPresent(forKey: .cliCount)
         archivedCount = container.decodeLossyIntIfPresent(forKey: .archivedCount)
-        serverTime = container.decodeLossyDoubleIfPresent(forKey: .serverTime)
-        serverTz = container.decodeLossyStringIfPresent(forKey: .serverTz)
     }
 }
 
 struct SessionSearchResponse: Decodable, Equatable {
     let sessions: [SessionSummary]?
-    let query: String?
-    let count: Int?
 
     enum CodingKeys: String, CodingKey {
-        case sessions, query, count
+        case sessions
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         sessions = SessionSummary.decodingRowsIndependently(from: container, forKey: .sessions)
-        query = container.decodeLossyStringIfPresent(forKey: .query)
-        count = container.decodeLossyIntIfPresent(forKey: .count)
     }
 }
 
@@ -76,19 +60,16 @@ struct ProjectsResponse: Decodable, Equatable {
 }
 
 struct ProjectMutationResponse: Decodable, Equatable {
-    let ok: Bool?
     let project: ProjectSummary?
     let error: String?
 
     enum CodingKeys: String, CodingKey {
-        case ok
         case project
         case error
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        ok = container.decodeLossyBoolIfPresent(forKey: .ok)
         project = try? container.decodeIfPresent(ProjectSummary.self, forKey: .project)
         error = container.decodeLossyStringIfPresent(forKey: .error)
     }
@@ -107,21 +88,18 @@ struct ProjectSummary: Decodable, Equatable, Hashable, Identifiable {
     let projectId: String?
     let name: String?
     let color: String?
-    let createdAt: Double?
     let hermes: Hermes?
 
     enum CodingKeys: String, CodingKey {
         case projectId
         case name
         case color
-        case createdAt
     }
 
-    init(projectId: String?, name: String?, color: String?, createdAt: Double? = nil, hermes: Hermes? = nil) {
+    init(projectId: String?, name: String?, color: String?, hermes: Hermes? = nil) {
         self.projectId = projectId
         self.name = name
         self.color = color
-        self.createdAt = createdAt
         self.hermes = hermes
     }
 
@@ -130,20 +108,16 @@ struct ProjectSummary: Decodable, Equatable, Hashable, Identifiable {
         projectId = container.decodeLossyStringIfPresent(forKey: .projectId)
         name = container.decodeLossyStringIfPresent(forKey: .name)
         color = container.decodeLossyStringIfPresent(forKey: .color)
-        createdAt = container.decodeLossyDoubleIfPresent(forKey: .createdAt)
         hermes = nil
     }
 }
 
 struct SessionBranchResponse: Decodable, Equatable {
     let sessionId: String?
-    let title: String?
-    let parentSessionId: String?
     let error: String?
 }
 
 struct SessionCompressResponse: Decodable, Equatable {
-    let ok: Bool?
     let session: SessionDetail?
     let summary: SessionCompressionSummary?
     let focusTopic: String?
@@ -153,8 +127,6 @@ struct SessionCompressResponse: Decodable, Equatable {
 struct SessionCompressionSummary: Decodable, Equatable {
     let headline: String?
     let tokenLine: String?
-    let note: String?
-    let referenceMessage: String?
 
     var compressedTokenEstimate: Int? {
         guard let tokenLine, !tokenLine.isEmpty else { return nil }
@@ -172,15 +144,11 @@ struct SessionCompressionSummary: Decodable, Equatable {
 }
 
 struct SessionUndoResponse: Decodable, Equatable {
-    let ok: Bool?
-    let removedCount: Int?
     let error: String?
 }
 
 struct SessionRetryResponse: Decodable, Equatable {
-    let ok: Bool?
     let lastUserText: String?
-    let removedCount: Int?
     let error: String?
 }
 

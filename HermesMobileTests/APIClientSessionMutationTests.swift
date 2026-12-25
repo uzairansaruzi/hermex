@@ -30,8 +30,6 @@ final class APIClientSessionMutationTests: APIClientTestCase {
         let response = try await client.branchSession(id: "abc123", title: "Planning (copy)")
 
         XCTAssertEqual(response.sessionId, "copy123")
-        XCTAssertEqual(response.title, "Planning (copy)")
-        XCTAssertEqual(response.parentSessionId, "abc123")
     }
 
     func testCompressSessionBuildsExpectedBodyAndDecodesResponse() async throws {
@@ -65,26 +63,20 @@ final class APIClientSessionMutationTests: APIClientTestCase {
 
         let response = try await client.compressSession(id: "abc123", focusTopic: "architecture notes")
 
-        XCTAssertEqual(response.ok, true)
         XCTAssertEqual(response.focusTopic, "architecture notes")
         XCTAssertEqual(response.summary?.headline, "Compressed: 8 -> 3 messages")
         XCTAssertEqual(response.summary?.tokenLine, "Rough transcript estimate: ~1200 -> ~320 tokens")
-        XCTAssertEqual(response.summary?.referenceMessage, "[CONTEXT COMPACTION] Compression completed.")
         XCTAssertEqual(response.session?.sessionId, "abc123")
     }
 
     func testCompressionSummaryExtractsCompressedTokenEstimate() {
         let arrowSummary = SessionCompressionSummary(
             headline: "Compressed: 20 -> 10 messages",
-            tokenLine: "Approx request size: ~30,100 \u{2192} ~10,347 tokens",
-            note: nil,
-            referenceMessage: nil
+            tokenLine: "Approx request size: ~30,100 \u{2192} ~10,347 tokens"
         )
         let asciiSummary = SessionCompressionSummary(
             headline: nil,
-            tokenLine: "Rough transcript estimate: ~1200 -> ~320 tokens",
-            note: nil,
-            referenceMessage: nil
+            tokenLine: "Rough transcript estimate: ~1200 -> ~320 tokens"
         )
 
         XCTAssertEqual(arrowSummary.compressedTokenEstimate, 10_347)

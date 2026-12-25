@@ -47,9 +47,8 @@ import XCTest
                 ? .json(200, .object(["ok": .bool(true), "name": .string("arxiv"), "enabled": .bool(false)])) : nil
         }
 
-        let response = try await client.toggleSkill(name: "arxiv", enabled: false)
+        _ = try await client.toggleSkill(name: "arxiv", enabled: false)
 
-        XCTAssertEqual(response.enabled, false)
         let request = try XCTUnwrap(HermesHostFixture.requests.last)
         XCTAssertEqual(request.httpMethod, "PUT")
         XCTAssertEqual(request.url?.path, "/api/skills/toggle")

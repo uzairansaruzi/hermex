@@ -543,9 +543,7 @@ final class GitWorkspaceAvailabilityViewModel {
             statusError = nil
             if let updated {
                 hasRepository = updated.isGit == true
-                let untracked = updated.totals?.untracked ?? 0
                 gitInfo = GitInfo(branch: updated.branch, dirty: updated.changedCount,
-                                  modified: updated.changedCount - untracked, untracked: untracked,
                                   ahead: updated.ahead, behind: updated.behind, isGit: updated.isGit)
             }
             refreshPullRequest(force: currentBranchName != oldBranch)

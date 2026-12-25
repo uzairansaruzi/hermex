@@ -15,7 +15,6 @@ struct SkillSummary: Decodable, Equatable, Identifiable {
     let path: String?
     let disabled: Bool?
     let tags: [String]?
-    let relatedSkills: [String]?
 
     init(
         name: String?,
@@ -23,8 +22,7 @@ struct SkillSummary: Decodable, Equatable, Identifiable {
         description: String?,
         path: String?,
         disabled: Bool? = nil,
-        tags: [String]? = nil,
-        relatedSkills: [String]? = nil
+        tags: [String]? = nil
     ) {
         self.name = name
         self.category = category
@@ -32,19 +30,12 @@ struct SkillSummary: Decodable, Equatable, Identifiable {
         self.path = path
         self.disabled = disabled
         self.tags = tags
-        self.relatedSkills = relatedSkills
     }
 }
 
 struct ToggleSkillRequest: Encodable, Equatable {
     let name: String
     let enabled: Bool
-}
-
-struct ToggleSkillResponse: Decodable, Equatable {
-    let ok: Bool?
-    let name: String?
-    let enabled: Bool?
 }
 
 struct SkillSlashSuggestion: Identifiable, Equatable, Sendable {

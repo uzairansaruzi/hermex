@@ -1,5 +1,7 @@
 import Foundation
 
+struct UnreadReply: Decodable {}
+
 actor APIClient {
     let baseURL: URL
     let session: URLSession

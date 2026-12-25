@@ -49,8 +49,6 @@ final class APIClientGitTests: APIClientTestCase {
 
         XCTAssertEqual(info.branch, "main")
         XCTAssertEqual(info.dirty, 3)
-        XCTAssertEqual(info.modified, 2)
-        XCTAssertEqual(info.untracked, 1)
         XCTAssertEqual(info.ahead, 2)
         XCTAssertEqual(info.behind, 0)
         XCTAssertEqual(info.isGit, true)
@@ -99,7 +97,6 @@ final class APIClientGitTests: APIClientTestCase {
 
         XCTAssertEqual(status.isGit, true)
         XCTAssertEqual(status.branch, "feature/foo")
-        XCTAssertEqual(status.upstream, "origin/feature/foo")
         XCTAssertEqual(status.ahead, 1)
         XCTAssertEqual(status.behind, 2)
         XCTAssertEqual(status.totals?.changed, 2)
@@ -230,9 +227,6 @@ final class APIClientGitTests: APIClientTestCase {
         let branches = try XCTUnwrap(branchesResponse.branches)
         XCTAssertEqual(branches.current, "main")
         XCTAssertEqual(branches.local?.map(\.name), ["main", "dev"])
-        XCTAssertEqual(branches.local?.first?.sha, "abc1234")
-        XCTAssertEqual(branches.local?.first?.updatedRelative, "2 hours ago")
-        XCTAssertEqual(branches.local?.first?.upstream, "origin/main")
         XCTAssertEqual(branches.local?.first?.ahead, 0)
         XCTAssertEqual(branches.local?.first?.behind, 0)
         XCTAssertEqual(branches.remote?.map(\.name), ["origin/main"])
@@ -264,12 +258,9 @@ final class APIClientGitTests: APIClientTestCase {
 
         let diffResponse = try await client.gitDiff(sessionID: "abc123", path: "Sources/App.swift", kind: "staged")
         let diff = try XCTUnwrap(diffResponse.diff)
-        XCTAssertEqual(diff.path, "Sources/App.swift")
         XCTAssertEqual(diff.kind, "staged")
         XCTAssertEqual(diff.binary, false)
         XCTAssertEqual(diff.tooLarge, false)
-        XCTAssertEqual(diff.additions, 2)
-        XCTAssertEqual(diff.deletions, 1)
         XCTAssertTrue(diff.diff?.contains("+added") == true)
     }
 
@@ -363,16 +354,15 @@ final class APIClientGitTests: APIClientTestCase {
             let body = try self.jsonBody(request)
             XCTAssertEqual(body["session_id"] as? String, "abc123")
             XCTAssertEqual(body["paths"] as? [String], ["Sources/App.swift", "README.md"])
-            return apiTestJSONResponse(#"{"ok":true,"git":{"is_git":true,"branch":"main","totals":{"staged":2}}}"#, for: request)
+            return apiTestJSONResponse(#"{"ok":true,"git":{"is_git":true,"branch":"main","totals":{"changed":2}}}"#, for: request)
         }
 
         let stage = try await client.gitStage(sessionID: "abc123", paths: ["Sources/App.swift", "README.md"])
         let unstage = try await client.gitUnstage(sessionID: "abc123", paths: ["Sources/App.swift", "README.md"])
 
         XCTAssertEqual(receivedPaths, ["/api/git/stage", "/api/git/unstage"])
-        XCTAssertEqual(stage.ok, true)
         XCTAssertEqual(stage.resolvedStatus?.branch, "main")
-        XCTAssertEqual(stage.resolvedStatus?.totals?.staged, 2)
+        XCTAssertEqual(stage.resolvedStatus?.totals?.changed, 2)
         XCTAssertEqual(unstage.resolvedStatus?.branch, "main")
     }
 
@@ -399,7 +389,6 @@ final class APIClientGitTests: APIClientTestCase {
         }
 
         let response = try await client.gitCommit(sessionID: "abc123", message: "Fix the thing")
-        XCTAssertEqual(response.ok, true)
         XCTAssertEqual(response.shortSHA, "a1b2c3d")
         XCTAssertEqual(response.resolvedStatus?.changedCount, 0)
     }
@@ -415,7 +404,6 @@ final class APIClientGitTests: APIClientTestCase {
 
         let response = try await client.gitCommitSelected(sessionID: "abc123", message: "Partial commit", paths: ["a.swift"])
         XCTAssertEqual(response.shortSHA, "deadbee")
-        XCTAssertEqual(response.paths, ["a.swift"])
         XCTAssertEqual(response.resolvedStatus?.branch, "main")
     }
 

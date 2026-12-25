@@ -2,9 +2,6 @@ import Foundation
 
 struct HealthResponse: Decodable {
     let status: String?
-    let sessions: Int?
-    let activeStreams: Int?
-    let uptimeSeconds: Double?
 }
 
 struct AuthStatusResponse: Decodable {
@@ -33,6 +30,4 @@ struct AuthStatusResponse: Decodable {
 
 struct LoginResponse: Decodable {
     let ok: Bool?
-    let message: String?
-    let error: String?
 }

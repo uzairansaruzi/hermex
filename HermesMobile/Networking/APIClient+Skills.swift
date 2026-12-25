@@ -4,7 +4,7 @@ protocol SkillsDataClient: Sendable {
     var skillsFeatures: SkillsFeatures { get }
     func skills() async throws -> SkillsResponse
     func skillContent(name: String, file: String?) async throws -> SkillDetailResponse
-    func toggleSkill(name: String, enabled: Bool) async throws -> ToggleSkillResponse
+    func toggleSkill(name: String, enabled: Bool) async throws -> UnreadReply
 }
 
 struct SkillsFeatures: Equatable, Sendable {
@@ -25,7 +25,7 @@ extension APIClient: SkillsDataClient {
         try await send(endpoint: .skillContent(name: name, file: file), method: "GET")
     }
 
-    func toggleSkill(name: String, enabled: Bool) async throws -> ToggleSkillResponse {
+    func toggleSkill(name: String, enabled: Bool) async throws -> UnreadReply {
         try await send(
             endpoint: .toggleSkill,
             method: "POST",

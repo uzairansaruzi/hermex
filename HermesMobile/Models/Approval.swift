@@ -288,44 +288,32 @@ enum ApprovalScope {
 
 struct ApprovalRespondResponse: Decodable, Equatable {
     let ok: Bool?
-    let choice: ApprovalChoice?
     let staleCleared: Bool?
-    let relayed: Bool?
-    let stale: Bool?
 
     enum CodingKeys: String, CodingKey {
         case ok
-        case choice
         case staleCleared
         case staleClearedSnake = "stale_cleared"
-        case relayed
-        case stale
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         ok = container.decodeLossyBoolIfPresent(forKey: .ok)
-        choice = try? container.decodeIfPresent(ApprovalChoice.self, forKey: .choice)
         staleCleared = container.decodeLossyBoolIfPresent(forKey: .staleCleared)
             ?? container.decodeLossyBoolIfPresent(forKey: .staleClearedSnake)
-        relayed = container.decodeLossyBoolIfPresent(forKey: .relayed)
-        stale = container.decodeLossyBoolIfPresent(forKey: .stale)
     }
 }
 
 struct SessionYoloResponse: Decodable, Equatable {
-    let ok: Bool?
     let yoloEnabled: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case ok
         case yoloEnabled
         case yoloEnabledSnake = "yolo_enabled"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        ok = container.decodeLossyBoolIfPresent(forKey: .ok)
         yoloEnabled = container.decodeLossyBoolIfPresent(forKey: .yoloEnabled)
             ?? container.decodeLossyBoolIfPresent(forKey: .yoloEnabledSnake)
     }

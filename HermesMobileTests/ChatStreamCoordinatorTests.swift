@@ -1567,8 +1567,8 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
             ("token", .token("late")),
             ("interimAssistant", .interimAssistant(InterimAssistantStreamEvent(text: "late"))),
             ("reasoning", .reasoning("late")),
-            ("toolStarted", .toolStarted(ToolStreamEvent(eventType: "tool.started", name: "bash", preview: nil, args: nil, duration: nil, isError: false))),
-            ("toolCompleted", .toolCompleted(ToolStreamEvent(eventType: "tool.completed", name: "bash", preview: nil, args: nil, duration: 0.1, isError: false)))
+            ("toolStarted", .toolStarted(ToolStreamEvent(name: "bash", preview: nil, args: nil, duration: nil, isError: false))),
+            ("toolCompleted", .toolCompleted(ToolStreamEvent(name: "bash", preview: nil, args: nil, duration: 0.1, isError: false)))
         ]
         for (name, event) in cases {
             let streamClient = CoordinatorSpySSEStreamingClient()

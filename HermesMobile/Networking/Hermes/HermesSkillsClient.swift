@@ -36,8 +36,8 @@ import Foundation
                                    isBinary: isBinary, isTruncated: reply["truncated"].flag == true)
     }
 
-    func toggleSkill(name: String, enabled: Bool) async throws -> ToggleSkillResponse {
-        try Self.decode(ToggleSkillResponse.self, try await send(.setSkill(name: name, enabled: enabled, profile: profile)))
+    func toggleSkill(name: String, enabled: Bool) async throws -> UnreadReply {
+        try Self.decode(UnreadReply.self, try await send(.setSkill(name: name, enabled: enabled, profile: profile)))
     }
 
     static func skills(_ body: Data) throws -> [SkillSummary] {

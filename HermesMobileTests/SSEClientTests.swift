@@ -34,7 +34,6 @@ final class SSEClientTests: XCTestCase {
         XCTAssertEqual(receivedEvents, [
             .reasoning("Thinking live."),
             .toolStarted(ToolStreamEvent(
-                eventType: nil,
                 name: "read_file",
                 preview: "Reading file",
                 args: nil,
@@ -124,7 +123,6 @@ final class SSEClientTests: XCTestCase {
             return
         }
 
-        XCTAssertEqual(payload.eventType, "tool.completed")
         XCTAssertEqual(payload.name, "shell")
         XCTAssertEqual(payload.preview, "Done")
         XCTAssertEqual(payload.args?["cmd"], .string("swift test"))
@@ -422,7 +420,6 @@ final class SSEClientTests: XCTestCase {
             return
         }
 
-        XCTAssertNil(payload.eventType)
         XCTAssertNil(payload.name)
         XCTAssertNil(payload.preview)
         XCTAssertNil(payload.args)

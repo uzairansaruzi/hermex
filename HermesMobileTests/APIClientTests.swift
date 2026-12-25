@@ -134,7 +134,7 @@ final class MockAuthAPIClient: AuthAPIClient, @unchecked Sendable {
 
     init(
         authStatus: AuthStatusResponse,
-        loginResponse: LoginResponse = LoginResponse(ok: true, message: nil, error: nil),
+        loginResponse: LoginResponse = LoginResponse(ok: true),
         logoutBehavior: LogoutBehavior = .succeed
     ) {
         self.authStatusResponse = authStatus
@@ -143,7 +143,7 @@ final class MockAuthAPIClient: AuthAPIClient, @unchecked Sendable {
     }
 
     func health() async throws -> HealthResponse {
-        HealthResponse(status: "ok", sessions: nil, activeStreams: nil, uptimeSeconds: nil)
+        HealthResponse(status: "ok")
     }
 
     func authStatus() async throws -> AuthStatusResponse {
@@ -159,13 +159,13 @@ final class MockAuthAPIClient: AuthAPIClient, @unchecked Sendable {
         logoutCallCount += 1
         switch logoutBehavior {
         case .succeed:
-            return LoginResponse(ok: true, message: nil, error: nil)
+            return LoginResponse(ok: true)
         case .fail(let error):
             throw error
         case .hang:
             // test-wait: hangs until the caller's timeout cancels it; no test waits it out.
             try await Task.sleep(for: .seconds(3600))
-            return LoginResponse(ok: true, message: nil, error: nil)
+            return LoginResponse(ok: true)
         }
     }
 }

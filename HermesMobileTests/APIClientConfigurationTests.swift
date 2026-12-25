@@ -124,7 +124,6 @@ final class APIClientConfigurationTests: APIClientTestCase {
         )
 
         XCTAssertEqual(response.ok, true)
-        XCTAssertEqual(response.model, "deepseek/deepseek-chat-v3:free")
     }
 
     func testCommandsBuildsExpectedPathAndDecodesTolerantMetadata() async throws {
@@ -201,8 +200,6 @@ final class APIClientConfigurationTests: APIClientTestCase {
 
         let response = try await client.saveReasoningDisplay("hide")
 
-        XCTAssertEqual(response.ok, true)
-        XCTAssertEqual(response.showReasoning, false)
         XCTAssertEqual(response.effectiveEffort, "medium")
     }
 
@@ -228,15 +225,12 @@ final class APIClientConfigurationTests: APIClientTestCase {
 
         let response = try await client.setPersonality(sessionID: "session-abc", name: "mentor")
 
-        XCTAssertEqual(response.ok, true)
         XCTAssertEqual(response.personality, "mentor")
-        XCTAssertEqual(response.prompt, "Be direct.")
     }
 
     func testProfilesResponseEffectiveDefaultPrefersActiveNameThenFlags() {
         func profile(_ name: String, isDefault: Bool = false, isActive: Bool = false) -> ProfileSummary {
-            ProfileSummary(name: name, path: nil, isDefault: isDefault, isActive: isActive,
-                           gatewayRunning: nil, model: nil, provider: nil, hasEnv: nil, skillCount: nil)
+            ProfileSummary(name: name, path: nil, isDefault: isDefault, isActive: isActive, model: nil, provider: nil, skillCount: nil)
         }
         let rows: [(response: ProfilesResponse, name: String, display: String)] = [
             (ProfilesResponse(profiles: [profile("default", isDefault: true, isActive: true), profile("work")], active: " work "), "work", "work"),
@@ -275,7 +269,6 @@ final class APIClientConfigurationTests: APIClientTestCase {
             apiKey: "sk-test"
         )
 
-        XCTAssertEqual(response.ok, true)
         XCTAssertNil(response.profile)
     }
 
@@ -302,10 +295,8 @@ final class APIClientConfigurationTests: APIClientTestCase {
                 path: nil,
                 isDefault: true,
                 isActive: true,
-                gatewayRunning: nil,
                 model: "gpt-5.4",
                 provider: "openai",
-                hasEnv: nil,
                 skillCount: nil
             ),
             ProfileSummary(
@@ -313,10 +304,8 @@ final class APIClientConfigurationTests: APIClientTestCase {
                 path: nil,
                 isDefault: false,
                 isActive: false,
-                gatewayRunning: nil,
                 model: "claude-opus-5",
                 provider: "anthropic",
-                hasEnv: nil,
                 skillCount: 3
             )
         ]

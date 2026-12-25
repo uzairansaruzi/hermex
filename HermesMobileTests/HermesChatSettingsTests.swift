@@ -961,8 +961,8 @@ import Observation
     private static func command(_ name: String) -> SlashCommand { SlashCommandCatalog.command(named: name)! }
 
     private static func profile(_ name: String) -> ProfileSummary {
-        ProfileSummary(name: name, path: nil, isDefault: nil, isActive: nil, gatewayRunning: nil, model: nil,
-                       provider: nil, hasEnv: nil, skillCount: nil)
+        ProfileSummary(name: name, path: nil, isDefault: nil, isActive: nil, model: nil,
+                       provider: nil, skillCount: nil)
     }
 
     private static var catalog: BotJSON { catalog(active: "claude-sonnet") }

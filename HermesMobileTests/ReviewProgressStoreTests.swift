@@ -29,7 +29,7 @@ final class ReviewProgressStoreTests: XCTestCase {
     }
 
     private func status(_ files: [GitFile]?, isGit: Bool = true, truncated: Bool?) -> GitStatus {
-        GitStatus(isGit: isGit, branch: "main", upstream: nil, ahead: nil, behind: nil, totals: nil, files: files,
+        GitStatus(isGit: isGit, branch: "main", ahead: nil, behind: nil, totals: nil, files: files,
                   truncated: truncated)
     }
 

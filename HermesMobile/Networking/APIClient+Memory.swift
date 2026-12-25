@@ -89,7 +89,7 @@ private struct MemoryWriteRequest: Encodable {
             _ = try accepted(try await reply(.filesUpload(path: path, text: text)))
             guard try await read(path).text == text else { throw MemoryConflict() }
         }
-        return MemoryWriteResponse(saved: section)
+        return MemoryWriteResponse(ok: true, error: nil)
     }
 
     private func memoriesFolder() async throws -> String {

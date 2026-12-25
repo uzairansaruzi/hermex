@@ -272,6 +272,6 @@ private final class StubMemoryClient: MemoryDataClient {
     func saveMemory(section: MemorySection, content: String, loaded: String) async throws -> MemoryWriteResponse {
         saves.append((section, content, loaded))
         if let saveError { throw saveError }
-        return MemoryWriteResponse(saved: section)
+        return MemoryWriteResponse(ok: true, error: nil)
     }
 }

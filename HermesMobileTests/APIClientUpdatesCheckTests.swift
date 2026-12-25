@@ -32,10 +32,6 @@ final class APIClientUpdatesCheckTests: APIClientTestCase {
         let response = try await client.updatesCheck()
 
         XCTAssertEqual(response.webui?.behind, 3)
-        XCTAssertEqual(response.webui?.currentSha, "abc1234")
-        XCTAssertEqual(response.webui?.latestSha, "def5678")
-        XCTAssertEqual(response.webui?.branch, "master")
-        XCTAssertEqual(response.checkedAt, 1_770_000_000)
         XCTAssertEqual(response.webuiUpdateState, .updateAvailable(behind: 3))
     }
 
