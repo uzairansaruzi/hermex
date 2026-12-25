@@ -1265,6 +1265,12 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
         XCTAssertEqual(hunks[1].lines[1].newLineNumber, 11)
     }
 
+    func testDiffParserAddsNoLineForTheFinalLineBreak() {
+        let hunks = DiffHunk.parse("@@ -0,0 +1,2 @@\n+a\n+b\n")
+
+        XCTAssertEqual(hunks.map { $0.lines.map(\.text) }, [["+a", "+b"]])
+    }
+
     func testDiffParserCreatesSyntheticPatchWithoutHunkHeader() {
         let hunks = DiffHunk.parse("--- a/a.txt\n+++ b/a.txt\n-old\n+new")
 

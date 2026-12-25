@@ -376,7 +376,8 @@ struct DiffHunk: Identifiable, Equatable {
 
     static func parse(_ raw: String) -> [DiffHunk] {
         guard !raw.isEmpty else { return [] }
-        let allLines = raw.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        var allLines = raw.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        if allLines.last == "" { allLines.removeLast() }
         let headerIndexes = allLines.indices.filter { allLines[$0].hasPrefix("@@") }
 
         if headerIndexes.isEmpty {
