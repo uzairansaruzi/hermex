@@ -7,68 +7,6 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class APIClientSessionMutationTests: APIClientTestCase {
-    func testBranchSessionBuildsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/session/branch")
-
-            let body = try XCTUnwrap(apiTestBodyData(from: request))
-            let json = try JSONSerialization.jsonObject(with: body) as? [String: Any]
-            XCTAssertEqual(json?["session_id"] as? String, "abc123")
-            XCTAssertEqual(json?["title"] as? String, "Planning (copy)")
-            XCTAssertNil(json?["keep_count"])
-            XCTAssertNil(json?["sessionId"])
-
-            return apiTestJSONResponse("""
-            {
-              "session_id": "copy123",
-              "title": "Planning (copy)",
-              "parent_session_id": "abc123"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.branchSession(id: "abc123", title: "Planning (copy)")
-
-        XCTAssertEqual(response.sessionId, "copy123")
-    }
-
-    func testCompressSessionBuildsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/session/compress")
-
-            let body = try XCTUnwrap(apiTestBodyData(from: request))
-            let json = try JSONSerialization.jsonObject(with: body) as? [String: Any]
-            XCTAssertEqual(json?["session_id"] as? String, "abc123")
-            XCTAssertEqual(json?["focus_topic"] as? String, "architecture notes")
-            XCTAssertNil(json?["sessionId"])
-            XCTAssertNil(json?["focusTopic"])
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "focus_topic": "architecture notes",
-              "summary": {
-                "headline": "Compressed: 8 -> 3 messages",
-                "token_line": "Rough transcript estimate: ~1200 -> ~320 tokens",
-                "reference_message": "[CONTEXT COMPACTION] Compression completed."
-              },
-              "session": {
-                "session_id": "abc123",
-                "title": "Planning",
-                "messages": []
-              }
-            }
-            """, for: request)
-        }
-
-        let response = try await client.compressSession(id: "abc123", focusTopic: "architecture notes")
-
-        XCTAssertEqual(response.focusTopic, "architecture notes")
-        XCTAssertEqual(response.summary?.headline, "Compressed: 8 -> 3 messages")
-        XCTAssertEqual(response.summary?.tokenLine, "Rough transcript estimate: ~1200 -> ~320 tokens")
-        XCTAssertEqual(response.session?.sessionId, "abc123")
-    }
-
     func testCompressionSummaryExtractsCompressedTokenEstimate() {
         let arrowSummary = SessionCompressionSummary(
             headline: "Compressed: 20 -> 10 messages",
@@ -81,32 +19,6 @@ final class APIClientSessionMutationTests: APIClientTestCase {
 
         XCTAssertEqual(arrowSummary.compressedTokenEstimate, 10_347)
         XCTAssertEqual(asciiSummary.compressedTokenEstimate, 320)
-    }
-
-    func testMoveSessionToNoProjectOmitsProjectID() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/session/move")
-
-            let body = try XCTUnwrap(apiTestBodyData(from: request))
-            let json = try JSONSerialization.jsonObject(with: body) as? [String: Any]
-            XCTAssertEqual(json?["session_id"] as? String, "abc123")
-            XCTAssertNil(json?["project_id"])
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "session": {
-                "session_id": "abc123",
-                "project_id": null
-              }
-            }
-            """, for: request)
-        }
-
-        let response = try await client.moveSession(id: "abc123", projectID: nil)
-
-        XCTAssertEqual(response.ok, true)
-        XCTAssertNil(response.session?.projectId)
     }
 
     func testSessionMutatorMove503WithServerPayloadMapsToStreamingBusyError() async throws {

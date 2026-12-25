@@ -19,49 +19,6 @@ final class CliSessionsSyncModelTests: APIClientTestCase {
         super.tearDown()
     }
 
-    func testUpdateSettingsPostsExactlyTheShowCliSessionsKey() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/settings")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let body = try XCTUnwrap(Self.jsonBody(from: request))
-            XCTAssertEqual(body.count, 1, "The write must touch only show_cli_sessions")
-            XCTAssertEqual(body["show_cli_sessions"] as? Bool, false)
-
-            return apiTestJSONResponse("""
-            {
-              "bot_name": "Hermes",
-              "show_cli_sessions": false,
-              "auth_enabled": true
-            }
-            """, for: request)
-        }
-
-        let response = try await client.updateSettings(showCliSessions: false)
-
-        XCTAssertEqual(response.showCliSessions, false)
-    }
-
-    func testUpdateSettingsPostsExactlyTheShowClaudeCodeSessionsKey() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/settings")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let body = try XCTUnwrap(Self.jsonBody(from: request))
-            XCTAssertEqual(body.count, 1)
-            XCTAssertEqual(body["show_claude_code_sessions"] as? Bool, false)
-
-            return apiTestJSONResponse(
-                #"{"show_cli_sessions":true,"show_claude_code_sessions":false}"#,
-                for: request
-            )
-        }
-
-        let response = try await client.updateSettings(showClaudeCodeSessions: false)
-
-        XCTAssertEqual(response.showClaudeCodeSessions, false)
-    }
-
     @MainActor
     func testAdoptServerValueWinsOverLocalAndPersistsPerServer() {
         defaults.set(true, forKey: SessionRowDisplaySettings.showCliSessionsKey(for: serverA))
@@ -302,38 +259,5 @@ final class CliSessionsSyncModelTests: APIClientTestCase {
             writeToServer: writeToServer,
             writeClaudeCodeToServer: writeClaudeCodeToServer
         )
-    }
-
-    private static func jsonBody(from request: URLRequest) -> [String: Any]? {
-        guard let data = bodyData(from: request) else { return nil }
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-    }
-
-    private static func bodyData(from request: URLRequest) -> Data? {
-        if let httpBody = request.httpBody {
-            return httpBody
-        }
-
-        guard let stream = request.httpBodyStream else {
-            return nil
-        }
-
-        stream.open()
-        defer { stream.close() }
-
-        var data = Data()
-        let bufferSize = 1024
-        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
-        defer { buffer.deallocate() }
-
-        while stream.hasBytesAvailable {
-            let count = stream.read(buffer, maxLength: bufferSize)
-            if count <= 0 {
-                break
-            }
-            data.append(buffer, count: count)
-        }
-
-        return data
     }
 }

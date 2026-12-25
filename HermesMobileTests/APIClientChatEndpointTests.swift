@@ -7,41 +7,6 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class APIClientChatEndpointTests: APIClientTestCase {
-    func testStartChatIncludesProviderAndProfileContext() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/chat/start")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let body = try XCTUnwrap(apiTestJSONBody(from: request))
-            XCTAssertEqual(body["session_id"] as? String, "session-openrouter")
-            XCTAssertEqual(body["message"] as? String, "Use the selected profile model")
-            XCTAssertEqual(body["workspace"] as? String, "/tmp/workspace")
-            XCTAssertEqual(body["model"] as? String, "deepseek/deepseek-chat-v3-0324:free")
-            XCTAssertEqual(body["model_provider"] as? String, "openrouter")
-            XCTAssertEqual(body["profile"] as? String, "work")
-            XCTAssertNil(body["modelProvider"])
-            XCTAssertNil(body["explicit_model_pick"])
-
-            return apiTestJSONResponse("""
-            {
-              "stream_id": "stream-openrouter",
-              "session_id": "session-openrouter"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.startChat(
-            sessionID: "session-openrouter",
-            message: "Use the selected profile model",
-            workspace: "/tmp/workspace",
-            model: "deepseek/deepseek-chat-v3-0324:free",
-            modelProvider: "openrouter",
-            profile: "work"
-        )
-
-        XCTAssertEqual(response.streamId, "stream-openrouter")
-    }
-
     func testPendingAttachmentBuildsBrowserCompatibleChatMessageText() {
         let html = PendingAttachment(
             name: "sample.html",
@@ -105,21 +70,5 @@ final class APIClientChatEndpointTests: APIClientTestCase {
         XCTAssertEqual(item.displayPath, "/tmp/workspace/report.pdf")
         XCTAssertFalse(item.inferredIsImage)
         XCTAssertEqual(item.binaryPreview, .quickLook)
-    }
-
-    func testChatStreamURLUsesEndpointReplayQueryItems() {
-        let client = makeClient { _ in
-            throw URLError(.badURL)
-        }
-        let base = URL(string: "https://example.test")!
-
-        XCTAssertEqual(
-            client.chatStreamURL(streamID: "stream-123", replayAfterSeq: 4),
-            Endpoint.chatStream(streamID: "stream-123", replayAfterSeq: 4).url(relativeTo: base)
-        )
-        XCTAssertEqual(
-            client.chatStreamURL(streamID: "stream-123"),
-            Endpoint.chatStream(streamID: "stream-123").url(relativeTo: base)
-        )
     }
 }

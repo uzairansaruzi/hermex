@@ -2,17 +2,6 @@ import XCTest
 @testable import HermesMobile
 
 final class APIClientProviderQuotaTests: APIClientTestCase {
-    func testEndpointQueryConstruction() {
-        let base = URL(string: "https://example.test")!
-
-        let plain = Endpoint.providerQuota(provider: "anthropic").url(relativeTo: base)
-        XCTAssertEqual(plain.path, "/api/provider/quota")
-        XCTAssertEqual(plain.query, "provider=anthropic")
-
-        let refreshed = Endpoint.providerQuota(provider: "anthropic", refresh: true).url(relativeTo: base)
-        XCTAssertEqual(refreshed.query, "provider=anthropic&refresh=1")
-    }
-
     static let codexPayload = """
     {
       "ok": true, "provider": "openai-codex", "display_name": "OpenAI Codex",

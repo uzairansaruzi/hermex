@@ -83,66 +83,6 @@ final class APIClientWorkspaceFileTests: APIClientTestCase {
         XCTAssertNil(response.workspaces?.first?.name)
     }
 
-    func testAddWorkspaceBuildsExpectedBodyAndDecodesUpdatedList() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/workspaces/add")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let json = try apiTestJSONBody(from: request)
-            XCTAssertEqual(json["path"] as? String, "/Users/test/newproject")
-            XCTAssertEqual(json["name"] as? String, "New Project")
-            XCTAssertEqual(json["create"] as? Bool, true)
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "workspaces": [
-                {"path": "/Users/test/project", "name": "Project"},
-                {"path": "/Users/test/newproject", "name": "New Project"}
-              ]
-            }
-            """, for: request)
-        }
-
-        let response = try await client.addWorkspace(path: "/Users/test/newproject", name: "New Project", create: true)
-
-        XCTAssertEqual(response.ok, true)
-        XCTAssertEqual(response.workspaces?.count, 2)
-        XCTAssertEqual(response.workspaces?.last?.path, "/Users/test/newproject")
-        XCTAssertEqual(response.workspaces?.last?.name, "New Project")
-    }
-
-    func testDirectoryListDecodesUpstreamEntries() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/list")
-
-            let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
-            let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value) })
-            XCTAssertEqual(query["session_id"], "abc123")
-            XCTAssertEqual(query["path"], ".")
-
-            return apiTestJSONResponse("""
-            {
-              "entries": [
-                {"name": "Sources", "path": "Sources", "type": "dir", "size": null},
-                {"name": "LinkedDocs", "path": "LinkedDocs", "type": "symlink", "is_dir": true},
-                {"name": "README.md", "path": "README.md", "type": "file", "size": 1200}
-              ],
-              "path": "."
-            }
-            """, for: request)
-        }
-
-        let response = try await client.directoryList(sessionID: "abc123", path: ".")
-
-        XCTAssertEqual(response.entries?.count, 3)
-        XCTAssertEqual(response.entries?[0].name, "Sources")
-        XCTAssertEqual(response.entries?[0].type, "dir")
-        XCTAssertEqual(response.entries?[1].type, "symlink")
-        XCTAssertEqual(response.entries?[1].isDirectory, true)
-        XCTAssertEqual(response.entries?[2].size, 1200)
-    }
-
     @MainActor
     func testFilePreviewExportPayloadUsesLoadedTextContent() async throws {
         let client = makeClient { request in

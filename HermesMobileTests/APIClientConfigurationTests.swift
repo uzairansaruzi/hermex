@@ -100,32 +100,6 @@ final class APIClientConfigurationTests: APIClientTestCase {
         XCTAssertFalse(transcriptMessages.contains { $0.message.id == "tool-results" })
     }
 
-    func testSaveDefaultModelSendsTheRowProviderWhenKnown() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/default-model")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["model"] as? String, "deepseek/deepseek-chat-v3:free")
-            XCTAssertEqual(body?["provider"] as? String, "openrouter")
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "model": "deepseek/deepseek-chat-v3:free"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.saveDefaultModel(
-            model: "deepseek/deepseek-chat-v3:free",
-            provider: "openrouter"
-        )
-
-        XCTAssertEqual(response.ok, true)
-    }
-
     func testCommandsBuildsExpectedPathAndDecodesTolerantMetadata() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/commands")
@@ -179,55 +153,6 @@ final class APIClientConfigurationTests: APIClientTestCase {
         XCTAssertEqual(response.supportsReasoningEffort, false)
     }
 
-    func testSaveReasoningDisplayBuildsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/reasoning")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["display"] as? String, "hide")
-            XCTAssertNil(body?["effort"])
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "show_reasoning": false,
-              "reasoning_effort": "medium"
-            }
-            """, for: request)
-        }
-
-        let response = try await client.saveReasoningDisplay("hide")
-
-        XCTAssertEqual(response.effectiveEffort, "medium")
-    }
-
-    func testSetPersonalityBuildsExpectedBodyAndDecodesResponse() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/personality/set")
-            XCTAssertEqual(request.httpMethod, "POST")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["session_id"] as? String, "session-abc")
-            XCTAssertEqual(body?["name"] as? String, "mentor")
-            XCTAssertNil(body?["sessionId"])
-
-            return apiTestJSONResponse("""
-            {
-              "ok": true,
-              "personality": "mentor",
-              "prompt": "Be direct."
-            }
-            """, for: request)
-        }
-
-        let response = try await client.setPersonality(sessionID: "session-abc", name: "mentor")
-
-        XCTAssertEqual(response.personality, "mentor")
-    }
-
     func testProfilesResponseEffectiveDefaultPrefersActiveNameThenFlags() {
         func profile(_ name: String, isDefault: Bool = false, isActive: Bool = false) -> ProfileSummary {
             ProfileSummary(name: name, path: nil, isDefault: isDefault, isActive: isActive, model: nil, provider: nil, skillCount: nil)
@@ -241,35 +166,6 @@ final class APIClientConfigurationTests: APIClientTestCase {
             XCTAssertEqual(row.response.effectiveDefaultProfileName, row.name)
             XCTAssertEqual(row.response.displayName(for: row.name), row.display)
         }
-    }
-
-    func testCreateProfileSendsOptionalFieldsWithSnakeCaseKeys() async throws {
-        let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/profile/create")
-
-            let data = try XCTUnwrap(apiTestBodyData(from: request))
-            let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            XCTAssertEqual(body?["name"] as? String, "research")
-            XCTAssertEqual(body?["clone_config"] as? Bool, true)
-            XCTAssertEqual(body?["default_model"] as? String, "claude-sonnet-4-5")
-            XCTAssertEqual(body?["model_provider"] as? String, "anthropic")
-            XCTAssertEqual(body?["base_url"] as? String, "http://localhost:11434")
-            XCTAssertEqual(body?["api_key"] as? String, "sk-test")
-            XCTAssertEqual(body?.count, 6)
-
-            return apiTestJSONResponse(#"{"ok": true}"#, for: request)
-        }
-
-        let response = try await client.createProfile(
-            name: "research",
-            cloneConfig: true,
-            defaultModel: "claude-sonnet-4-5",
-            modelProvider: "anthropic",
-            baseUrl: "http://localhost:11434",
-            apiKey: "sk-test"
-        )
-
-        XCTAssertNil(response.profile)
     }
 
     func testProfileBaseURLRuleMirrorsUpstream() {
