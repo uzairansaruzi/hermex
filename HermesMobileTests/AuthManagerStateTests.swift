@@ -542,8 +542,10 @@ final class AuthManagerStateTests: XCTestCase {
 
     func testRemovingAHermesServerDeletesOnlyItsRecord() async throws {
         let keychain = InMemoryKeychainStore()
+        let preferences = UserDefaults.ephemeral()
         var forgottenPush: [URL] = []
-        let manager = try await makeHermesManager(keychain: keychain, forgetPush: { forgottenPush.append($0) })
+        let manager = try await makeHermesManager(keychain: keychain, preferences: preferences,
+                                                  forgetPush: { forgottenPush.append($0) })
         let sameHost = BotConnection(id: UUID(), name: "Same host", address: URL(string: "https://a.test:9119")!,
                                      username: "me", password: "secret")
         XCTAssertTrue(manager.addHermesServer(sameHost))
@@ -552,9 +554,22 @@ final class AuthManagerStateTests: XCTestCase {
         let cookies = HTTPCookieStorage.shared
         cookies.setCookie(try makeSessionCookie(for: webuiServer))
         let account = try XCTUnwrap(manager.activeServer)
+        let unread = BotUnreadStore(defaults: preferences), rooms = BotRoomOrganizeStore(defaults: preferences)
+        let sections = BotSectionOrderStore(defaults: preferences)
+        for (connection, server) in [(sameHost, sameHost.address), (side, webuiServer)] {
+            unread.save(["work": 1], connectionID: connection.id)
+            rooms.save(.init(pinned: ["room"]), connectionID: connection.id)
+            sections.save(["section"], server: server, connectionID: connection.id)
+        }
 
         await manager.removeServer(account)
 
+        XCTAssertEqual(unread.load(connectionID: sameHost.id), [:])
+        XCTAssertEqual(rooms.load(connectionID: sameHost.id), .init())
+        XCTAssertEqual(sections.load(server: sameHost.address, connectionID: sameHost.id), [])
+        XCTAssertEqual(unread.load(connectionID: side.id), ["work": 1])
+        XCTAssertEqual(rooms.load(connectionID: side.id), .init(pinned: ["room"]))
+        XCTAssertEqual(sections.load(server: webuiServer, connectionID: side.id), ["section"])
         XCTAssertEqual(forgottenPush, [sameHost.address])
 
         XCTAssertEqual(manager.servers.map(\.id), [webuiServer.absoluteString, hermesServer.absoluteString])

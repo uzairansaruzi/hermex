@@ -510,7 +510,10 @@ final class AuthManager {
         let bots = BotConnectionStore(keychain: keychain)
         if let connection = try? bots.load(server: server) {
             BotAvatarStore.shared.removeAll(connectionID: connection.id)
+            BotUnreadStore(defaults: preferences).remove(connectionID: connection.id)
+            BotRoomOrganizeStore(defaults: preferences).remove(connectionID: connection.id)
         }
+        BotSectionOrderStore(defaults: preferences).removeAll(server: server)
         BotChatOrderStore(defaults: preferences).removeAll(server: server)
         try? bots.remove(server: server)
     }
