@@ -1964,6 +1964,9 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             let session = response.session
             let loadedMessages = session?.messages ?? []
             let loadedActiveStreamID = session?.activeStreamId?.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !streamCoordinator.isOutdated(
+                streamLoadPreparation, loadedActiveStreamID: loadedActiveStreamID
+            ) else { throw CancellationError() }
             var reloadedMessages = loadedMessages
             if let modelContext {
                 do {
@@ -2046,7 +2049,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 )
             )
         } catch {
-            guard !error.isCancellation else {
+            guard !error.isCancellation, !streamCoordinator.isOutdated(streamLoadPreparation) else {
                 if renderedCacheFirst {
                     revertCacheFirstPlaceholder(
                         cacheFirstPlaceholder,
@@ -6317,9 +6320,13 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         attachmentCoordinator.mergeLocalAttachmentPreviews(snapshot.localAttachmentPreviews)
         pinnedLocalNotices = snapshot.pinnedLocalNotices
         scheduleStreamingScrollTrigger()
+        let snapshotReply = snapshot.messages.first { $0.messageId == snapshot.streamingAssistantMessageID }
+        let restoredReply = messages.first { $0.messageId == streamingAssistantMessageID }
         return ChatStreamSnapshotRestoreResult(
             didRestoreSnapshot: true,
-            lastEventID: snapshot.activeStreamLastEventID
+            lastEventID: snapshot.activeStreamLastEventID,
+            isAheadOfLastEvent: restoredReply?.content != snapshotReply?.content
+                || restoredReply?.reasoning != snapshotReply?.reasoning
         )
     }
 
@@ -6494,10 +6501,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
            let index = messages.firstIndex(where: { $0.messageId == streamingAssistantMessageID }) {
             let existing = messages[index]
             let currentContent = existing.content ?? ""
-            let textToAppend = deduplicatedReplayText(
-                text,
-                existingContent: currentContent,
-                matchedPrefixLength: &activeStreamReplayMatchedInterimLength
+            let textToAppend = removingReplay(
+                text, from: currentContent, matched: &activeStreamReplayMatchedInterimLength
             )
             guard !textToAppend.isEmpty else { return false }
 
@@ -6680,10 +6685,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             let effectiveContent = activeStreamReplayLoadedReasoningText
                 + liveReasoningText
                 + pendingReasoningChunks.joined()
-            remainder = deduplicatedReplayText(
-                text,
-                existingContent: effectiveContent,
-                matchedPrefixLength: &activeStreamReplayMatchedReasoningLength
+            remainder = removingReplay(
+                text, from: effectiveContent, matched: &activeStreamReplayMatchedReasoningLength
             )
         } else {
             remainder = text
@@ -6930,7 +6933,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             let messageID = ensureStreamingAssistantMessage()
             let flushedContent = messages.first(where: { $0.messageId == messageID })?.content ?? ""
             let effectiveContent = flushedContent + pendingAssistantText
-            remainder = deduplicatedReplayToken(token, existingContent: effectiveContent)
+            remainder = removingReplay(token, from: effectiveContent, matched: &activeStreamReplayMatchedPrefixLength)
+            if activeStreamReplayMatchedPrefixLength == 0 { streamCoordinator.clearReplayConnection() }
         } else {
             _ = ensureStreamingAssistantMessage()
             remainder = token
@@ -7045,113 +7049,22 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return row
     }
 
-    private func deduplicatedReplayToken(_ token: String, existingContent: String) -> String {
-        guard isActiveStreamReplayConnection, !existingContent.isEmpty else {
-            resetActiveStreamReplayTokenState()
-            return token
-        }
+    private func removingReplay(_ text: String, from existing: String, matched length: inout Int) -> String {
+        let matched = min(length, existing.count)
+        length = 0
+        guard isActiveStreamReplayConnection, !existing.isEmpty else { return text }
 
-        let matchedPrefixLength = min(activeStreamReplayMatchedPrefixLength, existingContent.count)
-        let expectedReplayRemainder = String(existingContent.dropFirst(matchedPrefixLength))
-        if expectedReplayRemainder.hasPrefix(token) {
-            activeStreamReplayMatchedPrefixLength = matchedPrefixLength + token.count
-            if activeStreamReplayMatchedPrefixLength >= existingContent.count {
-                resetActiveStreamReplayTokenState()
-            }
+        let expected = existing.dropFirst(matched)
+        if expected.hasPrefix(text) {
+            if matched + text.count < existing.count { length = matched + text.count }
             return ""
         }
+        if text.hasPrefix(expected) { return String(text.dropFirst(expected.count)) }
+        if existing.hasPrefix(text) { return "" }
 
-        if token.hasPrefix(expectedReplayRemainder) {
-            resetActiveStreamReplayTokenState()
-            return String(token.dropFirst(expectedReplayRemainder.count))
-        }
-
-        if existingContent.hasSuffix(token) || existingContent.hasPrefix(token) {
-            resetActiveStreamReplayTokenState()
-            return ""
-        }
-
-        if token.hasPrefix(existingContent) {
-            resetActiveStreamReplayTokenState()
-            return String(token.dropFirst(existingContent.count))
-        }
-
-        let maximumOverlap = min(existingContent.count, token.count)
-        guard maximumOverlap > 0 else {
-            resetActiveStreamReplayTokenState()
-            return token
-        }
-
-        for overlapLength in stride(from: maximumOverlap, through: 1, by: -1) {
-            let contentSuffix = existingContent.suffix(overlapLength)
-            let tokenPrefix = token.prefix(overlapLength)
-            if contentSuffix == tokenPrefix {
-                resetActiveStreamReplayTokenState()
-                return String(token.dropFirst(overlapLength))
-            }
-        }
-
-        resetActiveStreamReplayTokenState()
-        return token
-    }
-
-    private func deduplicatedReplayText(
-        _ text: String,
-        existingContent: String,
-        matchedPrefixLength: inout Int
-    ) -> String {
-        guard isActiveStreamReplayConnection, !existingContent.isEmpty else {
-            matchedPrefixLength = 0
-            return text
-        }
-
-        let matchedLength = min(matchedPrefixLength, existingContent.count)
-        let expectedReplayRemainder = String(existingContent.dropFirst(matchedLength))
-        if expectedReplayRemainder.hasPrefix(text) {
-            matchedPrefixLength = matchedLength + text.count
-            if matchedPrefixLength >= existingContent.count {
-                matchedPrefixLength = 0
-            }
-            return ""
-        }
-
-        if text.hasPrefix(expectedReplayRemainder) {
-            matchedPrefixLength = 0
-            return String(text.dropFirst(expectedReplayRemainder.count))
-        }
-
-        if existingContent.hasSuffix(text) || existingContent.hasPrefix(text) {
-            matchedPrefixLength = 0
-            return ""
-        }
-
-        if text.hasPrefix(existingContent) {
-            matchedPrefixLength = 0
-            return String(text.dropFirst(existingContent.count))
-        }
-
-        let maximumOverlap = min(existingContent.count, text.count)
-        guard maximumOverlap > 0 else {
-            matchedPrefixLength = 0
-            return text
-        }
-
-        for overlapLength in stride(from: maximumOverlap, through: 1, by: -1) {
-            let contentSuffix = existingContent.suffix(overlapLength)
-            let textPrefix = text.prefix(overlapLength)
-            if contentSuffix == textPrefix {
-                matchedPrefixLength = 0
-                return String(text.dropFirst(overlapLength))
-            }
-        }
-
-        matchedPrefixLength = 0
-        return text
-    }
-
-    private func resetActiveStreamReplayTokenState() {
-        turn.clearReplayConnection()
-        activeStreamReplayMatchedPrefixLength = 0
+        let overlap = stride(from: min(existing.count, text.count), through: 1, by: -1)
+            .first { existing.suffix($0) == text.prefix($0) } ?? 0
+        return String(text.dropFirst(overlap))
     }
 
     private func flushPinnedLocalNoticesToTranscript() {

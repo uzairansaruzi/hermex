@@ -11,6 +11,12 @@ resumes from the last event this process rendered with
 journal for the whole run, so the loaded partial transcript fills in before `done`. A
 snapshot or an unparseable cursor keeps an ordinary connection.
 
+Resuming from a cursor brings only new events, so `ChatStreamCoordinator` drops any content
+event numbered at or below it and appends the rest as it comes. Text is compared only when
+the server sends no numbers or the transcript may already be ahead of the cursor: a cold
+replay, or a reload that brought a longer reply (`isTranscriptAheadOfLastEvent`). Comparing
+always turned "Hel" + "lo" into "Helo".
+
 Lives in: `HermesMobile/Features/Chat/ChatStreamCoordinator.swift`
 
 ## Drop the old stream's resume cursor when adopting a new stream

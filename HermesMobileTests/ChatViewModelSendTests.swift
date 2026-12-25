@@ -2446,6 +2446,53 @@ final class ChatViewModelSendTests: XCTestCase {
     }
 
     @MainActor
+    func testRefreshAnsweredAfterTheRunEndedIsDropped() async throws {
+        let sessionRequestStarted = expectation(description: "session request started")
+        let releaseSessionResponse = DispatchSemaphore(value: 0)
+        let streamClient = SpySSEStreamingClient()
+        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
+            "/api/chat/start": chatStarted(),
+            "/api/session": { request in
+                sessionRequestStarted.fulfill()
+                XCTAssertEqual(releaseSessionResponse.wait(timeout: .now() + .seconds(5)), .success)
+                return apiTestJSONResponse("""
+                {
+                  "session": {
+                    "session_id": "session-abc",
+                    "active_stream_id": "stream-123",
+                    "messages": [
+                      {"role": "user", "content": "Keep working", "message_id": "user-1"},
+                      {"role": "assistant", "content": "Half", "message_id": "assistant-1"}
+                    ]
+                  }
+                }
+                """, for: request)
+            },
+        ]))
+        let didStart = await viewModel.sendMessage("Keep working")
+        XCTAssertTrue(didStart)
+
+        let refresh = Task { @MainActor in await viewModel.loadMessages() }
+        defer { releaseSessionResponse.signal() }
+        await fulfillment(of: [sessionRequestStarted], timeout: 2)
+        let completedSession = try makeSessionDetail("""
+        {
+          "session_id": "session-abc",
+          "messages": [
+            {"role": "user", "content": "Keep working", "message_id": "user-1"},
+            {"role": "assistant", "content": "Half and whole.", "message_id": "assistant-1"}
+          ]
+        }
+        """)
+        streamClient.emit(.done(DoneStreamEvent(session: completedSession)))
+        releaseSessionResponse.signal()
+        await refresh.value
+
+        XCTAssertNil(viewModel.activeStreamID)
+        XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Keep working", "Half and whole."])
+    }
+
+    @MainActor
     func testStreamTicksAndKeystrokesReuseTheStoredReasoningGroups() async throws {
         let streamClient = SpySSEStreamingClient()
         let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
@@ -3952,6 +3999,54 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.activeStreamRecoveryState, .idle)
         XCTAssertEqual(viewModel.messages.compactMap(\.content), ["Keep working", "First answer."])
         XCTAssertEqual(viewModel.messages.filter { $0.role == "assistant" }.count, 1)
+    }
+
+    @MainActor
+    func testResumedStreamKeepsNewTextThatStartsLikeTheShownTextEnds() async throws {
+        let streamClient = SpySSEStreamingClient()
+        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
+            "/api/chat/start": chatStarted(),
+            "/api/chat/stream/status": jsonReply(#"{"active": true, "stream_id": "stream-123", "replay_available": true}"#),
+        ]))
+        let didStart = await viewModel.sendMessage("Keep working")
+        XCTAssertTrue(didStart)
+        streamClient.emit(.token("Hel"), lastEventID: "stream-123:1")
+
+        await viewModel.recoverStaleActiveStreamIfNeeded(now: Date().addingTimeInterval(20))
+        streamClient.emit(.token("lo"), lastEventID: "stream-123:2")
+
+        XCTAssertEqual(viewModel.messages.last?.content, "Hello")
+    }
+
+    @MainActor
+    func testResumedStreamDoesNotRepeatTextTheReloadedTranscriptAlreadyHas() async throws {
+        let streamClient = SpySSEStreamingClient()
+        let viewModel = try makeViewModel(streamClient: streamClient, handler: routes([
+            "/api/chat/start": chatStarted(),
+            "/api/chat/stream/status": jsonReply(#"{"active": true, "stream_id": "stream-123", "replay_available": true}"#),
+            "/api/session": jsonReply("""
+            {
+              "session": {
+                "session_id": "session-abc",
+                "active_stream_id": "stream-123",
+                "messages": [
+                  {"role": "user", "content": "Keep working", "message_id": "user-1"},
+                  {"role": "assistant", "content": "First middle ", "message_id": "assistant-1"}
+                ]
+              }
+            }
+            """),
+        ]))
+        let didStart = await viewModel.sendMessage("Keep working")
+        XCTAssertTrue(didStart)
+        streamClient.emit(.token("First "), lastEventID: "stream-123:1")
+
+        viewModel.suspendStreamForBackground()
+        await viewModel.reconnectStreamIfNeeded()
+        streamClient.emit(.token("middle "), lastEventID: "stream-123:2")
+        streamClient.emit(.token("last."), lastEventID: "stream-123:3")
+
+        XCTAssertEqual(viewModel.messages.last?.content, "First middle last.")
     }
 
     @MainActor
