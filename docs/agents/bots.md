@@ -1590,8 +1590,9 @@ finished and only the release is left to wait for. Both limits count only time t
 a gap over a minute between reads (suspended, or another server active) counts as one read.
 The status read signs in again on the restarted dashboard's first 401, through
 `HermesConnection`. Once done, the saved version follows (`AuthManager.hermesServerUpdated`)
-and the shared gateway socket is dropped so Bot screens reconnect at once. The wait shares
-`HermesRestartWait` with push's restart. The model is per server and outlives Settings; another server becoming active
+and the shared gateway socket is dropped so Bot screens reconnect at once.
+`HermesUpdateModel.watch` paces the reads itself; `HermesRestartWait` serves push's restart and
+Serve Every Profile. The model is per server and outlives Settings; another server becoming active
 retires its connection and pauses the reads, and Settings picks them up on return.
 
 ## Insights on a Hermes host

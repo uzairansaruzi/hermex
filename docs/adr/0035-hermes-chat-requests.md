@@ -20,8 +20,9 @@ first. A reply that lands after its request already left warns about nothing.
 The list is the host's: live envelopes, `request.cancel` withdrawals, and the
 `open_requests` an attach's replay and snapshot carry, which replace it. A Desktop task gets
 a card that is only shown, never answered, since a reply from here would take the request
-from Desktop, which answers it. Password-vault prompts and unknown methods get no card and
-are never answered, yet any open request still means the session waits for someone.
+from Desktop, which answers it. Password-vault prompts are credential cards (#1735). Unknown
+methods get no card and are never answered, yet any open request still means the session
+waits for someone.
 `set_theme`'s `theme.apply` and `theme.pick` are the exception (#1727): answered at once
 without a tap, they never join the list (`HermesThemeRequest`). Credential and setup values
 pass straight to the dispatch and are never kept.
