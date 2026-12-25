@@ -987,7 +987,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
                 messageId: "assistant-tools",
                 toolCalls: [
                     .object([
-                        "id": .string("call-terminal"),
+                        "id": .number(1_234_567),
                         "function": .object([
                             "name": .string("terminal"),
                             "arguments": .string(#"{"command":"date"}"#)
@@ -1007,7 +1007,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
             PersistedToolCall(
                 name: "terminal",
                 snippet: "Mon May 25 13:07:35 EDT 2026",
-                tid: "call-terminal",
+                tid: "1234567",
                 assistantMsgIdx: 0,
                 args: ["command": .string("date")]
             )
@@ -1020,7 +1020,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         )
 
         XCTAssertEqual(groups.count, 1)
-        XCTAssertEqual(groups.first?.toolCalls.map(\.id), ["call-terminal", "call-web-search"])
+        XCTAssertEqual(groups.first?.toolCalls.map(\.id), ["1234567", "call-web-search"])
         XCTAssertEqual(groups.first?.toolCalls.map(\.name), ["terminal", "web_search"])
         XCTAssertEqual(groups.first?.toolCalls.first?.preview, "Mon May 25 13:07:35 EDT 2026")
         XCTAssertEqual(groups.first?.toolCalls.last?.args?["query"], .string("I/O 2026 search updates"))

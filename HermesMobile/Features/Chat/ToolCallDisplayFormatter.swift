@@ -47,7 +47,7 @@ enum ToolCallDisplayFormatter {
         if errorText(from: object["error"]) != nil {
             return true
         }
-        if let exitCode = (object["exit_code"] ?? object["exitCode"])?.integer {
+        if let exitCode = (object["exit_code"] ?? object["exitCode"])?.lossyInteger {
             return exitCode != 0
         }
         return false
@@ -122,7 +122,7 @@ enum ToolCallDisplayFormatter {
             sections.append(String(localized: "Error: \(error)"))
         }
 
-        if let exitCode = (object["exit_code"] ?? object["exitCode"])?.integer,
+        if let exitCode = (object["exit_code"] ?? object["exitCode"])?.lossyInteger,
            exitCode != 0 || sections.isEmpty {
             sections.append(String(localized: "Exit code: \(exitCode)"))
         }

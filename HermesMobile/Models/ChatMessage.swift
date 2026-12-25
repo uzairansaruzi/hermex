@@ -473,29 +473,6 @@ extension KeyedDecodingContainer {
     }
 }
 
-private extension JSONValue {
-    var stringValue: String? {
-        switch self {
-        case .string(let value):
-            return value
-        case .number(let value):
-            return value.formatted()
-        case .bool(let value):
-            return value ? "true" : "false"
-        case .object, .array, .null:
-            return nil
-        }
-    }
-
-    var compactJSONString: String? {
-        guard let data = try? JSONEncoder().encode(self) else {
-            return nil
-        }
-
-        return String(data: data, encoding: .utf8)
-    }
-}
-
 extension ChatMessage {
     private static let errorSurfaceLayers: Set = ["provider", "endpoint", "streaming", "auth", "billing", "gateway", "runtime", "disk"]
 

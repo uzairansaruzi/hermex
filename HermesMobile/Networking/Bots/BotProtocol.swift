@@ -1,42 +1,5 @@
 import Foundation
 
-indirect enum BotJSON: Codable, Hashable, Sendable {
-    case object([String: BotJSON]), array([BotJSON]), string(String), number(Double), bool(Bool), null
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        if c.decodeNil() { self = .null }
-        else if let v = try? c.decode(Bool.self) { self = .bool(v) }
-        else if let v = try? c.decode(String.self) { self = .string(v) }
-        else if let v = try? c.decode(Double.self) { self = .number(v) }
-        else if let v = try? c.decode([BotJSON].self) { self = .array(v) }
-        else { self = .object(try c.decode([String: BotJSON].self)) }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.singleValueContainer()
-        switch self {
-        case .object(let v): try c.encode(v)
-        case .array(let v): try c.encode(v)
-        case .string(let v): try c.encode(v)
-        case .number(let v): try c.encode(v)
-        case .bool(let v): try c.encode(v)
-        case .null: try c.encodeNil()
-        }
-    }
-
-    subscript(_ key: String) -> BotJSON { if case .object(let v) = self { return v[key] ?? .null }; return .null }
-    var text: String? { if case .string(let v) = self { return v }; return nil }
-    var list: [BotJSON]? { if case .array(let v) = self { return v }; return nil }
-    var fields: [String: BotJSON]? { if case .object(let v) = self { return v }; return nil }
-    var flag: Bool? { if case .bool(let v) = self { return v }; return nil }
-    var integer: Int? { if case .number(let v) = self { return Int(exactly: v) }; return nil }
-    var number: Double? { if case .number(let v) = self { return v }; return nil }
-    var isMissingRoute: Bool {
-        self["detail"].text?.hasPrefix("No such API endpoint") == true || self["error"].text?.hasPrefix("Headless backend") == true
-    }
-}
-
 enum BotFailure: Error, Equatable, LocalizedError {
     case stale, unsupported, missingChat, wrongIdentity, differentHost, rejected(Int), transport, invalidAddress, notDashboard
     case blocked
@@ -484,20 +447,12 @@ struct BotHostStatusProbe {
 }
 
 extension BotJSON {
-    var argumentDictionary: [String: JSONValue]? {
-        guard case .object(let object) = self, !object.isEmpty else { return nil }
-        return object.mapValues(\.jsonValue)
+    var isMissingRoute: Bool {
+        self["detail"].text?.hasPrefix("No such API endpoint") == true || self["error"].text?.hasPrefix("Headless backend") == true
     }
 
-    var jsonValue: JSONValue {
-        switch self {
-        case .object(let value): return .object(value.mapValues(\.jsonValue))
-        case .array(let value): return .array(value.map(\.jsonValue))
-        case .string(let value): return .string(value)
-        case .number(let value): return .number(value)
-        case .bool(let value): return .bool(value)
-        case .null: return .null
-        }
+    var argumentDictionary: [String: JSONValue]? {
+        fields?.isEmpty == false ? fields : nil
     }
 
     var toolResultPreview: String? {
