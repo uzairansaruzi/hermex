@@ -2,12 +2,6 @@
 
 Area: ui-theming
 
-## Keep glass on the material path inside clipped containers
-
-Liquid Glass is composited outside the SwiftUI layer tree, so it ignores an ancestor's clip or mask and draws over neighbouring views. `adaptiveGlass(inheritsClipping:)` keeps the surface on the material fallback even when Liquid Glass is available. Controls inside a masked scroller need it.
-
-Lives in: `HermesMobile/Features/Shared/AdaptiveGlassModifier.swift`
-
 ## Use a flat material fill for tight sidebar List row pills
 
 The sidebar Projects "All" capsule uses a flat translucent `.appMaterial(.thinMaterial)` fill rather than Liquid Glass. The glass elevation shadow would spill past the tightly sized List row and get clipped by the next row's opaque background.

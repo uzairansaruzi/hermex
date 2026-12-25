@@ -252,7 +252,7 @@ private struct AppLockButton: View {
             .padding(.vertical, 10)
             .frame(minWidth: 190, minHeight: 46)
             .background { shape.fill(Color(.appText).opacity(0.08)) }
-            .adaptiveGlass(.regular, isInteractive: true, fallbackMaterial: .thinMaterial, in: shape)
+            .adaptiveGlass(isInteractive: true, fallbackMaterial: .thinMaterial, in: shape)
             .overlay {
                 shape
                     .stroke(Color(.appText).opacity(colorSchemeContrast == .increased ? 0.24 : 0.12), lineWidth: 0.7)

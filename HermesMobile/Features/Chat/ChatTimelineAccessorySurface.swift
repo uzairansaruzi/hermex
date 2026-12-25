@@ -13,7 +13,6 @@ private struct ChatTimelineAccessorySurfaceModifier<SurfaceShape: Shape>: ViewMo
                 in: shape
             )
             .adaptiveGlass(
-                .regular,
                 isInteractive: false,
                 fallbackMaterial: fallbackMaterial,
                 in: shape

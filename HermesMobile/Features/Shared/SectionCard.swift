@@ -102,7 +102,7 @@ struct SectionCard<Content: View, Footer: View>: View {
             .background {
                 shape.fill(Color(.appSurface).opacity(reduceTransparency ? 1 : 0.34))
             }
-            .adaptiveGlass(.regular, fallbackMaterial: .regularMaterial, in: shape)
+            .adaptiveGlass(fallbackMaterial: .regularMaterial, in: shape)
             .clipShape(shape)
             .overlay {
                 shape

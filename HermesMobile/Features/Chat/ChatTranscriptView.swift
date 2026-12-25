@@ -1584,7 +1584,6 @@ struct ChatScrollToBottomButton: View {
             .frame(minWidth: 36, minHeight: 36)
             .foregroundStyle(.appPrimary)
             .adaptiveGlass(
-                .regular,
                 isInteractive: true,
                 fallbackMaterial: .regularMaterial,
                 in: Capsule()

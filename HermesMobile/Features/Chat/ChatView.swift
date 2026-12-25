@@ -4452,7 +4452,6 @@ private struct LegacyToolbarClusterStyle: ViewModifier {
                     in: Capsule()
                 )
                 .adaptiveGlass(
-                    .regular,
                     isInteractive: false,
                     fallbackMaterial: .ultraThinMaterial,
                     in: Capsule()

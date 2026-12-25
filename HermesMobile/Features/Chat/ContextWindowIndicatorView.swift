@@ -94,7 +94,6 @@ private struct ContextWindowPopover: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: 220)
         .adaptiveGlass(
-            .regular,
             fallbackMaterial: .regularMaterial,
             in: RoundedRectangle(cornerRadius: popoverCornerRadius, style: .continuous)
         )
