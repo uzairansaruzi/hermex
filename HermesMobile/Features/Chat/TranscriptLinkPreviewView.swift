@@ -1,6 +1,7 @@
 @preconcurrency import LinkPresentation
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct TranscriptLinkPreviewView: View {
     let url: URL
@@ -11,7 +12,6 @@ struct TranscriptLinkPreviewView: View {
     @State private var snapshot: TranscriptLinkPreviewSnapshot?
     @State private var previewImage: UIImage?
     @State private var didFail = false
-    @State private var isLoading = false
     @State private var admittedURL: URL?
 
     var body: some View {
@@ -32,37 +32,32 @@ struct TranscriptLinkPreviewView: View {
         }
     }
 
-    @MainActor
     private func loadMetadataIfNeeded() async {
-        guard snapshot == nil, !didFail, !isLoading else { return }
+        guard snapshot == nil, !didFail else { return }
 
-        if let cachedSnapshot = await TranscriptLinkPreviewCache.shared.snapshot(for: url) {
+        if let cachedSnapshot = TranscriptLinkPreviewCache.snapshot(for: url) {
             apply(cachedSnapshot)
             return
         }
 
-        isLoading = true
-        let provider = LPMetadataProvider()
-        defer {
-            isLoading = false
-        }
-
         do {
-            let loadedMetadata = try await fetchMetadata(for: url, provider: provider)
-            loadedMetadata.originalURL = loadedMetadata.originalURL ?? url
             try Task.checkCancellation()
-
-            let imageData = await loadPreviewImageData(from: loadedMetadata)
+            let provider = LPMetadataProvider()
+            let metadata = try await withTaskCancellationHandler {
+                try await provider.startFetchingMetadata(for: url)
+            } onCancel: {
+                provider.cancel()
+            }
+            let imageData = await loadPreviewImageData(from: metadata)
             try Task.checkCancellation()
 
             let loadedSnapshot = TranscriptLinkPreviewSnapshot(
-                title: loadedMetadata.title,
-                displayURL: loadedMetadata.originalURL ?? loadedMetadata.url ?? url,
+                title: metadata.title,
+                displayURL: metadata.originalURL ?? url,
                 imageData: imageData
             )
-
             apply(loadedSnapshot)
-            await TranscriptLinkPreviewCache.shared.store(loadedSnapshot, for: url)
+            TranscriptLinkPreviewCache.store(loadedSnapshot, for: url)
         } catch {
             if !Task.isCancelled, !error.isCancellation {
                 didFail = true
@@ -70,131 +65,20 @@ struct TranscriptLinkPreviewView: View {
         }
     }
 
-    @MainActor
     private func apply(_ snapshot: TranscriptLinkPreviewSnapshot) {
         self.snapshot = snapshot
         previewImage = snapshot.imageData.flatMap(UIImage.init(data:))
     }
 
-    @MainActor
-    private func fetchMetadata(
-        for url: URL,
-        provider: LPMetadataProvider
-    ) async throws -> LPLinkMetadata {
-        try Task.checkCancellation()
-        let cancellableProvider = TranscriptLinkPreviewMetadataProviderCancellation(provider: provider)
-
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                provider.startFetchingMetadata(for: url) { metadata, error in
-                    if let metadata {
-                        continuation.resume(returning: metadata)
-                    } else {
-                        continuation.resume(throwing: error ?? URLError(.cannotParseResponse))
-                    }
-                }
-            }
-        } onCancel: {
-            cancellableProvider.cancel()
-        }
-    }
-
     private func loadPreviewImageData(from metadata: LPLinkMetadata) async -> Data? {
-        guard !Task.isCancelled else { return nil }
-        guard let itemProvider = metadata.imageProvider ?? metadata.iconProvider else {
-            return nil
-        }
-
-        if itemProvider.hasItemConformingToTypeIdentifier("public.image") {
-            let imageData = await withCheckedContinuation { continuation in
-                itemProvider.loadDataRepresentation(forTypeIdentifier: "public.image") { data, _ in
-                    continuation.resume(returning: data)
-                }
-            }
-
-            if let image = imageData.flatMap(UIImage.init(data:)) {
-                return await thumbnailData(from: image)
+        guard !Task.isCancelled, let itemProvider = metadata.imageProvider ?? metadata.iconProvider else { return nil }
+        let data = await withCheckedContinuation { continuation in
+            _ = itemProvider.loadDataRepresentation(for: .image) { data, _ in
+                continuation.resume(returning: data)
             }
         }
-
-        guard !Task.isCancelled else { return nil }
-
-        if itemProvider.canLoadObject(ofClass: UIImage.self) {
-            let image = await withCheckedContinuation { continuation in
-                itemProvider.loadObject(ofClass: UIImage.self) { object, _ in
-                    continuation.resume(returning: object as? UIImage)
-                }
-            }
-
-            if let image {
-                return await thumbnailData(from: image)
-            }
-        }
-
-        return nil
-    }
-
-    private func thumbnailData(from image: UIImage) async -> Data? {
-        guard !Task.isCancelled else { return nil }
-
-        return await withTaskGroup(of: Data?.self) { group in
-            group.addTask(priority: .utility) {
-                guard !Task.isCancelled else { return nil }
-                return TranscriptLinkPreviewThumbnailRenderer.thumbnailData(from: image)
-            }
-
-            guard let thumbnailData = await group.next() else {
-                return nil
-            }
-            group.cancelAll()
-            guard !Task.isCancelled else { return nil }
-            return thumbnailData
-        }
-    }
-}
-
-@MainActor
-private final class TranscriptLinkPreviewMetadataProviderCancellation: @unchecked Sendable {
-    private let provider: LPMetadataProvider
-
-    init(provider: LPMetadataProvider) {
-        self.provider = provider
-    }
-
-    nonisolated func cancel() {
-        Task { @MainActor [weak self] in
-            self?.provider.cancel()
-        }
-    }
-}
-
-private enum TranscriptLinkPreviewThumbnailRenderer {
-    static func thumbnailData(from image: UIImage) -> Data? {
-        guard !Task.isCancelled else { return nil }
-        guard image.size.width > 0, image.size.height > 0 else { return nil }
-
-        let targetSize = CGSize(width: 164, height: 164)
-        let sourceSize = image.size
-        let scale = max(
-            targetSize.width / sourceSize.width,
-            targetSize.height / sourceSize.height
-        )
-        let scaledSize = CGSize(
-            width: sourceSize.width * scale,
-            height: sourceSize.height * scale
-        )
-        let origin = CGPoint(
-            x: (targetSize.width - scaledSize.width) / 2,
-            y: (targetSize.height - scaledSize.height) / 2
-        )
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
-        let thumbnail = renderer.image { _ in
-            image.draw(in: CGRect(origin: origin, size: scaledSize))
-        }
-
-        return thumbnail.jpegData(compressionQuality: 0.8) ?? thumbnail.pngData()
+        guard let data else { return nil }
+        return await ImagePreviewDownsampler.previewDataAsync(from: data, maxPixelSize: 328)
     }
 }
 
