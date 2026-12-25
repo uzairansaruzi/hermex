@@ -1061,6 +1061,51 @@ import Observation
         await waitUntil("its own Profile's change was read") { wire.pageReads.count == 2 }
     }
 
+    func testAChangeSoonAfterAnotherReadsOnlyLiveStatesUntilAReturnFromAChat() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "turn"), HermesSessionRow(id: "background")])]
+        let list = makeList(wire, changeSpacing: .seconds(3600))
+        defer { list.closeHermes(); wire.holdsApprovals = false; wire.release() }
+        func setWork(_ ids: [String]) {
+            wire.active = ids.contains("turn") ? [live("turn", "working")] : []
+            wire.roster["default"] = ids.contains("background") ? [rosterEntry("background", background: 1)] : []
+        }
+        func shows(_ ids: [String]) async {
+            await waitUntil("\(ids) working") {
+                list.sessions.filter { list.attentionState(for: $0) == .working }.compactMap(\.sessionId) == ids
+            }
+        }
+
+        setWork(["turn", "background"])
+        await list.openHermes()
+        await shows(["turn", "background"])
+        setWork([])
+        wire.emit("sessions.changed")
+        await shows([])
+        XCTAssertEqual(wire.pageReads.count, 2)
+
+        for working in [["turn", "background"], ["background"], []] {
+            setWork(working)
+            wire.emit("sessions.changed")
+            await shows(working)
+        }
+
+        setWork(["background"])
+        wire.active = [live("turn", "waiting")]
+        wire.approvals["runtime-turn"] = [.object(["request_id": .string("r1")])]
+        wire.holdsApprovals = true
+        wire.emit("sessions.changed")
+        await shows(["background"])
+        await waitUntil("its approval is being checked") { wire.calls.contains { $0.method == "approval.pending" } }
+        wire.emit("sessions.changed")
+        wire.release()
+        await waitUntil("the next change left that check alone") { list.attentionStatesBySessionID["turn"] == .approval }
+        XCTAssertEqual(wire.pageReads.count, 2)
+
+        list.noteHermesReturn(from: "turn")
+        await waitUntil("the return was read") { wire.pageReads.count == 3 }
+    }
+
     func testNewSessionStartsInTheSelectedLanesFolderUntilAllProfiles() async {
         let wire = HermesSessionListWire()
         wire.projectTree = .object(["projects": .array([.object([
@@ -1347,12 +1392,13 @@ import Observation
     }
 
     private func makeList(_ wire: HermesSessionListWire, profile: String? = "default",
-                          reconnectDelays: [Duration] = [.seconds(3600)], statusPollInterval: Duration = .seconds(3600),
+                          reconnectDelays: [Duration] = [.seconds(3600)], changeSpacing: Duration = .zero,
+                          statusPollInterval: Duration = .seconds(3600),
                           isNetworkAvailable: @escaping @MainActor () -> Bool = { true }) -> SessionListViewModel {
         SessionListViewModel(server: server, unreadStore: SessionUnreadStore(defaults: defaults), hermes: HermesSessionListSource(
             connection: connection, profile: profile, makeWire: { _ in wire }, preferences: defaults,
-            changeDebounce: .zero, statusPollInterval: statusPollInterval, reconnectDelays: reconnectDelays,
-            isNetworkAvailable: isNetworkAvailable
+            changeDebounce: .zero, changeSpacing: changeSpacing, statusPollInterval: statusPollInterval,
+            reconnectDelays: reconnectDelays, isNetworkAvailable: isNetworkAvailable
         ))
     }
 
