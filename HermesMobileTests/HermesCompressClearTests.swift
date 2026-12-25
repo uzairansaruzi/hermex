@@ -1,5 +1,4 @@
 import XCTest
-import Observation
 @testable import HermesMobile
 
 @MainActor final class HermesCompressClearTests: XCTestCase {
@@ -233,7 +232,6 @@ import Observation
 
     private func openChat(_ rows: [BotJSON], info: [String: BotJSON] = [:], catalog: BotJSON? = nil,
                           target: ConversationTarget = .session(profile: "default", key: "tip")) async -> Chat {
-        addTeardownBlock { HermesHostFixture.reset() }
         let host = BotSocketHost()
         host.always("session.resume", .init(result: .object([
             "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),

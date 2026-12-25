@@ -2,40 +2,21 @@ import XCTest
 @testable import HermesMobile
 
 final class APIClientUpdatesApplyTests: APIClientTestCase {
-    func testRestartBlockedResponseIsNotTreatedAsFailure() throws {
-        let response = try decodeApply("""
-        {
-          "ok": false,
-          "message": "Cannot update webui while 1 active chat stream is running. Wait for the response to finish, then retry the update.",
-          "target": "webui",
-          "restart_blocked": true,
-          "active_streams": 1,
-          "active_runs": 0
+    func testApplyResultsMapToAnOutcomeAndAMessage() throws {
+        let cases: [(json: String, outcome: UpdatesApplyResponse.Outcome, message: String)] = [
+            (#"{"ok": false, "message": "Wait for the response to finish.", "restart_blocked": true, "active_streams": 1}"#,
+             .restartBlocked, "Wait for the response to finish."),
+            (#"{"ok": false, "message": "  Update already in progress  "}"#, .failed, "Update already in progress"),
+            (#"{"ok": false, "message": "   "}"#, .failed, "fallback"),
+            (#"{"ok": true, "message": "Updated", "restart_scheduled": true}"#, .applying, "Updated"),
+            (#"{"future_key": "ignored"}"#, .failed, "fallback")
+        ]
+
+        for (json, outcome, message) in cases {
+            let response = try decodeApply(json)
+            XCTAssertEqual(response.outcome, outcome, json)
+            XCTAssertEqual(response.displayMessage(default: "fallback"), message, json)
         }
-        """)
-
-        XCTAssertEqual(response.restartBlocked, true)
-        XCTAssertEqual(response.outcome, .restartBlocked)
-        XCTAssertTrue(response.displayMessage(default: "fallback").contains("active chat stream"))
-    }
-
-    func testGenericNotOkResponseIsFailed() throws {
-        let response = try decodeApply("""
-        { "ok": false, "message": "Update already in progress" }
-        """)
-
-        XCTAssertEqual(response.outcome, .failed)
-    }
-
-    func testDisplayMessageFallsBackWhenMessageMissingOrBlank() throws {
-        let missing = try decodeApply(#"{ "ok": false }"#)
-        XCTAssertEqual(missing.displayMessage(default: "fallback"), "fallback")
-
-        let blank = try decodeApply(#"{ "ok": false, "message": "   " }"#)
-        XCTAssertEqual(blank.displayMessage(default: "fallback"), "fallback")
-
-        let present = try decodeApply(#"{ "ok": false, "message": "  boom  " }"#)
-        XCTAssertEqual(present.displayMessage(default: "fallback"), "boom")
     }
 
     private func decodeApply(_ json: String) throws -> UpdatesApplyResponse {

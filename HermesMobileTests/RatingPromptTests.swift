@@ -1,6 +1,7 @@
 import XCTest
 @testable import HermesMobile
 
+@MainActor
 final class RatingPromptTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 2_000_000_000)
     private let server = URL(staticString: "https://rating.example")
@@ -36,9 +37,8 @@ final class RatingPromptTests: XCTestCase {
         XCTAssertTrue(policy(lastRequestAge: 7).allowsSessionListCard(at: now))
     }
 
-    @MainActor
     func testFirstLaunchRecordedOnceAndBlocksEntireFirstLaunch() throws {
-        let defaults = try makeDefaults()
+        let defaults = UserDefaults.ephemeral()
         let first = RatingPromptState(defaults: defaults, now: now)
         for _ in 0..<10 { first.recordCompletedResponse() }
         XCTAssertFalse(first.canRequest(at: now.addingTimeInterval(4 * RatingPromptPolicy.day)))
@@ -48,7 +48,6 @@ final class RatingPromptTests: XCTestCase {
         XCTAssertTrue(nextLaunch.canRequest(at: now.addingTimeInterval(4 * RatingPromptPolicy.day)))
     }
 
-    @MainActor
     func testOnlyQuietWarmMomentsRequestAndRecordBeforeCallingStoreKit() throws {
         let state = try makeEligibleState()
         var calls = 0
@@ -66,14 +65,12 @@ final class RatingPromptTests: XCTestCase {
         XCTAssertEqual(calls, 1)
     }
 
-    @MainActor
     func testCardShownInThisLaunchSuppressesRatingEvenAfterDismissal() throws {
         let state = try makeEligibleState()
         state.recordCardShown(.tip)
         XCTAssertFalse(state.canRequest())
     }
 
-    @MainActor
     func testFreshRemoteStreamBlocksRequestEvenIfHiddenFromSidebar() async throws {
         let state = try makeEligibleState()
         let decoder = JSONDecoder()
@@ -85,7 +82,6 @@ final class RatingPromptTests: XCTestCase {
         XCTAssertNil(state.policy.lastRequestDate)
     }
 
-    @MainActor
     func testNavigationChangedDuringRefreshSkipsRequest() async throws {
         let state = try makeEligibleState()
         var visible = true
@@ -96,7 +92,6 @@ final class RatingPromptTests: XCTestCase {
         XCTAssertNil(state.policy.lastRequestDate)
     }
 
-    @MainActor
     func testCancelledRefreshSkipsRequest() async throws {
         let state = try makeEligibleState()
         let task = Task {
@@ -109,7 +104,6 @@ final class RatingPromptTests: XCTestCase {
         XCTAssertNil(state.policy.lastRequestDate)
     }
 
-    @MainActor
     func testUnavailableSessionDataSkipsRequest() async throws {
         let state = try makeEligibleState()
         await state.requestWhenQuiet(moment: .foreground, server: server, isSessionListVisible: { true }, loadSessions: { nil }) {
@@ -121,7 +115,6 @@ final class RatingPromptTests: XCTestCase {
         XCTAssertNil(state.policy.lastRequestDate)
     }
 
-    @MainActor
     func testQuietReturnRequestsOnceAndPersistsCooldown() async throws {
         let state = try makeEligibleState()
         var calls = 0
@@ -134,18 +127,10 @@ final class RatingPromptTests: XCTestCase {
         XCTAssertNotNil(state.policy.lastRequestDate)
     }
 
-    @MainActor
     private func makeEligibleState() throws -> RatingPromptState {
-        let defaults = try makeDefaults()
+        let defaults = UserDefaults.ephemeral()
         defaults.set(Date().addingTimeInterval(-4 * RatingPromptPolicy.day), forKey: RatingPromptSettings.firstLaunchDateKey)
         defaults.set(10, forKey: TipJar.completedResponseCountKey)
         return RatingPromptState(defaults: defaults)
-    }
-
-    private func makeDefaults() throws -> UserDefaults {
-        let suite = "RatingPromptTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        return defaults
     }
 }

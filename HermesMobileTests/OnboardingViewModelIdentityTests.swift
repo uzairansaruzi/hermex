@@ -196,11 +196,6 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         XCTAssertEqual(manager.state, .loggedIn(server: URL(string: "https://example.com")!))
     }
 
-    nonisolated override func tearDown() {
-        HermesHostFixture.reset()
-        super.tearDown()
-    }
-
     private func makeOpenWebui(authEnabled: Bool = true) -> (OnboardingGateKeeper, AuthManager) {
         let gatekeeper = OnboardingGateKeeper()
         gatekeeper.drainEverything()

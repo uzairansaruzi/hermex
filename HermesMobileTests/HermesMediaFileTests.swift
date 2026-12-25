@@ -2,11 +2,6 @@ import XCTest
 @testable import HermesMobile
 
 @MainActor final class HermesMediaFileTests: XCTestCase {
-    override func tearDown() {
-        HermesHostFixture.reset()
-        super.tearDown()
-    }
-
     func testTheLaunchSweepRemovesOnlyHermexsOwnLeftovers() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("sweep-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }

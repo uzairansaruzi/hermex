@@ -1,49 +1,21 @@
 import XCTest
-import AVFoundation
-import ImageIO
-import SwiftData
-import UIKit
-import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class APIClientUpdatesCheckTests: APIClientTestCase {
-    func testForcedCheckOutcomeIsUpToDateWhenBehindIsZeroOrNull() throws {
-        let zero = try decodeUpdatesCheck("""
-        { "webui": { "name": "webui", "behind": 0 } }
-        """)
-        XCTAssertEqual(zero.forcedCheckOutcome, .upToDate)
+    func testCheckResultsMapToTheForcedOutcome() throws {
+        let cases: [(json: String, outcome: UpdatesCheckResponse.ForcedCheckOutcome)] = [
+            (#"{"webui": {"name": "webui", "behind": 3}}"#, .updateAvailable(behind: 3)),
+            (#"{"webui": {"name": "webui", "behind": 0}}"#, .upToDate),
+            (#"{"webui": {"name": "webui", "behind": null}}"#, .upToDate),
+            (#"{"disabled": true}"#, .disabled),
+            (#"{"webui": {"name": "webui", "behind": 0, "error": "fetch failed"}}"#, .error),
+            (#"{"webui": {"name": "webui", "behind": 5, "stale_check": true}}"#, .error),
+            (#"{"checked_at": 1770000000}"#, .error)
+        ]
 
-        let null = try decodeUpdatesCheck("""
-        { "webui": { "name": "webui", "behind": null } }
-        """)
-        XCTAssertEqual(null.forcedCheckOutcome, .upToDate)
-    }
-
-    func testForcedCheckOutcomeIsErrorOnFailureStaleOrMissingWebUI() throws {
-        let errored = try decodeUpdatesCheck("""
-        { "webui": { "name": "webui", "behind": 0, "error": "fetch failed" } }
-        """)
-        XCTAssertEqual(errored.forcedCheckOutcome, .error)
-
-        let stale = try decodeUpdatesCheck("""
-        { "webui": { "name": "webui", "behind": 5, "stale_check": true } }
-        """)
-        XCTAssertEqual(stale.forcedCheckOutcome, .error)
-
-        let missing = try decodeUpdatesCheck("""
-        { "checked_at": 1770000000 }
-        """)
-        XCTAssertEqual(missing.forcedCheckOutcome, .error)
-    }
-
-    func testDisabledPayloadDegradesToUnavailable() throws {
-        let response = try decodeUpdatesCheck("""
-        { "disabled": true }
-        """)
-
-        XCTAssertEqual(response.disabled, true)
-        XCTAssertNil(response.webui)
-        XCTAssertEqual(response.forcedCheckOutcome, .disabled)
+        for (json, outcome) in cases {
+            XCTAssertEqual(try decodeUpdatesCheck(json).forcedCheckOutcome, outcome, json)
+        }
     }
 
     private func decodeUpdatesCheck(_ json: String) throws -> UpdatesCheckResponse {

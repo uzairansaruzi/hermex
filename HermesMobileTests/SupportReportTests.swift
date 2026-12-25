@@ -45,7 +45,6 @@ import XCTest
     }
 
     func testReportCarriesOnlyTheActiveServersCurrentAttempt() async throws {
-        defer { HermesHostFixture.reset() }
         let connections = HermesConnections(configuration: { HermesHostFixture.configuration { request in
             request.url?.path == "/auth/password-login" ? .json(401, .object(["error": .string("invalid_credentials")])) : nil
         } })

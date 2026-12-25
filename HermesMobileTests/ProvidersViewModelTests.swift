@@ -67,99 +67,32 @@ final class ProvidersViewModelTests: APIClientTestCase {
 
     @MainActor
     func testStaleOverlappingLoadDoesNotOverwriteNewerResponse() async throws {
-        let firstRequestArrived = expectation(description: "stale request arrived")
-        let secondRequestArrived = expectation(description: "fresh request arrived")
-        let requests = DeferredProvidersRequests()
-
-        DeferredProvidersMockURLProtocol.onRequest = { pendingRequest in
-            switch requests.append(pendingRequest) {
-            case 1: firstRequestArrived.fulfill()
-            case 2: secondRequestArrived.fulfill()
-            default: XCTFail("unexpected extra providers request")
-            }
+        func providers(_ id: String) -> BotJSON {
+            .object(["active_provider": .string(id), "providers": .array([.object(["id": .string(id)])])])
         }
-        defer { DeferredProvidersMockURLProtocol.onRequest = nil }
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [DeferredProvidersMockURLProtocol.self]
+        var requests = 0
+        let configuration = HermesHostFixture.configuration { _ in
+            requests += 1
+            return requests == 1 ? .park : .json(200, providers("fresh"))
+        }
+        let held = expectation(description: "the first request is held")
+        HermesHostFixture.onPark = { held.fulfill() }
         let client = APIClient(baseURL: Self.serverURL, session: URLSession(configuration: configuration))
         let model = ProvidersViewModel(server: Self.serverURL, client: client)
 
         let staleLoad = Task { await model.load() }
-        await fulfillment(of: [firstRequestArrived], timeout: 5)
+        await fulfillment(of: [held], timeout: 5)
 
-        let freshLoad = Task { await model.load() }
-        await fulfillment(of: [secondRequestArrived], timeout: 5)
-
-        requests.request(at: 1).complete(withJSON: """
-        { "active_provider": "fresh", "providers": [ { "id": "fresh" } ] }
-        """)
-        await freshLoad.value
+        await model.load()
         XCTAssertEqual(model.providers.map(\.id), ["fresh"])
         XCTAssertFalse(model.isLoading)
 
-        requests.request(at: 0).complete(withJSON: """
-        { "active_provider": "stale", "providers": [ { "id": "stale" } ] }
-        """)
+        HermesHostFixture.releaseParked(.json(200, providers("stale")))
         await staleLoad.value
 
         XCTAssertEqual(model.providers.map(\.id), ["fresh"], "a stale response must not overwrite newer data")
         XCTAssertEqual(model.activeProviderID, "fresh")
         XCTAssertFalse(model.isLoading)
         XCTAssertNil(model.errorMessage)
-    }
-}
-
-private final class DeferredProvidersMockURLProtocol: URLProtocol {
-    static var onRequest: ((DeferredProvidersMockURLProtocol) -> Void)?
-
-    override class func canInit(with request: URLRequest) -> Bool {
-        true
-    }
-
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
-        request
-    }
-
-    override func startLoading() {
-        guard let onRequest = Self.onRequest else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-            return
-        }
-
-        onRequest(self)
-    }
-
-    override func stopLoading() {}
-
-    func complete(withJSON json: String) {
-        let response = HTTPURLResponse(
-            url: request.url!,
-            statusCode: 200,
-            httpVersion: nil,
-            headerFields: ["Content-Type": "application/json"]
-        )!
-
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(json.utf8))
-        client?.urlProtocolDidFinishLoading(self)
-    }
-}
-
-private final class DeferredProvidersRequests: @unchecked Sendable {
-    private let lock = NSLock()
-    private var pending: [DeferredProvidersMockURLProtocol] = []
-
-    func append(_ request: DeferredProvidersMockURLProtocol) -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        pending.append(request)
-        return pending.count
-    }
-
-    func request(at index: Int) -> DeferredProvidersMockURLProtocol {
-        lock.lock()
-        defer { lock.unlock() }
-        return pending[index]
     }
 }

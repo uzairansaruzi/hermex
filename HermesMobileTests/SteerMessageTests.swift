@@ -282,7 +282,7 @@ final class SteerMessageTests: XCTestCase {
     @MainActor
     func testAcceptedSteerEchoIsReplacedByPersistedRowOnDone() async throws {
         let streamClient = ScriptedSSEStreamingClient()
-        let viewModel = try makeViewModel(streamClient: streamClient) { request in
+        let viewModel = makeScriptedChatViewModel(streamClient: streamClient) { request in
             switch request.url?.path {
             case "/api/chat/start":
                 return apiTestJSONResponse(
@@ -337,46 +337,5 @@ final class SteerMessageTests: XCTestCase {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try decoder.decode(SessionDetail.self, from: Data(json.utf8))
-    }
-
-    @MainActor
-    private func makeViewModel(
-        streamClient: ScriptedSSEStreamingClient,
-        handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
-    ) throws -> ChatViewModel {
-        MockURLProtocol.requestHandler = handler
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
-        let urlSession = URLSession(configuration: configuration)
-        let server = try XCTUnwrap(URL(string: "https://example.test"))
-        let client = APIClient(baseURL: server, session: urlSession)
-
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let session = try decoder.decode(
-            SessionSummary.self,
-            from: Data("""
-            {
-              "session_id": "session-abc",
-              "title": "Planning",
-              "workspace": "/tmp/workspace"
-            }
-            """.utf8)
-        )
-
-        let viewModel = ChatViewModel(
-            session: session,
-            server: server,
-            client: client,
-            streamClient: streamClient,
-            approvalStreamClient: ScriptedSSEStreamingClient(),
-            clarifyStreamClient: ScriptedSSEStreamingClient(),
-            btwStreamClient: ScriptedSSEStreamingClient()
-        )
-        streamClient.flushPendingStreamingContent = { [weak viewModel] in
-            viewModel?.flushPendingStreamingContent()
-        }
-        return viewModel
     }
 }

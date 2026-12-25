@@ -73,3 +73,28 @@ final class ScriptedSSEStreamingClient: SSEStreamingClient {
         flushPendingStreamingContent?()
     }
 }
+
+@MainActor
+func makeScriptedChatViewModel(
+    streamClient: ScriptedSSEStreamingClient,
+    handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
+) -> ChatViewModel {
+    MockURLProtocol.requestHandler = handler
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [MockURLProtocol.self]
+    let server = URL(string: "https://example.test")!
+
+    let viewModel = ChatViewModel(
+        session: SessionSummary(sessionId: "session-abc", title: "Planning", workspace: "/tmp/workspace"),
+        server: server,
+        client: APIClient(baseURL: server, session: URLSession(configuration: configuration)),
+        streamClient: streamClient,
+        approvalStreamClient: ScriptedSSEStreamingClient(),
+        clarifyStreamClient: ScriptedSSEStreamingClient(),
+        btwStreamClient: ScriptedSSEStreamingClient()
+    )
+    streamClient.flushPendingStreamingContent = { [weak viewModel] in
+        viewModel?.flushPendingStreamingContent()
+    }
+    return viewModel
+}

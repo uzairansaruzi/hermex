@@ -680,7 +680,6 @@ final class PushRegistrationTests: XCTestCase {
             recorded.store(request)
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("{}".utf8))
         }
-        defer { MockURLProtocol.requestHandler = nil }
 
         var pairing = PushPairing(relayURL: relay, installKey: installA, previewKey: "k")
         pairing.preferences = PushPreferences(replies: false, muteSubagents: false, previews: false)
@@ -713,7 +712,6 @@ final class PushRegistrationTests: XCTestCase {
             recorded.store(request)
             return (HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!, Data())
         }
-        defer { MockURLProtocol.requestHandler = nil }
 
         let pairing = PushPairing(relayURL: relay, installKey: installA, previewKey: "k")
         await XCTAssertThrowsErrorAsync(
@@ -735,7 +733,6 @@ final class PushRegistrationTests: XCTestCase {
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
                     Data(#"{"result":"accepted"}"#.utf8))
         }
-        defer { MockURLProtocol.requestHandler = nil }
         let pairing = PushPairing(relayURL: relay, installKey: installA,
                                   previewKey: Data(repeating: 7, count: 32).base64EncodedString())
         let hex32 = try NSRegularExpression(pattern: "^[a-f0-9]{32}$")
@@ -785,7 +782,6 @@ final class PushRegistrationTests: XCTestCase {
         let client = PushRelayClient(session: URLSession(configuration: configuration))
         let pairing = PushPairing(relayURL: relay, installKey: installA,
                                   previewKey: Data(repeating: 7, count: 32).base64EncodedString())
-        defer { MockURLProtocol.requestHandler = nil }
         let answers: [(status: Int, body: String, expected: PushRelayTestOutcome)] = [
             (200, #"{"result":"accepted"}"#, .delivered),
             (200, #"{"result":"deduplicated"}"#, .delivered),
@@ -830,7 +826,6 @@ final class PushRegistrationTests: XCTestCase {
             recorded.store(request)
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data())
         }
-        defer { MockURLProtocol.requestHandler = nil }
         let pairing = PushPairing(relayURL: relay, installKey: installA, previewKey: "k")
         try await client.registerActivity(token: "aabb", sessionID: "session/a%? #", deviceToken: "ccdd", pairing: pairing)
         XCTAssertEqual(recorded.request?.httpMethod, "PUT")

@@ -1,40 +1,20 @@
 import XCTest
 @testable import HermesMobile
 
-final class SessionRowAttentionStateTests: XCTestCase {
-    private let unreadSuite = "SessionRowAttentionStateTests." + UUID().uuidString
-    private lazy var unreadDefaults = UserDefaults(suiteName: unreadSuite)!
+@MainActor
+final class SessionRowAttentionStateTests: APIClientTestCase {
+    private let unreadDefaults = UserDefaults.ephemeral()
 
-    override func tearDown() {
-        MockURLProtocol.requestHandler = nil
-        unreadDefaults.removePersistentDomain(forName: unreadSuite)
-        super.tearDown()
-    }
-
-    func testApprovalBeatsInputAndWorking() {
-        let streaming = SessionSummary(sessionId: "s", activeStreamId: "stream-1")
-
-        XCTAssertEqual(
-            SessionRowAttentionState.resolve(
-                session: streaming,
-                hasPendingApproval: true,
-                hasPendingClarification: true
-            ),
-            .approval
-        )
-    }
-
-    func testInputBeatsWorking() {
-        let streaming = SessionSummary(sessionId: "s", isStreaming: true)
-
-        XCTAssertEqual(
-            SessionRowAttentionState.resolve(
-                session: streaming,
-                hasPendingApproval: false,
-                hasPendingClarification: true
-            ),
-            .input
-        )
+    func testApprovalBeatsInputAndInputBeatsWorking() {
+        let cases: [(session: SessionSummary, approval: Bool, state: SessionRowAttentionState)] = [
+            (SessionSummary(sessionId: "s", activeStreamId: "stream-1"), true, .approval),
+            (SessionSummary(sessionId: "s", isStreaming: true), false, .input)
+        ]
+        for (session, approval, state) in cases {
+            XCTAssertEqual(SessionRowAttentionState.resolve(
+                session: session, hasPendingApproval: approval, hasPendingClarification: true
+            ), state)
+        }
     }
 
     func testRowWithoutSuppliedStateFallsBackToTheSessionsOwnStream() {
@@ -57,7 +37,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
         )
     }
 
-    @MainActor
     func testUnreadSeedsExistingRowsAndOnlyShowsSettledNewerReplies() async throws {
         let responses = LockedQueue([
             #"{"sessions":[{"session_id":"done","title":"Done","last_message_at":100},{"session_id":"working","title":"Working","last_message_at":100,"is_streaming":true},{"session_id":"pending","title":"Pending","last_message_at":100,"has_pending_user_message":true}]}"#,
@@ -82,7 +61,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
         XCTAssertTrue(viewModel.isUnread(try XCTUnwrap(viewModel.sessions.first { $0.sessionId == "pending" })))
     }
 
-    @MainActor
     func testOpeningAndReturningMarksOnlyTheViewedReply() async throws {
         let responses = LockedQueue([100, 200, 300, 400, 500].map {
             "{\"sessions\":[{\"session_id\":\"chat\",\"title\":\"Chat\",\"last_message_at\":\($0)}]}"
@@ -107,7 +85,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
         XCTAssertTrue(viewModel.isUnread(viewModel.sessions[0]), "later replies are unread again")
     }
 
-    @MainActor
     func testFailedReturnRefreshDoesNotMarkALaterReplyRead() async throws {
         let responses = LockedQueue([
             #"{"sessions":[{"session_id":"chat","title":"Chat","last_message_at":100}]}"#,
@@ -132,7 +109,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
         XCTAssertTrue(viewModel.isUnread(viewModel.sessions[0]))
     }
 
-    @MainActor
     func testOverlappingReturnRefreshesKeepTheViewedReplyRead() async throws {
         let calls = LockedCounter()
         let firstStarted = expectation(description: "first return refresh started")
@@ -182,7 +158,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
         XCTAssertTrue(viewModel.isUnread(viewModel.sessions[0]), "a later refresh is outside the return window")
     }
 
-    @MainActor
     func testReturningFromAnotherSessionDoesNotInheritAnEarlierReturnMark() async throws {
         let calls = LockedCounter()
         let firstStarted = expectation(description: "first session return refresh started")
@@ -237,7 +212,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
         XCTAssertTrue(viewModel.isUnread(currentA))
     }
 
-    @MainActor
     func testLoadStartedBeforeReturnCannotReplaceTheReturnSnapshot() async throws {
         let calls = LockedCounter()
         let priorStarted = expectation(description: "prior refresh started")
@@ -282,7 +256,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
         XCTAssertFalse(viewModel.isUnread(viewModel.sessions[0]))
     }
 
-    @MainActor
     func testUnreadToggleAndSuccessfulLoadPrune() async throws {
         let responses = LockedQueue([
             #"{"sessions":[{"session_id":"keep","title":"Keep","last_message_at":100},{"session_id":"gone","title":"Gone","last_message_at":100}]}"#,
@@ -322,7 +295,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
         XCTAssertEqual(store.load(for: second), ["same": 200])
     }
 
-    @MainActor
     func testRefreshChecksPendingStateOncePerStreamingSessionAndSkipsIdleRows() async throws {
         let counts = RequestCounts()
         let viewModel = try makeViewModel { request in
@@ -387,7 +359,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
         XCTAssertEqual(counts.count(path: "/api/clarify/pending", sessionID: "idle"), 0)
     }
 
-    @MainActor
     func testReloadClearsAttentionStateForSessionsThatStoppedStreaming() async throws {
         let sessionsResponses = LockedQueue([
             """
@@ -423,7 +394,6 @@ final class SessionRowAttentionStateTests: XCTestCase {
         XCTAssertTrue(viewModel.attentionStatesBySessionID.isEmpty)
     }
 
-    @MainActor
     func testFailedApprovalProbeKeepsTheKnownApprovalState() async throws {
         let approvalProbes = LockedCounter()
         let viewModel = try makeViewModel { request in
@@ -458,21 +428,14 @@ final class SessionRowAttentionStateTests: XCTestCase {
         XCTAssertEqual(viewModel.attentionStatesBySessionID, ["waiting": .approval])
     }
 
-    @MainActor
     private func makeViewModel(
         unreadStore: SessionUnreadStore? = nil,
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) throws -> SessionListViewModel {
-        MockURLProtocol.requestHandler = handler
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
-        let session = URLSession(configuration: configuration)
         let server = try XCTUnwrap(URL(string: "https://example.test"))
-
         return SessionListViewModel(
             server: server,
-            client: APIClient(baseURL: server, session: session),
+            client: makeClient(handler: handler),
             unreadStore: unreadStore ?? SessionUnreadStore(defaults: unreadDefaults)
         )
     }

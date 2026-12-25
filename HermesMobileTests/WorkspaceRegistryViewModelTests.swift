@@ -15,10 +15,7 @@ final class WorkspaceRegistryViewModelTests: APIClientTestCase {
     @MainActor
     func testLoadFailureSurfacesError() async throws {
         let client = makeClient { request in
-            let response = HTTPURLResponse(
-                url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil
-            )!
-            return (response, Data("{}".utf8))
+            apiTestJSONResponse("{}", for: request, status: 500)
         }
         let model = WorkspaceRegistryViewModel(client: client)
 
@@ -65,13 +62,7 @@ final class WorkspaceRegistryViewModelTests: APIClientTestCase {
     @MainActor
     func testAddWorkspaceFailureSurfacesServerErrorString() async throws {
         let client = makeClient { request in
-            let response = HTTPURLResponse(
-                url: request.url!,
-                statusCode: 400,
-                httpVersion: nil,
-                headerFields: ["Content-Type": "application/json"]
-            )!
-            return (response, Data(#"{"error": "Path points to a system directory: /etc"}"#.utf8))
+            apiTestJSONResponse(#"{"error": "Path points to a system directory: /etc"}"#, for: request, status: 400)
         }
         let model = WorkspaceRegistryViewModel(client: client)
 
@@ -216,10 +207,7 @@ final class WorkspaceRegistryViewModelTests: APIClientTestCase {
                 workspacesLoadCount += 1
                 return apiTestJSONResponse(Self.twoWorkspacesJSON, for: request)
             case "/api/workspaces/reorder":
-                let response = HTTPURLResponse(
-                    url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil
-                )!
-                return (response, Data("{}".utf8))
+                return apiTestJSONResponse("{}", for: request, status: 500)
             default:
                 XCTFail("Unexpected path: \(request.url?.path ?? "nil")")
                 return apiTestJSONResponse("{}", for: request)
@@ -331,10 +319,7 @@ final class WorkspaceRegistryViewModelTests: APIClientTestCase {
             case "/api/workspaces":
                 return apiTestJSONResponse(Self.twoWorkspacesJSON, for: request)
             case "/api/workspaces/add":
-                let response = HTTPURLResponse(
-                    url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil
-                )!
-                return (response, Data("Not Found".utf8))
+                return apiTestJSONResponse("Not Found", for: request, status: 404)
             default:
                 XCTFail("Unexpected path: \(request.url?.path ?? "nil")")
                 return apiTestJSONResponse("{}", for: request)

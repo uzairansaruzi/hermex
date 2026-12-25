@@ -3,7 +3,6 @@ import XCTest
 
 final class HermesRequestTests: XCTestCase {
     @MainActor func testSpeechUsesTheWebappSpeechTicketAndTheChatsProfile() async throws {
-        defer { HermesHostFixture.reset() }
         let base = URL(string: "https://hermes.example/proxy")!
         let record = BotConnection(id: UUID(), name: "Host", address: base, username: "user", password: "fixture",
                                    headers: [CustomHeader(name: "X-Test", value: "speech")])

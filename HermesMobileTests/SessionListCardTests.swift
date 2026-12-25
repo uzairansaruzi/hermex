@@ -1,20 +1,13 @@
 import XCTest
 @testable import HermesMobile
 
+@MainActor
 final class SessionListCardTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 2_000_000_000)
 
-    private func makeDefaults() throws -> UserDefaults {
-        let name = "SessionListCardTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
-        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
-        return defaults
-    }
-
-    @MainActor
     func testEachCardReachesItsThresholdOnTheSharedCounterAndImportTemporarilySuppressesIt() throws {
         for (card, threshold) in [(SessionListCard.tip, 25), (.star, 15)] {
-            let defaults = try makeDefaults()
+            let defaults = UserDefaults.ephemeral()
             let rating = RatingPromptState(defaults: defaults, now: now)
             let state = SessionListCardState(card: card, defaults: defaults)
             for _ in 0..<(threshold - 1) { rating.recordCompletedResponse() }
@@ -26,11 +19,10 @@ final class SessionListCardTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testDismissalLastsUntilTheNextFeatureReleaseAndHidesOnlyThatCard() throws {
         for card in [SessionListCard.tip, .star] {
             let other: SessionListCard = card == .tip ? .star : .tip
-            let defaults = try makeDefaults()
+            let defaults = UserDefaults.ephemeral()
             defaults.set(25, forKey: TipJar.completedResponseCountKey)
             let rating = RatingPromptState(defaults: defaults, now: now)
             SessionListCardState(card: card, defaults: defaults, appVersion: "1.8").dismiss()
@@ -42,11 +34,10 @@ final class SessionListCardTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testOpeningALinkHidesOnlyThatCardForGood() throws {
         for card in [SessionListCard.tip, .star] {
             let other: SessionListCard = card == .tip ? .star : .tip
-            let defaults = try makeDefaults()
+            let defaults = UserDefaults.ephemeral()
             defaults.set(25, forKey: TipJar.completedResponseCountKey)
             let rating = RatingPromptState(defaults: defaults, now: now)
             SessionListCardState(card: card, defaults: defaults, appVersion: "1.8").recordLinkOpened()
@@ -56,9 +47,8 @@ final class SessionListCardTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testBothCardsWaitSevenDaysAfterARatingRequest() throws {
-        let defaults = try makeDefaults()
+        let defaults = UserDefaults.ephemeral()
         defaults.set(now, forKey: RatingPromptSettings.lastRequestDateKey)
         let rating = RatingPromptState(defaults: defaults, now: now)
         for card in [SessionListCard.tip, .star] {
@@ -81,9 +71,8 @@ final class SessionListCardTests: XCTestCase {
         XCTAssertEqual(SessionListCard.choose(eligible: [.pluginUpdate, .tip], shownThisLaunch: .tip), .pluginUpdate)
     }
 
-    @MainActor
     func testADismissedPluginUpdateStaysHiddenUntilANewerVersionIsOfferedOnThatServer() throws {
-        let defaults = try makeDefaults()
+        let defaults = UserDefaults.ephemeral()
         let serverA = URL(string: "https://a.example.com")!
         let serverB = URL(string: "https://b.example.com")!
         let loaded = try XCTUnwrap(HermexPluginVersion("0.7.2"))
@@ -106,9 +95,8 @@ final class SessionListCardTests: XCTestCase {
         XCTAssertNotNil(relaunched.cardOffer(for: serverA), "A newer plugin brings the card back")
     }
 
-    @MainActor
     func testUsageReportsCardAsksFromFiveResponsesUntilAnswered() throws {
-        let defaults = try makeDefaults()
+        let defaults = UserDefaults.ephemeral()
         let reports = UsageReports(defaults: defaults, servers: { [] })
         let policy = RatingPromptState(defaults: defaults, now: now).policy
         func eligible(_ responses: Int, sharedImport: Bool = false) -> Bool {
@@ -134,7 +122,6 @@ final class SessionListCardTests: XCTestCase {
                      "A first No thanks is permanent")
     }
 
-    @MainActor
     func testReducedMotionSchedulesNothingAndConsumesWelcome() async {
         let greeting = SessionListCardGreeting()
         var frames: [SessionListCardGreeting.Phase] = []
@@ -148,7 +135,6 @@ final class SessionListCardTests: XCTestCase {
         XCTAssertEqual(frames, [.neutral])
     }
 
-    @MainActor
     private func eligible(_ state: SessionListCardState, rating: RatingPromptState) -> Bool {
         state.isEligible(completedResponses: rating.policy.completedResponses, hasSharedImport: false, ratingPolicy: rating.policy, now: now)
     }

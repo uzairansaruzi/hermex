@@ -109,11 +109,6 @@ final class CustomHeaderAPIClientInjectionTests: APIClientTestCase {
 
 @MainActor
 final class CustomHeaderSSEInjectionTests: XCTestCase {
-    override func tearDown() {
-        MockURLProtocol.requestHandler = nil
-        super.tearDown()
-    }
-
     func testSSEStreamCarriesTheActiveServersHeadersUnderBuiltIns() async throws {
         let previous = CustomHeaderStore.shared.snapshot()
         defer { CustomHeaderStore.shared.replace(with: previous) }

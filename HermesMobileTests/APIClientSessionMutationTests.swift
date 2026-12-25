@@ -1,9 +1,4 @@
 import XCTest
-import AVFoundation
-import ImageIO
-import SwiftData
-import UIKit
-import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class APIClientSessionMutationTests: APIClientTestCase {
@@ -235,7 +230,6 @@ final class APIClientSessionMutationTests: APIClientTestCase {
 
     @MainActor
     private func hermesClient(_ answer: @escaping (URLRequest) -> HermesHostFixture.Reply?) async throws -> BotClient {
-        addTeardownBlock { HermesHostFixture.reset() }
         let record = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
                                    username: "user", password: "secret")
         let client = BotClient(http: BotSocketHost().connection(record))

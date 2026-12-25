@@ -63,7 +63,6 @@ final class KanbanEventStreamClientTests: XCTestCase {
         MockURLProtocol.requestHandler = { request in
             (HTTPURLResponse(url: request.url!, statusCode: 502, httpVersion: nil, headerFields: nil)!, Data())
         }
-        defer { MockURLProtocol.requestHandler = nil }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockURLProtocol.self]
         let client = KanbanEventStreamClient(

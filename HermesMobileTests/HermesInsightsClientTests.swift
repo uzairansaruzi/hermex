@@ -158,7 +158,7 @@ import XCTest
                 return .json(200, .object(["plugin_version": .string("0.7.0"),
                                            "routes": .array([.string("GET /capabilities"), .string("GET /provider-quota")])]))
             case "/api/plugins/hermex-push/provider-quota":
-                return .body(200, Data(APIClientProviderQuotaTests.codexPayload.utf8))
+                return .body(200, Data(ProviderLimitCardTests.codexPayload.utf8))
             default: return nil
             }
         }

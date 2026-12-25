@@ -2,37 +2,17 @@ import XCTest
 @testable import HermesMobile
 
 final class APIClientProvidersTests: APIClientTestCase {
-    func testProvidersRequestDecodesLiveShape() async throws {
+    func testProvidersDecodeMissingUnknownAndMistypedFields() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/providers")
-
-            return apiTestJSONResponse("""
+            apiTestJSONResponse("""
             {
               "active_provider": "openai-codex",
               "providers": [
+                {},
                 {
-                  "id": "openai-codex",
-                  "display_name": "OpenAI Codex",
-                  "has_key": true,
-                  "configurable": false,
-                  "is_oauth": true,
-                  "key_source": "oauth",
-                  "auth_error": "OAuth token expired — run hermes auth login openai-codex",
-                  "models": [
-                    { "id": "gpt-5.5", "label": "GPT 5.5" },
-                    { "id": "gpt-5.5-codex", "label": "GPT 5.5 Codex" }
-                  ],
-                  "models_total": 5
-                },
-                {
-                  "id": "custom:glmcode",
-                  "display_name": "glmcode",
-                  "has_key": true,
-                  "configurable": false,
-                  "is_custom": true,
-                  "key_source": "config_yaml",
-                  "models": [ "glm-4.7" ],
-                  "models_total": 1
+                  "id": "openai-codex", "display_name": "OpenAI Codex", "has_key": true, "key_source": "oauth",
+                  "auth_error": "OAuth token expired", "future_field": { "nested": true },
+                  "models": [ { "id": "gpt-5.5", "label": "GPT 5.5" }, "glm-4.7" ], "models_total": "5"
                 }
               ]
             }
@@ -42,64 +22,13 @@ final class APIClientProvidersTests: APIClientTestCase {
         let response = try await client.providers()
 
         XCTAssertEqual(response.activeProvider, "openai-codex")
-        let providers = try XCTUnwrap(response.providers)
-        XCTAssertEqual(providers.map(\.id), ["openai-codex", "custom:glmcode"])
-
-        let codex = try XCTUnwrap(providers.first)
-        XCTAssertEqual(codex.displayName, "OpenAI Codex")
-        XCTAssertEqual(codex.hasKey, true)
-        XCTAssertEqual(codex.keySource, "oauth")
-        XCTAssertEqual(codex.authError, "OAuth token expired — run hermes auth login openai-codex")
-        XCTAssertEqual(codex.models?.map(\.id), ["gpt-5.5", "gpt-5.5-codex"])
-        XCTAssertEqual(codex.models?.first?.label, "GPT 5.5")
-        XCTAssertEqual(codex.modelsTotal, 5)
-
-        let custom = try XCTUnwrap(providers.last)
-        XCTAssertNil(custom.authError)
-        XCTAssertEqual(custom.models?.first?.id, "glm-4.7")
-        XCTAssertEqual(custom.models?.first?.label, "glm-4.7")
-    }
-
-    func testProvidersDecodingToleratesAbsentAndUnknownFields() throws {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-
-        let empty = try decoder.decode(ProvidersResponse.self, from: Data("{}".utf8))
-        XCTAssertNil(empty.providers)
-        XCTAssertNil(empty.activeProvider)
-
-        let sparse = try decoder.decode(ProvidersResponse.self, from: Data("""
-        {
-          "active_provider": null,
-          "providers": [
-            {},
-            {
-              "id": "mystery",
-              "key_source": "keychain",
-              "future_field": { "nested": true },
-              "models": [ { "id": "m-1" }, "m-2" ],
-              "models_total": "7"
-            }
-          ]
-        }
-        """.utf8))
-
-        XCTAssertNil(sparse.activeProvider)
-        let providers = try XCTUnwrap(sparse.providers)
-        XCTAssertEqual(providers.count, 2)
-        XCTAssertNil(providers[0].id)
-        XCTAssertNil(providers[0].hasKey)
-        XCTAssertNil(providers[0].models)
-
-        let mystery = providers[1]
-        XCTAssertEqual(mystery.id, "mystery")
-        XCTAssertEqual(mystery.keySource, "keychain")
-        XCTAssertEqual(mystery.models?.count, 2)
-        XCTAssertEqual(mystery.models?[0].id, "m-1")
-        XCTAssertNil(mystery.models?[0].label)
-        XCTAssertEqual(mystery.models?[1].id, "m-2")
-        XCTAssertEqual(mystery.models?[1].label, "m-2")
-        XCTAssertEqual(mystery.modelsTotal, 7)
+        XCTAssertEqual(response.providers, [
+            ProviderSummary(id: nil),
+            ProviderSummary(id: "openai-codex", displayName: "OpenAI Codex", hasKey: true, keySource: "oauth",
+                            authError: "OAuth token expired", models: [
+                                ProviderModel(id: "gpt-5.5", label: "GPT 5.5"), ProviderModel(id: "glm-4.7", label: "glm-4.7")
+                            ], modelsTotal: 5)
+        ])
     }
 
     func testProvidersDecodingSurvivesUnexpectedProvidersShape() throws {

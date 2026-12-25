@@ -50,8 +50,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             requestCount += 1
             if shouldFail {
                 shouldFail = false
-                let response = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
-                return (response, Data(#"{"error": "boom"}"#.utf8))
+                return apiTestJSONResponse(#"{"error": "boom"}"#, for: request, status: 500)
             }
 
             return apiTestJSONResponse(#"{"git": {"is_git": true, "branch": "main", "files": []}}"#, for: request)
@@ -138,8 +137,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             requestCount += 1
             if shouldFail {
                 shouldFail = false
-                let response = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
-                return (response, Data(#"{"error": "boom"}"#.utf8))
+                return apiTestJSONResponse(#"{"error": "boom"}"#, for: request, status: 500)
             }
 
             return apiTestJSONResponse(#"{"git": {"is_git": true, "branch": "main"}}"#, for: request)
@@ -167,8 +165,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             }
             if statusShouldFail {
                 statusShouldFail = false
-                let response = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
-                return (response, Data(#"{"error": "boom"}"#.utf8))
+                return apiTestJSONResponse(#"{"error": "boom"}"#, for: request, status: 500)
             }
             return apiTestJSONResponse(#"{"git": {"is_git": true, "branch": "main", "files": []}}"#, for: request)
         }
@@ -238,8 +235,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             case "/api/git/branches":
                 return apiTestJSONResponse(#"{"branches":{"is_git":true,"current":"main"}}"#, for: request)
             case "/api/git/checkout":
-                let response = HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil)!
-                return (response, Data(#"{"error":"Checkout blocked","code":"dirty_worktree"}"#.utf8))
+                return apiTestJSONResponse(#"{"error":"Checkout blocked","code":"dirty_worktree"}"#, for: request, status: 400)
             default:
                 return apiTestJSONResponse("{}", for: request)
             }
@@ -452,21 +448,11 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
     @MainActor
     func testAHermesTurnCardFindsSubfolderFilesByTheirRepositoryPath() async throws {
-        let git = HermesGitHost.client(cwd: HermesGitHost.repository + "/Sources") { request in
-            HermesGitHost.repositoryReply(request, rows: [("App.swift", 9, 9, "M", false), ("Sources/App.swift", 3, 1, "M", false),
-                                                          ("Sources/Model.swift", 2, 0, "M", false)],
-                                          flags: [("App.swift", false, true, false, false),
-                                                  ("Sources/App.swift", false, true, false, false),
-                                                  ("Sources/Model.swift", false, true, false, false)])
-        }
-        let availability = GitWorkspaceAvailabilityViewModel(git: git)
-        await availability.load()
-
-        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
+        let (git, summary) = await turnCard(cwd: HermesGitHost.repository + "/Sources", rows: [("App.swift", 9, 9), ("Sources/App.swift", 3, 1), ("Sources/Model.swift", 2, 0)], calls: [
             ToolCall(name: "write_file", preview: nil, args: ["path": .string("App.swift")]),
             ToolCall(name: "patch", preview: nil, args: ["path": .string("./App.swift")]),
             ToolCall(name: "patch", preview: nil, args: ["path": .string(HermesGitHost.repository + "/Sources/Model.swift")])
-        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
+        ])
         let diff = try await git.diff(for: try XCTUnwrap(summary.diffFiles.first))
 
         XCTAssertEqual(summary.changes.map(\.path), ["Sources/App.swift", "Sources/Model.swift"])
@@ -478,20 +464,10 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
     @MainActor
     func testAHermesTurnCardFollowsDotSegmentsFromTheChatsFolder() async throws {
-        let git = HermesGitHost.client(cwd: HermesGitHost.repository + "/Sources") { request in
-            HermesGitHost.repositoryReply(request, rows: [("README.md", 4, 0, "M", false), ("Sources/Model.swift", 2, 0, "M", false),
-                                                          ("Sources/README.md", 1, 0, "M", false)],
-                                          flags: [("README.md", false, true, false, false),
-                                                  ("Sources/Model.swift", false, true, false, false),
-                                                  ("Sources/README.md", false, true, false, false)])
-        }
-        let availability = GitWorkspaceAvailabilityViewModel(git: git)
-        await availability.load()
-
-        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
+        let (git, summary) = await turnCard(cwd: HermesGitHost.repository + "/Sources", rows: [("README.md", 4, 0), ("Sources/Model.swift", 2, 0), ("Sources/README.md", 1, 0)], calls: [
             ToolCall(name: "write_file", preview: nil, args: ["path": .string("../README.md")]),
             ToolCall(name: "patch", preview: nil, args: ["path": .string("Nested/../Model.swift")])
-        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
+        ])
         _ = try await git.diff(for: try XCTUnwrap(summary.diffFiles.first))
 
         XCTAssertEqual(summary.changes.map(\.path), ["README.md", "Sources/Model.swift"])
@@ -502,21 +478,10 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     @MainActor
     func testAHermesTurnCardMapsAFolderSpelledThroughASymlink() async throws {
         let root = "/private/tmp/app"
-        let git = HermesGitHost.client(cwd: "/tmp/app/Sources") { request in
-            HermesGitHost.repositoryReply(request, root: root,
-                                          rows: [("App.swift", 9, 9, "M", false), ("Sources/App.swift", 3, 1, "M", false),
-                                                 ("Sources/Model.swift", 2, 0, "M", false)],
-                                          flags: [("App.swift", false, true, false, false),
-                                                  ("Sources/App.swift", false, true, false, false),
-                                                  ("Sources/Model.swift", false, true, false, false)])
-        }
-        let availability = GitWorkspaceAvailabilityViewModel(git: git)
-        await availability.load()
-
-        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
+        let (git, summary) = await turnCard(cwd: "/tmp/app/Sources", root: root, rows: [("App.swift", 9, 9), ("Sources/App.swift", 3, 1), ("Sources/Model.swift", 2, 0)], calls: [
             ToolCall(name: "write_file", preview: nil, args: ["path": .string("App.swift")]),
             ToolCall(name: "patch", preview: nil, args: ["path": .string("/tmp/app/Sources/Model.swift")])
-        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
+        ])
         _ = try await git.diff(for: try XCTUnwrap(summary.diffFiles.first))
 
         XCTAssertEqual(summary.changes.map(\.path), ["Sources/App.swift", "Sources/Model.swift"])
@@ -528,22 +493,11 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     @MainActor
     func testAHermesTurnCardSkipsAPathItCannotPlaceThroughARenamedSymlink() async throws {
         let root = "/Users/me/projects/app"
-        let git = HermesGitHost.client(cwd: "/Users/me/current") { request in
-            HermesGitHost.repositoryReply(request, root: root,
-                                          rows: [("App.swift", 9, 9, "M", false), ("Sources/App.swift", 3, 1, "M", false),
-                                                 ("Sources/Model.swift", 2, 0, "M", false)],
-                                          flags: [("App.swift", false, true, false, false),
-                                                  ("Sources/App.swift", false, true, false, false),
-                                                  ("Sources/Model.swift", false, true, false, false)])
-        }
-        let availability = GitWorkspaceAvailabilityViewModel(git: git)
-        await availability.load()
-
-        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
+        let (_, summary) = await turnCard(cwd: "/Users/me/current", root: root, rows: [("App.swift", 9, 9), ("Sources/App.swift", 3, 1), ("Sources/Model.swift", 2, 0)], calls: [
             ToolCall(name: "write_file", preview: nil, args: ["path": .string("App.swift")]),
             ToolCall(name: "patch", preview: #"{"success": true, "resolved_path": "\#(root)/Sources/Model.swift"}"#,
                      args: ["path": .string("Model.swift")])
-        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
+        ])
 
         XCTAssertEqual(summary.changes.map(\.path), ["Sources/Model.swift"])
         XCTAssertEqual(summary.diffFiles.map(\.displayPath), ["Sources/Model.swift"])
@@ -553,20 +507,27 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     func testAHermesTurnCardKeepsEditsUnderIgnoredParentFoldersAndTmpAliases() async throws {
         XCTAssertEqual(HermesGitClient.rowPath("/tmp/app/App.swift", folder: "/private/tmp/app", root: "/private/tmp/app"), "App.swift")
         let root = "/Users/me/build/app"
-        let git = HermesGitHost.client(cwd: root) { request in
-            HermesGitHost.repositoryReply(request, root: root,
-                                          rows: [("Sources/Model.swift", 2, 0, "M", false)],
-                                          flags: [("Sources/Model.swift", false, true, false, false)])
+        let (_, summary) = await turnCard(cwd: root, root: root, rows: [("Sources/Model.swift", 2, 0)], calls: [
+            ToolCall(name: "patch", preview: #"{"success": true, "resolved_path": "\#(root)/Sources/Model.swift"}"#,
+                     args: ["path": .string("Sources/Model.swift")])
+        ])
+
+        XCTAssertEqual(summary.changes.map(\.path), ["Sources/Model.swift"])
+    }
+
+    @MainActor
+    private func turnCard(
+        cwd: String, root: String = HermesGitHost.repository, rows: [(path: String, added: Int, removed: Int)], calls: [ToolCall]
+    ) async -> (HermesGitClient, TurnFileChangeSummary) {
+        let git = HermesGitHost.client(cwd: cwd) { request in
+            HermesGitHost.repositoryReply(request, root: root, rows: rows.map { ($0.path, $0.added, $0.removed, "M", false) },
+                                          flags: rows.map { ($0.path, false, true, false, false) })
         }
         let availability = GitWorkspaceAvailabilityViewModel(git: git)
         await availability.load()
-
-        let summary = TurnFileChangeAggregator.summarize(toolCalls: [
-            ToolCall(name: "patch", preview: #"{"success": true, "resolved_path": "\#(root)/Sources/Model.swift"}"#,
-                     args: ["path": .string("Sources/Model.swift")])
-        ], files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:))
-
-        XCTAssertEqual(summary.changes.map(\.path), ["Sources/Model.swift"])
+        return (git, TurnFileChangeAggregator.summarize(
+            toolCalls: calls, files: availability.status?.files ?? [], rowPath: git.rowPath(forToolPath:)
+        ))
     }
 
     @MainActor
@@ -1317,8 +1278,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
                 return apiTestJSONResponse(#"{"branches":{"is_git":true,"current":"main","local":[],"remote":[]}}"#, for: request)
             case "/api/git/stage":
                 if stageStatus != 200 {
-                    let response = HTTPURLResponse(url: request.url!, statusCode: stageStatus, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
-                    return (response, Data(#"{"error":"Destructive git writes are disabled","code":"destructive_git_disabled"}"#.utf8))
+                    return apiTestJSONResponse(#"{"error":"Destructive git writes are disabled","code":"destructive_git_disabled"}"#, for: request, status: stageStatus)
                 }
                 return apiTestJSONResponse(#"{"ok":true,"git":{"is_git":true,"branch":"main","totals":{"staged":1}}}"#, for: request)
             case "/api/git/commit-message":
@@ -1327,8 +1287,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
                 return apiTestJSONResponse(#"{"ok":true,"commit":"abc1234","status":{"is_git":true,"branch":"main","totals":{"changed":0},"files":[]}}"#, for: request)
             case "/api/git/push":
                 if pushStatus != 200 {
-                    let response = HTTPURLResponse(url: request.url!, statusCode: pushStatus, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
-                    return (response, Data(#"{"error":"Remote rejected the push","code":"push_failed"}"#.utf8))
+                    return apiTestJSONResponse(#"{"error":"Remote rejected the push","code":"push_failed"}"#, for: request, status: pushStatus)
                 }
                 return apiTestJSONResponse(#"{"ok":true,"message":"pushed","status":{"is_git":true,"branch":"main","files":[]}}"#, for: request)
             default:
@@ -1454,8 +1413,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             switch path {
             case "/api/git/push":
                 if pushStatus != 200 {
-                    let response = HTTPURLResponse(url: request.url!, statusCode: pushStatus, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
-                    return (response, Data(#"{"error":"Remote rejected the push","code":"push_failed"}"#.utf8))
+                    return apiTestJSONResponse(#"{"error":"Remote rejected the push","code":"push_failed"}"#, for: request, status: pushStatus)
                 }
                 return apiTestJSONResponse(#"{"ok":true,"message":"pushed","status":{"is_git":true,"branch":"main","files":[]}}"#, for: request)
             case "/api/git/status":
@@ -1472,8 +1430,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
                 return apiTestJSONResponse(#"{"ok":true,"git":{"is_git":true,"branch":"main"}}"#, for: request)
             case "/api/git/discard":
                 if discardStatus != 200 {
-                    let response = HTTPURLResponse(url: request.url!, statusCode: discardStatus, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
-                    return (response, Data(#"{"error":"Destructive git writes are disabled","code":"destructive_git_disabled"}"#.utf8))
+                    return apiTestJSONResponse(#"{"error":"Destructive git writes are disabled","code":"destructive_git_disabled"}"#, for: request, status: discardStatus)
                 }
                 return apiTestJSONResponse(#"{"ok":true,"git":{"is_git":true,"branch":"main","files":[]}}"#, for: request)
             default:

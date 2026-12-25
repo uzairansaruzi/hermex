@@ -1,6 +1,7 @@
 import XCTest
 @testable import HermesMobile
 
+@MainActor
 final class ProviderLimitCardTests: XCTestCase {
     private let enUS = Locale(identifier: "en_US")
 
@@ -41,7 +42,7 @@ final class ProviderLimitCardTests: XCTestCase {
     }
 
     func testAccountLimitsCardKeepsWindowsInOrder() throws {
-        let response = try decodeQuota(APIClientProviderQuotaTests.codexPayload)
+        let response = try decodeQuota(Self.codexPayload)
         let card = try XCTUnwrap(
             ProviderLimitCard(provider: "openai-codex", response: response, fetchedAt: Date())
         )
@@ -80,7 +81,7 @@ final class ProviderLimitCardTests: XCTestCase {
 
     func testCreditsCardUsesTheClientFetchTimeAndRatioBar() throws {
         let fetchedAt = Date(timeIntervalSince1970: 1_800_000_000)
-        let response = try decodeQuota(APIClientProviderQuotaTests.openRouterPayload)
+        let response = try decodeQuota(Self.openRouterPayload)
         let card = try XCTUnwrap(
             ProviderLimitCard(provider: "openrouter", response: response, fetchedAt: fetchedAt)
         )
@@ -167,7 +168,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(activeOutsideTheCandidates, ["openai", "anthropic"])
     }
 
-    @MainActor
     func testLoadLimitsBuildsCardsInSelectionOrder() async throws {
         let client = QuotaStubClient(
             providers: ProvidersResponse(
@@ -178,8 +178,8 @@ final class ProviderLimitCardTests: XCTestCase {
                 activeProvider: "openrouter"
             ),
             quotas: [
-                "openai-codex": try decodeQuota(APIClientProviderQuotaTests.codexPayload),
-                "openrouter": try decodeQuota(APIClientProviderQuotaTests.openRouterPayload)
+                "openai-codex": try decodeQuota(Self.codexPayload),
+                "openrouter": try decodeQuota(Self.openRouterPayload)
             ]
         )
         let viewModel = InsightsViewModel(client: client)
@@ -190,16 +190,9 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(client.refreshFlags, [false, false])
     }
 
-    @MainActor
     func testFailingQuotaProbeLeavesAnalyticsAndErrorStateUntouched() async throws {
-        let client = QuotaStubClient(
-            providers: ProvidersResponse(
-                providers: [ProviderSummary(id: "openrouter", hasKey: true)],
-                activeProvider: "openrouter"
-            ),
-            quotas: [:],
-            insights: try decodeInsights(#"{"period_days": 30, "total_tokens": 42}"#)
-        )
+        let client = try openRouterClient(insights: #"{"period_days": 30, "total_tokens": 42}"#)
+        client.quotas = [:]
         let viewModel = InsightsViewModel(client: client)
 
         await viewModel.load()
@@ -211,7 +204,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertNil(viewModel.errorMessage)
     }
 
-    @MainActor
     func testFailingProvidersCallIsSilentAndLeavesAnalyticsAlone() async throws {
         let client = QuotaStubClient(
             providers: nil,
@@ -228,16 +220,8 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertNil(viewModel.errorMessage)
     }
 
-    @MainActor
     func testSlowQuotaProbeDoesNotDelayOrDisturbAnalytics() async throws {
-        let client = QuotaStubClient(
-            providers: ProvidersResponse(
-                providers: [ProviderSummary(id: "openrouter", hasKey: true)],
-                activeProvider: "openrouter"
-            ),
-            quotas: ["openrouter": try decodeQuota(APIClientProviderQuotaTests.openRouterPayload)],
-            insights: try decodeInsights(#"{"period_days": 30, "total_tokens": 99}"#)
-        )
+        let client = try openRouterClient(insights: #"{"period_days": 30, "total_tokens": 99}"#)
         client.holdsQuota = true
 
         let viewModel = InsightsViewModel(client: client)
@@ -256,7 +240,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(viewModel.limitCards.map(\.id), ["openrouter"])
     }
 
-    @MainActor
     func testFailedRefreshKeepsTheLastCardAndMarksItStale() async throws {
         let client = QuotaStubClient(
             providers: ProvidersResponse(
@@ -267,8 +250,8 @@ final class ProviderLimitCardTests: XCTestCase {
                 activeProvider: "openrouter"
             ),
             quotas: [
-                "openai-codex": try decodeQuota(APIClientProviderQuotaTests.codexPayload),
-                "openrouter": try decodeQuota(APIClientProviderQuotaTests.openRouterPayload)
+                "openai-codex": try decodeQuota(Self.codexPayload),
+                "openrouter": try decodeQuota(Self.openRouterPayload)
             ]
         )
         let viewModel = InsightsViewModel(client: client)
@@ -282,8 +265,8 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(viewModel.staleLimitIDs, ["openrouter", "openai-codex"])
 
         client.quotas = [
-            "openai-codex": try decodeQuota(APIClientProviderQuotaTests.codexPayload),
-            "openrouter": try decodeQuota(APIClientProviderQuotaTests.openRouterPayload)
+            "openai-codex": try decodeQuota(Self.codexPayload),
+            "openrouter": try decodeQuota(Self.openRouterPayload)
         ]
         await viewModel.loadLimits(refresh: true)
 
@@ -291,15 +274,8 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertTrue(viewModel.staleLimitIDs.isEmpty)
     }
 
-    @MainActor
     func testRefreshThatNoLongerQualifiesRemovesTheCard() async throws {
-        let client = QuotaStubClient(
-            providers: ProvidersResponse(
-                providers: [ProviderSummary(id: "openrouter", hasKey: true)],
-                activeProvider: "openrouter"
-            ),
-            quotas: ["openrouter": try decodeQuota(APIClientProviderQuotaTests.openRouterPayload)]
-        )
+        let client = try openRouterClient()
         let viewModel = InsightsViewModel(client: client)
         await viewModel.loadLimits()
 
@@ -311,16 +287,8 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(client.refreshFlags, [false, true])
     }
 
-    @MainActor
     func testOnlyTheNewestFailedProvidersReadMarksCardsStale() async throws {
-        let providers = ProvidersResponse(
-            providers: [ProviderSummary(id: "openrouter", hasKey: true)],
-            activeProvider: "openrouter"
-        )
-        let client = QuotaStubClient(
-            providers: providers,
-            quotas: ["openrouter": try decodeQuota(APIClientProviderQuotaTests.openRouterPayload)]
-        )
+        let client = try openRouterClient()
         let viewModel = InsightsViewModel(client: client)
         await viewModel.loadLimits()
 
@@ -343,7 +311,6 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(viewModel.staleLimitIDs, ["openrouter"])
     }
 
-    @MainActor
     func testLoadingFlagStaysFalseWithoutCandidateProviders() async throws {
         let client = QuotaStubClient(
             providers: ProvidersResponse(
@@ -361,15 +328,8 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(client.quotaCallCount, 0)
     }
 
-    @MainActor
     func testSupersededLoadDoesNotClearTheNewerLoadsFlag() async throws {
-        let client = QuotaStubClient(
-            providers: ProvidersResponse(
-                providers: [ProviderSummary(id: "openrouter", hasKey: true)],
-                activeProvider: "openrouter"
-            ),
-            quotas: ["openrouter": try decodeQuota(APIClientProviderQuotaTests.openRouterPayload)]
-        )
+        let client = try openRouterClient()
         client.holdsQuota = true
 
         let viewModel = InsightsViewModel(client: client)
@@ -394,6 +354,14 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(viewModel.limitCards.map(\.id), ["openrouter"])
     }
 
+    private func openRouterClient(insights: String? = nil) throws -> QuotaStubClient {
+        QuotaStubClient(
+            providers: ProvidersResponse(providers: [ProviderSummary(id: "openrouter", hasKey: true)], activeProvider: "openrouter"),
+            quotas: ["openrouter": try decodeQuota(Self.openRouterPayload)],
+            insights: try insights.map(decodeInsights)
+        )
+    }
+
     private func decodeQuota(_ json: String) throws -> ProviderQuotaResponse {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -405,6 +373,33 @@ final class ProviderLimitCardTests: XCTestCase {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try decoder.decode(InsightsResponse.self, from: Data(json.utf8))
     }
+
+    static let codexPayload = """
+    {
+      "ok": true, "provider": "openai-codex", "display_name": "OpenAI Codex",
+      "supported": true, "status": "available", "label": "Account limits", "quota": null,
+      "account_limits": {
+        "plan": "Plus", "title": "Account limits", "available": true, "unavailable_reason": null,
+        "fetched_at": "2026-09-06T02:56:37.848820Z",
+        "windows": [
+          {"label": "Session", "used_percent": 0.0, "remaining_percent": 100.0, "reset_at": "2026-09-06T07:55:41Z", "detail": "Best of 1 available credentials"},
+          {"label": "Weekly",  "used_percent": 98.0, "remaining_percent": 2.0,  "reset_at": "2026-09-07T02:28:47Z", "detail": null}
+        ],
+        "details": ["1/1 credentials available", "Plans: Plus"],
+        "pool": { "total_credentials": 1, "queried_credentials": 0 }
+      },
+      "message": "OpenAI Codex account limits loaded."
+    }
+    """
+
+    private static let openRouterPayload = """
+    {
+      "ok": true, "provider": "openrouter", "display_name": "OpenRouter",
+      "supported": true, "status": "available", "label": "OpenRouter credits",
+      "quota": {"limit_remaining": 0, "usage": 10.0296785, "limit": 10},
+      "message": "OpenRouter quota status loaded."
+    }
+    """
 }
 
 @MainActor

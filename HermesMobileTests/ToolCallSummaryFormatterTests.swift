@@ -189,6 +189,7 @@ final class ToolCallSummaryFormatterTests: XCTestCase {
         let toolCall = persisted.toolCall(fallbackIndex: 0)
 
         XCTAssertEqual(toolCall.isError, true)
+        XCTAssertEqual(toolCall.args?["command"], .string("x"))
         XCTAssertEqual(toolCall.duration, 1.5)
         XCTAssertEqual(ToolCallSummaryFormatter.row(for: toolCall, isLive: false)?.status, .failure)
 

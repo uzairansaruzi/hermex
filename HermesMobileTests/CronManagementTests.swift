@@ -1,10 +1,5 @@
 import XCTest
-import AVFoundation
-import ImageIO
 import os
-import SwiftData
-import UIKit
-import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class CronManagementModelTests: XCTestCase {
@@ -146,14 +141,8 @@ final class CronManagementModelTests: XCTestCase {
     }
 }
 
-final class CronManagementViewModelTests: XCTestCase {
-    override func tearDown() {
-        MockURLProtocol.requestHandler = nil
-        HermesHostFixture.reset()
-        super.tearDown()
-    }
-
-    @MainActor
+@MainActor
+final class CronManagementViewModelTests: APIClientTestCase {
     func testTasksViewModelCreateInsertsReturnedJob() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/crons/create")
@@ -187,36 +176,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.actionErrorMessage)
     }
 
-    @MainActor
-    func testTasksViewModelLoadPopulatesDeliveryOptions() async throws {
-        let client = makeClient { request in
-            switch request.url?.path {
-            case "/api/crons":
-                return apiTestJSONResponse(#"{"jobs": []}"#, for: request)
-            case "/api/crons/status":
-                return apiTestJSONResponse(#"{"running": {}}"#, for: request)
-            case "/api/crons/delivery-options":
-                return apiTestJSONResponse(
-                    #"{"platforms": [{"value": "local", "label": "Local (save output only)"}]}"#,
-                    for: request
-                )
-            case "/api/crons/recent":
-                return apiTestJSONResponse(#"{"completions": []}"#, for: request)
-            default:
-                XCTFail("Unexpected request: \(request.url?.path ?? "nil")")
-                return apiTestJSONResponse("{}", for: request)
-            }
-        }
-        let viewModel = TasksViewModel(server: try XCTUnwrap(URL(string: "https://example.test")), client: client)
-
-        await viewModel.load()
-
-        XCTAssertEqual(viewModel.deliveryOptions?.count, 1)
-        XCTAssertEqual(viewModel.deliveryOptions?.first?.value, "local")
-        XCTAssertNil(viewModel.errorMessage)
-    }
-
-    @MainActor
     func testTasksViewModelLoadToleratesDeliveryOptionsAndRecentRunsFailures() async throws {
         let client = makeClient { request in
             switch request.url?.path {
@@ -242,11 +201,11 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.deliveryOptions, "Endpoint failure must fall back to free-text deliver entry.")
         XCTAssertEqual(viewModel.jobs.map(\.jobId), ["job123"], "Jobs must still load when delivery options fail.")
         XCTAssertNil(viewModel.errorMessage)
+        XCTAssertTrue(viewModel.recentRuns.isEmpty, "An older server without the endpoint leaves the group absent.")
     }
 
     private static let jobsJSON = #"{"jobs": [{"id": "job-a", "name": "Digest"}, {"id": null, "name": "Backup"}]}"#
 
-    @MainActor
     func testTasksViewModelLoadsRecentRunsNewestFirstAndMatchesJobs() async throws {
         let client = makeClient { request in
             switch request.url?.path {
@@ -255,7 +214,7 @@ final class CronManagementViewModelTests: XCTestCase {
             case "/api/crons/status":
                 return apiTestJSONResponse(#"{"running": {}}"#, for: request)
             case "/api/crons/delivery-options":
-                return apiTestJSONResponse(#"{"platforms": []}"#, for: request)
+                return apiTestJSONResponse(#"{"platforms": [{"value": "local", "label": "Local (save output only)"}]}"#, for: request)
             case "/api/crons/recent":
                 return apiTestJSONResponse("""
                 {
@@ -278,6 +237,7 @@ final class CronManagementViewModelTests: XCTestCase {
         await viewModel.load()
         await viewModel.recentRunsTask?.value
 
+        XCTAssertEqual(viewModel.deliveryOptions?.map(\.value), ["local"])
         XCTAssertEqual(viewModel.recentRuns.map(\.jobId), ["job-gone", "b-id", "job-a"], "Newest first; the entry without a usable time is dropped.")
         XCTAssertEqual(viewModel.recentRuns.map(\.outcome), [.failed, .completed, .unknown])
 
@@ -286,7 +246,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.job(for: viewModel.recentRuns[0]), "A job missing from the list stays display-only.")
     }
 
-    @MainActor
     func testTasksViewModelKeepsTheNewestListReadInEitherArrivalOrder() async throws {
         for olderAnswersFirst in [true, false] {
             let sent = [expectation(description: "older read out"), expectation(description: "newer read out")]
@@ -324,7 +283,6 @@ final class CronManagementViewModelTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testTasksViewModelRefreshKeepsTheRowsWhileOutAndAfterAFailure() async throws {
         let refreshOut = expectation(description: "refresh out")
         let release = DispatchSemaphore(value: 0)
@@ -366,7 +324,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isLoading)
     }
 
-    @MainActor
     func testTasksViewModelLoadFinishesWhileRecentRunsAreStillInFlight() async throws {
         let releaseFeed = DispatchSemaphore(value: 0)
         let client = makeClient { request in
@@ -402,7 +359,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.recentRuns.map(\.jobId), ["job-a"])
     }
 
-    @MainActor
     func testTaskDetailViewModelWebuiRunNowShowsTheRunAtOnce() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/crons/run")
@@ -440,7 +396,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertFalse(TaskAgenda.matches(job, filter: .errors, isRunning: false))
     }
 
-    @MainActor
     func testAnEditKeepsTheScheduleAndMissedRunsUnlessTheyChange() async throws {
         let fields = HermesCronFixture.job("a1", profile: "research", [
             "catch_up": .bool(false),
@@ -474,7 +429,6 @@ final class CronManagementViewModelTests: XCTestCase {
         XCTAssertEqual(edits.map { $0.fields?["schedule"] }, [nil, .string(reset.schedule)])
     }
 
-    @MainActor
     func testTaskDetailViewModelDeletePublishesDeleteMutation() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/crons/delete")
@@ -497,18 +451,6 @@ final class CronManagementViewModelTests: XCTestCase {
 
         XCTAssertTrue(didDelete)
         XCTAssertEqual(viewModel.lastMutation, .delete(jobID: "job123"))
-    }
-
-    private func makeClient(
-        handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
-    ) -> APIClient {
-        MockURLProtocol.requestHandler = handler
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
-        let session = URLSession(configuration: configuration)
-
-        return APIClient(baseURL: URL(string: "https://example.test")!, session: session)
     }
 
     private func decodeCronJob(_ json: String) throws -> CronJob {

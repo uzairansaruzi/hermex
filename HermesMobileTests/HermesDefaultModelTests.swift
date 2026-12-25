@@ -3,19 +3,11 @@ import XCTest
 
 @MainActor final class HermesDefaultModelTests: XCTestCase {
     private let server = URL(string: "https://hermes.example")!
-    private var preferences: UserDefaults!
-    private var suite: String!
+    private let preferences = UserDefaults.ephemeral()
 
     override func setUp() {
         super.setUp()
-        suite = "HermesDefaultModelTests.\(UUID().uuidString)"
-        preferences = UserDefaults(suiteName: suite)
         HermesProfilePreference.save("work", for: server, in: preferences)
-    }
-
-    override func tearDown() {
-        preferences.removePersistentDomain(forName: suite)
-        super.tearDown()
     }
 
     func testPickingAModelPinsItOnTheSessionsSidesProfile() async {

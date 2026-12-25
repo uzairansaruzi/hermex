@@ -20,6 +20,7 @@ final class TestHostStateGuard: NSObject, XCTestObservation {
 
     func testCaseWillStart(_ testCase: XCTestCase) {
         HermesHostFixture.reset()
+        MockURLProtocol.requestHandler = nil
         MainActor.assumeIsolated { XCTestCase.warmUpSoftwareKeyboard() }
     }
 
