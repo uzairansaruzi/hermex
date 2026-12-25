@@ -185,6 +185,7 @@ struct ScreenView: View {
                          message: "Hermes couldn't load hermex-screen, and restarting won't fix it. The dashboard log on the host says why.") {
                 checkAgain
                 staleTakeover
+                noticeLine
             }
         case .hostRefused(let reason):
             ScreenNotice(title: "This host can't show its screen", detail: reason) {
