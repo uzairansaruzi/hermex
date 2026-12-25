@@ -327,10 +327,7 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
             .refreshable { await work.refresh() }
             .confirmationDialog(
                 interruptTitle,
-                isPresented: Binding(
-                    get: { interruptAction != nil },
-                    set: { if !$0 { interruptAction = nil } }
-                ),
+                isPresented: Binding(isPresenting: $interruptAction),
                 titleVisibility: .visible
             ) {
                 if let action = interruptAction {
@@ -342,9 +339,7 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
             } message: {
                 Text("This stops this delegated worker now. Hermex cannot resume it. The parent and sibling workers keep running.")
             }
-            .alert("Steer worker", isPresented: Binding(
-                get: { steerAction != nil }, set: { if !$0 { steerAction = nil } }
-            ), presenting: steerAction) { action in
+            .alert("Steer worker", isPresented: Binding(isPresenting: $steerAction), presenting: steerAction) { action in
                 TextField("Message", text: $steerText)
                 Button("Send") {
                     let text = steerText

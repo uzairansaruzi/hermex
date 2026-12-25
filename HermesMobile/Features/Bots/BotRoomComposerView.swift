@@ -308,8 +308,7 @@ struct BotRoomActionCard: View {
                         .font(AppFont.callout())
                     Button("Discard", role: .destructive) { confirmingDiscard = action }
                         .disabled(!reader.mayAct(action))
-                        .confirmationDialog("Discard this reply?", isPresented: Binding(
-                            get: { confirmingDiscard != nil }, set: { if !$0 { confirmingDiscard = nil } }),
+                        .confirmationDialog("Discard this reply?", isPresented: Binding(isPresenting: $confirmingDiscard),
                             titleVisibility: .visible, presenting: confirmingDiscard) { confirmed in
                             Button("Discard", role: .destructive) { Task { await reader.act(confirmed) } }
                             Button("Cancel", role: .cancel) {}

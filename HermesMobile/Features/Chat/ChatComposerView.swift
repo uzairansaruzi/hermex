@@ -849,23 +849,7 @@ struct MessageComposerView: View {
                 noticeMessage = error.localizedDescription
             }
         }
-        .alert(
-            "Composer Option",
-            isPresented: Binding(
-                get: { noticeMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        noticeMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                noticeMessage = nil
-            }
-        } message: {
-            Text(noticeMessage ?? "")
-        }
+        .messageAlert("Composer Option", message: $noticeMessage)
         .onChange(of: selectedWorkspacePath) { _, newValue in
             if optimisticWorkspacePath == newValue {
                 optimisticWorkspacePath = nil

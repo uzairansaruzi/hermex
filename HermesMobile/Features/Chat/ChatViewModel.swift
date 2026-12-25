@@ -318,7 +318,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     @ObservationIgnored private var sendErrorIsFromStreamRecovery = false
     @ObservationIgnored private var sendErrorAttachmentID: UUID?
     private(set) var sendErrorRuntimeStale: AgentRuntimeStale?
-    private(set) var messageActionErrorMessage: String?
+    var messageActionErrorMessage: String?
     private(set) var cacheErrorMessage: String?
 
     private(set) var isClearingConversation = false
@@ -6082,10 +6082,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             sendErrorMessage = error.localizedDescription
             return false
         }
-    }
-
-    func clearMessageActionError() {
-        messageActionErrorMessage = nil
     }
 
     func toggleListening(to context: MessageActionContext) {

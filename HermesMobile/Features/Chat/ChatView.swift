@@ -1514,23 +1514,7 @@ struct ChatView: View {
                                                discardsQueuedPrompts: viewModel.stopDiscardsQueuedPrompts) {
                 Task { await stopStream() }
             })
-            .alert(
-                "Message Action Failed",
-                isPresented: Binding(
-                    get: { viewModel.messageActionErrorMessage != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            viewModel.clearMessageActionError()
-                        }
-                    }
-                )
-            ) {
-                Button("OK") {
-                    viewModel.clearMessageActionError()
-                }
-            } message: {
-                Text(viewModel.messageActionErrorMessage ?? "")
-            }
+            .messageAlert("Message Action Failed", message: $viewModel.messageActionErrorMessage)
     }
 
     @ViewBuilder
@@ -4502,14 +4486,7 @@ private struct ClearConversationAlertModifier: ViewModifier {
     func body(content: Content) -> some View {
         content.alert(
             "Clear Conversation?",
-            isPresented: Binding(
-                get: { pending != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        pending = nil
-                    }
-                }
-            )
+            isPresented: Binding(isPresenting: $pending)
         ) {
             Button("Cancel", role: .cancel) {
                 pending = nil

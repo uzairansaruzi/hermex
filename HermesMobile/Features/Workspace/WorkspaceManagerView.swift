@@ -93,7 +93,7 @@ struct WorkspaceManagerView: View {
             }
             .alert(
                 "Rename Workspace",
-                isPresented: renameAlertBinding
+                isPresented: Binding(isPresenting: $renameTargetPath)
             ) {
                 TextField("Workspace name", text: $renameText)
                 Button("Cancel", role: .cancel) {
@@ -165,17 +165,6 @@ struct WorkspaceManagerView: View {
             return name
         }
         return workspace.path?.lastPathComponentFallback ?? ""
-    }
-
-    private var renameAlertBinding: Binding<Bool> {
-        Binding(
-            get: { renameTargetPath != nil },
-            set: { isPresented in
-                if !isPresented {
-                    renameTargetPath = nil
-                }
-            }
-        )
     }
 
     private var removalDialogBinding: Binding<Bool> {

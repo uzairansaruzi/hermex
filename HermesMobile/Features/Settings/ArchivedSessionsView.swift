@@ -59,14 +59,7 @@ struct ArchivedSessionsView: View {
                 if closed, viewModel.isHermes, !viewModel.isConnected { Task { await load() } }
             }
             .modifier(SessionDeletionConfirmation(session: $sessionPendingDeletion, delete: delete))
-            .alert(
-                "Action Failed",
-                isPresented: Binding(isPresenting: $viewModel.actionErrorMessage)
-            ) {
-                Button("OK") {}
-            } message: {
-                Text(viewModel.actionErrorMessage ?? "")
-            }
+            .messageAlert("Action Failed", message: $viewModel.actionErrorMessage)
     }
 
     @ViewBuilder

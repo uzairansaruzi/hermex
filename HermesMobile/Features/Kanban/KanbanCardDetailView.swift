@@ -142,10 +142,7 @@ private struct KanbanCardDetailContent: View {
         }
         .alert(
             pendingWorkerStop?.isReclaim == true ? Text("Reclaim this Card?") : Text("Stop this run?"),
-            isPresented: Binding(
-                get: { pendingWorkerStop != nil },
-                set: { if !$0 { pendingWorkerStop = nil } }
-            ),
+            isPresented: Binding(isPresenting: $pendingWorkerStop),
             presenting: pendingWorkerStop
         ) { pending in
             Button("Cancel", role: .cancel) { pendingWorkerStop = nil }

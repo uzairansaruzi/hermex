@@ -19,10 +19,7 @@ struct SessionActionConfirmations: ViewModifier {
             .modifier(SessionDeletionConfirmation(session: $sessionPendingDeletion, delete: deleteSession))
             .alert(
                 "Delete Project?",
-                isPresented: Binding(
-                    get: { projectPendingDeletion != nil },
-                    set: { if !$0 { projectPendingDeletion = nil } }
-                ),
+                isPresented: Binding(isPresenting: $projectPendingDeletion),
                 presenting: projectPendingDeletion
             ) { project in
                 Button("Cancel", role: .cancel) {}
@@ -43,7 +40,7 @@ struct SessionDeletionConfirmation: ViewModifier {
     func body(content: Content) -> some View {
         content.alert(
             "Delete Session?",
-            isPresented: Binding(get: { session != nil }, set: { if !$0 { session = nil } }),
+            isPresented: Binding(isPresenting: $session),
             presenting: session
         ) { target in
             Button("Cancel", role: .cancel) {}

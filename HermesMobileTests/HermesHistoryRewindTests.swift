@@ -118,7 +118,7 @@ import Observation
             XCTAssertEqual(chat.writes("prompt.submit").count, attempt + 1, "\(code)")
             XCTAssertEqual(chat.model.takeUnsentHermesEdit(), "Second, edited", "\(code)")
             XCTAssertNil(chat.model.takeUnsentHermesEdit(), "taken once")
-            chat.model.clearMessageActionError()
+            chat.model.messageActionErrorMessage = nil
         }
     }
 

@@ -449,9 +449,7 @@ struct ChatFindPresentation: ViewModifier {
                     .accessibilityAddTraits(.isModal)
             }
         }
-        .alert(Text(verbatim: find.failure ?? ""), isPresented: Binding(
-            get: { find.failure != nil }, set: { if !$0 { find.failure = nil } }
-        )) {}
+        .alert(Text(verbatim: find.failure ?? ""), isPresented: Binding(isPresenting: Bindable(find).failure)) {}
     }
 }
 

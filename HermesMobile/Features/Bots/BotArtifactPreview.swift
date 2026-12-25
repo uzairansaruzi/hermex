@@ -134,17 +134,7 @@ struct BotArtifactPreview: View {
         } onCancellation: {
             exportDocument?.releaseFile()
         }
-        .alert(
-            "Export Failed",
-            isPresented: Binding(
-                get: { exportErrorMessage != nil },
-                set: { if !$0 { exportErrorMessage = nil } }
-            )
-        ) {
-            Button("OK") { exportErrorMessage = nil }
-        } message: {
-            Text(exportErrorMessage ?? "")
-        }
+        .messageAlert("Export Failed", message: $exportErrorMessage)
         .task(id: attempt) {
             await model.load(name: name, decodesHTML: reference.isHTMLReportCandidate, download: download)
         }

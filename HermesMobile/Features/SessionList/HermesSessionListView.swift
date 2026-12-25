@@ -347,7 +347,7 @@ struct HermesSessionListView: View {
             .themedPageBackground()
             .presentationDetents([.medium])
         }
-        .alert(Text(verbatim: covers.moving?.title ?? ""), isPresented: Binding(get: { covers.moving != nil }, set: { if !$0 { covers.moving = nil } }),
+        .alert(Text(verbatim: covers.moving?.title ?? ""), isPresented: Binding(isPresenting: $navigation.covers.moving),
                presenting: covers.moving) { move in
             Button("Cancel", role: .cancel) {}
             Button("Move") { Task { await self.move(move) } }

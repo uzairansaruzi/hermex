@@ -78,7 +78,7 @@ struct TasksView: View {
                     return didCreate
                 }
             }
-            .alert("Delete Task?", isPresented: deletionConfirmationBinding, presenting: jobPendingDeletion) { job in
+            .alert("Delete Task?", isPresented: Binding(isPresenting: $jobPendingDeletion), presenting: jobPendingDeletion) { job in
                 Button("Delete", role: .destructive) {
                     Task { await performAction { await viewModel.delete(job) } }
                 }
@@ -86,13 +86,13 @@ struct TasksView: View {
             } message: { job in
                 Text("“\(job.displayName)” will be removed from the Hermes server.")
             }
-            .alert("Run Now?", isPresented: runConfirmationBinding, presenting: jobPendingRunConfirmation) { job in
+            .alert("Run Now?", isPresented: Binding(isPresenting: $jobPendingRunConfirmation), presenting: jobPendingRunConfirmation) { job in
                 Button("Run Now") { startRunNow(job) }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
                 Text("This also resumes the Task.")
             }
-            .alert("Stop this run?", isPresented: stopConfirmationBinding, presenting: jobPendingStop) { job in
+            .alert("Stop this run?", isPresented: Binding(isPresenting: $jobPendingStop), presenting: jobPendingStop) { job in
                 Button("Stop", role: .destructive) { startStop(job) }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
@@ -438,27 +438,6 @@ struct TasksView: View {
             await performAction { await viewModel.stop(job) }
             if !Task.isCancelled { stopTasks[jobID] = nil }
         }
-    }
-
-    private var stopConfirmationBinding: Binding<Bool> {
-        Binding(
-            get: { jobPendingStop != nil },
-            set: { if !$0 { jobPendingStop = nil } }
-        )
-    }
-
-    private var deletionConfirmationBinding: Binding<Bool> {
-        Binding(
-            get: { jobPendingDeletion != nil },
-            set: { if !$0 { jobPendingDeletion = nil } }
-        )
-    }
-
-    private var runConfirmationBinding: Binding<Bool> {
-        Binding(
-            get: { jobPendingRunConfirmation != nil },
-            set: { if !$0 { jobPendingRunConfirmation = nil } }
-        )
     }
 
     private var saveWarningBinding: Binding<Bool> {

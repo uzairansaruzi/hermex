@@ -124,40 +124,8 @@ struct FilePreviewView: View {
             SelectableTextPresentationView(selection: selection)
                 .preserveNavigationOnResize()
         }
-        .alert(
-            "Export Failed",
-            isPresented: Binding(
-                get: { exportErrorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        exportErrorMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                exportErrorMessage = nil
-            }
-        } message: {
-            Text(exportErrorMessage ?? "")
-        }
-        .alert(
-            "Saved",
-            isPresented: Binding(
-                get: { saveConfirmationMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        saveConfirmationMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                saveConfirmationMessage = nil
-            }
-        } message: {
-            Text(saveConfirmationMessage ?? "")
-        }
+        .messageAlert("Export Failed", message: $exportErrorMessage)
+        .messageAlert("Saved", message: $saveConfirmationMessage)
         .transcriptLinks()
     }
 

@@ -379,14 +379,7 @@ struct HermexAttachmentPickerView: View {
             }
         }
         .onDisappear(perform: cancelLifecycle)
-        .alert("Couldn’t add media", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .messageAlert("Couldn’t add media", message: $errorMessage)
     }
 
     private func panel(size: CGSize) -> some View {
