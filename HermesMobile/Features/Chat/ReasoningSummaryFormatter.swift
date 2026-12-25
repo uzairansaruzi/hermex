@@ -100,7 +100,9 @@ enum ReasoningSummaryFormatter {
 
     private static func parse(_ line: Substring) -> AttributedString? {
         let literal = line.replacingOccurrences(of: "_", with: "\u{E000}")
-            .replacingOccurrences(of: #"(?<=[A-Za-z0-9]\*{0,2})\*(?=\*{0,2}[A-Za-z0-9])"#, with: "\u{E001}", options: .regularExpression)
+            .replacingOccurrences(
+                of: #"(?<=[A-Za-z0-9]\*{0,2})\*(?=\*{0,2}[A-Za-z0-9])|(?<=/\*?)\*"#, with: "\u{E001}", options: .regularExpression
+            )
         return try? AttributedString(markdown: literal, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
     }
 
