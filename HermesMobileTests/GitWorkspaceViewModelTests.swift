@@ -34,7 +34,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
             requestCount += 1
             return apiTestJSONResponse(#"{"git": {"is_git": true, "branch": "main", "files": []}}"#, for: request)
         }
-        let viewModel = GitWorkspaceViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: client)
+        let viewModel = GitWorkspaceViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: client))
 
         await viewModel.loadIfNeeded()
         await viewModel.loadIfNeeded()
@@ -56,7 +56,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
             return apiTestJSONResponse(#"{"git": {"is_git": true, "branch": "main", "files": []}}"#, for: request)
         }
-        let viewModel = GitWorkspaceViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: client)
+        let viewModel = GitWorkspaceViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: client))
 
         await viewModel.loadIfNeeded()
         XCTAssertNotNil(viewModel.errorMessage)
@@ -74,7 +74,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
         let client = makeClient { request in
             apiTestJSONResponse(#"{"git": {"is_git": false}}"#, for: request)
         }
-        let viewModel = GitWorkspaceViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: client)
+        let viewModel = GitWorkspaceViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: client))
 
         await viewModel.load()
 
@@ -86,7 +86,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     @MainActor
     func testAStatusReadWithoutAnAnswerOffersTryAgain() async throws {
         let client = makeClient { request in apiTestJSONResponse(#"{"git": null}"#, for: request) }
-        let viewModel = GitWorkspaceViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: client)
+        let viewModel = GitWorkspaceViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: client))
 
         await viewModel.load()
 
@@ -320,8 +320,6 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
         await changes.load()
 
         XCTAssertTrue(availability.hasRepository)
-        XCTAssertTrue(availability.supportsWrites)
-        XCTAssertTrue(availability.supportsBranches)
         XCTAssertFalse(availability.supportsSync)
         XCTAssertEqual(availability.currentBranchName, "feature/x")
         XCTAssertEqual(availability.gitInfo?.ahead, 2)
@@ -628,7 +626,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     func testOnlyAHermesRepositoryOffersThisBranch() async throws {
         let hermes = GitWorkspaceViewModel(git: HermesGitHost.client { HermesGitHost.repositoryReply($0) })
         let client = makeClient { request in apiTestJSONResponse(Self.statusWithIgnored, for: request) }
-        let webui = GitWorkspaceViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: client)
+        let webui = GitWorkspaceViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: client))
 
         await hermes.load()
         await webui.load()
@@ -1486,7 +1484,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
     @MainActor
     func testCommitSheetSuggestMessagePopulatesFieldWithoutSelection() async throws {
-        let vm = GitCommitViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: commitSheetClient())
+        let vm = GitCommitViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: commitSheetClient()))
         await vm.load()
         XCTAssertTrue(vm.message.isEmpty)
 
@@ -1498,7 +1496,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
     @MainActor
     func testCommitSheetSuggestUsesSelectedEndpointWhenFilesSelected() async throws {
-        let vm = GitCommitViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: commitSheetClient())
+        let vm = GitCommitViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: commitSheetClient()))
         await vm.load()
         let file = try XCTUnwrap(vm.trackedFiles.first)
         vm.toggleSelection(file)
@@ -1511,8 +1509,8 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
     }
 
     @MainActor
-    func testCommitSheetCommitClearsMessageAndBumpsRevision() async throws {
-        let vm = GitCommitViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: commitSheetClient())
+    func testCommitSheetCommitClearsMessage() async throws {
+        let vm = GitCommitViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: commitSheetClient()))
         await vm.load()
         vm.message = "Real commit"
 
@@ -1520,13 +1518,12 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
         XCTAssertTrue(ok)
         XCTAssertEqual(vm.lastCommitSHA, "abc1234")
-        XCTAssertEqual(vm.committedRevision, 1)
         XCTAssertTrue(vm.message.isEmpty, "The message field clears after a successful commit.")
     }
 
     @MainActor
     func testCommitSheetCommitSucceedsAndClearsStateEvenWhenPushFails() async throws {
-        let vm = GitCommitViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: commitSheetClient(pushStatus: 500))
+        let vm = GitCommitViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: commitSheetClient(pushStatus: 500)))
         await vm.load()
         vm.message = "Real commit"
 
@@ -1534,7 +1531,6 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
         XCTAssertTrue(ok, "A push failure after a successful commit still returns true.")
         XCTAssertEqual(vm.lastCommitSHA, "abc1234")
-        XCTAssertEqual(vm.committedRevision, 1, "committedRevision still bumps so the toolbar refreshes.")
         XCTAssertTrue(vm.message.isEmpty, "The message field clears after the commit lands.")
         let banner = try XCTUnwrap(vm.actionErrorMessage, "The push failure is surfaced in the sheet banner.")
         XCTAssertTrue(banner.contains("push failed"), "The banner reads as a partial success, not a failed commit.")
@@ -1543,19 +1539,18 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
 
     @MainActor
     func testCommitSheetCommitRequiresNonEmptyMessage() async throws {
-        let vm = GitCommitViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: commitSheetClient())
+        let vm = GitCommitViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: commitSheetClient()))
         await vm.load()
 
         let ok = await vm.commit(push: false)
 
         XCTAssertFalse(ok)
-        XCTAssertEqual(vm.committedRevision, 0)
         XCTAssertNotNil(vm.actionErrorMessage)
     }
 
     @MainActor
     func testCommitSheetCommitSelectedCommitsChosenPaths() async throws {
-        let vm = GitCommitViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: commitSheetClient())
+        let vm = GitCommitViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: commitSheetClient()))
         await vm.load()
         let file = try XCTUnwrap(vm.trackedFiles.first)
         vm.toggleSelection(file)
@@ -1588,7 +1583,7 @@ final class GitWorkspaceViewModelTests: APIClientTestCase {
                 return apiTestJSONResponse("{}", for: request)
             }
         }
-        let vm = GitCommitViewModel(session: try session(id: "s1"), server: URL(string: "https://example.test")!, apiClient: client)
+        let vm = GitCommitViewModel(git: WebUIGitClient(session: try session(id: "s1"), apiClient: client))
         await vm.load()
         XCTAssertEqual(vm.trackedFiles.first?.staged, true)
 
@@ -1616,7 +1611,6 @@ extension GitWorkspaceViewModelTests {
         let statusReads = HermesGitHost.requests.filter { $0.url?.path == "/api/git/status" }.count
         let refused = await availability.performRemoteAction(.push)
 
-        XCTAssertTrue(availability.supportsWrites)
         XCTAssertTrue(pushed)
         XCTAssertFalse(refused)
         XCTAssertEqual(availability.actionErrorMessage, String(localized: "Cannot push from a detached HEAD"))
@@ -1776,7 +1770,6 @@ extension GitWorkspaceViewModelTests {
 
         guard case .success(let result) = outcome else { return XCTFail("Expected success, got \(outcome)") }
         XCTAssertEqual(result.shortSHA, "abc1234")
-        XCTAssertEqual(result.message, "chore: tidy")
         XCTAssertEqual(HermesGitHost.writes, ["stage a.swift", "stage c.txt", #"commit "chore: tidy""#])
     }
 
@@ -2162,7 +2155,6 @@ extension GitWorkspaceViewModelTests {
         let remoteLabel = availability.currentBranchName
         let toLocal = await availability.checkout(GitCheckoutTarget(ref: "dev", mode: .local))
 
-        XCTAssertTrue(availability.supportsBranches)
         XCTAssertEqual(local, ["main", "dev"])
         XCTAssertEqual(remote, ["origin/feature/x"])
         XCTAssertEqual(toRemote, .success)

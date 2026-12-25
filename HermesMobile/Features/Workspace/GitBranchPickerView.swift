@@ -12,7 +12,6 @@ struct GitBranchPickerButton: View {
     var allowsCreate = true
     let onOpenSheet: () -> Void
     let onSelect: (GitCheckoutTarget) -> Void
-    let onCreate: (GitCheckoutTarget) -> Void
     let onRefresh: () -> Void
     @Binding var showsPicker: Bool
 
@@ -55,10 +54,6 @@ struct GitBranchPickerButton: View {
                     showsPicker = false
                     onSelect(target)
                 },
-                onCreate: { target in
-                    showsPicker = false
-                    onCreate(target)
-                },
                 onRefresh: onRefresh
             )
             .frame(minWidth: 300, idealWidth: 360, maxWidth: 400, minHeight: 260, idealHeight: 360, maxHeight: 480)
@@ -74,7 +69,6 @@ struct GitBranchPickerSheet: View {
     let isSwitching: Bool
     let allowsCreate: Bool
     let onSelect: (GitCheckoutTarget) -> Void
-    let onCreate: (GitCheckoutTarget) -> Void
     let onRefresh: () -> Void
 
     @State private var searchText = ""
@@ -87,10 +81,6 @@ struct GitBranchPickerSheet: View {
 
     private var remoteBranches: [GitBranchRef] {
         filtered(branches?.remote ?? []).filter { $0.name?.hasSuffix("/HEAD") != true }
-    }
-
-    private var canCreate: Bool {
-        !newBranchName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -147,9 +137,8 @@ struct GitBranchPickerSheet: View {
             Button("Create") {
                 let name = newBranchName.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty else { return }
-                onCreate(GitCheckoutTarget(ref: currentBranch, mode: .local, newBranch: name))
+                onSelect(GitCheckoutTarget(ref: currentBranch, mode: .local, newBranch: name))
             }
-            .disabled(!canCreate)
         } message: {
             Text("Create the branch from the current HEAD and switch to it.")
         }

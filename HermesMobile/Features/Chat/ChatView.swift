@@ -731,9 +731,6 @@ struct ChatView: View {
             onSelectGitBranch: { target in
                 Task { await performGitCheckout(target) }
             },
-            onCreateGitBranch: { target in
-                Task { await performGitCheckout(target) }
-            },
             onRefreshGitBranches: {
                 Task { await gitAvailabilityViewModel.loadBranches() }
             },
@@ -1605,7 +1602,6 @@ struct ChatView: View {
                 isSwitching: gitAvailabilityViewModel.isSwitchingBranch,
                 allowsCreate: gitAvailabilityViewModel.supportsSync,
                 onSelect: closeBranchPicker(checkingOut:),
-                onCreate: closeBranchPicker(checkingOut:),
                 onRefresh: { Task { await gitAvailabilityViewModel.loadBranches() } }
             )
             .disabled(!canChangeGitBranch)
@@ -1715,7 +1711,6 @@ struct ChatView: View {
         guard ChatGitControlsVisibilityPolicy.showsInlineCommitButton(
             showsGitControls: showsGitControls,
             hasRepository: gitAvailabilityViewModel.hasRepository,
-            supportsWrites: gitAvailabilityViewModel.supportsWrites,
             isStreaming: viewModel.activeStreamID != nil,
             latestMessageRole: latestTranscriptMessageRole,
             hasCommittableChanges: gitAvailabilityViewModel.hasCommittableChanges,

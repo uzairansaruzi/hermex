@@ -25,10 +25,6 @@ final class GitWorkspaceViewModel {
         self.progress = progress
     }
 
-    convenience init(session: SessionSummary, server: URL, apiClient: APIClient? = nil) {
-        self.init(git: WebUIGitClient(session: session, apiClient: apiClient ?? APIClient(baseURL: server)))
-    }
-
     var isNonRepository: Bool {
         status?.isGit == false
     }
@@ -115,12 +111,10 @@ final class GitWorkspaceAvailabilityViewModel {
 
     private(set) var hasRepository = false
     private(set) var isLoading = false
-    private(set) var isStatusLoading = false
     private(set) var gitInfo: GitInfo?
     private(set) var status: GitStatus?
     private(set) var statusError: Error?
     private(set) var branches: GitBranches?
-    private(set) var branchesError: Error?
     private(set) var isLoadingBranches = false
     private(set) var isSwitchingBranch = false
     private(set) var runningRemoteAction: GitRemoteAction?
@@ -186,10 +180,6 @@ final class GitWorkspaceAvailabilityViewModel {
         }
     }
 
-    var supportsWrites: Bool { git != nil }
-
-    var supportsBranches: Bool { git != nil }
-
     var canPush: Bool {
         if git?.isHermes == true { return status?.isGit == true && status?.detached != true }
         return branches?.detached != true
@@ -219,7 +209,6 @@ final class GitWorkspaceAvailabilityViewModel {
 
             if hasRepository {
                 refreshPullRequest()
-                isStatusLoading = true
                 do {
                     status = try await git.status()
                     statusError = nil
@@ -228,7 +217,6 @@ final class GitWorkspaceAvailabilityViewModel {
                     status = nil
                     statusError = error
                 }
-                isStatusLoading = false
                 if statusError == nil {
                     await loadBranches()
                 }
@@ -236,7 +224,6 @@ final class GitWorkspaceAvailabilityViewModel {
                 status = nil
                 statusError = nil
                 branches = nil
-                branchesError = nil
                 hasLoaded = true
             }
         } catch {
@@ -271,12 +258,7 @@ final class GitWorkspaceAvailabilityViewModel {
     func loadBranches() async {
         guard let git, hasRepository, !isLoadingBranches else { return }
         isLoadingBranches = true
-        branchesError = nil
-        do {
-            branches = try await git.branches()
-        } catch {
-            branchesError = error
-        }
+        do { branches = try await git.branches() } catch {}
         isLoadingBranches = false
     }
 
@@ -311,7 +293,7 @@ final class GitWorkspaceAvailabilityViewModel {
             return isRetired ? .retired : .requiresStash
         } catch {
             guard !isRetired else { return .retired }
-            actionErrorMessage = friendlyMessage(for: error)
+            actionErrorMessage = gitWriteFriendlyMessage(for: error)
             if git.isHermes { await refreshAfterExternalMutation() }
             return isRetired ? .retired : .failure
         }
@@ -342,7 +324,7 @@ final class GitWorkspaceAvailabilityViewModel {
             return !isRetired && response.ok != false
         } catch {
             guard !isRetired else { return false }
-            actionErrorMessage = friendlyMessage(for: error)
+            actionErrorMessage = gitWriteFriendlyMessage(for: error)
             if git?.isHermes == true { await refreshAfterExternalMutation() }
             return false
         }
@@ -356,7 +338,7 @@ final class GitWorkspaceAvailabilityViewModel {
         let confirmedBranch = expectedBranch ?? branch
         guard confirmedBranch == branch else {
             git.writeLock?.release()
-            actionErrorMessage = friendlyMessage(for: HermesGitRefusal.pullRequestFailed)
+            actionErrorMessage = gitWriteFriendlyMessage(for: HermesGitRefusal.pullRequestFailed)
             await refreshAfterExternalMutation()
             return false
         }
@@ -371,13 +353,12 @@ final class GitWorkspaceAvailabilityViewModel {
             let pullRequest = try await git.createPullRequest(expectedBranch: confirmedBranch)
             guard !isRetired else { return false }
             guard let pullRequest else {
-                actionErrorMessage = friendlyMessage(for: HermesGitRefusal.pullRequestFailed)
+                actionErrorMessage = gitWriteFriendlyMessage(for: HermesGitRefusal.pullRequestFailed)
                 await refreshAfterExternalMutation()
                 return false
             }
             pullRequestTask?.cancel()
             pullRequestTask = nil
-            pullRequestGeneration += 1
             pullRequestRead = (branch, GitShipInfo(ghReady: true, pullRequest: pullRequest))
             lastActionMessage = nil
             pullRequestFreshUntil = Date().addingTimeInterval(Self.pullRequestFreshness)
@@ -386,7 +367,7 @@ final class GitWorkspaceAvailabilityViewModel {
             return !isRetired
         } catch {
             guard !isRetired else { return false }
-            actionErrorMessage = friendlyMessage(for: error)
+            actionErrorMessage = gitWriteFriendlyMessage(for: error)
             await refreshAfterExternalMutation()
             return false
         }
@@ -451,7 +432,7 @@ final class GitWorkspaceAvailabilityViewModel {
                     lastActionMessage = pushResponse.message
                     didPush = pushResponse.ok != false
                 } catch {
-                    pushFailureMessage = friendlyMessage(for: error)
+                    pushFailureMessage = gitWriteFriendlyMessage(for: error)
                     actionErrorMessage = pushFailureMessage
                 }
             }
@@ -464,14 +445,13 @@ final class GitWorkspaceAvailabilityViewModel {
             return .success(GitQuickCommitResult(
                 shortSHA: commit.shortSHA,
                 branch: currentBranchName,
-                message: message,
                 truncatedMessage: suggestion.truncated == true,
                 didPush: didPush,
                 pushFailureMessage: pushFailureMessage
             ))
         } catch {
             guard !isRetired else { return .retired }
-            actionErrorMessage = friendlyMessage(for: error)
+            actionErrorMessage = gitWriteFriendlyMessage(for: error)
             if git.isHermes { await refreshAfterExternalMutation() }
             return .failure
         }
@@ -555,7 +535,6 @@ final class GitWorkspaceAvailabilityViewModel {
     private var pullRequestRead: (branch: String, shipInfo: GitShipInfo)?
     private var pullRequestFreshUntil: Date?
     private var pullRequestTask: Task<Void, Never>?
-    private var pullRequestGeneration = 0
     private var arePullRequestReadsSuspended = false
 
     private var currentShipInfo: GitShipInfo {
@@ -580,12 +559,10 @@ final class GitWorkspaceAvailabilityViewModel {
             if let pullRequestFreshUntil, Date() < pullRequestFreshUntil { return nil }
         }
         pullRequestTask?.cancel()
-        pullRequestGeneration += 1
-        let generation = pullRequestGeneration
         let branch = branch ?? currentBranchName
         let task = Task { @MainActor [weak self] in
             let shipInfo = (try? await git.shipInfo()) ?? .unavailable
-            guard let self, generation == pullRequestGeneration else { return }
+            guard let self, !Task.isCancelled else { return }
             pullRequestTask = nil
             pullRequestRead = (branch, shipInfo)
             pullRequestFreshUntil = Date().addingTimeInterval(Self.pullRequestFreshness)
@@ -599,10 +576,8 @@ final class GitWorkspaceAvailabilityViewModel {
         menuRead &+= 1
         statusGeneration &+= 1
         pullRequestFreshUntil = nil
-        guard let pullRequestTask else { return }
-        pullRequestTask.cancel()
-        self.pullRequestTask = nil
-        pullRequestGeneration += 1
+        pullRequestTask?.cancel()
+        pullRequestTask = nil
     }
 
     @MainActor func resumePullRequestReads() {
@@ -627,10 +602,6 @@ final class GitWorkspaceAvailabilityViewModel {
         } catch {
         }
     }
-
-    private func friendlyMessage(for error: Error) -> String {
-        gitWriteFriendlyMessage(for: error)
-    }
 }
 
 func gitWriteFriendlyMessage(for error: Error) -> String {
@@ -646,13 +617,11 @@ func gitWriteFriendlyMessage(for error: Error) -> String {
     }
 }
 
-enum GitRemoteAction: String, Equatable, Identifiable {
+enum GitRemoteAction: String, Equatable {
     case fetch
     case pull
     case push
     case createPullRequest
-
-    var id: String { rawValue }
 
     var progressTitle: String {
         switch self {
@@ -720,7 +689,6 @@ enum GitCommitPhase: Equatable {
 struct GitQuickCommitResult: Equatable {
     let shortSHA: String?
     let branch: String?
-    let message: String?
     let truncatedMessage: Bool
     let didPush: Bool
     var pushFailureMessage: String? = nil
@@ -797,15 +765,10 @@ final class GitCommitViewModel {
     private(set) var busyOperation: GitCommitOperation?
     private(set) var actionErrorMessage: String?
     private(set) var lastCommitSHA: String?
-    private(set) var committedRevision = 0
     private var lastSuggestion: String?
 
     init(git: (any GitDataClient)?) {
         self.git = git
-    }
-
-    convenience init(session: SessionSummary, server: URL, apiClient: APIClient? = nil) {
-        self.init(git: WebUIGitClient(session: session, apiClient: apiClient ?? APIClient(baseURL: server)))
     }
 
     var shownCommitSHA: String? { git?.isHermes == true ? lastCommitSHA : nil }
@@ -829,8 +792,6 @@ final class GitCommitViewModel {
     }
 
     func clearSelection() { selectedPaths.removeAll() }
-
-    func clearActionError() { actionErrorMessage = nil }
 
     private var targetFiles: [GitFile] {
         hasSelection ? trackedFiles.filter { selectedPaths.contains($0.id) } : trackedFiles
@@ -935,7 +896,6 @@ final class GitCommitViewModel {
             messageWasTruncated = false
             lastSuggestion = nil
             clearSelection()
-            committedRevision += 1
             return true
         } catch {
             actionErrorMessage = gitWriteFriendlyMessage(for: error)

@@ -442,7 +442,7 @@ private struct SessionChatPresentationFixture: View {
             onSelectFileReference: { _ in }, onFileReferenceCandidatesChange: { probe.scannedDrafts.append($0) },
             onDraftEdit: { probe.editedDrafts.append($0) },
             onOpenFileReference: { _ in }, onOpenGitBranches: {}, onSelectGitBranch: { _ in },
-            onCreateGitBranch: { _ in }, onRefreshGitBranches: {},
+            onRefreshGitBranches: {},
             isChatSettingsPresented: .constant(false), modelSelector: modelSelector
         )
     }

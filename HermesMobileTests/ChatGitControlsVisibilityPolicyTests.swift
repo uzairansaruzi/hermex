@@ -7,7 +7,6 @@ final class ChatGitControlsVisibilityPolicyTests: XCTestCase {
             ChatGitControlsVisibilityPolicy.showsInlineCommitButton(
                 showsGitControls: false,
                 hasRepository: true,
-                supportsWrites: true,
                 isStreaming: false,
                 latestMessageRole: "assistant",
                 hasCommittableChanges: true,
@@ -31,17 +30,11 @@ final class ChatGitControlsVisibilityPolicyTests: XCTestCase {
         XCTAssertFalse(showsInlineCommit(latestMessageRole: "user"))
         XCTAssertFalse(showsInlineCommit(hasCommittableChanges: false))
         XCTAssertTrue(showsInlineCommit(hasCommittableChanges: false, isCommitting: true))
-    }
-
-    func testARepositoryWithoutWritesKeepsTheRecapAndHidesTheCommitButton() {
-        XCTAssertFalse(showsInlineCommit(supportsWrites: false))
-        XCTAssertFalse(showsInlineCommit(supportsWrites: false, isCommitting: true))
         XCTAssertTrue(showsTurnChangesRecap())
     }
 
     private func showsInlineCommit(
         hasRepository: Bool = true,
-        supportsWrites: Bool = true,
         isStreaming: Bool = false,
         latestMessageRole: String? = "assistant",
         hasCommittableChanges: Bool = true,
@@ -50,7 +43,6 @@ final class ChatGitControlsVisibilityPolicyTests: XCTestCase {
         ChatGitControlsVisibilityPolicy.showsInlineCommitButton(
             showsGitControls: true,
             hasRepository: hasRepository,
-            supportsWrites: supportsWrites,
             isStreaming: isStreaming,
             latestMessageRole: latestMessageRole,
             hasCommittableChanges: hasCommittableChanges,
