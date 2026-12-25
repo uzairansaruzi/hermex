@@ -364,7 +364,7 @@ private struct TranscriptMediaExportRow<Content: View>: View {
         }
         .accessibilityElement(children: .contain)
         .fileExporter(
-            isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }),
+            isPresented: Binding(isPresenting: $export),
             document: export.map { ExportedFileDocument(data: $0.data) },
             contentType: export?.contentType ?? .data,
             defaultFilename: export?.filename
@@ -373,14 +373,7 @@ private struct TranscriptMediaExportRow<Content: View>: View {
                 errorMessage = error.localizedDescription
             }
         }
-        .alert(
-            failureTitle,
-            isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
-        ) {
-            Button("OK") { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .messageAlert(failureTitle, message: $errorMessage)
     }
 
     private func data() async -> Data? {
@@ -789,40 +782,8 @@ struct TranscriptMediaPreviewView: View {
             } onCancellation: {
                 exportDocument.releaseFile()
             }
-            .alert(
-                "Saved",
-                isPresented: Binding(
-                    get: { saveConfirmationMessage != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            saveConfirmationMessage = nil
-                        }
-                    }
-                )
-            ) {
-                Button("OK") {
-                    saveConfirmationMessage = nil
-                }
-            } message: {
-                Text(saveConfirmationMessage ?? "")
-            }
-            .alert(
-                "Media Action Failed",
-                isPresented: Binding(
-                    get: { errorMessage != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            errorMessage = nil
-                        }
-                    }
-                )
-            ) {
-                Button("OK") {
-                    errorMessage = nil
-                }
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .messageAlert("Saved", message: $saveConfirmationMessage)
+            .messageAlert("Media Action Failed", message: $errorMessage)
             .onDisappear {
                 exportDocument.releaseFile()
                 viewModel.cleanupTemporaryFiles()

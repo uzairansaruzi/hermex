@@ -374,11 +374,7 @@ struct StagedPasteSheet: View {
             .navigationTitle(item.attachment.name)
             .editorNavigationBar()
             .toolbar { toolbar }
-            .alert("Couldn't Save", isPresented: Binding(get: { saveFailure != nil }, set: { if !$0 { saveFailure = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(saveFailure ?? "")
-            }
+            .messageAlert("Couldn't Save", message: $saveFailure)
         }
         .task {
             content = await load().map(Content.loaded) ?? .unreadable
