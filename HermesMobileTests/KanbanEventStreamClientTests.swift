@@ -60,4 +60,25 @@ final class KanbanEventStreamClientTests: XCTestCase {
             XCTAssertEqual(KanbanStreamFrameDecoder.decodeSocketFrame(Data(malformed.utf8)), .malformed, malformed)
         }
     }
+
+    @MainActor
+    func testARefusedStreamReportsItsFailure() async {
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 502, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockURLProtocol.self]
+        let client = KanbanEventStreamClient(
+            server: URL(string: "https://example.test")!,
+            urlSessionConfiguration: configuration
+        )
+        let failed = expectation(description: "the refused stream reported its failure")
+        failed.assertForOverFulfill = false
+
+        client.start(board: "main", since: 0, onFrame: { _ in }, onFailure: { failed.fulfill() })
+
+        await fulfillment(of: [failed], timeout: 5)
+        client.stop()
+    }
 }

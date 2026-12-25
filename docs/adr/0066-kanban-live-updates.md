@@ -42,6 +42,6 @@ Lives in: `HermesMobile/Networking/Hermes/HermesREST.swift`, `HermesMobile/Netwo
 
 ## Never log stream errors or event payloads
 
-`KanbanEventStreamClient`'s SSE handler never includes the transport error or the event payload in logs; `onError` only reports that the stream failed.
+`KanbanEventStreamClient`'s SSE handler never includes the transport error or the event payload in logs; `onError` only reports that the stream failed. LDSwiftEventSource skips `onError` when `connectionErrorHandler` returns `.shutdown` (ADR 0039), so that handler calls it itself; otherwise a stream that never connects would neither retry nor poll.
 
 Lives in: `HermesMobile/Networking/KanbanEventStreamClient.swift`
