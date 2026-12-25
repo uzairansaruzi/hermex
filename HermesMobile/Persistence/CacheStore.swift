@@ -30,6 +30,19 @@ enum CacheContainer {
         }
     }
 
+    static func purgeOldHistoryAfterLaunch(in container: ModelContainer) {
+        Task.detached(priority: .utility) {
+            try? await Task.sleep(for: .seconds(10))
+            try? purgeHistory(in: container, before: Date(timeIntervalSinceNow: -86_400))
+        }
+    }
+
+    static func purgeHistory(in container: ModelContainer, before cutoff: Date) throws {
+        try ModelContext(container).deleteHistory(HistoryDescriptor<DefaultHistoryTransaction>(
+            predicate: #Predicate { $0.timestamp < cutoff }
+        ))
+    }
+
     static func moveStore(from source: URL, to destination: URL, fileManager: FileManager = .default) {
         guard fileManager.fileExists(atPath: source.path) else { return }
         try? fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)

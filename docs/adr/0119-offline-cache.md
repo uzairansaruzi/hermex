@@ -20,6 +20,12 @@ Lives in: `HermesMobile/Persistence/CacheStore.swift`, `HermesMobileTests/CacheS
 
 Lives in: `HermesMobile/Persistence/CacheStore.swift`
 
+## Purge SwiftData history older than a day
+
+SwiftData records every insert, update and delete in the store as persistent history and never removes it, so the file kept growing while the rows stayed capped. Nothing in the app reads that history. `CacheContainer.purgeOldHistoryAfterLaunch` deletes entries older than a day, ten seconds after launch and off the main actor, so it stays out of the launch path. It deletes them in one call: 180,000 changes took 0.1 seconds on a simulator without growing `-wal`. SQLite reuses the freed pages and returns some of them to iOS over later launches, so the file stops growing at once but shrinks gradually.
+
+Lives in: `HermesMobile/Persistence/CacheStore.swift`, `HermesMobileTests/CacheStoreTests.swift`
+
 ## Dedupe sessions a response repeats within one cache write
 
 `CacheStore.cacheSessions` does one server-scoped fetch that serves both the upsert lookups and the stale sweep, mirroring `cacheMessages`. Rows it inserts join that lookup dictionary, so a session duplicated in the same server response updates the row already inserted instead of inserting a second row with the same unique key.

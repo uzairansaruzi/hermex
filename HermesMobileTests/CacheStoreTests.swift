@@ -926,6 +926,24 @@ final class CacheStoreTests: XCTestCase {
         }
     }
 
+    func testPurgingHistoryKeepsCachedRowsAndNewerHistory() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let container = CacheContainer.container(for: ModelConfiguration(url: directory.appendingPathComponent("default.store")))
+        let context = ModelContext(container)
+        try cacheTip([1, 2], newest: .from(rowIDs: [1, 2]), in: context)
+        let cutoff = Date()
+        try cacheTip([3], newest: .from(rowIDs: [3]), in: context)
+
+        try CacheContainer.purgeHistory(in: container, before: cutoff)
+
+        let history = try context.fetchHistory(HistoryDescriptor<DefaultHistoryTransaction>())
+        XCTAssertFalse(history.isEmpty)
+        XCTAssertTrue(history.allSatisfy { $0.timestamp >= cutoff })
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<CachedMessage>()), 3)
+    }
+
     func testAStoreThatWontOpenFallsBackToMemory() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
