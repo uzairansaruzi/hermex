@@ -9,7 +9,6 @@ struct SettingsNotificationsPage: View {
     @AppStorage(ResponseCompletionNotifications.isEnabledKey) private var isResponseCompletionNotificationsEnabled = false
     @AppStorage(AgentRunLiveActivityPrivacy.showsResponseExcerptsKey) private var showsLiveActivityResponseExcerpts = false
     @State private var notificationPermissionStatus: UNAuthorizationStatus?
-    @State private var notificationStatusMessage: String?
 
     var body: some View {
         HermexPushSettingsPage(server: server, offersPluginUpdate: offersPluginUpdate) {
@@ -30,13 +29,10 @@ struct SettingsNotificationsPage: View {
             } header: {
                 Text("On this iPhone · All servers")
             } appFooter: {
-                if notificationStatusText != nil || notificationPermissionStatus == .denied {
+                if notificationPermissionStatus == .denied {
                     VStack(alignment: .leading, spacing: 4) {
-                        if let notificationStatusText {
-                            Text(notificationStatusText)
-                        }
-                        if notificationPermissionStatus == .denied,
-                           let settingsURL = URL(string: UIApplication.openNotificationSettingsURLString) {
+                        Text("iOS notifications disabled.")
+                        if let settingsURL = URL(string: UIApplication.openNotificationSettingsURLString) {
                             Link("Open Settings", destination: settingsURL)
                         }
                     }
@@ -47,12 +43,6 @@ struct SettingsNotificationsPage: View {
         .task(id: scenePhase) {
             if scenePhase == .active { await refreshNotificationPermissionStatus() }
         }
-    }
-
-    private var notificationStatusText: String? {
-        if let notificationStatusMessage { return notificationStatusMessage }
-        guard notificationPermissionStatus == .denied else { return nil }
-        return ResponseCompletionNotificationService.permissionLabel(.denied)
     }
 
     private var responseCompletionNotificationBinding: Binding<Bool> {
@@ -74,32 +64,15 @@ struct SettingsNotificationsPage: View {
     }
 
     private func refreshNotificationPermissionStatus() async {
-        let status = await ResponseCompletionNotificationService.authorizationStatus()
+        let status = await UserNotificationResponseCompletionScheduler().authorizationStatus()
         notificationPermissionStatus = status
 
-        if !status.allowsSettingsToggleOn {
+        if !status.allowsResponseCompletionNotifications {
             isResponseCompletionNotificationsEnabled = false
         }
-
-        notificationStatusMessage = nil
     }
 
     private func enableResponseCompletionNotifications() async {
-        let result = await ResponseCompletionNotificationService.enable()
-        notificationPermissionStatus = result.authorizationStatus
-        notificationStatusMessage = result.message
-    }
-}
-
-private extension UNAuthorizationStatus {
-    var allowsSettingsToggleOn: Bool {
-        switch self {
-        case .authorized, .provisional, .ephemeral:
-            return true
-        case .notDetermined, .denied:
-            return false
-        @unknown default:
-            return false
-        }
+        notificationPermissionStatus = await ResponseCompletionNotificationService.enable()
     }
 }

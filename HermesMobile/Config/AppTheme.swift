@@ -259,7 +259,6 @@ enum AppHaptics {
 
 enum ResponseCompletionNotifications {
     static let isEnabledKey = "responseCompletionNotifications.isEnabled"
-    static let hasRequestedPermissionKey = "responseCompletionNotifications.hasRequestedPermission"
 }
 
 enum AgentRunLiveActivityPrivacy {
@@ -586,22 +585,6 @@ enum ResponseCompletionOutcome: Equatable {
     }
 }
 
-enum ResponseCompletionNotificationPolicy {
-    static func shouldSchedule(
-        preferenceEnabled: Bool,
-        authorizationStatus: UNAuthorizationStatus,
-        sceneIsActive: Bool
-    ) -> Bool {
-        guard preferenceEnabled,
-              authorizationStatus.allowsResponseCompletionNotifications,
-              !sceneIsActive else {
-            return false
-        }
-
-        return true
-    }
-}
-
 struct ResponseCompletionNotificationRequest: Equatable {
     static let source = "local"
 
@@ -624,8 +607,6 @@ struct ResponseCompletionNotificationRequest: Equatable {
     var identifier: String {
         "run-alert-\(Self.serverHash(server).prefix(16))-\(sessionID ?? "")"
     }
-
-    var threadIdentifier: String { identifier }
 
     var userInfo: [String: String] {
         var info = ["server_hash": Self.serverHash(server), "source": Self.source]
@@ -652,30 +633,6 @@ struct ResponseCompletionNotificationRequest: Equatable {
     }
 }
 
-struct ResponseCompletionNotificationCompletionContext: Equatable {
-    let sceneIsActive: Bool
-}
-
-struct ResponseCompletionNotificationTracker {
-    private var lastHandledRunEndTrigger = 0
-
-    func shouldEndBackgroundTaskOnStreamInactive(runEndTrigger: Int) -> Bool {
-        runEndTrigger <= lastHandledRunEndTrigger
-    }
-
-    mutating func completionContext(
-        runEndTrigger: Int,
-        sceneIsActive: Bool
-    ) -> ResponseCompletionNotificationCompletionContext? {
-        guard runEndTrigger > lastHandledRunEndTrigger else {
-            return nil
-        }
-
-        lastHandledRunEndTrigger = runEndTrigger
-        return ResponseCompletionNotificationCompletionContext(sceneIsActive: sceneIsActive)
-    }
-}
-
 protocol ResponseCompletionNotificationScheduling {
     func authorizationStatus() async -> UNAuthorizationStatus
     func requestAuthorization() async -> Bool
@@ -684,19 +641,11 @@ protocol ResponseCompletionNotificationScheduling {
 
 struct UserNotificationResponseCompletionScheduler: ResponseCompletionNotificationScheduling {
     func authorizationStatus() async -> UNAuthorizationStatus {
-        await withCheckedContinuation { continuation in
-            UNUserNotificationCenter.current().getNotificationSettings { settings in
-                continuation.resume(returning: settings.authorizationStatus)
-            }
-        }
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
     func requestAuthorization() async -> Bool {
-        await withCheckedContinuation { continuation in
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                continuation.resume(returning: granted)
-            }
-        }
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
     func schedule(_ request: ResponseCompletionNotificationRequest) async {
@@ -704,79 +653,30 @@ struct UserNotificationResponseCompletionScheduler: ResponseCompletionNotificati
         content.title = request.title
         content.body = request.body
         content.sound = .default
-        content.threadIdentifier = request.threadIdentifier
+        content.threadIdentifier = request.identifier
         content.userInfo = request.userInfo
 
-        let notificationRequest = UNNotificationRequest(
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
             identifier: request.identifier,
             content: content,
             trigger: nil
-        )
-
-        await withCheckedContinuation { continuation in
-            UNUserNotificationCenter.current().add(notificationRequest) { _ in
-                continuation.resume()
-            }
-        }
+        ))
     }
 }
 
 enum ResponseCompletionNotificationService {
-    static func authorizationStatus(
-        scheduler: any ResponseCompletionNotificationScheduling = UserNotificationResponseCompletionScheduler()
-    ) async -> UNAuthorizationStatus {
-        await scheduler.authorizationStatus()
-    }
-
-    struct EnableResult: Equatable {
-        let isEnabled: Bool
-        let authorizationStatus: UNAuthorizationStatus
-        let message: String?
-    }
-
-    @MainActor
+    @MainActor @discardableResult
     static func enable(
         defaults: UserDefaults = .standard,
         scheduler: any ResponseCompletionNotificationScheduling = UserNotificationResponseCompletionScheduler()
-    ) async -> EnableResult {
+    ) async -> UNAuthorizationStatus {
         var status = await scheduler.authorizationStatus()
-        let isEnabled: Bool
-        let message: String?
-        switch status {
-        case .authorized, .provisional, .ephemeral:
-            isEnabled = true
-            message = nil
-        case .notDetermined where defaults.bool(forKey: ResponseCompletionNotifications.hasRequestedPermissionKey):
-            isEnabled = false
-            message = String(localized: "Permission not requested.")
-        case .notDetermined:
-            defaults.set(true, forKey: ResponseCompletionNotifications.hasRequestedPermissionKey)
-            let granted = await scheduler.requestAuthorization()
+        if status == .notDetermined {
+            _ = await scheduler.requestAuthorization()
             status = await scheduler.authorizationStatus()
-            isEnabled = granted && status.allowsResponseCompletionNotifications
-            message = isEnabled ? nil : permissionLabel(status)
-        case .denied:
-            isEnabled = false
-            message = permissionLabel(status)
-        @unknown default:
-            isEnabled = false
-            message = String(localized: "Notifications unavailable.")
         }
-        defaults.set(isEnabled, forKey: ResponseCompletionNotifications.isEnabledKey)
-        return EnableResult(isEnabled: isEnabled, authorizationStatus: status, message: message)
-    }
-
-    static func permissionLabel(_ status: UNAuthorizationStatus) -> String {
-        switch status {
-        case .authorized, .provisional, .ephemeral:
-            return String(localized: "iOS notifications allowed.")
-        case .notDetermined:
-            return String(localized: "iOS permission not requested.")
-        case .denied:
-            return String(localized: "iOS notifications disabled.")
-        @unknown default:
-            return String(localized: "Notifications unavailable.")
-        }
+        defaults.set(status.allowsResponseCompletionNotifications, forKey: ResponseCompletionNotifications.isEnabledKey)
+        return status
     }
 
     @MainActor @discardableResult
@@ -792,16 +692,10 @@ enum ResponseCompletionNotificationService {
         isPushPaired: @MainActor (URL) -> Bool = { @MainActor in PushRegistrar.shared?.pairing(for: $0) != nil },
         scheduler: any ResponseCompletionNotificationScheduling = UserNotificationResponseCompletionScheduler()
     ) async -> Bool {
-        let status = await authorizationStatus(scheduler: scheduler)
+        let status = await scheduler.authorizationStatus()
         guard isCurrent() else { return false }
         if isPushPaired(server) { return false }
-        guard ResponseCompletionNotificationPolicy.shouldSchedule(
-            preferenceEnabled: preferenceEnabled,
-            authorizationStatus: status,
-            sceneIsActive: sceneIsActive
-        ) else {
-            return false
-        }
+        guard preferenceEnabled, status.allowsResponseCompletionNotifications, !sceneIsActive else { return false }
 
         await scheduler.schedule(ResponseCompletionNotificationRequest(
             sessionID: sessionID, server: server, title: title, outcome: outcome, hermesProfile: hermesProfile))
@@ -809,7 +703,7 @@ enum ResponseCompletionNotificationService {
     }
 }
 
-private extension UNAuthorizationStatus {
+extension UNAuthorizationStatus {
     var allowsResponseCompletionNotifications: Bool {
         switch self {
         case .authorized, .provisional, .ephemeral:
