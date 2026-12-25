@@ -50,6 +50,28 @@ enum KanbanWriteCapability: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+extension Error {
+    var isDefinitiveWriteFailure: Bool {
+        guard let apiError = self as? APIError else {
+            return self is KanbanRequestError || self is KanbanWriteRefusal
+        }
+        switch apiError {
+        case .unauthorized, .invalidServerURL:
+            return true
+        case let .http(statusCode, _):
+            return (400..<500).contains(statusCode) && statusCode != 408
+        case .network, .decoding:
+            return false
+        }
+    }
+
+    var isNotFound: Bool {
+        if case .rejected(404)? = self as? BotFailure { return true }
+        guard case let .http(statusCode, _)? = self as? APIError else { return false }
+        return statusCode == 404
+    }
+}
+
 enum KanbanEndpointCompatibility {
     static func isMissingCapability(_ error: Error) -> Bool {
         if case BotFailure.rejected(405) = error { return true }
@@ -874,7 +896,7 @@ final class KanbanFeatureState {
             }
         } catch {
             guard selectedBoardSlug == board else { return }
-            if isNotFound(error) {
+            if error.isNotFound {
                 archiveUndo = nil
                 uncertainProtectedCards[undo.cardID] = nil
                 removeCardFromSnapshot(undo.cardID)
@@ -972,14 +994,14 @@ final class KanbanFeatureState {
             detailRefreshRevision &+= 1
         } catch {
             guard activeCardMutationIDs[cardID] == checkID, selectedBoardSlug == board else { return }
-            if isNotFound(error) {
+            if error.isNotFound {
                 uncertainProtectedCards[cardID] = nil
                 removeCardFromSnapshot(cardID)
                 if case .undoArchive = mutation.kind { archiveUndo = nil }
             }
             cardMutationStates[cardID] = KanbanCardMutationState(
                 kind: mutation.kind,
-                phase: isNotFound(error) ? .failed : .outcomeUncertain
+                phase: error.isNotFound ? .failed : .outcomeUncertain
             )
         }
     }
@@ -1340,7 +1362,7 @@ final class KanbanFeatureState {
                 dispatcherCapabilityIsIncompatible = true
                 updatePartialState()
             }
-            if isDefinitiveWriteFailure(error) {
+            if error.isDefinitiveWriteFailure {
                 dispatchState?.phase = .refused
             } else {
                 dispatchState?.phase = mode == .preview ? .failed : .reconciling
@@ -1768,7 +1790,7 @@ final class KanbanFeatureState {
                 return
             }
             markCapabilityUnavailableIfNeeded(.cardWorkflow, error: error)
-            if isDefinitiveWriteFailure(error) {
+            if error.isDefinitiveWriteFailure {
                 restoreFailedOptimisticMutation(
                     cardID: cardID,
                     baseline: baseline,
@@ -1821,7 +1843,7 @@ final class KanbanFeatureState {
             }
         } catch {
             guard activeCardMutationIDs[cardID] == mutationID else { return }
-            if isNotFound(error) {
+            if error.isNotFound {
                 removeCardFromSnapshot(cardID)
                 finishMutation(cardID: cardID, kind: kind, phase: .failed)
             } else {
@@ -1885,7 +1907,7 @@ final class KanbanFeatureState {
             finishMutation(cardID: cardID, kind: kind, phase: .succeeded)
         } catch {
             guard activeCardMutationIDs[cardID] == mutationID else { return }
-            if isDefinitiveWriteFailure(error) {
+            if error.isDefinitiveWriteFailure {
                 finishMutation(cardID: cardID, kind: kind, phase: .failed, message: KanbanWriteRefusal.message(for: error))
             } else {
                 finishMutation(cardID: cardID, kind: kind, phase: .outcomeUncertain)
@@ -1936,7 +1958,7 @@ final class KanbanFeatureState {
         } catch {
             guard activeCardMutationIDs[cardID] == mutationID else { return }
             markCapabilityUnavailableIfNeeded(.cardWorkflow, error: error)
-            if isDefinitiveWriteFailure(error) {
+            if error.isDefinitiveWriteFailure {
                 pendingDependencyChanges[cardID] = nil
                 finishMutation(cardID: cardID, kind: kind, phase: .failed, message: KanbanWriteRefusal.message(for: error))
             } else {
@@ -1975,7 +1997,7 @@ final class KanbanFeatureState {
             finishMutation(
                 cardID: cardID,
                 kind: kind,
-                phase: isNotFound(error) ? .failed : .outcomeUncertain
+                phase: error.isNotFound ? .failed : .outcomeUncertain
             )
         }
     }
@@ -2104,24 +2126,6 @@ final class KanbanFeatureState {
         return copy
     }
 
-    private func isDefinitiveWriteFailure(_ error: Error) -> Bool {
-        guard let apiError = error as? APIError else { return error is KanbanRequestError || error is KanbanWriteRefusal }
-        switch apiError {
-        case .unauthorized, .invalidServerURL:
-            return true
-        case let .http(statusCode, _):
-            return (400..<500).contains(statusCode) && statusCode != 408
-        case .network, .decoding:
-            return false
-        }
-    }
-
-    private func isNotFound(_ error: Error) -> Bool {
-        if case BotFailure.rejected(404) = error { return true }
-        guard case let APIError.http(statusCode, _) = error else { return false }
-        return statusCode == 404
-    }
-
     private func performBoardMutation(
         kind: KanbanBoardMutationKind,
         write: () async throws -> KanbanWriteReply,
@@ -2144,7 +2148,7 @@ final class KanbanFeatureState {
             }
             guard continueBoardMutation(mutationGeneration, kind: kind) else { return }
             markCapabilityUnavailableIfNeeded(.boardManagement, error: error)
-            definitiveFailure = isDefinitiveWriteFailure(error)
+            definitiveFailure = error.isDefinitiveWriteFailure
             refusal = KanbanWriteRefusal.message(for: error)
         }
         guard continueBoardMutation(mutationGeneration, kind: kind) else {
@@ -2356,7 +2360,7 @@ final class KanbanFeatureState {
             return .failed
         } catch {
             guard isCurrentBoardLoad(boardLoadID, board: board) else { return .failed }
-            if isNotFound(error) {
+            if error.isNotFound {
                 _ = await reconcileBoardCollection()
                 if selectedBoardSlug == nil { return .failed }
             }

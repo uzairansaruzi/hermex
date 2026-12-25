@@ -133,11 +133,11 @@ final class KanbanCardDetailState {
                 commentSubmission = .failed
                 pendingAttempt = nil
                 activeMutationID = nil
-            } else if isNotFound(error) {
+            } else if error.isNotFound {
                 pendingAttempt = nil
                 activeMutationID = nil
                 await reconcileMissingEntity(loadID: nil)
-            } else if isDefinitiveWriteFailure(error) {
+            } else if error.isDefinitiveWriteFailure {
                 commentFailureMessage = KanbanWriteRefusal.message(for: error)
                 commentSubmission = .failed
                 pendingAttempt = nil
@@ -164,7 +164,7 @@ final class KanbanCardDetailState {
             workerLogState = log.exists == false || (log.content ?? "").isEmpty ? .absent : .loaded(log)
         } catch {
             guard !Task.isCancelled, !error.isCancellation else { return }
-            if isNotFound(error) {
+            if error.isNotFound {
                 await reconcileMissingEntity(loadID: nil)
             }
             workerLogState = .failed
@@ -188,7 +188,7 @@ final class KanbanCardDetailState {
         } catch {
             guard activeDetailLoadID == loadID, activeMutationID == nil else { return }
             guard !Task.isCancelled, !error.isCancellation else { return }
-            if isNotFound(error) {
+            if error.isNotFound {
                 await reconcileMissingEntity(loadID: loadID)
             } else {
                 loadState = .failed
@@ -221,7 +221,7 @@ final class KanbanCardDetailState {
         } catch {
             guard activeMutationID == expectedMutationID else { return }
             guard !Task.isCancelled, !error.isCancellation else { return }
-            if isNotFound(error) {
+            if error.isNotFound {
                 pendingAttempt = nil
                 activeMutationID = nil
                 await reconcileMissingEntity(loadID: nil)
@@ -247,24 +247,6 @@ final class KanbanCardDetailState {
             guard !Task.isCancelled, !error.isCancellation else { return }
             loadState = .failed
         }
-    }
-
-    private func isDefinitiveWriteFailure(_ error: Error) -> Bool {
-        guard let apiError = error as? APIError else { return error is KanbanWriteRefusal }
-        switch apiError {
-        case .unauthorized, .invalidServerURL:
-            return true
-        case let .http(statusCode, _):
-            return (400..<500).contains(statusCode) && statusCode != 408
-        case .network, .decoding:
-            return false
-        }
-    }
-
-    private func isNotFound(_ error: Error) -> Bool {
-        if case BotFailure.rejected(404) = error { return true }
-        guard case let APIError.http(statusCode, _) = error else { return false }
-        return statusCode == 404
     }
 
     private func normalized(_ value: String?) -> String {
