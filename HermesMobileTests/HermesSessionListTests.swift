@@ -1061,6 +1061,29 @@ import Observation
         await waitUntil("its own Profile's change was read") { wire.pageReads.count == 2 }
     }
 
+    func testAChangeSoonAfterAnotherReadsOnlyLiveStatesUntilAReturnFromAChat() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "a")])]
+        wire.active = [live("a", "working")]
+        let list = makeList(wire, changeSpacing: .seconds(3600))
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("its turn shows") { list.attentionStatesBySessionID["a"] == .working }
+
+        wire.active = []
+        wire.emit("sessions.changed")
+        await waitUntil("its end shows") { list.attentionStatesBySessionID.isEmpty }
+        XCTAssertEqual(wire.pageReads.count, 2)
+
+        wire.active = [live("a", "working")]
+        wire.emit("sessions.changed")
+        await waitUntil("its next turn shows") { list.attentionStatesBySessionID["a"] == .working }
+        XCTAssertEqual(wire.pageReads.count, 2)
+
+        list.noteHermesReturn(from: "a")
+        await waitUntil("the return was read") { wire.pageReads.count == 3 }
+    }
+
     func testNewSessionStartsInTheSelectedLanesFolderUntilAllProfiles() async {
         let wire = HermesSessionListWire()
         wire.projectTree = .object(["projects": .array([.object([
@@ -1347,12 +1370,13 @@ import Observation
     }
 
     private func makeList(_ wire: HermesSessionListWire, profile: String? = "default",
-                          reconnectDelays: [Duration] = [.seconds(3600)], statusPollInterval: Duration = .seconds(3600),
+                          reconnectDelays: [Duration] = [.seconds(3600)], changeSpacing: Duration = .zero,
+                          statusPollInterval: Duration = .seconds(3600),
                           isNetworkAvailable: @escaping @MainActor () -> Bool = { true }) -> SessionListViewModel {
         SessionListViewModel(server: server, unreadStore: SessionUnreadStore(defaults: defaults), hermes: HermesSessionListSource(
             connection: connection, profile: profile, makeWire: { _ in wire }, preferences: defaults,
-            changeDebounce: .zero, statusPollInterval: statusPollInterval, reconnectDelays: reconnectDelays,
-            isNetworkAvailable: isNetworkAvailable
+            changeDebounce: .zero, changeSpacing: changeSpacing, statusPollInterval: statusPollInterval,
+            reconnectDelays: reconnectDelays, isNetworkAvailable: isNetworkAvailable
         ))
     }
 

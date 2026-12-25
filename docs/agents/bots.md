@@ -1106,8 +1106,9 @@ as read.
 After it connects, the list sends `session.most_recent {profile}`: the host watches a
 Profile's store for `sessions.changed` only once some call names it, and 4064 (or a list 404)
 means the Profile is gone, so the list moves to the server's pick or the dashboard's `current`.
-`sessions.changed` reloads the loaded pages after a trailing one-second quiet, one read in
-flight and at most one more queued, and only the newest read applies; one whose `profiles`
+`sessions.changed` reloads the loaded pages a second later, and at most every ten seconds
+while changes keep coming (ADR 0093; until then a change reads only the live states), one read
+in flight and at most one more queued, and only the newest read applies; one whose `profiles`
 (1.0.0) names only known Profiles the list isn't showing is skipped. Each read is followed by
 `session.active_list`, mapped onto listed rows by `session_key`: `waiting` shows Input (an
 approval or a question, which the item can't tell apart), `starting`, `working` and

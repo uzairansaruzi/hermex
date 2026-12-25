@@ -14,6 +14,14 @@ From 1.0.0 the host puts the Profiles that moved since its last broadcast in the
 
 Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
 
+## Space out the reads a working chat causes
+
+While any chat works, the host broadcasts `sessions.changed` as often as every two seconds, and the list read every loaded page again for each one: megabytes over a few minutes with the list left open. The first change is still read after `HermesSessionListSource.changeDebounce`. The next read a change asks for waits until `changeSpacing` after that one, and covers every change until then, so the last change is always read.
+
+A new session, a preview, the order or an unread dot can therefore trail by `changeSpacing` while chats work. Live states don't: a busy row has its own poll (below), and with no poll running a change that waits still reads them after `changeDebounce`, or a turn started elsewhere would show as working late. Opening the list, returning from a chat, pulling to refresh, reconnecting and the list's own actions read at once.
+
+Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
+
 ## Poll live states while a row is busy
 
 `HermesSessionListSource.statusPollInterval` is the gap between live-state re-reads while a row is busy. `sessions.changed` can miss a turn's end, since post-turn work writes nothing.

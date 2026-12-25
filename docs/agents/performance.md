@@ -24,6 +24,7 @@ limit, so read the value there.
 | Live frames held during a Hermes attach are bounded, matching the host's per-session replay ring | `HermesConversation.heldFrameLimit` | `HermesConversationTests` (the flood test past `heldFrameLimit`) |
 | Signposts carry static names and integer metadata only | `PerformanceSignposts.swift` header | Review only |
 | Launch paints cached rows first, then the host's newest sessions after one short read; the rest of the page follows | `LaunchSignpost`; `HermesREST.firstSessionLimit` | `scripts/benchmark-sim-launch` (`Launch` and `live` medians), `HermesOfflineCacheTests.testTheNewestRowsGoLiveOverTheCachedOnesUntilTheRestArrive` |
+| The Sessions list reads its pages for host changes at most once per `changeSpacing`, however many chats work | `HermesSessionListSource.changeSpacing`; `SessionListViewModel.noteHermesChange` | `HermesSessionListTests.testAChangeSoonAfterAnotherReadsOnlyLiveStatesUntilAReturnFromAChat` |
 | Debug instruments compile out of Release | `HitchMeter` (`#if DEBUG`), `RenderProbe` (Release `hit` is an empty inlined stub) | review only |
 | No continuously repainting animation; every animation respects Reduce Motion | `AGENTS.md` § Taste | Review only. `repeatForever` has zero uses in `HermesMobile/` today. One owner-approved exception: the Thinking slider in Model settings and its Settings picker (`ThinkingSliderTrack`, #1550) repaint at up to 60 fps while on screen, and only there. Reduce Motion stills them. |
 

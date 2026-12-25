@@ -56,6 +56,7 @@ struct HermesSessionListSource {
     var makeWire: @MainActor (BotConnection) -> any BotTransport
     var preferences: UserDefaults = .standard
     var changeDebounce: Duration = .seconds(1)
+    var changeSpacing: Duration = .seconds(10)
     var statusPollInterval: Duration = .seconds(5)
     var reconnectDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(16), .seconds(30)]
     var isNetworkAvailable: @MainActor () -> Bool = { NetworkPathMonitor.shared.isSatisfied }
@@ -195,6 +196,7 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesReloadTask: Task<Void, Never>?
     @ObservationIgnored private var hermesReloadWanted = false
     @ObservationIgnored private var hermesDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var hermesNextChangeRead = ContinuousClock.now
     @ObservationIgnored private var hermesProjectsDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var hermesProjectsReadTask: Task<Void, Never>?
     @ObservationIgnored private var hermesProjectsReadWanted = false
@@ -2282,10 +2284,15 @@ final class SessionListViewModel {
 
     private func noteHermesChange() {
         guard let hermes else { return }
-        hermesDebounceTask?.cancel()
+        let wait = hermesNextChangeRead - .now
+        if wait > hermes.changeDebounce, hermesStatusTask == nil, let wire = hermesWire {
+            startHermesStatusRead(wire, after: hermes.changeDebounce)
+        }
+        guard hermesDebounceTask == nil else { return }
         hermesDebounceTask = Task { [weak self] in
-            guard (try? await Task.sleep(for: hermes.changeDebounce)) != nil, let self, !Task.isCancelled else { return }
+            guard (try? await Task.sleep(for: max(hermes.changeDebounce, wait))) != nil, let self, !Task.isCancelled else { return }
             self.hermesDebounceTask = nil
+            self.hermesNextChangeRead = .now + hermes.changeSpacing
             self.requestHermesReload()
         }
     }
