@@ -18,7 +18,7 @@ enum SourceHighlightLanguage {
         "plist": "xml"
     ]
 
-    static let supported: Set<String> = MarkdownHighlightPolicy.highlightrLanguages.union(["swift"])
+    static let supported: Set<String> = MarkdownHighlightPolicy.highlightrLanguages
 
     static func resolve(path: String, serverLanguage: String?) -> String? {
         let candidates = [serverLanguage, (path as NSString).pathExtension].compactMap { $0 }

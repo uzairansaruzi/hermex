@@ -7,8 +7,6 @@ with the iOS app.
   See LDSwiftEventSource-LICENSE.txt.
 - MarkdownUI / swift-markdown-ui 2.4.1
   See MarkdownUI-LICENSE.txt.
-- Splash 0.16.0
-  See Splash-LICENSE.txt.
 - Highlightr 2.3.0
   See Highlightr-LICENSE.txt.
 - SwiftMath 1.8.0

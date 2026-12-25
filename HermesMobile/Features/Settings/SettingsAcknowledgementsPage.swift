@@ -25,7 +25,6 @@ struct AcknowledgementNotice: Hashable {
         case "Pele": URL(staticString: "https://github.com/obsidianmd/pele")
         case "MarkdownUI": URL(staticString: "https://github.com/gonzalezreal/swift-markdown-ui")
         case "NetworkImage": URL(staticString: "https://github.com/gonzalezreal/NetworkImage")
-        case "Splash": URL(staticString: "https://github.com/JohnSundell/Splash")
         case "swift-cmark": URL(staticString: "https://github.com/swiftlang/swift-cmark")
         case "SwiftMath": URL(staticString: "https://github.com/mgriebling/SwiftMath")
         case "T3 Code": URL(staticString: "https://github.com/pingdotgg/t3code")

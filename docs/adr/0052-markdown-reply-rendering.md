@@ -36,9 +36,9 @@ MarkdownUI joins a paragraph's inline elements with `Text` `+`, which SwiftUI re
 
 Lives in: `HermesMobile/Features/Chat/MarkdownRenderer.swift`
 
-## Color Swift code with long lines with Highlightr
+## Color Swift code with Highlightr too
 
-Splash calls itself once for every character of a word, an operator or a run of spaces. In a release build about 460 characters fill the 512 KB stack of the background thread it runs on, and the app closes each time the chat opens. Swift code with a line over `maxSplashLineLength` (200 characters) therefore goes to Highlightr, which has no such limit.
+Splash used to color Swift code. It calls itself once for every character of a word, an operator or a run of spaces, so a word of about 460 characters filled the 512 KB stack of the background thread it ran on, and the app closed each time the chat opened. Highlightr has no such limit and colors every other language already.
 
 Lives in: `HermesMobile/Features/Chat/MarkdownRenderer.swift`
 
