@@ -17,6 +17,7 @@ final class KanbanScript<Request, Reply> {
     var count: Int { requests.count }
 
     func replies(_ results: [Result<Reply, Error>]) {
+        guard !results.isEmpty else { return }
         reply = { _, call in try results[min(call, results.count) - 1].get() }
     }
 

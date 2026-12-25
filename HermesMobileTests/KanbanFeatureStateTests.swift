@@ -1194,7 +1194,7 @@ final class KanbanFeatureStateTests: XCTestCase {
             .success(kanbanDecode(
                 #"{"boards":[{"slug":"main"},{"slug":"release"}],"current":"release","read_only":false}"#
             ))
-        ])
+        ], board: [.success(KanbanFixtures.richSnapshot)])
         let state = KanbanFeatureState(server: URL(string: "https://example.test")!, client: client)
         await state.load()
 
