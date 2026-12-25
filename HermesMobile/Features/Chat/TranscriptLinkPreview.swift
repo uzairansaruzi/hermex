@@ -23,7 +23,7 @@ enum TranscriptLinkPreviewExtractor {
 
         for match in matches {
             guard let url = match.url,
-                  isWebURL(url)
+                  InAppBrowserPolicy.opensInApp(url)
             else {
                 continue
             }
@@ -88,16 +88,6 @@ enum TranscriptLinkPreviewExtractor {
 
     private static func matches(_ pattern: String, in value: String) -> Bool {
         value.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
-    }
-
-    private static func isWebURL(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https"
-        else {
-            return false
-        }
-
-        return url.host?.isEmpty == false
     }
 
     private static let linkDetector = try? NSDataDetector(

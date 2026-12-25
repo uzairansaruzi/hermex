@@ -195,11 +195,6 @@ private struct ChatMarkdownView: View {
                 isStreaming: isStreaming,
                 baseSize: ChatTypography(dynamicTypeSize: dynamicTypeSize).markdownBaseSize
             ))
-            .markdownTextStyle {
-                ForegroundColor(Color(.appText))
-                BackgroundColor(nil)
-            }
-            .markdownCodeSyntaxHighlighter(.plainText)
             .markdownImageProvider(MarkdownWebImageProvider())
             .markdownInlineImageProvider(MarkdownWebImageProvider())
     }
@@ -774,8 +769,6 @@ actor MarkdownCodeHighlighter {
         return cache
     }()
     private var highlightrsByAppearance: [ColorScheme: Highlightr] = [:]
-
-    init() {}
 
     nonisolated func cachedHighlight(for request: MarkdownCodeHighlightRequest) -> NSAttributedString? {
         guard !request.isStreaming,

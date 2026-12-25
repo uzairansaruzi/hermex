@@ -236,7 +236,7 @@ final class TranscriptMediaPreviewViewModel {
     }
 
     private func writeTemporaryVideoFile(_ data: Data) throws -> URL {
-        let url = TemporaryFile.transcriptMedia.newURL(fileExtension: reference.videoFileExtension)
+        let url = TemporaryFile.transcriptMedia.newURL(fileExtension: reference.exportFileExtension ?? "mp4")
         try data.write(to: url, options: [.atomic])
         return url
     }
@@ -264,18 +264,5 @@ enum TranscriptMediaPreviewError: LocalizedError {
 
     var errorDescription: String? {
         String(localized: "Preview is not available for this media without a server session.")
-    }
-}
-
-extension TranscriptMediaReference {
-    var videoFileExtension: String {
-        switch source {
-        case let .remoteURL(url):
-            let ext = url.pathExtension.trimmingCharacters(in: .whitespacesAndNewlines)
-            return ext.isEmpty ? "mp4" : ext
-        case let .localPath(path):
-            let ext = URL(fileURLWithPath: path).pathExtension.trimmingCharacters(in: .whitespacesAndNewlines)
-            return ext.isEmpty ? "mp4" : ext
-        }
     }
 }

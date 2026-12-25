@@ -577,7 +577,7 @@ enum TranscriptMediaRemoteVideoPoster {
     ) async -> UIImage? {
         let mediaKey = TranscriptMediaImageCacheKey(namespace: cacheNamespace, reference: reference).cacheKey
         let posterKey = TranscriptVideoPoster.cacheKey(forMediaKey: mediaKey)
-        let fileExtension = reference.videoFileExtension
+        let fileExtension = reference.exportFileExtension ?? "mp4"
         return await cache.image(forKey: posterKey, generation: generation, retries: false) {
             await TranscriptVideoPoster.posterData(fromVideoData: data, fileExtension: fileExtension)
         }

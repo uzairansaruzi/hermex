@@ -497,7 +497,7 @@ final class ChatAttachmentCoordinator {
             )
             return await TranscriptVideoPoster.posterData(
                 fromVideoData: data,
-                fileExtension: reference.videoFileExtension
+                fileExtension: reference.exportFileExtension ?? "mp4"
             )
         }
         let data = try await client.transcriptMediaData(

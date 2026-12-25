@@ -105,17 +105,4 @@ extension TranscriptMediaReference {
         let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? String(localized: "Hermes Media") : trimmed
     }
-
-    var exportFileExtension: String? {
-        let fileExtension: String
-        switch source {
-        case let .remoteURL(url):
-            fileExtension = url.pathExtension
-        case let .localPath(path):
-            fileExtension = URL(fileURLWithPath: path).pathExtension
-        }
-
-        let normalized = fileExtension.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return normalized.isEmpty ? nil : normalized
-    }
 }

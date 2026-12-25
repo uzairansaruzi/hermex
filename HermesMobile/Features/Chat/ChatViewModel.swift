@@ -1874,7 +1874,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             }
             return await TranscriptVideoPoster.posterData(
                 fromVideoData: data,
-                fileExtension: reference.videoFileExtension
+                fileExtension: reference.exportFileExtension ?? "mp4"
             )
         }
         return nil
