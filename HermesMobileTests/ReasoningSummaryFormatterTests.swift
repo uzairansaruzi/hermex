@@ -73,5 +73,6 @@ final class ReasoningSummaryFormatterTests: XCTestCase {
         for text in ["3*4 + 5*6 = 42", "2**10 = 1024 and 2**5 = 32", "Compare src/**/*.swift and tests/*.swift"] {
             XCTAssertEqual(ReasoningSummaryFormatter.summary(for: text), text)
         }
+        XCTAssertEqual(ReasoningSummaryFormatter.latestThought(in: "**Planning**\n\n**Reading src/**"), "Reading src/")
     }
 }
