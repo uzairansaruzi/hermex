@@ -215,6 +215,23 @@ final class APIClientWorkspaceFileTests: APIClientTestCase {
     }
 
     @MainActor
+    func testFilePreviewShowsHEICAndTIFFPhotosAsImages() async throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }
+        let data = try XCTUnwrap(image.pngData())
+        let client = makeClient { request in
+            XCTAssertEqual(request.url?.path, "/api/file/raw")
+            return (try Self.rawResponse(for: request, headers: [:]), data)
+        }
+        for path in ["photo.HEIC", "photo.heif", "scan.tif", "scan.tiff"] {
+            let viewModel = try FilePreviewViewModel(files: makeFilePreviewFiles(client), path: path)
+
+            await viewModel.load()
+
+            guard case .image = viewModel.preview else { return XCTFail("\(path) shows no picture.") }
+        }
+    }
+
+    @MainActor
     func testFilePreviewOpensPDFInQuickLook() async throws {
         let pdf = Data("%PDF-fixture".utf8)
         var requestedPaths: [String] = []
