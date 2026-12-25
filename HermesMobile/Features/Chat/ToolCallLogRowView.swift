@@ -65,7 +65,6 @@ struct ToolCallDetailBodyView: View {
     @Environment(\.toolCallImageContext) private var imageContext
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCodeBlockLines = false
     @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     var expansion = TranscriptDisclosure()
 
     let toolCall: ToolCall
@@ -207,7 +206,7 @@ struct ToolCallDetailBodyView: View {
             Spacer(minLength: 0)
             ChatCopyButton(label: String(localized: "Copy Contents"), size: 32, glyphSize: 15) {
                 UIPasteboard.general.string = copyText()
-                ChatHaptics.copied(isEnabled: isHapticsEnabled)
+                AppHaptics.play(.light)
             }
             .accessibilityHint(title)
         }

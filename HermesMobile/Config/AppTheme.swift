@@ -217,11 +217,6 @@ enum PrimaryActionTintSettings {
     }
 }
 
-enum AppHaptics {
-    static let isEnabledKey = "appHaptics.isEnabled"
-    static let streamingPulseIsEnabledKey = "appHaptics.streamingPulse.isEnabled"
-}
-
 enum ResponseCompletionNotifications {
     static let isEnabledKey = "responseCompletionNotifications.isEnabled"
 }

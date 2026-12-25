@@ -22,7 +22,6 @@ struct GitDiffView: View {
     @State private var isShowingFileJump = false
     @State private var highlights = ReviewDiffHighlightModel()
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsLines = false
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
@@ -171,12 +170,12 @@ struct GitDiffView: View {
 
     private func toggleFile(_ fileID: String) {
         review.toggleFile(fileID)
-        ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
     }
 
     private func toggleViewed(_ fileID: String) {
         review.toggleViewed(fileID)
-        ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
     }
 
     private func handleLinePress(_ press: ReviewDiffLinePress) {
@@ -184,13 +183,13 @@ struct GitDiffView: View {
         case .tap: selection.tap(rowID: press.rowID, fileID: press.fileID)
         case .longPress: selection.longPress(rowID: press.rowID, fileID: press.fileID)
         }
-        ChatHaptics.diffLineSelected(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
     }
 
     private func addComment(_ comment: String) {
         guard let markdown = commentComposer.add(comment: comment) else { return }
         onAddToPrompt?(markdown)
-        ChatHaptics.addedToPrompt(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.light)
         selection.clear()
     }
 

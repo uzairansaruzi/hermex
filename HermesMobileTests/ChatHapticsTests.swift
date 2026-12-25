@@ -2,29 +2,8 @@ import XCTest
 @testable import HermesMobile
 
 final class ChatHapticsTests: XCTestCase {
-    @MainActor
-    func testHapticsRespectEnabledSetting() {
-        var feedback: [ChatHapticFeedback] = []
-
-        ChatHaptics.messageSent(isEnabled: false) { feedback.append($0) }
-        ChatHaptics.assistantResponseCompleted(isEnabled: false) { feedback.append($0) }
-        ChatHaptics.streamCancelled(isEnabled: false) { feedback.append($0) }
-        ChatHaptics.approvalSubmitted(.deny, isEnabled: false) { feedback.append($0) }
-        ChatHaptics.clarificationSubmitted(isEnabled: false) { feedback.append($0) }
-        ChatHaptics.configurationSelected(isEnabled: false) { feedback.append($0) }
-        ChatHaptics.destructiveConfirmationAccepted(isEnabled: false) { feedback.append($0) }
-        ChatHaptics.disclosureToggled(isEnabled: false) { feedback.append($0) }
-        ChatHaptics.scrolledToLatest(isEnabled: false) { feedback.append($0) }
-        ChatHaptics.copied(isEnabled: false) { feedback.append($0) }
-        ChatHaptics.gitActionFinished(succeeded: true, isEnabled: false) { feedback.append($0) }
-        ChatHaptics.streamingPulse(isEnabled: false) { feedback.append($0) }
-        ChatHaptics.autocompleteAccepted(isEnabled: false) { feedback.append($0) }
-
-        XCTAssertTrue(feedback.isEmpty)
-    }
-
     func testStreamingPulseThrottleAllowsOneTickPerInterval() {
-        var throttle = ChatHaptics.StreamingPulseThrottle()
+        var throttle = AppHaptics.StreamingPulseThrottle()
 
         XCTAssertTrue(throttle.shouldPulse(at: 10.0), "first token pulses immediately")
         XCTAssertFalse(throttle.shouldPulse(at: 10.1))

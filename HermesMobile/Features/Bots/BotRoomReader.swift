@@ -2,6 +2,16 @@ import CryptoKit
 import Foundation
 import Observation
 
+struct BotFeedback: Equatable {
+    let kind: AppHaptics.Feedback
+    let id: Int
+
+    init(_ kind: AppHaptics.Feedback, after previous: BotFeedback?) {
+        self.kind = kind
+        id = (previous?.id ?? 0) + 1
+    }
+}
+
 @MainActor @Observable final class BotRoomReader {
     enum Link: Equatable { case idle, connecting, live, stopped }
     let key: BotRoomKey
@@ -515,7 +525,7 @@ import Observation
             self.uncertainSend = nil; self.sending = nil
             if self.draft == request.text { self.draft = ""; self.reply = nil }
             self.publishLog()
-            self.feedback = BotFeedback(.sent, after: self.feedback)
+            self.feedback = BotFeedback(.light, after: self.feedback)
         })
     }
 
@@ -525,7 +535,7 @@ import Observation
                       validate: { guard self.status.stoppable > 0 else { throw BotFailure.stale } }, accept: { result in
             guard result["cancelled"].integer != nil else { throw BotFailure.unsupported }
             self.awaitingStop = true
-            self.feedback = BotFeedback(.stopped, after: self.feedback)
+            self.feedback = BotFeedback(.medium, after: self.feedback)
         })
     }
 
@@ -560,7 +570,7 @@ import Observation
             guard result[acknowledged].flag == true else { throw BotFailure.unsupported }
             if action.approval != nil, let choice {
                 ApprovalSummaries.shared.remove(summaryKey)
-                self.feedback = BotFeedback(.approved(choice), after: self.feedback)
+                self.feedback = BotFeedback(choice == .deny ? .warning : .light, after: self.feedback)
             }
         })
     }

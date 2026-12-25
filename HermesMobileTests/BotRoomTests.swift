@@ -960,11 +960,11 @@ import XCTest
         let action = try XCTUnwrap(reader.status.actions.first)
         reader.draft = "hello"
         await reader.send()
-        XCTAssertEqual(reader.feedback, BotFeedback(.sent, after: nil))
+        XCTAssertEqual(reader.feedback, BotFeedback(.light, after: nil))
         await reader.act(action, choice: .once)
-        XCTAssertEqual(reader.feedback?.event, .approved(.once))
+        XCTAssertEqual(reader.feedback?.kind, .light)
         await reader.stop()
-        XCTAssertEqual(reader.feedback?.event, .stopped)
+        XCTAssertEqual(reader.feedback?.kind, .medium)
         XCTAssertEqual(reader.feedback?.id, 3)
         reader.close()
 

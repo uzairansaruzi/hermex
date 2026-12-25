@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct GitBranchPickerButton: View {
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     let currentBranch: String
@@ -17,7 +16,7 @@ struct GitBranchPickerButton: View {
 
     var body: some View {
         Button {
-            HapticButtonHaptics.tap(isEnabled: isHapticsEnabled)
+            AppHaptics.play(.light)
             if horizontalSizeClass == .regular {
                 showsPicker = true
             } else {

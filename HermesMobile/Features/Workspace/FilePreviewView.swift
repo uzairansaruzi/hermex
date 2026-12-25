@@ -24,7 +24,6 @@ struct FilePreviewView: View {
     @State private var exportErrorMessage: String?
     @State private var saveConfirmationMessage: String?
     @State private var isSavingToPhotos = false
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsLines = false
 
     init(
@@ -213,7 +212,7 @@ struct FilePreviewView: View {
 
     private func copyToPasteboard(_ text: String) {
         UIPasteboard.general.string = text
-        ChatHaptics.copied(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.light)
     }
 
     @ViewBuilder

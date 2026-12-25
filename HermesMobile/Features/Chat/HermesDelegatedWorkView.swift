@@ -584,7 +584,6 @@ struct HermesDelegationCompletionCard: View {
 struct HermesDelegationResultsSheet: View {
     let completion: HermesDelegationCompletion
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
 
     var body: some View {
         NavigationStack {
@@ -632,7 +631,7 @@ struct HermesDelegationResultsSheet: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         UIPasteboard.general.string = completion.report
-                        ChatHaptics.copied(isEnabled: isHapticsEnabled)
+                        AppHaptics.play(.light)
                     } label: {
                         Label("Copy", systemImage: "doc.on.doc")
                     }

@@ -449,7 +449,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private(set) var runEndOutcome: ResponseCompletionOutcome = .completed
     @ObservationIgnored private var runEndRecordedAt: Date?
     private(set) var streamingHapticPulseTrigger = 0
-    private var streamingHapticPulseThrottle = ChatHaptics.StreamingPulseThrottle()
+    private var streamingHapticPulseThrottle = AppHaptics.StreamingPulseThrottle()
     private(set) var responseCompletionNeedsTranscriptRefresh = false
     private(set) var modelCatalogGroups: [ModelCatalogGroup] = []
     private(set) var agentCommands: [AgentCommand] = []

@@ -7,7 +7,6 @@ struct ClarificationRequestInset: View {
     let isResponding: Bool
     let isStopping: Bool
     let errorMessage: String?
-    let isHapticsEnabled: Bool
     let onSubmit: (String) -> Void
     let onStop: () -> Void
     let isComposerFocused: Bool
@@ -59,7 +58,7 @@ struct ClarificationRequestInset: View {
     private func setExpanded(_ expanded: Bool) {
         guard expanded != isExpanded else { return }
         onDismissKeyboard()
-        ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
         withAnimation(ChatMotion.clarificationToggle(reduceMotion: reduceMotion)) {
             isExpanded = expanded
         }
@@ -492,7 +491,6 @@ struct PendingRequestInset<Card: View>: View {
     let kind: ClarificationRequestBar.Kind
     let maximumExpandedHeight: CGFloat
     let isStopping: Bool
-    let isHapticsEnabled: Bool
     let onStop: () -> Void
     let isComposerFocused: Bool
     let onDismissKeyboard: () -> Void
@@ -571,7 +569,7 @@ struct PendingRequestInset<Card: View>: View {
     private func setExpanded(_ expanded: Bool) {
         guard expanded != isExpanded else { return }
         onDismissKeyboard()
-        ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
+        AppHaptics.play(.selection)
         withAnimation(ChatMotion.clarificationToggle(reduceMotion: reduceMotion)) {
             isExpanded = expanded
         }

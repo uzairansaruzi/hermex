@@ -13,7 +13,6 @@ struct ArchivedSessionsView: View {
     @State private var isSearching = false
     @AppStorage(SessionRowDisplaySettings.showMessageCountKey) private var showsSessionMessageCount = true
     @AppStorage(SessionRowDisplaySettings.showWorkspaceKey) private var showsSessionWorkspace = true
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
 
     init(server: URL) {
         self.server = server
@@ -196,7 +195,7 @@ struct ArchivedSessionsView: View {
         Task {
             let didUnarchive = await viewModel.unarchive(session)
             if didUnarchive {
-                SessionHaptics.archiveStateChanged(isEnabled: isHapticsEnabled)
+                AppHaptics.play(.light)
             }
         }
     }
@@ -204,7 +203,7 @@ struct ArchivedSessionsView: View {
     private func delete(_ session: SessionSummary) {
         Task {
             if await viewModel.delete(session, modelContext: modelContext) {
-                SessionHaptics.sessionDeleted(isEnabled: isHapticsEnabled)
+                AppHaptics.play(.warning)
             }
         }
     }

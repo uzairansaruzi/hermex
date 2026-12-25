@@ -6,7 +6,6 @@ struct FileBrowserView: View {
     let onAddToPrompt: ((String) -> Void)?
     let onMentionFile: ((WorkspaceFileMention) -> Void)?
     let onReturnToChat: (() -> Void)?
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
 
     private let files: (any WorkspaceFileClient)?
     private let search: FileWorkspaceSearch?
@@ -216,7 +215,7 @@ struct FileBrowserView: View {
         if let copyablePath = FilePreviewViewModel.copyablePath(path) {
             Button("Copy Path", systemImage: "link") {
                 UIPasteboard.general.string = copyablePath
-                ChatHaptics.copied(isEnabled: isHapticsEnabled)
+                AppHaptics.play(.light)
             }
             .tint(.swipeBackground(.systemGray))
         }
