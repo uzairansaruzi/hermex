@@ -14,6 +14,7 @@ struct AcknowledgementNotice: Hashable {
 
     var projectURL: URL? {
         switch name {
+        case "Bloub": URL(staticString: "https://github.com/jeremy-prt/bloub")
         case "DM Sans": URL(staticString: "https://github.com/googlefonts/dm-fonts")
         case "Highlightr": URL(staticString: "https://github.com/raspu/Highlightr")
         case "KeychainAccess": URL(staticString: "https://github.com/kishikawakatsumi/KeychainAccess")
@@ -27,6 +28,7 @@ struct AcknowledgementNotice: Hashable {
         case "Splash": URL(staticString: "https://github.com/JohnSundell/Splash")
         case "swift-cmark": URL(staticString: "https://github.com/swiftlang/swift-cmark")
         case "SwiftMath": URL(staticString: "https://github.com/mgriebling/SwiftMath")
+        case "T3 Code": URL(staticString: "https://github.com/pingdotgg/t3code")
         default: nil
         }
     }
@@ -40,6 +42,7 @@ struct AcknowledgementNotice: Hashable {
         case "DMSans": return "DM Sans"
         case "LucideIcons": return "Lucide icons"
         case "OpenBotAvatar": return "Open Bot Avatar"
+        case "T3Code": return "T3 Code"
         default: return name
         }
     }

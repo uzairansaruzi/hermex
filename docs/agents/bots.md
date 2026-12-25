@@ -882,7 +882,8 @@ pinned tiles, rooms, chips and the Live Activity avatar keep the pinned expressi
 Reduce Motion, the shape and expression picker tiles, photos and the extensions
 render one still frame; inbox rows and pinned tiles blink.
 The drawn face's rest `expression` (sixteen Bloub-derived eye geometries in
-`BotAvatarExpression`) is a Hermex-owned key in the same look object: Desktop's
+`BotAvatarExpression`, in Bloub's units of body radius and degrees, which
+`BotAvatarMarkView` scales onto the mark) is a Hermex-owned key in the same look object: Desktop's
 `saveBotMeta` spreads server keys into its local copy and re-sends the whole
 object, so the key survives a Desktop save, and Desktop ignores it when drawing.
 Unknown values read as neutral.

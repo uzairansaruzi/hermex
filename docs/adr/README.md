@@ -38,5 +38,3 @@ Lives in: `HermesMobile/Networking/Hermes/HermesKanbanClient.swift`
 - Changing code a decision covers changes the decision in the same PR. A decision that
   no longer holds is deleted, not marked superseded: git has the history.
 - A new decision joins the subject it belongs to before it starts a new file.
-- The first records came from the comments that used to hold these decisions, sorted out
-  by the `delete-comment` skill.
