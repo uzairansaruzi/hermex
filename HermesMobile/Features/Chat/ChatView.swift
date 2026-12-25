@@ -2270,7 +2270,8 @@ struct ChatView: View {
                                                  loadEarlier: loadEarlierChatOutputs,
                                                  showInChat: showChatOutput),
                     onAddToPrompt: reviewCommentHook,
-                    onMentionFile: fileMentionHook
+                    onMentionFile: fileMentionHook,
+                    onReturnToChat: { showsChatFiles = false }
                 )
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {

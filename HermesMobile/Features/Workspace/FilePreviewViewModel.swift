@@ -166,7 +166,9 @@ final class FilePreviewViewModel {
         }
     }
 
-    private static let rasterImageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "ico", "bmp"]
+    private static let rasterImageExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "heic", "heif", "tif", "tiff"
+    ]
 
     private static func pathExtension(of path: String) -> String {
         URL(fileURLWithPath: path).pathExtension.lowercased()
