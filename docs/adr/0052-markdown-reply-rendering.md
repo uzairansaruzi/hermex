@@ -22,6 +22,14 @@ Find matches the complete line and maps the UTF-16 ranges back into each segment
 
 Lives in: `HermesMobile/Features/Chat/MarkdownRenderer.swift`, `HermesMobile/Features/Chat/ResponseTextSelection.swift`, `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
 
+## Draw code eight lines at a time
+
+With one `Text` per line, every streamed update measured every line of the block again: 17 ms per update in the first 3 KB and 42 ms past 9 KB on the iPhone 17e simulator. `CodeLineRuns` joins up to eight lines into one `Text`, which keeps those at 15 and 22 ms. A line over 80 characters stays alone, in its own segments.
+
+Eight is the limit because of the texture size above. Eight 80-character lines, wrapped at the largest code size, are about 7,000 pixels tall. Twenty-four are about 21,000, and they disappeared.
+
+Lives in: `HermesMobile/Features/Chat/MarkdownRenderer.swift`
+
 ## Cap inline elements per markdown paragraph
 
 MarkdownUI joins a paragraph's inline elements with `Text` `+`, which SwiftUI resolves recursively; about 600 overflow an iPhone's 1 MB main-thread stack (#1333). `MarkdownContentRenderingPolicy.maxInlineElementsPerParagraph` is 300, and a paragraph over it (`hasTooManyInlineElements`) renders as one `Text`.

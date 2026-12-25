@@ -117,6 +117,33 @@ final class ResponseSelectionTests: XCTestCase {
         XCTAssertFalse(controller.input.selectionRects(for: try XCTUnwrap(controller.input.selectedTextRange)).isEmpty)
     }
 
+    func testCodeLinesKeepTheirTextAndPlaceAroundBlankAndLongLines() async throws {
+        let long = String(repeating: "abcdefghi ", count: 12)
+        let code = ["first = 1", "", "third = 3", long, "fifth = 5"]
+        let controller = ResponseSelectionController()
+        controller.loadViewIfNeeded()
+        controller.host.rootView = AnyView(MarkdownRenderer(content: "```\n\(code.joined(separator: "\n"))\n```")
+            .responseSelectionDocument(controller.scope))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 400))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        await render(window)
+        await render(window)
+        let input = controller.input
+        input.selectAll(nil)
+        let text = try XCTUnwrap(input.text(in: XCTUnwrap(input.selectedTextRange))) as NSString
+        XCTAssertEqual(text.components(separatedBy: "\n").map { $0 == " " ? "" : $0 }.prefix(code.count), code[...])
+
+        let rects = try ["first", "third", "fifth"].map { word in
+            try XCTUnwrap(input.selectionRects(for: ResponseTextRange(text.range(of: word))).first).rect
+        }
+        XCTAssertEqual(rects[1].minX, rects[0].minX, accuracy: 0.5)
+        XCTAssertEqual(rects[2].minX, rects[0].minX, accuracy: 0.5)
+        XCTAssertEqual(rects[1].minY - rects[0].minY, rects[2].minY - rects[1].minY, accuracy: 1)
+        XCTAssertGreaterThan(rects[1].minY - rects[0].minY, rects[0].height)
+    }
+
     func testRenderedGlyphOffsetsMatchUTF16IncludingEmojiAndCombiningCharacters() async throws {
         let text = "A 👩🏽‍💻 é שלום"
         let controller = ResponseSelectionController()
