@@ -19,6 +19,17 @@ struct HermesTranscriptHistory: Equatable {
 
     func holds(_ id: Int) -> Bool { ids.contains(id) }
 
+    func limit(adding turn: [Int]) -> Int? {
+        guard !rows.isEmpty, !turn.isEmpty, turn.count < HermesREST.transcriptPageSize, !isPartial, !needsRecount,
+              rows.allSatisfy({ $0["display_metadata"]["_queued_prompt"] == .null }) else { return nil }
+        return turn.count + 1
+    }
+
+    func rows(adding turn: [Int], from page: [BotJSON]) -> [BotJSON]? {
+        guard let last = rows.last, page.first == last, page.dropFirst().map(Self.id) == turn else { return nil }
+        return rows + page.dropFirst()
+    }
+
     mutating func mergeNewest(_ fresh: [BotJSON], reachedStart: Bool) {
         isPartial = !reachedStart && fresh.count < HermesREST.transcriptPageSize
         var seen = Set<Int>()

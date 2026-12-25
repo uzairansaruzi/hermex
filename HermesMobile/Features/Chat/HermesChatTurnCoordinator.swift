@@ -192,7 +192,7 @@ struct HermesLostTurn: Equatable {
     private(set) var needsSignIn = false
     @ObservationIgnored private var history = HermesTranscriptHistory()
     @ObservationIgnored private var historyFailure: Error?
-    @ObservationIgnored private var historyTurns = 0
+    @ObservationIgnored private var historyRead = (attempt: 0, turns: 0)
     @ObservationIgnored private var savedTurn: SavedTurn?
     @ObservationIgnored private var rebuiltRunningTurn = false
     @ObservationIgnored private var historyRefresh: Task<Void, Never>?
@@ -371,11 +371,13 @@ struct HermesLostTurn: Equatable {
     private struct SavedTurn {
         let promptRowID: Int?
         let replyRowID: Int?
+        let rowIDs: [Int]
         let complete: Bool
 
         init(_ receipt: BotJSON) {
             promptRowID = receipt["user_row_id"].integer
             replyRowID = receipt["final_assistant_row_id"].integer
+            rowIDs = receipt["row_ids"].list?.compactMap(\.integer) ?? []
             complete = receipt["complete"].flag == true && replyRowID != nil
         }
     }
@@ -1586,7 +1588,7 @@ struct HermesLostTurn: Equatable {
             let fresh = opensSettledChat ? try await openingRows(attempt: attempt)
                 : try await newestRows(attempt: attempt, through: startedAt)
             history.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
-            historyTurns = turns
+            historyRead = (attempt, turns)
             historyFailure = nil
         } catch {
             guard attempt == engine.generation, !Task.isCancelled else { return }
@@ -1594,12 +1596,21 @@ struct HermesLostTurn: Equatable {
         }
     }
 
+    private func settledRows(adding turn: SavedTurn?, attempt: Int, turns: Int) async throws -> (rows: [BotJSON], reachedStart: Bool) {
+        if let turn, turn.complete, !rebuiltRunningTurn, historyRead == (attempt, turns - 1),
+           let limit = history.limit(adding: turn.rowIDs) {
+            let page = try await self.page(at: 0, limit: limit, attempt: attempt)
+            if let rows = history.rows(adding: turn.rowIDs, from: page) { return (rows, !history.hasOlder) }
+        }
+        return try await newestRows(attempt: attempt)
+    }
+
     private func refreshHistory(after startedAt: Double?, receipt: SavedTurn?, replacing liveReplyID: String?) {
         let attempt = engine.generation, turns = turnsStarted
         historyRefresh?.cancel()
         historyRefresh = Task { [weak self] in
-            guard let fresh = try? await self?.newestRows(attempt: attempt), let self, !Task.isCancelled,
-                  attempt == self.engine.generation, turns == self.turnsStarted, self.isIdle else { return }
+            guard let fresh = try? await self?.settledRows(adding: receipt, attempt: attempt, turns: turns), let self,
+                  !Task.isCancelled, attempt == self.engine.generation, turns == self.turnsStarted, self.isIdle else { return }
             var merged = self.history
             merged.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
             let transcript = self.historyTranscript(from: merged)
@@ -1609,7 +1620,7 @@ struct HermesLostTurn: Equatable {
                 guard self.settledPrompt(startedAt: startedAt, in: transcript) != nil else { return }
             }
             self.history = merged
-            self.historyTurns = turns
+            self.historyRead = (attempt, turns)
             self.historyFailure = nil
             self.rebuiltRunningTurn = false
             if let liveReplyID {
@@ -1664,11 +1675,11 @@ struct HermesLostTurn: Equatable {
         guard history.hasOlder, engine.connectionState == .connected else { return false }
         let attempt = engine.generation, turns = turnsStarted
         do {
-            if historyTurns != turns || !isIdle || history.needsRecount {
+            if historyRead.turns != turns || !isIdle || history.needsRecount {
                 let fresh = try await newestRows(attempt: attempt)
                 if turns == turnsStarted, isIdle {
                     history.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
-                    historyTurns = turns
+                    historyRead = (attempt, turns)
                     historyFailure = nil
                     delegate?.hermesReplaceTranscript(historyTranscript())
                     guard history.hasOlder else { return false }

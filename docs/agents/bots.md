@@ -86,7 +86,8 @@ the snapshot's in-flight prompt and reply after them, and drops the held deltas 
 already holds after the replayed text (the host appends each delta there before emitting
 it); a continuous reattach applies the replayed frames instead, so a return from the
 background repeats nothing. A `message.complete` whose `persisted_turn` (0.21.5) is
-`complete` re-reads the newest rows once the turn ends, so its rows take their ids in place (positional render ids from a high base keep every row where it was; an
+`complete` reads that turn's rows once the turn ends, or the newest page when they may not
+directly follow the rows held (ADR 0046), so its rows take their ids in place (positional render ids from a high base keep every row where it was; an
 older page moves the base back), unless a send or another turn started meanwhile. Background
 cards and local slash output (a goal's notice) are the chat's own: each stays after the row it
 followed, or last when that row was a streamed one.

@@ -22,6 +22,20 @@ A chat with an offline copy keeps its saved rows above the first new one, and th
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`, `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
 
+## Read only a finished turn's rows when they follow the rows held
+
+Every turn's end re-read the newest 100 rows, tool output included, so that the reply took its saved id. A `complete` receipt (`message.complete`'s `persisted_turn`) names every row the turn saved in `row_ids`, so `HermesChatTurnCoordinator.settledRows` reads that many and one more. When the first of them is the last row held, unchanged, and the rest are exactly those ids, they go after the rows held. Otherwise it reads the newest rows as before: a compaction gives every row a new id, and an undo, a model switch or a row another client saved changes which one comes before the turn.
+
+That check can't see a change further up, so a turn's end goes straight to the newest rows when:
+
+- the rows held were last read on an earlier connection, or an earlier turn since was not read
+- the newest page is still loading, an edit cut rows, or a rebuild laid out the running turn
+- a row held is a queued prompt (`display_metadata._queued_prompt`): a dashboard saves the prompt when it accepts it, then hides that row and saves another when the turn starts, so the chat would show both
+
+The rows held go through `mergeNewest` with the new ones, so `HermesNewestCoverage` still spans all of them for the offline copy.
+
+Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`, `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`
+
 ## Keep Jump to Prompt outside the live history
 
 Both the pinned dashboard and gateway Webapp serve `timeline` and `messages/around` ([#1742](https://github.com/uzairansaruzi/hermex/issues/1742)). The pin's `persistence/sqlite/conversation/_store/timeline.py` can keep a prompt's original row as its cursor while returning the current copy's `row_id` after compaction. Follow `next_cursor` verbatim.

@@ -399,6 +399,44 @@ import Observation
         XCTAssertEqual(chat.model.displayedTranscriptMessages.map(\.renderID), positions, "no row moves")
     }
 
+    func testATurnsEndReadsOnlyItsRowsOnceThePageIsWholeAndUntilAReconnect() async {
+        let chat = await openChat(pages: [0: (1...160).map(alternating)], loadsRestOfNewestPage: false)
+        await runTurn(in: chat, from: 1, rows: 161...162, saved: (1...162).map(alternating))
+        await runTurn(in: chat, from: 4, rows: 163...164, saved: (1...164).map(alternating))
+        XCTAssertEqual(chat.pages.limits, [20, 100, 3])
+
+        chat.host.next("session.events.since", .init(result: BotFixtureWire.replay(latest: 6)))
+        chat.turn.engine.suspend()
+        await chat.model.reconnectStreamIfNeeded()
+        await runTurn(in: chat, from: 7, rows: 165...166, saved: (1...166).map(alternating))
+        XCTAssertEqual(chat.pages.limits, [20, 100, 3, 100])
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(63...166))
+    }
+
+    func testAQueuedPromptTheHostSavedAgainForItsTurnShowsOnce() async {
+        let queued = row(2, "user", "Next", ["display_metadata": .object(["_queued_prompt": .bool(true)])])
+        let chat = await openChat(pages: [0: [row(1, "user", "Hi"), queued, row(3, "assistant", "Hello.")]])
+        await runTurn(in: chat, from: 1, rows: 4...5, saved: [
+            row(1, "user", "Hi"), row(3, "assistant", "Hello."), row(4, "user", "Next"), row(5, "assistant", "Done.")
+        ])
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), [1, 3, 4, 5])
+    }
+
+    private func runTurn(in chat: Chat, from seq: Int, rows: ClosedRange<Int>, saved: [BotJSON]) async {
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+        _ = await chat.model.sendMessage("Next")
+        chat.pages.set(0, saved)
+        chat.receive(event(seq, "message.start"))
+        chat.receive(event(seq + 1, "message.complete", ["status": .string("complete"), "text": .string("Done."),
+                                                         "persisted_turn": .object([
+                                                             "row_ids": .array(rows.map { .number(Double($0)) }), "complete": .bool(true),
+                                                             "user_row_id": .number(Double(rows.lowerBound)),
+                                                             "final_assistant_row_id": .number(Double(rows.upperBound))
+                                                         ])]))
+        chat.receive(event(seq + 2, "session.info", ["running": .bool(false)]))
+        await waitUntil("saved rows") { chat.model.messages.last?.rowID == rows.upperBound }
+    }
+
     func testLoadingEarlierAfterAnUnreadTurnReadsTheNewestRowsFirst() async {
         let chat = await openChat(pages: [0: (101...200).map(alternating)])
         _ = chat.model.appendLocalNoticeMessage("Goal: ship the release")
@@ -988,11 +1026,12 @@ import Observation
     private final class Pages: @unchecked Sendable {
         private let lock = NSLock()
         private var pages: [Int: [BotJSON]]
-        private var asked: [Int] = []
+        private var asked: [(offset: Int, limit: Int)] = []
 
         init(_ pages: [Int: [BotJSON]]) { self.pages = pages }
 
-        var offsets: [Int] { lock.withLock { asked } }
+        var offsets: [Int] { lock.withLock { asked.map(\.offset) } }
+        var limits: [Int] { lock.withLock { asked.map(\.limit) } }
         func set(_ offset: Int, _ rows: [BotJSON]) { lock.withLock { pages[offset] = rows } }
 
         func answer(_ request: URLRequest) -> HermesHostFixture.Reply? {
@@ -1001,7 +1040,7 @@ import Observation
                   let offset = query.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
                   let limit = query.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) else { return nil }
             return lock.withLock {
-                asked.append(offset)
+                asked.append((offset, limit))
                 guard let start = pages.keys.filter({ $0 <= offset && offset < $0 + 100 }).max(), let page = pages[start]
                 else { return .json(500, .object(["detail": .string("unavailable")])) }
                 let rows = Array(page.dropLast(offset - start).suffix(limit))
