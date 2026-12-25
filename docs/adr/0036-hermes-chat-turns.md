@@ -15,9 +15,10 @@ first (#1012).
 Settled history comes from REST transcript pages (#1047), at most 100 rows at a time, newest
 first; a settled chat opens on fewer (ADR 0046).
 An attach's rebuild signal (a gap, a reset replay, a new runtime) re-reads the newest rows,
-back to the rows held, and lays the snapshot's in-flight turn after them; a turn the host
-saved in full re-reads them so its rows take their durable ids, as does a turn's end after a
-running turn's rebuild (#1531).
+back to the rows held, and lays the snapshot's in-flight turn after them, as does a turn's
+end after a running turn's rebuild (#1531). A turn the host saved in full reads its own rows,
+or the newest ones when they may not follow the rows held (ADR 0046), so they take their
+durable ids.
 
 A turn's identity is the stored key plus the host's `turn_started_at`, in place of a webui
 stream id. A turn starts at `message.start`, an accepted send or a running snapshot, and
