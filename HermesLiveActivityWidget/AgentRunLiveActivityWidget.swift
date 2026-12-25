@@ -173,7 +173,7 @@ private struct AgentRunLockScreenView: View {
             } else if !isBot, context.presentedState.responseExcerpt.isEmpty {
                 let chips = context.presentedState.detailChips
                 if !chips.isEmpty { AgentRunChipRow(chips: chips, isDimmed: false) }
-            } else {
+            } else if !context.presentedState.responseExcerpt.isEmpty {
                 transcriptPanel
             }
         }
@@ -244,7 +244,7 @@ private struct AgentRunLockScreenView: View {
 
     private var transcriptPanel: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(excerptText)
+            Text(context.presentedState.responseExcerpt)
                 .font(.caption)
                 .foregroundStyle(palette.secondaryText)
                 .lineLimit(2)
@@ -258,18 +258,6 @@ private struct AgentRunLockScreenView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .stroke(palette.stroke, lineWidth: 1)
         )
-    }
-
-    private var excerptText: String {
-        if !context.presentedState.responseExcerpt.isEmpty {
-            return context.presentedState.responseExcerpt
-        }
-
-        if context.presentedState.isFinal {
-            return "Response is ready to review."
-        }
-
-        return "Waiting for the next agent update."
     }
 }
 

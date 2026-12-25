@@ -220,7 +220,7 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
                 self.videoInput.map { Self.startAtWideAngleFraming($0.device) }
                 self.publish(status: .ready, ifActive: token)
             } catch {
-                self.publish(status: .failed("Camera switching failed."), ifActive: token)
+                self.publish(status: .failed(String(localized: "Camera switching failed.")), ifActive: token)
             }
         }
     }
@@ -242,7 +242,7 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
             } catch HermexAttachmentCameraError.cameraUnavailable {
                 self.publish(status: .unavailable, ifActive: token)
             } catch {
-                self.publish(status: .failed("Camera could not start."), ifActive: token)
+                self.publish(status: .failed(String(localized: "Camera could not start.")), ifActive: token)
             }
         }
     }
@@ -328,7 +328,7 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
                         if !self.session.isRunning { self.session.startRunning() }
                         self.publish(status: .ready, ifActive: token)
                     } else {
-                        self.publish(status: .failed("Camera became unavailable."), ifActive: token)
+                        self.publish(status: .failed(String(localized: "Camera became unavailable.")), ifActive: token)
                     }
                 }
             }
@@ -373,7 +373,7 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
                 self.status = .ready
             }
             if case .failure = result {
-                self.captureErrorMessage = "Photo capture failed. Try again."
+                self.captureErrorMessage = String(localized: "Photo capture failed. Try again.")
             }
             let completion = self.captureCompletion
             self.captureCompletion = nil
@@ -613,7 +613,7 @@ struct HermexAttachmentCameraPanel: View {
 
     private func cameraControl(
         systemImage: String,
-        label: String,
+        label: LocalizedStringKey,
         enabled: Bool = true,
         action: @escaping () -> Void
     ) -> some View {
@@ -631,7 +631,7 @@ struct HermexAttachmentCameraPanel: View {
         .accessibilityLabel(label)
     }
 
-    private func cameraMessage(_ title: String, detail: String? = nil) -> some View {
+    private func cameraMessage(_ title: LocalizedStringKey, detail: String? = nil) -> some View {
         VStack(spacing: 8) {
             Image(systemName: "camera.fill")
                 .font(AppFont.title())

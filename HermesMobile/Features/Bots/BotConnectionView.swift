@@ -119,7 +119,7 @@ import Observation
                 Text("Copy a prompt for your Hermes agent. It will check your setup and help you find the right address and sign-in details.")
                     .font(AppFont.subheadline()).foregroundStyle(.appSecondary)
                 Button(copiedPrompt ? String(localized: "Copied") : String(localized: "Copy setup prompt"), systemImage: "doc.on.doc") {
-                    UIPasteboard.general.string = BotConnectionSetup.prompt
+                    UIPasteboard.general.string = setup.prompt
                     copiedPrompt = true
                 }
                 DisclosureGroup("Manual setup") {
@@ -572,17 +572,20 @@ extension BotHostStatus {
         await Task { await discard(old) }.value
     }
 
-    static let prompt = """
-    Help me connect the Hermex iPhone app to my existing Hermes dashboard for Bots and notifications. Hermex already connects to hermes-webui, but this is a separate direct dashboard connection.
+    var prompt: String {
+        let webui = isServerSignIn ? "" : " Hermex already connects to hermes-webui, but this is a separate direct dashboard connection."
+        return """
+        Help me connect the Hermex iPhone app to my existing Hermes dashboard for Bots and notifications.\(webui)
 
-    Inspect this machine's Hermes installation and current dashboard/Desktop setup first. Check the installed version's supported setup instructions and whether its dashboard supports username/password sign-in and Bot chats. Reuse the backend and Profile storage already used by my bots; do not start a second backend against the same storage.
+        Inspect this machine's Hermes installation and current dashboard/Desktop setup first. Check the installed version's supported setup instructions and whether its dashboard supports username/password sign-in and Bot chats. Reuse the backend and Profile storage already used by my bots; do not start a second backend against the same storage.
 
-    Find the dashboard address reachable from my iPhone, including scheme and port, and the sign-in username. A localhost address only works on this machine, so ask whether I use LAN, Tailscale/VPN or an existing HTTPS tunnel when needed. Do not assume the WebUI address or login is the dashboard's.
+        Find the dashboard address reachable from my iPhone, including scheme and port, and the sign-in username. A localhost address only works on this machine, so ask whether I use LAN, Tailscale/VPN or an existing HTTPS tunnel when needed. Do not assume the WebUI address or login is the dashboard's.
 
-    Tell me whether I should use my existing dashboard password. Do not print secrets, invent credentials or claim to recover a hashed password. If setup or a password reset is needed, explain the exact changes and ask me before changing credentials, starting/restarting services, installing anything, or changing network exposure. Help me set up the supported connection after I approve.
+        Tell me whether I should use my existing dashboard password. Do not print secrets, invent credentials or claim to recover a hashed password. If setup or a password reset is needed, explain the exact changes and ask me before changing credentials, starting/restarting services, installing anything, or changing network exposure. Help me set up the supported connection after I approve.
 
-    Finish with the Hermes address and username to enter in Hermex, where to obtain or set the password, and any remaining steps. Do not claim the iPhone can connect until reachability and authenticated dashboard access have been checked.
-    """
+        Finish with the Hermes address and username to enter in Hermex, where to obtain or set the password, and any remaining steps. Do not claim the iPhone can connect until reachability and authenticated dashboard access have been checked.
+        """
+    }
 }
 
 struct BotConnectionWelcomeView: View {
