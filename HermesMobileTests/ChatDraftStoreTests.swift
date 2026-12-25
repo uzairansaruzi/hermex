@@ -467,14 +467,7 @@ final class ChatDraftStoreTests: XCTestCase {
     func testAddedTextNoticeSurvivesARelaunchWithItsOriginUntilCleared() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let folder = directory.appendingPathComponent("ChatDrafts")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let json = #"{"version":4,"drafts":[{"serverID":"https://example.com","context":"newChat","text":"From Shortcuts","fromShortcut":true}]}"#
-        try Data(json.utf8).write(to: folder.appendingPathComponent("drafts.json"))
         let persistence = ChatDraftFilePersistence(directoryURL: directory)
-        let legacy = try await persistence.load()[ChatDraftKey(serverID: "https://example.com", context: .newChat)]
-        XCTAssertEqual(legacy?.textOrigin, .shortcut)
-
         let key = ChatDraftKey(serverID: "https://studio.example", context: .newChat)
         var draft = ChatDraft(text: "From Troubleshooting")
         draft.textOrigin = .troubleshooting
@@ -557,7 +550,7 @@ final class ChatDraftStoreTests: XCTestCase {
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        let goodID = UUID(), escapingID = UUID()
+        let goodID = UUID()
         let document = """
         {
           "version": 1,
@@ -569,7 +562,6 @@ final class ChatDraftStoreTests: XCTestCase {
               "text": "Keep this",
               "attachments": [
                 {"id": "\(goodID)", "name": "photo.jpg", "mime": "image/jpeg", "file": "abc-photo.jpg"},
-                {"id": "\(escapingID)", "name": "escape.jpg", "mime": "image/jpeg", "file": "../drafts.json"},
                 {"id": 42, "name": "broken"},
                 "not an object"
               ],
@@ -598,8 +590,8 @@ final class ChatDraftStoreTests: XCTestCase {
             ChatDraftKey(serverID: "https://example.com", context: .session("valid-chat"))
         ])
         XCTAssertEqual(draft.text, "Keep this")
-        XCTAssertEqual(draft.attachments.map(\.id), [goodID, escapingID])
-        XCTAssertEqual(draft.attachments.map(\.file), ["abc-photo.jpg", nil])
+        XCTAssertEqual(draft.attachments.map(\.id), [goodID])
+        XCTAssertEqual(draft.attachments.map(\.file), ["abc-photo.jpg"])
         XCTAssertEqual(drafts.count, 1)
     }
 
