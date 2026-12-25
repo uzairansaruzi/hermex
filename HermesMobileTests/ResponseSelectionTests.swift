@@ -117,6 +117,61 @@ final class ResponseSelectionTests: XCTestCase {
         XCTAssertFalse(controller.input.selectionRects(for: try XCTUnwrap(controller.input.selectedTextRange)).isEmpty)
     }
 
+    func testCodeLinesKeepTheirTextAndPlaceAroundBlankAndLongLines() async throws {
+        let long = String(repeating: "abcdefghi ", count: 12)
+        let short = (5...20).map { "line\($0) = \($0)" }
+        let code = ["line1 = 1", "", "line3 = 3", long] + short
+        let input = await selectionInput(for: "```\n\(code.joined(separator: "\n"))\n```")
+        XCTAssertLessThan(input.leaves.allObjects.count, code.count / 2, "Each view adds to the cost of every streamed update")
+        input.selectAll(nil)
+        let text = try XCTUnwrap(input.text(in: XCTUnwrap(input.selectedTextRange))) as NSString
+        XCTAssertEqual(text.components(separatedBy: "\n").map { $0 == " " ? "" : $0 }.prefix(code.count), code[...])
+
+        let rects = try ([1, 3] + (5...20)).map { line in
+            try XCTUnwrap(input.selectionRects(for: ResponseTextRange(text.range(of: "line\(line) "))).first).rect
+        }
+        let rowHeight = (rects[1].minY - rects[0].minY) / 2
+        XCTAssertGreaterThan(rowHeight, rects[0].height)
+        XCTAssertEqual(rects[2].minY - rects[1].minY, rowHeight * 2, accuracy: 1)
+        for (above, below) in zip(rects.dropFirst(2), rects.dropFirst(3)) {
+            XCTAssertEqual(below.minY - above.minY, rowHeight, accuracy: 1)
+            XCTAssertEqual(below.minX, rects[0].minX, accuracy: 0.5)
+        }
+    }
+
+    func testLargeWrappedCodeIsDrawnInPiecesSmallEnoughToShow() async throws {
+        let suite = "code-pieces-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: CodeDisplaySettings.wrapsLinesKey)
+        defaults.set(CodeDisplaySettings.customSizeRange.upperBound, forKey: CodeDisplaySettings.customSizeKey)
+        let code = Array(repeating: String(repeating: "界", count: 80), count: 8) + Array(repeating: "}", count: 100)
+        let nested = (["```"] + code + ["```"]).map { "      " + $0 }.joined(separator: "\n")
+
+        let input = await selectionInput(for: "- one\n  - two\n    - three\n\n" + nested, width: 358, defaults: defaults)
+
+        let tallest = try XCTUnwrap(input.leaves.allObjects.map(\.bounds.height).max())
+        XCTAssertGreaterThan(tallest, 300, "The sample must wrap at the largest size")
+        XCTAssertLessThan(tallest * 3, 8_000, "iOS leaves out a text view taller than about 8,000 pixels")
+    }
+
+    private func selectionInput(
+        for markdown: String, width: CGFloat = 390, defaults: UserDefaults = .standard
+    ) async -> ResponseSelectionInput {
+        let controller = ResponseSelectionController()
+        controller.loadViewIfNeeded()
+        controller.host.rootView = AnyView(MarkdownRenderer(content: markdown)
+            .defaultAppStorage(defaults)
+            .responseSelectionDocument(controller.scope))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 900))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        addTeardownBlock { @MainActor in window.isHidden = true }
+        await render(window)
+        await render(window)
+        return controller.input
+    }
+
     func testRenderedGlyphOffsetsMatchUTF16IncludingEmojiAndCombiningCharacters() async throws {
         let text = "A 👩🏽‍💻 é שלום"
         let controller = ResponseSelectionController()

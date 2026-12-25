@@ -374,7 +374,6 @@ private struct ChatCodeBlock: View {
     private func styledCodeText(fixedHorizontal: Bool) -> some View {
         codeText
             .fixedSize(horizontal: fixedHorizontal, vertical: true)
-            .relativeLineSpacing(.em(0.18))
             .markdownTextStyle {
                 FontFamilyVariant(.monospaced)
                 FontSize(.em(0.84))
@@ -568,11 +567,11 @@ private struct PlainCodeBlockText: View {
     @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
 
     private var lines: [MarkdownPlainCodeLine] {
-        MarkdownPlainCodeFormatter.lines(in: content)
+        MarkdownPlainCodeFormatter.joinedLines(in: content)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: CodeLineRuns.lineSpacing) {
             ForEach(lines) { line in
                 if wraps {
                     let text = line.segments.map(\.text).joined()
@@ -588,6 +587,7 @@ private struct PlainCodeBlockText: View {
                 }
             }
         }
+        .lineSpacing(CodeLineRuns.lineSpacing)
         .font(ChatTypography(dynamicTypeSize: dynamicTypeSize).codeFont(customSize: customCodeSize))
         .foregroundStyle(.appPrimary)
     }
@@ -601,11 +601,11 @@ private struct HighlightedCodeBlockText: View {
     @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
 
     private var lines: [MarkdownAttributedCodeLine] {
-        MarkdownAttributedCodeFormatter.lines(in: content)
+        MarkdownAttributedCodeFormatter.joinedLines(in: content)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: CodeLineRuns.lineSpacing) {
             ForEach(lines) { line in
                 if wraps {
                     combinedText(for: line)
@@ -620,6 +620,7 @@ private struct HighlightedCodeBlockText: View {
                 }
             }
         }
+        .lineSpacing(CodeLineRuns.lineSpacing)
         .font(ChatTypography(dynamicTypeSize: dynamicTypeSize).codeFont(customSize: customCodeSize))
     }
 
@@ -651,6 +652,28 @@ struct MarkdownAttributedCodeSegment: Identifiable {
     let attributedText: NSAttributedString
 }
 
+enum CodeLineRuns {
+    static let maxLines = 8
+    static let maxLength = 240
+    static let lineSpacing: CGFloat = 3
+
+    static func joined<Line>(_ lines: [Line], shortLength: (Line) -> Int?, join: ([Line]) -> Line) -> [Line] {
+        var runs: [[Line]] = []
+        var room = 0
+        for line in lines {
+            let length = shortLength(line)
+            if let length, length <= room, let last = runs.indices.last, runs[last].count < maxLines {
+                runs[last].append(line)
+                room -= length
+            } else {
+                runs.append([line])
+                room = length.map { maxLength - $0 } ?? 0
+            }
+        }
+        return runs.map { $0.count == 1 ? $0[0] : join($0) }
+    }
+}
+
 enum MarkdownPlainCodeFormatter {
     static let maxSegmentLength = 80
 
@@ -660,6 +683,16 @@ enum MarkdownPlainCodeFormatter {
                 id: lineIndex,
                 segments: segments(in: line)
             )
+        }
+    }
+
+    static func joinedLines(in code: String) -> [MarkdownPlainCodeLine] {
+        CodeLineRuns.joined(
+            lines(in: code),
+            shortLength: { $0.segments.count == 1 ? $0.segments[0].text.utf16.count : nil }
+        ) { run in
+            let text = run.map { $0.segments[0].text }.joined(separator: "\n")
+            return MarkdownPlainCodeLine(id: run[0].id, segments: [MarkdownPlainCodeSegment(id: 0, text: text)])
         }
     }
 
@@ -755,6 +788,20 @@ enum MarkdownAttributedCodeFormatter {
         )
 
         return lines
+    }
+
+    static func joinedLines(in attributedCode: NSAttributedString) -> [MarkdownAttributedCodeLine] {
+        CodeLineRuns.joined(
+            lines(in: attributedCode),
+            shortLength: { $0.segments.count == 1 ? $0.segments[0].attributedText.length : nil }
+        ) { run in
+            let text = NSMutableAttributedString(attributedString: run[0].segments[0].attributedText)
+            for line in run.dropFirst() {
+                text.append(NSAttributedString(string: "\n"))
+                text.append(line.segments[0].attributedText)
+            }
+            return MarkdownAttributedCodeLine(id: run[0].id, segments: [MarkdownAttributedCodeSegment(id: 0, attributedText: text)])
+        }
     }
 
     private static func segments(in range: NSRange, of attributedCode: NSAttributedString) -> [MarkdownAttributedCodeSegment] {

@@ -334,6 +334,25 @@ final class MarkdownMathRendererTests: XCTestCase {
         XCTAssertEqual(lines[1].segments[1].attributedText.string.count, 12)
     }
 
+    func testJoinedHighlightedCodeLinesKeepTheirTextAndColors() {
+        let code = NSMutableAttributedString()
+        for row in 0..<20 {
+            if row > 0 { code.append(NSAttributedString(string: "\n")) }
+            let color = row.isMultiple(of: 2) ? UIColor.systemPink : .systemTeal
+            code.append(NSAttributedString(string: "line \(row)", attributes: [.foregroundColor: color]))
+        }
+
+        let lines = MarkdownAttributedCodeFormatter.joinedLines(in: code)
+        XCTAssertLessThan(lines.count, 10, "Each line drawn adds to the cost of every streamed update")
+        let joined = NSMutableAttributedString()
+        for line in lines {
+            if joined.length > 0 { joined.append(NSAttributedString(string: "\n")) }
+            line.segments.forEach { joined.append($0.attributedText) }
+        }
+
+        XCTAssertEqual(joined, code)
+    }
+
     func testMarkdownContentRenderingPolicyFallsBackForVeryLargeMarkdown() {
         let content = String(
             repeating: "a",
