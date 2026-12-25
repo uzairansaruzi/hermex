@@ -769,6 +769,15 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(display?.text, #"print('a\n')"# + "\n" + #"C:\new\test"#)
     }
 
+    func testToolCallDisplayFormatterKeepsEveryDigitOfALongNumber() {
+        let display = ToolCallDisplayFormatter.resultDisplay(
+            preview: #"{"result":"1290441863005057082"}"#,
+            toolName: "mcp_chat_send"
+        )
+
+        XCTAssertEqual(display?.text, "1290441863005057082")
+    }
+
     func testToolCallDisplayFormatterToleratesOutOfRangeExitCode() {
         let display = ToolCallDisplayFormatter.resultDisplay(
             preview: #"{"output":"done\n","exit_code":1e300,"error":null}"#,

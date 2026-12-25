@@ -71,7 +71,7 @@ enum ToolCallDisplayFormatter {
         return ToolCallResultDisplay(
             title: String(localized: "Result"),
             text: resultText,
-            isMonospaced: isTerminalTool(toolName) || resultText.contains(where: \.isNewline) || parsedText != nil
+            isMonospaced: isTerminalTool(toolName) || resultText.contains(where: \.isNewline) || parsedValue != nil
         )
     }
 
@@ -79,8 +79,6 @@ enum ToolCallDisplayFormatter {
         switch value {
         case .string(let value):
             return nonEmpty(value)
-        case .number, .bool:
-            return value.inlineDisplayText
         case .object(let object):
             if isTerminalTool(toolName),
                let terminalText = terminalEnvelopeText(from: object, toolName: toolName) {
@@ -99,7 +97,7 @@ enum ToolCallDisplayFormatter {
                 ?? commonEnvelopeText(from: object, toolName: toolName)
         case .array:
             return value.toolDisplayText
-        case .null:
+        case .number, .bool, .null:
             return nil
         }
     }
