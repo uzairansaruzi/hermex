@@ -313,7 +313,7 @@ private struct ChatOutputThumbnail: View {
             .clipShape(.rect(cornerRadius: 12))
             .contentShape(.rect)
             .loadsOnceVisible(id: key) { admitted = $0 }
-            .task(id: TranscriptMediaImageLoadID(key: admitted, attach: generation)) {
+            .task(id: TranscriptMediaLoadID(key: admitted, attach: generation)) {
                 guard admitted == key, image == nil, let generation else { return }
                 let loaded = await TranscriptImageCache.shared.image(forKey: key.cacheKey, generation: generation) {
                     try await chat.transcriptMediaThumbnail(for: reference, expectedHermesNamespace: namespace)

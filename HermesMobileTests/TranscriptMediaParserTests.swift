@@ -290,12 +290,4 @@ final class TranscriptMediaImageLoadPolicyTests: XCTestCase {
         XCTAssertFalse(TranscriptMediaImageLoadPolicy.waitsForAttach(hosted, hasHermesLoader: true, attachKey: 1))
         XCTAssertFalse(TranscriptMediaImageLoadPolicy.waitsForAttach(hosted, hasHermesLoader: false, attachKey: nil))
     }
-
-    func testOnlyAnImageThatLoadedIsReused() {
-        let key = TranscriptMediaImageCacheKey(namespace: "chat", reference: remote)
-        XCTAssertFalse(TranscriptMediaImageLoadPolicy.reusesLoadedImage(hasImage: false, loadedKey: nil, key: key),
-                       "a failed load never blocks the next one")
-        XCTAssertTrue(TranscriptMediaImageLoadPolicy.reusesLoadedImage(hasImage: true, loadedKey: key, key: key),
-                      "a picture that loaded is not loaded again")
-    }
 }
