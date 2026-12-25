@@ -252,7 +252,7 @@ final class PluginsModel {
             return .finished
         } catch BotSettingFailure.rejected(_, let message) {
             if self.profile == profile { await read() }
-            return message.contains("already exists") ? .alreadyExists(message) : .refused(message)
+            return message.starts(with: #/Plugin '[^']*' already exists/#) ? .alreadyExists(message) : .refused(message)
         } catch {
             if self.profile == profile {
                 notice = .unconfirmed(String(localized: "The server didn't confirm the install of \(Self.name(of: source)). This list shows what it reports now, so check it before trying again."))
