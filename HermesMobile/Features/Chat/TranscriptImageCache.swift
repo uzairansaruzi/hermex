@@ -1,12 +1,17 @@
 import AVFoundation
+import ImageIO
+import SwiftUI
 import UIKit
 
 typealias TranscriptMediaImageLoader = (TranscriptMediaReference) async throws -> Data?
 
 actor TranscriptImageCache {
     static let shared = TranscriptImageCache(retryDelays: [.milliseconds(500), .seconds(2), .seconds(5)])
+    static let webImages = TranscriptImageCache(decode: MarkdownWebImage.decoded)
+    static let maximumBytes = 48 * 1024 * 1024
 
     private let storage: NSCache<NSString, UIImage>
+    private let decode: @Sendable (Data) -> UIImage?
     private var inFlight: [String: Flight] = [:]
     private let notificationCenter: NotificationCenter
     private let memoryWarningObserver: NSObjectProtocol
@@ -15,10 +20,12 @@ actor TranscriptImageCache {
     init(
         notificationCenter: NotificationCenter = .default,
         storage: NSCache<NSString, UIImage> = NSCache(),
-        retryDelays: [Duration] = []
+        retryDelays: [Duration] = [],
+        decode: @escaping @Sendable (Data) -> UIImage? = TranscriptImageCache.thumbnail
     ) {
         self.retryDelays = retryDelays
-        storage.totalCostLimit = 48 * 1024 * 1024
+        self.decode = decode
+        storage.totalCostLimit = Self.maximumBytes
         storage.countLimit = 150
         self.storage = storage
         nonisolated(unsafe) let observedStorage = storage
@@ -51,9 +58,9 @@ actor TranscriptImageCache {
             task = flight.task
         } else {
             let delays = retries ? retryDelays : []
-            task = Task.detached(priority: .userInitiated) { () -> UIImage? in
+            task = Task.detached(priority: .userInitiated) { [decode] () -> UIImage? in
                 guard let data = await Self.load(load, retryDelays: delays), !Task.isCancelled else { return nil }
-                return Self.thumbnail(from: data)
+                return decode(data)
             }
             inFlight[flightKey] = Flight(task: task)
         }
@@ -140,6 +147,63 @@ actor TranscriptImageCache {
             return cgImage.bytesPerRow * cgImage.height
         }
         return Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+    }
+}
+
+struct MarkdownWebImage: View {
+    static let maxPixelWidth = ChatReadingWidth.maximum * 2
+    static let maxPixelCount = CGFloat(TranscriptImageCache.maximumBytes / 4)
+
+    let url: URL?
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: image.size.width)
+            } else {
+                Color.clear.frame(width: 0, height: 0)
+            }
+        }
+        .task(id: url) {
+            var loaded: UIImage?
+            if let url { loaded = await Self.load(url) }
+            if !Task.isCancelled { image = loaded }
+        }
+    }
+
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.requestCachePolicy = .returnCacheDataElseLoad
+        configuration.urlCache = URLCache(memoryCapacity: 10 * 1024 * 1024, diskCapacity: 100 * 1024 * 1024)
+        configuration.timeoutIntervalForRequest = 15
+        configuration.httpAdditionalHeaders = ["Accept": "image/*"]
+        return URLSession(configuration: configuration)
+    }()
+
+    static func load(_ url: URL) async -> UIImage? {
+        await TranscriptImageCache.webImages.image(forKey: url.absoluteString) {
+            let (data, response) = try await session.data(from: url)
+            guard let status = (response as? HTTPURLResponse)?.statusCode, 200..<300 ~= status else { return nil }
+            return data
+        }
+    }
+
+    nonisolated static func decoded(from data: Data) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let full = UIImage(data: data)?.size, full.width > 0, full.height > 0 else { return nil }
+        let shrink = min(1, maxPixelWidth / full.width, (maxPixelCount / (full.width * full.height)).squareRoot())
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: (max(full.width, full.height) * shrink).rounded(.up)
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image, scale: CGFloat(image.width) / full.width, orientation: .up)
     }
 }
 
