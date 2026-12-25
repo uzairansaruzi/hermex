@@ -40,7 +40,7 @@ Lives in: `HermesMobile/Features/Bots/BotPendingRequestCard.swift`
 
 ## Take password-vault prompts as credential requests
 
-`BotCredentialRequest` covers a value only the person can supply: the Mac's administrator password, a secret the bot asked for by name, or a password-vault prompt (`vault.unlock_prompt`, `vault.save_login`, `vault.code`), which gets the same card (#1735). Answers carry `{value}` through `request.answer`, and an empty value skips without retaining a secret.
+`BotCredentialRequest` covers a value only the person can supply: the Mac's administrator password, a secret the bot asked for by name, or a password-vault prompt (`vault.unlock_prompt`, `vault.save_login`, `vault.code`), which gets the same card (#1735). Answers carry `{value}`, sent the way the host takes them (ADR 0090), and an empty value skips without retaining a secret.
 
 Lives in: `HermesMobile/Features/Bots/BotPendingRequest.swift`
 
