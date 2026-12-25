@@ -53,20 +53,29 @@ import Observation
         XCTAssertTrue(chat.model.messages.contains { $0.content == "Build it" })
     }
 
-    func testTheRestOfTheNewestPageLoadsAfterAReconnectDuringItsRead() async {
+    func testTheRestOfTheNewestPageIsAskedForAgainWhenItsReadIsCutShort() async {
         let chat = await openChat(pages: [0: (101...200).map(alternating)], loadsRestOfNewestPage: false)
-        let parked = expectation(description: "the rest is on its way")
-        HermesHostFixture.onPark = { parked.fulfill() }
-        _ = HermesHostFixture.configuration { _ in .park }
-        let rest = Task { await chat.model.loadRestOfNewestPage() }
-        await fulfillment(of: [parked], timeout: 2)
+        for reconnects in [false, true] {
+            let parked = expectation(description: "the rest is on its way")
+            HermesHostFixture.onPark = { parked.fulfill() }
+            _ = HermesHostFixture.configuration { _ in .park }
+            let rest = Task { await chat.model.loadRestOfNewestPage() }
+            await fulfillment(of: [parked], timeout: 2)
 
-        _ = HermesHostFixture.configuration { chat.pages.answer($0) }
-        chat.turn.engine.suspend()
-        await chat.model.reconnectStreamIfNeeded()
-        HermesHostFixture.releaseParked()
-        _ = await rest.value
+            _ = HermesHostFixture.configuration { chat.pages.answer($0) }
+            if reconnects {
+                chat.turn.engine.suspend()
+                await chat.model.reconnectStreamIfNeeded()
+            } else {
+                rest.cancel()
+            }
+            let asked = chat.model.restOfNewestPageRequest
+            HermesHostFixture.releaseParked()
+            _ = await rest.value
+            XCTAssertGreaterThan(chat.model.restOfNewestPageRequest, asked, reconnects ? "a reconnect" : "its view went away")
+        }
 
+        await chat.model.loadRestOfNewestPage()
         XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(101...200))
     }
 

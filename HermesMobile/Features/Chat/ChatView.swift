@@ -2337,7 +2337,6 @@ struct ChatView: View {
     private func loadRestOfNewestPage() async {
         var transcript: ChatScrollPositionController?
         let loaded = await viewModel.loadRestOfNewestPage {
-            transcript?.cancelPreservation()
             transcript = continuity.reader.visible
             try await transcript?.captureAtRest()
         }
@@ -2722,7 +2721,7 @@ struct ChatView: View {
         .task(id: session.sessionId) {
             await resolveForkOrigin()
         }
-        .task(id: viewModel.awaitsRestOfNewestPage) {
+        .task(id: viewModel.restOfNewestPageRequest) {
             await loadRestOfNewestPage()
         }
         .task(id: turnReviewKey) { [turnReviewKey] in

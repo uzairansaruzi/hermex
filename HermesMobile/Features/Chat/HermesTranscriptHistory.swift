@@ -71,7 +71,7 @@ struct HermesTranscriptHistory: Equatable {
     static func id(_ row: BotJSON) -> Int? { row["id"].integer }
 
     static func lastPrompt(in rows: [BotJSON]) -> Int? {
-        HermesTranscriptProjection.project(rows, root: "").messages.last { $0.role == "user" }?.rowID
+        rows.last { $0["role"].text == "user" && $0["display_kind"].text != "hidden" }.flatMap(id)
     }
 }
 
