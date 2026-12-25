@@ -219,9 +219,7 @@ private struct AppLockIcon: View {
     }
 
     private var previewImageName: String {
-        choice.previewImageName
-            ?? (colorScheme == .dark ? AppIconChoice.dark : AppIconChoice.light).previewImageName
-            ?? "AppIconLightPreview"
+        choice.previewImageName ?? (colorScheme == .dark ? "AppIconDarkPreview" : "AppIconLightPreview")
     }
 }
 
