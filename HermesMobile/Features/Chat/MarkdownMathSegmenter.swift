@@ -27,60 +27,34 @@ struct MarkdownMathSegmenter {
         var exhausted = Set<DisplayDelimiter>()
 
         while index < characters.count {
-            guard let delimiter = displayDelimiter(in: characters, at: index, protected: protected),
+            guard let delimiter = DisplayDelimiter.allCases.first(where: { $0.matches(in: characters, at: index, protected: protected) }),
                   !exhausted.contains(delimiter) else {
                 index += 1
                 continue
             }
-            guard let closeIndex = closingDisplayDelimiter(
-                in: characters, from: index + delimiter.openLength, protected: protected, delimiter: delimiter
-            ) else {
+            let start = index + DisplayDelimiter.length
+            guard let closeIndex = (start..<characters.count).first(where: {
+                delimiter.matches(closing: true, in: characters, at: $0, protected: protected)
+            }) else {
                 exhausted.insert(delimiter)
                 index += 1
                 continue
             }
-            let latex = String(characters[(index + delimiter.openLength)..<closeIndex])
+            let latex = String(characters[start..<closeIndex])
             if delimiter == .dollars, latex.contains(where: \.isWhitespace),
                !MarkdownMathFormatter.looksLikeMath(latex) {
-                index = closeIndex + delimiter.closeLength
+                index = closeIndex + DisplayDelimiter.length
                 continue
             }
 
             appendMarkdown(String(characters[cursor..<index]), to: &segments)
             appendDisplayMath(latex, to: &segments)
-            index = closeIndex + delimiter.closeLength
+            index = closeIndex + DisplayDelimiter.length
             cursor = index
         }
 
         appendMarkdown(String(characters[cursor...]), to: &segments)
         return segments.isEmpty ? [.markdown(MarkdownMathFormatter.inlineMathImages(in: content))] : segments
-    }
-
-    private static func closingDisplayDelimiter(
-        in characters: [Character],
-        from startIndex: Int,
-        protected: [Bool],
-        delimiter: DisplayDelimiter
-    ) -> Int? {
-        var index = startIndex
-        while index < characters.count {
-            if delimiter.isClose(in: characters, at: index, protected: protected) {
-                return index
-            }
-            index += 1
-        }
-        return nil
-    }
-
-    private static func displayDelimiter(
-        in characters: [Character],
-        at index: Int,
-        protected: [Bool]
-    ) -> DisplayDelimiter? {
-        for delimiter in DisplayDelimiter.allCases where delimiter.isOpen(in: characters, at: index, protected: protected) {
-            return delimiter
-        }
-        return nil
     }
 
     private static func appendMarkdown(
@@ -106,50 +80,15 @@ private enum DisplayDelimiter: CaseIterable, Hashable {
     case dollars
     case brackets
 
-    var openLength: Int {
-        switch self {
-        case .dollars, .brackets:
-            return 2
-        }
-    }
+    static let length = 2
 
-    var closeLength: Int {
-        switch self {
-        case .dollars, .brackets:
-            return 2
-        }
-    }
-
-    func isOpen(in characters: [Character], at index: Int, protected: [Bool]) -> Bool {
+    func matches(closing: Bool = false, in characters: [Character], at index: Int, protected: [Bool]) -> Bool {
         switch self {
         case .dollars:
-            return matches("$", "$", in: characters, at: index, protected: protected)
-                && !MarkdownMathProtection.isEscaped(characters, at: index)
+            MarkdownMathProtection.matches("$", "$", in: characters, at: index, protected: protected)
         case .brackets:
-            return matches("\\", "[", in: characters, at: index, protected: protected)
-                && !MarkdownMathProtection.isEscaped(characters, at: index)
+            MarkdownMathProtection.matches("\\", closing ? "]" : "[", in: characters, at: index, protected: protected)
         }
-    }
-
-    func isClose(in characters: [Character], at index: Int, protected: [Bool]) -> Bool {
-        switch self {
-        case .dollars:
-            return matches("$", "$", in: characters, at: index, protected: protected)
-                && !MarkdownMathProtection.isEscaped(characters, at: index)
-        case .brackets:
-            return matches("\\", "]", in: characters, at: index, protected: protected)
-                && !MarkdownMathProtection.isEscaped(characters, at: index)
-        }
-    }
-
-    private func matches(
-        _ first: Character, _ second: Character,
-        in characters: [Character],
-        at index: Int,
-        protected: [Bool]
-    ) -> Bool {
-        guard index >= 0, index < characters.count, !protected[index], characters[index] == first else { return false }
-        return index + 1 < characters.count && !protected[index + 1] && characters[index + 1] == second
     }
 }
 
@@ -160,18 +99,21 @@ enum MarkdownMathProtection {
         return zip(fenced, inline).map { $0 || $1 }
     }
 
-    static func isEscaped(_ characters: [Character], at index: Int) -> Bool {
-        guard index > 0 else { return false }
-
-        var backslashCount = 0
-        var cursor = index - 1
-        while cursor >= 0, characters[cursor] == "\\" {
-            backslashCount += 1
-            if cursor == 0 { break }
-            cursor -= 1
+    static func matches(
+        _ first: Character, _ second: Character? = nil,
+        in characters: [Character],
+        at index: Int,
+        protected: [Bool]
+    ) -> Bool {
+        guard characters[index] == first, !protected[index] else { return false }
+        if let second {
+            guard index + 1 < characters.count, !protected[index + 1], characters[index + 1] == second else { return false }
         }
+        return !isEscaped(characters, at: index)
+    }
 
-        return backslashCount % 2 == 1
+    static func isEscaped(_ characters: [Character], at index: Int) -> Bool {
+        characters[..<index].reversed().prefix { $0 == "\\" }.count % 2 == 1
     }
 
     private static func fencedCodeMask(for characters: [Character]) -> [Bool] {
@@ -181,17 +123,17 @@ enum MarkdownMathProtection {
         var fenceCharacter: Character?
 
         while lineStart < characters.count {
-            let lineEnd = nextLineEnd(in: characters, from: lineStart)
-            let nextLineStart = lineEnd < characters.count ? lineEnd + 1 : lineEnd
+            let lineEnd = characters[lineStart...].firstIndex(where: \.isNewline) ?? characters.count
+            let nextLineStart = min(lineEnd + 1, characters.count)
 
-            if let opening = fenceOpening(in: characters, lineStart: lineStart, lineEnd: lineEnd) {
-                if let start = fenceStart, opening.character == fenceCharacter {
+            if let marker = fenceMarker(in: characters[lineStart..<lineEnd]) {
+                if let start = fenceStart, marker == fenceCharacter {
                     mark(&mask, start..<nextLineStart)
                     fenceStart = nil
                     fenceCharacter = nil
                 } else if fenceStart == nil {
                     fenceStart = lineStart
-                    fenceCharacter = opening.character
+                    fenceCharacter = marker
                 }
             }
 
@@ -232,26 +174,11 @@ enum MarkdownMathProtection {
         return mask
     }
 
-    private static func fenceOpening(
-        in characters: [Character],
-        lineStart: Int,
-        lineEnd: Int
-    ) -> (character: Character, count: Int)? {
-        var cursor = lineStart
-        while cursor < lineEnd, characters[cursor].isWhitespace {
-            cursor += 1
-        }
-
-        guard cursor + 2 < lineEnd else { return nil }
-        let candidate = characters[cursor]
-        guard candidate == "`" || candidate == "~" else { return nil }
-
-        var count = 0
-        while cursor + count < lineEnd, characters[cursor + count] == candidate {
-            count += 1
-        }
-
-        return count >= 3 ? (candidate, count) : nil
+    private static func fenceMarker(in line: ArraySlice<Character>) -> Character? {
+        let text = line.drop(while: \.isWhitespace)
+        guard let marker = text.first, marker == "`" || marker == "~", text.prefix(while: { $0 == marker }).count >= 3
+        else { return nil }
+        return marker
     }
 
     private static func closingBacktickRun(
@@ -260,30 +187,13 @@ enum MarkdownMathProtection {
         length: Int,
         existingMask: [Bool]
     ) -> Int? {
-        var index = startIndex
-        while index < characters.count {
-            if characters[index] == "`", !existingMask[index], backtickRunLength(in: characters, at: index) == length {
-                return index
-            }
-            index += 1
+        (startIndex..<characters.count).first {
+            characters[$0] == "`" && !existingMask[$0] && backtickRunLength(in: characters, at: $0) == length
         }
-        return nil
     }
 
     private static func backtickRunLength(in characters: [Character], at index: Int) -> Int {
-        var count = 0
-        while index + count < characters.count, characters[index + count] == "`" {
-            count += 1
-        }
-        return count
-    }
-
-    private static func nextLineEnd(in characters: [Character], from startIndex: Int) -> Int {
-        var index = startIndex
-        while index < characters.count, !characters[index].isNewline {
-            index += 1
-        }
-        return index
+        characters[index...].prefix { $0 == "`" }.count
     }
 
     private static func mark(_ mask: inout [Bool], _ range: Range<Int>) {
