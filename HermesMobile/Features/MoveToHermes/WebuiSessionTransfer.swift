@@ -45,52 +45,43 @@ enum WebuiSessionTransfer {
     static func run(_ items: [Item], hermesProfiles: [String], source: WebuiSource, hermes: any BotTransport,
                     configuration: URLSessionConfiguration = .ephemeral,
                     willDispatch: @escaping @MainActor (Dispatch) async throws -> Void,
-                    progress: @escaping @MainActor (_ settled: Int, _ total: Int) -> Void = { _, _ in }) async -> [String: Outcome] {
-        var seen = Set<String>()
-        let items = items.filter { seen.insert($0.chat.id).inserted }
-        let attempt = Attempt(hermes: hermes, profiles: hermesProfiles, total: items.count,
-                              willDispatch: willDispatch, progress: progress)
+                    progress: @escaping @MainActor (_ settled: Int) -> Void = { _ in }) async -> [String: Outcome] {
+        let attempt = Attempt(hermes: hermes, profiles: hermesProfiles, willDispatch: willDispatch, progress: progress)
         let (webui, session) = APIClient.moveCopyClient(baseURL: source.baseURL, headers: source.headers,
                                                         cookies: source.cookies, configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
-        var order: [String] = []
-        var groups: [String: [Item]] = [:]
-        for item in items {
-            if groups[item.chat.profile] == nil { order.append(item.chat.profile) }
-            groups[item.chat.profile, default: []].append(item)
+        guard let profile = items.first?.chat.profile, attempt.canSend else {
+            attempt.settle(items.map(\.chat.id), .notSent)
+            return attempt.outcomes
         }
-        for profile in order {
-            let group = groups[profile] ?? []
-            guard attempt.canSend else { attempt.settle(group.map(\.chat.id), .notSent); continue }
-            do {
-                let reply = try await webui.switchProfile(name: profile)
-                guard (reply.error ?? "").isEmpty, (reply.active ?? profile) == profile else { throw BotFailure.unsupported }
-            } catch {
-                attempt.settle(group.map(\.chat.id), Task.isCancelled ? .notSent : .unreadable)
-                continue
-            }
-            var pending: (destination: String, batch: [Prepared])?
-            for start in stride(from: 0, to: group.count, by: MoveToHermesRequests.perServer) {
-                let window = Array(group[start..<min(start + MoveToHermesRequests.perServer, group.count)])
-                guard attempt.canSend else { attempt.settle(window.map(\.chat.id), .notSent); continue }
-                let exports = await MoveToHermesRequests.map(window) { item in await export(item.chat.id, from: webui) }
-                for (item, export) in zip(window, exports) {
-                    switch export {
-                    case .failed(let outcome):
-                        attempt.settle([item.chat.id], outcome)
-                    case .ready(let prepared):
-                        if let held = pending, held.destination == item.destination,
-                           fits(held.batch + [prepared], destination: held.destination) {
-                            pending?.batch.append(prepared)
-                        } else {
-                            if let held = pending { await attempt.importBatch(held.batch, into: held.destination) }
-                            pending = (item.destination, [prepared])
-                        }
+        do {
+            let reply = try await webui.switchProfile(name: profile)
+            guard (reply.error ?? "").isEmpty, (reply.active ?? profile) == profile else { throw BotFailure.unsupported }
+        } catch {
+            attempt.settle(items.map(\.chat.id), Task.isCancelled ? .notSent : .unreadable)
+            return attempt.outcomes
+        }
+        var pending: (destination: String, batch: [Prepared])?
+        for start in stride(from: 0, to: items.count, by: MoveToHermesRequests.perServer) {
+            let window = Array(items[start..<min(start + MoveToHermesRequests.perServer, items.count)])
+            guard attempt.canSend else { attempt.settle(window.map(\.chat.id), .notSent); continue }
+            let exports = await MoveToHermesRequests.map(window) { item in await export(item.chat.id, from: webui) }
+            for (item, export) in zip(window, exports) {
+                switch export {
+                case .failed(let outcome):
+                    attempt.settle([item.chat.id], outcome)
+                case .ready(let prepared):
+                    if let held = pending, held.destination == item.destination,
+                       fits(held.batch + [prepared], destination: held.destination) {
+                        pending?.batch.append(prepared)
+                    } else {
+                        if let held = pending { await attempt.importBatch(held.batch, into: held.destination) }
+                        pending = (item.destination, [prepared])
                     }
                 }
             }
-            if let held = pending { await attempt.importBatch(held.batch, into: held.destination) }
         }
+        if let held = pending { await attempt.importBatch(held.batch, into: held.destination) }
         return attempt.outcomes
     }
 
@@ -186,18 +177,16 @@ enum WebuiSessionTransfer {
     private final class Attempt {
         let hermes: any BotTransport
         let profiles: [String]
-        let total: Int
         let willDispatch: @MainActor (Dispatch) async throws -> Void
-        let progress: @MainActor (Int, Int) -> Void
+        let progress: @MainActor (Int) -> Void
         private(set) var outcomes: [String: Outcome] = [:]
         private var stopped = false
 
-        init(hermes: any BotTransport, profiles: [String], total: Int,
+        init(hermes: any BotTransport, profiles: [String],
              willDispatch: @escaping @MainActor (Dispatch) async throws -> Void,
-             progress: @escaping @MainActor (Int, Int) -> Void) {
+             progress: @escaping @MainActor (Int) -> Void) {
             self.hermes = hermes
             self.profiles = profiles
-            self.total = total
             self.willDispatch = willDispatch
             self.progress = progress
         }
@@ -207,7 +196,7 @@ enum WebuiSessionTransfer {
         func settle(_ ids: [String], _ outcome: Outcome) {
             guard !ids.isEmpty else { return }
             for id in ids { outcomes[id] = outcome }
-            progress(outcomes.count, total)
+            progress(outcomes.count)
         }
 
         func importBatch(_ batch: [Prepared], into destination: String) async {

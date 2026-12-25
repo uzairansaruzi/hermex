@@ -1315,12 +1315,13 @@ struct SessionListRowsSection: View {
     }
 
     private var sessionLoadingSkeletonRows: some View {
-        ForEach(Array(SessionRowSkeletonConfiguration.loadingRows.enumerated()), id: \.element.id) { index, row in
-            SessionRowSkeletonView(
-                configuration: row,
+        ForEach(Array(SessionSummary.loadingRows.enumerated()), id: \.element.id) { index, session in
+            SessionRowView(
+                session: session,
                 showsMessageCount: showsMessageCount,
                 showsWorkspace: showsWorkspace
             )
+            .redacted(reason: .placeholder)
             .sessionsScreenListRow(insets: EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Loading sessions")
@@ -2455,127 +2456,42 @@ private struct SessionListStatusRow: View {
     }
 }
 
-struct SessionRowSkeletonView: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .body) private var verticalPadding: CGFloat = 8
-
-    let configuration: SessionRowSkeletonConfiguration
-    let showsMessageCount: Bool
-    let showsWorkspace: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: rowContentSpacing) {
-            titleArea
-
-            if let metadataLabel {
-                Text(verbatim: metadataLabel)
-                    .font(AppFont.caption())
-                    .foregroundStyle(.appSecondary)
-                    .lineLimit(metadataLineLimit)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, verticalPadding)
-        .frame(minHeight: metadataLabel == nil ? 46 : 54)
-        .redacted(reason: .placeholder)
-    }
-
-    @ViewBuilder
-    private var titleArea: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 3) {
-                titleText
-                relativeDateText
-            }
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                titleText
-
-                Spacer(minLength: 8)
-
-                relativeDateText
-            }
-        }
-    }
-
-    private var titleText: some View {
-        Text(verbatim: configuration.title)
-            .font(AppFont.headline(weight: .semibold))
-            .foregroundStyle(.appPrimary)
-            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
-            .truncationMode(.tail)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var relativeDateText: some View {
-        Text(verbatim: configuration.relativeDate)
-            .font(AppFont.caption())
-            .foregroundStyle(.appSecondary)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-    }
-
-    private var rowContentSpacing: CGFloat {
-        dynamicTypeSize.isAccessibilitySize ? 6 : 4
-    }
-
-    private var metadataLineLimit: Int {
-        dynamicTypeSize.isAccessibilitySize ? 3 : 1
-    }
-
-    private var metadataLabel: String? {
-        let parts = [
-            showsMessageCount ? configuration.messageCount : nil,
-            showsWorkspace ? configuration.workspace : nil
-        ].compactMap(\.self)
-
-        return parts.isEmpty ? nil : parts.joined(separator: " • ")
-    }
-}
-
-struct SessionRowSkeletonConfiguration: Identifiable {
-    let id: String
-    let title: String
-    let messageCount: String
-    let workspace: String
-    let relativeDate: String
-
-    static let loadingRows: [SessionRowSkeletonConfiguration] = [
-        SessionRowSkeletonConfiguration(
-            id: "recent-build",
+private extension SessionSummary {
+    static let loadingRows: [SessionSummary] = [
+        SessionSummary(
+            sessionId: "Review latest mobile build notes",
             title: "Review latest mobile build notes",
-            messageCount: "12 messages",
             workspace: "hermes-mobile",
-            relativeDate: "5m"
+            messageCount: 12,
+            lastMessageAt: Date.now.timeIntervalSince1970 - 300
         ),
-        SessionRowSkeletonConfiguration(
-            id: "polish-pass",
+        SessionSummary(
+            sessionId: "Plan the next polish pass",
             title: "Plan the next polish pass",
-            messageCount: "8 messages",
             workspace: "design",
-            relativeDate: "1h"
+            messageCount: 8,
+            lastMessageAt: Date.now.timeIntervalSince1970 - 3_600
         ),
-        SessionRowSkeletonConfiguration(
-            id: "streaming-check",
+        SessionSummary(
+            sessionId: "Streaming behavior investigation",
             title: "Streaming behavior investigation",
-            messageCount: "24 messages",
             workspace: "webui",
-            relativeDate: "3h"
+            messageCount: 24,
+            lastMessageAt: Date.now.timeIntervalSince1970 - 10_800
         ),
-        SessionRowSkeletonConfiguration(
-            id: "testflight",
+        SessionSummary(
+            sessionId: "TestFlight validation checklist",
             title: "TestFlight validation checklist",
-            messageCount: "6 messages",
             workspace: "release",
-            relativeDate: "1d"
+            messageCount: 6,
+            lastMessageAt: Date.now.timeIntervalSince1970 - 86_400
         ),
-        SessionRowSkeletonConfiguration(
-            id: "followup",
+        SessionSummary(
+            sessionId: "Follow-up implementation details",
             title: "Follow-up implementation details",
-            messageCount: "17 messages",
             workspace: "notes",
-            relativeDate: "2d"
+            messageCount: 17,
+            lastMessageAt: Date.now.timeIntervalSince1970 - 172_800
         )
     ]
 }

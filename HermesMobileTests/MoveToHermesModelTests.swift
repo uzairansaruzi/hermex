@@ -511,14 +511,14 @@ final class MoveToHermesModelTests: XCTestCase {
         XCTAssertEqual(report.copied, ["new"])
         XCTAssertEqual(pairingReads, 1, "Read once, after the commit")
         XCTAssertEqual(auth.activeServerID, webui.absoluteString, "Finishing never switches servers")
-        await notices.refresh(auth)
+        notices.refresh(auth)
         XCTAssertEqual(notices.banner(for: hermes.absoluteString, in: auth.servers)?.stage, .finished,
                        "The report waits for Done on the destination too")
 
         model.done()
 
         XCTAssertEqual(auth.activeServerID, hermes.absoluteString)
-        await notices.refresh(auth)
+        notices.refresh(auth)
         XCTAssertNil(notices.banner(for: hermes.absoluteString, in: auth.servers))
         XCTAssertEqual(notices.banner(for: webui.absoluteString, in: auth.servers)?.stage, .moved)
     }
@@ -553,7 +553,7 @@ final class MoveToHermesModelTests: XCTestCase {
         XCTAssertEqual(host.connects - connects, 0, "The host isn't signed in to before a pick")
         XCTAssertEqual(MoveWebuiFixture.requests.dropFirst(requests).compactMap(\.url), [], "Neither webui is read before a pick")
         XCTAssertEqual(auth.activeServerID, webui.absoluteString, "Move Next never switches servers")
-        await notices.refresh(auth)
+        notices.refresh(auth)
         XCTAssertNil(notices.banner(for: hermes.absoluteString, in: auth.servers), "The report was acknowledged")
         XCTAssertEqual(notices.banner(for: webui.absoluteString, in: auth.servers)?.stage, .moved)
         next.useSaved()
@@ -703,7 +703,7 @@ final class MoveToHermesModelTests: XCTestCase {
         host.onImport = nil
 
         XCTAssertNotNil(auth.moveRecord(forSource: webui.absoluteString), "Closing after the commit keeps the move")
-        await notices.refresh(auth)
+        notices.refresh(auth)
         XCTAssertEqual(notices.card(forSource: webui.absoluteString, in: auth.servers)?.stage, .paused(canResume: true))
         XCTAssertEqual(notices.banner(for: hermes.absoluteString, in: auth.servers)?.stage, .paused(canResume: true),
                        "The destination shows the paused move too")
@@ -713,7 +713,7 @@ final class MoveToHermesModelTests: XCTestCase {
         await model.settled()
         XCTAssertEqual(model.screen, .paused(.workLeft))
         XCTAssertTrue(model.wasClosed)
-        XCTAssertEqual(model.snapshot?.total, 2)
+        XCTAssertEqual(model.snapshot?.report.chatsListed, 2)
         XCTAssertEqual(model.snapshot?.unplanned, 2, "Copied chats whose titles, pins, folders and drafts wait for Resume")
         XCTAssertEqual(model.snapshot?.copyLeft, 0)
         MoveWebuiFixture.listingFailure = 503
@@ -734,12 +734,12 @@ final class MoveToHermesModelTests: XCTestCase {
                                         initials: "HH", headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: .now, updatedAt: .now,
                                         kind: .hermes, movedWebuiServers: [MovedWebuiServer(sourceServerID: source.id, profiles: [])])
         let servers = [source, other, destination]
-        func banner(_ server: ServerAccount, _ moves: [MoveToHermesNotices.Move], running: Set<String> = []) -> MoveToHermesNotice.Stage? {
+        func banner(_ server: ServerAccount, _ moves: [MoveToHermesPending], running: Set<String> = []) -> MoveToHermesNotice.Stage? {
             MoveToHermesNotices.banner(for: server.id, servers: servers, moves: moves, running: running)?.stage
         }
-        let paused = [MoveToHermesNotices.Move(sourceID: source.id, destinationID: destination.id, status: .unfinished)]
-        let damaged = [MoveToHermesNotices.Move(sourceID: source.id, destinationID: destination.id, status: .damaged)]
-        let finished = [MoveToHermesNotices.Move(sourceID: source.id, destinationID: destination.id, status: .finished(MoveToHermesReport()))]
+        let paused = [MoveToHermesPending(sourceServerID: source.id, destinationID: destination.id, status: .unfinished(MoveToHermesReport()))]
+        let damaged = [MoveToHermesPending(sourceServerID: source.id, destinationID: destination.id, status: .damaged)]
+        let finished = [MoveToHermesPending(sourceServerID: source.id, destinationID: destination.id, status: .finished(MoveToHermesReport()))]
 
         XCTAssertEqual(banner(source, []), .moved)
         XCTAssertNil(banner(destination, []), "A complete move shows only on the webui server")

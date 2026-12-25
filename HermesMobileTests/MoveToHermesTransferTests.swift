@@ -139,32 +139,34 @@ final class MoveToHermesTransferTests: XCTestCase {
         XCTAssertEqual(HermesHostFixture.requests.compactMap { Self.rowRead($0) }.count, 4, "No read starts after cancelling")
     }
 
-    func testCopySwitchesEachSourceProfileBeforeItsExports() async throws {
+    func testCopySwitchesTheSourceProfileBeforeItsExports() async throws {
         host.held = ["default": []]
-        MoveWebuiFixture.exports = ["a": exportData("a"), "b": exportData("b")]
+        MoveWebuiFixture.exports = ["a": exportData("a")]
         let hermes = try await hermesClient()
 
-        let outcomes = await copy([item("a", from: "research"), item("b", from: "ops")], hermes: hermes)
+        let outcomes = await copy([item("a", from: "research")], hermes: hermes)
 
-        XCTAssertEqual(outcomes, ["a": .imported(profile: "default"), "b": .imported(profile: "default")])
+        XCTAssertEqual(outcomes, ["a": .imported(profile: "default")])
         let steps = MoveWebuiFixture.requests.map { request -> String in
             guard request.url?.path == "/api/profile/switch" else { return "export " + (Self.query(request, "session_id") ?? "") }
             let body = apiTestBodyData(from: request).flatMap { try? JSONDecoder().decode(BotJSON.self, from: $0) }
             return "switch " + (body?["name"].text ?? "")
         }
-        XCTAssertEqual(steps, ["switch research", "export a", "switch ops", "export b"])
+        XCTAssertEqual(steps, ["switch research", "export a"])
     }
 
     func testRefusedSwitchLeavesThatProfileUnreadable() async throws {
         host.held = ["default": []]
-        MoveWebuiFixture.exports = ["a": exportData("a"), "b": exportData("b"), "c": exportData("c")]
+        MoveWebuiFixture.exports = ["a": exportData("a"), "c": exportData("c")]
         MoveWebuiFixture.switchReplies = ["research": #"{"error":"Profile is busy"}"#, "triage": #"{"active":"default"}"#]
         let hermes = try await hermesClient()
 
-        let outcomes = await copy([item("a", from: "research"), item("c", from: "triage"), item("b", from: "ops")], hermes: hermes)
+        let refused = await copy([item("a", from: "research")], hermes: hermes)
+        let switchedElsewhere = await copy([item("c", from: "triage")], hermes: hermes)
 
-        XCTAssertEqual(outcomes, ["a": .unreadable, "c": .unreadable, "b": .imported(profile: "default")])
-        XCTAssertEqual(MoveWebuiFixture.requests.compactMap { Self.query($0, "session_id") }, ["b"])
+        XCTAssertEqual(refused, ["a": .unreadable])
+        XCTAssertEqual(switchedElsewhere, ["c": .unreadable])
+        XCTAssertEqual(MoveWebuiFixture.requests.compactMap { Self.query($0, "session_id") }, [])
     }
 
     func testRateLimitedOrFencedImportIsLeftForReplay() async throws {

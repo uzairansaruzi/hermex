@@ -296,8 +296,7 @@ struct BotAvatarShapePicker: View {
 
     private func appearance(for shape: BotAvatarShape) -> BotProfileAppearance {
         var appearance = appearance
-        appearance.generated = nil
-        appearance.shape = shape.rawValue; appearance.custom = true; appearance.imageKind = "shape"
+        appearance.pick(shape)
         return appearance
     }
 }

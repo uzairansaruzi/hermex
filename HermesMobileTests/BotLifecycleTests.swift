@@ -59,9 +59,9 @@ import XCTest
         var created: [String] = []
         let (creator, wire) = try makeCreator(roster: []) { created.append($0) }
         creator.setTitle("Home Hunter")
-        creator.setRole("Finds apartments")
-        creator.setShape(.hexagon); creator.setColor("#f97316"); creator.setExpression(.happy)
-        creator.setModel(ModelCatalogOption(id: "gpt-6", displayName: "gpt-6", providerID: "openai"))
+        creator.draft.role = "Finds apartments"
+        creator.draft.appearance.pick(.hexagon); creator.draft.appearance.pick(color: "#f97316"); creator.draft.appearance.pick(.happy)
+        creator.draft.model = ModelCatalogOption(id: "gpt-6", displayName: "gpt-6", providerID: "openai")
 
         await creator.create()
 
@@ -98,15 +98,15 @@ import XCTest
     func testNewBotSendsTypedInstructionsAndTheSkillsOptOut() async throws {
         let (creator, wire) = try makeCreator(roster: [])
         creator.setTitle("Chief of Staff")
-        creator.setInstructions("  \n ")
-        creator.setSkipsBundledSkills(true)
+        creator.draft.instructions = "  \n "
+        creator.draft.skipsBundledSkills = true
         await creator.create()
         XCTAssertNil(wire.calls[0].1["soul"], "whitespace-only instructions are not sent")
         XCTAssertEqual(wire.calls[0].1["no_skills"], .bool(true))
 
         let (typed, typedWire) = try makeCreator(roster: [])
         typed.setTitle("Chief of Staff")
-        typed.setInstructions("# Chief\nKeep my week in order.")
+        typed.draft.instructions = "# Chief\nKeep my week in order."
         await typed.create()
         XCTAssertEqual(typedWire.calls[0].1["soul"], .string("# Chief\nKeep my week in order."))
         XCTAssertNil(typedWire.calls[0].1["no_skills"])
@@ -119,8 +119,8 @@ import XCTest
         XCTAssertEqual(creator.draft.title, "Triage copy")
         XCTAssertEqual(creator.name, "triage-copy")
         XCTAssertEqual(creator.draft.role, "Sorts mail")
-        creator.setSharesCredentials(false)
-        creator.setInstructions("Ignored for a copy"); creator.setSkipsBundledSkills(true)
+        creator.draft.sharesCredentials = false
+        creator.draft.instructions = "Ignored for a copy"; creator.draft.skipsBundledSkills = true
 
         await creator.create()
 

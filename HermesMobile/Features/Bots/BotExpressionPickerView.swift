@@ -1,25 +1,27 @@
 import SwiftUI
 
 @MainActor struct BotExpressionPickerView: View {
-    let editor: BotProfileEditor
+    let name: String
+    let appearance: BotProfileAppearance
+    let onPick: (BotAvatarExpression) -> Void
 
     @ScaledMetric(relativeTo: .caption) private var columnWidth: CGFloat = 76
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    private var selected: BotAvatarExpression { BotAvatarExpression.resolve(editor.draft.appearance.expression) }
+    private var selected: BotAvatarExpression { BotAvatarExpression.resolve(appearance.expression) }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                BotAnimatedFaceView(name: editor.profile.id, appearance: editor.draft.appearance, size: 132)
+                BotAnimatedFaceView(name: name, appearance: appearance, size: 132)
                     .padding(.top, 20)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(selected.localizedName)
                 let column = GridItem(.adaptive(minimum: min(180, max(72, columnWidth))), spacing: 10)
                 LazyVGrid(columns: [column], spacing: 10) {
                     ForEach(BotAvatarExpression.allCases) { expression in
-                        Button { editor.setExpression(expression) } label: {
+                        Button { onPick(expression) } label: {
                             VStack(spacing: 4) {
-                                BotAvatarMarkView(name: editor.profile.id, appearance: appearance(expression), size: 52)
+                                BotAvatarMarkView(name: name, appearance: appearance(expression), size: 52)
                                 Text(expression.localizedName).font(AppFont.caption(weight: .medium))
                                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                                     .multilineTextAlignment(.center)
@@ -50,7 +52,7 @@ import SwiftUI
     }
 
     private func appearance(_ expression: BotAvatarExpression) -> BotProfileAppearance {
-        var appearance = editor.draft.appearance
+        var appearance = appearance
         appearance.expression = expression.rawValue
         return appearance
     }

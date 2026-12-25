@@ -62,7 +62,9 @@ import SwiftUI
         }
         .sheet(item: $capabilitySheet) { field in capabilityPicker(field) }
         .sheet(isPresented: $showsModels) { modelPicker }
-        .navigationDestination(isPresented: $showsExpressions) { BotExpressionPickerView(editor: editor) }
+        .navigationDestination(isPresented: $showsExpressions) {
+            BotExpressionPickerView(name: editor.profile.id, appearance: editor.draft.appearance, onPick: editor.setExpression)
+        }
         .sheet(isPresented: $showsDescribe) {
             BotAvatarDescribeSheet(send: { [editor] prompt in try await editor.sendAvatarPrompt(prompt) }) { generated in
                 editor.setGenerated(generated); cue = BotFaceCue(.hop)
@@ -267,12 +269,7 @@ import SwiftUI
 
     private var modelPicker: some View {
         ModelPickerSheet(
-            configuration: ModelPickerConfiguration(
-                navigationTitle: "Choose Model", dismissTitle: "Done", dismissPlacement: .topBarTrailing,
-                customActionTitle: "Use Custom", requiresCustomProviderID: true,
-                showsCustomFavoriteStar: false, showsModelFavoriteStars: false,
-                showsCurrentCustomModelGroup: true, showsSavedCustomModelGroup: false, dismissesOnCommit: true
-            ),
+            configuration: .chooseModel,
             modelGroups: editor.modelGroups, selectedModelID: editor.draft.model?.id,
             selectedModelProviderID: editor.draft.model?.providerID,
             isSelected: { editor.draft.model?.matchesSelection(modelID: $0.id, providerID: $0.providerID) == true },

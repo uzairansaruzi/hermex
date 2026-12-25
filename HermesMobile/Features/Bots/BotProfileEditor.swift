@@ -198,22 +198,13 @@ struct BotProfileDetails: Equatable, Sendable {
     func setInstructions(_ value: String) { draft.instructions = value; clearOutcome(.instructions) }
     func setModel(_ value: ModelCatalogOption) { draft.model = value; clearOutcome(.model) }
 
-    func setShape(_ shape: BotAvatarShape) {
-        draft.appearance.shape = shape.rawValue
-        draft.appearance.generated = nil
-        draft.appearance.custom = true
-        draft.appearance.imageKind = "shape"
-        avatar = nil; avatarChange = .remove
-        clearOutcome(.appearance); clearOutcome(.avatar)
-    }
+    func setShape(_ shape: BotAvatarShape) { draft.appearance.pick(shape); dropPhoto() }
+    func setGenerated(_ generated: BotGeneratedAvatar) { draft.appearance.pick(generated); dropPhoto() }
+    func setColor(_ hex: String) { draft.appearance.pick(color: hex); dropPhoto() }
+    func setExpression(_ expression: BotAvatarExpression) { draft.appearance.pick(expression); clearOutcome(.appearance) }
+    func resetAppearance() { draft.appearance.reset(); dropPhoto() }
 
-    func setGenerated(_ generated: BotGeneratedAvatar) {
-        if draft.appearance.shape.flatMap(BotAvatarShape.init(rawValue:)) == nil {
-            draft.appearance.shape = BotAvatarShape.circle.rawValue
-        }
-        draft.appearance.generated = generated
-        draft.appearance.custom = true
-        draft.appearance.imageKind = "shape"
+    private func dropPhoto() {
         avatar = nil; avatarChange = .remove
         clearOutcome(.appearance); clearOutcome(.avatar)
     }
@@ -221,31 +212,6 @@ struct BotProfileDetails: Equatable, Sendable {
     func sendAvatarPrompt(_ prompt: String) async throws -> String {
         guard let client = wire else { throw BotFailure.stale }
         return try await BotAvatarGeneration.ask(prompt, profile: profile.id, transport: client, validateDispatch: validate(generation))
-    }
-
-    func setColor(_ color: String) {
-        if draft.appearance.shape.flatMap(BotAvatarShape.init(rawValue:)) == nil {
-            draft.appearance.shape = BotAvatarShape.circle.rawValue
-        }
-        draft.appearance.color = color
-        draft.appearance.custom = true
-        draft.appearance.imageKind = "shape"
-        avatar = nil; avatarChange = .remove
-        clearOutcome(.appearance)
-        clearOutcome(.avatar)
-    }
-
-    func setExpression(_ expression: BotAvatarExpression) {
-        draft.appearance.expression = expression == .neutral ? nil : expression.rawValue
-        clearOutcome(.appearance)
-    }
-
-    func resetAppearance() {
-        draft.appearance.shape = nil; draft.appearance.color = nil; draft.appearance.expression = nil
-        draft.appearance.generated = nil
-        draft.appearance.custom = false; draft.appearance.imageKind = nil
-        avatar = nil; avatarChange = .remove
-        clearOutcome(.appearance); clearOutcome(.avatar)
     }
 
     func selectAvatar(_ data: Data) throws {
@@ -258,9 +224,8 @@ struct BotProfileDetails: Equatable, Sendable {
     }
 
     func removeAvatar() {
-        avatar = nil; avatarChange = .remove
         draft.appearance.custom = true; draft.appearance.imageKind = "shape"
-        clearOutcome(.appearance); clearOutcome(.avatar)
+        dropPhoto()
     }
 
     func setEnabled(_ enabled: Bool, field: Field, id: String) {

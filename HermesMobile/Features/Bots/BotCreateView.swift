@@ -44,7 +44,7 @@ import SwiftUI
                     BotEditorGroup {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Role").font(AppFont.subheadline(weight: .medium)).foregroundStyle(.appSecondary)
-                            TextField("What this bot is for (optional)", text: Binding(get: { creator.draft.role }, set: { creator.setRole($0) }), axis: .vertical)
+                            TextField("What this bot is for (optional)", text: $creator.draft.role, axis: .vertical)
                                 .lineLimit(1...3)
                         }
                         .padding(16)
@@ -53,7 +53,7 @@ import SwiftUI
                                       value: creator.draft.model?.displayName ?? String(localized: "Host default"),
                                       systemImage: "cpu") { showsModels = true }
                         Divider().padding(.leading, 16)
-                        Toggle(isOn: Binding(get: { creator.draft.sharesCredentials }, set: { creator.setSharesCredentials($0) })) {
+                        Toggle(isOn: $creator.draft.sharesCredentials) {
                             Text("Use this Hermes’s API keys")
                         }
                         .padding(16)
@@ -99,10 +99,12 @@ import SwiftUI
                         .disabled(creator.phase == .creating)
                 }
             }
-            .navigationDestination(isPresented: $showsExpressions) { expressionPicker }
+            .navigationDestination(isPresented: $showsExpressions) {
+                BotExpressionPickerView(name: creator.name, appearance: creator.draft.appearance) { creator.draft.appearance.pick($0) }
+            }
             .sheet(isPresented: $showsDescribe) {
                 BotAvatarDescribeSheet(send: { [creator] prompt in try await creator.sendAvatarPrompt(prompt) }) { generated in
-                    creator.setGenerated(generated); cue = BotFaceCue(.hop)
+                    creator.draft.appearance.pick(generated); cue = BotFaceCue(.hop)
                 }
             }
         }
@@ -118,7 +120,7 @@ import SwiftUI
     @ViewBuilder private var startingPoint: some View {
         BotEditorHeading(title: "Instructions")
         BotEditorGroup {
-            TextEditor(text: Binding(get: { creator.draft.instructions }, set: { creator.setInstructions($0) }))
+            TextEditor(text: $creator.draft.instructions)
                 .frame(minHeight: 130)
                 .scrollContentBackground(.hidden)
                 .overlay(alignment: .topLeading) {
@@ -136,7 +138,7 @@ import SwiftUI
 
         BotEditorHeading(title: "Skills")
         BotEditorGroup {
-            Toggle(isOn: Binding(get: { creator.draft.skipsBundledSkills }, set: { creator.setSkipsBundledSkills($0) })) {
+            Toggle(isOn: $creator.draft.skipsBundledSkills) {
                 Text("Start without bundled skills")
             }
             .padding(16)
@@ -146,10 +148,10 @@ import SwiftUI
     private var lookCard: some View {
         BotEditorGroup {
             BotAvatarShapePicker(name: creator.name, appearance: creator.draft.appearance) { shape in
-                creator.setShape(shape); cue = BotFaceCue(.hop)
+                creator.draft.appearance.pick(shape); cue = BotFaceCue(.hop)
             }
             BotAvatarPalette(selection: creator.draft.appearance.color) { hex in
-                creator.setColor(hex); cue = BotFaceCue(.wobble)
+                creator.draft.appearance.pick(color: hex); cue = BotFaceCue(.wobble)
             }
             Divider().padding(.horizontal, 16)
             BotEditorLink(title: String(localized: "Describe It"), subtitle: nil, value: "", systemImage: "sparkles") { showsDescribe = true }
@@ -181,44 +183,14 @@ import SwiftUI
         .padding(.bottom, 16)
     }
 
-    private var expressionPicker: some View {
-        AppList {
-            ForEach(BotAvatarExpression.allCases) { expression in
-                Button { creator.setExpression(expression); showsExpressions = false } label: {
-                    HStack(spacing: 14) {
-                        BotAvatarMarkView(name: creator.name, appearance: appearance(expression: expression), size: 40)
-                        Text(expression.localizedName).foregroundStyle(.appPrimary)
-                        Spacer()
-                        if BotAvatarExpression.resolve(creator.draft.appearance.expression) == expression {
-                            Image(systemName: "checkmark").foregroundStyle(.tint)
-                        }
-                    }
-                }
-            }
-        }
-        .themedPageBackground()
-        .navigationTitle("Expression").navigationBarTitleDisplayMode(.inline)
-    }
-
     private var modelPicker: some View {
         ModelPickerSheet(
-            configuration: ModelPickerConfiguration(
-                navigationTitle: "Choose Model", dismissTitle: "Done", dismissPlacement: .topBarTrailing,
-                customActionTitle: "Use Custom", requiresCustomProviderID: true,
-                showsCustomFavoriteStar: false, showsModelFavoriteStars: false,
-                showsCurrentCustomModelGroup: true, showsSavedCustomModelGroup: false, dismissesOnCommit: true
-            ),
+            configuration: .chooseModel,
             modelGroups: creator.modelGroups, selectedModelID: creator.draft.model?.id,
             selectedModelProviderID: creator.draft.model?.providerID,
             isSelected: { creator.draft.model?.matchesSelection(modelID: $0.id, providerID: $0.providerID) == true },
-            onSelect: { creator.setModel($0); showsModels = false }
+            onSelect: { creator.draft.model = $0; showsModels = false }
         )
-    }
-
-    private func appearance(expression: BotAvatarExpression) -> BotProfileAppearance {
-        var appearance = creator.draft.appearance
-        appearance.expression = expression.rawValue
-        return appearance
     }
 
     private func icon(_ outcome: BotCreator.Outcome) -> String {
