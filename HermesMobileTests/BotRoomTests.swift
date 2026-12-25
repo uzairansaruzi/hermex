@@ -1245,10 +1245,7 @@ enum RoomFixture {
     }
 }
 
-@MainActor final class RoomWire: BotTransport {
-    var replayEpoch: String? = "epoch"
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
+@MainActor final class RoomWire: BotTestWire {
     var latest = 0
     var capabilities = RoomFixture.capabilities
     var disbanded = false
@@ -1283,9 +1280,9 @@ enum RoomFixture {
     var holdState = false
     var onHeld: (() -> Void)?
     private var held: CheckedContinuation<BotJSON, Never>?
-    func connect() async throws { if let connectFailure { throw connectFailure } }
-    func close() { closed += 1 }
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
+    override func connect() async throws { if let connectFailure { throw connectFailure } }
+    override func close() { closed += 1 }
+    override func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
         let method = call.method, params = try call.params()
         if ["groups.send", "groups.stop", "groups.approve", "groups.retry", "groups.discard", "groups.create", "groups.rename",
             "groups.disband"].contains(method) {

@@ -1522,11 +1522,7 @@ import SwiftUI
     }
 }
 
-@MainActor final class BotInboxFixtureWire: BotTransport {
-    var replayEpoch: String? = "epoch"
-    var serverInstallID: String?
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
+@MainActor final class BotInboxFixtureWire: BotTestWire {
     var roster: [BotJSON]
     var avatar: String?
     var rooms: [BotJSON]?
@@ -1536,8 +1532,6 @@ import SwiftUI
     var configure: (([String: BotJSON]) -> BotJSON)?
     var delete: ((String) throws -> Void)?
     var deleted: [String] = []
-    var calls: [(String, [String: BotJSON])] = []
-    var onCall: ((String) -> Void)?
     var holdsList = false
     var active: [BotJSON]?
     var holdsActive = false
@@ -1545,7 +1539,6 @@ import SwiftUI
     var holdsConnect = false
     var connectError: Error?
     private(set) var closed = 0
-    private var held: [CheckedContinuation<Void, Never>] = []
     var searchResults: [String: [HermesSessionSearchResult]] = [:]
     private(set) var searches: [(query: String, profile: String, limit: Int)] = []
 
@@ -1554,28 +1547,24 @@ import SwiftUI
     var listCalls: Int { calls.filter { $0.0 == "profiles.list" }.count }
     var activeCalls: Int { calls.filter { $0.0 == "session.active_list" }.count }
 
-    func connect() async throws {
-        if holdsConnect { await withCheckedContinuation { held.append($0) } }
+    override func connect() async throws {
+        if holdsConnect { await hold() }
         if let connectError { throw connectError }
     }
-    func close() { closed += 1 }
+    override func close() { closed += 1 }
 
-    func deleteProfile(_ name: String) async throws {
+    override func deleteProfile(_ name: String) async throws {
         guard let delete else { throw BotFailure.unsupported }
         try delete(name)
         deleted.append(name)
     }
 
-    func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
+    override func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
         searches.append((query, profile, limit))
         return Array((searchResults[profile] ?? []).prefix(limit))
     }
 
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        let method = call.method, params = try call.params()
-        try validateDispatch?()
-        calls.append((method, params))
-        onCall?(method)
+    override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {
         switch method {
         case "groups.capabilities":
             guard rooms != nil else { throw BotFailure.unsupported }
@@ -1588,7 +1577,7 @@ import SwiftUI
         case "groups.list":
             return .object(["rooms": .array(rooms ?? [])])
         case "profiles.list":
-            if holdsList { await withCheckedContinuation { held.append($0) } }
+            if holdsList { await hold() }
             return .object(["profiles": .array(roster), "bot_mode_protocol": .bool(true)])
         case "profiles.get_asset":
             guard let avatar else { throw BotFailure.transport }
@@ -1597,21 +1586,12 @@ import SwiftUI
             guard let configure else { throw BotFailure.unsupported }
             return configure(params)
         case "session.active_list":
-            if holdsActive { await withCheckedContinuation { held.append($0) } }
+            if holdsActive { await hold() }
             if failsActive > 0 { failsActive -= 1; throw BotFailure.transport }
             guard let active else { throw BotFailure.rejected(-32601) }
             return .object(["sessions": .array(active)])
         default:
             throw BotFailure.unsupported
         }
-    }
-
-    func release() {
-        let waiting = held; held = []
-        for continuation in waiting { continuation.resume() }
-    }
-
-    func emit(_ type: String) {
-        onEvent?(.object(["type": .string(type), "session_id": .string("")]))
     }
 }

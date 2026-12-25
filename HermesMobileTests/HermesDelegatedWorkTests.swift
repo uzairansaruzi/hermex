@@ -297,7 +297,7 @@ import Observation
         }
         await work.connect(context())
         let action = try XCTUnwrap(work.prepareSteer(try XCTUnwrap(work.workers.first)))
-        wire.beforeDispatch = { work.disconnect() }
+        wire.beforeDispatch = { _ in work.disconnect() }
 
         let sent = await work.steer(action, text: "Too late")
 
@@ -619,27 +619,10 @@ import Observation
     }
 }
 
-@MainActor private final class HermesDelegatedWorkWire: BotTransport {
-    struct Call {
-        let method: String
-        let params: [String: BotJSON]
-    }
-
-    var replayEpoch: String? = "epoch"
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
+@MainActor private final class HermesDelegatedWorkWire: BotTestWire {
     var handler: ((String, [String: BotJSON]) async throws -> BotJSON)?
-    var beforeDispatch: (() -> Void)?
-    private(set) var calls: [Call] = []
 
-    func connect() async throws {}
-    func close() {}
-
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        let method = call.method, params = try call.params()
-        beforeDispatch?()
-        try validateDispatch?()
-        calls.append(Call(method: method, params: params))
+    override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {
         guard let handler else { throw BotFailure.unsupported }
         return try await handler(method, params)
     }

@@ -211,20 +211,11 @@ func botAvatarDataURL(side: Int) -> String {
     return "data:image/png;base64," + image.pngData()!.base64EncodedString()
 }
 
-@MainActor final class BotAvatarFixtureWire: BotTransport {
-    var replayEpoch: String? = "epoch"
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
+@MainActor final class BotAvatarFixtureWire: BotTestWire {
     var assets: [String: BotJSON] = [:]
     var beforeReply: (() async -> Void)?
     var failure: BotFailure = .transport
-    var calls: [(String, [String: BotJSON])] = []
-    func connect() async throws {}
-    func close() {}
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        let method = call.method, params = try call.params()
-        try validateDispatch?()
-        calls.append((method, params))
+    override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {
         guard method == "profiles.get_asset" else { throw BotFailure.unsupported }
         guard let reply = assets[params["name"]?.text ?? ""] else { throw failure }
         await beforeReply?()

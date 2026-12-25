@@ -1279,10 +1279,7 @@ private actor HookedDrafts: ChatDraftPersisting {
     }
 }
 
-@MainActor private final class HermesOfflineWire: BotTransport {
-    var replayEpoch: String? = "epoch"
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
+@MainActor private final class HermesOfflineWire: BotTestWire {
     var canonicalRoot = "root"
     var tip = "tip"
     var connectGate: Gate?
@@ -1294,24 +1291,19 @@ private actor HookedDrafts: ChatDraftPersisting {
     var running = false
     var rows: [BotJSON]
     var earlierRows: [BotJSON] = []
-    private(set) var methods: [String] = []
     private(set) var prompts: [String] = []
     var submitGate: Gate?
     var submitFailure: Error?
 
     init(rows: [BotJSON]) { self.rows = rows }
 
-    func connect() async throws {
+    override func connect() async throws {
         await connectGate?.wait()
         if let connectFailure { throw connectFailure }
     }
 
-    func close() {}
-
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        try validateDispatch?()
-        methods.append(call.method)
-        switch call.method {
+    override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {
+        switch method {
         case "session.list":
             return .object(["sessions": .array([.object(["id": .string(canonicalRoot), "resolved_id": .string(tip)])])])
         case "session.resume":
@@ -1321,7 +1313,7 @@ private actor HookedDrafts: ChatDraftPersisting {
             if let replayFailure { throw replayFailure }
             return BotFixtureWire.replay(latest: 0)
         case "prompt.submit":
-            prompts.append(try call.params()["text"]?.text ?? "")
+            prompts.append(params["text"]?.text ?? "")
             await submitGate?.wait()
             if let submitFailure { throw submitFailure }
             return .object(["status": .string("streaming")])
@@ -1329,7 +1321,7 @@ private actor HookedDrafts: ChatDraftPersisting {
         }
     }
 
-    func sessionMessages(_ key: String, profile: String, offset: Int?, limit: Int) async throws -> [BotJSON]? {
+    override func sessionMessages(_ key: String, profile: String, offset: Int?, limit: Int) async throws -> [BotJSON]? {
         onRead?()
         await messagesGate?.wait()
         if let messagesFailure { throw messagesFailure }

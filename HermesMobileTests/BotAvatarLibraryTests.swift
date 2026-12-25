@@ -137,9 +137,9 @@ import XCTest
 
         XCTAssertEqual(answer, "the answer")
         XCTAssertEqual(wire.methods, ["session.create", "prompt.btw", "session.close", "session.delete"])
-        XCTAssertEqual(wire.params[0]["profile"], .string("scout"))
-        XCTAssertEqual(wire.params[0]["hidden"], .bool(true))
-        XCTAssertEqual(wire.params[3]["session_id"], .string("stored-1"))
+        XCTAssertEqual(wire.calls[0].params["profile"], .string("scout"))
+        XCTAssertEqual(wire.calls[0].params["hidden"], .bool(true))
+        XCTAssertEqual(wire.calls[3].params["session_id"], .string("stored-1"))
     }
 
     func testADraftStillClosingIsDeletedOnALaterTry() async throws {
@@ -178,7 +178,7 @@ import XCTest
 
         task.cancel()
         await Task.yield()
-        wire.releaseCreate()
+        wire.release()
 
         do { _ = try await task.value; XCTFail("should stop") } catch { XCTAssertTrue(error is CancellationError) }
         await wire.waitForCleanup()
@@ -212,46 +212,33 @@ import XCTest
         await Task.yield()
         XCTAssertEqual(wire.methods, ["session.create"], "the second must not start while the first holds the socket")
 
-        wire.releaseCreate()
+        wire.release()
         let answer = try await second.value
         XCTAssertEqual(answer, "the answer")
     }
 }
 
-@MainActor private final class GenerationWire: BotTransport {
-    var replayEpoch: String? = "epoch"
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
+@MainActor private final class GenerationWire: BotTestWire {
     var onBtw: ((GenerationWire) -> Void)?
     var onCreate: (() -> Void)?
     var holdsCreate = false
     var refusedDeletes = 0
-    var methods: [String] = []
-    var params: [[String: BotJSON]] = []
-    private var heldCreate: CheckedContinuation<Void, Never>?
     private let cleaned = XCTestExpectation(description: "the draft session was deleted")
-
-    func connect() async throws {}
-    func close() {}
 
     func send(_ runtime: String, task: String, text: String) {
         onEvent?(.object(["type": .string("btw.complete"), "session_id": .string(runtime),
                           "payload": .object(["task_id": .string(task), "text": .string(text)])]))
     }
 
-    func releaseCreate() { heldCreate?.resume(); heldCreate = nil }
-
     func waitForCleanup() async {
         await awaitSignal(cleaned)
     }
 
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        methods.append(call.method)
-        params.append(try call.params())
-        switch call.method {
+    override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {
+        switch method {
         case "session.create":
             onCreate?()
-            if holdsCreate { await withCheckedContinuation { heldCreate = $0 } }
+            if holdsCreate { await hold() }
             return .object(["session_id": .string("draft-1"), "stored_session_id": .string("stored-1")])
         case "prompt.btw":
             onBtw?(self)

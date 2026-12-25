@@ -376,7 +376,7 @@ final class BotConnectionVersionTests: XCTestCase {
         XCTAssertFalse(refused)
         XCTAssertEqual(model.errorMessage, BotFailure.differentHost.localizedDescription)
         XCTAssertTrue(model.offersHostReplacement)
-        XCTAssertEqual(wire.calls, 0)
+        XCTAssertEqual(wire.calls.count, 0)
         XCTAssertEqual(try store.load(server: server), old, "Nothing is written under the old connection")
         XCTAssertEqual(discarded, [])
 
@@ -410,7 +410,7 @@ final class BotConnectionVersionTests: XCTestCase {
         XCTAssertNil(try store.load(server: server))
         XCTAssertNil(model.errorMessage)
         XCTAssertFalse(model.isConnecting)
-        XCTAssertEqual(wire.calls, 0, "A dismissed attempt cannot load the roster or save credentials")
+        XCTAssertEqual(wire.calls.count, 0, "A dismissed attempt cannot load the roster or save credentials")
     }
 
     func testTheCandidateSignsInAndSavesWithTheFormsHeaders() async throws {
@@ -550,30 +550,22 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 }
 
-@MainActor private final class ConnectionSetupWire: BotTransport {
-    var replayEpoch: String? = "fixture"
-    var serverVersion: String? = "999.0"
-    var serverInstallID: String?
+@MainActor private final class ConnectionSetupWire: BotTestWire {
     var connection: BotConnection?
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
     var failure: Error?
     var park: (() -> Void)?
     var continuation: CheckedContinuation<Void, Never>?
     var closeCount = 0
-    var calls = 0
-    func connect() async throws {
+    override func connect() async throws {
         if let park { await withCheckedContinuation { continuation = $0; park() } }
         if let failure { throw failure }
         try connection?.requireSameInstall(serverInstallID)
     }
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        _ = try call.params()
-        try validateDispatch?(); calls += 1
-        XCTAssertEqual(call.method, "profiles.list")
+    override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {
+        XCTAssertEqual(method, "profiles.list")
         return .object(["profiles": .array([])])
     }
-    func close() { closeCount += 1 }
+    override func close() { closeCount += 1 }
 }
 
 private struct ConnectionSetupFailingKeychain: KeychainStoring {

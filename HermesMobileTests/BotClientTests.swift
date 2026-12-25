@@ -451,13 +451,13 @@ import XCTest
             XCTAssertEqual(request.url?.path, "/api/fs/download")
             return (200, value)
         }
-        let data = try await client.artifactData(path: "report.json", context: context)
+        let data = try await client.artifactData(path: "report.json", context: context, limit: BotArtifactBuffer.maximumBytes)
         XCTAssertEqual(try JSONDecoder().decode(BotJSON.self, from: data), value)
         let wrong = BotArtifactContext(connectionID: UUID(), profile: "same-profile", sessionID: "tip", generation: 1)
-        do { _ = try await client.artifactData(path: "report.json", context: wrong); XCTFail("Wrong connection") }
+        do { _ = try await client.artifactData(path: "report.json", context: wrong, limit: BotArtifactBuffer.maximumBytes); XCTFail("Wrong connection") }
         catch { XCTAssertEqual(error as? BotFailure, .stale) }
         client.close()
-        do { _ = try await client.artifactData(path: "report.json", context: context); XCTFail("Closed connection") }
+        do { _ = try await client.artifactData(path: "report.json", context: context, limit: BotArtifactBuffer.maximumBytes); XCTFail("Closed connection") }
         catch { XCTAssertEqual(error as? BotFailure, .stale) }
     }
 

@@ -162,7 +162,7 @@ import XCTest
         let requests: [(path: String, send: (BotClient) async throws -> Void)] = [
             ("/api/profiles/old-bot", { try await $0.deleteProfile("old-bot") }),
             ("/api/chat/image-upload", { _ = try await $0.uploadImage(data: Data([1]), filename: "a.png", context: context) }),
-            ("/api/fs/download", { _ = try await $0.artifactData(path: "report.pdf", context: context) })
+            ("/api/fs/download", { _ = try await $0.artifactData(path: "report.pdf", context: context, limit: BotArtifactBuffer.maximumBytes) })
         ]
         for request in requests {
             HermesHostFixture.reset()
@@ -367,7 +367,7 @@ import XCTest
         let context = BotArtifactContext(connectionID: record.id, profile: "inbox-triage", sessionID: "tip", generation: 1)
         let exported = try await client.artifactData(path: "empty.txt", context: context, limit: nil)
         XCTAssertTrue(exported.isEmpty)
-        do { _ = try await client.artifactData(path: "empty.txt", context: context); XCTFail("Expected an empty preview to fail") }
+        do { _ = try await client.artifactData(path: "empty.txt", context: context, limit: BotArtifactBuffer.maximumBytes); XCTFail("Expected an empty preview to fail") }
         catch { XCTAssertEqual(error as? BotArtifactFailure, .unavailable) }
     }
 
@@ -384,7 +384,7 @@ import XCTest
         try await client.connect()
         defer { client.close() }
         let context = BotArtifactContext(connectionID: record.id, profile: "inbox-triage", sessionID: "tip", generation: 1)
-        _ = try await client.artifactData(path: "report.pdf", context: context)
+        _ = try await client.artifactData(path: "report.pdf", context: context, limit: BotArtifactBuffer.maximumBytes)
         _ = try await client.uploadImage(data: Data([1, 2, 3]), filename: "a.png", context: context)
         try await client.deleteProfile("old-bot")
         let dashboard = BotDashboardClient(http: http)

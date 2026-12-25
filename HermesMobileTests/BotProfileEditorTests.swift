@@ -365,24 +365,15 @@ import SwiftUI
     }
 }
 
-@MainActor private final class BotProfileEditorWire: BotTransport {
-    var replayEpoch: String? = "epoch"
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
+@MainActor private final class BotProfileEditorWire: BotTestWire {
     var details: BotJSON
     var roster: BotJSON = .object(["profiles": .array([])])
     var configure: (([String: BotJSON]) throws -> BotJSON)?
-    var calls: [(String, [String: BotJSON])] = []
     var describes: Int { calls.filter { $0.0 == "profiles.describe" }.count }
     var onDescribe: (() -> Void)?
 
     init(details: BotJSON) { self.details = details }
-    func connect() async throws {}
-    func close() {}
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        let method = call.method, params = try call.params()
-        try validateDispatch?()
-        calls.append((method, params))
+    override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {
         switch method {
         case "profiles.describe": onDescribe?(); return details
         case "profiles.list": return roster

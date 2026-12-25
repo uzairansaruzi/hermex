@@ -467,39 +467,26 @@ import XCTest
     }
 }
 
-@MainActor final class BotLifecycleFixtureWire: BotTransport {
-    var replayEpoch: String? = "epoch"
-    var speaksCanonicalProtocol = false
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
+@MainActor final class BotLifecycleFixtureWire: BotTestWire {
     var roster: [BotJSON]
     var sessions: [BotJSON] = []
     var create: (([String: BotJSON]) throws -> BotJSON)?
     var configure: (([String: BotJSON]) throws -> BotJSON)?
     var sessionCreate: (([String: BotJSON]) throws -> BotJSON)?
     var title: (([String: BotJSON]) throws -> BotJSON)?
-    var calls: [(String, [String: BotJSON])] = []
     var platformNotes: [String] = []
-    func keepPlatformNote(profile: String) async { platformNotes.append("\(profile) after \(calls.last?.0 ?? "nothing")") }
-    var onCall: ((String) -> Void)?
+    override func keepPlatformNote(profile: String) async { platformNotes.append("\(profile) after \(calls.last?.0 ?? "nothing")") }
     var holdsCreate = false
-    private var held: [CheckedContinuation<Void, Never>] = []
 
     init(roster: [BotJSON]) { self.roster = roster }
 
-    func connect() async throws {}
-    func close() {}
-
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        let method = call.method, params = try call.params()
-        try validateDispatch?()
-        calls.append((method, params))
-        onCall?(method)
-        switch method {
+    override func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
+        let params = try admit(call, validateDispatch)
+        switch call.method {
         case "model.options": return .object(["providers": .array([])])
         case "profiles.list": return .object(["profiles": .array(roster)])
         case "profiles.create":
-            if holdsCreate { await withCheckedContinuation { held.append($0) } }
+            if holdsCreate { await hold() }
             try validateDispatch?()
             if let create { return try create(params) }
             return .object(["ok": .bool(true), "name": params["name"] ?? .null, "model_set": .bool(true),
@@ -516,10 +503,5 @@ import XCTest
             return .object(["pending": .bool(false), "title": .string("Bot Chat")])
         default: throw BotFailure.unsupported
         }
-    }
-
-    func release() {
-        let waiting = held; held = []
-        for continuation in waiting { continuation.resume() }
     }
 }
