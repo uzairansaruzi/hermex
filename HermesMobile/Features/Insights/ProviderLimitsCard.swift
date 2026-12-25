@@ -85,7 +85,7 @@ private struct ProviderLimitsPlaceholderCard: View {
 
             Text(verbatim: "Resets in 12h 00m")
                 .font(AppFont.caption())
-            ProviderLimitBar(fraction: 0, tint: .normal)
+            ProgressView(value: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -170,8 +170,8 @@ private struct ProviderLimitRowView: View {
                     .foregroundStyle(.appSecondary)
             }
 
-            if let fraction = row.fraction {
-                ProviderLimitBar(fraction: fraction, tint: tint)
+            if let remaining = row.remainingPercent {
+                ProgressView(value: min(max(remaining, 0), 100), total: 100).tint(tint.color)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,25 +227,6 @@ private struct ProviderLimitRowView: View {
         ]
         .compactMap { $0 }
         .joined(separator: ", ")
-    }
-}
-
-private struct ProviderLimitBar: View {
-    let fraction: Double
-    let tint: ProviderLimitTint
-
-    var body: some View {
-        Capsule()
-            .fill(Color(.appFillTertiary))
-            .frame(height: 6)
-            .overlay(alignment: .leading) {
-                GeometryReader { proxy in
-                    Capsule()
-                        .fill(tint.color)
-                        .frame(width: proxy.size.width * min(max(fraction, 0), 1))
-                }
-            }
-            .accessibilityHidden(true)
     }
 }
 

@@ -50,7 +50,7 @@ final class ProviderLimitCardTests: XCTestCase {
         XCTAssertEqual(card.plan, "Plus")
         XCTAssertEqual(card.rows.map(\.label), ["Session", "Weekly"])
         XCTAssertEqual(card.rows.map(\.amount), ["100% left", "2% left"])
-        XCTAssertEqual(card.rows[1].fraction ?? 0, 0.02, accuracy: 0.0001)
+        XCTAssertEqual(card.rows[1].remainingPercent, 2)
         XCTAssertEqual(card.rows[0].resetAt, providerQuotaDate("2026-09-06T07:55:41Z"))
         XCTAssertEqual(card.updatedAt, providerQuotaDate("2026-09-06T02:56:37.848820Z"))
     }
@@ -74,7 +74,6 @@ final class ProviderLimitCardTests: XCTestCase {
 
         XCTAssertEqual(row.label, "Weekly")
         XCTAssertNil(row.amount)
-        XCTAssertNil(row.fraction)
         XCTAssertNil(row.remainingPercent)
         XCTAssertNotNil(row.resetAt)
     }
@@ -93,7 +92,7 @@ final class ProviderLimitCardTests: XCTestCase {
         let row = try XCTUnwrap(card.rows.first)
         XCTAssertEqual(row.label, "Credits")
         XCTAssertEqual(row.amount, providerLimitAmountLeftText(0))
-        XCTAssertEqual(row.fraction ?? -1, 0, accuracy: 0.0001)
+        XCTAssertEqual(row.remainingPercent, 0)
         XCTAssertEqual(providerLimitTint(remainingPercent: row.remainingPercent), .critical)
         XCTAssertEqual(row.note?.contains(usageFormattedCost(10)), true)
     }
@@ -111,7 +110,7 @@ final class ProviderLimitCardTests: XCTestCase {
         )
 
         XCTAssertNil(row.amount)
-        XCTAssertNil(row.fraction)
+        XCTAssertNil(row.remainingPercent)
         XCTAssertEqual(row.note, String(localized: "\(usageFormattedCost(4.5)) used"))
     }
 

@@ -201,7 +201,6 @@ struct ProviderLimitRow: Identifiable, Equatable {
     let id: String
     let label: String
     let amount: String?
-    let fraction: Double?
     let remainingPercent: Double?
     let resetAt: Date?
     let note: String?
@@ -230,10 +229,6 @@ func providerLimitAmountLeftText(_ amount: Double, locale: Locale = .current) ->
     String(localized: "\(usageFormattedCost(amount, locale: locale)) left")
 }
 
-func providerLimitFraction(remainingPercent: Double) -> Double {
-    min(max(remainingPercent / 100, 0), 1)
-}
-
 func providerLimitResetText(
     _ resetAt: Date?,
     now: Date,
@@ -260,66 +255,16 @@ func providerLimitResetText(
 
 func providerLimitUpdatedText(_ fetchedAt: Date?, now: Date, locale: Locale = .current) -> String? {
     guard let fetchedAt else { return nil }
-
-    let elapsed = max(0, now.timeIntervalSince(fetchedAt))
-    let allowed: Set<Duration.UnitsFormatStyle.Unit>
-    switch elapsed {
-    case ..<60:
-        allowed = [.seconds]
-    case ..<3600:
-        allowed = [.minutes]
-    case ..<86400:
-        allowed = [.hours]
-    default:
-        allowed = [.days]
-    }
-
-    let formatted = Duration.seconds(elapsed).formatted(
-        .units(
-            allowed: allowed,
-            width: .abbreviated,
-            maximumUnitCount: 1,
-            zeroValueUnits: .show(length: 1)
-        ).locale(locale)
+    let formatted = Duration.seconds(max(0, now.timeIntervalSince(fetchedAt))).formatted(
+        .units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 1).locale(locale)
     )
-
     return String(localized: "Updated \(formatted) ago")
 }
 
 func providerQuotaDate(_ raw: String?) -> Date? {
-    guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-        return nil
+    raw.flatMap {
+        ISO8601DateFormatter().date(from: $0.trimmingCharacters(in: .whitespacesAndNewlines).replacing(#/\.\d+/#, with: ""))
     }
-
-    if let date = ProviderQuotaDateParsing.fractional.date(from: trimmed) {
-        return date
-    }
-
-    if let date = ProviderQuotaDateParsing.plain.date(from: trimmed) {
-        return date
-    }
-
-    guard let dot = trimmed.firstIndex(of: "."),
-          let zoneStart = trimmed[dot...].firstIndex(where: { $0 == "Z" || $0 == "z" || $0 == "+" || $0 == "-" })
-    else {
-        return nil
-    }
-
-    return ProviderQuotaDateParsing.plain.date(from: String(trimmed[..<dot] + trimmed[zoneStart...]))
-}
-
-private enum ProviderQuotaDateParsing {
-    static let plain: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
-    static let fractional: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
 }
 
 extension ProviderLimitCard {
@@ -341,7 +286,6 @@ extension ProviderLimitCard {
                     id: "\(provider)-\(index)-\(label)",
                     label: label,
                     amount: window.remainingPercent.map(providerLimitPercentLeftText),
-                    fraction: window.remainingPercent.map(providerLimitFraction),
                     remainingPercent: window.remainingPercent,
                     resetAt: providerQuotaDate(window.resetAt),
                     note: nil
@@ -365,9 +309,9 @@ extension ProviderLimitCard {
             return nil
         }
 
-        let fraction: Double? = {
+        let remainingPercent: Double? = {
             guard let remaining = quota.limitRemaining, let limit = quota.limit, limit > 0 else { return nil }
-            return min(max(remaining / limit, 0), 1)
+            return min(max(remaining / limit, 0), 1) * 100
         }()
 
         let note: String? = {
@@ -387,8 +331,7 @@ extension ProviderLimitCard {
                     id: "\(provider)-credits",
                     label: String(localized: "Credits"),
                     amount: quota.limitRemaining.map { providerLimitAmountLeftText($0) },
-                    fraction: fraction,
-                    remainingPercent: fraction.map { $0 * 100 },
+                    remainingPercent: remainingPercent,
                     resetAt: nil,
                     note: note
                 )
