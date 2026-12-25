@@ -107,6 +107,7 @@ struct HermesMobileApp: App {
     init() {
         LaunchSignpost.begin()
         cacheContainer = CacheContainer.open()
+        CacheContainer.purgeOldHistoryAfterLaunch(in: cacheContainer)
         _ = RatingPromptState.shared
         ChatTranscriptDisplaySettings.migrateThinkingAndToolCards()
         CodeDisplaySettings.migrateWrapSetting()
