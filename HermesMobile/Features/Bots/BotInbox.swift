@@ -1030,11 +1030,22 @@ struct BotUnreadStore {
     }
 }
 
+private extension UserDefaults {
+    func removeBotInboxKeys(prefix: String, server: URL) {
+        let suffix = "|" + server.absoluteString
+        for key in dictionaryRepresentation().keys where key.hasPrefix(prefix) && key.hasSuffix(suffix) {
+            removeObject(forKey: key)
+        }
+    }
+}
+
 struct BotSectionOrderStore {
     var defaults: UserDefaults = .standard
 
+    private static let prefix = "bot-inbox-section-order."
+
     private func key(_ server: URL, _ connectionID: UUID) -> String {
-        "bot-inbox-section-order." + connectionID.uuidString + "|" + server.absoluteString
+        Self.prefix + connectionID.uuidString + "|" + server.absoluteString
     }
 
     func load(server: URL, connectionID: UUID) -> [String] {
@@ -1049,6 +1060,8 @@ struct BotSectionOrderStore {
     func remove(server: URL, connectionID: UUID) {
         defaults.removeObject(forKey: key(server, connectionID))
     }
+
+    func removeAll(server: URL) { defaults.removeBotInboxKeys(prefix: Self.prefix, server: server) }
 }
 
 struct BotChatOrder: Codable, Equatable {
@@ -1092,12 +1105,7 @@ struct BotChatOrderStore {
         defaults.removeObject(forKey: key(server, connectionID))
     }
 
-    func removeAll(server: URL) {
-        let suffix = "|" + server.absoluteString
-        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Self.prefix) && key.hasSuffix(suffix) {
-            defaults.removeObject(forKey: key)
-        }
-    }
+    func removeAll(server: URL) { defaults.removeBotInboxKeys(prefix: Self.prefix, server: server) }
 }
 
 struct BotRoomOrganizeStore {
