@@ -1,54 +1,5 @@
 import SwiftUI
 
-struct CronJobSkillsRow: View {
-    let selection: [String]
-    let errorMessage: String?
-    let isLoading: Bool
-    let action: () -> Void
-    let onRetry: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            LabeledContent {
-                HStack(spacing: 6) {
-                    Text(title)
-                        .foregroundStyle(selection.isEmpty ? .appSecondary : .appPrimary)
-                        .multilineTextAlignment(.trailing)
-                        .lineLimit(2)
-
-                    CronJobPickerChevron()
-                }
-            } label: {
-                Text("Skills")
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("Skills"))
-        .accessibilityValue(Text(verbatim: title))
-        .accessibilityHint("Opens the task skills picker.")
-
-        if let errorMessage, !isLoading {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(verbatim: errorMessage)
-                    .font(AppFont.caption())
-                    .foregroundStyle(.red)
-
-                Spacer(minLength: 0)
-
-                Button("Try Again", action: onRetry)
-                    .font(AppFont.caption(weight: .semibold))
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.accentColor)
-            }
-        }
-    }
-
-    private var title: String {
-        selection.isEmpty ? String(localized: "None") : selection.joined(separator: ", ")
-    }
-}
-
 struct CronJobSkillsPickerSheet: View {
     let skills: [SkillSummary]
     let selection: [String]
@@ -59,7 +10,6 @@ struct CronJobSkillsPickerSheet: View {
     let onClear: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var searchText = ""
     @State private var customSkillName = ""
@@ -136,30 +86,7 @@ struct CronJobSkillsPickerSheet: View {
     }
 
     private var clearRow: some View {
-        let selected = selection.isEmpty
-
-        return Button {
-            onClear()
-        } label: {
-            HStack(spacing: 12) {
-                Text("None")
-                    .font(AppFont.body())
-                    .lineLimit(2)
-
-                Spacer(minLength: 0)
-
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(AppFont.body(weight: .semibold))
-                        .accessibilityHidden(true)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: PickerRowMetrics.minHeight, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .pickerSelectionPill(isSelected: selected)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        PickerSelectionRow(title: String(localized: "None"), isSelected: selection.isEmpty, action: onClear)
     }
 
     private var customSkillEntry: some View {
@@ -237,43 +164,15 @@ struct CronJobSkillsPickerSheet: View {
 
     private func skillRow(_ skill: SkillSummary) -> some View {
         let name = skill.name ?? ""
-        let selected = selection.contains(name)
-
-        return Button {
+        return PickerSelectionRow(
+            title: name,
+            details: Self.details(for: skill),
+            detailsLineLimit: 3,
+            isSelected: selection.contains(name)
+        ) {
             onToggle(name)
-        } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: name)
-                        .font(AppFont.body())
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-
-                    if let details = Self.details(for: skill) {
-                        Text(verbatim: details)
-                            .font(AppFont.caption())
-                            .foregroundStyle(
-                                selected ? Color(.appCanvas).opacity(0.7) : Color(.appTextSecondary)
-                            )
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                    }
-                }
-
-                Spacer(minLength: 0)
-
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(AppFont.body(weight: .semibold))
-                        .accessibilityHidden(true)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: PickerRowMetrics.minHeight, alignment: .leading)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .pickerSelectionPill(isSelected: selected)
         .disabled(name.isEmpty)
-        .accessibilityLabel(Self.details(for: skill).map { "\(name), \($0)" } ?? name)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     static func details(for skill: SkillSummary) -> String? {
