@@ -685,17 +685,8 @@ struct ChatView: View {
             onFileURLsSelected: { urls in
                 Task { await handleSelectedFileURLs(urls) }
             },
-            onPasteFileProviders: { providers in
-                Task { await handlePastedFileProviders(providers) }
-            },
-            onPasteFileURLs: { urls in
-                Task { await handlePastedFileURLs(urls) }
-            },
-            onPasteImageProviders: { providers in
-                Task { await handlePastedImageProviders(providers) }
-            },
-            onPasteImages: { images in
-                Task { await handlePastedImages(images) }
+            onAttach: { route in
+                Task { await attach(route) }
             },
             onRemoveAttachment: { id in
                 if let file = viewModel.removePendingAttachment(id: id)?.draftFileName {
@@ -3906,18 +3897,9 @@ struct ChatView: View {
         }
     }
 
-    private func handlePastedFileProviders(_ providers: [NSItemProvider]) async {
-        let fileProviders = providers.filter {
-            $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
-        }
-
-        guard !fileProviders.isEmpty else {
-            viewModel.setUploadAttachmentError(String(localized: "Paste a copied file to attach it."))
-            return
-        }
-
+    private func attach(_ route: ComposerDropRoute) async {
         viewModel.setUploadAttachmentError(nil)
-        for provider in fileProviders {
+        for provider in route.files {
             do {
                 let file = try await loadPastedFile(from: provider)
                 await viewModel.uploadAttachment(data: file.data, filename: file.filename)
@@ -3925,43 +3907,13 @@ struct ChatView: View {
                 viewModel.reportAttachmentError(error, filename: provider.suggestedName ?? String(localized: "Selected file"))
             }
         }
-    }
-
-    private func handlePastedImageProviders(_ providers: [NSItemProvider]) async {
-        let imageProviders = providers.filter {
-            $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
-        }
-
-        guard !imageProviders.isEmpty else {
-            viewModel.setUploadAttachmentError(String(localized: "Paste a copied image to attach it."))
-            return
-        }
-
-        viewModel.setUploadAttachmentError(nil)
-        for provider in imageProviders {
+        for provider in route.images {
             do {
                 let image = try await loadPastedImage(from: provider)
                 await viewModel.uploadAttachment(data: image.data, filename: image.filename, previewData: image.data)
             } catch {
                 viewModel.reportAttachmentError(error, filename: provider.suggestedName ?? String(localized: "Selected file"))
             }
-        }
-    }
-
-    private func handlePastedImages(_ images: [UIImage]) async {
-        guard !images.isEmpty else {
-            viewModel.setUploadAttachmentError(String(localized: "Paste a copied image to attach it."))
-            return
-        }
-
-        viewModel.setUploadAttachmentError(nil)
-        for image in images {
-            guard let data = image.jpegData(compressionQuality: 0.92) ?? image.pngData() else {
-                viewModel.setUploadAttachmentError(String(localized: "Could not read the pasted image."))
-                continue
-            }
-
-            await viewModel.uploadAttachment(data: data, filename: pastedImageFilename(), previewData: data)
         }
     }
 
@@ -3986,25 +3938,6 @@ struct ChatView: View {
                 } catch {
                     continuation.resume(throwing: error)
                 }
-            }
-        }
-    }
-
-    private func handlePastedFileURLs(_ urls: [URL]) async {
-        let fileURLs = urls.filter(\.isFileURL)
-
-        guard !fileURLs.isEmpty else {
-            viewModel.setUploadAttachmentError(String(localized: "Paste a copied file to attach it."))
-            return
-        }
-
-        viewModel.setUploadAttachmentError(nil)
-        for url in fileURLs {
-            do {
-                let file = try loadPastedFile(from: url, suggestedName: nil)
-                await viewModel.uploadAttachment(data: file.data, filename: file.filename)
-            } catch {
-                viewModel.reportAttachmentError(error, filename: url.lastPathComponent)
             }
         }
     }
