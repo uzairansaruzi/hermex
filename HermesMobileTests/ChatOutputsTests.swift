@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import HermesMobile
 
@@ -26,6 +27,30 @@ final class ChatOutputsTests: XCTestCase {
         XCTAssertEqual(outputs.files.last?.toolRenderID, group.transcriptRenderID(for: group.toolCalls[0]))
         XCTAssertEqual(outputs.images.map(\.displayPath), ["Charts/chart.png", "sunset.png"])
         XCTAssertEqual(outputs.images.first?.reference.rawReference, "\(root)/Charts/chart.png")
+    }
+
+    @MainActor
+    func testShowInChatReachesTheToolCallThatWroteTheFile() async throws {
+        let calls = (0..<3).map { ToolCall(name: "write_file", preview: nil, args: ["path": .string("notes-\($0).txt")], isCompleted: true) }
+        let group = ToolCallGroup(anchorMessageID: "first", toolCalls: calls)
+        let target = group.transcriptRenderID(for: calls[0])
+        let reached = expectation(description: "The chat scrolled to the tool call")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.rootViewController = UIHostingController(rootView: ScrollViewReader { proxy in
+            ScrollView {
+                ToolActivityGroupView(group: group).padding(.vertical, 2_000)
+            }
+            .environment(\.revealedToolRenderID, target)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 1_500 } action: { _, isThere in
+                if isThere { reached.fulfill() }
+            }
+            .task { proxy.scrollTo(target, anchor: .top) }
+        })
+        window.makeKeyAndVisible()
+
+        await fulfillment(of: [reached], timeout: 5)
     }
 
     func testInterruptedTurnKeepsACompletedWriteAfterItsEmptyReplyDisappears() async throws {

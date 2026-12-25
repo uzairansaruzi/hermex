@@ -2363,6 +2363,7 @@ struct ChatView: View {
             expanded: viewModel.expandedTurnKeys, bottom: bottomAnchorID
         ) else { return }
         if let turn = target.expand { viewModel.expandedTurnKeys.insert(turn) }
+        if let row = target.row { continuity.reader.window.reveal(row) }
         shouldRestoreComposerFocusAfterPreview = false
         showsChatFiles = false
         continuity.reader.visible?.cancelPreservation()

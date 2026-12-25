@@ -302,7 +302,7 @@ struct ChatTranscriptView: View {
                 }
                 .task(id: completedResponseRenderID) {
                     guard let renderID = completedResponseRenderID else { return }
-                    reader.window.reveal(renderID)
+                    reader.window.willScroll()
                     await Task.yield()
                     guard !Task.isCancelled else { return }
                     find?.close()

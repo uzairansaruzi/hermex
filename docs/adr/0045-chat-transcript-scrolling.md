@@ -30,6 +30,14 @@ While a finger or momentum moves the chat, that distance is added to the current
 
 Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
 
+## Identify tool rows by the ID that Show in Chat scrolls to
+
+When a `ForEach` has string IDs, `scrollTo` with a string searches only those and skips an `.id` set on the row itself (measured on iOS 27.3). Tool rows had both, so Show in Chat did nothing for a file written by a tool once #1967 put all of a group's calls in one `ForEach`. `ToolActivityGroupView` now uses the scroll target as the `ForEach` ID.
+
+A call in a message that isn't drawn has no row to scroll to, so `showChatOutput` reveals its message first.
+
+Lives in: `HermesMobile/Features/Chat/ToolActivityGroupView.swift`, `HermesMobile/Features/Chat/ChatView.swift`
+
 ## Keep a search reader in place when a reply lands
 
 After a fold, SwiftUI can reapply the initial bottom anchor when the message count changes, even after the reader has scrolled away from a selected match. While that selection is active the transcript uses the same brief offset hold as a disclosure. Selecting a different match releases the hold. Each match is a message, and a long message uses the first highlighted glyph to place the matching passage in view.

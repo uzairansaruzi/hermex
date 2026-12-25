@@ -115,17 +115,16 @@ struct ToolActivityGroupView: View {
             rows.previous.contains { group.transcriptRenderID(for: $0.toolCall) == target }
         } ?? false
         let showsPrevious = isExpanded || revealsPrevious
+        let visible = rows.visible(expanded: showsPrevious).map { (entry: $0, renderID: group.transcriptRenderID(for: $0.toolCall)) }
 
         VStack(alignment: .leading, spacing: 0) {
             if !rows.previous.isEmpty && (!turnExpanded || !showsPrevious) {
                 previousRowsToggle(hiddenEntries: rows.previous, isExpanded: showsPrevious)
             }
-            ForEach(rows.visible(expanded: showsPrevious)) { entry in
-                let renderID = group.transcriptRenderID(for: entry.toolCall)
+            ForEach(visible, id: \.renderID) { entry, renderID in
                 ToolCallLogRowView(entry: entry, renderID: renderID, startedAt: entry.id == progress?.id ? progress?.startedAt : nil)
                     .transition(entry.id == rows.entries.last?.id
                                 ? newestRowTransition : ChatMotion.disclosureTransition(reduceMotion: reduceMotion))
-                    .id(renderID)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
