@@ -85,7 +85,7 @@ struct ToolCallDiff: Equatable {
                 read(envelope)
                 return
             case .string(let string):
-                plainText = ToolCallDiff.unescaped(string)
+                plainText = string
             case nil:
                 isCutOff = notice != nil || preview.unicodeScalars.count == ToolCallDiff.snippetLimit
                 plainText = notice.map { String(preview[..<$0.lowerBound]) } ?? preview
@@ -136,7 +136,7 @@ struct ToolCallDiff: Equatable {
                 || envelope["success"] == .bool(false)
                 || envelope["no_change"] == .bool(true)
             if case .string(let diff) = envelope["diff"], !diff.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                envelopeDiff = ToolCallDiff.unescaped(diff)
+                envelopeDiff = diff
             }
         }
 
@@ -266,10 +266,6 @@ struct ToolCallDiff: Equatable {
             stop = looksLikeDiff
         }
         return looksLikeDiff
-    }
-
-    private static func unescaped(_ text: String) -> String {
-        text.contains(where: \.isNewline) ? text : ToolCallDisplayFormatter.normalizedDisplayString(text)
     }
 
     private static func isCutArgument(_ value: String) -> Bool {

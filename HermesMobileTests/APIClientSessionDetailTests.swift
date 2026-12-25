@@ -754,13 +754,22 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         XCTAssertEqual(display?.isMonospaced, true)
     }
 
-    func testToolCallDisplayFormatterParsesEscapedTerminalJSONOutput() {
+    func testToolCallDisplayFormatterKeepsWrittenEscapesAndUnpacksNestedJSON() {
         let display = ToolCallDisplayFormatter.resultDisplay(
-            preview: #"{\"output\":\"pwd\n\",\"exit_code\":0,\"error\":null}"#,
-            toolName: "terminal"
+            preview: #"{"result":"{\"content\":\"print('a\\\\n')\\nC:\\\\new\\\\test\"}"}"#,
+            toolName: "mcp_files_read"
         )
 
-        XCTAssertEqual(display?.text, "pwd")
+        XCTAssertEqual(display?.text, #"print('a\n')"# + "\n" + #"C:\new\test"#)
+    }
+
+    func testToolCallDisplayFormatterKeepsEveryDigitOfALongNumber() {
+        let display = ToolCallDisplayFormatter.resultDisplay(
+            preview: #"{"result":"1290441863005057082"}"#,
+            toolName: "mcp_chat_send"
+        )
+
+        XCTAssertEqual(display?.text, "1290441863005057082")
     }
 
     func testToolCallDisplayFormatterToleratesOutOfRangeExitCode() {
