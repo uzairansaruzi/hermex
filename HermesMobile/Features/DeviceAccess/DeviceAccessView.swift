@@ -130,7 +130,7 @@ private struct DeviceAreaAccessView: View {
         .task { if area == .alarms { await alarms.follow() } }
         .alarmDeletionAlert(alarms)
         .alert(area.consentTitle(profile: model.profile ?? ""),
-               isPresented: Binding(get: { model.consentAsked != nil }, set: { if !$0 { model.consentAsked = nil } }),
+               isPresented: Binding(isPresenting: $model.consentAsked),
                presenting: model.consentAsked) { toggle in
             Button("Cancel", role: .cancel) {}
             Button("Share") { Task { await model.agree(to: toggle) } }

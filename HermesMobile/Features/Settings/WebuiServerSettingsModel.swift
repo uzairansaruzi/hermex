@@ -2,7 +2,8 @@ import SwiftUI
 
 @MainActor @Observable final class WebuiServerSettingsModel {
     let server: URL
-    let cliSessionsSync: CliSessionsSyncModel
+    let cliSessions: ServerSyncedToggle
+    let claudeCodeSessions: ServerSyncedToggle
 
     var isLoadingServerSettings = false
     var serverVersion: String?
@@ -22,14 +23,21 @@ import SwiftUI
     var showsDefaultModelPicker = false
     var showsDefaultProfilePicker = false
 
-    init(server: URL) {
+    init(server: URL, defaults: UserDefaults = .standard) {
         self.server = server
-        cliSessionsSync = CliSessionsSyncModel(server: server) { value in
-            let client = APIClient(baseURL: server)
-            _ = try await client.updateSettings(showCliSessions: value)
-        } writeClaudeCodeToServer: { value in
-            let client = APIClient(baseURL: server)
-            _ = try await client.updateSettings(showClaudeCodeSessions: value)
+        cliSessions = ServerSyncedToggle(
+            isOn: SessionRowDisplaySettings.showsCliSessions(for: server, in: defaults),
+            key: SessionRowDisplaySettings.showCliSessionsKey(for: server),
+            defaults: defaults
+        ) { value in
+            _ = try await APIClient(baseURL: server).updateSettings(showCliSessions: value)
+        }
+        claudeCodeSessions = ServerSyncedToggle(
+            isOn: SessionRowDisplaySettings.showsClaudeCodeSessions(for: server, in: defaults),
+            key: SessionRowDisplaySettings.showClaudeCodeSessionsKey(for: server),
+            defaults: defaults
+        ) { value in
+            _ = try await APIClient(baseURL: server).updateSettings(showClaudeCodeSessions: value)
         }
     }
 
@@ -57,8 +65,8 @@ import SwiftUI
         do {
             let settings = try await client.settings()
             serverVersion = settings.webuiVersion
-            cliSessionsSync.adopt(serverValue: settings.showCliSessions)
-            cliSessionsSync.adoptClaudeCode(serverValue: settings.showClaudeCodeSessions)
+            cliSessions.adopt(settings.showCliSessions)
+            claudeCodeSessions.adopt(settings.showClaudeCodeSessions)
             if serverVersion == nil {
                 serverSettingsError = String(localized: "Unknown")
             }
@@ -117,14 +125,7 @@ import SwiftUI
     }
 
     func applyServerUpdate() async {
-        guard !isCheckingForUpdates else { return }
-
-        switch updateApplyPhase {
-        case .idle, .blocked, .failed:
-            break
-        case .applying, .recovering:
-            return
-        }
+        guard !isCheckingForUpdates, !isUpdateApplyInFlight else { return }
 
         updateApplyPhase = .applying
         updateApplyMessage = nil

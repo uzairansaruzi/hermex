@@ -379,39 +379,6 @@ final class TranscriptMessageTests: XCTestCase {
 }
 
 final class ChatTranscriptDisplaySettingsTests: XCTestCase {
-    func testWorkingRowShowsForActiveRunOnly() {
-        let startedAt = Date(timeIntervalSince1970: 1_700_000_000)
-
-        XCTAssertEqual(
-            ChatWorkingRowPolicy.startedAt(
-                activeRunStartedAt: startedAt,
-                isCancellingStream: false,
-                hasPendingClarificationPrompt: false
-            ),
-            startedAt
-        )
-        XCTAssertNil(ChatWorkingRowPolicy.startedAt(
-            activeRunStartedAt: nil,
-            isCancellingStream: false,
-            hasPendingClarificationPrompt: false
-        ))
-    }
-
-    func testWorkingRowHidesWhileStoppingOrAwaitingClarification() {
-        let startedAt = Date(timeIntervalSince1970: 1_700_000_000)
-
-        XCTAssertNil(ChatWorkingRowPolicy.startedAt(
-            activeRunStartedAt: startedAt,
-            isCancellingStream: true,
-            hasPendingClarificationPrompt: false
-        ))
-        XCTAssertNil(ChatWorkingRowPolicy.startedAt(
-            activeRunStartedAt: startedAt,
-            isCancellingStream: false,
-            hasPendingClarificationPrompt: true
-        ))
-    }
-
     func testWorkingElapsedLabelUsesCompactUnits() {
         let startedAt = Date(timeIntervalSince1970: 1_700_000_000)
 

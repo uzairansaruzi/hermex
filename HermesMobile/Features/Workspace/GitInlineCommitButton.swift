@@ -40,7 +40,7 @@ struct GitInlineCommitButton: View {
             .foregroundStyle(.appSecondary)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .adaptiveGlass(.regular, isInteractive: true, fallbackMaterial: .ultraThinMaterial, in: shape)
+            .adaptiveGlass(isInteractive: true, fallbackMaterial: .ultraThinMaterial, in: shape)
             .clipShape(shape)
             .chatMinimumHitTarget(in: shape)
         }

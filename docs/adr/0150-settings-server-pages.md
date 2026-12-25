@@ -4,9 +4,9 @@ Area: settings-onboarding-auth
 
 ## Serialize settings toggle writes behind the in-flight POST
 
-Cancelling a Task does not un-send a POST that already left the device, so a previous request could land at the server after a newer one and flip the stored value against the UI. `CliSessionsSyncModel` holds the next write until the previous response arrives, which guarantees the server applies toggles in UI order. A superseded write skips its POST entirely, since the newest queued write carries the final value, so a long chain of toggles collapses to one request.
+Cancelling a Task does not un-send a POST that already left the device, so a previous request could land at the server after a newer one and flip the stored value against the UI. `ServerSyncedToggle` holds the next write until the previous response arrives, which guarantees the server applies toggles in UI order. A superseded write skips its POST entirely, since the newest queued write carries the final value, so a long chain of toggles collapses to one request. A failed write goes back to the last value the server confirmed, not to the switch's previous position, which the server may never have stored.
 
-Lives in: `HermesMobile/Features/Settings/CliSessionsSyncModel.swift`, `HermesMobileTests/CliSessionsSyncModelTests.swift`
+Lives in: `HermesMobile/Features/Settings/ServerSyncedToggle.swift`, `HermesMobileTests/ServerSyncedToggleTests.swift`
 
 ## Refresh provider quota only on an explicit user gesture
 

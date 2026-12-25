@@ -254,54 +254,20 @@ private struct HeaderLogoColorPresetButton: View {
 struct MainPageSettingsSection: View {
     let includesWebuiEntries: Bool
 
-    @AppStorage(SectionVisibilitySettings.tasksKey) private var showsTasks = true
-    @AppStorage(SectionVisibilitySettings.kanbanKey) private var showsKanban = true
-    @AppStorage(SectionVisibilitySettings.skillsKey) private var showsSkills = true
-    @AppStorage(SectionVisibilitySettings.memoryKey) private var showsMemory = true
-    @AppStorage(SectionVisibilitySettings.insightsKey) private var showsInsights = true
-    @AppStorage(SectionVisibilitySettings.activeProfileKey) private var showsActiveProfile = true
-    @AppStorage(SectionVisibilitySettings.projectsKey) private var showsProjects = true
-    @AppStorage(BotModeGate.isEnabledKey) private var isBotModeEnabled = false
-
     var body: some View {
         Section {
-            Toggle(isOn: $showsTasks) {
-                SettingsLabel(title: String(localized: "Tasks"), systemImage: "calendar.badge.clock")
-            }
-
-            Toggle(isOn: $showsKanban) {
-                SettingsLabel(title: String(localized: "Kanban"), systemImage: "rectangle.split.3x1")
-            }
-
-            Toggle(isOn: $showsSkills) {
-                SettingsLabel(title: String(localized: "Skills"), systemImage: "hammer")
-            }
-
-            Toggle(isOn: $showsMemory) {
-                SettingsLabel(title: String(localized: "Memory"), systemImage: "brain")
-            }
-
-            Toggle(isOn: $showsInsights) {
-                SettingsLabel(title: String(localized: "Usage"), systemImage: "chart.bar")
-            }
-
+            SettingsToggle(SectionVisibilitySettings.tasksKey, default: true, "Tasks", systemImage: "calendar.badge.clock")
+            SettingsToggle(SectionVisibilitySettings.kanbanKey, default: true, "Kanban", systemImage: "rectangle.split.3x1")
+            SettingsToggle(SectionVisibilitySettings.skillsKey, default: true, "Skills", systemImage: "hammer")
+            SettingsToggle(SectionVisibilitySettings.memoryKey, default: true, "Memory", systemImage: "brain")
+            SettingsToggle(SectionVisibilitySettings.insightsKey, default: true, "Usage", systemImage: "chart.bar")
             if includesWebuiEntries {
-                Toggle(isOn: $showsActiveProfile) {
-                    SettingsLabel(title: String(localized: "Active Profile"), systemImage: "person.crop.circle")
-                }
+                SettingsToggle(SectionVisibilitySettings.activeProfileKey, default: true, "Active Profile", systemImage: "person.crop.circle")
             }
 
-            Toggle(isOn: $showsProjects) {
-                SettingsLabel(title: String(localized: "Projects"), systemImage: "folder.badge.gearshape")
-            }
-
+            SettingsToggle(SectionVisibilitySettings.projectsKey, default: true, "Projects", systemImage: "folder.badge.gearshape")
             if includesWebuiEntries {
-                Toggle(isOn: $isBotModeEnabled) {
-                    SettingsLabel(
-                        title: String(localized: "Bot Mode (beta)"),
-                        systemImage: "cpu"
-                    )
-                }
+                SettingsToggle(BotModeGate.isEnabledKey, default: false, "Bot Mode (beta)", systemImage: "cpu")
             }
         } header: {
             Text("Main Page")
@@ -309,41 +275,28 @@ struct MainPageSettingsSection: View {
     }
 }
 
-struct HermesCliSessionsToggle: View {
-    @AppStorage private var showsCliSessions: Bool
+struct SettingsToggle: View {
+    private let title: LocalizedStringResource
+    private let systemImage: String
+    private let note: LocalizedStringResource?
+    @AppStorage private var isOn: Bool
 
-    init(server: URL) {
-        _showsCliSessions = AppStorage(wrappedValue: true, SessionRowDisplaySettings.showCliSessionsKey(for: server))
+    init(
+        _ key: String,
+        default isOn: Bool,
+        _ title: LocalizedStringResource,
+        systemImage: String,
+        note: LocalizedStringResource? = nil
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.note = note
+        _isOn = AppStorage(wrappedValue: isOn, key)
     }
 
     var body: some View {
-        Toggle(isOn: $showsCliSessions) {
-            SettingsLabel(title: String(localized: "CLI and Messaging Sessions"), systemImage: "terminal")
-        }
-    }
-}
-
-struct CronSessionsToggle: View {
-    @AppStorage(SessionRowDisplaySettings.showCronSessionsKey) private var showsCronSessions = true
-
-    var body: some View {
-        Toggle(isOn: $showsCronSessions) {
-            SettingsLabel(title: String(localized: "Cron Sessions"), systemImage: "clock.arrow.2.circlepath")
-        }
-    }
-}
-
-struct SessionRowDisplayToggles: View {
-    @AppStorage(SessionRowDisplaySettings.showMessageCountKey) private var showsSessionMessageCount = true
-    @AppStorage(SessionRowDisplaySettings.showWorkspaceKey) private var showsSessionWorkspace = true
-
-    var body: some View {
-        Toggle(isOn: $showsSessionMessageCount) {
-            SettingsLabel(title: String(localized: "Message Count"), systemImage: "number")
-        }
-
-        Toggle(isOn: $showsSessionWorkspace) {
-            SettingsLabel(title: String(localized: "Workspace"), systemImage: "folder")
+        Toggle(isOn: $isOn) {
+            SettingsLabel(title: String(localized: title), systemImage: systemImage, note: note.map { String(localized: $0) })
         }
     }
 }

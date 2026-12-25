@@ -131,17 +131,7 @@ struct SettingsAboutPage: View {
         .sheet(isPresented: $isShowingSupportDetails) {
             SupportDetailsSheet(text: report.text)
         }
-        .alert(String(localized: "Troubleshooting Can’t Open"), isPresented: Binding(
-            get: { troubleshootingFailure != nil }, set: { if !$0 { troubleshootingFailure = nil } }
-        )) {
-            Button(String(localized: "OK"), role: .cancel) {}
-        } message: {
-            if troubleshootingFailure == .tooManyWaiting {
-                Text("10 texts are already waiting to open. Open or discard them in Sessions, then try again.")
-            } else {
-                Text("Hermex couldn’t save the text. Try again.")
-            }
-        }
+        .troubleshootingFailureAlert($troubleshootingFailure)
     }
 
     private func troubleshoot() {
@@ -159,38 +149,30 @@ private struct SupportDetailsSheet: View {
     let text: String
 
     @Environment(\.dismiss) private var dismiss
-    @State private var isCopied = false
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(verbatim: text)
-                        .font(AppFont.footnote().monospaced())
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Read this before you share it. It has no server address, name or credentials.")
-                        .font(AppFont.footnote())
-                        .foregroundStyle(.appSecondary)
-                }
-                .padding()
-            }
-            .themedPageBackground()
-            .navigationTitle(String(localized: "Support Details"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "Done")) { dismiss() }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button(isCopied ? String(localized: "Copied") : String(localized: "Copy")) {
-                        UIPasteboard.general.string = text
-                        isCopied = true
-                        AccessibilityNotification.Announcement(String(localized: "Copied")).post()
+            CopyableReportText(text: text, note: "Read this before you share it. It has no server address, name or credentials.")
+                .navigationTitle(String(localized: "Support Details"))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "Done")) { dismiss() }
                     }
                 }
+        }
+    }
+}
+
+extension View {
+    func troubleshootingFailureAlert(_ failure: Binding<NewChatWithContentError?>) -> some View {
+        alert(String(localized: "Troubleshooting Can’t Open"), isPresented: Binding(isPresenting: failure)) {
+            Button(String(localized: "OK"), role: .cancel) {}
+        } message: {
+            if failure.wrappedValue == .tooManyWaiting {
+                Text("10 texts are already waiting to open. Open or discard them in Sessions, then try again.")
+            } else {
+                Text("Hermex couldn’t save the text. Try again.")
             }
-            .onChange(of: text) { isCopied = false }
         }
     }
 }
@@ -216,12 +198,6 @@ struct SettingsDeveloperPage: View {
 
                 Toggle(isOn: $forcesPluginUpdateCard) {
                     Text(verbatim: "Force plugin update card")
-                }
-
-                NavigationLink {
-                    ProviderGlyphGalleryView()
-                } label: {
-                    SettingsLabel(title: "Provider Glyphs", systemImage: "square.grid.2x2")
                 }
 
                 NavigationLink {

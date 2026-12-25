@@ -11,10 +11,7 @@ struct ReasoningBlockView: View {
     var expansion = TranscriptDisclosure()
 
     private var isExpanded: Bool {
-        ChatTranscriptDisplaySettings.isCardExpanded(
-            userToggled: expansion[.thought(groupID)],
-            startsExpanded: thinkingAndToolCards.startsExpanded
-        )
+        expansion[.thought(groupID)] ?? thinkingAndToolCards.startsExpanded
     }
 
     var body: some View {

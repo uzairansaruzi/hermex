@@ -309,7 +309,7 @@ struct MessageComposerView: View {
     @State private var voiceNoteCancelArmed = false
     @State private var voiceNoteIsHeld = true
     @State private var didAutoStartVoiceInput = false
-    @AppStorage(ComposerSTTProviderPreference.storageKey) private var sttProviderPreferenceRawValue = ComposerSTTProviderPreference.defaultValue.rawValue
+    @AppStorage(ComposerSTTProviderPreference.storageKey) private var sttProviderPreference = ComposerSTTProviderPreference.defaultValue
     @AppStorage(SectionVisibilitySettings.chatGitKey) private var showsGitControls = true
 
     private var isReadOnly: Bool {
@@ -1863,7 +1863,7 @@ struct MessageComposerView: View {
         if !voiceInput.isListening { ChatAudioPlaybackCenter.shared.active?.interruptPlayback() }
         voiceInput.transcribe = hermesTranscriber ?? apiClient?.dictationTranscriber
         voiceInput.transcribeLive = hermesLiveTranscriber
-        voiceInput.providerPreference = ComposerSTTProviderPreference.storedValue(sttProviderPreferenceRawValue)
+        voiceInput.providerPreference = sttProviderPreference
         restoresFocusAfterDictation = isFocused
         if isFocused {
             UIApplication.shared.sendAction(#selector(ComposerChipTextView.resignForDictation), to: nil, from: nil, for: nil)

@@ -4,9 +4,6 @@ struct WebuiServerSections: View {
     @Bindable var authManager: AuthManager
     @Bindable var model: WebuiServerSettingsModel
 
-    @AppStorage(SessionRowDisplaySettings.showSubagentSessionsKey)
-    private var showsSubagentSessions = SessionRowDisplaySettings.defaultShowsSubagentSessions
-
     private var server: URL { model.server }
 
     var body: some View {
@@ -51,28 +48,27 @@ struct WebuiServerSections: View {
                 SettingsLabel(title: String(localized: "Archived Sessions"), systemImage: "archivebox")
             }
 
-            SessionRowDisplayToggles()
-
-            CronSessionsToggle()
+            SettingsToggle(SessionRowDisplaySettings.showMessageCountKey, default: true, "Message Count", systemImage: "number")
+            SettingsToggle(SessionRowDisplaySettings.showWorkspaceKey, default: true, "Workspace", systemImage: "folder")
+            SettingsToggle(SessionRowDisplaySettings.showCronSessionsKey, default: true, "Cron Sessions", systemImage: "clock.arrow.2.circlepath")
 
             Toggle(isOn: Binding(
-                get: { model.cliSessionsSync.showsCliSessions },
-                set: { model.cliSessionsSync.setShowsCliSessions($0) }
+                get: { model.cliSessions.isOn },
+                set: { model.cliSessions.set($0) }
             )) {
                 SettingsLabel(title: String(localized: "CLI Sessions"), systemImage: "terminal")
             }
 
             Toggle(isOn: Binding(
-                get: { model.cliSessionsSync.showsClaudeCodeSessions },
-                set: { model.cliSessionsSync.setShowsClaudeCodeSessions($0) }
+                get: { model.claudeCodeSessions.isOn },
+                set: { model.claudeCodeSessions.set($0) }
             )) {
                 SettingsLabel(title: String(localized: "Claude Code Sessions"), systemImage: "chevron.left.forwardslash.chevron.right")
             }
-            .disabled(!model.cliSessionsSync.showsCliSessions)
+            .disabled(!model.cliSessions.isOn)
 
-            Toggle(isOn: $showsSubagentSessions) {
-                SettingsLabel(title: String(localized: "Subagent Sessions"), systemImage: "arrow.triangle.branch")
-            }
+            SettingsToggle(SessionRowDisplaySettings.showSubagentSessionsKey, default: SessionRowDisplaySettings.defaultShowsSubagentSessions,
+                           "Subagent Sessions", systemImage: "arrow.triangle.branch")
         } header: {
             Text("Sessions")
         } appFooter: {
@@ -119,8 +115,7 @@ struct WebuiServerSections: View {
 
     @ViewBuilder
     private var sessionSyncFootnote: some View {
-        if let syncError = model.cliSessionsSync.syncErrorMessage
-            ?? model.cliSessionsSync.claudeCodeSyncErrorMessage {
+        if let syncError = model.cliSessions.errorMessage ?? model.claudeCodeSessions.errorMessage {
             Label {
                 Text(syncError)
             } icon: {
@@ -260,15 +255,8 @@ struct WebuiServerSections: View {
     }
 
     private func updateMessageRow(systemImage: String, tint: Color) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: systemImage)
-                .foregroundStyle(tint)
-
-            Text(model.updateApplyMessage ?? String(localized: "The update could not be applied."))
-                .font(AppFont.footnote())
-                .foregroundStyle(.appSecondary)
-        }
-        .accessibilityElement(children: .combine)
+        updateNoteRow(systemImage: systemImage, tint: tint,
+                      text: model.updateApplyMessage ?? String(localized: "The update could not be applied."))
     }
 }
 

@@ -1,21 +1,15 @@
 import SwiftUI
 
 struct SettingsComposerPage: View {
-    @AppStorage(StreamingSendBehavior.storageKey) private var streamingSendBehaviorRawValue = StreamingSendBehavior.steer.rawValue
-    @AppStorage(SessionChatPreferences.dismissKeyboardKey) private var dismissKeyboardAfterSend = false
-    @AppStorage(SessionChatPreferences.returnSendsKey) private var returnSends = false
-    @AppStorage(ComposerSTTProviderPreference.storageKey) private var sttProviderPreferenceRawValue = ComposerSTTProviderPreference.defaultValue.rawValue
-    @AppStorage(HermesReplySpeech.enabledKey) private var readRepliesAloud = false
-    @AppStorage(SectionVisibilitySettings.chatFilesKey) private var showsChatFilesButton = true
-    @AppStorage(SectionVisibilitySettings.chatGitKey) private var showsChatGitControls = true
-    @AppStorage(SessionChatPreferences.showsPromptCacheTimerKey) private var showsPromptCacheTimer = false
+    @AppStorage(StreamingSendBehavior.storageKey) private var streamingSendBehavior = StreamingSendBehavior.steer
+    @AppStorage(ComposerSTTProviderPreference.storageKey) private var sttProviderPreference = ComposerSTTProviderPreference.defaultValue
 
     var body: some View {
         AppList {
             Section {
-                Picker(selection: $streamingSendBehaviorRawValue) {
+                Picker(selection: $streamingSendBehavior) {
                     ForEach(StreamingSendBehavior.allCases) { behavior in
-                        Text(behavior.settingsDescription).tag(behavior.rawValue)
+                        Text(behavior.settingsDescription).tag(behavior)
                     }
                 } label: {
                     SettingsLabel(
@@ -25,23 +19,16 @@ struct SettingsComposerPage: View {
                     )
                 }
 
-                Toggle(isOn: $dismissKeyboardAfterSend) {
-                    SettingsLabel(title: String(localized: "Dismiss keyboard after sending"), systemImage: "keyboard.chevron.compact.down")
-                }
-
-                Toggle(isOn: $returnSends) {
-                    SettingsLabel(
-                        title: String(localized: "Send with Return"),
-                        systemImage: "return"
-                    )
-                }
+                SettingsToggle(SessionChatPreferences.dismissKeyboardKey, default: false,
+                               "Dismiss keyboard after sending", systemImage: "keyboard.chevron.compact.down")
+                SettingsToggle(SessionChatPreferences.returnSendsKey, default: false, "Send with Return", systemImage: "return")
             }
             .id(SettingsTarget.sending)
 
             Section {
-                Picker(selection: $sttProviderPreferenceRawValue) {
+                Picker(selection: $sttProviderPreference) {
                     ForEach(ComposerSTTProviderPreference.allCases) { preference in
-                        Text(preference.title).tag(preference.rawValue)
+                        Text(preference.title).tag(preference)
                     }
                 } label: {
                     SettingsLabel(
@@ -50,24 +37,14 @@ struct SettingsComposerPage: View {
                     )
                 }
 
-                Toggle(isOn: $readRepliesAloud) {
-                    SettingsLabel(title: String(localized: "Read replies aloud"), systemImage: "speaker.wave.2")
-                }
+                SettingsToggle(HermesReplySpeech.enabledKey, default: false, "Read replies aloud", systemImage: "speaker.wave.2")
             }
             .id(SettingsTarget.dictation)
 
             Section {
-                Toggle(isOn: $showsChatFilesButton) {
-                    SettingsLabel(title: String(localized: "Files Button"), systemImage: "folder")
-                }
-
-                Toggle(isOn: $showsChatGitControls) {
-                    SettingsLabel(title: String(localized: "Git Actions"), systemImage: "arrow.triangle.branch")
-                }
-
-                Toggle(isOn: $showsPromptCacheTimer) {
-                    SettingsLabel(title: String(localized: "Prompt Cache Timer"), systemImage: "flame")
-                }
+                SettingsToggle(SectionVisibilitySettings.chatFilesKey, default: true, "Files Button", systemImage: "folder")
+                SettingsToggle(SectionVisibilitySettings.chatGitKey, default: true, "Git Actions", systemImage: "arrow.triangle.branch")
+                SettingsToggle(SessionChatPreferences.showsPromptCacheTimerKey, default: false, "Prompt Cache Timer", systemImage: "flame")
             }
             .id(SettingsTarget.controls)
         }
@@ -77,12 +54,7 @@ struct SettingsComposerPage: View {
 
 struct SettingsChatPage: View {
     @AppStorage(ChatTranscriptDisplaySettings.thinkingAndToolCardsKey) private var thinkingAndToolCards = ThinkingAndToolCards.collapsed
-    @AppStorage(ChatTranscriptDisplaySettings.foldsSettledTurnsKey) private var foldsSettledTurns = true
     @AppStorage(SessionChatPreferences.completionPositionKey) private var completionPosition = SessionChatPreferences.CompletionPosition.latest
-    @AppStorage(ChatTranscriptDisplaySettings.showsAssistantTurnTimestampsKey) private var showsAssistantTurnTimestamps = ChatTranscriptDisplaySettings.defaultShowsTimestamps
-    @AppStorage(ChatTranscriptDisplaySettings.showsResponseSpeedKey) private var showsResponseSpeed = false
-    @AppStorage(ChatTranscriptDisplaySettings.rtlChatLayoutEnabledKey) private var rtlChatLayoutEnabled = ChatTranscriptDisplaySettings.rtlChatLayoutDefaultEnabled
-    @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
 
     var body: some View {
         AppList {
@@ -95,12 +67,8 @@ struct SettingsChatPage: View {
                     SettingsLabel(title: String(localized: "Thinking & Tools"), systemImage: "brain.head.profile")
                 }
 
-                Toggle(isOn: $foldsSettledTurns) {
-                    SettingsLabel(
-                        title: String(localized: "Fold Finished Turns"),
-                        systemImage: "rectangle.compress.vertical"
-                    )
-                }
+                SettingsToggle(ChatTranscriptDisplaySettings.foldsSettledTurnsKey, default: true,
+                               "Fold Finished Turns", systemImage: "rectangle.compress.vertical")
 
                 Picker(selection: $completionPosition) {
                     ForEach(SessionChatPreferences.CompletionPosition.allCases, id: \.self) { position in
@@ -113,31 +81,18 @@ struct SettingsChatPage: View {
             .id(SettingsTarget.thinking)
 
             Section {
-                Toggle(isOn: $showsAssistantTurnTimestamps) {
-                    SettingsLabel(title: String(localized: "Message Timestamps"), systemImage: "clock")
-                }
-
-                Toggle(isOn: $showsResponseSpeed) {
-                    SettingsLabel(title: String(localized: "Response Speed"), systemImage: "gauge.with.dots.needle.67percent")
-                }
-
-                Toggle(isOn: $hidesAttachmentPaths) {
-                    SettingsLabel(
-                        title: String(localized: "Hide Attachment Paths"),
-                        systemImage: "eye.slash",
-                        note: String(localized: "The server still receives them.")
-                    )
-                }
+                SettingsToggle(ChatTranscriptDisplaySettings.showsAssistantTurnTimestampsKey, default: ChatTranscriptDisplaySettings.defaultShowsTimestamps,
+                               "Message Timestamps", systemImage: "clock")
+                SettingsToggle(ChatTranscriptDisplaySettings.showsResponseSpeedKey, default: false,
+                               "Response Speed", systemImage: "gauge.with.dots.needle.67percent")
+                SettingsToggle(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey, default: true,
+                               "Hide Attachment Paths", systemImage: "eye.slash", note: "The server still receives them.")
             }
             .id(SettingsTarget.messages)
 
             Section {
-                Toggle(isOn: $rtlChatLayoutEnabled) {
-                    SettingsLabel(
-                        title: String(localized: "Right-to-Left Chat Layout"),
-                        systemImage: "text.alignright"
-                    )
-                }
+                SettingsToggle(ChatTranscriptDisplaySettings.rtlChatLayoutEnabledKey, default: ChatTranscriptDisplaySettings.isRightToLeftLanguage(),
+                               "Right-to-Left Chat Layout", systemImage: "text.alignright")
             }
             .id(SettingsTarget.readingDirection)
 
@@ -150,7 +105,6 @@ struct SettingsChatPage: View {
 
 struct SettingsGeneralPage: View {
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
-    @AppStorage(AppHaptics.streamingPulseIsEnabledKey) private var isStreamingPulseEnabled = false
 
     var body: some View {
         AppList {
@@ -160,12 +114,7 @@ struct SettingsGeneralPage: View {
                 }
 
                 if isHapticsEnabled {
-                    Toggle(isOn: $isStreamingPulseEnabled) {
-                        SettingsLabel(
-                            title: String(localized: "Pulse While Streaming"),
-                            systemImage: "waveform"
-                        )
-                    }
+                    SettingsToggle(AppHaptics.streamingPulseIsEnabledKey, default: false, "Pulse While Streaming", systemImage: "waveform")
                 }
             }
             .id(SettingsTarget.haptics)

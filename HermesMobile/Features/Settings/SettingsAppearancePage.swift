@@ -1,15 +1,13 @@
 import SwiftUI
 
 struct SettingsAppearancePage: View {
-    @AppStorage(AppTheme.storageKey) private var appThemeRawValue = AppTheme.system.rawValue
+    @AppStorage(AppTheme.storageKey) private var appTheme = AppTheme.system
     @AppStorage(AppAppearanceSettings.lightThemeKey) private var lightTheme = ColorTheme.default
     @AppStorage(AppAppearanceSettings.darkThemeKey) private var darkTheme = ColorTheme.default
     @AppStorage(AppAppearanceSettings.accentHexKey) private var accentHex: String?
     @AppStorage(SessionUtilityLayout.storageKey) private var utilityLayout = SessionUtilityLayout.icons
     @AppStorage(AppTextSize.storageKey) private var textSizeStop = 0
     @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
-    @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCodeLines = false
-    @AppStorage(PrimaryActionTintSettings.isEnabledKey) private var tintsPrimaryActions = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -33,9 +31,7 @@ struct SettingsAppearancePage: View {
             Section("Accent") {
                 AccentPicker(accentHex: $accentHex, lightTheme: lightTheme, darkTheme: darkTheme)
 
-                Toggle(isOn: $tintsPrimaryActions) {
-                    SettingsLabel(title: String(localized: "Tint New Chat & Send"), systemImage: "paintbrush.pointed")
-                }
+                SettingsToggle(PrimaryActionTintSettings.isEnabledKey, default: false, "Tint New Chat & Send", systemImage: "paintbrush.pointed")
             }
             .id(SettingsTarget.accent)
 
@@ -75,9 +71,7 @@ struct SettingsAppearancePage: View {
                     customCodeSizeRow(customCodeSize)
                 }
 
-                Toggle(isOn: $wrapsCodeLines) {
-                    SettingsLabel(title: String(localized: "Wrap Lines"), systemImage: "arrow.turn.down.left")
-                }
+                SettingsToggle(CodeDisplaySettings.wrapsLinesKey, default: false, "Wrap Lines", systemImage: "arrow.turn.down.left")
             }
             .id(SettingsTarget.code)
 
@@ -100,9 +94,9 @@ struct SettingsAppearancePage: View {
     }
 
     private var schemePicker: some View {
-        Picker("Color Scheme", selection: $appThemeRawValue) {
+        Picker("Color Scheme", selection: $appTheme) {
             ForEach(AppTheme.allCases) { theme in
-                Text(theme.title).tag(theme.rawValue)
+                Text(theme.title).tag(theme)
             }
         }
     }

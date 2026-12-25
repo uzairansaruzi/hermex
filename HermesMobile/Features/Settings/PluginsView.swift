@@ -68,13 +68,13 @@ struct PluginsView: View {
         .fullScreenCover(item: $screenProfile, onDismiss: { Task { await model.load() } }) { profile in
             ScreenView(profile: profile.name, title: profile.name, server: server, connection: connection, removesFromItsProfile: true) {}
         }
-        .alert(pendingRemovalTitle, isPresented: isPresentingPendingRemoval, presenting: model.pendingRemoval) { _ in
+        .alert(pendingRemovalTitle, isPresented: Binding(isPresenting: $model.pendingRemoval), presenting: model.pendingRemoval) { _ in
             Button("Remove", role: .destructive) { model.confirmPendingRemoval() }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("This deletes its files from \(model.profile ?? "") on the host. You can install it again later.")
         }
-        .alert(pendingToggleTitle, isPresented: isPresentingPendingToggle, presenting: model.pendingToggle) { pending in
+        .alert(pendingToggleTitle, isPresented: Binding(isPresenting: $model.pendingToggle), presenting: model.pendingToggle) { pending in
             Button(pending.turningOn ? String(localized: "Turn On") : String(localized: "Turn Off"), role: .destructive) {
                 model.confirmPendingToggle()
             }
@@ -88,14 +88,6 @@ struct PluginsView: View {
         } message: {
             Text("Running work on \(model.profile ?? "") stops. If this host runs one gateway for all its Profiles, work on the others stops too.")
         }
-    }
-
-    private var isPresentingPendingToggle: Binding<Bool> {
-        Binding(get: { model.pendingToggle != nil }, set: { if !$0 { model.pendingToggle = nil } })
-    }
-
-    private var isPresentingPendingRemoval: Binding<Bool> {
-        Binding(get: { model.pendingRemoval != nil }, set: { if !$0 { model.pendingRemoval = nil } })
     }
 
     private var pendingRemovalTitle: String {
@@ -142,7 +134,9 @@ struct PluginsView: View {
             }
             .listRowBackground(Color.clear)
         case .loaded:
-            PluginFilterChips(model: model)
+            AppFilterStrip(options: PluginsModel.Filter.allCases, selection: model.filter,
+                           title: { "\($0.title) \(model.count(of: $0))" }, pick: { model.filter = $0 })
+                .filterStripListRow()
             let groups = model.groups
             if groups.isEmpty {
                 ContentUnavailableView("No Plugins Match", systemImage: "puzzlepiece.extension")
@@ -207,26 +201,6 @@ private extension PluginsModel.Filter {
         case .updates: String(localized: "Updates")
         case .yours: String(localized: "Yours")
         }
-    }
-}
-
-private struct PluginFilterChips: View {
-    let model: PluginsModel
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(PluginsModel.Filter.allCases, id: \.self) { filter in
-                    AppFilterChip(title: "\(filter.title) \(model.count(of: filter))", isSelected: model.filter == filter) {
-                        model.filter = filter
-                    }
-                }
-            }
-        }
-        .scrollClipDisabled()
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
     }
 }
 

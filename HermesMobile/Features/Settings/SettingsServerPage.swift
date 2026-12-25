@@ -215,9 +215,12 @@ struct SettingsServerPage: View {
                     SettingsLabel(title: String(localized: "Archived Sessions"), systemImage: "archivebox")
                 }
 
-                SessionRowDisplayToggles()
-                CronSessionsToggle()
-                HermesCliSessionsToggle(server: server)
+                SettingsToggle(SessionRowDisplaySettings.showMessageCountKey, default: true, "Message Count", systemImage: "number")
+                SettingsToggle(SessionRowDisplaySettings.showWorkspaceKey, default: true, "Workspace", systemImage: "folder")
+                SettingsToggle(SessionRowDisplaySettings.showCronSessionsKey, default: true,
+                               "Cron Sessions", systemImage: "clock.arrow.2.circlepath")
+                SettingsToggle(SessionRowDisplaySettings.showCliSessionsKey(for: server), default: true,
+                               "CLI and Messaging Sessions", systemImage: "terminal")
             }
             .id(SettingsTarget.sessions)
         }
@@ -305,11 +308,7 @@ struct SettingsServerPage: View {
     private func remove() async {
         let wasActive = isActive
         isRemoving = true
-        if let server {
-            try? CacheStore.clearCache(for: server, in: modelContext)
-            await ChatDraftStore.shared.discardDrafts(for: server)
-        }
-        await authManager.removeServer(account)
+        await MoveToHermesRemoval.remove(account, auth: authManager, modelContext: modelContext)
         if !wasActive {
             isRemoving = false
             dismiss()

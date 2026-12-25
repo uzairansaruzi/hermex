@@ -62,18 +62,9 @@ struct ArchivedSessionsView: View {
             .modifier(SessionDeletionConfirmation(session: $sessionPendingDeletion, delete: delete))
             .alert(
                 "Action Failed",
-                isPresented: Binding(
-                    get: { viewModel.actionErrorMessage != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            viewModel.clearActionError()
-                        }
-                    }
-                )
+                isPresented: Binding(isPresenting: $viewModel.actionErrorMessage)
             ) {
-                Button("OK") {
-                    viewModel.clearActionError()
-                }
+                Button("OK") {}
             } message: {
                 Text(viewModel.actionErrorMessage ?? "")
             }

@@ -50,7 +50,7 @@ struct HermesProvidersView: View {
             }
         }
         .alert(Text("Signed in to \(newDefault?.provider ?? "")"),
-               isPresented: Binding(get: { newDefault != nil }, set: { if !$0 { newDefault = nil } }), presenting: newDefault) { _ in
+               isPresented: Binding(isPresenting: $newDefault), presenting: newDefault) { _ in
             Button("OK") {}
         } message: { approval in
             Text("Hermes now uses \(approval.newDefaultModel ?? "") by default.")
@@ -325,7 +325,7 @@ private struct ProviderAccountView: View {
         }
         .settingsPage(name)
         .disabled(isWriting)
-        .alert(Text("Disconnect \(name)?"), isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }),
+        .alert(Text("Disconnect \(name)?"), isPresented: Binding(isPresenting: $disconnecting),
                presenting: disconnecting) { profile in
             Button("Cancel", role: .cancel) {}
             Button("Disconnect", role: .destructive) {
@@ -334,7 +334,7 @@ private struct ProviderAccountView: View {
         } message: { profile in
             Text("Chats that use it stop working until you sign in again, on Profile “\(profile)” and any Profile sharing its sign-in.")
         }
-        .alert("Couldn't Disconnect", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+        .alert("Couldn't Disconnect", isPresented: Binding(isPresenting: $failure)) {
             Button("OK") {}
         } message: {
             Text(verbatim: failure ?? "")

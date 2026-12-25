@@ -11,15 +11,7 @@ private struct AdaptiveReadableScrollContentModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background {
-                GeometryReader { proxy in
-                    Color.clear
-                        .onAppear { width = proxy.size.width }
-                        .onChange(of: proxy.size.width) { _, newWidth in
-                            width = newWidth
-                        }
-                }
-            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .contentMargins(
                 .horizontal,
                 max((width - maxWidth) / 2, 0),
@@ -64,149 +56,34 @@ private struct AdaptiveSecondaryNavigationTitleModifier: ViewModifier {
     }
 }
 
-enum GlassPreference {
-    static let isEnabledKey = "adaptiveGlass.isEnabled"
-    static let defaultIsEnabled = true
-
-    static var isLiquidGlassSupported: Bool {
-        if #available(iOS 26, *) {
-            return true
-        }
-
-        return false
-    }
-}
-
-enum AdaptiveGlassStyle: Equatable {
-    case regular
-}
-
-enum AdaptiveGlassSurface: Equatable {
-    case liquidGlass
-    case material
-    case opaque
-
-    static func resolve(
-        liquidGlassAvailable: Bool,
-        isGlassEnabled: Bool,
-        reduceTransparency: Bool
-    ) -> AdaptiveGlassSurface {
-        if reduceTransparency {
-            return .opaque
-        }
-
-        guard liquidGlassAvailable, isGlassEnabled else {
-            return .material
-        }
-
-        return .liquidGlass
-    }
-}
-
-enum AdaptiveScrollEdgeTreatment: Equatable {
-    case soft
-    case disabled
-
-    static func resolve(
-        softScrollEdgesAvailable: Bool,
-        reduceTransparency: Bool
-    ) -> AdaptiveScrollEdgeTreatment {
-        guard softScrollEdgesAvailable, !reduceTransparency else {
-            return .disabled
-        }
-
-        return .soft
-    }
-}
-
 private struct AdaptiveGlassModifier<S: Shape>: ViewModifier {
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @AppStorage(GlassPreference.isEnabledKey) private var isGlassEnabled = GlassPreference.defaultIsEnabled
 
-    let style: AdaptiveGlassStyle
     let isInteractive: Bool
     let tint: Color?
     let fallbackMaterial: Material
-    let inheritsClipping: Bool
     let shape: S
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        switch resolvedSurface {
-        case .liquidGlass:
-            if #available(iOS 26, *) {
-                liquidGlassContent(content)
-            } else {
-                materialContent(content)
+        surface(content).overlay {
+            if reduceTransparency || colorSchemeContrast == .increased {
+                shape
+                    .stroke(Color(.appText).opacity(colorSchemeContrast == .increased ? 0.22 : 0.14), lineWidth: 1)
+                    .allowsHitTesting(false)
             }
-        case .material:
-            materialContent(content)
-        case .opaque:
-            opaqueContent(content)
         }
     }
 
-    private var resolvedSurface: AdaptiveGlassSurface {
-        AdaptiveGlassSurface.resolve(
-            liquidGlassAvailable: GlassPreference.isLiquidGlassSupported && !inheritsClipping,
-            isGlassEnabled: isGlassEnabled,
-            reduceTransparency: reduceTransparency
-        )
-    }
-
-    private var showsContrastStroke: Bool {
-        reduceTransparency || colorSchemeContrast == .increased
-    }
-
-    private var contrastStrokeOpacity: Double {
-        colorSchemeContrast == .increased ? 0.22 : 0.14
-    }
-
-    @available(iOS 26, *)
-    private var resolvedGlass: Glass {
-        switch style {
-        case .regular:
-            var glass = Glass.regular
-            if let tint {
-                glass = glass.tint(tint)
-            }
-            if isInteractive {
-                glass = glass.interactive()
-            }
-            return glass
+    @ViewBuilder
+    private func surface(_ content: Content) -> some View {
+        if reduceTransparency {
+            content.background(Color(.appSurface), in: shape)
+        } else if #available(iOS 26, *) {
+            content.glassEffect(.regular.tint(tint).interactive(isInteractive), in: shape)
+        } else {
+            content.background(fallbackMaterial, in: shape)
         }
-    }
-
-    @available(iOS 26, *)
-    private func liquidGlassContent(_ content: Content) -> some View {
-        content
-            .glassEffect(resolvedGlass, in: shape)
-            .adaptiveGlassAccessibilityStroke(
-                shape: shape,
-                isVisible: showsContrastStroke,
-                opacity: contrastStrokeOpacity
-            )
-    }
-
-    private func materialContent(_ content: Content) -> some View {
-        content
-            .background(fallbackMaterial, in: shape)
-            .adaptiveGlassAccessibilityStroke(
-                shape: shape,
-                isVisible: showsContrastStroke,
-                opacity: contrastStrokeOpacity
-            )
-    }
-
-    private func opaqueContent(_ content: Content) -> some View {
-        content
-            .background(Color(.appSurface), in: shape)
-            .adaptiveGlassAccessibilityStroke(
-                shape: shape,
-                isVisible: true,
-                opacity: contrastStrokeOpacity
-            )
     }
 }
 
@@ -217,11 +94,7 @@ private struct AdaptiveSoftScrollEdgeModifier: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26, *),
-           AdaptiveScrollEdgeTreatment.resolve(
-               softScrollEdgesAvailable: true,
-               reduceTransparency: reduceTransparency
-           ) == .soft {
+        if #available(iOS 26, *), !reduceTransparency {
             content.scrollEdgeEffectStyle(.soft, for: edges)
         } else {
             content
@@ -231,18 +104,12 @@ private struct AdaptiveSoftScrollEdgeModifier: ViewModifier {
 
 struct AdaptiveGlassContainer<Content: View>: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @AppStorage(GlassPreference.isEnabledKey) private var isGlassEnabled = GlassPreference.defaultIsEnabled
 
     let spacing: CGFloat
-    private let content: () -> Content
-
-    init(spacing: CGFloat = 16, @ViewBuilder content: @escaping () -> Content) {
-        self.spacing = spacing
-        self.content = content
-    }
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        if #available(iOS 26, *), isGlassEnabled, !reduceTransparency {
+        if #available(iOS 26, *), !reduceTransparency {
             GlassEffectContainer(spacing: spacing) {
                 content()
             }
@@ -252,40 +119,17 @@ struct AdaptiveGlassContainer<Content: View>: View {
     }
 }
 
-private extension View {
-    @ViewBuilder
-    func adaptiveGlassAccessibilityStroke<S: Shape>(
-        shape: S,
-        isVisible: Bool,
-        opacity: Double
-    ) -> some View {
-        if isVisible {
-            overlay(
-                shape
-                    .stroke(Color(.appText).opacity(opacity), lineWidth: 1)
-                    .allowsHitTesting(false)
-            )
-        } else {
-            self
-        }
-    }
-}
-
 extension View {
     func adaptiveGlass(
-        _ style: AdaptiveGlassStyle = .regular,
         isInteractive: Bool = false,
         tint: Color? = nil,
         fallbackMaterial: Material = .regularMaterial,
-        inheritsClipping: Bool = false,
         in shape: some Shape
     ) -> some View {
         modifier(AdaptiveGlassModifier(
-            style: style,
             isInteractive: isInteractive,
             tint: tint,
             fallbackMaterial: fallbackMaterial,
-            inheritsClipping: inheritsClipping,
             shape: shape
         ))
     }

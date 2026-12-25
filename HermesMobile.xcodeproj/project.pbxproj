@@ -195,7 +195,7 @@
 		E1046000000000000000A005 /* HermesSessionListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1046000000000000000A006 /* HermesSessionListTests.swift */; };
 		E1048000000000000000A003 /* HermesSessionActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1048000000000000000A004 /* HermesSessionActionsTests.swift */; };
 		E1052000000000000000A003 /* HermesProjectsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1052000000000000000A004 /* HermesProjectsTests.swift */; };
-		19C1150000000000000000A3 /* CliSessionsSyncModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1150000000000000000A4 /* CliSessionsSyncModelTests.swift */; };
+		19C1150000000000000000A3 /* ServerSyncedToggleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1150000000000000000A4 /* ServerSyncedToggleTests.swift */; };
 		C03910000000000000000011 /* CronManagementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03900000000000000000011 /* CronManagementTests.swift */; };
 		D600000000000000000012 /* TaskRunHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D600000000000000000011 /* TaskRunHistoryTests.swift */; };
 		D500000000000000000002 /* TaskAgendaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D500000000000000000001 /* TaskAgendaTests.swift */; };
@@ -330,9 +330,8 @@
 		C09500000000000000000001 /* AdaptiveGlassModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09500000000000000000002 /* AdaptiveGlassModifier.swift */; };
 		C0366000000000000000001 /* ModelPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0366000000000000000002 /* ModelPickerSheet.swift */; };
 		17E3911E837AE43535C1E5D7 /* PickerSelectionRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07D8FAC5AFF961BE71C2B9A5 /* PickerSelectionRow.swift */; };
+		A00922BA8F491533F0BE4B7D /* PresentationBinding.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE001279C5F2C63096C761BF /* PresentationBinding.swift */; };
 		C0366000000000000000003 /* ModelPickerConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0366000000000000000004 /* ModelPickerConfiguration.swift */; };
-		C09500000000000000000003 /* AdaptiveGlassTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09500000000000000000004 /* AdaptiveGlassTests.swift */; };
-		C09500000000000000000005 /* AdaptiveGlassDebugFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09500000000000000000006 /* AdaptiveGlassDebugFixture.swift */; };
 		031031031031031031031001 /* MarkdownMathSegmenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031031031031031031031002 /* MarkdownMathSegmenter.swift */; };
 		031031031031031031031005 /* MarkdownMathFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031031031031031031031006 /* MarkdownMathFormatter.swift */; };
 		031031031031031031031007 /* MarkdownMathFormatter+Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031031031031031031031008 /* MarkdownMathFormatter+Support.swift */; };
@@ -505,7 +504,7 @@
 		C012400000000000000006 /* AppIconChoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C012400000000000000005 /* AppIconChoiceTests.swift */; };
 		1A2B3C4D5E6F70000000110 /* ArchivedSessionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000111 /* ArchivedSessionsView.swift */; };
 		1A2B3C4D5E6F70000000112 /* ArchivedSessionsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000113 /* ArchivedSessionsViewModel.swift */; };
-		19C1150000000000000000A1 /* CliSessionsSyncModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1150000000000000000A2 /* CliSessionsSyncModel.swift */; };
+		19C1150000000000000000A1 /* ServerSyncedToggle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1150000000000000000A2 /* ServerSyncedToggle.swift */; };
 		1A2B3C4D5E6F70000000114 /* DefaultModelPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000115 /* DefaultModelPickerView.swift */; };
 		103200000000000000000002 /* DefaultProfilePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 103200000000000000000001 /* DefaultProfilePickerView.swift */; };
 		1A2B3C4D5E6F70000000130 /* ContextWindowSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F70000000120 /* ContextWindowSnapshot.swift */; };
@@ -542,7 +541,6 @@
 		C21200000000000000000001 /* StreamingRevealGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21200000000000000000002 /* StreamingRevealGate.swift */; };
 		C21200000000000000000003 /* StreamingRevealGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21200000000000000000004 /* StreamingRevealGateTests.swift */; };
 		C21200000000000000000005 /* ChatViewModelStreamingPaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21200000000000000000006 /* ChatViewModelStreamingPaceTests.swift */; };
-		C23400000000000000000011 /* ProviderGlyphGalleryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23400000000000000000012 /* ProviderGlyphGalleryView.swift */; };
 		C23400000000000000000013 /* ThemeGalleryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23400000000000000000014 /* ThemeGalleryView.swift */; };
 		C14900000000000000000001 /* Kanban.swift in Sources */ = {isa = PBXBuildFile; fileRef = C14900000000000000000002 /* Kanban.swift */; };
 		C14900000000000000000003 /* APIClient+Kanban.swift in Sources */ = {isa = PBXBuildFile; fileRef = C14900000000000000000004 /* APIClient+Kanban.swift */; };
@@ -998,7 +996,7 @@
 		E1046000000000000000A006 /* HermesSessionListTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesSessionListTests.swift; sourceTree = "<group>"; };
 		E1048000000000000000A004 /* HermesSessionActionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesSessionActionsTests.swift; sourceTree = "<group>"; };
 		E1052000000000000000A004 /* HermesProjectsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesProjectsTests.swift; sourceTree = "<group>"; };
-		19C1150000000000000000A4 /* CliSessionsSyncModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CliSessionsSyncModelTests.swift; sourceTree = "<group>"; };
+		19C1150000000000000000A4 /* ServerSyncedToggleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSyncedToggleTests.swift; sourceTree = "<group>"; };
 		C03900000000000000000011 /* CronManagementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CronManagementTests.swift; sourceTree = "<group>"; };
 		D600000000000000000011 /* TaskRunHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskRunHistoryTests.swift; sourceTree = "<group>"; };
 		D500000000000000000001 /* TaskAgendaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskAgendaTests.swift; sourceTree = "<group>"; };
@@ -1133,9 +1131,8 @@
 		C09500000000000000000002 /* AdaptiveGlassModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveGlassModifier.swift; sourceTree = "<group>"; };
 		C0366000000000000000002 /* ModelPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPickerSheet.swift; sourceTree = "<group>"; };
 		07D8FAC5AFF961BE71C2B9A5 /* PickerSelectionRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickerSelectionRow.swift; sourceTree = "<group>"; };
+		EE001279C5F2C63096C761BF /* PresentationBinding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationBinding.swift; sourceTree = "<group>"; };
 		C0366000000000000000004 /* ModelPickerConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPickerConfiguration.swift; sourceTree = "<group>"; };
-		C09500000000000000000004 /* AdaptiveGlassTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveGlassTests.swift; sourceTree = "<group>"; };
-		C09500000000000000000006 /* AdaptiveGlassDebugFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveGlassDebugFixture.swift; sourceTree = "<group>"; };
 		031031031031031031031002 /* MarkdownMathSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownMathSegmenter.swift; sourceTree = "<group>"; };
 		031031031031031031031006 /* MarkdownMathFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownMathFormatter.swift; sourceTree = "<group>"; };
 		031031031031031031031008 /* MarkdownMathFormatter+Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MarkdownMathFormatter+Support.swift"; sourceTree = "<group>"; };
@@ -1308,7 +1305,7 @@
 		C012400000000000000005 /* AppIconChoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconChoiceTests.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000111 /* ArchivedSessionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivedSessionsView.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000113 /* ArchivedSessionsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivedSessionsViewModel.swift; sourceTree = "<group>"; };
-		19C1150000000000000000A2 /* CliSessionsSyncModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CliSessionsSyncModel.swift; sourceTree = "<group>"; };
+		19C1150000000000000000A2 /* ServerSyncedToggle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSyncedToggle.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000115 /* DefaultModelPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultModelPickerView.swift; sourceTree = "<group>"; };
 		103200000000000000000001 /* DefaultProfilePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultProfilePickerView.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F70000000120 /* ContextWindowSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextWindowSnapshot.swift; sourceTree = "<group>"; };
@@ -1394,7 +1391,6 @@
 		C21200000000000000000002 /* StreamingRevealGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingRevealGate.swift; sourceTree = "<group>"; };
 		C21200000000000000000004 /* StreamingRevealGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingRevealGateTests.swift; sourceTree = "<group>"; };
 		C21200000000000000000006 /* ChatViewModelStreamingPaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModelStreamingPaceTests.swift; sourceTree = "<group>"; };
-		C23400000000000000000012 /* ProviderGlyphGalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderGlyphGalleryView.swift; sourceTree = "<group>"; };
 		C23400000000000000000014 /* ThemeGalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeGalleryView.swift; sourceTree = "<group>"; };
 		C14900000000000000000002 /* Kanban.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Kanban.swift; sourceTree = "<group>"; };
 		C14900000000000000000004 /* APIClient+Kanban.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "APIClient+Kanban.swift"; sourceTree = "<group>"; };
@@ -1840,7 +1836,7 @@
 				E1046000000000000000A006 /* HermesSessionListTests.swift */,
 				E1048000000000000000A004 /* HermesSessionActionsTests.swift */,
 				E1052000000000000000A004 /* HermesProjectsTests.swift */,
-				19C1150000000000000000A4 /* CliSessionsSyncModelTests.swift */,
+				19C1150000000000000000A4 /* ServerSyncedToggleTests.swift */,
 				C03900000000000000000011 /* CronManagementTests.swift */,
 				D500000000000000000001 /* TaskAgendaTests.swift */,
 				D600000000000000000011 /* TaskRunHistoryTests.swift */,
@@ -1919,7 +1915,6 @@
 				C03190000000000000F003 /* AttachmentAudioDetectionTests.swift */,
 				C0DE22000000000000000004 /* ChatHapticsTests.swift */,
 				C08730000000000000000F01 /* HorizontalOverflowEdgeFadesTests.swift */,
-				C09500000000000000000004 /* AdaptiveGlassTests.swift */,
 				1A2B3C4D5E6F70000000122 /* ContextWindowIndicatorTests.swift */,
 				1A2B3C4D5E6F70000000143 /* ModelFavoritesStoreTests.swift */,
 				C16A0000000000000000B002 /* ModelDisplayNamesTests.swift */,
@@ -2210,10 +2205,10 @@
 			children = (
 				C09300000000000000000002 /* HapticButton.swift */,
 				C09500000000000000000002 /* AdaptiveGlassModifier.swift */,
-				C09500000000000000000006 /* AdaptiveGlassDebugFixture.swift */,
 				C0FF000000000000000000B2 /* CustomHeadersEditor.swift */,
 				C0366000000000000000002 /* ModelPickerSheet.swift */,
 				07D8FAC5AFF961BE71C2B9A5 /* PickerSelectionRow.swift */,
+				EE001279C5F2C63096C761BF /* PresentationBinding.swift */,
 				C0366000000000000000004 /* ModelPickerConfiguration.swift */,
 				BEF2D92C50F8A34C5CD199B1 /* EditReview.swift */,
 				C0DE512E0000000000000203 /* SectionCard.swift */,
@@ -2474,7 +2469,6 @@
 				1A2B3C4D5E6F70000000115 /* DefaultModelPickerView.swift */,
 				103200000000000000000001 /* DefaultProfilePickerView.swift */,
 				1A2B3C4D5E6F70000000111 /* ArchivedSessionsView.swift */,
-				C23400000000000000000012 /* ProviderGlyphGalleryView.swift */,
 				C23400000000000000000014 /* ThemeGalleryView.swift */,
 				1A2B3C4D5E6F70000000113 /* ArchivedSessionsViewModel.swift */,
 				E1318000000000000000A010 /* APIKeyEditor.swift */,
@@ -2508,7 +2502,7 @@
 				E1582000000000000000A012 /* PluginInstallSheet.swift */,
 				E1582000000000000000A016 /* PluginDetailView.swift */,
 				E1582000000000000000A014 /* PluginDiscoverView.swift */,
-				19C1150000000000000000A2 /* CliSessionsSyncModel.swift */,
+				19C1150000000000000000A2 /* ServerSyncedToggle.swift */,
 				26AB000000000000000000F2 /* ProvidersView.swift */,
 				26AB000000000000000000F1 /* ProvidersViewModel.swift */,
 			);
@@ -3145,7 +3139,6 @@
 				1A2B3C4D5E6F70000000114 /* DefaultModelPickerView.swift in Sources */,
 				103200000000000000000002 /* DefaultProfilePickerView.swift in Sources */,
 				1A2B3C4D5E6F70000000110 /* ArchivedSessionsView.swift in Sources */,
-				C23400000000000000000011 /* ProviderGlyphGalleryView.swift in Sources */,
 				C23400000000000000000013 /* ThemeGalleryView.swift in Sources */,
 				1A2B3C4D5E6F70000000112 /* ArchivedSessionsViewModel.swift in Sources */,
 				E1318000000000000000A009 /* APIKeyEditor.swift in Sources */,
@@ -3180,7 +3173,7 @@
 				E1582000000000000000A011 /* PluginInstallSheet.swift in Sources */,
 				E1582000000000000000A015 /* PluginDetailView.swift in Sources */,
 				E1582000000000000000A013 /* PluginDiscoverView.swift in Sources */,
-				19C1150000000000000000A1 /* CliSessionsSyncModel.swift in Sources */,
+				19C1150000000000000000A1 /* ServerSyncedToggle.swift in Sources */,
 				1A2B3C4D5E6F7000000000F8 /* AppConfig.swift in Sources */,
 				532000000000000000000001 /* RatingPromptState.swift in Sources */,
 				5320000000000000000000D1 /* DevAutoLogin.swift in Sources */,
@@ -3199,8 +3192,8 @@
 				C09500000000000000000001 /* AdaptiveGlassModifier.swift in Sources */,
 				C0366000000000000000001 /* ModelPickerSheet.swift in Sources */,
 				17E3911E837AE43535C1E5D7 /* PickerSelectionRow.swift in Sources */,
+				A00922BA8F491533F0BE4B7D /* PresentationBinding.swift in Sources */,
 				C0366000000000000000003 /* ModelPickerConfiguration.swift in Sources */,
-				C09500000000000000000005 /* AdaptiveGlassDebugFixture.swift in Sources */,
 					1A2B3C4D5E6F7000000000A7 /* SessionListView.swift in Sources */,
 					531000000000000000000101 /* SessionListCards.swift in Sources */,
 					531915000000000000000001 /* HermesShareDestinationSheet.swift in Sources */,
@@ -3522,7 +3515,7 @@
 				E1046000000000000000A005 /* HermesSessionListTests.swift in Sources */,
 				E1048000000000000000A003 /* HermesSessionActionsTests.swift in Sources */,
 				E1052000000000000000A003 /* HermesProjectsTests.swift in Sources */,
-				19C1150000000000000000A3 /* CliSessionsSyncModelTests.swift in Sources */,
+				19C1150000000000000000A3 /* ServerSyncedToggleTests.swift in Sources */,
 				C03910000000000000000011 /* CronManagementTests.swift in Sources */,
 				D500000000000000000002 /* TaskAgendaTests.swift in Sources */,
 				D600000000000000000012 /* TaskRunHistoryTests.swift in Sources */,
@@ -3601,7 +3594,6 @@
 				C03190000000000000B003 /* AttachmentAudioDetectionTests.swift in Sources */,
 				C0DE22000000000000000003 /* ChatHapticsTests.swift in Sources */,
 				C08730000000000000000B01 /* HorizontalOverflowEdgeFadesTests.swift in Sources */,
-				C09500000000000000000003 /* AdaptiveGlassTests.swift in Sources */,
 					1A2B3C4D5E6F70000000132 /* ContextWindowIndicatorTests.swift in Sources */,
 					1A2B3C4D5E6F70000000141 /* ModelFavoritesStoreTests.swift in Sources */,
 					C16A0000000000000000A002 /* ModelDisplayNamesTests.swift in Sources */,

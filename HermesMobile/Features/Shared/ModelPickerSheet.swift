@@ -104,7 +104,7 @@ struct ModelPickerSheet: View {
                 }
                 ToolbarItem(placement: configuration.dismissPlacement) {
                     Button { dismiss() } label: {
-                        if configuration.showsCloseIcon {
+                        if configuration.isComposer {
                             Label(configuration.dismissTitle, systemImage: "xmark")
                                 .labelStyle(.iconOnly)
                         } else {
@@ -154,7 +154,7 @@ struct ModelPickerSheet: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.appSecondary)
                 .accessibilityHidden(true)
-            TextField(draft.scope == .all ? configuration.searchPrompt : "Search models", text: $draft.searchText)
+            TextField(draft.scope == .all && configuration.isComposer ? "Search models or providers" : "Search models", text: $draft.searchText)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
@@ -245,10 +245,6 @@ struct ModelPickerSheet: View {
         }
         .environment(\.defaultMinListRowHeight, 0)
         .scrollContentBackground(.hidden)
-    }
-
-    private func rowContentMinHeight(verticalInsets: CGFloat) -> CGFloat {
-        max(0, systemMinRowHeight - verticalInsets)
     }
 
     @ViewBuilder
@@ -415,9 +411,9 @@ struct ModelPickerSheet: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.large)
 
-                if configuration.showsCustomFavoriteStar {
+                if configuration.isComposer {
                     favoriteStar(
-                        isFavorite: isCustomOptionFavorite,
+                        isFavorite: customOption.map(isFavorite) ?? false,
                         removeLabel: Text("Remove custom model from favorites"),
                         addLabel: Text("Add custom model to favorites")
                     ) {
@@ -453,7 +449,7 @@ struct ModelPickerSheet: View {
     private func modelGroupDisclosure(_ group: ModelCatalogGroup) -> some View {
         let displayedModels = displayedModels(in: group)
         let totalModelCount = group.extraModels.isEmpty ? group.models.count : group.allModels.count
-        let showsOverflowToggle = shouldShowOverflowToggle(for: group)
+        let showsOverflowToggle = trimmedSearchQuery.isEmpty && !group.extraModels.isEmpty
         let lastModel = displayedModels.last
 
         return DisclosureGroup(
@@ -496,7 +492,7 @@ struct ModelPickerSheet: View {
                     .accessibilityLabel(Text("Showing \(displayedModels.count) of \(totalModelCount) models"))
             }
             .padding(.vertical, 3)
-            .frame(minHeight: rowContentMinHeight(verticalInsets: 10))
+            .frame(minHeight: max(0, systemMinRowHeight - 10))
             .contentShape(Rectangle())
         }
         .tint(Color(.appTextSecondary))
@@ -518,10 +514,6 @@ struct ModelPickerSheet: View {
                 .padding(.leading, 10)
         }
         .listRowSeparator(.hidden)
-    }
-
-    private func shouldShowOverflowToggle(for group: ModelCatalogGroup) -> Bool {
-        trimmedSearchQuery.isEmpty && !group.extraModels.isEmpty
     }
 
     private func overflowToggle(for group: ModelCatalogGroup) -> some View {
@@ -589,7 +581,7 @@ struct ModelPickerSheet: View {
 
     private func modelOptionRowContent(_ option: ModelCatalogOption, showsProvider: Bool) -> some View {
         let selected = isSelected(option)
-        let inFlight = Self.isInFlight(option, inFlightKey: inFlightKey)
+        let inFlight = option.favoriteKey == inFlightKey
         let displayLabel = ModelDisplayNames.displayLabel(for: option.id, displayName: option.displayName)
         let showsID = displayLabel.caseInsensitiveCompare(option.id) != .orderedSame
         let provider = modelGroups.providerName(for: option)
@@ -672,17 +664,8 @@ struct ModelPickerSheet: View {
         }
     }
 
-    static func isInFlight(_ option: ModelCatalogOption, inFlightKey: ModelFavoriteKey?) -> Bool {
-        guard let inFlightKey else { return false }
-        return option.favoriteKey == inFlightKey
-    }
-
     private func isFavorite(_ option: ModelCatalogOption) -> Bool {
         favoriteModelKeys.contains(option.favoriteKey)
-    }
-
-    private var isCustomOptionFavorite: Bool {
-        customOption.map(isFavorite) ?? false
     }
 
     private var trimmedSearchQuery: String {
@@ -776,7 +759,7 @@ struct ModelPickerSheet: View {
     }
 
     private var storedCustomOptions: [ModelCatalogOption] {
-        guard configuration.showsSavedCustomModelGroup else { return [] }
+        guard configuration.isComposer else { return [] }
         let keys = favoriteModelKeys + recentModelKeys
         guard !keys.isEmpty else { return [] }
 

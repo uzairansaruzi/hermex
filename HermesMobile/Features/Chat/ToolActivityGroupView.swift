@@ -101,10 +101,7 @@ struct ToolActivityGroupView: View {
     var expansion = TranscriptDisclosure()
 
     private var isExpanded: Bool {
-        ChatTranscriptDisplaySettings.isCardExpanded(
-            userToggled: expansion[.previous(group.id)],
-            startsExpanded: turnExpanded || thinkingAndToolCards.startsExpanded
-        )
+        expansion[.previous(group.id)] ?? (turnExpanded || thinkingAndToolCards.startsExpanded)
     }
 
     @ViewBuilder

@@ -135,7 +135,6 @@ struct SessionListView: View {
     @AppStorage(HeaderLogoColor.storageKey) private var headerLogoColorHex = HeaderLogoColor.defaultHex
     @AppStorage(PrimaryActionTintSettings.isEnabledKey) private var tintsPrimaryActions = false
     @AppStorage(AppAppearanceSettings.accentHexKey) private var accentHex: String?
-    @AppStorage(GlassPreference.isEnabledKey) private var isGlassEnabled = GlassPreference.defaultIsEnabled
     @AppStorage(SessionIdentitySettings.displayNameKey) private var identityDisplayName = ""
     @AppStorage(SessionIdentitySettings.initialsKey) private var identityInitials = ""
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
@@ -904,26 +903,13 @@ struct SessionListView: View {
     }
 
     private var newSessionButtonUsesThemeColor: Bool {
-        PrimaryActionTintSettings.usesThemeColor(
-            isEnabled: tintsPrimaryActions,
-            controlIsEnabled: !viewModel.isViewingCachedData
-        )
-    }
-
-    private var newSessionButtonSurface: AdaptiveGlassSurface {
-        AdaptiveGlassSurface.resolve(
-            liquidGlassAvailable: GlassPreference.isLiquidGlassSupported,
-            isGlassEnabled: isGlassEnabled,
-            reduceTransparency: reduceTransparency
-        )
+        tintsPrimaryActions && !viewModel.isViewingCachedData
     }
 
     private var newSessionButtonSolidThemeFill: Color? {
-        guard newSessionButtonUsesThemeColor, newSessionButtonSurface != .liquidGlass else {
-            return nil
-        }
+        if #available(iOS 26, *), !reduceTransparency { return nil }
 
-        return newSessionButtonTint.fill
+        return newSessionButtonUsesThemeColor ? newSessionButtonTint.fill : nil
     }
 
     private var newSessionButtonGlassTint: Color {

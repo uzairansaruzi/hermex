@@ -2,84 +2,45 @@ import SwiftUI
 
 struct ModelPickerConfiguration {
     let navigationTitle: LocalizedStringKey
-    let dismissTitle: LocalizedStringKey
-    let dismissPlacement: ToolbarItemPlacement
-    let customActionTitle: LocalizedStringKey
-    let requiresCustomProviderID: Bool
-    let showsCustomFavoriteStar: Bool
-    let showsModelFavoriteStars: Bool
-    let showsCurrentCustomModelGroup: Bool
-    let showsSavedCustomModelGroup: Bool
-    let dismissesOnCommit: Bool
-    var searchPrompt: LocalizedStringKey = "Search models"
-    var showsCloseIcon = false
+    var dismissTitle: LocalizedStringKey = "Cancel"
+    var dismissPlacement = ToolbarItemPlacement.cancellationAction
+    var customActionTitle: LocalizedStringKey = "Use Custom"
+    var requiresCustomProviderID = true
+    var showsModelFavoriteStars = false
+    var showsCurrentCustomModelGroup = true
+    var dismissesOnCommit = true
+    var isComposer = false
 
     static let composer = ModelPickerConfiguration(
         navigationTitle: "Models",
         dismissTitle: "Done",
         dismissPlacement: .topBarTrailing,
-        customActionTitle: "Use Custom",
-        requiresCustomProviderID: true,
-        showsCustomFavoriteStar: true,
         showsModelFavoriteStars: true,
-        showsCurrentCustomModelGroup: true,
-        showsSavedCustomModelGroup: true,
-        dismissesOnCommit: true,
-        searchPrompt: "Search models or providers",
-        showsCloseIcon: true
+        isComposer: true
+    )
+
+    static let choose = ModelPickerConfiguration(
+        navigationTitle: "Choose Model",
+        dismissTitle: "Done",
+        dismissPlacement: .topBarTrailing
     )
 
     static let serverDefault = ModelPickerConfiguration(
         navigationTitle: "Default Model",
-        dismissTitle: "Cancel",
-        dismissPlacement: .cancellationAction,
         customActionTitle: "Save Custom Model",
         requiresCustomProviderID: false,
-        showsCustomFavoriteStar: false,
         showsModelFavoriteStars: true,
         showsCurrentCustomModelGroup: false,
-        showsSavedCustomModelGroup: false,
         dismissesOnCommit: false
     )
 
     static let hermesProfileDefault = ModelPickerConfiguration(
         navigationTitle: "Default Model",
-        dismissTitle: "Cancel",
-        dismissPlacement: .cancellationAction,
         customActionTitle: "Save Custom Model",
-        requiresCustomProviderID: true,
-        showsCustomFavoriteStar: false,
-        showsModelFavoriteStars: false,
-        showsCurrentCustomModelGroup: true,
-        showsSavedCustomModelGroup: false,
         dismissesOnCommit: false
     )
 
-    static let chooseModel = ModelPickerConfiguration(
-        navigationTitle: "Choose Model",
-        dismissTitle: "Done",
-        dismissPlacement: .topBarTrailing,
-        customActionTitle: "Use Custom",
-        requiresCustomProviderID: true,
-        showsCustomFavoriteStar: false,
-        showsModelFavoriteStars: false,
-        showsCurrentCustomModelGroup: true,
-        showsSavedCustomModelGroup: false,
-        dismissesOnCommit: true
-    )
-
-    static let cronJob = ModelPickerConfiguration(
-        navigationTitle: "Task Model",
-        dismissTitle: "Cancel",
-        dismissPlacement: .cancellationAction,
-        customActionTitle: "Use Custom",
-        requiresCustomProviderID: true,
-        showsCustomFavoriteStar: false,
-        showsModelFavoriteStars: false,
-        showsCurrentCustomModelGroup: true,
-        showsSavedCustomModelGroup: false,
-        dismissesOnCommit: true
-    )
+    static let cronJob = ModelPickerConfiguration(navigationTitle: "Task Model")
 }
 
 struct ModelPickerClearAction {

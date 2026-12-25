@@ -26,6 +26,15 @@ struct AppFilterStrip<Option: Hashable>: View {
     }
 }
 
+extension View {
+    func filterStripListRow() -> some View {
+        scrollClipDisabled()
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
 struct AppFilterChip: View {
     let title: String
     let isSelected: Bool
@@ -102,7 +111,7 @@ struct SectionCard<Content: View, Footer: View>: View {
             .background {
                 shape.fill(Color(.appSurface).opacity(reduceTransparency ? 1 : 0.34))
             }
-            .adaptiveGlass(.regular, fallbackMaterial: .regularMaterial, in: shape)
+            .adaptiveGlass(fallbackMaterial: .regularMaterial, in: shape)
             .clipShape(shape)
             .overlay {
                 shape

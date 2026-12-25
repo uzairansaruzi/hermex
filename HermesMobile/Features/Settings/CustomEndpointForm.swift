@@ -185,7 +185,7 @@ struct CustomEndpointForm: View {
         } message: { _ in
             Text("Chats on Profile “\(profile)” that use it stop working.")
         }
-        .alert("Couldn't Update Endpoint", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+        .alert("Couldn't Update Endpoint", isPresented: Binding(isPresenting: $failure)) {
             Button("OK") {}
         } message: {
             Text(verbatim: failure ?? "")

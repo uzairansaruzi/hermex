@@ -65,20 +65,9 @@ struct PluginDiscoverSections: View {
     }
 
     private var categoryChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                AppFilterChip(title: String(localized: "All"), isSelected: model.discoverCategory == nil) { model.discoverCategory = nil }
-                ForEach(model.discoverCategories, id: \.self) { category in
-                    AppFilterChip(title: Self.title(of: category), isSelected: model.discoverCategory == category) {
-                        model.discoverCategory = category
-                    }
-                }
-            }
-        }
-        .scrollClipDisabled()
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        AppFilterStrip(options: [nil] + model.discoverCategories, selection: model.discoverCategory,
+                       title: { $0.map(Self.title) ?? String(localized: "All") }, pick: { model.discoverCategory = $0 })
+            .filterStripListRow()
     }
 
     static func title(of category: String) -> String {

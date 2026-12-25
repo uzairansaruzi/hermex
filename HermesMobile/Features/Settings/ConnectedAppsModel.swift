@@ -138,11 +138,16 @@ final class ConnectedAppsModel {
     }
 
     private static func message(for error: Error) -> String {
-        switch error as? HermesConnectedAppsDeadEnd {
+        (error as? HermesConnectedAppsDeadEnd)?.explanation ?? error.localizedDescription
+    }
+}
+
+extension HermesConnectedAppsDeadEnd {
+    var explanation: String {
+        switch self {
         case .hostTooOld: String(localized: "Connected apps need a newer Hermes release. Update Hermes on your server, then refresh.")
         case .unavailable: String(localized: "They are turned off on this server, or this Profile's Nous account doesn't include them.")
         case .needsNousSignIn: String(localized: "This Profile isn't signed in to Nous Portal. Sign in on the server, then refresh.")
-        case nil: error.localizedDescription
         }
     }
 }

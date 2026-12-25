@@ -15,7 +15,7 @@ struct SettingsView: View {
         self.onDefaultProfileSelected = onDefaultProfileSelected
     }
 
-    @AppStorage(AppTheme.storageKey) private var appThemeRawValue = AppTheme.system.rawValue
+    @AppStorage(AppTheme.storageKey) private var appTheme = AppTheme.system
     @State private var isPresentingAddServer = false
     @State private var isPushOn = false
     @State private var searchText = ""
@@ -156,7 +156,7 @@ struct SettingsView: View {
                     .fill(Color(.appAccent))
                     .frame(width: 10, height: 10)
                     .accessibilityHidden(true)
-                Text((AppTheme(rawValue: appThemeRawValue) ?? .system).title)
+                Text(appTheme.title)
             }
         case .notifications:
             HStack(spacing: 8) {

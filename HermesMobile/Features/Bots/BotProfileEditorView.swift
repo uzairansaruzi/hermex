@@ -269,7 +269,7 @@ import SwiftUI
 
     private var modelPicker: some View {
         ModelPickerSheet(
-            configuration: .chooseModel,
+            configuration: .choose,
             modelGroups: editor.modelGroups, selectedModelID: editor.draft.model?.id,
             selectedModelProviderID: editor.draft.model?.providerID,
             isSelected: { editor.draft.model?.matchesSelection(modelID: $0.id, providerID: $0.providerID) == true },

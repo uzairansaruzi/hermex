@@ -21,7 +21,7 @@ final class ArchivedSessionsViewModel {
     private(set) var unarchivingSessionIDs: Set<String> = []
     private(set) var deletingSessionIDs: Set<String> = []
     private(set) var errorMessage: String?
-    private(set) var actionErrorMessage: String?
+    var actionErrorMessage: String?
     private(set) var hasMore = false
     private(set) var isLoadingMore = false
     private(set) var hermesProfile: String?
@@ -290,10 +290,6 @@ final class ArchivedSessionsViewModel {
         if let refusal = error as? HermesSessionRefusal { return refusal.message }
         if error is URLError, let hermes { return BotConnectionAdvice.message(for: error, address: hermes.connection.address) }
         return error.localizedDescription
-    }
-
-    func clearActionError() {
-        actionErrorMessage = nil
     }
 
     private func removeSession(withID sessionId: String) -> (index: Int, session: SessionSummary)? {

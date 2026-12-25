@@ -60,7 +60,7 @@ struct ChatComposerSurfaceStyle: ViewModifier {
         content
             .background {
                 shape.fill(Color(.appCanvas).opacity(reduceTransparency || fillsViewport ? 1 : 0.80))
-                    .adaptiveGlass(.regular, fallbackMaterial: .regularMaterial, in: shape)
+                    .adaptiveGlass(fallbackMaterial: .regularMaterial, in: shape)
             }
             .clipShape(shape)
             .overlay {
@@ -276,9 +276,7 @@ struct ChatComposerActionAppearance {
     let tint: (fill: Color, label: Color)
 
     private var usesTheme: Bool {
-        PrimaryActionTintSettings.usesThemeColor(
-            isEnabled: tintsPrimaryActions, controlIsEnabled: !isDisabled
-        )
+        tintsPrimaryActions && !isDisabled
     }
 
     var background: Color {

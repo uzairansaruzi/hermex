@@ -103,11 +103,8 @@ import UIKit
     }
 
     private static var themeStyle: UIUserInterfaceStyle {
-        switch AppTheme.storedValue(UserDefaults.standard.string(forKey: AppTheme.storageKey) ?? "") {
-        case .system: .unspecified
-        case .light: .light
-        case .dark: .dark
-        }
+        let theme = UserDefaults.standard.string(forKey: AppTheme.storageKey).flatMap(AppTheme.init)
+        return UIUserInterfaceStyle(theme?.colorScheme)
     }
 }
 
@@ -222,9 +219,7 @@ private struct AppLockIcon: View {
     }
 
     private var previewImageName: String {
-        choice.previewImageName
-            ?? (colorScheme == .dark ? AppIconChoice.dark : AppIconChoice.light).previewImageName
-            ?? "AppIconLightPreview"
+        choice.previewImageName ?? (colorScheme == .dark ? "AppIconDarkPreview" : "AppIconLightPreview")
     }
 }
 
@@ -252,7 +247,7 @@ private struct AppLockButton: View {
             .padding(.vertical, 10)
             .frame(minWidth: 190, minHeight: 46)
             .background { shape.fill(Color(.appText).opacity(0.08)) }
-            .adaptiveGlass(.regular, isInteractive: true, fallbackMaterial: .thinMaterial, in: shape)
+            .adaptiveGlass(isInteractive: true, fallbackMaterial: .thinMaterial, in: shape)
             .overlay {
                 shape
                     .stroke(Color(.appText).opacity(colorSchemeContrast == .increased ? 0.24 : 0.12), lineWidth: 0.7)

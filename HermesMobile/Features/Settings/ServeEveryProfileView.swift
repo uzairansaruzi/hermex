@@ -199,17 +199,7 @@ struct ServeEveryProfileView: View {
         } message: {
             Text("Running work on every Profile stops, and bots go quiet until the gateway is back. Hermex reconnects when it is.")
         }
-        .alert(String(localized: "Troubleshooting Can’t Open"), isPresented: Binding(
-            get: { recoveryFailure != nil }, set: { if !$0 { recoveryFailure = nil } }
-        )) {
-            Button(String(localized: "OK"), role: .cancel) {}
-        } message: {
-            if recoveryFailure == .tooManyWaiting {
-                Text("10 texts are already waiting to open. Open or discard them in Sessions, then try again.")
-            } else {
-                Text("Hermex couldn’t save the text. Try again.")
-            }
-        }
+        .troubleshootingFailureAlert($recoveryFailure)
     }
 
     private var removalTitle: String { String(localized: "Remove Duplicate Tokens") }

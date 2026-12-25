@@ -1,9 +1,9 @@
 import XCTest
 @testable import HermesMobile
 
-final class CliSessionsSyncModelTests: APIClientTestCase {
+final class ServerSyncedToggleTests: APIClientTestCase {
     private var defaults: UserDefaults!
-    private let suiteName = "CliSessionsSyncModelTests"
+    private let suiteName = "ServerSyncedToggleTests"
     private let serverA = URL(string: "https://alpha.example.test")!
     private let serverB = URL(string: "https://beta.example.test")!
 
@@ -23,12 +23,11 @@ final class CliSessionsSyncModelTests: APIClientTestCase {
     func testAdoptServerValueWinsOverLocalAndPersistsPerServer() {
         defaults.set(true, forKey: SessionRowDisplaySettings.showCliSessionsKey(for: serverA))
         let model = makeModel(server: serverA)
-        XCTAssertTrue(model.showsCliSessions)
+        XCTAssertTrue(model.isOn)
 
-        model.adopt(serverValue: false)
+        model.adopt(false)
 
-        XCTAssertFalse(model.showsCliSessions)
-        XCTAssertTrue(model.serverSyncsCliSessions)
+        XCTAssertFalse(model.isOn)
         XCTAssertEqual(
             defaults.object(forKey: SessionRowDisplaySettings.showCliSessionsKey(for: serverA)) as? Bool,
             false
@@ -44,15 +43,14 @@ final class CliSessionsSyncModelTests: APIClientTestCase {
             writeToServer: { writtenValues.append($0) }
         )
 
-        model.adopt(serverValue: nil)
+        model.adopt(nil)
 
-        XCTAssertFalse(model.showsCliSessions)
-        XCTAssertFalse(model.serverSyncsCliSessions)
+        XCTAssertFalse(model.isOn)
 
-        model.setShowsCliSessions(true)
+        model.set(true)
         await model.pendingWrite?.value
 
-        XCTAssertTrue(model.showsCliSessions)
+        XCTAssertTrue(model.isOn)
         XCTAssertEqual(writtenValues, [])
         XCTAssertEqual(
             defaults.object(forKey: SessionRowDisplaySettings.showCliSessionsKey(for: serverA)) as? Bool,
@@ -66,15 +64,15 @@ final class CliSessionsSyncModelTests: APIClientTestCase {
             server: serverA,
             writeToServer: { _ in throw URLError(.notConnectedToInternet) }
         )
-        model.adopt(serverValue: true)
+        model.adopt(true)
 
-        model.setShowsCliSessions(false)
-        XCTAssertFalse(model.showsCliSessions, "Optimistic update applies immediately")
+        model.set(false)
+        XCTAssertFalse(model.isOn, "Optimistic update applies immediately")
 
         await model.pendingWrite?.value
 
-        XCTAssertTrue(model.showsCliSessions, "Failed write must revert the toggle")
-        XCTAssertNotNil(model.syncErrorMessage)
+        XCTAssertTrue(model.isOn, "Failed write must revert the toggle")
+        XCTAssertNotNil(model.errorMessage)
         XCTAssertEqual(
             defaults.object(forKey: SessionRowDisplaySettings.showCliSessionsKey(for: serverA)) as? Bool,
             true,
@@ -90,17 +88,17 @@ final class CliSessionsSyncModelTests: APIClientTestCase {
                 if value == false { throw URLError(.timedOut) }
             }
         )
-        model.adopt(serverValue: true)
+        model.adopt(true)
 
-        model.setShowsCliSessions(false)
+        model.set(false)
         let staleWrite = model.pendingWrite
-        model.setShowsCliSessions(true)
+        model.set(true)
 
         await staleWrite?.value
         await model.pendingWrite?.value
 
-        XCTAssertTrue(model.showsCliSessions)
-        XCTAssertNil(model.syncErrorMessage)
+        XCTAssertTrue(model.isOn)
+        XCTAssertNil(model.errorMessage)
         XCTAssertEqual(
             defaults.object(forKey: SessionRowDisplaySettings.showCliSessionsKey(for: serverA)) as? Bool,
             true
@@ -124,14 +122,14 @@ final class CliSessionsSyncModelTests: APIClientTestCase {
                 }
             }
         )
-        model.adopt(serverValue: true)
+        model.adopt(true)
 
-        model.setShowsCliSessions(false)
+        model.set(false)
 
         await fulfillment(of: [firstWriteInFlight], timeout: 5)
 
-        model.setShowsCliSessions(true)
-        model.setShowsCliSessions(false)
+        model.set(true)
+        model.set(false)
 
         await Task.yield()
         XCTAssertEqual(
@@ -146,8 +144,8 @@ final class CliSessionsSyncModelTests: APIClientTestCase {
             writtenValues, [false, false],
             "The superseded intermediate write must be skipped; only the final value is sent"
         )
-        XCTAssertFalse(model.showsCliSessions)
-        XCTAssertNil(model.syncErrorMessage)
+        XCTAssertFalse(model.isOn)
+        XCTAssertNil(model.errorMessage)
         XCTAssertEqual(
             defaults.object(forKey: SessionRowDisplaySettings.showCliSessionsKey(for: serverA)) as? Bool,
             false
@@ -169,95 +167,48 @@ final class CliSessionsSyncModelTests: APIClientTestCase {
     }
 
     @MainActor
-    func testClaudeCodeSettingAdoptsServerValueAndPersistsPerServer() {
-        defaults.set(
-            true,
-            forKey: SessionRowDisplaySettings.showClaudeCodeSessionsKey(for: serverA)
-        )
-        let model = makeModel(server: serverA)
+    func testClaudeCodeSettingDefaultsToShownAndKeepsItsOwnKey() {
+        XCTAssertTrue(SessionRowDisplaySettings.showsClaudeCodeSessions(for: serverA, in: defaults))
 
-        model.adoptClaudeCode(serverValue: false)
+        let settings = WebuiServerSettingsModel(server: serverA, defaults: defaults)
+        settings.claudeCodeSessions.set(false)
 
-        XCTAssertFalse(model.showsClaudeCodeSessions)
-        XCTAssertTrue(model.serverSyncsClaudeCodeSessions)
-        XCTAssertFalse(
-            SessionRowDisplaySettings.showsClaudeCodeSessions(for: serverA, in: defaults)
-        )
-        XCTAssertTrue(
-            SessionRowDisplaySettings.showsClaudeCodeSessions(for: serverB, in: defaults),
-            "A newly seen server must retain the shown-by-default preference"
-        )
+        XCTAssertFalse(SessionRowDisplaySettings.showsClaudeCodeSessions(for: serverA, in: defaults))
+        XCTAssertTrue(SessionRowDisplaySettings.showsClaudeCodeSessions(for: serverB, in: defaults))
+        XCTAssertTrue(SessionRowDisplaySettings.showsCliSessions(for: serverA, in: defaults))
+        XCTAssertTrue(settings.cliSessions.isOn)
     }
 
     @MainActor
-    func testClaudeCodeSettingOmissionStaysLocalAndDefaultsShown() async {
-        var writtenValues: [Bool] = []
+    func testAFailedLastWriteRevertsToTheValueTheServerStored() async {
+        var isOffline = false
         let model = makeModel(
             server: serverA,
-            writeClaudeCodeToServer: { writtenValues.append($0) }
+            writeToServer: { _ in if isOffline { throw URLError(.notConnectedToInternet) } }
         )
+        model.adopt(true)
+        model.set(false)
+        await model.pendingWrite?.value
 
-        model.adoptClaudeCode(serverValue: nil)
-        model.setShowsClaudeCodeSessions(false)
-        await model.pendingClaudeCodeWrite?.value
+        isOffline = true
+        model.set(true)
+        model.set(false)
+        await model.pendingWrite?.value
 
-        XCTAssertFalse(model.showsClaudeCodeSessions)
-        XCTAssertFalse(model.serverSyncsClaudeCodeSessions)
-        XCTAssertEqual(writtenValues, [])
-    }
-
-    @MainActor
-    func testClaudeCodeSettingWritesAndFailedWriteReverts() async {
-        var shouldFail = false
-        var writtenValues: [Bool] = []
-        let model = makeModel(
-            server: serverA,
-            writeClaudeCodeToServer: { value in
-                writtenValues.append(value)
-                if shouldFail { throw URLError(.notConnectedToInternet) }
-            }
-        )
-        model.adoptClaudeCode(serverValue: true)
-
-        model.setShowsClaudeCodeSessions(false)
-        await model.pendingClaudeCodeWrite?.value
-        XCTAssertEqual(writtenValues, [false])
-        XCTAssertFalse(model.showsClaudeCodeSessions)
-
-        shouldFail = true
-        model.setShowsClaudeCodeSessions(true)
-        await model.pendingClaudeCodeWrite?.value
-
-        XCTAssertFalse(model.showsClaudeCodeSessions)
-        XCTAssertNotNil(model.claudeCodeSyncErrorMessage)
-        XCTAssertFalse(
-            SessionRowDisplaySettings.showsClaudeCodeSessions(for: serverA, in: defaults)
-        )
-    }
-
-    @MainActor
-    func testChangingCliParentDoesNotOverwriteClaudeCodePreference() {
-        let model = makeModel(server: serverA)
-        model.adopt(serverValue: true)
-        model.adoptClaudeCode(serverValue: false)
-
-        model.setShowsCliSessions(false)
-        model.setShowsCliSessions(true)
-
-        XCTAssertFalse(model.showsClaudeCodeSessions)
+        XCTAssertFalse(model.isOn)
+        XCTAssertNotNil(model.errorMessage)
     }
 
     @MainActor
     private func makeModel(
         server: URL,
-        writeClaudeCodeToServer: @escaping @MainActor (Bool) async throws -> Void = { _ in },
         writeToServer: @escaping @MainActor (Bool) async throws -> Void = { _ in }
-    ) -> CliSessionsSyncModel {
-        CliSessionsSyncModel(
-            server: server,
+    ) -> ServerSyncedToggle {
+        ServerSyncedToggle(
+            isOn: SessionRowDisplaySettings.showsCliSessions(for: server, in: defaults),
+            key: SessionRowDisplaySettings.showCliSessionsKey(for: server),
             defaults: defaults,
-            writeToServer: writeToServer,
-            writeClaudeCodeToServer: writeClaudeCodeToServer
+            write: writeToServer
         )
     }
 }

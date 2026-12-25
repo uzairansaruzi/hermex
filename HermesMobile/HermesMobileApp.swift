@@ -94,7 +94,7 @@ struct HermexCommands: Commands {
 struct HermesMobileApp: App {
     @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
     @State private var authManager = AuthManager()
-    @AppStorage(AppTheme.storageKey) private var appThemeRawValue = AppTheme.system.rawValue
+    @AppStorage(AppTheme.storageKey) private var appTheme = AppTheme.system
     private let cacheContainer: ModelContainer
 
     init() {
@@ -112,7 +112,7 @@ struct HermesMobileApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(authManager: authManager)
-                .preferredColorScheme(AppTheme.storedValue(appThemeRawValue).colorScheme)
+                .preferredColorScheme(appTheme.colorScheme)
                 .background(WindowBackgroundPainter())
                 .appRootFont()
                 #if DEBUG
@@ -122,7 +122,7 @@ struct HermesMobileApp: App {
                         HitchMeterOverlay()
                     }
                 }
-            #endif
+                #endif
         }
         .modelContainer(cacheContainer)
         .commands {

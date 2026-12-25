@@ -36,7 +36,7 @@ struct BotMentionAutocompleteView: View {
                 }
             }
         }
-        .adaptiveGlass(.regular, fallbackMaterial: .ultraThinMaterial,
+        .adaptiveGlass(fallbackMaterial: .ultraThinMaterial,
                        in: RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous))
         .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
