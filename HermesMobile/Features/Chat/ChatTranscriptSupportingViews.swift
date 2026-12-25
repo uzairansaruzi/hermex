@@ -600,6 +600,13 @@ final class ChatScrollPositionController {
         return true
     }
 
+    func captureAtRest() async throws {
+        while let scrollView, isPreservingPosition || scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating {
+            try await Task.sleep(for: .seconds(ChatScrollPolicy.dragSettleDelay))
+        }
+        capture()
+    }
+
     @discardableResult
     func capture() -> Bool {
         cancelPreservation()

@@ -159,12 +159,12 @@ import Foundation
         return body
     }
 
-    func sessionMessages(_ key: String, profile: String, offset: Int?) async throws -> [BotJSON]? {
+    func sessionMessages(_ key: String, profile: String, offset: Int?, limit: Int) async throws -> [BotJSON]? {
         guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
         let attempt = self.attempt
         let data: Data
         do {
-            data = try await http.data(.sessionMessages(key: key, profile: profile, offset: offset),
+            data = try await http.data(.sessionMessages(key: key, profile: profile, offset: offset, limit: limit),
                                        validateDispatch: { try self.checkOwner(attempt) })
         } catch BotFailure.rejected(404) {
             try checkOwner(attempt)

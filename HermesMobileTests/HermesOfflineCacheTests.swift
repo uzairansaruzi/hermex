@@ -374,13 +374,33 @@ import XCTest
         await visit.model.loadMessages(modelContext: context)
         visit.model.hermesApplyResponseSpeed(42, savedRowID: 2)
         visit.model.hermesApplyResponseSpeed(50, savedRowID: 102)
+        await visit.model.loadRestOfNewestPage()
         _ = await visit.model.loadOlderMessages()
 
         let reopened = makeChat(wire)
         await reopened.model.loadMessages(modelContext: context)
         XCTAssertEqual(reopened.model.messages.last?.turnTps, 50)
+        await reopened.model.loadRestOfNewestPage()
         _ = await reopened.model.loadOlderMessages()
         XCTAssertEqual(reopened.model.messages.first { $0.rowID == 2 }?.turnTps, 42)
+    }
+
+    func testASavedChatStaysWholeWhileTheRestOfItsNewestPageLoads() async throws {
+        let context = try makeContext()
+        let rows = (1...40).map { row($0, $0.isMultiple(of: 2) ? "assistant" : "user", "Row \($0)") }
+        let visit = makeChat(HermesOfflineWire(rows: rows))
+        await visit.model.loadMessages(modelContext: context)
+        await visit.model.loadRestOfNewestPage()
+
+        let chat = makeChat(HermesOfflineWire(rows: Array(rows.dropFirst(2))))
+        await chat.model.loadMessages(modelContext: context)
+        XCTAssertFalse(chat.model.isViewingCachedData)
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(1...40))
+
+        await chat.model.loadRestOfNewestPage()
+        XCTAssertEqual(chat.model.messages.compactMap(\.rowID), Array(3...40), "the host's rows take the saved ones' place")
+        XCTAssertEqual(try CacheStore.cachedHermesMessages(serverURL: server, profile: "default", lineageRoot: "tip",
+                                                           in: context, limit: 100).compactMap(\.rowID), Array(3...40))
     }
 
     func testASessionShowsItsCachedTranscriptBeforeItsAppearanceCompletes() async throws {
@@ -1265,10 +1285,10 @@ private actor HookedDrafts: ChatDraftPersisting {
         }
     }
 
-    func sessionMessages(_ key: String, profile: String, offset: Int?) async throws -> [BotJSON]? {
+    func sessionMessages(_ key: String, profile: String, offset: Int?, limit: Int) async throws -> [BotJSON]? {
         onRead?()
         await messagesGate?.wait()
         if let messagesFailure { throw messagesFailure }
-        return offset == 0 ? rows : earlierRows
+        return Array((earlierRows + rows).dropLast(offset ?? 0).suffix(limit))
     }
 }

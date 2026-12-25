@@ -8,6 +8,18 @@ Area: chat-transcript
 
 Lives in: `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`
 
+## Open a settled chat on its newest rows, then complete the page
+
+A chat used to show nothing until its newest 100 rows arrived, tool output included. A settled chat that holds no rows yet now reads its newest 20 (`HermesREST.firstTranscriptLimit`) and shows them, then `ChatViewModel.loadRestOfNewestPage` reads the other 80. The chat, its offline copy and a search opened from a result still get the same 100 rows; only the wait changes. When the 20 hold no prompt, the other 80 are read before anything shows, because Undo on a canonical host rewinds the last prompt held and a long turn should not open without its question.
+
+A running or failed turn still reads full pages. Its in-flight reply is laid after the turn's saved rows and compared with them, so a short read could show part of the turn twice. A read with rows already held does too, so it can reach them.
+
+A short read is not the start of the chat. `HermesTranscriptHistory.isPartial` says so, and the read that completes the page widens `HermesNewestCoverage` to all of it. Otherwise the offline cache would keep rows the host cut there.
+
+A chat with an offline copy keeps its saved rows above the first new one, and the host's rows replace them when the page is complete. The history does not hold those rows, so they offer no Edit or Regenerate until then.
+
+Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`, `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
+
 ## Keep Jump to Prompt outside the live history
 
 Both the pinned dashboard and gateway Webapp serve `timeline` and `messages/around` ([#1742](https://github.com/uzairansaruzi/hermex/issues/1742)). The pin's `persistence/sqlite/conversation/_store/timeline.py` can keep a prompt's original row as its cursor while returning the current copy's `row_id` after compaction. Follow `next_cursor` verbatim.

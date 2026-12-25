@@ -60,9 +60,13 @@ call; `session.usage` feeds the context indicator; `message.complete`'s text is 
 only when the deltas never carried it. Settled history comes from REST transcript pages
 (#1047), not the snapshot: `GET /api/sessions/{key}/messages?profile=&order=latest&limit=100&offset=&include_compacted=true`,
 where `offset` counts display rows back from the newest and each page is oldest first. Both
-`session.resume` calls omit messages. `HermesTranscriptHistory` joins pages by position
+`session.resume` calls omit messages. A settled chat opens on its newest 20 rows
+(`HermesREST.firstTranscriptLimit`), or on the whole hundred when those hold no prompt;
+`ChatViewModel.loadRestOfNewestPage` reads the rest of the hundred once it is connected, and
+until then a cached chat keeps its saved rows above them. A running or failed turn, and every
+later read, takes full pages. `HermesTranscriptHistory` joins pages by position
 (row ids are not in display order: a compaction re-inserts the first turn under new ids) and
-drops repeats by id; a short page is the first row. Rows the host saved since the newest
+drops repeats by id; a page shorter than its limit is the first row. Rows the host saved since the newest
 rows were taken shift every older page, so an older page adds only its rows before the first
 row already held, and every newest read goes back page by page until it reaches the rows held
 (at most five pages), so a turn of more than a page leaves no hole. Load earlier after a turn

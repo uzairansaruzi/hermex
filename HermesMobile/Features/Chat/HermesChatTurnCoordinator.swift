@@ -864,8 +864,7 @@ struct HermesLostTurn: Equatable {
             if case .rewind? = engine.unansweredOperation, let unanswered = engine.unansweredOperation {
                 operation = unanswered
             } else {
-                guard let prompt = history.rows.last(where: { $0["role"].text == "user" }).flatMap(HermesTranscriptHistory.id)
-                else { return }
+                guard let prompt = HermesTranscriptHistory.lastPrompt(in: history.rows) else { return }
                 operation = .rewind(targetMessageID: prompt)
             }
             let reply = try await mutateOnce(operation, runtime: runtime)
@@ -1538,10 +1537,10 @@ struct HermesLostTurn: Equatable {
                                     hasOlder: history.hasOlder, newestCoverage: history.newestCoverage)
     }
 
-    private func page(at offset: Int, attempt: Int) async throws -> [BotJSON] {
+    private func page(at offset: Int, limit: Int = HermesREST.transcriptPageSize, attempt: Int) async throws -> [BotJSON] {
         try engine.check(attempt)
         guard let key = engine.storedKey else { throw BotFailure.stale }
-        let rows = try await engine.wire.sessionMessages(key, profile: engine.target.profile, offset: offset)
+        let rows = try await engine.wire.sessionMessages(key, profile: engine.target.profile, offset: offset, limit: limit)
         try engine.check(attempt)
         return rows ?? []
     }
@@ -1570,12 +1569,22 @@ struct HermesLostTurn: Equatable {
 
     private static let newestPageLimit = 5
 
+    private func openingRows(attempt: Int) async throws -> (rows: [BotJSON], reachedStart: Bool) {
+        let limit = HermesREST.firstTranscriptLimit, rest = HermesREST.transcriptPageSize - limit
+        let newest = try await page(at: 0, limit: limit, attempt: attempt)
+        guard newest.count >= limit else { return (newest, true) }
+        guard HermesTranscriptHistory.lastPrompt(in: newest) == nil else { return (newest, false) }
+        let older = try await page(at: newest.count, limit: rest, attempt: attempt)
+        return (older + newest, older.count < rest)
+    }
+
     private var isIdle: Bool { activeStreamID == nil && submitsInFlight == 0 }
 
-    private func readNewestRows(attempt: Int, through startedAt: Double? = nil) async {
+    private func readNewestRows(attempt: Int, through startedAt: Double? = nil, opensSettledChat: Bool = false) async {
         let turns = turnsStarted
         do {
-            let fresh = try await newestRows(attempt: attempt, through: startedAt)
+            let fresh = opensSettledChat ? try await openingRows(attempt: attempt)
+                : try await newestRows(attempt: attempt, through: startedAt)
             history.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
             historyTurns = turns
             historyFailure = nil
@@ -1648,8 +1657,9 @@ struct HermesLostTurn: Equatable {
     }
 
     var earlierHistoryOffset: Int { history.nextOffset }
+    var holdsPartialPage: Bool { history.isPartial }
 
-    func loadOlderHistory() async -> Bool {
+    func loadOlderHistory(whenReady ready: () async throws -> Void = {}) async -> Bool {
         guard history.hasOlder, engine.connectionState == .connected else { return false }
         let attempt = engine.generation, turns = turnsStarted
         do {
@@ -1666,7 +1676,9 @@ struct HermesLostTurn: Equatable {
                 }
             }
             let offset = history.nextOffset
-            let page = try await self.page(at: offset, attempt: attempt)
+            let page = try await self.page(at: offset, limit: history.nextLimit, attempt: attempt)
+            try await ready()
+            try engine.check(attempt)
             guard offset == history.nextOffset else { return false }
             let added = history.prependOlder(page)
             if activeStreamID != nil, let turnStartedAt {
@@ -2030,7 +2042,8 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
             if compactionPending { history = HermesTranscriptHistory() }
             let running = snapshot["running"].flag ?? snapshot["info"]["running"].flag ?? false
             let startedAt = running ? (snapshot["turn_started_at"].number ?? snapshot["inflight"]["started_at"].number) : nil
-            await readNewestRows(attempt: attempt, through: startedAt)
+            await readNewestRows(attempt: attempt, through: startedAt,
+                                 opensSettledChat: history.rows.isEmpty && !running && snapshot["inflight"] == .null)
         }
         try engine.check(attempt)
         reconcile(with: snapshot)

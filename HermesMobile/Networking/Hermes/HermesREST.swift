@@ -12,6 +12,7 @@ enum HermesREST: Equatable, Sendable {
 
     static let sessionPageSize = 100
     static let transcriptPageSize = 100
+    static let firstTranscriptLimit = 20
     static let promptPageSize = 120
     static let sessionSearchLimit = 50
     static let sessionSearchMaximum = 100
@@ -69,7 +70,7 @@ enum HermesREST: Equatable, Sendable {
     case companionProviderQuota(provider: String, profile: String, refresh: Bool)
     case restartDashboard
     case pluginsHub
-    case sessionMessages(key: String, profile: String, offset: Int? = nil)
+    case sessionMessages(key: String, profile: String, offset: Int? = nil, limit: Int = transcriptPageSize)
     case sessionTimeline(key: String, profile: String, after: Int)
     case sessionMessagesAround(key: String, profile: String, rowID: Int)
     case sessionMessagesForward(key: String, profile: String, offset: Int)
@@ -312,7 +313,7 @@ enum HermesREST: Equatable, Sendable {
             return Self.get(url)
         case .restartDashboard: return try Self.send("POST", base.appendingPathComponent("api/plugins/hermex-push/restart"), [:])
         case .pluginsHub: return Self.get(base.appendingPathComponent("api/dashboard/plugins/hub"))
-        case .sessionMessages(let key, let profile, let offset):
+        case .sessionMessages(let key, let profile, let offset, let limit):
             guard Self.isSegment(key), !profile.isEmpty, (offset ?? 0) >= 0,
                   var parts = URLComponents(url: try Self.url(base, "api/sessions/\(key)/messages", profile: profile),
                                             resolvingAgainstBaseURL: false)
@@ -320,7 +321,7 @@ enum HermesREST: Equatable, Sendable {
             if let offset {
                 parts.queryItems = (parts.queryItems ?? []) + [
                     URLQueryItem(name: "order", value: "latest"),
-                    URLQueryItem(name: "limit", value: String(Self.transcriptPageSize)),
+                    URLQueryItem(name: "limit", value: String(limit)),
                     URLQueryItem(name: "offset", value: String(offset)),
                     URLQueryItem(name: "include_compacted", value: "true")
                 ]
