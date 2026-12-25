@@ -186,6 +186,7 @@ final class MarkdownMathRendererTests: XCTestCase {
     func testMarkdownCodeHighlighterColorsSwiftAndOtherLanguages() async {
         for (language, code) in [
             ("swift", "func greet(name: String) -> String {\n    return \"Hello\"\n}"),
+            ("swift", "let key = \"\(String(repeating: "a", count: 3_900))\""),
             ("json", #"{"enabled": true, "name": "test"}"#)
         ] {
             let result = await MarkdownCodeHighlighter().highlightedCode(
