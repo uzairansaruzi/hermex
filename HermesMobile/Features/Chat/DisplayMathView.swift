@@ -82,13 +82,13 @@ private extension MTMathAtom {
             fraction.leftDelimiter + (fraction.numerator?.spokenGroup ?? "") + (fraction.hasRule ? " / " : " ")
                 + (fraction.denominator?.spokenGroup ?? "") + fraction.rightDelimiter
         case let root as MTRadical:
-            (root.degree.map { $0.spokenGroup + " " } ?? "") + "√" + (root.radicand?.spokenGroup ?? "")
+            "√" + (root.degree.map { "[\($0.spoken)]" } ?? "") + (root.radicand?.spokenGroup ?? "")
         case let table as MTMathTable:
             table.cells.map { $0.map(\.spoken).joined(separator: " ") }.joined(separator: "; ")
         case let inner as MTInner:
             (inner.leftBoundary?.nucleus ?? "") + (inner.innerList?.spoken ?? "") + (inner.rightBoundary?.nucleus ?? "")
         default:
-            (nestedList?.spokenGroup ?? "") + ((self as? MTOverLine)?.arrowSymbol ?? nucleus)
+            (nestedList?.spokenGroup ?? "") + ((self as? MTOverLine)?.mark ?? nucleus)
         }
         if type == .space { text = " " }
         if let subScript { text += "_" + subScript.spokenGroup }
@@ -118,9 +118,12 @@ private extension MTMathAtom {
 }
 
 private extension MTOverLine {
-    var arrowSymbol: String? {
-        guard case let .arrow(arrow) = decoration else { return nil }
-        return MTMathAtomFactory.atom(forLatexSymbol: String(arrow.rawValue.dropFirst()))?.nucleus
+    var mark: String? {
+        switch decoration {
+        case .line: "\u{304}"
+        case let .arrow(arrow): MTMathAtomFactory.atom(forLatexSymbol: String(arrow.rawValue.dropFirst()))?.nucleus
+        default: nil
+        }
     }
 }
 

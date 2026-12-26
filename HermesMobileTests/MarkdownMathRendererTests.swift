@@ -134,6 +134,11 @@ final class MarkdownMathRendererTests: XCTestCase {
         ])
     }
 
+    func testSpokenTextKeepsRootDegreesAndOverlines() {
+        XCTAssertEqual(MathLaTeX.spokenText(for: #"\sqrt[3]{x} + 3\sqrt{x}"#), "√[3]x + 3 √x")
+        XCTAssertEqual(MathLaTeX.spokenText(for: #"z\overline{z}"#), "zz\u{304}")
+    }
+
     func testMarkdownCodeHighlighterLeavesHugeUnlabeledAndStreamingBlocksPlain() async {
         let huge = String(repeating: "x", count: MarkdownHighlightPolicy.maxHighlightedCodeCharacterCount + 1)
         for (code, language, isStreaming) in [(huge, "json", false), ("let value = 1", nil, false), (#"{"value": 1}"#, "json", true)] {
