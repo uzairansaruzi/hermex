@@ -975,7 +975,7 @@ extension KanbanBackend {
     }
 
     func restoreStatus(after previous: String) -> String? {
-        guard self == .hermes else { return previous }
+        guard self == .hermes else { return previous == "running" ? nil : previous }
         switch previous {
         case "triage": return "triage"
         case "done": return nil

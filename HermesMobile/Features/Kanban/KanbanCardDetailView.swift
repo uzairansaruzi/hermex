@@ -448,9 +448,7 @@ private struct KanbanCardDetailContent: View {
                             .font(AppFont.footnote())
                             .textSelection(.enabled)
                     }
-                    if case .undoArchive = mutation.kind {
-                        EmptyView()
-                    } else if mutation.kind.offersRetry {
+                    if mutation.kind.offersRetry {
                         Button("Try Again") { request(mutation.kind, for: card) }.disabled(!canWrite)
                     }
                 case .outcomeUncertain:

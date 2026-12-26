@@ -79,6 +79,25 @@ final class KanbanFeatureStateTests: XCTestCase {
         return client
     }
 
+    private func makeArchivableClient(backend: KanbanBackend, refusingRestore: Bool = false) -> KanbanFake {
+        let client = makeClient(backend: backend)
+        var statuses = ["CARD-1": "ready", "CARD-2": "ready"]
+        client.board.reply = { _, _ in
+            let cards = statuses.filter { $0.value == "ready" }.keys.sorted()
+                .map { #"{"id":"\#($0)","status":"ready"}"# }.joined(separator: ",")
+            return kanbanDecode(#"{"changed":true,"read_only":false,"columns":[{"name":"triage","tasks":[]},{"name":"ready","tasks":[\#(cards)]}]}"#)
+        }
+        client.detail.reply = { request, _ in
+            kanbanDecode(#"{"task":{"id":"\#(request.cardID)","status":"\#(statuses[request.cardID] ?? "")"}}"#)
+        }
+        client.status.reply = { request, _ in
+            if refusingRestore, request.status != "archived" { throw APIError.http(statusCode: 409, body: nil) }
+            statuses[request.cardID] = request.status
+            return kanbanDecode(#"{"task":{"id":"\#(request.cardID)","status":"\#(request.status)"}}"#)
+        }
+        return client
+    }
+
     private func makeBulkClient(
         board: [Result<KanbanBoardSnapshot, Error>],
         boards: [Result<KanbanBoardsResponse, Error>] = [.success(KanbanFixtures.boards)],
@@ -852,6 +871,47 @@ final class KanbanFeatureStateTests: XCTestCase {
         XCTAssertEqual(client.detail.count, 1)
         XCTAssertEqual(client.status.count, 1, "The restore must not reach the Board chosen meanwhile.")
         XCTAssertNil(state.mutationState(for: card.cardID))
+    }
+
+    func testUndoArchiveRestoresTheCardWhileTheBoardRefreshes() async throws {
+        for backend in [KanbanBackend.hermes, .webui] {
+            let client = makeArchivableClient(backend: backend)
+            let state = KanbanFeatureState(server: URL(string: "https://example.test")!, client: client)
+            await state.load()
+            await state.archiveCard(try XCTUnwrap(state.allCards.first { $0.cardID == "CARD-1" }))
+            let refreshCall = client.board.count + 1
+            let heldRefresh = client.board.hold(call: refreshCall)
+            let refresh = Task { await state.refresh() }
+            await fulfillment(of: [heldRefresh], timeout: 5)
+
+            await state.undoArchive()
+            client.board.release(call: refreshCall)
+            await refresh.value
+
+            XCTAssertEqual(client.status.requests.map(\.status), ["archived", "ready"], "\(backend)")
+            XCTAssertEqual(state.status(ofCard: "CARD-1"), "ready", "\(backend): the older refresh must not hide the Card.")
+            XCTAssertFalse(state.hasAvailableArchiveUndo, "\(backend)")
+        }
+    }
+
+    func testFinishingAnUndoKeepsTheOfferOfACardArchivedSince() async throws {
+        for restoreFails in [false, true] {
+            let client = makeArchivableClient(backend: .hermes, refusingRestore: restoreFails)
+            let state = KanbanFeatureState(server: URL(string: "https://example.test")!, client: client)
+            await state.load()
+            await state.archiveCard(try XCTUnwrap(state.allCards.first { $0.cardID == "CARD-1" }))
+            let heldRead = client.detail.hold(call: 1)
+            let undo = Task { await state.undoArchive() }
+            await fulfillment(of: [heldRead], timeout: 5)
+            await state.archiveCard(try XCTUnwrap(state.allCards.first { $0.cardID == "CARD-2" }))
+
+            client.detail.release(call: 1)
+            await undo.value
+
+            XCTAssertEqual(client.status.count, 3)
+            XCTAssertEqual(state.archiveUndo?.cardID, "CARD-2", "restore fails: \(restoreFails)")
+            XCTAssertTrue(state.hasAvailableArchiveUndo)
+        }
     }
 
     func testACardThatReappearsAfterAnUnclearWriteShowsItsOwnStatus() async throws {
