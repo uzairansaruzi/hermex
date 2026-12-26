@@ -69,8 +69,6 @@ import UIKit
     }
 
     private func card(for state: HermesUpdateMachine.State) -> Card {
-        let restart = String(localized: "Restart Hermes on the host")
-        let restartCommand = gateway == .webapp ? "hermes gateway restart" : nil
         let warning = "exclamationmark.triangle.fill"
         switch state {
         case .applying: return updating
@@ -93,14 +91,16 @@ import UIKit
         case .failed(let summary):
             return Card(symbol: warning, tint: .red, title: String(localized: "Update failed"),
                         message: summary ?? Self.noSummary, action: .retry)
-        case .needsDashboardRestart(let running?):
-            return Card(symbol: warning, tint: .red, title: restart,
-                        message: String(localized: "The update finished, but Hermes still runs \(running)."),
-                        command: restartCommand, action: .checkAgain)
-        case .needsDashboardRestart(nil):
-            return Card(symbol: warning, tint: .red, title: restart,
-                        message: String(localized: "The update finished, but Hermes hasn’t answered for 2 minutes."),
-                        command: restartCommand, action: .checkAgain)
+        case .needsDashboardRestart(let running):
+            let title = switch gateway {
+            case .webapp: String(localized: "Restart Hermes on the host")
+            case .dashboard: String(localized: "Restart the dashboard using its usual command or service")
+            case nil: String(localized: "Restart Hermes using its usual command or service")
+            }
+            let message = running.map { String(localized: "The update finished, but Hermes still runs \($0).") }
+                ?? String(localized: "The update finished, but Hermes hasn’t answered for 2 minutes.")
+            return Card(symbol: warning, tint: .red, title: title, message: message,
+                        command: gateway == .webapp ? "hermes gateway restart" : nil, action: .checkAgain)
         case .stillRunning:
             return Card(symbol: "circle.dashed", tint: Color(.appTextSecondary), title: String(localized: "Updating…"),
                         message: String(localized: "Hermes is still updating after 10 minutes. Check again later."),
