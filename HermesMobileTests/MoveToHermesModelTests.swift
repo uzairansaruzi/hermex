@@ -12,7 +12,7 @@ final class MoveToHermesModelTests: XCTestCase {
     private var auth: AuthManager!
     private var host: MoveHermesHost!
     private var drafts: ChatDraftStore!
-    private var draftFile: ModelDrafts!
+    private var draftFile: BotMemoryDrafts!
     private var pairingReads = 0
     private var liveActivities: Set<String> = []
     private var notices: MoveToHermesNotices!
@@ -20,19 +20,10 @@ final class MoveToHermesModelTests: XCTestCase {
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("move-model-\(UUID().uuidString)", isDirectory: true)
         keychain = InMemoryKeychainStore()
-        let preferences = UserDefaults.ephemeral()
         try keychain.save(webui.absoluteString, forKey: .serverURL)
-        auth = AuthManager(
-            keychain: keychain,
-            clientFactory: { _, _ in MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false)) },
-            headerStore: CustomHeaderStore(),
-            serverRegistry: ServerRegistry(keychain: keychain, identityDefaults: .ephemeral()),
-            hermesConnections: HermesConnections(),
-            preferences: preferences,
-            forgetPush: { _ in }
-        )
+        relaunch()
         host = MoveHermesHost()
-        draftFile = ModelDrafts()
+        draftFile = BotMemoryDrafts()
         drafts = ChatDraftStore(persistence: draftFile)
         pairingReads = 0
         liveActivities = []
@@ -498,16 +489,8 @@ final class MoveToHermesModelTests: XCTestCase {
     }
 
     func testMoveFinishesAndOnlyDoneSwitchesToTheDestination() async throws {
-        MoveWebuiFixture.rows = [row("new", profile: "default")]
-        MoveWebuiFixture.exports = ["new": exportData("new")]
-        let model = makeModel()
-        model.open(.start)
-        await model.settled()
+        let (model, report) = try await finishedMove()
 
-        model.move()
-        await model.settled()
-
-        guard case .finished(let report) = model.screen else { return XCTFail("Expected the report, got \(model.screen)") }
         XCTAssertEqual(report.copied, ["new"])
         XCTAssertEqual(pairingReads, 1, "Read once, after the commit")
         XCTAssertEqual(auth.activeServerID, webui.absoluteString, "Finishing never switches servers")
@@ -524,14 +507,7 @@ final class MoveToHermesModelTests: XCTestCase {
     }
 
     func testMoveNextAcknowledgesTheReportAndWaitsForAHost() async throws {
-        MoveWebuiFixture.rows = [row("new", profile: "default")]
-        MoveWebuiFixture.exports = ["new": exportData("new")]
-        let model = makeModel()
-        model.open(.start)
-        await model.settled()
-        model.move()
-        await model.settled()
-        guard case .finished = model.screen else { return XCTFail("Expected the report, got \(model.screen)") }
+        let (model, _) = try await finishedMove()
         let studio = URL(string: "https://studio.example")!
         try auth.serverRegistry.commit { servers, _ in
             servers.append(ServerAccount(id: studio.absoluteString, urlString: studio.absoluteString, displayName: "Studio",
@@ -570,14 +546,7 @@ final class MoveToHermesModelTests: XCTestCase {
         auth.askAboutMoveIfDue()
         let question = try XCTUnwrap(auth.moveQuestion)
         XCTAssertEqual(question.sourceID, webui.absoluteString)
-        MoveWebuiFixture.rows = [row("new", profile: "default")]
-        MoveWebuiFixture.exports = ["new": exportData("new")]
-        let model = makeModel()
-        model.open(.start)
-        await model.settled()
-        model.move()
-        await model.settled()
-        guard case .finished = model.screen else { return XCTFail("Expected the report, got \(model.screen)") }
+        let (model, _) = try await finishedMove()
         XCTAssertEqual(auth.moveQuestion, question, "The commit doesn't close the sheet it runs in")
 
         let next = try XCTUnwrap(model.moveNext())
@@ -641,14 +610,7 @@ final class MoveToHermesModelTests: XCTestCase {
     }
 
     func testCopyMissingChatsAgainKeepsTheReportUntilMove() async throws {
-        MoveWebuiFixture.rows = [row("new", profile: "default")]
-        MoveWebuiFixture.exports = ["new": exportData("new")]
-        let model = makeModel()
-        model.open(.start)
-        await model.settled()
-        model.move()
-        await model.settled()
-        guard case .finished = model.screen else { return XCTFail("Expected the report, got \(model.screen)") }
+        let (model, _) = try await finishedMove()
 
         MoveWebuiFixture.listingFailure = 503
         model.copyMissingChatsAgain()
@@ -824,9 +786,23 @@ final class MoveToHermesModelTests: XCTestCase {
         }
         environment.webuiConfiguration = configuration
         environment.cookies = { _ in [] }
-        environment.registrar = { ModelRegistrar() }
+        environment.registrar = { RunnerRegistrar(sourcePaired: true) }
         environment.drafts = { [unowned self] in drafts }
         return environment
+    }
+
+    private func finishedMove() async throws -> (model: MoveToHermesModel, report: MoveToHermesReport) {
+        MoveWebuiFixture.rows = [row("new", profile: "default")]
+        MoveWebuiFixture.exports = ["new": exportData("new")]
+        let model = makeModel()
+        model.open(.start)
+        await model.settled()
+        model.move()
+        await model.settled()
+        guard case .finished(let report) = model.screen else {
+            return try XCTUnwrap(nil, "Expected the report, got \(model.screen)")
+        }
+        return (model, report)
     }
 
     private func relaunch() {
@@ -875,20 +851,4 @@ final class MoveToHermesModelTests: XCTestCase {
                                         kind: .hermes, movedWebuiServers: [record])
         return (source, [source, destination])
     }
-}
-
-@MainActor private final class ModelRegistrar: PushPairingCopying {
-    func pairing(for server: URL) -> PushPairing? {
-        guard server.host == "webui.example" else { return nil }
-        return PushPairing(relayURL: URL(string: "https://relay.example")!, installKey: String(repeating: "a", count: 64), previewKey: "k")
-    }
-    func copyPairing(from source: URL, to destination: URL, matching install: PushPairing,
-                     isConfigured: @escaping @MainActor (URL) -> Bool) async throws -> MovePushPairingOutcome { .copied }
-}
-
-private actor ModelDrafts: ChatDraftPersisting {
-    private var values: [ChatDraftKey: ChatDraft] = [:]
-    func seed(_ drafts: [ChatDraftKey: ChatDraft]) { values = drafts }
-    func load() -> [ChatDraftKey: ChatDraft] { values }
-    func write(_ drafts: [ChatDraftKey: ChatDraft]) throws { values = drafts }
 }

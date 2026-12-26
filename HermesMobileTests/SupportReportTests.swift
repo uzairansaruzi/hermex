@@ -2,15 +2,17 @@ import XCTest
 @testable import HermesMobile
 
 @MainActor final class SupportReportTests: XCTestCase {
+    private let server = URL(string: "https://hermes.example.com")!
+
     func testReportNamesTheTestedReleaseOnlyForHermes() {
-        let hermes = SupportReport(server: Self.account(kind: .hermes, serverVersion: "0.21.4"))
+        let hermes = SupportReport(server: account(server, .hermes, named: "Studio Mac", version: "0.21.4"))
         let hermesLines = hermes.text.components(separatedBy: "\n")
         XCTAssertEqual(hermesLines.first, "Hermex support details")
         XCTAssertTrue(hermesLines.contains("Server kind: Hermes"))
         XCTAssertTrue(hermesLines.contains("Server release: 0.21.4"))
         XCTAssertTrue(hermesLines.contains("Tested Hermes release: \(HermesCompatibility.testedVersion)"))
 
-        let webui = SupportReport(server: Self.account(kind: .webui, serverVersion: nil))
+        let webui = SupportReport(server: account(server, .webui, named: "Studio Mac"))
         let webuiLines = webui.text.components(separatedBy: "\n")
         XCTAssertTrue(webuiLines.contains("Server kind: webui"))
         XCTAssertTrue(webuiLines.contains("Server release: unknown"))
@@ -48,12 +50,11 @@ import XCTest
         let connections = HermesConnections(configuration: { HermesHostFixture.configuration { request in
             request.url?.path == "/auth/password-login" ? .json(401, .object(["error": .string("invalid_credentials")])) : nil
         } })
-        let server = URL(string: "https://hermes.example.com")!
         let saved = BotConnection(id: UUID(), name: "Studio Mac", address: server, username: "operator", password: "secret")
         let http = connections.connection(for: saved, server: server)
         do { try await http.signIn(); XCTFail("The login was refused") } catch {}
 
-        let text = SupportReport(server: Self.account(kind: .hermes, serverVersion: "0.21.5"), connections: connections).text
+        let text = SupportReport(server: account(server, .hermes, named: "Studio Mac", version: "0.21.5"), connections: connections).text
         let lines = text.components(separatedBy: "\n")
         XCTAssertTrue(lines.contains { $0.hasPrefix("Last connection attempt: ") && $0.hasSuffix(" UTC") }, text)
         XCTAssertTrue(lines.contains("Attempt status: Passed"), text)
@@ -63,18 +64,10 @@ import XCTest
             XCTAssertFalse(text.contains(secret), text)
         }
 
-        let other = SupportReport(server: Self.account(kind: .hermes, serverVersion: nil, url: "https://other.example.com"),
-                                  connections: connections)
+        let other = SupportReport(server: account(URL(string: "https://other.example.com")!, .hermes), connections: connections)
         XCTAssertFalse(other.text.localizedCaseInsensitiveContains("attempt"), other.text)
         connections.retire(server: server)
-        let retired = SupportReport(server: Self.account(kind: .hermes, serverVersion: nil), connections: connections)
+        let retired = SupportReport(server: account(server, .hermes, named: "Studio Mac"), connections: connections)
         XCTAssertFalse(retired.text.localizedCaseInsensitiveContains("attempt"), retired.text)
-    }
-
-    private static func account(kind: ServerKind, serverVersion: String?,
-                                url: String = "https://hermes.example.com") -> ServerAccount {
-        ServerAccount(id: url, urlString: url,
-                      displayName: "Studio Mac", initials: "SM", headerLogoColorHex: "#000000",
-                      createdAt: .distantPast, updatedAt: .distantPast, kind: kind, serverVersion: serverVersion)
     }
 }

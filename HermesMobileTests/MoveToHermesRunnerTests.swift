@@ -10,7 +10,7 @@ final class MoveToHermesRunnerTests: XCTestCase {
     private var keychain: FailingKeychain!
     private var auth: AuthManager!
     private var host: MoveHermesHost!
-    private var drafts: RunnerDrafts!
+    private var drafts: BotMemoryDrafts!
     private var registrar: RunnerRegistrar!
     private var failingWrite: ((MoveToHermesJournal.Write) -> Bool)?
     private var duringRemoval: (@MainActor () async -> Void)?
@@ -30,7 +30,7 @@ final class MoveToHermesRunnerTests: XCTestCase {
             forgetPush: { [unowned self] _ in await self.duringRemoval?() }
         )
         host = MoveHermesHost()
-        drafts = RunnerDrafts()
+        drafts = BotMemoryDrafts()
         registrar = RunnerRegistrar()
         failingWrite = nil
         MoveWebuiFixture.reset()
@@ -241,12 +241,12 @@ final class MoveToHermesRunnerTests: XCTestCase {
         lines.insert(#"{"seq":2,"event":{"importing":{"profile":"default","ids":["not-in-plan"],"attempt":"\#(UUID().uuidString)"}}}"#, at: 1)
         try (lines.joined(separator: "\n") + "\n").write(to: logURL, atomically: true, encoding: .utf8)
         host.failingReads = []
-        let calls = host.calls
+        let calls = host.requests
 
         let damaged = makeRunner()
         await damaged.resume()
         XCTAssertEqual(damaged.state, .paused(.damaged))
-        XCTAssertEqual(host.calls, calls, "Nothing is read or sent from a damaged journal")
+        XCTAssertEqual(host.requests, calls, "Nothing is read or sent from a damaged journal")
         XCTAssertEqual(MoveToHermesPending.all(in: auth.servers, root: root).map(\.status), [.damaged])
 
         host.rows["default|a"] = ["id": .string("a")]
@@ -266,13 +266,13 @@ final class MoveToHermesRunnerTests: XCTestCase {
         let line = #"{"seq":\#(count + 1),"event":{"planned":{"_0":{"a":{"plan":{"_0":{"target":{"chat":{"id":"a","profile":"default","archived":false,"pinned":false},"profile":"default","copied":true},"operations":[{"id":"b","profile":"default","change":{"pinned":{"from":false,"to":true}}}]}}}}}}}"#
         try appendRaw(line + "\n")
         host.failingReads = []
-        let calls = host.calls
+        let calls = host.requests
 
         let runner = makeRunner()
         await runner.resume()
 
         XCTAssertEqual(runner.state, .paused(.damaged))
-        XCTAssertEqual(host.calls, calls)
+        XCTAssertEqual(host.requests, calls)
     }
 
     func testARepeatMoveToAProfileReviewNoLongerListsResumes() async throws {
@@ -297,13 +297,13 @@ final class MoveToHermesRunnerTests: XCTestCase {
         host.failingReads = ["a"]
         await makeRunner().start(review([entry("a")]))
         try FileManager.default.removeItem(at: logURL)
-        let calls = host.calls
+        let calls = host.requests
 
         let runner = makeRunner()
         await runner.resume()
 
         XCTAssertEqual(runner.state, .paused(.damaged))
-        XCTAssertEqual(host.calls, calls)
+        XCTAssertEqual(host.requests, calls)
     }
 
     func testAJournalFromANewerBuildIsKeptAndNeverActedOn() async throws {
@@ -312,13 +312,13 @@ final class MoveToHermesRunnerTests: XCTestCase {
         await makeRunner().start(review([entry("a", title: "Trip")]))
         let plan = folder.appendingPathComponent("plan.json")
         try Data(#"{"version":99}"#.utf8).write(to: plan)
-        let calls = host.calls
+        let calls = host.requests
 
         let runner = makeRunner()
         await runner.resume()
 
         XCTAssertEqual(runner.state, .paused(.unreadable))
-        XCTAssertEqual(host.calls, calls)
+        XCTAssertEqual(host.requests, calls)
         XCTAssertEqual(MoveToHermesPending.all(in: auth.servers, root: root).map(\.status), [.unreadable])
         XCTAssertTrue(FileManager.default.fileExists(atPath: plan.path))
     }
@@ -381,7 +381,7 @@ final class MoveToHermesRunnerTests: XCTestCase {
         await runner.start(review([entry("a"), entry("b"), entry("c", location: .unknown),
                                    entry("kept", profile: "ops")]))
         XCTAssertEqual(runner.state, .paused(.workLeft), "b's recheck failed, so Resume can try it")
-        let calls = host.calls
+        let calls = host.requests
 
         await runner.finishEarly()
 
@@ -390,7 +390,7 @@ final class MoveToHermesRunnerTests: XCTestCase {
         XCTAssertEqual(report.copied, ["a"])
         XCTAssertEqual(report.unchecked.sorted(), ["b", "c"])
         XCTAssertEqual(report.keptOnWebui, ["kept"])
-        XCTAssertEqual(host.calls, calls)
+        XCTAssertEqual(host.requests, calls)
         let summary = try XCTUnwrap(auth.moveRecord(forSource: webui.absoluteString)?.record.report)
         XCTAssertEqual(summary.remaining, 1, "Only chats confirmed missing count as remaining")
         XCTAssertEqual(summary.unchecked, 2)
@@ -496,13 +496,13 @@ final class MoveToHermesRunnerTests: XCTestCase {
         let destination = try XCTUnwrap(auth.servers.first { $0.id == hermes.absoluteString })
 
         await auth.removeServer(destination)
-        let calls = host.calls
+        let calls = host.requests
         let runner = makeRunner()
         await runner.resume()
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
         XCTAssertEqual(runner.state, .idle)
-        XCTAssertEqual(host.calls, calls)
+        XCTAssertEqual(host.requests, calls)
     }
 
     private var folder: URL {
@@ -588,10 +588,7 @@ final class MoveToHermesRunnerTests: XCTestCase {
     }
 }
 
-@MainActor final class MoveHermesHost: BotTransport {
-    var replayEpoch: String? = "epoch"
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
+@MainActor final class MoveHermesHost: BotTestWire {
     var profiles = ["default", "research"]
     var defaultProfile: String?
     var connectFailure: BotFailure?
@@ -609,17 +606,15 @@ final class MoveToHermesRunnerTests: XCTestCase {
     private(set) var imports: [(profile: String, ids: [String])] = []
     var writes: [(id: String, field: String)] = []
     private(set) var connects = 0
-    private(set) var calls = 0
+    private(set) var requests = 0
 
-    func connect() async throws {
+    override func connect() async throws {
         connects += 1
         if let connectFailure { throw connectFailure }
     }
 
-    func close() {}
-
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        calls += 1
+    override func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
+        requests += 1
         switch call {
         case .profilesList:
             return .object(["profiles": .array(profiles.map { .object(["name": .string($0), "is_default": .bool($0 == defaultProfile)]) })])
@@ -633,21 +628,21 @@ final class MoveToHermesRunnerTests: XCTestCase {
         }
     }
 
-    func sessionScanPage(profile: String, offset: Int) async throws -> HermesScanPage {
+    override func sessionScanPage(profile: String, offset: Int) async throws -> HermesScanPage {
         let ids = listed[profile] ?? []
         return HermesScanPage(ids: Array(ids.dropFirst(offset)), total: ids.count)
     }
 
-    func sessionRow(key: String, profile: String) async throws -> BotJSON? {
-        calls += 1
+    override func sessionRow(key: String, profile: String) async throws -> BotJSON? {
+        requests += 1
         await onRead?(key)
         if failingReads.contains(key) { throw BotFailure.transport }
         if listed[profile]?.contains(key) == true, rows["\(profile)|\(key)"] == nil { return .object(["id": .string(key)]) }
         return rows["\(profile)|\(key)"].map(BotJSON.object)
     }
 
-    func importSessions(body: Data) async throws -> BotJSON {
-        calls += 1
+    override func importSessions(body: Data) async throws -> BotJSON {
+        requests += 1
         onImport?()
         let request = try JSONDecoder().decode(BotJSON.self, from: body)
         let profile = request["profile"].text ?? ""
@@ -663,8 +658,8 @@ final class MoveToHermesRunnerTests: XCTestCase {
         return .object(["imported_ids": .array(imported.map(BotJSON.string)), "skipped_ids": .array(skipped.map(BotJSON.string))])
     }
 
-    func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String? {
-        calls += 1
+    override func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String? {
+        requests += 1
         switch change {
         case .title(let title):
             try write(key, profile: profile, field: "title", value: .string(title)) {
@@ -695,10 +690,12 @@ final class MoveToHermesRunnerTests: XCTestCase {
     }
 }
 
-@MainActor private final class RunnerRegistrar: PushPairingCopying {
-    var sourcePaired = false
+@MainActor final class RunnerRegistrar: PushPairingCopying {
+    var sourcePaired: Bool
     private(set) var reads = 0
     var onRead: (() -> Void)?
+
+    init(sourcePaired: Bool = false) { self.sourcePaired = sourcePaired }
 
     func pairing(for server: URL) -> PushPairing? {
         guard sourcePaired, server.host == "webui.example" else { return nil }
@@ -715,12 +712,4 @@ final class MoveToHermesRunnerTests: XCTestCase {
         reads += 1
         onRead?()
     }
-}
-
-private actor RunnerDrafts: ChatDraftPersisting {
-    private(set) var values: [ChatDraftKey: ChatDraft] = [:]
-
-    func seed(_ drafts: [ChatDraftKey: ChatDraft]) { values = drafts }
-    func load() -> [ChatDraftKey: ChatDraft] { values }
-    func write(_ drafts: [ChatDraftKey: ChatDraft]) throws { values = drafts }
 }

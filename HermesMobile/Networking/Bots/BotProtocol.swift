@@ -258,106 +258,13 @@ extension HermesAttemptRecord.Outcome {
 }
 
 extension BotTransport {
-    var speaksCanonicalProtocol: Bool { false }
-
-    func respond(toRequest id: String, result: BotJSON, validateDispatch: (() throws -> Void)?) async throws {
-        throw BotFailure.unsupported
-    }
-    var serverVersion: String? { nil }
-    var serverInstallID: String? { nil }
-    var unavailableMethods: Set<String> { [] }
-    var lastAttempt: HermesAttemptRecord? { nil }
-
-    func uploadImage(data: Data, filename: String, context: BotArtifactContext) async throws -> BotUploadedImage {
-        throw BotFailure.unsupported
-    }
-
-    func artifactData(path: String, context: BotArtifactContext, limit: Int?) async throws -> Data {
-        throw BotArtifactFailure.unavailable
-    }
-
-    func mediaFile(path: String, context: BotArtifactContext,
-                   validate: @escaping @MainActor @Sendable () throws -> Void) throws -> HermesMediaFile {
-        throw BotArtifactFailure.unavailable
-    }
-
-    func keepPlatformNote(profile: String) async {}
-
-    func artifactData(path: String, context: BotArtifactContext) async throws -> Data {
-        try await artifactData(path: path, context: context, limit: BotArtifactBuffer.maximumBytes)
-    }
-
-    func deleteProfile(_ name: String) async throws {
-        throw BotFailure.unsupported
-    }
-
-    func currentProfile() async throws -> String {
-        throw BotFailure.unsupported
-    }
-
-    func sessionTimeline(_ key: String, profile: String, after: Int) async throws -> HermesPromptTimelinePage {
-        throw BotFailure.unsupported
-    }
-
-    func promptWindow(_ key: String, profile: String, start: HermesPromptWindow.Start) async throws -> HermesPromptWindow {
-        throw BotFailure.unsupported
-    }
-
-    func sessionMessages(_ key: String, profile: String, offset: Int?, limit: Int) async throws -> [BotJSON]? {
-        throw BotFailure.unsupported
-    }
-
-    var onSpeechInvalidated: (() -> Void)? {
-        get { nil }
-        set {}
-    }
-
-    func speechSocket(profile: String) async throws -> any BotSocket {
-        throw BotFailure.unsupported
-    }
-
     func sessionMessages(_ key: String, profile: String, offset: Int? = nil) async throws -> [BotJSON]? {
         try await sessionMessages(key, profile: profile, offset: offset, limit: HermesREST.transcriptPageSize)
-    }
-
-    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage {
-        throw BotFailure.unsupported
-    }
-
-    func archivedSessionCount(profile: String) async throws -> Int {
-        throw BotFailure.unsupported
-    }
-
-    func sessionScanPage(profile: String, offset: Int) async throws -> HermesScanPage {
-        throw BotFailure.unsupported
-    }
-
-    func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String? {
-        throw BotFailure.unsupported
-    }
-
-    func exportSession(key: String, profile: String) async throws -> Data {
-        throw BotFailure.unsupported
-    }
-
-    func sessionRow(key: String, profile: String) async throws -> BotJSON? {
-        throw BotFailure.unsupported
-    }
-
-    func importSessions(body: Data) async throws -> BotJSON {
-        throw BotFailure.unsupported
-    }
-
-    func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
-        throw BotFailure.unsupported
     }
 
     func searchSessions(query: String, profile: String) async throws -> [HermesSessionSearchResult] {
         try await searchSessions(query: query, profile: profile, limit: HermesREST.sessionSearchLimit, scheduled: false)
     }
-
-    var attachedRuntimes: Set<String> { [] }
-    func release(profile: String, sessionID: String) {}
 
     func call(_ call: HermesCall) async throws -> BotJSON {
         try await self.call(call, validateDispatch: nil)

@@ -2,16 +2,16 @@ import XCTest
 import Observation
 @testable import HermesMobile
 
-@MainActor final class HermesSessionListTests: XCTestCase {
-    private let server = URL(string: "https://hermes.example")!
-    private let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
+@MainActor class HermesSessionListTestCase: XCTestCase {
+    let server = URL(string: "https://hermes.example")!
+    let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
                                            username: "user", password: "secret")
-    private var defaults: UserDefaults!
-    private var suite = ""
+    var defaults: UserDefaults!
+    var suite = ""
 
     override func setUp() {
         super.setUp()
-        suite = "HermesSessionListTests." + UUID().uuidString
+        suite = "HermesSessionListTestCase." + UUID().uuidString
         defaults = UserDefaults(suiteName: suite)
     }
 
@@ -20,6 +20,19 @@ import Observation
         super.tearDown()
     }
 
+    func makeList(_ wire: HermesSessionListWire, profile: String? = "default",
+                  reconnectDelays: [Duration] = [.seconds(3600)], changeSpacing: Duration = .zero,
+                  statusPollInterval: Duration = .seconds(3600),
+                  isNetworkAvailable: @escaping @MainActor () -> Bool = { true }) -> SessionListViewModel {
+        SessionListViewModel(server: server, unreadStore: SessionUnreadStore(defaults: defaults), hermes: HermesSessionListSource(
+            connection: connection, profile: profile, makeWire: { _ in wire }, preferences: defaults,
+            changeDebounce: .zero, changeSpacing: changeSpacing, statusPollInterval: statusPollInterval,
+            reconnectDelays: reconnectDelays, isNetworkAvailable: isNetworkAvailable
+        ))
+    }
+}
+
+@MainActor final class HermesSessionListTests: HermesSessionListTestCase {
     func testFoldingDuringTheFirstPageKeepsTheReplacementListLive() async {
         let wire = HermesSessionListWire()
         wire.pages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "trail")])]
@@ -75,7 +88,7 @@ import Observation
         wire.holdsPages = false
         wire.release()
         await waitUntil("refresh has extended to the newly loaded page") { wire.scheduledReads.count == 6 }
-        await waitUntil("refresh applied") { wire.calls.filter { $0.method == "projects.tree" }.count == 2 }
+        await waitUntil("refresh applied") { wire.requested.filter { $0.method == "projects.tree" }.count == 2 }
         XCTAssertEqual(list.sessions.count, 101)
         await list.openHermes()
         XCTAssertEqual(list.sessions.count, 101)
@@ -263,7 +276,7 @@ import Observation
         await waitUntil("the first page is in flight") { wire.pageReads.count == 1 }
         wire.release()
         await waitUntil("states were read while the rest is in flight") {
-            wire.pageReads.count == 2 && wire.calls.contains { $0.method == "session.active_list" }
+            wire.pageReads.count == 2 && wire.requested.contains { $0.method == "session.active_list" }
         }
         XCTAssertEqual(list.sessions.count, 30)
 
@@ -500,7 +513,7 @@ import Observation
         defer { list.closeHermes() }
 
         let open = Task { await list.openHermes() }
-        await waitUntil("default's lanes held") { wire.calls.contains { $0.method == "projects.tree" } }
+        await waitUntil("default's lanes held") { wire.requested.contains { $0.method == "projects.tree" } }
         await list.selectHermesProfile("research")
         wire.pages["research"] = [0: page([HermesSessionRow(id: "new")])]
         wire.emit("sessions.changed")
@@ -565,7 +578,7 @@ import Observation
         await list.loadMoreHermesSessions()
 
         XCTAssertEqual(state("s100"), .working)
-        XCTAssertEqual(wire.calls.filter { $0.method == "subagent.roster" }.count, 1)
+        XCTAssertEqual(wire.requested.filter { $0.method == "subagent.roster" }.count, 1)
     }
 
     func testTheRosterIsReadOncePerListRead() async {
@@ -575,7 +588,7 @@ import Observation
         wire.holdsActive = true
         let list = makeList(wire, statusPollInterval: .zero)
         defer { list.closeHermes(); wire.holdsActive = false; wire.release() }
-        func count(_ method: String) -> Int { wire.calls.filter { $0.method == method }.count }
+        func count(_ method: String) -> Int { wire.requested.filter { $0.method == method }.count }
 
         await list.openHermes()
         for tick in 1...3 {
@@ -596,7 +609,7 @@ import Observation
         wire.holdsActive = true
         let list = makeList(wire, reconnectDelays: [.zero], statusPollInterval: .zero)
         defer { list.closeHermes(); wire.holdsActive = false; wire.release() }
-        func reads() -> Int { wire.calls.filter { $0.method == "session.active_list" }.count }
+        func reads() -> Int { wire.requested.filter { $0.method == "session.active_list" }.count }
 
         await list.openHermes()
         await waitUntil("first status read") { reads() == 1 }
@@ -624,8 +637,8 @@ import Observation
         wire.holdsActive = true
         let list = makeList(wire, reconnectDelays: [.zero], statusPollInterval: .zero)
         defer { list.closeHermes(); wire.holdsActive = false; wire.release() }
-        func activeReads() -> Int { wire.calls.filter { $0.method == "session.active_list" }.count }
-        func listReads() -> Int { wire.calls.filter { $0.method == "session.list" }.count }
+        func activeReads() -> Int { wire.requested.filter { $0.method == "session.active_list" }.count }
+        func listReads() -> Int { wire.requested.filter { $0.method == "session.list" }.count }
 
         await list.openHermes()
         await waitUntil("first status read") { activeReads() == 1 }
@@ -670,7 +683,7 @@ import Observation
         func state(_ id: String) -> SessionRowAttentionState? {
             list.sessions.first { $0.sessionId == id }.flatMap { list.attentionState(for: $0) }
         }
-        func count(_ method: String) -> Int { wire.calls.filter { $0.method == method }.count }
+        func count(_ method: String) -> Int { wire.requested.filter { $0.method == method }.count }
 
         await list.openHermes()
         await waitUntil("roster read") { state("b") == .working }
@@ -691,7 +704,7 @@ import Observation
         let wire = HermesSessionListWire()
         let list = makeList(wire)
         defer { list.closeHermes() }
-        func reads() -> Int { wire.calls.filter { $0.method == "setup.status" }.count }
+        func reads() -> Int { wire.requested.filter { $0.method == "setup.status" }.count }
         func refresh(_ reply: BotJSON, refused: Bool = false, missing: Bool) async {
             wire.setup["default"] = reply
             wire.lacksSetup = refused
@@ -703,7 +716,7 @@ import Observation
         wire.setup["default"] = unconfigured
         await list.openHermes()
         await waitUntil("no provider") { list.providerMissing }
-        XCTAssertEqual(wire.calls.last { $0.method == "setup.status" }?.profile, "default")
+        XCTAssertEqual(wire.requested.last { $0.method == "setup.status" }?.profile, "default")
         await refresh(.object(["provider_configured": .bool(true)]), missing: false)
         await refresh(unconfigured, missing: true)
         await refresh(.object([:]), missing: false)
@@ -725,7 +738,7 @@ import Observation
         defer { list.closeHermes() }
 
         await list.openHermes()
-        await waitUntil("default read parked") { wire.calls.contains { $0.method == "setup.status" && $0.profile == "default" } }
+        await waitUntil("default read parked") { wire.requested.contains { $0.method == "setup.status" && $0.profile == "default" } }
         await list.selectHermesProfile("research")
         await waitUntil("research has no provider") { list.providerMissing }
         wire.releaseSetup()
@@ -762,10 +775,7 @@ import Observation
             HermesSessionRow(id: "idle", title: "Row", lastActive: 3)
         ])]
         wire.scheduledPages = ["default": [0: HermesSessionPage(rows: [HermesSessionRow(id: "job", source: "cron")], total: 1)]]
-        wire.projectTree = .object(["projects": .array([.object([
-            "id": .string("p_1"), "label": .string("Launch"), "path": .string("/launch"), "isAuto": .bool(false),
-            "isNoProject": .bool(false), "sessionCount": .number(2), "sessionIds": .array([.string("waiting"), .string("idle")])
-        ])])])
+        wire.projectTree = launchLane(sessionIDs: ["waiting", "idle"])
         wire.active = [live("pinned-waiting", "waiting"), live("working", "working"), live("waiting", "waiting"), live("job", "waiting")]
         let list = makeList(wire)
         defer { list.closeHermes() }
@@ -973,7 +983,7 @@ import Observation
 
         XCTAssertEqual(list.hermesProfile, "research")
         XCTAssertEqual(list.sessions.map(\.sessionId), ["r"])
-        XCTAssertEqual(wire.calls.last { $0.method == "session.most_recent" }?.profile, "research",
+        XCTAssertEqual(wire.requested.last { $0.method == "session.most_recent" }?.profile, "research",
                        "the host watches the new Profile's store")
         XCTAssertEqual(defaults.string(forKey: HermesProfilePreference.key(for: server)), "research",
                        "the composer's Profile chip shares the pick")
@@ -1006,7 +1016,7 @@ import Observation
 
         XCTAssertEqual(list.visibleSessions(searchText: "", selectedProjectID: nil).map { "\($0.sessionId!)@\($0.profile!)" },
                        ["r@research", "d@default"])
-        XCTAssertEqual(Set(wire.calls.filter { $0.method == "session.most_recent" }.compactMap(\.profile)), ["default", "research"])
+        XCTAssertEqual(Set(wire.requested.filter { $0.method == "session.most_recent" }.compactMap(\.profile)), ["default", "research"])
         XCTAssertTrue(HermesProfilePreference.showsAllProfiles(for: server, in: defaults))
         XCTAssertEqual(list.hermesProfile, "default", "New Session still opens in the pick")
 
@@ -1023,13 +1033,10 @@ import Observation
         let list = makeList(wire)
         defer { list.closeHermes() }
         await list.openHermes()
-        func laneReads() -> Int { wire.calls.filter { $0.method == "projects.tree" }.count }
+        func laneReads() -> Int { wire.requested.filter { $0.method == "projects.tree" }.count }
         XCTAssertEqual(laneReads(), 1)
 
-        wire.projectTree = .object(["projects": .array([.object([
-            "id": .string("p_1"), "label": .string("Launch"), "path": .string("/launch"), "isAuto": .bool(false),
-            "isNoProject": .bool(false), "sessionCount": .number(0), "sessionIds": .array([])
-        ])])])
+        wire.projectTree = launchLane(sessionIDs: [])
         wire.emit("projects.changed")
         wire.emit("projects.changed")
         wire.emit("projects.changed")
@@ -1053,7 +1060,7 @@ import Observation
         wire.emit("sessions.changed", profiles: ["research"])
         for reads in 2...3 {
             wire.emit("projects.changed")
-            await waitUntil("a later event was read") { wire.calls.filter { $0.method == "projects.tree" }.count >= reads }
+            await waitUntil("a later event was read") { wire.requested.filter { $0.method == "projects.tree" }.count >= reads }
         }
         XCTAssertEqual(wire.pageReads.count, 1)
 
@@ -1096,7 +1103,7 @@ import Observation
         wire.holdsApprovals = true
         wire.emit("sessions.changed")
         await shows(["background"])
-        await waitUntil("its approval is being checked") { wire.calls.contains { $0.method == "approval.pending" } }
+        await waitUntil("its approval is being checked") { wire.requested.contains { $0.method == "approval.pending" } }
         wire.emit("sessions.changed")
         wire.release()
         await waitUntil("the next change left that check alone") { list.attentionStatesBySessionID["turn"] == .approval }
@@ -1108,10 +1115,7 @@ import Observation
 
     func testNewSessionStartsInTheSelectedLanesFolderUntilAllProfiles() async {
         let wire = HermesSessionListWire()
-        wire.projectTree = .object(["projects": .array([.object([
-            "id": .string("p_1"), "label": .string("Launch"), "path": .string("/launch"), "isAuto": .bool(false),
-            "isNoProject": .bool(false), "sessionCount": .number(0), "sessionIds": .array([])
-        ])])])
+        wire.projectTree = launchLane(sessionIDs: [])
         let list = makeList(wire)
         await list.openHermes()
 
@@ -1162,7 +1166,7 @@ import Observation
         await list.refreshHermes()
 
         XCTAssertEqual(Set(list.sessions.compactMap(\.sessionId)), ["d", "o"])
-        XCTAssertEqual(wire.calls.last { $0.method == "session.most_recent" && $0.profile == "ops" }?.profile, "ops")
+        XCTAssertEqual(wire.requested.last { $0.method == "session.most_recent" && $0.profile == "ops" }?.profile, "ops")
     }
 
     func testAllProfilesMovesOffAPickTheHostNoLongerHas() async {
@@ -1391,17 +1395,6 @@ import Observation
         XCTAssertEqual(wire.unreadWrites.count, 6, "no row is written twice")
     }
 
-    private func makeList(_ wire: HermesSessionListWire, profile: String? = "default",
-                          reconnectDelays: [Duration] = [.seconds(3600)], changeSpacing: Duration = .zero,
-                          statusPollInterval: Duration = .seconds(3600),
-                          isNetworkAvailable: @escaping @MainActor () -> Bool = { true }) -> SessionListViewModel {
-        SessionListViewModel(server: server, unreadStore: SessionUnreadStore(defaults: defaults), hermes: HermesSessionListSource(
-            connection: connection, profile: profile, makeWire: { _ in wire }, preferences: defaults,
-            changeDebounce: .zero, changeSpacing: changeSpacing, statusPollInterval: statusPollInterval,
-            reconnectDelays: reconnectDelays, isNetworkAvailable: isNetworkAvailable
-        ))
-    }
-
     private func page(_ rows: [HermesSessionRow]) -> HermesSessionPage { HermesSessionPage(rows: rows) }
 
     private func rows(_ range: Range<Int>) -> [HermesSessionRow] {
@@ -1419,24 +1412,7 @@ import Observation
     }
 }
 
-@MainActor final class HermesSessionSearchTests: XCTestCase {
-    private let server = URL(string: "https://hermes.example")!
-    private let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
-                                           username: "user", password: "secret")
-    private var defaults: UserDefaults!
-    private var suite = ""
-
-    override func setUp() {
-        super.setUp()
-        suite = "HermesSessionSearchTests." + UUID().uuidString
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
-    }
-
+@MainActor final class HermesSessionSearchTests: HermesSessionListTestCase {
     func testTheSearchAsksForTheQueryInTheListedProfile() throws {
         let request = try HermesREST.sessionSearch(query: "c++ nimb", profile: "research")
             .request(base: URL(string: "https://hermes.example/base")!)
@@ -1725,21 +1701,11 @@ import Observation
         XCTAssertEqual(list.hermesProfile, "research")
         XCTAssertEqual(list.visibleSessions(searchText: "old", selectedProjectID: nil), [])
     }
-
-    private func makeList(_ wire: HermesSessionListWire) -> SessionListViewModel {
-        SessionListViewModel(server: server, unreadStore: SessionUnreadStore(defaults: defaults), hermes: HermesSessionListSource(
-            connection: connection, profile: "default", makeWire: { _ in wire }, preferences: defaults,
-            changeDebounce: .zero, statusPollInterval: .seconds(3600), reconnectDelays: [.seconds(3600)]
-        ))
-    }
 }
 
-@MainActor @Observable final class HermesSessionListWire: BotTransport {
+@MainActor @Observable final class HermesSessionListWire: BotTestWire {
     struct UnreadWrite: Hashable { let key: String; let profile: String; let unread: Bool }
 
-    var replayEpoch: String? = "epoch"
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
     var pages: [String: [Int: HermesSessionPage]] = [:]
     var active: [BotJSON] = []
     var archivedTotals: [String: Int] = [:]
@@ -1782,7 +1748,7 @@ import Observation
     private(set) var answeredPages = 0
     private(set) var unreadWrites: [UnreadWrite] = []
     private(set) var changes: [HermesSessionChange] = []
-    private(set) var calls: [(method: String, profile: String?)] = []
+    private(set) var requested: [(method: String, profile: String?)] = []
     @ObservationIgnored private var held: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var heldPages: [UUID: CheckedContinuation<Void, Never>] = [:]
     @ObservationIgnored private var heldProjects: [CheckedContinuation<Void, Never>] = []
@@ -1801,17 +1767,17 @@ import Observation
         try Task.checkCancellation()
     }
 
-    func connect() async throws {
+    override func connect() async throws {
         connects += 1
         if holdsConnect { await withCheckedContinuation { held.append($0) } }
         if let connectFailure { throw connectFailure }
         attached = true
     }
-    func close() { closes += 1 }
+    override func close() { closes += 1 }
 
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
+    override func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
         let params = try call.params()
-        calls.append((call.method, params["profile"]?.text))
+        requested.append((call.method, params["profile"]?.text))
         switch call.method {
         case "session.most_recent":
             if removed.contains(params["profile"]?.text ?? "") { throw BotFailure.rejected(4064) }
@@ -1845,7 +1811,7 @@ import Observation
         }
     }
 
-    func currentProfile() async throws -> String { current }
+    override func currentProfile() async throws -> String { current }
 
     private static func reply(from pages: [Int: HermesSessionPage]?, offset: Int, limit: Int) -> HermesSessionPage {
         let start = offset / HermesREST.sessionPageSize * HermesREST.sessionPageSize
@@ -1855,7 +1821,7 @@ import Observation
         return HermesSessionPage(rows: own + missedPins, total: stored.total)
     }
 
-    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage {
+    override func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage {
         guard attached else { throw BotFailure.stale }
         if scheduled { scheduledReads.append((profile, offset)) } else { pageReads.append((profile, offset)) }
         let reply = Self.reply(from: (scheduled ? scheduledPages : pages)[profile], offset: offset, limit: limit)
@@ -1866,13 +1832,13 @@ import Observation
         return reply
     }
 
-    func archivedSessionCount(profile: String) async throws -> Int {
+    override func archivedSessionCount(profile: String) async throws -> Int {
         if holdsArchivedCount { await withCheckedContinuation { held.append($0) } }
         guard let total = archivedTotals[profile] else { throw BotFailure.unsupported }
         return total
     }
 
-    func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String? {
+    override func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String? {
         guard case .unread(let unread) = change else { changes.append(change); return nil }
         unreadWrites.append(UnreadWrite(key: key, profile: profile, unread: unread))
         if holdsUnread { await withCheckedContinuation { held.append($0) } }
@@ -1881,7 +1847,7 @@ import Observation
         return nil
     }
 
-    func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
+    override func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
         if scheduled {
             scheduledSearches.append((query, profile))
             return scheduledResults
@@ -1894,7 +1860,7 @@ import Observation
         return reply
     }
 
-    func release() {
+    override func release() {
         let pages = heldPages
         heldPages = [:]
         for continuation in pages.values { continuation.resume() }
@@ -1913,10 +1879,5 @@ import Observation
         let waiting = heldProjects
         heldProjects = []
         for continuation in waiting { continuation.resume() }
-    }
-
-    func emit(_ type: String, profiles: [String]? = nil) {
-        let payload = profiles.map { ["profiles": BotJSON.array($0.map(BotJSON.string))] } ?? [:]
-        onEvent?(.object(["type": .string(type), "session_id": .string(""), "payload": .object(payload)]))
     }
 }

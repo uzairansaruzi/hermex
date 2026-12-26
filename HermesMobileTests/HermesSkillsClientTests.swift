@@ -93,14 +93,14 @@ import XCTest
     func testDetailListsTheSkillFolderTwoLevelsDeepByRelativePath() async throws {
         let folder = Self.folder
         let client = Self.client { request in
-            switch (request.url?.path, Self.queryPath(request)) {
+            switch (request.url?.path, HermesWorkspaceFileClientTests.queryPath(request)) {
             case ("/api/skills/content", _): return Self.skillMd
             case ("/api/fs/list", folder):
-                return Self.listing(folder, [("references", true), ("templates", true), ("SKILL.md", false),
+                return HermesWorkspaceFileClientTests.listing(folder, [("references", true), ("templates", true), ("SKILL.md", false),
                                              ("README.md", false), (".DS_Store", false)])
             case ("/api/fs/list", folder + "/references"):
-                return Self.listing(folder + "/references", [("layouts", true), ("api.md", false)])
-            case ("/api/fs/list", folder + "/templates"): return Self.listing(folder + "/templates", [("skin.yaml", false)])
+                return HermesWorkspaceFileClientTests.listing(folder + "/references", [("layouts", true), ("api.md", false)])
+            case ("/api/fs/list", folder + "/templates"): return HermesWorkspaceFileClientTests.listing(folder + "/templates", [("skin.yaml", false)])
             default: return nil
             }
         }
@@ -108,7 +108,7 @@ import XCTest
         let detail = try await client.skillContent(name: "arxiv", file: nil)
 
         XCTAssertEqual(detail.linkedFiles, ["README.md", "references/api.md", "templates/skin.yaml"])
-        let listed = HermesHostFixture.requests.filter { $0.url?.path == "/api/fs/list" }.compactMap(Self.queryPath)
+        let listed = HermesHostFixture.requests.filter { $0.url?.path == "/api/fs/list" }.compactMap(HermesWorkspaceFileClientTests.queryPath)
         XCTAssertEqual(Set(listed), [folder, folder + "/references", folder + "/templates"],
                        "Built from the content reply's path, never the listing's resolved one; layouts is a third level")
         XCTAssertEqual(listed.count, 3)
@@ -156,7 +156,7 @@ import XCTest
     func testABinaryFileHasNoTextAndATruncatedOneSaysSo() async throws {
         let folder = Self.folder
         let client = Self.client { request in
-            switch (request.url?.path, Self.queryPath(request)) {
+            switch (request.url?.path, HermesWorkspaceFileClientTests.queryPath(request)) {
             case ("/api/skills/content", _): return Self.skillMd
             case ("/api/fs/read-text", folder + "/assets/logo.png"):
                 return .json(200, .object(["text": .string("\u{FFFD}PNG\r\n"), "binary": .bool(true), "truncated": .bool(false)]))
@@ -204,15 +204,4 @@ import XCTest
     nonisolated private static let skillMd = HermesHostFixture.Reply.json(200, .object([
         "name": .string("arxiv"), "content": .string("# arXiv"), "path": .string(folder + "/SKILL.md")
     ]))
-
-    nonisolated private static func listing(_ directory: String, _ entries: [(String, Bool)]) -> HermesHostFixture.Reply {
-        .json(200, .object(["entries": .array(entries.map { name, isDirectory in
-            .object(["name": .string(name), "path": .string("/private\(directory)/\(name)"), "isDirectory": .bool(isDirectory)])
-        })]))
-    }
-
-    nonisolated private static func queryPath(_ request: URLRequest) -> String? {
-        request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
-            .queryItems?.first { $0.name == "path" }?.value
-    }
 }

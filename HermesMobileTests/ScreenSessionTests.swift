@@ -12,7 +12,8 @@ import XCTest
     private var upgrades: [URLRequest] { opened.upgrades }
     private var clock = Date(timeIntervalSince1970: 1_000_000)
 
-    private func makeSession(backoff: [Duration] = [.zero], configure: (inout ScreenSession.Options) -> Void = { _ in }) -> ScreenSession {
+    private func makeSession(backoff: [Duration] = [.zero], configure: (inout ScreenSession.Options) -> Void = { _ in },
+                             rest: @escaping (URLRequest) -> HermesHostFixture.Reply? = { _ in nil }) -> ScreenSession {
         let record = BotConnection(id: UUID(), name: "Host", address: server, username: "u", password: "p")
         var options = ScreenSession.Options()
         options.backoff = backoff
@@ -25,7 +26,7 @@ import XCTest
         }
         configure(&options)
         return ScreenSession(profile: "work", title: "Work", server: server,
-                             client: BotClient(http: host.connection(record)), options: options)
+                             client: BotClient(http: host.connection(record, rest: rest)), options: options)
     }
 
     private func lease(holder: String = "agent", viewer: String? = nil) -> BotJSON {
@@ -74,13 +75,17 @@ import XCTest
         return sockets[index]
     }
 
+    private func goLive(_ session: ScreenSession, socket index: Int = 0) async {
+        session.open()
+        await socket(index).serve(ScriptedRFBSocket.oneFrame)
+        await reach(.live, on: session)
+    }
+
     private func holding(viewer: String = "viewer-1", configure: (inout ScreenSession.Options) -> Void = { _ in }) async -> ScreenSession {
         standUp(viewer: viewer)
         host.always("display.lease.acquire", .init(result: .object(["lease": lease(holder: "human", viewer: viewer)])))
         let session = makeSession(configure: configure)
-        session.open()
-        await socket(sockets.count).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session, socket: sockets.count)
         session.takeOver()
         await reach(.mine, on: session)
         return session
@@ -89,9 +94,7 @@ import XCTest
     func testARunningScreenStreamsOnATicketAndPutsFramesOnTheStore() async throws {
         standUp()
         let session = makeSession()
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
 
         let image = try XCTUnwrap(session.frames.image)
         XCTAssertEqual(image.width, 2)
@@ -157,9 +160,7 @@ import XCTest
     func testADroppedStreamRetriesAndKeepsThePicture() async throws {
         standUp()
         let session = makeSession(backoff: [.milliseconds(1)])
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
 
         await socket(0).end(error: URLError(.networkConnectionLost))
         await reach(.reconnecting, on: session)
@@ -184,12 +185,7 @@ import XCTest
         var options = RFBClient.Options()
         options.keepalive = .milliseconds(1)
         let client = RFBClient(socket: socket, options: options) { _ in }
-        do {
-            try await client.run()
-            XCTFail("run only returns by throwing")
-        } catch {
-            XCTAssertEqual(error as? RFBStreamEnd, .silent)
-        }
+        await XCTAssertThrowsErrorAsync(try await client.run(), RFBStreamEnd.silent, "run only returns by throwing")
     }
 
     func testStartingAStoppedScreenStreamsIt() async throws {
@@ -249,9 +245,7 @@ import XCTest
         standUp()
         host.always("display.stop", .init(result: screen(running: false)))
         let session = makeSession()
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         host.always("display.status", .init(result: screen(running: false)))
         session.stopScreen(force: false)
         await reach(.stopped, on: session)
@@ -267,9 +261,7 @@ import XCTest
     func testARefusedStopReportsItAndARetryClearsIt() async {
         standUp()
         let session = makeSession()
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         host.next("display.stop", .init(error: 5300))
         session.stopScreen(force: false)
         await waitUntil("a notice") { session.notice != nil }
@@ -390,9 +382,7 @@ import XCTest
         host.withhold("display.lease.acquire")
         host.always("display.lease.release", .init(result: .object(["lease": lease()])))
         let session = makeSession()
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         let sent = expectation(description: "acquire sent")
         host.expect(sent, onNext: "display.lease.acquire")
         session.takeOver()
@@ -459,22 +449,12 @@ import XCTest
                                  configure: (inout ScreenSession.Options) -> Void = { _ in },
                                  rest: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> ScreenSession {
         host.always("display.status", .init(result: screen(supported: false)))
-        let record = BotConnection(id: UUID(), name: "Host", address: server, username: "u", password: "p")
-        var options = ScreenSession.Options()
-        options.removesFromItsProfile = removesFromItsProfile
-        options.latestRelease = { released }
-        options.backoff = [.zero]
-        options.pluginRecheck = .zero
-        options.holds = holds
-        options.now = { [unowned self] in clock }
-        options.socketFactory = { [unowned self] upgrade in
-            let socket = ScriptedRFBSocket()
-            opened.add(socket, upgrade)
-            return socket
-        }
-        configure(&options)
-        return ScreenSession(profile: "work", title: "Work", server: server,
-                             client: BotClient(http: host.connection(record, rest: rest)), options: options)
+        return makeSession(configure: { options in
+            options.removesFromItsProfile = removesFromItsProfile
+            options.latestRelease = { released }
+            options.pluginRecheck = .zero
+            configure(&options)
+        }, rest: rest)
     }
 
     private func pluginStatus(_ fields: [String: BotJSON] = [:]) -> BotJSON {
@@ -530,9 +510,7 @@ import XCTest
     func testAHostWithThePluginStreamsAndTakesOverThroughIt() async throws {
         var sent: [(String, BotJSON)] = []
         let session = makeHostSession(rest: livePlugin(sent: { sent.append(($0, $1)) }))
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         XCTAssertEqual(session.source, .hostDesktop)
         let url = try XCTUnwrap(upgrades.first?.url)
         XCTAssertEqual(url.path, "\(plugin)/stream")
@@ -612,9 +590,7 @@ import XCTest
                 })(request)
             }
         }
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         await waitUntil("the update offer") { session.pluginUpdate == newer }
 
         session.updatePlugin()
@@ -707,9 +683,7 @@ import XCTest
                 return nil
             })(request)
         }
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         session.takeOver()
         await reach(.mine, on: session)
         session.removePlugin()
@@ -724,9 +698,7 @@ import XCTest
         let removed = expectation(description: "the removal reached the host")
         host.expect(removed, onNext: "plugins.manage")
         let session = makeHostSession(removesFromItsProfile: true, rest: livePlugin({ _ in nil }))
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         session.removePlugin()
         await fulfillment(of: [removed], timeout: 5)
 
@@ -742,9 +714,7 @@ import XCTest
         let session = makeHostSession(rest: livePlugin({ [unowned self] route in
             route == "/observe" ? .json(200, .object(["viewer_id": .string("viewer-1"), "stream_ticket": .string("t"), "lease": lease])) : nil
         }))
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         XCTAssertTrue(session.canManagePlugin)
 
         lease = self.lease(holder: "human", viewer: "someone-else")
@@ -802,9 +772,7 @@ import XCTest
                 }
             })(request)
         }
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         session.takeOver()
         await reach(.mine, on: session)
 
@@ -843,9 +811,7 @@ import XCTest
                 route == "/capabilities" ? .json(200, .object(["plugin_version": .string("0.1.0"), "routes": .array([])])) : nil
             })(request)
         }
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         await waitUntil("the update offer") { session.pluginUpdate != nil }
 
         listInstalled("0.1.2")
@@ -867,9 +833,7 @@ import XCTest
                 route == "/capabilities" ? .json(200, .object(["plugin_version": .string(loaded), "routes": .array([])])) : nil
             })(request)
         }
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         await waitUntil("the update offer") { session.pluginUpdate != nil }
 
         loaded = "0.1.1"
@@ -927,9 +891,7 @@ import XCTest
             }
             return nil
         }))
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         session.takeOver()
         await fulfillment(of: [acquiring], timeout: 5)
         session.leave()
@@ -953,9 +915,7 @@ import XCTest
             released.append(body["viewer_id"].text)
             done.fulfill()
         }))
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         session.takeOver()
         await fulfillment(of: [acquiring], timeout: 5)
         session.leave()
@@ -978,9 +938,7 @@ import XCTest
             acquiring.fulfill()
             return .park
         }))
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         session.takeOver()
         await fulfillment(of: [acquiring], timeout: 5)
         holds.save(nil, server: server, profile: "work")
@@ -1051,9 +1009,7 @@ import XCTest
         let session = makeHostSession(configure: { $0.lockPoll = .milliseconds(5) }, rest: livePlugin({ [unowned self] route in
             route == "/status" ? .json(200, pluginStatus(["locked": .bool(locked)])) : nil
         }))
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         XCTAssertTrue(session.isHostLocked)
         locked = false
         await waitUntil("the unlock is noticed") { !session.isHostLocked }
@@ -1101,9 +1057,7 @@ import XCTest
         let session = makeHostSession(rest: livePlugin({ route in
             route == "/lease/acquire" ? .json(409, .object(["detail": .string("viewer_id was not minted"), "code": .string("viewer_mismatch")])) : nil
         }))
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         session.takeOver()
         await waitUntil("the failure's notice") { session.notice == .takeOverFailed }
         XCTAssertNil(holds.hold(server: server, profile: "work"))
@@ -1112,9 +1066,7 @@ import XCTest
 
     func testThePluginsTimerEndingATakeoverSaysSo() async {
         let session = makeHostSession(rest: livePlugin())
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         session.takeOver()
         await reach(.mine, on: session)
         await socket(0).end(code: 4002)
@@ -1129,9 +1081,7 @@ import XCTest
         let session = makeHostSession(rest: livePlugin({ [unowned self] route in
             route == "/status" && failing ? .json(200, pluginStatus(["permissions": .object(["screen_recording": .bool(false)])])) : nil
         }))
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         failing = true
         await socket(0).end(code: 4001)
         await reach(.permissionsMissing(accessibility: false, screenRecording: true), on: session)
@@ -1247,9 +1197,7 @@ import XCTest
         standUp()
         host.withhold("display.lease.acquire")
         let session = makeSession()
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         let sent = expectation(description: "acquire sent")
         host.expect(sent, onNext: "display.lease.acquire")
         session.takeOver()
@@ -1271,9 +1219,7 @@ import XCTest
         holds.save(ScreenHold(viewerIDs: ["never-landed"], isConfirmed: false, lastInput: clock, source: .botDesktop), server: server, profile: "work")
         standUp()
         let session = makeSession()
-        session.open()
-        await socket(0).serve(ScriptedRFBSocket.oneFrame)
-        await reach(.live, on: session)
+        await goLive(session)
         XCTAssertNil(session.notice)
         XCTAssertEqual(session.control, .bot)
         XCTAssertNil(holds.hold(server: server, profile: "work"))

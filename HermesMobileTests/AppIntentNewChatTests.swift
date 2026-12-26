@@ -48,12 +48,6 @@ final class AppIntentNewChatTests: XCTestCase {
     private let studio = URL(string: "https://studio.example:9119")!
     private let webui = URL(string: "https://webui.example")!
 
-    private func account(_ server: URL, _ kind: ServerKind) -> ServerAccount {
-        ServerAccount(id: server.absoluteString, urlString: server.absoluteString, displayName: "", initials: "",
-                      headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: Date(timeIntervalSince1970: 0),
-                      updatedAt: Date(timeIntervalSince1970: 0), kind: kind)
-    }
-
     private var servers: [ServerAccount] { [account(hermes, .hermes), account(studio, .hermes), account(webui, .webui)] }
 
     @MainActor

@@ -65,9 +65,7 @@ import XCTest
         let http = connections.connection(for: record, server: server)
         try await http.signIn()
         XCTAssertEqual(rejected, [])
-        do { _ = try await http.data(.pushPairing); XCTFail("The re-login was refused") } catch {
-            XCTAssertEqual(error as? BotFailure, .rejected(401))
-        }
+        await XCTAssertThrowsErrorAsync(try await http.data(.pushPairing), BotFailure.rejected(401), "The re-login was refused")
         XCTAssertEqual(rejected, [server])
         XCTAssertEqual(HermesHostFixture.count("/auth/password-login"), 2)
     }
@@ -162,7 +160,7 @@ import XCTest
         let requests: [(path: String, send: (BotClient) async throws -> Void)] = [
             ("/api/profiles/old-bot", { try await $0.deleteProfile("old-bot") }),
             ("/api/chat/image-upload", { _ = try await $0.uploadImage(data: Data([1]), filename: "a.png", context: context) }),
-            ("/api/fs/download", { _ = try await $0.artifactData(path: "report.pdf", context: context) })
+            ("/api/fs/download", { _ = try await $0.artifactData(path: "report.pdf", context: context, limit: BotArtifactBuffer.maximumBytes) })
         ]
         for request in requests {
             HermesHostFixture.reset()
@@ -196,8 +194,7 @@ import XCTest
         })
         try await http.signIn()
         HermesHostFixture.script { next["/api/plugins/hermex-push/pairing"] = .json(503, .null) }
-        do { _ = try await http.data(.pushPairing); XCTFail("A 5xx fails its request") }
-        catch { XCTAssertEqual(error as? BotFailure, .rejected(503)) }
+        await XCTAssertThrowsErrorAsync(try await http.data(.pushPairing), BotFailure.rejected(503), "A 5xx fails its request")
         HermesHostFixture.script { next["/api/dashboard/agent-plugins/hermex-push/disable"] = .fail(URLError(.networkConnectionLost)) }
         do { _ = try await http.data(.setPlugin(name: "hermex-push", enabled: false), deadline: .provisioning); XCTFail("Lost reply") }
         catch { XCTAssertEqual((error as? URLError)?.code, .networkConnectionLost) }
@@ -209,8 +206,7 @@ import XCTest
             next["/api/plugins/hermex-push/pairing"] = .json(401, .object(["error": .string("session_expired")]))
             next["/auth/password-login"] = .json(401, .object(["detail": .string("Invalid credentials")]))
         }
-        do { _ = try await http.data(.pushPairing); XCTFail("Refused credentials end the recovery") }
-        catch { XCTAssertEqual(error as? BotFailure, .rejected(401)) }
+        await XCTAssertThrowsErrorAsync(try await http.data(.pushPairing), BotFailure.rejected(401), "Refused credentials end the recovery")
         XCTAssertEqual(HermesHostFixture.count("/api/plugins/hermex-push/pairing"), 3, "The refused request is not resent")
         XCTAssertEqual(HermesHostFixture.count("/auth/password-login"), 2)
         _ = try await http.data(.pushPairing)
@@ -367,8 +363,8 @@ import XCTest
         let context = BotArtifactContext(connectionID: record.id, profile: "inbox-triage", sessionID: "tip", generation: 1)
         let exported = try await client.artifactData(path: "empty.txt", context: context, limit: nil)
         XCTAssertTrue(exported.isEmpty)
-        do { _ = try await client.artifactData(path: "empty.txt", context: context); XCTFail("Expected an empty preview to fail") }
-        catch { XCTAssertEqual(error as? BotArtifactFailure, .unavailable) }
+        await XCTAssertThrowsErrorAsync(try await client.artifactData(path: "empty.txt", context: context, limit: BotArtifactBuffer.maximumBytes),
+                                        BotArtifactFailure.unavailable, "Expected an empty preview to fail")
     }
 
     func testSavedHeadersReachEveryRequestToTheOriginAndTheGatewayUpgradeUnderItsBuiltIns() async throws {
@@ -384,7 +380,7 @@ import XCTest
         try await client.connect()
         defer { client.close() }
         let context = BotArtifactContext(connectionID: record.id, profile: "inbox-triage", sessionID: "tip", generation: 1)
-        _ = try await client.artifactData(path: "report.pdf", context: context)
+        _ = try await client.artifactData(path: "report.pdf", context: context, limit: BotArtifactBuffer.maximumBytes)
         _ = try await client.uploadImage(data: Data([1, 2, 3]), filename: "a.png", context: context)
         try await client.deleteProfile("old-bot")
         let dashboard = BotDashboardClient(http: http)
@@ -419,8 +415,7 @@ import XCTest
         let http = HermesConnection(connection: saved, configuration: HermesHostFixture.configuration { request in
             request.url?.host == "hermes.example" && request.url?.path == "/api/status" ? .redirect(relay) : nil
         })
-        do { try await http.signIn(); XCTFail("Expected a reply from another host to be blocked") }
-        catch { XCTAssertEqual(error as? BotFailure, .blocked) }
+        await XCTAssertThrowsErrorAsync(try await http.signIn(), BotFailure.blocked, "Expected a reply from another host to be blocked")
         let hop = try XCTUnwrap(HermesHostFixture.requests.first { $0.url?.host == relay.host })
         XCTAssertNil(hop.value(forHTTPHeaderField: "Authorization"))
         XCTAssertNil(hop.value(forHTTPHeaderField: "X-Access"))
@@ -482,9 +477,8 @@ import XCTest
         } }, keychain: keychain)
         var rejected: [BotFailure] = []
         connections.onSignInRejected = { _, failure in rejected.append(failure) }
-        do { try await connections.connection(for: saved, server: server).signIn(); XCTFail("The refresh was refused") } catch {
-            XCTAssertEqual(error as? BotFailure, .signInExpired)
-        }
+        await XCTAssertThrowsErrorAsync(try await connections.connection(for: saved, server: server).signIn(),
+                                        BotFailure.signInExpired, "The refresh was refused")
         XCTAssertEqual(rejected, [.signInExpired])
         XCTAssertEqual(HermesHostFixture.count("/api/auth/me"), 0)
 
@@ -499,7 +493,7 @@ import XCTest
 
     func testARotatedTokenTheKeychainRefusedIsSavedAtTheNextRotation() async throws {
         let server = URL(string: "https://hermes.example")!
-        let keychain = RefusingKeychain()
+        let keychain = FailingKeychain()
         try BotConnectionStore(keychain: keychain).save(oauthRecord(refreshToken: "refresh-0"), server: server)
         var refreshes = 0, pairings = 0
         let connections = HermesConnections(configuration: { HermesHostFixture.configuration { request in
@@ -515,10 +509,10 @@ import XCTest
             default: return nil
             }
         } }, keychain: keychain)
-        keychain.refusesScopedSaves = 1
+        keychain.scopedSavesToRefuse = 1
 
         let http = connections.connection(for: oauthRecord(refreshToken: "refresh-0"), server: server)
-        keychain.refusesScopedLoads = 1
+        keychain.scopedLoadsToRefuse = 1
         do { try await http.signIn(); XCTFail("Expected the Keychain read to fail") } catch {}
         XCTAssertEqual(refreshes, 0)
         _ = try await http.data(.pushPairing)
@@ -712,8 +706,7 @@ import XCTest
             request.url?.host == "hermes.example" && request.url?.path.hasSuffix("password-login") == true
                 ? .redirect(elsewhere) : nil
         })
-        do { try await http.signIn(); XCTFail("Expected the refused redirect to be blocked") }
-        catch { XCTAssertEqual(error as? BotFailure, .blocked) }
+        await XCTAssertThrowsErrorAsync(try await http.signIn(), BotFailure.blocked, "Expected the refused redirect to be blocked")
         XCTAssertNotNil(HermesHostFixture.requests.first { $0.url?.path.hasSuffix("password-login") == true })
         XCTAssertFalse(HermesHostFixture.requests.contains { $0.url?.host == elsewhere.host })
     }
@@ -741,8 +734,7 @@ import XCTest
                 }
             }
             let http = HermesConnection(connection: openRecord, configuration: configuration)
-            do { try await http.signIn(); XCTFail("Expected \(failure)") }
-            catch { XCTAssertEqual(error as? BotFailure, failure) }
+            await XCTAssertThrowsErrorAsync(try await http.signIn(), failure, "Expected \(failure)")
         }
     }
 
@@ -809,8 +801,8 @@ import XCTest
             })
             var rejected: [BotFailure] = []
             connections.onSignInRejected = { _, failure in rejected.append(failure) }
-            do { try await connections.connection(for: saved, server: server).signIn(); XCTFail("The sign-in no longer matches") }
-            catch { XCTAssertEqual(error as? BotFailure, .signInChanged) }
+            await XCTAssertThrowsErrorAsync(try await connections.connection(for: saved, server: server).signIn(),
+                                            BotFailure.signInChanged, "The sign-in no longer matches")
             XCTAssertEqual(rejected, [.signInChanged])
             XCTAssertEqual(HermesHostFixture.requests.map(\.url?.path), ["/api/status"])
         }
@@ -874,28 +866,8 @@ import XCTest
     }
 
     private func assertStale(_ label: String, _ body: () async throws -> Void) async {
-        do { try await body(); XCTFail("\(label): expected stale") }
-        catch { XCTAssertEqual(error as? BotFailure, .stale, label) }
+        await XCTAssertThrowsErrorAsync(try await body(), BotFailure.stale, label)
     }
-}
-
-private final class RefusingKeychain: KeychainStoring {
-    private let base = InMemoryKeychainStore()
-    var refusesScopedSaves = 0
-    var refusesScopedLoads = 0
-
-    func save(_ value: String, forKey key: KeychainStore.Key) throws { try base.save(value, forKey: key) }
-    func load(_ key: KeychainStore.Key) throws -> String? { try base.load(key) }
-    func delete(_ key: KeychainStore.Key) throws { try base.delete(key) }
-    func save(_ value: String, forKey key: KeychainStore.Key, scope: String) throws {
-        if refusesScopedSaves > 0 { refusesScopedSaves -= 1; throw URLError(.cannotWriteToFile) }
-        try base.save(value, forKey: key, scope: scope)
-    }
-    func load(_ key: KeychainStore.Key, scope: String) throws -> String? {
-        if refusesScopedLoads > 0 { refusesScopedLoads -= 1; throw URLError(.cannotOpenFile) }
-        return try base.load(key, scope: scope)
-    }
-    func delete(_ key: KeychainStore.Key, scope: String) throws { try base.delete(key, scope: scope) }
 }
 
 final class HermesHostFixture: URLProtocol {

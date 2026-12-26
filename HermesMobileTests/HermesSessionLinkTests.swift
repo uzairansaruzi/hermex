@@ -6,14 +6,8 @@ import XCTest
     private let otherHermes = URL(string: "https://studio.example:9119")!
     private let webui = URL(string: "https://webui.example")!
 
-    private func account(_ server: URL, kind: ServerKind) -> ServerAccount {
-        ServerAccount(id: server.absoluteString, urlString: server.absoluteString, displayName: "",
-                      initials: "", headerLogoColorHex: HeaderLogoColor.defaultHex,
-                      createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 0), kind: kind)
-    }
-
     private var servers: [ServerAccount] {
-        [account(hermes, kind: .hermes), account(otherHermes, kind: .hermes), account(webui, kind: .webui)]
+        [account(hermes, .hermes), account(otherHermes, .hermes), account(webui, .webui)]
     }
 
     private func url(_ query: String, host: String = "session") throws -> URL {
@@ -75,7 +69,7 @@ import XCTest
         let link = HermesSessionDestination(server: hermes, profile: nil, key: "abc")
         for state in [AuthManager.State.loggedIn(server: otherHermes), .loggedIn(server: webui), .loggedOut(server: otherHermes)] {
             XCTAssertEqual(HermesSessionLinkRouter.resolve(link, state: state, servers: servers),
-                           .switchServer(account(hermes, kind: .hermes), link), "\(state)")
+                           .switchServer(account(hermes, .hermes), link), "\(state)")
         }
     }
 
@@ -172,22 +166,8 @@ import XCTest
     private let webui = URL(string: "https://webui.example")!
     private let otherWebui = URL(string: "https://other-webui.example")!
 
-    private func account(_ server: URL, _ kind: ServerKind, moved sources: [URL] = []) -> ServerAccount {
-        ServerAccount(id: server.absoluteString, urlString: server.absoluteString, displayName: "", initials: "",
-                      headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: Date(timeIntervalSince1970: 0),
-                      updatedAt: Date(timeIntervalSince1970: 0), kind: kind,
-                      movedWebuiServers: sources.map {
-                          MovedWebuiServer(sourceServerID: $0.absoluteString,
-                                           profiles: [MovedWebuiProfile(source: "default", destination: .hermes(profile: "work"))])
-                      })
-    }
-
-    private func moved(to destination: URL, from sources: [URL]) -> ServerAccount {
-        account(destination, .hermes, moved: sources)
-    }
-
     func testAMovedServersLinkOpensOnItsDestinationFirst() throws {
-        let servers = [moved(to: hermes, from: [webui]), account(webui, .webui)]
+        let servers = [account(hermes, .hermes, moved: [webui]), account(webui, .webui)]
         let expected = HermesSessionDestination(server: hermes, profile: nil, key: "abc", movedFrom: webui)
 
         var links = PendingLinks()
@@ -208,13 +188,13 @@ import XCTest
         let fallback = try XCTUnwrap(WebuiPushDestination(url: XCTUnwrap(MovedWebuiRoute.fallback(for: link))))
         XCTAssertEqual(fallback, WebuiPushDestination(server: webui, sessionID: "abc", opensOnSource: true))
 
-        let servers = [moved(to: hermes, from: [webui]), account(webui, .webui)]
+        let servers = [account(hermes, .hermes, moved: [webui]), account(webui, .webui)]
         var links = PendingLinks()
         XCTAssertEqual(links.open(fallback, state: .loggedIn(server: hermes), servers: servers), servers[1])
         XCTAssertEqual(links.webuiPush, fallback)
         XCTAssertNil(links.hermesSession)
 
-        let removed = [moved(to: hermes, from: [webui])]
+        let removed = [account(hermes, .hermes, moved: [webui])]
         XCTAssertNil(links.open(fallback, state: .loggedIn(server: hermes), servers: removed))
         let gone = try XCTUnwrap(links.hermesSession)
         XCTAssertNil(gone.movedFrom)
@@ -223,7 +203,7 @@ import XCTest
     }
 
     func testARemovedWebuiServersLinksReachItsDestination() throws {
-        let servers = [moved(to: hermes, from: [webui])]
+        let servers = [account(hermes, .hermes, moved: [webui])]
         let expected = HermesSessionDestination(server: hermes, profile: nil, key: "abc")
         let named = try XCTUnwrap(HermesSessionDestination(url: XCTUnwrap(URL(
             string: "\(HermesDeepLink.scheme)://session?server=https://webui.example&id=abc"))))
@@ -257,7 +237,7 @@ import XCTest
     }
 
     func testARunsLinkStaysOnItsRetainedWebuiServer() throws {
-        let servers = [moved(to: hermes, from: [webui]), account(webui, .webui)]
+        let servers = [account(hermes, .hermes, moved: [webui]), account(webui, .webui)]
         var components = try XCTUnwrap(URLComponents(
             url: XCTUnwrap(HermesDeepLink.webuiSessionURL(server: webui, sessionID: "abc")), resolvingAgainstBaseURL: false))
         components.queryItems?.append(URLQueryItem(name: "activity", value: "run-1"))
@@ -280,20 +260,20 @@ import XCTest
         XCTAssertEqual(route(unmoved, active: hermes), .webui(.switchServer(unmoved[1])), "No move: today's route")
         XCTAssertEqual(route(unmoved, active: webui), .webui(.stay))
 
-        XCTAssertEqual(route([moved(to: hermes, from: [webui]), account(webui, .webui)], active: webui),
+        XCTAssertEqual(route([account(hermes, .hermes, moved: [webui]), account(webui, .webui)], active: webui),
                        .hermes(HermesSessionDestination(server: hermes, profile: nil, key: "abc", movedFrom: webui)))
-        XCTAssertEqual(route([moved(to: hermes, from: [webui])], active: hermes),
+        XCTAssertEqual(route([account(hermes, .hermes, moved: [webui])], active: hermes),
                        .hermes(HermesSessionDestination(server: hermes, profile: nil, key: "abc")))
-        XCTAssertEqual(route([moved(to: hermes, from: [webui, otherWebui]), account(webui, .webui)], active: hermes),
+        XCTAssertEqual(route([account(hermes, .hermes, moved: [webui, otherWebui]), account(webui, .webui)], active: hermes),
                        .hermes(HermesSessionDestination(server: hermes, profile: nil, key: "abc", movedFrom: webui)))
 
-        let withUnmoved = [moved(to: hermes, from: [webui]), account(webui, .webui), account(otherWebui, .webui)]
+        let withUnmoved = [account(hermes, .hermes, moved: [webui]), account(webui, .webui), account(otherWebui, .webui)]
         for active in [hermes, webui, otherWebui] {
             XCTAssertEqual(route(withUnmoved, active: active), .refuse, "An unmoved webui server could own it")
         }
-        let twoDestinations = [moved(to: hermes, from: [webui]), moved(to: studio, from: [otherWebui])]
+        let twoDestinations = [account(hermes, .hermes, moved: [webui]), account(studio, .hermes, moved: [otherWebui])]
         XCTAssertEqual(route(twoDestinations, active: hermes), .refuse, "The active destination breaks no tie")
-        let twoFallbacks = [moved(to: hermes, from: [webui, otherWebui]), account(webui, .webui), account(otherWebui, .webui)]
+        let twoFallbacks = [account(hermes, .hermes, moved: [webui, otherWebui]), account(webui, .webui), account(otherWebui, .webui)]
         XCTAssertEqual(route(twoFallbacks, active: webui), .refuse, "Either webui server could be its fallback")
     }
 }

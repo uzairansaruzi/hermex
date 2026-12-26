@@ -65,7 +65,7 @@ import XCTest
         await page.load()
         wire.onDisconnect?(BotFailure.transport)
         let connecting = expectation(description: "reconnecting")
-        wire.hold = ("connect", { connecting.fulfill() })
+        wire.parked = ("connect", { connecting.fulfill() })
 
         let save = Task { await page.save(ModelCatalogOption(id: "new-model", displayName: "new-model", providerID: "openai"), owner: page.serial) }
         await fulfillment(of: [connecting])
@@ -81,7 +81,7 @@ import XCTest
         let (page, wire) = makePage()
         await page.load()
         let reading = expectation(description: "reading Profiles")
-        wire.hold = ("profiles.list", { reading.fulfill() })
+        wire.parked = ("profiles.list", { reading.fulfill() })
 
         let reload = Task { await page.load() }
         await fulfillment(of: [reading])
@@ -121,28 +121,22 @@ import XCTest
     }
 }
 
-@MainActor private final class DefaultModelWire: BotTransport {
-    var replayEpoch: String? = "epoch"
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
+@MainActor private final class DefaultModelWire: BotTestWire {
     private(set) var configures: [[String: BotJSON]] = []
-    var hold: (method: String, reached: () -> Void)?
-    private var held: CheckedContinuation<Void, Never>?
+    var parked: (method: String, reached: () -> Void)?
     var failsModelOptions = false
 
-    func connect() async throws { await wait(at: "connect") }
-    func release() { held?.resume(); held = nil }
+    override func connect() async throws { await wait(at: "connect") }
 
     private func wait(at method: String) async {
-        guard let hold, hold.method == method else { return }
-        self.hold = nil
-        await withCheckedContinuation { held = $0; hold.reached() }
+        guard let parked, parked.method == method else { return }
+        self.parked = nil
+        await hold(reached: parked.reached)
     }
 
-    func close() {}
-    func currentProfile() async throws -> String { "default" }
+    override func currentProfile() async throws -> String { "default" }
 
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
+    override func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
         let params = try call.params()
         await wait(at: call.method)
         switch call.method {

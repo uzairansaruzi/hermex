@@ -235,12 +235,7 @@ import XCTest
         wire.rows = ["default": ["abc": row("abc", "default")]]
         wire.failures = ["research": BotFailure.rejected(503)]
 
-        do {
-            let outcome = try await HermesSessionLookup.resolve(link("abc", profile: nil), on: wire)
-            XCTFail("Expected the failure, got \(outcome)")
-        } catch {
-            XCTAssertEqual(error as? BotFailure, .rejected(503))
-        }
+        await XCTAssertThrowsErrorAsync(try await HermesSessionLookup.resolve(link("abc", profile: nil), on: wire), BotFailure.rejected(503))
     }
 
     func testAnEmptyProfileWithoutADefaultOpensNothing() async throws {
@@ -257,27 +252,18 @@ import XCTest
     }
 }
 
-@MainActor private final class LookupWire: BotTransport {
+@MainActor private final class LookupWire: BotTestWire {
     var profiles: [(name: String, isDefault: Bool)] = []
     var rows: [String: [String: BotJSON]] = [:]
     var failures: [String: Error] = [:]
     private(set) var reads: [String] = []
-    private(set) var methods: [String] = []
 
-    var replayEpoch: String? { nil }
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
-
-    func connect() async throws {}
-    func close() {}
-
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        methods.append(call.method)
-        guard case .profilesList(includeSessions: false) = call else { throw BotFailure.unsupported }
+    override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {
+        guard method == "profiles.list", params["include_sessions"] == .bool(false) else { throw BotFailure.unsupported }
         return .object(["profiles": .array(profiles.map { .object(["name": .string($0.name), "is_default": .bool($0.isDefault)]) })])
     }
 
-    func sessionRow(key: String, profile: String) async throws -> BotJSON? {
+    override func sessionRow(key: String, profile: String) async throws -> BotJSON? {
         reads.append("\(profile)/\(key)")
         if let failure = failures[profile] { throw failure }
         return rows[profile]?[key]

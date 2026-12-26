@@ -165,17 +165,96 @@ private struct ScenePhased<Content: View>: View {
     var body: some View { content.environment(\.scenePhase, driver.phase) }
 }
 
+func account(_ server: URL, _ kind: ServerKind, named name: String = "", version: String? = nil, moved sources: [URL] = []) -> ServerAccount {
+    ServerAccount(id: server.absoluteString, urlString: server.absoluteString, displayName: name, initials: "",
+                  headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: Date(timeIntervalSince1970: 0),
+                  updatedAt: Date(timeIntervalSince1970: 0), kind: kind, serverVersion: version,
+                  movedWebuiServers: sources.map {
+                      MovedWebuiServer(sourceServerID: $0.absoluteString,
+                                       profiles: [MovedWebuiProfile(source: "default", destination: .hermes(profile: "work"))])
+                  })
+}
+
 actor BotMemoryDrafts: ChatDraftPersisting {
     var values: [ChatDraftKey: ChatDraft] = [:]
+    func seed(_ drafts: [ChatDraftKey: ChatDraft]) { values = drafts }
     func load() -> [ChatDraftKey: ChatDraft] { values }
     func write(_ drafts: [ChatDraftKey: ChatDraft]) { values = drafts }
 }
 
-@MainActor final class BotFixtureWire: BotTransport {
+@MainActor class BotTestWire: BotTransport {
     var replayEpoch: String? = "epoch"
+    var speaksCanonicalProtocol = false
+    var serverVersion: String?
+    var serverInstallID: String?
+    var unavailableMethods: Set<String> = []
+    var lastAttempt: HermesAttemptRecord?
+    var attachedRuntimes: Set<String> = []
     var onEvent: ((BotJSON) -> Void)?
     var onDisconnect: ((Error) -> Void)?
-    var calls: [(String, [String: BotJSON])] = []
+    var onSpeechInvalidated: (() -> Void)?
+    var beforeDispatch: ((String) -> Void)?
+    var onCall: ((String) -> Void)?
+    var calls: [(method: String, params: [String: BotJSON])] = []
+    private var held: [CheckedContinuation<Void, Never>] = []
+
+    var methods: [String] { calls.map(\.method) }
+
+    func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON { throw BotFailure.unsupported }
+
+    func admit(_ call: HermesCall, _ validateDispatch: (() throws -> Void)?) throws -> [String: BotJSON] {
+        let params = try call.params()
+        beforeDispatch?(call.method)
+        try validateDispatch?()
+        calls.append((call.method, params))
+        onCall?(call.method)
+        return params
+    }
+
+    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
+        try await reply(call.method, admit(call, validateDispatch))
+    }
+
+    func hold(reached: () -> Void = {}) async {
+        await withCheckedContinuation { held.append($0); reached() }
+    }
+
+    func release() {
+        let waiting = held; held = []
+        for continuation in waiting { continuation.resume() }
+    }
+
+    func emit(_ type: String, profiles: [String]? = nil) {
+        let payload = profiles.map { ["profiles": BotJSON.array($0.map(BotJSON.string))] } ?? [:]
+        onEvent?(.object(["type": .string(type), "session_id": .string(""), "payload": .object(payload)]))
+    }
+
+    func connect() async throws {}
+    func close() {}
+    func release(profile: String, sessionID: String) {}
+    func keepPlatformNote(profile: String) async {}
+    func respond(toRequest id: String, result: BotJSON, validateDispatch: (() throws -> Void)?) async throws { throw BotFailure.unsupported }
+    func uploadImage(data: Data, filename: String, context: BotArtifactContext) async throws -> BotUploadedImage { throw BotFailure.unsupported }
+    func artifactData(path: String, context: BotArtifactContext, limit: Int?) async throws -> Data { throw BotArtifactFailure.unavailable }
+    func mediaFile(path: String, context: BotArtifactContext,
+                   validate: @escaping @MainActor @Sendable () throws -> Void) throws -> HermesMediaFile { throw BotArtifactFailure.unavailable }
+    func deleteProfile(_ name: String) async throws { throw BotFailure.unsupported }
+    func currentProfile() async throws -> String { throw BotFailure.unsupported }
+    func sessionTimeline(_ key: String, profile: String, after: Int) async throws -> HermesPromptTimelinePage { throw BotFailure.unsupported }
+    func promptWindow(_ key: String, profile: String, start: HermesPromptWindow.Start) async throws -> HermesPromptWindow { throw BotFailure.unsupported }
+    func sessionMessages(_ key: String, profile: String, offset: Int?, limit: Int) async throws -> [BotJSON]? { throw BotFailure.unsupported }
+    func speechSocket(profile: String) async throws -> any BotSocket { throw BotFailure.unsupported }
+    func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage { throw BotFailure.unsupported }
+    func archivedSessionCount(profile: String) async throws -> Int { throw BotFailure.unsupported }
+    func sessionScanPage(profile: String, offset: Int) async throws -> HermesScanPage { throw BotFailure.unsupported }
+    func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String? { throw BotFailure.unsupported }
+    func exportSession(key: String, profile: String) async throws -> Data { throw BotFailure.unsupported }
+    func sessionRow(key: String, profile: String) async throws -> BotJSON? { throw BotFailure.unsupported }
+    func importSessions(body: Data) async throws -> BotJSON { throw BotFailure.unsupported }
+    func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] { throw BotFailure.unsupported }
+}
+
+@MainActor final class BotFixtureWire: BotTestWire {
     var root = "root"
     var tip = "tip"
     var runtimeID = "runtime"
@@ -206,32 +285,26 @@ actor BotMemoryDrafts: ChatDraftPersisting {
     var dispatchFailure: BotFailure?
     var promptReply: BotJSON?
     var stopFailure: BotFailure?
-    var beforeDispatch: ((String) -> Void)?
     var beforeSubmit: (() async -> Void)?
     var beforeResume: (() async -> Void)?
     var transformResume: ((BotJSON) -> BotJSON)?
     var attachFile: (([String: BotJSON]) async throws -> BotJSON)?
     var imageUpload: ((Data, String, BotArtifactContext) async throws -> BotUploadedImage)?
-    func uploadImage(data: Data, filename: String, context: BotArtifactContext) async throws -> BotUploadedImage {
+    override func uploadImage(data: Data, filename: String, context: BotArtifactContext) async throws -> BotUploadedImage {
         guard let imageUpload else { throw BotFailure.unsupported }
         return try await imageUpload(data, filename, context)
     }
     var downloadArtifact: ((String, BotArtifactContext) async throws -> Data)?
-    func artifactData(path: String, context: BotArtifactContext, limit: Int?) async throws -> Data {
+    override func artifactData(path: String, context: BotArtifactContext, limit: Int?) async throws -> Data {
         guard let downloadArtifact else { throw BotArtifactFailure.unavailable }
         return try await downloadArtifact(path, context)
     }
     var platformNotes: [String] = []
-    func keepPlatformNote(profile: String) async { platformNotes.append("\(profile) after \(calls.count) calls") }
+    override func keepPlatformNote(profile: String) async { platformNotes.append("\(profile) after \(calls.count) calls") }
     var connectCount = 0
     var onConnect: (() -> Void)?
-    func connect() async throws { connectCount += 1; onConnect?() }
-    func close() {}
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        let method = call.method, params = try call.params()
-        beforeDispatch?(method)
-        try validateDispatch?()
-        calls.append((method, params))
+    override func connect() async throws { connectCount += 1; onConnect?() }
+    override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {
         switch method {
         case "file.attach":
             guard let attachFile else { throw BotFailure.unsupported }

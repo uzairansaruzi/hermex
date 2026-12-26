@@ -27,6 +27,16 @@ final class BotConnectionVersionTests: XCTestCase {
 
 @MainActor final class BotConnectionSetupTests: XCTestCase {
     private let server = URL(string: "https://webui.example")!
+    private let store = BotConnectionStore(keychain: InMemoryKeychainStore())
+
+    @discardableResult
+    private func saveHome(address: String = "https://hermes.example", password: String = "old",
+                          installID: String? = nil, headers: [CustomHeader]? = nil) throws -> BotConnection {
+        let home = BotConnection(id: UUID(), name: "Home", address: URL(string: address)!, username: "me", password: password,
+                                 installID: installID, headers: headers)
+        try store.save(home, server: server)
+        return home
+    }
 
     func testLocalAddressDefaultsHaveNarrowTransportExceptions() throws {
         let ats = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSAppTransportSecurity") as? [String: Any])
@@ -71,9 +81,7 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testRemovingTheConnectionDropsItsCachedBotChats() async throws {
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
-        let old = BotConnection(id: UUID(), name: "Home", address: URL(string: "https://hermes.example")!, username: "me", password: "old")
-        try store.save(old, server: server)
+        let old = try saveHome()
         let context = ModelContext(try ModelContainer(for: CachedSession.self, CachedMessage.self,
                                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true)))
         try CacheStore.cacheHermesMessages([ChatMessage(role: "user", content: "Hi", timestamp: 1, messageId: "1", rowID: 1)],
@@ -141,7 +149,7 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testAddressFailureIsVisibleBeforeAClientExists() async {
-        let model = BotConnectionSetup(server: server, store: BotConnectionStore(keychain: InMemoryKeychainStore()),
+        let model = BotConnectionSetup(server: server, store: store,
             makeWire: { _ in XCTFail("Invalid input must not create a client"); return ConnectionSetupWire() }, discard: { _ in })
         model.address = "host/a/../b"
         let succeeded = await model.connect()
@@ -151,9 +159,7 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testSuccessOnAnUnknownVersionKeepsSameAccountIdentityAndAllowsDismissal() async throws {
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
-        let old = BotConnection(id: UUID(), name: "Home", address: URL(string: "https://hermes.example")!, username: "me", password: "old")
-        try store.save(old, server: server)
+        let old = try saveHome()
         let wire = ConnectionSetupWire(); wire.serverVersion = "999.0"
         let model = BotConnectionSetup(server: server, store: store, makeWire: { _ in wire },
                                        discard: { _ in XCTFail("Same account must retain drafts and pairing") })
@@ -169,10 +175,9 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testReplacingAnAccountClearsOnlyTheOldConnection() async throws {
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
-        let old = BotConnection(id: UUID(), name: "Home", address: URL(string: "https://hermes.example")!, username: "me", password: "old")
+        let old = try saveHome()
         let other = URL(string: "https://other-webui.example")!
-        try store.save(old, server: server); try store.save(old, server: other)
+        try store.save(old, server: other)
         var discarded: [UUID] = []
         let model = BotConnectionSetup(server: server, store: store, makeWire: { _ in ConnectionSetupWire() },
                                        discard: { discarded.append($0.id) })
@@ -186,7 +191,6 @@ final class BotConnectionVersionTests: XCTestCase {
 
     func testAHermesServersSignInKeepsItsAddressAndOffersNoRemove() async throws {
         let hermes = URL(string: "https://hermes.example:9119")!
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
         let model = BotConnectionSetup(server: hermes, isServerSignIn: true,
                                        error: "Hermes didn't accept the username or password.", store: store,
                                        makeWire: { _ in ConnectionSetupWire() }, discard: { _ in })
@@ -210,7 +214,6 @@ final class BotConnectionVersionTests: XCTestCase {
     func testAHermesServerSignsInAgainThroughTheBrowserAndKeepsItsConnection() async throws {
         defer { HermesHostFixture.reset() }
         let hermes = URL(string: "https://hermes.example")!
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
         var expired = BotConnection(id: UUID(), name: "Host", address: hermes, username: "u1", password: "", installID: "install-1")
         expired.oauth = HermesOAuth(provider: "nous", userID: "u1", refreshToken: "dead")
         try store.save(expired, server: hermes)
@@ -247,7 +250,6 @@ final class BotConnectionVersionTests: XCTestCase {
     func testSwitchingASavedServerBetweenBrowserAndPasswordKeepsOnlyOneCredential() async throws {
         defer { HermesHostFixture.reset() }
         let hermes = URL(string: "https://hermes.example")!
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
         var browserSignIn = BotConnection(id: UUID(), name: "Host", address: hermes, username: "u1", password: "")
         browserSignIn.oauth = HermesOAuth(provider: "nous", userID: "u1", refreshToken: "refresh-0")
         try store.save(browserSignIn, server: hermes)
@@ -290,7 +292,7 @@ final class BotConnectionVersionTests: XCTestCase {
     func testASignedOutServerWhoseStatusFailedOffersToCheckAgain() async {
         var reply: Result<BotHostStatus, BotHostProbeFailure> = .failure(.unreachable("offline"))
         let model = BotConnectionSetup(server: URL(string: "https://hermes.example")!, isServerSignIn: true,
-                                       store: BotConnectionStore(keychain: InMemoryKeychainStore()),
+                                       store: store,
                                        probe: { _, _ in reply })
         model.load()
         await model.checkStatus()
@@ -305,7 +307,7 @@ final class BotConnectionVersionTests: XCTestCase {
 
     func testFailedLoginAndSaveNeverReportSuccess() async throws {
         let wire = ConnectionSetupWire(); wire.failure = BotFailure.rejected(401)
-        let model = BotConnectionSetup(server: server, store: BotConnectionStore(keychain: InMemoryKeychainStore()),
+        let model = BotConnectionSetup(server: server, store: store,
                                        makeWire: { _ in wire }, discard: { _ in XCTFail("Failed login must not discard") })
         model.address = "hermes.example"; model.username = "me"; model.password = "password"
         let loggedIn = await model.connect()
@@ -313,7 +315,9 @@ final class BotConnectionVersionTests: XCTestCase {
         XCTAssertNil(model.saved)
         XCTAssertEqual(model.errorMessage, BotFailure.rejected(401).localizedDescription)
 
-        let failing = BotConnectionSetup(server: server, store: BotConnectionStore(keychain: ConnectionSetupFailingKeychain()),
+        let keychain = FailingKeychain()
+        keychain.failingKeys = [.botConnection]
+        let failing = BotConnectionSetup(server: server, store: BotConnectionStore(keychain: keychain),
             makeWire: { _ in ConnectionSetupWire() }, discard: { _ in XCTFail("Failed save must not discard") })
         failing.address = "hermes.example"; failing.username = "me"; failing.password = "password"
         let saved = await failing.connect()
@@ -323,11 +327,8 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testANewAddressAndUsernameOnTheSameInstallKeepTheConnection() async throws {
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
         let install = String(repeating: "a", count: 32)
-        let old = BotConnection(id: UUID(), name: "Home", address: URL(string: "http://192.168.1.4:9119")!,
-                                username: "me", password: "old", installID: install)
-        try store.save(old, server: server)
+        let old = try saveHome(address: "http://192.168.1.4:9119", installID: install)
         let wire = ConnectionSetupWire(); wire.serverInstallID = install
         let model = BotConnectionSetup(server: server, store: store, makeWire: { wire.connection = $0; return wire },
                                        discard: { _ in XCTFail("The same install keeps drafts, cache and pairing") })
@@ -343,11 +344,8 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testAHostOmittingItsInstallIDKeepsTheStoredOne() async throws {
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
         let install = String(repeating: "a", count: 32)
-        let old = BotConnection(id: UUID(), name: "Home", address: URL(string: "https://hermes.example")!,
-                                username: "me", password: "old", installID: install)
-        try store.save(old, server: server)
+        let old = try saveHome(installID: install)
         let wire = ConnectionSetupWire(); wire.serverInstallID = nil
         let model = BotConnectionSetup(server: server, store: store, makeWire: { wire.connection = $0; return wire },
                                        discard: { _ in XCTFail("An omitted id is not another host") })
@@ -362,10 +360,7 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testASavedAddressReachingAnotherInstallIsRefusedUntilTheUserReplacesIt() async throws {
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
-        let old = BotConnection(id: UUID(), name: "Home", address: URL(string: "https://hermes.example")!,
-                                username: "me", password: "old", installID: String(repeating: "a", count: 32))
-        try store.save(old, server: server)
+        let old = try saveHome(installID: String(repeating: "a", count: 32))
         let other = String(repeating: "b", count: 32)
         let wire = ConnectionSetupWire(); wire.serverInstallID = other
         var discarded: [UUID] = []
@@ -376,7 +371,7 @@ final class BotConnectionVersionTests: XCTestCase {
         XCTAssertFalse(refused)
         XCTAssertEqual(model.errorMessage, BotFailure.differentHost.localizedDescription)
         XCTAssertTrue(model.offersHostReplacement)
-        XCTAssertEqual(wire.calls, 0)
+        XCTAssertEqual(wire.calls.count, 0)
         XCTAssertEqual(try store.load(server: server), old, "Nothing is written under the old connection")
         XCTAssertEqual(discarded, [])
 
@@ -395,7 +390,6 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testDismissalDropsALateSuccessfulLogin() async throws {
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
         let wire = ConnectionSetupWire()
         let parked = expectation(description: "Login in flight")
         wire.park = { parked.fulfill() }
@@ -410,13 +404,11 @@ final class BotConnectionVersionTests: XCTestCase {
         XCTAssertNil(try store.load(server: server))
         XCTAssertNil(model.errorMessage)
         XCTAssertFalse(model.isConnecting)
-        XCTAssertEqual(wire.calls, 0, "A dismissed attempt cannot load the roster or save credentials")
+        XCTAssertEqual(wire.calls.count, 0, "A dismissed attempt cannot load the roster or save credentials")
     }
 
     func testTheCandidateSignsInAndSavesWithTheFormsHeaders() async throws {
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
-        let old = BotConnection(id: UUID(), name: "Home", address: URL(string: "https://hermes.example")!, username: "me", password: "pw")
-        try store.save(old, server: server)
+        let old = try saveHome(password: "pw")
         let wire = ConnectionSetupWire()
         let model = BotConnectionSetup(server: server, store: store, makeWire: { wire.connection = $0; return wire },
                                        discard: { _ in XCTFail("New headers keep drafts, cache and pairing") })
@@ -441,7 +433,7 @@ final class BotConnectionVersionTests: XCTestCase {
 
     func testHeaderRejectionsBlockConnectAndAHalfAccessPairOnlyWarns() async {
         let wire = ConnectionSetupWire()
-        let model = BotConnectionSetup(server: server, store: BotConnectionStore(keychain: InMemoryKeychainStore()),
+        let model = BotConnectionSetup(server: server, store: store,
             makeWire: { _ in XCTFail("A refused header must not sign in"); return wire }, discard: { _ in })
         model.address = "hermes.example"; model.username = "me"; model.password = "pw"
         let rejected = [CustomHeader(name: "Authorization", value: "Bearer abc"),
@@ -468,7 +460,6 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testStatusCheckReadsOnlyThisServersSavedHost() async throws {
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
         var probed: [URL] = []
         var probedHeaders: [[CustomHeader]] = []
         var relayServers: [URL] = []
@@ -481,9 +472,7 @@ final class BotConnectionVersionTests: XCTestCase {
         XCTAssertNil(model.hostStatus)
 
         let access = CustomHeader(name: "X-Access", value: "token")
-        let saved = BotConnection(id: UUID(), name: "Home", address: URL(string: "https://hermes.example")!, username: "me",
-                                  password: "pw", headers: [access])
-        try store.save(saved, server: server)
+        let saved = try saveHome(password: "pw", headers: [access])
         model.load()
         model.headers = []
         await model.checkStatus()
@@ -495,9 +484,7 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testCancelAndNewerChecksDropALateStatusReply() async throws {
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
-        try store.save(BotConnection(id: UUID(), name: "Home", address: URL(string: "https://hermes.example")!,
-                                     username: "me", password: "pw"), server: server)
+        try saveHome(password: "pw")
         var pending: [CheckedContinuation<Result<BotHostStatus, BotHostProbeFailure>, Never>] = []
         var parked = expectation(description: "First probe in flight")
         let model = BotConnectionSetup(server: server, store: store, makeWire: { _ in ConnectionSetupWire() }, discard: { _ in },
@@ -526,9 +513,7 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 
     func testReplacingTheHostDropsTheOldHostsStatusAndRelay() async throws {
-        let store = BotConnectionStore(keychain: InMemoryKeychainStore())
-        try store.save(BotConnection(id: UUID(), name: "Home", address: URL(string: "https://hermes.example")!,
-                                     username: "me", password: "pw"), server: server)
+        try saveHome(password: "pw")
         var pending: CheckedContinuation<Result<BotHostStatus, BotHostProbeFailure>, Never>?
         var paired = true
         let parked = expectation(description: "Old host probe in flight")
@@ -550,56 +535,30 @@ final class BotConnectionVersionTests: XCTestCase {
     }
 }
 
-@MainActor private final class ConnectionSetupWire: BotTransport {
-    var replayEpoch: String? = "fixture"
-    var serverVersion: String? = "999.0"
-    var serverInstallID: String?
+@MainActor private final class ConnectionSetupWire: BotTestWire {
     var connection: BotConnection?
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
     var failure: Error?
     var park: (() -> Void)?
     var continuation: CheckedContinuation<Void, Never>?
     var closeCount = 0
-    var calls = 0
-    func connect() async throws {
+    override func connect() async throws {
         if let park { await withCheckedContinuation { continuation = $0; park() } }
         if let failure { throw failure }
         try connection?.requireSameInstall(serverInstallID)
     }
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
-        _ = try call.params()
-        try validateDispatch?(); calls += 1
-        XCTAssertEqual(call.method, "profiles.list")
+    override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {
+        XCTAssertEqual(method, "profiles.list")
         return .object(["profiles": .array([])])
     }
-    func close() { closeCount += 1 }
-}
-
-private struct ConnectionSetupFailingKeychain: KeychainStoring {
-    func save(_ value: String, forKey key: KeychainStore.Key) throws { throw CocoaError(.fileWriteNoPermission) }
-    func load(_ key: KeychainStore.Key) throws -> String? { nil }
-    func delete(_ key: KeychainStore.Key) throws {}
-    func save(_ value: String, forKey key: KeychainStore.Key, scope: String) throws { throw CocoaError(.fileWriteNoPermission) }
-    func load(_ key: KeychainStore.Key, scope: String) throws -> String? { nil }
-    func delete(_ key: KeychainStore.Key, scope: String) throws {}
+    override func close() { closeCount += 1 }
 }
 
 @MainActor final class BotHostStatusTests: XCTestCase {
     private let host = URL(string: "https://hermes.example")!
     private let access = CustomHeader(name: "X-Access", value: "token")
 
-    override func tearDown() {
-        BotStatusHTTPFixture.handler = nil
-        BotStatusHTTPFixture.redirect = nil
-        super.tearDown()
-    }
-
-    private func check(_ status: Int = 200, _ body: String,
-                       configuration: URLSessionConfiguration = .ephemeral) async -> Result<BotHostStatus, BotHostProbeFailure> {
-        BotStatusHTTPFixture.handler = { _ in (status, Data(body.utf8)) }
-        configuration.protocolClasses = [BotStatusHTTPFixture.self]
-        return await BotHostStatusProbe(configuration: configuration).check(host)
+    private func check(_ status: Int, _ body: String) async -> Result<BotHostStatus, BotHostProbeFailure> {
+        await BotHostStatusProbe(configuration: HermesHostFixture.configuration { _ in .body(status, Data(body.utf8)) }).check(host)
     }
 
     func testDecodesTheLiveShapedPayload() async throws {
@@ -638,17 +597,13 @@ private struct ConnectionSetupFailingKeychain: KeychainStoring {
     }
 
     func testProbeSendsTheSavedHeadersButNoCredentialsOrCookies() async throws {
-        let configuration = URLSessionConfiguration.ephemeral
-        var seen: URLRequest?
-        BotStatusHTTPFixture.handler = { request in seen = request; return (200, Data("{}".utf8)) }
-        configuration.protocolClasses = [BotStatusHTTPFixture.self]
-        let probe = BotHostStatusProbe(configuration: configuration)
+        let probe = BotHostStatusProbe(configuration: HermesHostFixture.configuration { _ in .json(200, .object([:])) })
         XCTAssertNil(probe.configuration.httpCookieStorage, "The session can neither send nor keep cookies")
         XCTAssertFalse(probe.configuration.httpShouldSetCookies)
         XCTAssertNil(probe.configuration.urlCredentialStorage)
         XCTAssertEqual(probe.configuration.timeoutIntervalForRequest, 15)
         _ = try await probe.check(host, headers: try HermesHeaders([access])).get()
-        let request = try XCTUnwrap(seen)
+        let request = try XCTUnwrap(HermesHostFixture.requests.last)
         XCTAssertEqual(request.httpMethod, "GET")
         XCTAssertEqual(request.url?.absoluteString, "https://hermes.example/api/status")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Access"), "token")
@@ -666,9 +621,7 @@ private struct ConnectionSetupFailingKeychain: KeychainStoring {
         XCTAssertEqual(array, .failure(.notHermes))
         XCTAssertEqual(badGateway, .failure(.answered(502)))
         XCTAssertEqual(blocked, .failure(.blocked))
-        BotStatusHTTPFixture.handler = { _ in throw URLError(.timedOut) }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotStatusHTTPFixture.self]
+        let configuration = HermesHostFixture.configuration { _ in .fail(URLError(.timedOut)) }
         guard case .failure(.unreachable(let reason)) = await BotHostStatusProbe(configuration: configuration).check(host) else {
             return XCTFail("A transport error reads as unreachable")
         }
@@ -676,43 +629,14 @@ private struct ConnectionSetupFailingKeychain: KeychainStoring {
     }
 
     func testARedirectToAnotherHostCarriesNoneOfTheSavedHeaders() async throws {
-        BotStatusHTTPFixture.redirect = URL(string: "https://team.cloudflareaccess.com/cdn-cgi/access/login")!
-        var hop: URLRequest?
-        BotStatusHTTPFixture.handler = { request in hop = request; return (200, Data("<html>Sign in</html>".utf8)) }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [BotStatusHTTPFixture.self]
+        let login = URL(string: "https://team.cloudflareaccess.com/cdn-cgi/access/login")!
+        let configuration = HermesHostFixture.configuration { request in
+            request.url?.host == login.host ? .body(200, Data("<html>Sign in</html>".utf8)) : .redirect(login)
+        }
         let result = await BotHostStatusProbe(configuration: configuration).check(host, headers: try HermesHeaders([access]))
         XCTAssertEqual(result, .failure(.blocked))
-        let request = try XCTUnwrap(hop)
+        let request = try XCTUnwrap(HermesHostFixture.requests.last)
         XCTAssertEqual(request.url?.host, "team.cloudflareaccess.com")
         XCTAssertNil(request.value(forHTTPHeaderField: "X-Access"))
     }
-}
-
-private final class BotStatusHTTPFixture: URLProtocol {
-    static var handler: ((URLRequest) throws -> (Int, Data))?
-    static var redirect: URL?
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        if let target = Self.redirect, let url = request.url, url.host != target.host {
-            let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil,
-                                           headerFields: ["Location": target.absoluteString])!
-            var followUp = URLRequest(url: target)
-            followUp.allHTTPHeaderFields = request.allHTTPHeaderFields
-            client?.urlProtocol(self, wasRedirectedTo: followUp, redirectResponse: response)
-            return
-        }
-        do {
-            guard let handler = Self.handler else { throw URLError(.cannotConnectToHost) }
-            let (status, body) = try handler(request)
-            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: body)
-            client?.urlProtocolDidFinishLoading(self)
-        } catch {
-            client?.urlProtocol(self, didFailWithError: error)
-        }
-    }
-    override func stopLoading() {}
 }

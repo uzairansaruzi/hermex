@@ -147,7 +147,7 @@ import XCTest
         XCTAssertEqual(link, destination)
         XCTAssertFalse(link.url?.absoluteString.contains("hermes.example") ?? true, "The link names no server URL")
 
-        let servers = [account(hermesServer, kind: .hermes), account(webuiServer, kind: .webui)]
+        let servers = [account(hermesServer, .hermes), account(webuiServer, .webui)]
         func opens(_ state: AuthManager.State, saved: UUID?) -> Bool {
             link.opens(state: state, servers: servers, savedConnectionID: { _ in saved })
         }
@@ -155,12 +155,6 @@ import XCTest
         XCTAssertFalse(opens(.loggedIn(server: webuiServer), saved: connectionID), "Another server is active")
         XCTAssertFalse(opens(.loggedIn(server: hermesServer), saved: UUID()), "The connection was replaced")
         XCTAssertFalse(opens(.loggedOut(server: hermesServer), saved: connectionID), "Signed out")
-    }
-
-    private func account(_ server: URL, kind: ServerKind) -> ServerAccount {
-        ServerAccount(id: server.absoluteString, urlString: server.absoluteString, displayName: "", initials: "",
-                      headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: Date(timeIntervalSince1970: 0),
-                      updatedAt: Date(timeIntervalSince1970: 0), kind: kind)
     }
 }
 

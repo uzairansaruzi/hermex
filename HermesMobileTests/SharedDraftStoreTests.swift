@@ -300,12 +300,6 @@ final class SharedDraftStoreTests: XCTestCase {
     private let hermes = URL(string: "https://studio.example:9119")!
     private let webui = URL(string: "https://webui.example")!
 
-    private func account(_ server: URL, _ kind: ServerKind) -> ServerAccount {
-        ServerAccount(id: server.absoluteString, urlString: server.absoluteString, displayName: "", initials: "",
-                      headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: Date(timeIntervalSince1970: 0),
-                      updatedAt: Date(timeIntervalSince1970: 0), kind: kind)
-    }
-
     private func reservation(_ draft: String, _ attachments: [SharedAttachmentImport] = []) -> SharedImportReservation {
         SharedImportReservation(itemID: UUID().uuidString, reservationID: UUID().uuidString, createdAt: Date(timeIntervalSince1970: 0),
                                 sharedImport: SharedImport(draft: draft, attachments: attachments))
@@ -495,12 +489,8 @@ final class SharedDraftStoreTests: XCTestCase {
         store.setAttachments(full, for: key)
         var routed = 0
 
-        do {
-            try await share.transfer(into: chat, drafts: store, route: { _ in routed += 1 })
-            XCTFail("A share the draft can't take whole is not moved")
-        } catch {
-            XCTAssertEqual(error as? BotAttachmentFailure, .limit)
-        }
+        await XCTAssertThrowsErrorAsync(try await share.transfer(into: chat, drafts: store, route: { _ in routed += 1 }),
+                                        BotAttachmentFailure.limit, "A share the draft can't take whole is not moved")
         try HermesShareDraft.release(share, in: inbox)
 
         XCTAssertEqual(routed, 0, "It is never let go")
@@ -652,12 +642,7 @@ final class SharedDraftStoreTests: XCTestCase {
         store.setAttachments([], for: key)
         await disk.resume()
 
-        do {
-            try await move.value
-            XCTFail("A share that lost a file is not let go")
-        } catch {
-            XCTAssertEqual(error as? ChatDraftStorageError, .unavailable)
-        }
+        await XCTAssertThrowsErrorAsync(try await move.value, ChatDraftStorageError.unavailable, "A share that lost a file is not let go")
         let draft = await store.draft(for: key)
         XCTAssertEqual(draft?.text, "Unsent", "The share's text is taken back")
         XCTAssertEqual(draft?.attachments, [], "The write made meanwhile stays")
@@ -689,12 +674,8 @@ final class SharedDraftStoreTests: XCTestCase {
         let store = drafts(BotMemoryDrafts(), BotAttachmentCopies())
         let (chat, key) = newSession()
 
-        do {
-            try await failed.transfer(into: chat, drafts: store, route: { _ in XCTFail("It is never let go") })
-            XCTFail("A file Hermes can't take is not moved")
-        } catch {
-            XCTAssertEqual(error as? BotAttachmentFailure, .limit)
-        }
+        await XCTAssertThrowsErrorAsync(try await failed.transfer(into: chat, drafts: store, route: { _ in XCTFail("It is never let go") }),
+                                        BotAttachmentFailure.limit, "A file Hermes can't take is not moved")
         shares.queue.reserveNext(in: inbox, active: hermes, servers: servers)
         XCTAssertNil(shares.queue.pending, "Nothing else opens while the alert is up")
 
@@ -741,13 +722,8 @@ final class SharedDraftStoreTests: XCTestCase {
         await disk.waitUntilPaused()
         store.setContent(ComposerDraftContent(text: "Typed", quotes: []), for: key)
         await disk.resume()
-        do {
-            try await move.value
-            XCTFail("A share whose text was lost is not let go")
-        } catch {
-            XCTAssertEqual(error as? ChatDraftStorageError, .unavailable)
-        }
-        XCTAssertEqual(routed.count, 0)
+        await XCTAssertThrowsErrorAsync(try await move.value, ChatDraftStorageError.unavailable, "A share whose text was lost is not let go")
+                                        XCTAssertEqual(routed.count, 0)
 
         let relaunched = launch()
         let replay = try XCTUnwrap(try HermesShareDraft.reserveNextPendingImport(
@@ -785,12 +761,7 @@ final class SharedDraftStoreTests: XCTestCase {
         store.setAttachments(eight, replacing: seven, for: key)
         await copies.resume()
 
-        do {
-            try await move.value
-            XCTFail("A share past Hermes's limits is not moved")
-        } catch {
-            XCTAssertEqual(error as? BotAttachmentFailure, .limit)
-        }
+        await XCTAssertThrowsErrorAsync(try await move.value, BotAttachmentFailure.limit, "A share past Hermes's limits is not moved")
         let draft = await store.draft(for: key)
         XCTAssertEqual(draft?.attachments, eight)
         let kept = await copies.count
@@ -805,13 +776,8 @@ final class SharedDraftStoreTests: XCTestCase {
         let large = SharedAttachmentImport(filename: "scan.pdf", typeIdentifier: "com.adobe.pdf",
                                            data: Data(count: 30 * 1024 * 1024))
 
-        do {
-            try await reservation("Read this", [large]).transfer(
-                into: chat, drafts: store, route: { _ in XCTFail("It is never let go") })
-            XCTFail("A file over 25 MB is not moved")
-        } catch {
-            XCTAssertEqual(error as? BotAttachmentFailure, .limit)
-        }
+        await XCTAssertThrowsErrorAsync(try await reservation("Read this", [large]).transfer(
+                into: chat, drafts: store, route: { _ in XCTFail("It is never let go") }), BotAttachmentFailure.limit, "A file over 25 MB is not moved")
         let draft = await store.draft(for: key)
         XCTAssertNil(draft)
         let kept = await copies.count

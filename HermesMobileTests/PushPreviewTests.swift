@@ -102,11 +102,6 @@ import XCTest
         }
     }
 
-    private func account(_ url: URL, _ kind: ServerKind) -> ServerAccount {
-        ServerAccount(id: url.absoluteString, urlString: url.absoluteString, displayName: "", initials: "",
-                      headerLogoColorHex: "", createdAt: .now, updatedAt: .now, kind: kind)
-    }
-
     private func tap(source: String, kind: ServerKind, profile: String?, isSubagent: Bool = false,
                      botConnection: UUID? = UUID()) -> URL? {
         var info = banner(sealed: nil).userInfo
@@ -216,9 +211,7 @@ import XCTest
     func testWebuiRouteSwitchesToItsServerAndWaitsForItsSignIn() {
         let other = URL(string: "https://other.example")!
         let destination = WebuiPushDestination(server: server, sessionID: "s1")
-        let account = ServerAccount(id: server.absoluteString, urlString: server.absoluteString,
-                                    displayName: "", initials: "", headerLogoColorHex: "",
-                                    createdAt: .now, updatedAt: .now)
+        let account = account(server, .webui)
         XCTAssertEqual(destination.route(state: .loggedIn(server: other), servers: [account]), .switchServer(account))
         XCTAssertEqual(destination.route(state: .loggedOut(server: other), servers: [account]), .switchServer(account))
         XCTAssertEqual(destination.route(state: .loggedOut(server: server), servers: [account]), .waitForSignIn)
@@ -278,22 +271,13 @@ import XCTest
         XCTAssertNil(ResponseCompletionNotificationRequest.destination(userInfo: relay, servers: [server]))
     }
 
-    private func moved(to destination: URL, from sources: [URL]) -> ServerAccount {
-        var holder = account(destination, .hermes)
-        holder.movedWebuiServers = sources.map {
-            MovedWebuiServer(sourceServerID: $0.absoluteString,
-                             profiles: [MovedWebuiProfile(source: "default", destination: .hermes(profile: "work"))])
-        }
-        return holder
-    }
-
     func testAMovedWebuiServersPushOpensOnItWhileItIsConfigured() {
         let webui = URL(string: "https://webui.example")!
         let pairing = PushPairing(relayURL: server, installKey: keys.installKey, previewKey: keys.previewKey)
         var info = banner(sealed: nil).userInfo
         info["source"] = "webui"
         let link = PushNotificationRouter.link(userInfo: info, pairings: [server: pairing, webui: pairing],
-                                               servers: [moved(to: server, from: [webui]), account(webui, .webui)],
+                                               servers: [account(server, .hermes, moved: [webui]), account(webui, .webui)],
                                                activeServer: server, botConnectionID: { _ in nil })
         XCTAssertEqual(link, WebuiPushDestination(server: webui, sessionID: "s1", opensOnSource: true).url)
     }
@@ -312,14 +296,14 @@ import XCTest
                                         botConnectionID: { _ in nil })
         }
 
-        let link = try XCTUnwrap(route([server: pairing], [moved(to: server, from: [webui])]))
+        let link = try XCTUnwrap(route([server: pairing], [account(server, .hermes, moved: [webui])]))
         XCTAssertEqual(HermesSessionDestination(url: link), HermesSessionDestination(server: server, profile: nil, key: "s1"),
                        "The preview's webui Profile is no Hermes Profile")
         XCTAssertNil(route([server: pairing, studio: pairing],
-                           [moved(to: server, from: [webui]), moved(to: studio, from: [URL(string: "https://b.example")!])]),
+                           [account(server, .hermes, moved: [webui]), account(studio, .hermes, moved: [URL(string: "https://b.example")!])]),
                      "Two Hermes servers on the install: the active one breaks no tie")
         XCTAssertNil(route([server: pairing], [account(server, .hermes)]), "No move: as before")
-        XCTAssertNil(route([server: otherInstall], [moved(to: server, from: [webui])]),
+        XCTAssertNil(route([server: otherInstall], [account(server, .hermes, moved: [webui])]),
                      "A cross-host move's old install is paired with nothing")
     }
 
@@ -329,9 +313,9 @@ import XCTest
         let onWebui = WebuiPushDestination(server: webui, sessionID: "s1", opensOnSource: true).url
 
         XCTAssertEqual(PushNotificationRouter.localAlertLink(
-            userInfo: alert.userInfo, servers: [moved(to: server, from: [webui]), account(webui, .webui)]), onWebui)
+            userInfo: alert.userInfo, servers: [account(server, .hermes, moved: [webui]), account(webui, .webui)]), onWebui)
         XCTAssertEqual(PushNotificationRouter.localAlertLink(
-            userInfo: alert.userInfo, servers: [moved(to: server, from: [webui])]), onWebui,
+            userInfo: alert.userInfo, servers: [account(server, .hermes, moved: [webui])]), onWebui,
                        "The link's route finds the destination")
         XCTAssertNil(PushNotificationRouter.localAlertLink(userInfo: alert.userInfo, servers: [account(server, .hermes)]))
 

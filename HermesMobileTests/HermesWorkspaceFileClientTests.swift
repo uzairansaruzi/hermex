@@ -47,18 +47,10 @@ import XCTest
         let client = Self.client(context: Self.context(terminalBackend: nil)) { request in
             request.url?.path == "/api/config" ? .json(200, .object(["terminal": .object(["backend": .string("docker")])])) : nil
         }
-        do {
-            _ = try await client.directoryList(path: FileTree.rootPath)
-            XCTFail("A sandbox can have the same folder name as the dashboard host")
-        } catch {
-            XCTAssertEqual(error as? BotArtifactFailure, .unavailable)
-        }
-        do {
-            _ = try await client.file(path: "Notes/result.txt")
-            XCTFail("A search hit can open before the root listing finishes")
-        } catch {
-            XCTAssertEqual(error as? BotArtifactFailure, .unavailable)
-        }
+        await XCTAssertThrowsErrorAsync(try await client.directoryList(path: FileTree.rootPath),
+                                        BotArtifactFailure.unavailable, "A sandbox can have the same folder name as the dashboard host")
+        await XCTAssertThrowsErrorAsync(try await client.file(path: "Notes/result.txt"),
+                                        BotArtifactFailure.unavailable, "A search hit can open before the root listing finishes")
         XCTAssertTrue(Self.fileRequests.isEmpty)
     }
 
@@ -76,12 +68,8 @@ import XCTest
         let path = try XCTUnwrap(listing.entries?.first?.path)
         HermesHostFixture.script { backend = "local" }
 
-        do {
-            _ = try await client.rawFileData(path: path)
-            XCTFail("The selected row belongs to the SSH workspace")
-        } catch {
-            XCTAssertEqual(error as? BotArtifactFailure, .unavailable)
-        }
+        await XCTAssertThrowsErrorAsync(try await client.rawFileData(path: path),
+                                        BotArtifactFailure.unavailable, "The selected row belongs to the SSH workspace")
         XCTAssertEqual(HermesHostFixture.count("/api/fs/download"), 0)
     }
 
@@ -118,18 +106,10 @@ import XCTest
 
     func testAPathTheHermesHostWouldTrimNeverRequestsTheUnspacedSibling() async throws {
         let client = Self.client { _ in .body(200, Data("wrong sibling".utf8)) }
-        do {
-            _ = try await client.file(path: "report.txt ")
-            XCTFail("The host can return report.txt for this selection")
-        } catch {
-            XCTAssertEqual(error as? BotArtifactFailure, .unavailable)
-        }
-        do {
-            _ = try await client.rawFileData(path: "report.txt\u{1F}")
-            XCTFail("Python also strips the ASCII unit separator")
-        } catch {
-            XCTAssertEqual(error as? BotArtifactFailure, .unavailable)
-        }
+        await XCTAssertThrowsErrorAsync(try await client.file(path: "report.txt "),
+                                        BotArtifactFailure.unavailable, "The host can return report.txt for this selection")
+        await XCTAssertThrowsErrorAsync(try await client.rawFileData(path: "report.txt\u{1F}"),
+                                        BotArtifactFailure.unavailable, "Python also strips the ASCII unit separator")
         XCTAssertTrue(Self.fileRequests.isEmpty)
         XCTAssertEqual(try HermesWorkspaceFileClient.hostPath(" draft/ report.txt", in: Self.cwd),
                        Self.cwd + "/ draft/ report.txt")
@@ -139,18 +119,8 @@ import XCTest
         let client = Self.client { _ in .json(200, .object(["entries": .array([])])) }
 
         for path in ["/etc", "../outside", "src/../../outside", "~/.ssh", "", "/", "./", "src/..\u{0}"] {
-            do {
-                _ = try await client.directoryList(path: path)
-                XCTFail("Expected \(path.debugDescription) to be refused")
-            } catch {
-                XCTAssertEqual(error as? BotArtifactFailure, .invalidReference, path.debugDescription)
-            }
-            do {
-                _ = try await client.rawFileData(path: path)
-                XCTFail("Expected \(path.debugDescription) to be refused for download")
-            } catch {
-                XCTAssertEqual(error as? BotArtifactFailure, .invalidReference, path.debugDescription)
-            }
+            await XCTAssertThrowsErrorAsync(try await client.directoryList(path: path), BotArtifactFailure.invalidReference, path.debugDescription)
+            await XCTAssertThrowsErrorAsync(try await client.rawFileData(path: path), BotArtifactFailure.invalidReference, path.debugDescription)
         }
         XCTAssertEqual(Self.fileRequests.count, 0)
     }
@@ -261,12 +231,8 @@ import XCTest
 
         XCTAssertEqual(export.data, Data())
         XCTAssertEqual(Self.fileRequests.map { $0.url?.path }, ["/api/fs/read-text", "/api/fs/download"])
-        do {
-            _ = try await client.mediaData(path: "/tmp/empty.png")
-            XCTFail("Expected an empty MEDIA download to fail")
-        } catch {
-            XCTAssertEqual(error as? BotArtifactFailure, .unavailable)
-        }
+        await XCTAssertThrowsErrorAsync(try await client.mediaData(path: "/tmp/empty.png"),
+                                        BotArtifactFailure.unavailable, "Expected an empty MEDIA download to fail")
     }
 
     func testChatOutputsExportWholeFilesWhenPreviewsRejectTheirSize() async throws {
@@ -360,12 +326,8 @@ import XCTest
 
         let export = try await client.rawFileData(path: "archive.zip")
         XCTAssertEqual(export.count, 5)
-        do {
-            _ = try await client.imagePreviewData(path: "huge.png")
-            XCTFail("Expected an image preview past the cap to stop")
-        } catch {
-            XCTAssertEqual(error as? BotArtifactFailure, .tooLarge)
-        }
+        await XCTAssertThrowsErrorAsync(try await client.imagePreviewData(path: "huge.png"),
+                                        BotArtifactFailure.tooLarge, "Expected an image preview past the cap to stop")
     }
 
     func testTheScopeSeparatesServerProfileSessionAndFolder() {

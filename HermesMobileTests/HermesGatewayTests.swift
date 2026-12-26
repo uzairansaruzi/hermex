@@ -22,10 +22,8 @@ import XCTest
         chat.onDisconnect = { _ in lost += 1 }
         let socket = try XCTUnwrap(sockets.first)
         socket.withholdReply = { $0["method"].text == "llm.oneshot" }
-        do {
-            _ = try await chat.call(.approvalSummary(input: "Command: rm ./draft.txt", language: "English", sessionID: "runtime", profile: "default"))
-            XCTFail("An unanswered summary must time out")
-        } catch { XCTAssertEqual(error as? BotFailure, .transport) }
+        await XCTAssertThrowsErrorAsync(try await chat.call(.approvalSummary(input: "Command: rm ./draft.txt", language: "English", sessionID: "runtime", profile: "default")),
+                                        BotFailure.transport, "An unanswered summary must time out")
         XCTAssertEqual(lost, 0)
         XCTAssertFalse(socket.isClosed)
         let profiles = try await chat.call(.profilesList(includeSessions: false))["profiles"].list
@@ -71,8 +69,7 @@ import XCTest
         await fulfillment(of: [sent], timeout: 2)
 
         inbox.close()
-        do { _ = try await roster.value; XCTFail("A closed consumer's call must end") }
-        catch { XCTAssertEqual(error as? BotFailure, .transport) }
+        await XCTAssertThrowsErrorAsync(try await roster.value, BotFailure.transport, "A closed consumer's call must end")
         let delta = BotJSON.object(["session_id": .string("runtime"), "seq": .number(1), "type": .string("message.delta")])
         try answer(socket, "profiles.list", with: .object(["profiles": .array([])]))
         socket.enqueue(frame(["method": .string("event"), "params": delta]))
@@ -83,8 +80,8 @@ import XCTest
         XCTAssertEqual(inboxHeard, [])
         XCTAssertEqual(inboxLost, 0, "Leaving is not a disconnect")
         XCTAssertFalse(socket.isClosed, "The chat still holds the socket")
-        do { _ = try await inbox.call(.profilesList(includeSessions: false)); XCTFail("A closed consumer sends nothing") }
-        catch { XCTAssertEqual(error as? BotFailure, .stale) }
+        await XCTAssertThrowsErrorAsync(try await inbox.call(.profilesList(includeSessions: false)),
+                                        BotFailure.stale, "A closed consumer sends nothing")
         XCTAssertEqual(socket.sentRequests.count, 2)
     }
 
@@ -241,8 +238,8 @@ import XCTest
             XCTAssertEqual(Set(bound.compactMap { $0.first { $0.name == "profile" }?.value }), webapp ? ["work", "home"] : [])
             if webapp {
                 let parked = BotClient(http: http, profile: "parked")
-                do { try await parked.connect(); XCTFail("the Webapp refused the parked Profile") }
-                catch { XCTAssertEqual(error as? BotFailure, .profileNotServed("parked", HermesStandaloneReason(hostText: Self.duplicateBots))) }
+                await XCTAssertThrowsErrorAsync(try await parked.connect(),
+                                                BotFailure.profileNotServed("parked", HermesStandaloneReason(hostText: Self.duplicateBots)), "the Webapp refused the parked Profile")
                 XCTAssertFalse(BotConnectionAdvice.isRetryable(BotFailure.profileNotServed("parked", nil)))
                 parked.close()
 
@@ -256,8 +253,7 @@ import XCTest
                                                                "auth_providers": .array([.string("basic")])]) { $1 }))
                 }
                 let behindProxy = BotClient(http: blocked, profile: "work")
-                do { try await behindProxy.connect(); XCTFail("the proxy refused the socket") }
-                catch { XCTAssertEqual(error as? BotFailure, .upgradeRefused(403)) }
+                await XCTAssertThrowsErrorAsync(try await behindProxy.connect(), BotFailure.upgradeRefused(403), "the proxy refused the socket")
                 behindProxy.close()
             }
             for client in [inbox, work, alsoWork, home] { client.close() }
@@ -277,8 +273,7 @@ import XCTest
                                                        "auth_providers": .array([.string("basic")])]) { $1 }))
         }
         let work = BotClient(http: http, profile: "work")
-        do { try await work.connect(); XCTFail("the Webapp refused the ticket") }
-        catch { XCTAssertEqual(error as? BotFailure, .ticketRefused(detail)) }
+        await XCTAssertThrowsErrorAsync(try await work.connect(), BotFailure.ticketRefused(detail), "the Webapp refused the ticket")
         work.close()
     }
 
@@ -299,13 +294,12 @@ import XCTest
         for client in [inbox, work, alsoWork, home] { try await client.connect() }
         defer { for client in [inbox, work, alsoWork, home] { client.close() } }
         let parked = BotClient(http: http, profile: "parked")
-        do { try await parked.connect(); XCTFail("the relay closed the parked Profile's socket") }
-        catch { XCTAssertEqual(error as? BotFailure, .profileNotServed("parked", HermesStandaloneReason(hostText: Self.duplicateBots))) }
+        await XCTAssertThrowsErrorAsync(try await parked.connect(),
+                                        BotFailure.profileNotServed("parked", HermesStandaloneReason(hostText: Self.duplicateBots)), "the relay closed the parked Profile's socket")
         parked.close()
         for profile in ["flaky", "starting"] {
             let client = BotClient(http: http, profile: profile)
-            do { try await client.connect(); XCTFail("the relay refused \(profile) once") }
-            catch { XCTAssertEqual(error as? BotFailure, .transport, "\(profile) reconnects like a lost socket") }
+            await XCTAssertThrowsErrorAsync(try await client.connect(), BotFailure.transport, "\(profile) reconnects like a lost socket")
             client.close()
         }
 
@@ -389,8 +383,7 @@ import XCTest
 
         first.cancel()
         await fulfillment(of: [told], timeout: 2)
-        do { _ = try await stop.value; XCTFail("The stop's outcome is unknown") }
-        catch { XCTAssertEqual(error as? BotFailure, .transport) }
+        await XCTAssertThrowsErrorAsync(try await stop.value, BotFailure.transport, "The stop's outcome is unknown")
         XCTAssertEqual(lost.sorted(), ["chat", "inbox"])
 
         async let chatBack: Void = chat.connect()
@@ -462,8 +455,7 @@ import XCTest
         let chatSend = Task { try await chat.call(.profilesList(includeSessions: false)) }
         let inboxSend = Task { try await inbox.call(.sessionActiveList()) }
         for send in [chatSend, inboxSend] {
-            do { _ = try await send.value; XCTFail("A failed send cannot succeed") }
-            catch { XCTAssertEqual(error as? BotFailure, .transport) }
+            await XCTAssertThrowsErrorAsync(try await send.value, BotFailure.transport, "A failed send cannot succeed")
         }
         await fulfillment(of: [told], timeout: 2)
 
@@ -478,8 +470,8 @@ import XCTest
         _ = try await chat.call(.profilesList(includeSessions: false))
         XCTAssertEqual(chatHeard, [changed])
         XCTAssertEqual(inboxHeard, [])
-        do { _ = try await inbox.call(.profilesList(includeSessions: false)); XCTFail("The inbox has not reconnected") }
-        catch { XCTAssertEqual(error as? BotFailure, .stale) }
+        await XCTAssertThrowsErrorAsync(try await inbox.call(.profilesList(includeSessions: false)),
+                                        BotFailure.stale, "The inbox has not reconnected")
 
         let chatTold = expectation(description: "the chat hears the replacement drop")
         chat.onDisconnect = { _ in chatTold.fulfill() }
@@ -505,11 +497,9 @@ import XCTest
 
         prompt.cancel()
         for call in [prompt, workers] {
-            do { _ = try await call.value; XCTFail("The chat's calls end with it") }
-            catch { XCTAssertEqual(error as? BotFailure, .transport) }
+            await XCTAssertThrowsErrorAsync(try await call.value, BotFailure.transport, "The chat's calls end with it")
         }
-        do { _ = try await chat.call(.profilesList(includeSessions: false)); XCTFail("The chat must reconnect first") }
-        catch { XCTAssertEqual(error as? BotFailure, .stale) }
+        await XCTAssertThrowsErrorAsync(try await chat.call(.profilesList(includeSessions: false)), BotFailure.stale, "The chat must reconnect first")
         try answer(socket, "profiles.list", with: .object(["profiles": .array([])]))
         let rows = try await roster.value["profiles"].list
         XCTAssertEqual(rows, [])
@@ -549,10 +539,8 @@ import XCTest
         let socket = try XCTUnwrap(sockets.first)
         socket.withholdReply = { $0["method"].text == "session.resume" }
 
-        do {
-            _ = try await chat.call(.sessionResume(profile: "inbox-triage", sessionID: "tip", omitMessages: true))
-            XCTFail("An unanswered call cannot succeed")
-        } catch { XCTAssertEqual(error as? BotFailure, .transport) }
+        await XCTAssertThrowsErrorAsync(try await chat.call(.sessionResume(profile: "inbox-triage", sessionID: "tip", omitMessages: true)),
+                                        BotFailure.transport, "An unanswered call cannot succeed")
         await fulfillment(of: [told], timeout: 2)
         XCTAssertEqual(chatLost, [.transport])
         XCTAssertEqual(inboxLost, 0, "Another consumer's deadline is not a lost socket")
@@ -582,10 +570,8 @@ import XCTest
 
         let compress = Task { try await chat.call(.sessionCompress(runtime: "runtime", focus: nil, profile: "default")) }
         await fulfillment(of: [sent], timeout: 2)
-        do {
-            _ = try await other.call(.sessionResume(profile: "default", sessionID: "tip", omitMessages: true))
-            XCTFail("An unanswered call cannot succeed")
-        } catch { XCTAssertEqual(error as? BotFailure, .transport, "the usual deadline passed") }
+        await XCTAssertThrowsErrorAsync(try await other.call(.sessionResume(profile: "default", sessionID: "tip", omitMessages: true)),
+                                        BotFailure.transport, "the usual deadline passed")
         try answer(socket, "session.compress", with: .object(["status": .string("compressed"), "removed": .number(4)]))
 
         let reply = try await compress.value
@@ -628,8 +614,7 @@ import XCTest
         http.gateway.closeForBackground()
         XCTAssertTrue(first.isClosed)
         XCTAssertEqual(lost, 0, "The background close is silent")
-        do { _ = try await read.value; XCTFail("A closed socket answers nothing") }
-        catch { XCTAssertEqual(error as? BotFailure, .transport) }
+        await XCTAssertThrowsErrorAsync(try await read.value, BotFailure.transport, "A closed socket answers nothing")
         chat.close(); inbox.close()
         XCTAssertEqual(lost, 0)
 
@@ -651,8 +636,7 @@ import XCTest
         await fulfillment(of: [parked], timeout: 2)
         chat.close()
         HermesHostFixture.releaseParked()
-        do { try await connecting.value; XCTFail("A closed consumer must not connect") }
-        catch { XCTAssertEqual(error as? BotFailure, .stale) }
+        await XCTAssertThrowsErrorAsync(try await connecting.value, BotFailure.stale, "A closed consumer must not connect")
         XCTAssertEqual(sockets.count, 0, "The late ticket opens no socket")
     }
 
@@ -672,11 +656,9 @@ import XCTest
 
         http.retire()
         XCTAssertEqual(reasons, [.stale, .stale])
-        do { _ = try await read.value; XCTFail("A retired socket answers nothing") }
-        catch { XCTAssertEqual(error as? BotFailure, .transport) }
+        await XCTAssertThrowsErrorAsync(try await read.value, BotFailure.transport, "A retired socket answers nothing")
         XCTAssertTrue(socket.isClosed)
-        do { try await chat.connect(); XCTFail("A retired connection cannot reconnect") }
-        catch { XCTAssertEqual(error as? BotFailure, .stale) }
+        await XCTAssertThrowsErrorAsync(try await chat.connect(), BotFailure.stale, "A retired connection cannot reconnect")
         XCTAssertEqual(HermesHostFixture.count("/api/auth/ws-ticket"), 1)
         XCTAssertEqual(reasons.count, 2)
     }
@@ -689,8 +671,7 @@ import XCTest
                                         return socket
                                     })
         let client = BotClient(http: http)
-        do { try await client.connect(); XCTFail("The upgrade was refused") }
-        catch { XCTAssertEqual(error as? BotFailure, .upgradeRefused(403)) }
+        await XCTAssertThrowsErrorAsync(try await client.connect(), BotFailure.upgradeRefused(403), "The upgrade was refused")
 
         let attempt = try XCTUnwrap(http.lastAttempt)
         XCTAssertEqual(HermesAttemptRecord.Stage.allCases.map { attempt[$0] },

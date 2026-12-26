@@ -16,12 +16,6 @@ import XCTest
                        profile: profile, conversation: conversation)
     }
 
-    private func account(_ server: URL, kind: ServerKind = .webui) -> ServerAccount {
-        ServerAccount(id: server.absoluteString, urlString: server.absoluteString, displayName: "",
-                      initials: "", headerLogoColorHex: HeaderLogoColor.defaultHex,
-                      createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 0), kind: kind)
-    }
-
     private func resolve(
         _ destination: BotDestination,
         state: AuthManager.State,
@@ -31,7 +25,7 @@ import XCTest
         connectionID: UUID?
     ) -> BotDeepLinkOutcome {
         BotDeepLinkRouter.resolve(destination, state: state,
-                                  servers: servers.map { account($0) } + hermesServers.map { account($0, kind: .hermes) },
+                                  servers: servers.map { account($0, .webui) } + hermesServers.map { account($0, .hermes) },
                                   isBotModeEnabled: isBotModeEnabled, botConnectionID: { _ in connectionID })
     }
 
@@ -53,7 +47,7 @@ import XCTest
 
         XCTAssertEqual(resolve(parsed, state: .loggedIn(server: serverA), servers: [serverA], hermesServers: [hermes],
                                isBotModeEnabled: false, connectionID: connectionID),
-                       .switchServer(account(hermes, kind: .hermes), parsed))
+                       .switchServer(account(hermes, .hermes), parsed))
         XCTAssertEqual(resolve(parsed, state: .loggedIn(server: hermes), servers: [serverA], hermesServers: [hermes],
                                isBotModeEnabled: false, connectionID: connectionID), .open(parsed))
         XCTAssertEqual(resolve(destination(), state: .loggedIn(server: hermes), servers: [serverA], hermesServers: [hermes],

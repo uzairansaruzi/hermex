@@ -504,12 +504,8 @@ import XCTest
         ]))
 
         let reclaimed = try await client.reclaimKanbanCard(cardID: "t_9b1c2d3e", board: "default")
-        do {
-            _ = try await client.terminateKanbanRun(runID: 2, board: "default")
-            XCTFail("an ended run is refused")
-        } catch {
-            XCTAssertEqual(error as? KanbanWriteRefusal, KanbanWriteRefusal(message: "run 2 already ended"))
-        }
+        await XCTAssertThrowsErrorAsync(try await client.terminateKanbanRun(runID: 2, board: "default"),
+                                        KanbanWriteRefusal(message: "run 2 already ended"), "an ended run is refused")
 
         XCTAssertEqual(reclaimed.ok, true)
         XCTAssertEqual(writes(), ["POST /api/plugins/kanban/tasks/t_9b1c2d3e/reclaim?board=default",

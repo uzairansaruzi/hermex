@@ -7,19 +7,19 @@ import XCTest
     private let serverB = URL(string: "https://b.example.com")!
 
     override func tearDown() {
-        PushHTTPFixture.reset()
+        PushHost.reset()
         super.tearDown()
     }
 
     func testEnableConfiguresTheHostThenPairsItThroughTheRegistrar() async throws {
         let registrar = FakePushRegistrar()
-        PushHTTPFixture.handler = { _ in nil }
+        PushHost.handler = { _ in nil }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
 
         await provisioner.enable()
 
         XCTAssertNil(provisioner.failure)
-        XCTAssertEqual(PushHTTPFixture.calls, [
+        XCTAssertEqual(PushHost.calls, [
             "GET https://a.example.com/api/status",
             "POST https://a.example.com/auth/password-login",
             "GET https://a.example.com/api/auth/me",
@@ -30,16 +30,16 @@ import XCTest
             "POST https://a.example.com/api/gateway/restart",
             "GET https://a.example.com/api/plugins/hermex-push/pairing"
         ])
-        let env = PushHTTPFixture.body(of: "PUT https://a.example.com/api/env")
+        let env = PushHost.body(of: "PUT https://a.example.com/api/env")
         XCTAssertEqual(env["key"].text, "HERMEX_PUSH_RELAY_URL")
         XCTAssertEqual(env["value"].text, HermexPushPlugin.defaultRelayURL.absoluteString)
-        let install = PushHTTPFixture.body(of: "POST https://a.example.com/api/dashboard/agent-plugins/install")
+        let install = PushHost.body(of: "POST https://a.example.com/api/dashboard/agent-plugins/install")
         XCTAssertEqual(install["identifier"].text, "https://github.com/uzairansaruzi/hermex-push.git/plugin")
         XCTAssertEqual(install["force"].flag, true, "A second run must reinstall rather than refuse")
 
         let paired = try XCTUnwrap(registrar.pairing(for: serverA))
-        XCTAssertEqual(paired.installKey, PushHTTPFixture.installKey)
-        XCTAssertEqual(paired.previewKey, PushHTTPFixture.previewKey)
+        XCTAssertEqual(paired.installKey, PushHost.installKey)
+        XCTAssertEqual(paired.previewKey, PushHost.previewKey)
         XCTAssertEqual(paired.relayURL, HermexPushPlugin.defaultRelayURL)
         XCTAssertEqual(registrar.actions, ["enable a.example.com"])
         XCTAssertNil(registrar.pairing(for: serverB), "A pairing belongs to the server it was made on")
@@ -53,10 +53,10 @@ import XCTest
             ("/api/plugins/hermex-push/pairing", HermexPushProvisioner.Step.pair.title)
         ]
         for step in steps {
-            PushHTTPFixture.reset()
-            PushHTTPFixture.handler = { request in
+            PushHost.reset()
+            PushHost.handler = { request in
                 guard request.url?.path == step.path else { return nil }
-                return PushHTTPFixture.isSetUp || step.path != "/api/plugins/hermex-push/pairing" ? (500, .null) : nil
+                return PushHost.isSetUp || step.path != "/api/plugins/hermex-push/pairing" ? .json(500, .null) : nil
             }
             let registrar = FakePushRegistrar()
             let provisioner = makeProvisioner(server: serverA, registrar: registrar)
@@ -73,13 +73,13 @@ import XCTest
     func testThePairingRouteIsRetriedWhileTheHostComesBackFromItsRestart() async throws {
         let registrar = FakePushRegistrar()
         var attempts = 0
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             guard request.url?.path == "/api/plugins/hermex-push/pairing" else { return nil }
             attempts += 1
             switch attempts {
-            case 1: return PushHTTPFixture.pluginNotFound
-            case 2: return (404, .null)
-            case 3: return (409, .null)
+            case 1: return PushHost.pluginNotFound
+            case 2: return .json(404, .null)
+            case 3: return .json(409, .null)
             default: return nil
             }
         }
@@ -94,8 +94,8 @@ import XCTest
 
     func testAHostThatNeverAnswersFailsThePairingStepInsteadOfWaitingForever() async throws {
         let registrar = FakePushRegistrar()
-        PushHTTPFixture.handler = { request in
-            request.url?.path == "/api/plugins/hermex-push/pairing" ? PushHTTPFixture.pluginNotFound : nil
+        PushHost.handler = { request in
+            request.url?.path == "/api/plugins/hermex-push/pairing" ? PushHost.pluginNotFound : nil
         }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
 
@@ -108,11 +108,11 @@ import XCTest
 
     func testKeysTheRelayCouldNotUseFailInsteadOfPairingAPhoneThatCanNeverBeReached() async throws {
         let registrar = FakePushRegistrar()
-        PushHTTPFixture.isSetUp = true
-        PushHTTPFixture.handler = { request in
+        PushHost.isSetUp = true
+        PushHost.handler = { request in
             guard request.url?.path == "/api/plugins/hermex-push/pairing" else { return nil }
-            return (200, .object(["relay_url": .string(HermexPushPlugin.defaultRelayURL.absoluteString),
-                                  "install_key": .string("abc"), "preview_key": .string(PushHTTPFixture.previewKey)]))
+            return .json(200, .object(["relay_url": .string(HermexPushPlugin.defaultRelayURL.absoluteString),
+                                       "install_key": .string("abc"), "preview_key": .string(PushHost.previewKey)]))
         }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
 
@@ -120,18 +120,18 @@ import XCTest
 
         XCTAssertEqual(provisioner.failure?.message, HermexPushFailure.unusablePairing.errorDescription)
         XCTAssertNil(registrar.pairing(for: serverA))
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("/api/gateway/restart") },
+        XCTAssertFalse(PushHost.calls.contains { $0.contains("/api/gateway/restart") },
                        "Keys this build cannot read are reported, never repaired by a restart")
     }
 
     func testAHostThatOnlyLacksARelayAddressIsNotReinstalledOrRestarted() async throws {
         let registrar = FakePushRegistrar()
         var relaySet = false
-        PushHTTPFixture.isSetUp = true
-        PushHTTPFixture.handler = { request in
+        PushHost.isSetUp = true
+        PushHost.handler = { request in
             switch request.url?.path {
             case "/api/env": relaySet = true; return nil
-            case "/api/plugins/hermex-push/pairing": return relaySet ? nil : (409, .null)
+            case "/api/plugins/hermex-push/pairing": return relaySet ? nil : .json(409, .null)
             default: return nil
             }
         }
@@ -141,22 +141,22 @@ import XCTest
 
         XCTAssertNil(provisioner.failure)
         XCTAssertNotNil(registrar.pairing(for: serverA))
-        XCTAssertTrue(PushHTTPFixture.calls.contains("PUT https://a.example.com/api/env"))
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("agent-plugins") },
+        XCTAssertTrue(PushHost.calls.contains("PUT https://a.example.com/api/env"))
+        XCTAssertFalse(PushHost.calls.contains { $0.contains("agent-plugins") },
                        "A loaded plugin is not reinstalled to give it an address")
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("/api/gateway/restart") })
+        XCTAssertFalse(PushHost.calls.contains { $0.contains("/api/gateway/restart") })
     }
 
     func testAFreshHostAsksForADashboardRestartAndCheckAgainPairs() async throws {
         let registrar = FakePushRegistrar()
         var enabled = false
         var dashboardRestarted = false
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
             case "/api/dashboard/agent-plugins/hermex-push/enable": enabled = true; return nil
             case "/api/plugins/hermex-push/pairing":
                 if dashboardRestarted { return nil }
-                return enabled ? PushHTTPFixture.notMounted : PushHTTPFixture.pluginNotFound
+                return enabled ? PushHost.notMounted : PushHost.pluginNotFound
             default: return nil
             }
         }
@@ -168,29 +168,29 @@ import XCTest
         XCTAssertEqual(provisioner.pluginCard, .status(.setupNeedsRestart))
         XCTAssertNil(provisioner.pairing)
         XCTAssertEqual(registrar.actions, [])
-        XCTAssertEqual(PushHTTPFixture.calls.filter { $0.hasSuffix("/api/plugins/hermex-push/pairing") }.count, 2,
+        XCTAssertEqual(PushHost.calls.filter { $0.hasSuffix("/api/plugins/hermex-push/pairing") }.count, 2,
                        "An unmounted route is not retried: only a dashboard restart mounts it")
-        XCTAssertTrue(PushHTTPFixture.calls.contains("POST https://a.example.com/api/gateway/restart"))
+        XCTAssertTrue(PushHost.calls.contains("POST https://a.example.com/api/gateway/restart"))
 
         dashboardRestarted = true
-        PushHTTPFixture.clearCalls()
+        PushHost.clearCalls()
         await provisioner.checkPluginAgain()
 
         XCTAssertNil(provisioner.failure)
         XCTAssertNil(provisioner.pluginCard)
-        XCTAssertEqual(provisioner.pairing?.installKey, PushHTTPFixture.installKey)
+        XCTAssertEqual(provisioner.pairing?.installKey, PushHost.installKey)
         XCTAssertEqual(registrar.actions, ["enable a.example.com"])
-        XCTAssertEqual(PushHTTPFixture.calls.filter { $0.hasPrefix("POST") || $0.hasPrefix("PUT") },
+        XCTAssertEqual(PushHost.calls.filter { $0.hasPrefix("POST") || $0.hasPrefix("PUT") },
                        ["POST https://a.example.com/auth/password-login"], "Check again changes nothing on the host")
     }
 
     func testAPluginOnDiskButNotMountedAsksForARestartWithoutReinstalling() async throws {
-        for answer in [PushHTTPFixture.notMounted, PushHTTPFixture.headless] {
-            PushHTTPFixture.reset()
-            PushHTTPFixture.handler = { request in
+        for answer in [PushHost.notMounted, PushHost.headless] {
+            PushHost.reset()
+            PushHost.handler = { request in
                 switch request.url?.path {
                 case "/api/plugins/hermex-push/pairing": return answer
-                case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.4.0"))
+                case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: "0.4.0"))
                 default: return nil
                 }
             }
@@ -201,7 +201,7 @@ import XCTest
 
             XCTAssertNil(provisioner.failure)
             XCTAssertEqual(provisioner.pluginCard, .status(.setupNeedsRestart))
-            XCTAssertEqual(PushHTTPFixture.calls, [
+            XCTAssertEqual(PushHost.calls, [
                 "GET https://a.example.com/api/status",
                 "POST https://a.example.com/auth/password-login",
                 "GET https://a.example.com/api/auth/me",
@@ -214,14 +214,14 @@ import XCTest
 
     func testSetupOnAWebappThatNeedsARestartKnowsItIsAWebapp() async throws {
         var statuses = 0
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
             case "/api/status":
                 statuses += 1
-                return (200, .object(statuses == 1 ? ["auth_required": .bool(true), "auth_providers": .array([.string("basic")])]
-                                     : ["auth_required": .bool(true), "install_id": .string("fixture-install")]))
-            case "/api/plugins/hermex-push/pairing": return PushHTTPFixture.notMounted
-            case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.4.0"))
+                return .json(200, .object(statuses == 1 ? ["auth_required": .bool(true), "auth_providers": .array([.string("basic")])]
+                                          : ["auth_required": .bool(true), "install_id": .string("fixture-install")]))
+            case "/api/plugins/hermex-push/pairing": return PushHost.notMounted
+            case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: "0.4.0"))
             default: return nil
             }
         }
@@ -235,11 +235,11 @@ import XCTest
 
     func testAnUnmountedRouteWithNoPluginOnDiskInstallsIt() async throws {
         let registrar = FakePushRegistrar()
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
-            case "/api/plugins/hermex-push/pairing": return PushHTTPFixture.notMounted
+            case "/api/plugins/hermex-push/pairing": return PushHost.notMounted
             case "/api/dashboard/plugins/hub":
-                return (200, .object(["plugins": .array([.object(["name": .string("disk-cleanup"), "version": .string("1.0")])])]))
+                return .json(200, .object(["plugins": .array([.object(["name": .string("disk-cleanup"), "version": .string("1.0")])])]))
             default: return nil
             }
         }
@@ -249,22 +249,22 @@ import XCTest
 
         XCTAssertNil(provisioner.failure)
         XCTAssertEqual(provisioner.pluginCard, .status(.setupNeedsRestart))
-        XCTAssertTrue(PushHTTPFixture.calls.contains("POST https://a.example.com/api/dashboard/agent-plugins/install"))
-        XCTAssertTrue(PushHTTPFixture.calls.contains("POST https://a.example.com/api/gateway/restart"))
+        XCTAssertTrue(PushHost.calls.contains("POST https://a.example.com/api/dashboard/agent-plugins/install"))
+        XCTAssertTrue(PushHost.calls.contains("POST https://a.example.com/api/gateway/restart"))
     }
 
     func testAFailedCheckIsReportedInsteadOfReconfiguringTheHost() async throws {
-        let notFound = (404, BotJSON.object(["detail": .string("Not Found")]))
-        let rows: [(name: String, pairing: (Int, BotJSON), hub: (Int, BotJSON)?, status: String)] = [
-            ("unreadable hub", PushHTTPFixture.notMounted, (200, .object(["error": .string("hub unavailable")])), "404"),
+        let notFound = HermesHostFixture.Reply.json(404, .object(["detail": .string("Not Found")]))
+        let rows: [(name: String, pairing: HermesHostFixture.Reply, hub: HermesHostFixture.Reply?, status: String)] = [
+            ("unreadable hub", PushHost.notMounted, .json(200, .object(["error": .string("hub unavailable")])), "404"),
             ("unknown missing route", notFound, nil, "404"),
-            ("host error", (500, .null), nil, "500")
+            ("host error", .json(500, .null), nil, "500")
         ]
         for row in rows {
             let registrar = FakePushRegistrar()
-            PushHTTPFixture.reset()
-            PushHTTPFixture.isSetUp = true
-            PushHTTPFixture.handler = { request in
+            PushHost.reset()
+            PushHost.isSetUp = true
+            PushHost.handler = { request in
                 switch request.url?.path {
                 case "/api/plugins/hermex-push/pairing": return row.pairing
                 case "/api/dashboard/plugins/hub": return row.hub
@@ -277,7 +277,7 @@ import XCTest
 
             XCTAssertEqual(provisioner.failure?.title, HermexPushProvisioner.Step.pair.title, row.name)
             XCTAssertTrue(try XCTUnwrap(provisioner.failure?.message, row.name).contains(row.status), row.name)
-            XCTAssertFalse(PushHTTPFixture.calls.contains {
+            XCTAssertFalse(PushHost.calls.contains {
                 $0.contains("/api/env") || $0.contains("agent-plugins") || $0.contains("/api/gateway/restart")
             }, "\(row.name): must not replace a self-hosted relay address or interrupt work running there")
             XCTAssertNil(provisioner.pluginCard, row.name)
@@ -287,25 +287,25 @@ import XCTest
 
     func testAHostThatIsAlreadySetUpPairsWithoutInstallingOrRestartingIt() async throws {
         let registrar = FakePushRegistrar()
-        PushHTTPFixture.isSetUp = true
-        PushHTTPFixture.handler = { _ in nil }
+        PushHost.isSetUp = true
+        PushHost.handler = { _ in nil }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
 
         await provisioner.enable()
 
         XCTAssertNil(provisioner.failure)
         XCTAssertNotNil(registrar.pairing(for: serverA))
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("/api/env") },
+        XCTAssertFalse(PushHost.calls.contains { $0.contains("/api/env") },
                        "A host that names its own relay keeps it")
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("agent-plugins") })
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("/api/gateway/restart") },
+        XCTAssertFalse(PushHost.calls.contains { $0.contains("agent-plugins") })
+        XCTAssertFalse(PushHost.calls.contains { $0.contains("/api/gateway/restart") },
                        "Nothing is interrupted on a host that is already set up")
     }
 
     func testPermissionRevokedDuringSetupSaysNotificationsAreOffAndLeavesNothingPaired() async throws {
         let registrar = FakePushRegistrar()
         registrar.enableError = PushRegistrarError.permissionDenied
-        PushHTTPFixture.handler = { _ in nil }
+        PushHost.handler = { _ in nil }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
 
         await provisioner.enable()
@@ -322,11 +322,11 @@ import XCTest
     func testAHostReportingAnotherInstallIDIsNeverSignedInOrChanged() async throws {
         let saved = String(repeating: "a", count: 32)
         for (live, refused) in [(String(repeating: "b", count: 32), true), (saved, false)] {
-            PushHTTPFixture.reset()
-            PushHTTPFixture.handler = { request in
+            PushHost.reset()
+            PushHost.handler = { request in
                 guard request.url?.path == "/api/status" else { return nil }
-                return (200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")]),
-                                      "install_id": .string(live)]))
+                return .json(200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")]),
+                                           "install_id": .string(live)]))
             }
             let registrar = FakePushRegistrar()
             let provisioner = makeProvisioner(server: serverA, registrar: registrar, installID: saved)
@@ -335,7 +335,7 @@ import XCTest
 
             if refused {
                 XCTAssertEqual(provisioner.failure?.message, BotFailure.differentHost.localizedDescription)
-                XCTAssertEqual(PushHTTPFixture.calls, ["GET https://a.example.com/api/status"],
+                XCTAssertEqual(PushHost.calls, ["GET https://a.example.com/api/status"],
                                "No password or change reaches the other host")
                 XCTAssertEqual(registrar.actions, [])
             } else {
@@ -348,8 +348,8 @@ import XCTest
     func testDeniedPermissionStopsSetupBeforeAnyHostCall() async throws {
         let unknown = try XCTUnwrap(UNAuthorizationStatus(rawValue: 99))
         for (status, grants) in [(UNAuthorizationStatus.denied, true), (.notDetermined, false), (unknown, true)] {
-            PushHTTPFixture.reset()
-            PushHTTPFixture.handler = { _ in nil }
+            PushHost.reset()
+            PushHost.handler = { _ in nil }
             let registrar = FakePushRegistrar()
             let permission = FakeNotificationPermission(status: status, grants: grants)
             let provisioner = makeProvisioner(server: serverA, registrar: registrar, notifications: permission)
@@ -360,7 +360,7 @@ import XCTest
             XCTAssertEqual(provisioner.phase, .idle)
             XCTAssertNil(provisioner.failure)
             XCTAssertFalse(provisioner.showsSteps, "Nothing ran, so there are no steps to show")
-            XCTAssertEqual(PushHTTPFixture.calls, [], "The host is never touched for a phone that cannot show a push")
+            XCTAssertEqual(PushHost.calls, [], "The host is never touched for a phone that cannot show a push")
             XCTAssertEqual(registrar.actions, [])
             XCTAssertEqual(permission.requests, status == .notDetermined ? 1 : 0,
                            "iOS is asked only when it has never been asked")
@@ -369,7 +369,7 @@ import XCTest
 
     func testAFirstRunAsksForPermissionBeforeAnyHostStep() async throws {
         let registrar = FakePushRegistrar()
-        PushHTTPFixture.handler = { _ in nil }
+        PushHost.handler = { _ in nil }
         let permission = FakeNotificationPermission(status: .notDetermined, grants: true)
         let provisioner = makeProvisioner(server: serverA, registrar: registrar, notifications: permission)
         var phaseDuringPrompt: HermexPushProvisioner.Phase?
@@ -387,12 +387,12 @@ import XCTest
         XCTAssertFalse(provisioner.notificationsOff)
         XCTAssertNil(provisioner.failure)
         XCTAssertNotNil(registrar.pairing(for: serverA))
-        XCTAssertTrue(PushHTTPFixture.calls.contains("POST https://a.example.com/api/gateway/restart"))
+        XCTAssertTrue(PushHost.calls.contains("POST https://a.example.com/api/gateway/restart"))
     }
 
     func testAllowingNotificationsInSettingsClearsTheNoticeWithoutRerunningSetup() async throws {
         let registrar = FakePushRegistrar()
-        PushHTTPFixture.handler = { _ in nil }
+        PushHost.handler = { _ in nil }
         let permission = FakeNotificationPermission(status: .denied)
         let provisioner = makeProvisioner(server: serverA, registrar: registrar, notifications: permission)
         await provisioner.enable()
@@ -403,13 +403,13 @@ import XCTest
 
         XCTAssertFalse(provisioner.notificationsOff)
         XCTAssertEqual(provisioner.phase, .idle)
-        XCTAssertEqual(PushHTTPFixture.calls, [])
+        XCTAssertEqual(PushHost.calls, [])
         XCTAssertEqual(registrar.actions, [], "Setup stays behind its confirmation")
     }
 
     func testAPairedServerSaysNotificationsAreOffWhenPermissionIsLaterDenied() async throws {
         let registrar = FakePushRegistrar()
-        PushHTTPFixture.handler = { _ in nil }
+        PushHost.handler = { _ in nil }
         let permission = FakeNotificationPermission(status: .authorized)
         let paired = makeProvisioner(server: serverA, registrar: registrar, notifications: permission)
         await paired.enable()
@@ -427,37 +427,37 @@ import XCTest
     }
 
     func testOnlyAnUnreachableHostAtSignInSaysItCouldNotBeReached() async throws {
-        PushHTTPFixture.isUnreachable = true
+        PushHost.isUnreachable = true
         let unreachable = makeProvisioner(server: serverA, registrar: FakePushRegistrar())
         await unreachable.enable()
         XCTAssertEqual(unreachable.failure, HermexPushProvisioner.Failure(
             title: "Sign in to Hermes",
             message: "Could not reach this Hermes host. Check the connection, then try again."))
 
-        PushHTTPFixture.reset()
-        PushHTTPFixture.handler = { request in
-            request.url?.path == "/api/status" ? (200, .object(["version": .string("0.21.5")])) : nil
+        PushHost.reset()
+        PushHost.handler = { request in
+            request.url?.path == "/api/status" ? .json(200, .object(["version": .string("0.21.5")])) : nil
         }
         let unknown = makeProvisioner(server: serverA, registrar: FakePushRegistrar())
         await unknown.enable()
         XCTAssertEqual(unknown.failure, HermexPushProvisioner.Failure(
             title: "Sign in to Hermes",
             message: "This Hermes host doesn’t offer the password sign-in push setup needs."))
-        XCTAssertEqual(PushHTTPFixture.calls, ["GET https://a.example.com/api/status"])
+        XCTAssertEqual(PushHost.calls, ["GET https://a.example.com/api/status"])
     }
 
     func testDisableStopsTheHostSendingBeforeDroppingThisPhone() async throws {
         let registrar = FakePushRegistrar()
-        PushHTTPFixture.handler = { _ in nil }
+        PushHost.handler = { _ in nil }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
         await provisioner.enable()
-        PushHTTPFixture.clearCalls()
+        PushHost.clearCalls()
         registrar.clearActions()
 
         await provisioner.disable()
 
         XCTAssertNil(provisioner.failure)
-        XCTAssertEqual(PushHTTPFixture.calls, [
+        XCTAssertEqual(PushHost.calls, [
             "GET https://a.example.com/api/status",
             "POST https://a.example.com/auth/password-login",
             "GET https://a.example.com/api/auth/me",
@@ -472,14 +472,14 @@ import XCTest
         let registrar = try await pairedRegistrar(serverA)
         try await registrar.enable(try XCTUnwrap(registrar.pairing(for: serverA)), for: serverB)
         registrar.clearActions()
-        PushHTTPFixture.handler = { _ in nil }
-        PushHTTPFixture.clearCalls()
+        PushHost.handler = { _ in nil }
+        PushHost.clearCalls()
         let first = makeProvisioner(server: serverA, registrar: registrar)
 
         await first.disable()
 
         XCTAssertNil(first.failure)
-        XCTAssertEqual(PushHTTPFixture.calls, [])
+        XCTAssertEqual(PushHost.calls, [])
         XCTAssertEqual(registrar.actions, ["disable a.example.com"])
         XCTAssertNil(first.pairing)
         XCTAssertNotNil(registrar.pairing(for: serverB))
@@ -488,59 +488,49 @@ import XCTest
         await last.disable()
 
         XCTAssertNil(last.failure)
-        XCTAssertEqual(PushHTTPFixture.calls.last, "POST https://a.example.com/api/dashboard/agent-plugins/hermex-push/disable")
+        XCTAssertEqual(PushHost.calls.last, "POST https://a.example.com/api/dashboard/agent-plugins/hermex-push/disable")
         XCTAssertEqual(registrar.actions, ["disable a.example.com", "disable b.example.com"])
     }
 
     func testDisableLeavesTheHostPluginOnWhenAnotherEntryPairsDuringSignIn() async throws {
         let registrar = try await pairedRegistrar(serverA)
         let shared = try XCTUnwrap(registrar.pairing(for: serverA))
-        PushHTTPFixture.handler = { _ in nil }
-        let held = expectation(description: "Sign-in held")
-        var pending: PushHTTPFixture?
-        PushHTTPFixture.holdResponse = { fixture in
-            guard fixture.request.url?.path == "/auth/password-login" else { return false }
-            pending = fixture
-            held.fulfill()
-            return true
-        }
+        PushHost.handler = { _ in nil }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
 
-        let disabling = Task { await provisioner.disable() }
-        await fulfillment(of: [held], timeout: 5)
-        PushHTTPFixture.holdResponse = nil
+        let disabling = await park("/auth/password-login") { await provisioner.disable() }
         try await registrar.enable(shared, for: serverB)
         registrar.clearActions()
-        try XCTUnwrap(pending).respond(status: 200, value: .object(["result": .string("ok")]))
+        HermesHostFixture.releaseParked()
         await disabling.value
 
         XCTAssertNil(provisioner.failure)
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("/api/dashboard/agent-plugins/") },
+        XCTAssertFalse(PushHost.calls.contains { $0.contains("/api/dashboard/agent-plugins/") },
                        "The plugin now serves the other entry and stays on")
         XCTAssertEqual(registrar.actions, ["disable a.example.com"])
         XCTAssertNil(provisioner.pairing)
-        XCTAssertEqual(registrar.pairing(for: serverB)?.installKey, PushHTTPFixture.installKey)
+        XCTAssertEqual(registrar.pairing(for: serverB)?.installKey, PushHost.installKey)
     }
 
     func testDisableChangesNothingWhenTheKeychainCantListTheOtherEntries() async throws {
         struct KeychainFailure: Error {}
         let registrar = try await pairedRegistrar(serverA)
         registrar.sharesError = KeychainFailure()
-        PushHTTPFixture.handler = { _ in nil }
-        PushHTTPFixture.clearCalls()
+        PushHost.handler = { _ in nil }
+        PushHost.clearCalls()
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
 
         await provisioner.disable()
 
         XCTAssertEqual(provisioner.failure?.title, "Disable the plugin")
-        XCTAssertEqual(PushHTTPFixture.calls, [])
+        XCTAssertEqual(PushHost.calls, [])
         XCTAssertEqual(registrar.actions, [])
         XCTAssertNotNil(provisioner.pairing)
     }
 
     func testDisableKeepsThePairingWhenTheRelayRefusesSoTheUserCanRetry() async throws {
         let registrar = FakePushRegistrar()
-        PushHTTPFixture.handler = { _ in nil }
+        PushHost.handler = { _ in nil }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
         await provisioner.enable()
         registrar.disableError = PushRelayError.http(statusCode: 503)
@@ -555,7 +545,7 @@ import XCTest
     func testAConnectionRemovedWhileSettingUpKeepsItsTeardownFinal() async throws {
         let registrar = FakePushRegistrar()
         var isConnected = true
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             if request.url?.path == "/api/gateway/restart" { isConnected = false }
             return nil
         }
@@ -721,13 +711,13 @@ import XCTest
 
     func testThePairingRouteAndTheHubReportPluginVersionsTolerantly() throws {
         let version = try XCTUnwrap(HermexPluginVersion("0.3.0"))
-        XCTAssertEqual(HermexPushPlugin.loadedVersion(PushHTTPFixture.pairingBody(version: "0.3.0")), version)
-        for body in [PushHTTPFixture.pairingBody(version: nil), .object(["plugin_version": .number(3)]),
-                     PushHTTPFixture.pairingBody(version: "0.3.x"), PushHTTPFixture.pairingBody(version: "")] {
+        XCTAssertEqual(HermexPushPlugin.loadedVersion(PushHost.pairingBody(version: "0.3.0")), version)
+        for body in [PushHost.pairingBody(version: nil), .object(["plugin_version": .number(3)]),
+                     PushHost.pairingBody(version: "0.3.x"), PushHost.pairingBody(version: "")] {
             XCTAssertNil(HermexPushPlugin.loadedVersion(body), "\(body)")
         }
-        XCTAssertEqual(try HermexPushPlugin.pairing(PushHTTPFixture.pairingBody(version: "0.3.0")).installKey,
-                       PushHTTPFixture.installKey)
+        XCTAssertEqual(try HermexPushPlugin.pairing(PushHost.pairingBody(version: "0.3.0")).installKey,
+                       PushHost.installKey)
 
         let hub = BotJSON.object(["plugins": .array([
             .object(["name": .string("other"), "version": .string("9.0.0")]),
@@ -757,10 +747,10 @@ import XCTest
 
     func testSettingsReadsAPairedHostAndOffersAnUpdateForAnOlderPlugin() async throws {
         let registrar = try await pairedRegistrar(serverA)
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
-            case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: nil))
-            case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.1.0"))
+            case "/api/plugins/hermex-push/pairing": return .json(200, PushHost.pairingBody(version: nil))
+            case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: "0.1.0"))
             default: return nil
             }
         }
@@ -772,7 +762,7 @@ import XCTest
         XCTAssertEqual(provisioner.pluginCard, .status(.available(loaded: nil)))
         XCTAssertEqual(offers.offer(for: serverA)?.kind, .required(loaded: nil))
         XCTAssertNil(offers.offer(for: serverB))
-        XCTAssertEqual(PushHTTPFixture.calls, [
+        XCTAssertEqual(PushHost.calls, [
             "GET https://a.example.com/api/status",
             "POST https://a.example.com/auth/password-login",
             "GET https://a.example.com/api/auth/me",
@@ -785,21 +775,21 @@ import XCTest
     func testAHostOnTheNewestPluginIsReadOnceAndShowsNoCard() async throws {
         let registrar = try await pairedRegistrar(serverA)
         let newest = newest
-        PushHTTPFixture.handler = { request in
-            request.url?.path == "/api/plugins/hermex-push/pairing" ? (200, PushHTTPFixture.pairingBody(version: newest)) : nil
+        PushHost.handler = { request in
+            request.url?.path == "/api/plugins/hermex-push/pairing" ? .json(200, PushHost.pairingBody(version: newest)) : nil
         }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
 
         await provisioner.checkPlugin()
 
         XCTAssertNil(provisioner.pluginCard)
-        XCTAssertEqual(PushHTTPFixture.calls.filter { $0.contains("/api/plugins/hermex-push/pairing") }.count, 1)
-        XCTAssertFalse(PushHTTPFixture.calls.contains { $0.contains("/plugins/hub") },
+        XCTAssertEqual(PushHost.calls.filter { $0.contains("/api/plugins/hermex-push/pairing") }.count, 1)
+        XCTAssertFalse(PushHost.calls.contains { $0.contains("/plugins/hub") },
                        "The hub is read only for a plugin that is behind")
 
-        PushHTTPFixture.clearCalls()
+        PushHost.clearCalls()
         await makeProvisioner(server: serverB, registrar: registrar).checkPlugin()
-        XCTAssertEqual(PushHTTPFixture.calls, [], "A server without push is not checked")
+        XCTAssertEqual(PushHost.calls, [], "A server without push is not checked")
     }
 
     func testAHostReportedUpdateIsOfferedForThatServerUntilTheNewPluginIsLoaded() async throws {
@@ -807,8 +797,8 @@ import XCTest
         let minimum = HermexPushPlugin.minimumVersion
         let next = try XCTUnwrap(HermexPluginVersion("99.0.0"))
         var loaded = minimum.description
-        PushHTTPFixture.handler = { request in
-            request.url?.path == "/api/plugins/hermex-push/pairing" ? (200, PushHTTPFixture.pairingBody(version: loaded)) : nil
+        PushHost.handler = { request in
+            request.url?.path == "/api/plugins/hermex-push/pairing" ? .json(200, PushHost.pairingBody(version: loaded)) : nil
         }
         var listing = HermexPushHostListing(installed: minimum, updateTarget: "abc123")
         let offers = HermexPushUpdateOffers(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)))
@@ -835,8 +825,8 @@ import XCTest
         let minimum = HermexPushPlugin.minimumVersion
         let next = try XCTUnwrap(HermexPluginVersion("99.0.0"))
         var loaded = minimum.description
-        PushHTTPFixture.handler = { request in
-            request.url?.path == "/api/plugins/hermex-push/pairing" ? (200, PushHTTPFixture.pairingBody(version: loaded)) : nil
+        PushHost.handler = { request in
+            request.url?.path == "/api/plugins/hermex-push/pairing" ? .json(200, PushHost.pairingBody(version: loaded)) : nil
         }
         let offers = HermexPushUpdateOffers(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)))
         let provisioner = makeProvisioner(server: serverA, registrar: registrar, released: { next }, offers: offers)
@@ -875,8 +865,8 @@ import XCTest
     func testAnUnpairedServerNeverAsksGitHub() async throws {
         let registrar = FakePushRegistrar()
         let minimum = HermexPushPlugin.minimumVersion
-        PushHTTPFixture.handler = { request in
-            request.url?.path == "/api/plugins/hermex-push/pairing" ? (200, PushHTTPFixture.pairingBody(version: minimum.description)) : nil
+        PushHost.handler = { request in
+            request.url?.path == "/api/plugins/hermex-push/pairing" ? .json(200, PushHost.pairingBody(version: minimum.description)) : nil
         }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar, released: {
             XCTFail("Only a paired server reads the release from GitHub")
@@ -891,32 +881,22 @@ import XCTest
     func testASessionsReadThatLandsAfterSettingsCheckedCannotRestoreItsOffer() async throws {
         let registrar = try await pairedRegistrar(serverA)
         var loaded = "0.1.0"
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
-            case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: loaded))
-            case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.1.0"))
+            case "/api/plugins/hermex-push/pairing": return .json(200, PushHost.pairingBody(version: loaded))
+            case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: "0.1.0"))
             default: return nil
             }
         }
         let offers = HermexPushUpdateOffers(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)))
         let sessions = makeProvisioner(server: serverA, registrar: registrar, offers: offers)
         let settings = makeProvisioner(server: serverA, registrar: registrar, offers: offers)
-        let held = expectation(description: "Sessions read held")
-        var pending: PushHTTPFixture?
-        PushHTTPFixture.holdResponse = { fixture in
-            guard fixture.request.url?.path == "/api/plugins/hermex-push/pairing" else { return false }
-            pending = fixture
-            held.fulfill()
-            return true
-        }
-        let passive = Task { await sessions.checkPlugin() }
-        await fulfillment(of: [held], timeout: 5)
-        PushHTTPFixture.holdResponse = nil
+        let passive = await park("/api/plugins/hermex-push/pairing") { await sessions.checkPlugin() }
         loaded = HermexPushPlugin.minimumVersion.description
 
         await settings.checkPlugin()
         XCTAssertNil(offers.offer(for: serverA))
-        try XCTUnwrap(pending).respond(status: 200, value: PushHTTPFixture.pairingBody(version: "0.1.0"))
+        HermesHostFixture.releaseParked(.json(200, PushHost.pairingBody(version: "0.1.0")))
         await passive.value
 
         XCTAssertNil(offers.offer(for: serverA), "The older read never brings the card back")
@@ -925,10 +905,10 @@ import XCTest
     func testAnUpdateBeforePairingOffersNothingOutsideSettings() async throws {
         let registrar = FakePushRegistrar()
         let minimum = HermexPushPlugin.minimumVersion.description
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
-            case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: "0.1.0"))
-            case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: minimum))
+            case "/api/plugins/hermex-push/pairing": return .json(200, PushHost.pairingBody(version: "0.1.0"))
+            case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: minimum))
             default: return nil
             }
         }
@@ -944,12 +924,12 @@ import XCTest
     func testAPairedHostWhosePluginIsOnDiskButNotLoadedAsksForARestart() async throws {
         let registrar = try await pairedRegistrar(serverA)
         let newest = newest
-        var pairing = PushHTTPFixture.notMounted
+        var pairing = PushHost.notMounted
         var onDisk = newest
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
             case "/api/plugins/hermex-push/pairing": return pairing
-            case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: onDisk))
+            case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: onDisk))
             default: return nil
             }
         }
@@ -963,24 +943,24 @@ import XCTest
         XCTAssertNil(provisioner.failure, "Not \"refused the step (HTTP 404)\"")
         XCTAssertEqual(registrar.actions, [], "Check again on a paired host only reads")
 
-        pairing = (200, PushHTTPFixture.pairingBody(version: "0.4.0"))
+        pairing = .json(200, PushHost.pairingBody(version: "0.4.0"))
         onDisk = "0.4.0"
         await provisioner.checkPluginAgain()
         XCTAssertEqual(provisioner.pluginCard, .status(.available(loaded: HermexPluginVersion("0.4.0"))))
     }
 
     func testCompanionRoutesListWhatTheDashboardMountedAndA404ClosesTheGate() async throws {
-        var answer: (Int, BotJSON) = (200, .object([
+        var answer: HermesHostFixture.Reply = .json(200, .object([
             "plugin_version": .string("0.5.0"),
             "routes": .array([.string("GET /capabilities"), .string("GET /pairing"), .string("POST /restart"), .number(7)]),
             "added_later": .bool(true)
         ]))
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             request.url?.path == "/api/plugins/hermex-push/capabilities" ? answer : nil
         }
         let connection = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://a.example.com")!,
                                        username: "user", password: "secret")
-        let client = BotDashboardClient(http: HermesConnection(connection: connection, configuration: PushHTTPFixture.configuration()))
+        let client = BotDashboardClient(http: HermesConnection(connection: connection, configuration: PushHost.configuration()))
 
         let routes = try await client.companionRoutes()
         XCTAssertEqual(routes.pluginVersion, HermexPluginVersion("0.5.0"))
@@ -988,38 +968,36 @@ import XCTest
         XCTAssertFalse(routes.supports("POST /git/pull"))
         XCTAssertEqual(routes.routes.count, 3, "An entry that isn't a string is skipped")
 
-        for missing in [PushHTTPFixture.notMounted, PushHTTPFixture.pluginNotFound, PushHTTPFixture.headless, (404, .null)] {
+        for missing in [PushHost.notMounted, PushHost.pluginNotFound, PushHost.headless, .json(404, .null)] {
             answer = missing
             let closed = try await client.companionRoutes()
             XCTAssertEqual(closed, .closed, "\(missing)")
         }
 
-        answer = (500, .null)
-        do { _ = try await client.companionRoutes(); XCTFail("A server error is not a closed gate") } catch {
-            XCTAssertEqual(error as? BotFailure, .rejected(500))
-        }
+        answer = .json(500, .null)
+        await XCTAssertThrowsErrorAsync(try await client.companionRoutes(), BotFailure.rejected(500), "A server error is not a closed gate")
     }
 
     func testUpdatingReinstallsRestartsAndReadsTheNewlyLoadedVersion() async throws {
         let registrar = try await pairedRegistrar(serverA)
         let newest = newest
         var restarted = false
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
             case "/api/gateway/restart": restarted = true; return nil
-            case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: restarted ? newest : "0.2.0"))
-            case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.2.0"))
+            case "/api/plugins/hermex-push/pairing": return .json(200, PushHost.pairingBody(version: restarted ? newest : "0.2.0"))
+            case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: "0.2.0"))
             default: return nil
             }
         }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
         await provisioner.checkPlugin()
         XCTAssertEqual(provisioner.pluginCard, .status(.available(loaded: HermexPluginVersion("0.2.0"))))
-        PushHTTPFixture.clearCalls()
+        PushHost.clearCalls()
 
         await provisioner.updatePlugin()
 
-        XCTAssertEqual(PushHTTPFixture.calls, [
+        XCTAssertEqual(PushHost.calls, [
             "GET https://a.example.com/api/status",
             "POST https://a.example.com/auth/password-login",
             "GET https://a.example.com/api/auth/me",
@@ -1028,7 +1006,7 @@ import XCTest
             "POST https://a.example.com/api/gateway/restart",
             "GET https://a.example.com/api/plugins/hermex-push/pairing"
         ])
-        let install = PushHTTPFixture.body(of: "POST https://a.example.com/api/dashboard/agent-plugins/install")
+        let install = PushHost.body(of: "POST https://a.example.com/api/dashboard/agent-plugins/install")
         XCTAssertEqual(install["identifier"].text, "https://github.com/uzairansaruzi/hermex-push.git/plugin")
         XCTAssertEqual(install["force"].flag, true, "A reinstall over the loaded copy, cloned again from main")
         XCTAssertEqual(install["enable"].flag, true)
@@ -1046,12 +1024,12 @@ import XCTest
         let newest = newest
         var installed = false
         var dashboardRestarted = false
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
             case "/api/dashboard/agent-plugins/install": installed = true; return nil
             case "/api/plugins/hermex-push/pairing":
-                return (200, PushHTTPFixture.pairingBody(version: dashboardRestarted ? newest : nil))
-            case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: installed ? newest : "0.1.0"))
+                return .json(200, PushHost.pairingBody(version: dashboardRestarted ? newest : nil))
+            case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: installed ? newest : "0.1.0"))
             default: return nil
             }
         }
@@ -1067,11 +1045,11 @@ import XCTest
         XCTAssertEqual(reopened.pluginCard, .status(.restartNeeded(loaded: nil, hostOffersRestart: true)))
 
         dashboardRestarted = true
-        PushHTTPFixture.clearCalls()
+        PushHost.clearCalls()
         await reopened.checkPluginAgain()
 
         XCTAssertEqual(reopened.pluginCard, .status(.upToDate(HermexPushPlugin.minimumVersion)))
-        XCTAssertEqual(PushHTTPFixture.calls, [
+        XCTAssertEqual(PushHost.calls, [
             "GET https://a.example.com/api/status",
             "POST https://a.example.com/auth/password-login",
             "GET https://a.example.com/api/auth/me",
@@ -1081,16 +1059,16 @@ import XCTest
 
     func testAFailedReinstallTurnsThePluginBackOnAndInterruptsNothing() async throws {
         let registrar = try await pairedRegistrar(serverA)
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
-            case "/api/dashboard/agent-plugins/install": return (400, .null)
-            case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: nil))
+            case "/api/dashboard/agent-plugins/install": return .json(400, .null)
+            case "/api/plugins/hermex-push/pairing": return .json(200, PushHost.pairingBody(version: nil))
             default: return nil
             }
         }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
         await provisioner.checkPlugin()
-        PushHTTPFixture.clearCalls()
+        PushHost.clearCalls()
 
         await provisioner.updatePlugin()
 
@@ -1098,7 +1076,7 @@ import XCTest
             title: "Couldn’t reinstall the plugin",
             message: "This Hermes host refused the step (HTTP 400). Check the host’s logs, then try again.",
             remedy: .retryUpdate)))
-        XCTAssertEqual(PushHTTPFixture.calls.suffix(3), [
+        XCTAssertEqual(PushHost.calls.suffix(3), [
             "POST https://a.example.com/api/dashboard/agent-plugins/hermex-push/disable",
             "POST https://a.example.com/api/dashboard/agent-plugins/install",
             "POST https://a.example.com/api/dashboard/agent-plugins/hermex-push/enable"
@@ -1110,11 +1088,11 @@ import XCTest
 
     func testAnUpdateThatCannotTurnThePluginBackOnSaysPushStopsAtTheNextRestart() async throws {
         let registrar = try await pairedRegistrar(serverA)
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
-            case "/api/dashboard/agent-plugins/install": return (400, .null)
-            case "/api/dashboard/agent-plugins/hermex-push/enable": return (502, .null)
-            case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: nil))
+            case "/api/dashboard/agent-plugins/install": return .json(400, .null)
+            case "/api/dashboard/agent-plugins/hermex-push/enable": return .json(502, .null)
+            case "/api/plugins/hermex-push/pairing": return .json(200, PushHost.pairingBody(version: nil))
             default: return nil
             }
         }
@@ -1132,21 +1110,21 @@ import XCTest
     func testATurnOffThatFailsIsUndoneBeforeAnythingIsInstalled() async throws {
         let registrar = try await pairedRegistrar(serverA)
         var enableFails = false
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
-            case "/api/dashboard/agent-plugins/hermex-push/disable": return (504, .null)
-            case "/api/dashboard/agent-plugins/hermex-push/enable": return enableFails ? (502, .null) : nil
-            case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: nil))
+            case "/api/dashboard/agent-plugins/hermex-push/disable": return .json(504, .null)
+            case "/api/dashboard/agent-plugins/hermex-push/enable": return enableFails ? .json(502, .null) : nil
+            case "/api/plugins/hermex-push/pairing": return .json(200, PushHost.pairingBody(version: nil))
             default: return nil
             }
         }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
         await provisioner.checkPlugin()
-        PushHTTPFixture.clearCalls()
+        PushHost.clearCalls()
 
         await provisioner.updatePlugin()
 
-        XCTAssertEqual(PushHTTPFixture.calls.suffix(2), [
+        XCTAssertEqual(PushHost.calls.suffix(2), [
             "POST https://a.example.com/api/dashboard/agent-plugins/hermex-push/disable",
             "POST https://a.example.com/api/dashboard/agent-plugins/hermex-push/enable"
         ], "Turned back on, and nothing installed")
@@ -1165,14 +1143,14 @@ import XCTest
         let registrar = FakePushRegistrar()
         let newest = newest
         var restarted = false
-        PushHTTPFixture.isSetUp = true
-        PushHTTPFixture.handler = { request in
+        PushHost.isSetUp = true
+        PushHost.handler = { request in
             switch request.url?.path {
             case "/api/gateway/restart": restarted = true; return nil
             case "/api/plugins/hermex-push/pairing":
-                return (200, restarted ? PushHTTPFixture.pairingBody(version: newest)
-                             : .object(["relay_url": .string(HermexPushPlugin.defaultRelayURL.absoluteString),
-                                        "install_key": .string("abc"), "preview_key": .string(PushHTTPFixture.previewKey)]))
+                return .json(200, restarted ? PushHost.pairingBody(version: newest)
+                                  : .object(["relay_url": .string(HermexPushPlugin.defaultRelayURL.absoluteString),
+                                             "install_key": .string("abc"), "preview_key": .string(PushHost.previewKey)]))
             default: return nil
             }
         }
@@ -1197,15 +1175,15 @@ import XCTest
         let newest = newest
         var installFails = true
         var pairingFails = false
-        PushHTTPFixture.isSetUp = true
-        PushHTTPFixture.handler = { request in
+        PushHost.isSetUp = true
+        PushHost.handler = { request in
             switch request.url?.path {
-            case "/api/dashboard/agent-plugins/install": return installFails ? (500, .null) : nil
+            case "/api/dashboard/agent-plugins/install": return installFails ? .json(500, .null) : nil
             case "/api/plugins/hermex-push/pairing":
-                return pairingFails ? (500, .null)
-                    : (200, .object(["relay_url": .string(HermexPushPlugin.defaultRelayURL.absoluteString),
-                                     "install_key": .string("abc"), "preview_key": .string(PushHTTPFixture.previewKey)]))
-            case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: newest))
+                return pairingFails ? .json(500, .null)
+                    : .json(200, .object(["relay_url": .string(HermexPushPlugin.defaultRelayURL.absoluteString),
+                                          "install_key": .string("abc"), "preview_key": .string(PushHost.previewKey)]))
+            case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: newest))
             default: return nil
             }
         }
@@ -1239,11 +1217,11 @@ import XCTest
         let newest = newest
         var restarted = false
         var pairingStatus = 200
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
             case "/api/gateway/restart": restarted = true; pairingStatus = 500; return nil
             case "/api/plugins/hermex-push/pairing":
-                return (pairingStatus, PushHTTPFixture.pairingBody(version: restarted ? newest : "0.2.0"))
+                return .json(pairingStatus, PushHost.pairingBody(version: restarted ? newest : "0.2.0"))
             default: return nil
             }
         }
@@ -1264,11 +1242,11 @@ import XCTest
         XCTAssertNil(provisioner.failure)
 
         pairingStatus = 200
-        PushHTTPFixture.clearCalls()
+        PushHost.clearCalls()
         await provisioner.checkPluginAgain()
 
         XCTAssertEqual(provisioner.pluginCard, .status(.upToDate(HermexPushPlugin.minimumVersion)))
-        XCTAssertEqual(PushHTTPFixture.calls, [
+        XCTAssertEqual(PushHost.calls, [
             "GET https://a.example.com/api/status",
             "POST https://a.example.com/auth/password-login",
             "GET https://a.example.com/api/auth/me",
@@ -1278,8 +1256,8 @@ import XCTest
 
     func testTurningNotificationsOffDropsThePluginUpdate() async throws {
         let registrar = try await pairedRegistrar(serverA)
-        PushHTTPFixture.handler = { request in
-            request.url?.path == "/api/plugins/hermex-push/pairing" ? (200, PushHTTPFixture.pairingBody(version: nil)) : nil
+        PushHost.handler = { request in
+            request.url?.path == "/api/plugins/hermex-push/pairing" ? .json(200, PushHost.pairingBody(version: nil)) : nil
         }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar)
         await provisioner.checkPlugin()
@@ -1296,17 +1274,17 @@ import XCTest
     func testARestartIsNeverResentToAHostThatTurnedOutToBeAWebapp() async throws {
         let registrar = try await pairedRegistrar(serverA)
         var restarts = 0, webappStatuses = 0
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
             case "/api/plugins/hermex-push/restart":
                 restarts += 1
-                return (401, .null)
+                return .json(401, .null)
             case "/api/status" where restarts > 0:
                 webappStatuses += 1
-                return (200, .object(webappStatuses == 1 ? ["auth_required": .bool(true), "auth_providers": .array([.string("basic")])]
-                                     : ["auth_required": .bool(true), "install_id": .string("fixture-install")]))
-            case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: "0.4.0"))
-            case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.5.0"))
+                return .json(200, .object(webappStatuses == 1 ? ["auth_required": .bool(true), "auth_providers": .array([.string("basic")])]
+                                          : ["auth_required": .bool(true), "install_id": .string("fixture-install")]))
+            case "/api/plugins/hermex-push/pairing": return .json(200, PushHost.pairingBody(version: "0.4.0"))
+            case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: "0.5.0"))
             default: return nil
             }
         }
@@ -1322,56 +1300,56 @@ import XCTest
 
     func testOnlyAPluginWithTheRestartRouteIsOfferedARestart() async throws {
         let registrar = try await pairedRegistrar(serverA)
-        let withRestart: (Int, BotJSON) = (200, .object(["routes": .array([.string("GET /pairing"), .string("POST /restart")])]))
-        let withoutRestart: (Int, BotJSON) = (200, .object(["routes": .array([.string("GET /pairing")])]))
-        let rows: [(capabilities: (Int, BotJSON), listed: Bool, webapp: Bool, offered: Bool)] = [
-            (PushHTTPFixture.notMounted, false, false, false), (withoutRestart, false, false, false),
+        let withRestart: HermesHostFixture.Reply = .json(200, .object(["routes": .array([.string("GET /pairing"), .string("POST /restart")])]))
+        let withoutRestart: HermesHostFixture.Reply = .json(200, .object(["routes": .array([.string("GET /pairing")])]))
+        let rows: [(capabilities: HermesHostFixture.Reply, listed: Bool, webapp: Bool, offered: Bool)] = [
+            (PushHost.notMounted, false, false, false), (withoutRestart, false, false, false),
             (withRestart, true, false, true), (withRestart, true, true, false)
         ]
         for (capabilities, listed, webapp, offered) in rows {
-            PushHTTPFixture.reset()
+            PushHost.reset()
             var statuses = 0
-            PushHTTPFixture.handler = { request in
+            PushHost.handler = { request in
                 switch request.url?.path {
                 case "/api/status" where webapp:
                     statuses += 1
-                    return (200, .object(statuses == 1 ? ["auth_required": .bool(true), "auth_providers": .array([.string("basic")])]
-                                         : ["auth_required": .bool(true), "install_id": .string("fixture-install")]))
+                    return .json(200, .object(statuses == 1 ? ["auth_required": .bool(true), "auth_providers": .array([.string("basic")])]
+                                              : ["auth_required": .bool(true), "install_id": .string("fixture-install")]))
                 case "/api/plugins/hermex-push/capabilities": return capabilities
-                case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: "0.4.2"))
-                case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.5.0"))
+                case "/api/plugins/hermex-push/pairing": return .json(200, PushHost.pairingBody(version: "0.4.2"))
+                case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: "0.5.0"))
                 default: return nil
                 }
             }
             let provisioner = makeProvisioner(server: serverA, registrar: registrar, newest: future)
             await provisioner.checkPlugin()
             XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.4.2"), hostOffersRestart: listed)))
-            XCTAssertEqual(provisioner.canRestart, offered, "\(capabilities.0) \(capabilities.1)")
+            XCTAssertEqual(provisioner.canRestart, offered, "\(capabilities)")
 
-            PushHTTPFixture.clearCalls()
+            PushHost.clearCalls()
             await provisioner.restartHermes()
 
-            XCTAssertEqual(PushHTTPFixture.calls.contains("POST https://a.example.com/api/plugins/hermex-push/restart"), offered,
-                           "Only a host listing the route is asked to restart: \(capabilities.1)")
+            XCTAssertEqual(PushHost.calls.contains("POST https://a.example.com/api/plugins/hermex-push/restart"), offered,
+                           "Only a host listing the route is asked to restart: \(capabilities)")
         }
     }
 
     func testRestartingAsksTheHostThenWaitsForItToComeBackWithTheNewPlugin() async throws {
-        for answer in [(202, BotJSON.object(["ok": .bool(true)])), (PushHTTPFixture.dropped, .null)] {
-            PushHTTPFixture.reset()
+        for answer: HermesHostFixture.Reply in [.json(202, .object(["ok": .bool(true)])), PushHost.dropped] {
+            PushHost.reset()
             let registrar = try await pairedRegistrar(serverA)
             var restarted = false, probes = 0, signInsSinceRestart = 0
-            PushHTTPFixture.handler = { request in
+            PushHost.handler = { request in
                 switch request.url?.path {
                 case "/api/plugins/hermex-push/restart": restarted = true; return answer
                 case "/api/status" where restarted:
                     probes += 1
-                    return probes == 1 ? (PushHTTPFixture.dropped, .null) : nil
+                    return probes == 1 ? PushHost.dropped : nil
                 case "/auth/password-login": if restarted { signInsSinceRestart += 1 }; return nil
                 case "/api/plugins/hermex-push/pairing":
-                    guard restarted else { return (200, PushHTTPFixture.pairingBody(version: "0.4.0")) }
-                    return signInsSinceRestart > 0 ? (200, PushHTTPFixture.pairingBody(version: "0.5.0")) : (401, .null)
-                case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.5.0"))
+                    guard restarted else { return .json(200, PushHost.pairingBody(version: "0.4.0")) }
+                    return signInsSinceRestart > 0 ? .json(200, PushHost.pairingBody(version: "0.5.0")) : .json(401, .null)
+                case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: "0.5.0"))
                 default: return nil
                 }
             }
@@ -1381,11 +1359,11 @@ import XCTest
                                           onSleep: { cardsWhileWaiting.append(provisioner?.pluginCard) })
             let restarting = try XCTUnwrap(provisioner)
             await restarting.checkPlugin()
-            PushHTTPFixture.clearCalls()
+            PushHost.clearCalls()
 
             await restarting.restartHermes()
 
-            XCTAssertEqual(PushHTTPFixture.calls, [
+            XCTAssertEqual(PushHost.calls, [
                 "GET https://a.example.com/api/status",
                 "POST https://a.example.com/auth/password-login",
                 "GET https://a.example.com/api/auth/me",
@@ -1397,7 +1375,7 @@ import XCTest
                 "POST https://a.example.com/auth/password-login",
                 "GET https://a.example.com/api/auth/me",
                 "GET https://a.example.com/api/plugins/hermex-push/pairing"
-            ], "\(answer.0): one restart request, never resent")
+            ], "\(answer): one restart request, never resent")
             XCTAssertEqual(cardsWhileWaiting, [.restarting, .restarting])
             XCTAssertEqual(restarting.pluginCard, .status(.upToDate(future)))
             XCTAssertNil(restarting.failure)
@@ -1410,23 +1388,23 @@ import XCTest
         let registrar = try await pairedRegistrar(serverA)
         var restarted = false
         var back: String?
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
-            case "/api/plugins/hermex-push/restart": restarted = true; return (202, .null)
-            case "/api/status" where restarted: return back == nil ? (PushHTTPFixture.dropped, .null) : nil
-            case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: restarted ? back : "0.4.0"))
-            case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.5.0"))
+            case "/api/plugins/hermex-push/restart": restarted = true; return .json(202, .null)
+            case "/api/status" where restarted: return back == nil ? PushHost.dropped : nil
+            case "/api/plugins/hermex-push/pairing": return .json(200, PushHost.pairingBody(version: restarted ? back : "0.4.0"))
+            case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: "0.5.0"))
             default: return nil
             }
         }
         let provisioner = makeProvisioner(server: serverA, registrar: registrar, newest: future)
         await provisioner.checkPlugin()
-        PushHTTPFixture.clearCalls()
+        PushHost.clearCalls()
 
         await provisioner.restartHermes()
 
         XCTAssertEqual(provisioner.pluginCard, .status(.restartTimedOut))
-        XCTAssertEqual(PushHTTPFixture.calls.filter { $0 == "GET https://a.example.com/api/status" }.count, 4,
+        XCTAssertEqual(PushHost.calls.filter { $0 == "GET https://a.example.com/api/status" }.count, 4,
                        "The sign-in's read, then one probe per delay")
         XCTAssertFalse(provisioner.isWorking)
 
@@ -1445,16 +1423,16 @@ import XCTest
             title: "Couldn’t check the plugin version",
             message: "This Hermes host refused the step (HTTP 404). Check the host’s logs, then try again."))
         for backDuringTheWait in [true, false] {
-            PushHTTPFixture.reset()
+            PushHost.reset()
             let registrar = try await pairedRegistrar(serverA)
             var restarted = false, back = backDuringTheWait
-            PushHTTPFixture.handler = { request in
+            PushHost.handler = { request in
                 switch request.url?.path {
-                case "/api/plugins/hermex-push/restart": restarted = true; return (202, .null)
-                case "/api/status" where restarted && !back: return (PushHTTPFixture.dropped, .null)
+                case "/api/plugins/hermex-push/restart": restarted = true; return .json(202, .null)
+                case "/api/status" where restarted && !back: return PushHost.dropped
                 case "/api/plugins/hermex-push/pairing":
-                    return restarted ? (404, .null) : (200, PushHTTPFixture.pairingBody(version: "0.4.0"))
-                case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.5.0"))
+                    return restarted ? .json(404, .null) : .json(200, PushHost.pairingBody(version: "0.4.0"))
+                case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: "0.5.0"))
                 default: return nil
                 }
             }
@@ -1480,14 +1458,14 @@ import XCTest
         let registrar = try await pairedRegistrar(serverA)
         var refused = true
         var restarted = false
-        PushHTTPFixture.handler = { request in
+        PushHost.handler = { request in
             switch request.url?.path {
             case "/api/plugins/hermex-push/restart":
-                if refused { return (500, .null) }
+                if refused { return .json(500, .null) }
                 restarted = true
-                return (202, .null)
-            case "/api/plugins/hermex-push/pairing": return (200, PushHTTPFixture.pairingBody(version: restarted ? "0.5.0" : "0.4.0"))
-            case "/api/dashboard/plugins/hub": return (200, PushHTTPFixture.hubBody(version: "0.5.0"))
+                return .json(202, .null)
+            case "/api/plugins/hermex-push/pairing": return .json(200, PushHost.pairingBody(version: restarted ? "0.5.0" : "0.4.0"))
+            case "/api/dashboard/plugins/hub": return .json(200, PushHost.hubBody(version: "0.5.0"))
             default: return nil
             }
         }
@@ -1500,7 +1478,7 @@ import XCTest
             title: "Couldn’t restart Hermes",
             message: "This Hermes host refused the step (HTTP 500). Check the host’s logs, then try again.",
             remedy: .retryRestart)))
-        XCTAssertEqual(PushHTTPFixture.calls.last, "POST https://a.example.com/api/plugins/hermex-push/restart",
+        XCTAssertEqual(PushHost.calls.last, "POST https://a.example.com/api/plugins/hermex-push/restart",
                        "Nothing waits on a restart that never ran")
         XCTAssertFalse(provisioner.showsSteps)
 
@@ -1527,15 +1505,15 @@ import XCTest
         action: (HermexPushProvisioner) async -> Void
     ) async throws {
         for staleVersion in ["0.4.0", "0.5.0", nil] as [String?] {
-            PushHTTPFixture.reset()
+            PushHost.reset()
             let registrar = try await pairedRegistrar(serverA)
             var loaded = "0.4.0"
-            PushHTTPFixture.handler = { request in
+            PushHost.handler = { request in
                 switch request.url?.path {
                 case "/api/plugins/hermex-push/pairing":
-                    return (200, PushHTTPFixture.pairingBody(version: loaded))
+                    return .json(200, PushHost.pairingBody(version: loaded))
                 case "/api/dashboard/plugins/hub":
-                    return (200, PushHTTPFixture.hubBody(version: "0.5.0"))
+                    return .json(200, PushHost.hubBody(version: "0.5.0"))
                 default: return nil
                 }
             }
@@ -1543,29 +1521,14 @@ import XCTest
             await provisioner.checkPlugin()
             XCTAssertEqual(provisioner.pluginCard, .status(.restartNeeded(loaded: HermexPluginVersion("0.4.0"), hostOffersRestart: true)))
             let originalPairing = provisioner.pairing
-            let held = expectation(description: "Passive pairing read held")
-            var pending: PushHTTPFixture?
-            PushHTTPFixture.holdResponse = { fixture in
-                guard fixture.request.url?.path == "/api/plugins/hermex-push/pairing" else { return false }
-                pending = fixture
-                held.fulfill()
-                return true
-            }
-            let passive = Task { await provisioner.checkPlugin() }
-            await fulfillment(of: [held], timeout: 5)
-            PushHTTPFixture.holdResponse = nil
-            let response = try XCTUnwrap(pending)
+            let passive = await park("/api/plugins/hermex-push/pairing") { await provisioner.checkPlugin() }
             loaded = "0.5.0"
 
             await action(provisioner)
 
             XCTAssertEqual(provisioner.pluginCard, .status(.upToDate(future)))
             XCTAssertFalse(provisioner.isWorking)
-            if let staleVersion {
-                response.respond(status: 200, value: PushHTTPFixture.pairingBody(version: staleVersion))
-            } else {
-                response.respond(status: 500, value: .null)
-            }
+            HermesHostFixture.releaseParked(staleVersion.map { HermesHostFixture.Reply.json(200, PushHost.pairingBody(version: $0)) } ?? .json(500, .null))
             await passive.value
 
             XCTAssertEqual(provisioner.pluginCard, .status(.upToDate(future)),
@@ -1576,10 +1539,20 @@ import XCTest
         }
     }
 
+    private func park(_ path: String, during work: @escaping @MainActor () async -> Void) async -> Task<Void, Never> {
+        let parked = expectation(description: "\(path) parked")
+        HermesHostFixture.onPark = { parked.fulfill() }
+        PushHost.parking = path
+        let task = Task { await work() }
+        await fulfillment(of: [parked], timeout: 5)
+        PushHost.parking = nil
+        return task
+    }
+
     private func pairedRegistrar(_ server: URL) async throws -> FakePushRegistrar {
         let registrar = FakePushRegistrar()
-        try await registrar.enable(PushPairing(relayURL: HermexPushPlugin.defaultRelayURL, installKey: PushHTTPFixture.installKey,
-                                               previewKey: PushHTTPFixture.previewKey), for: server)
+        try await registrar.enable(PushPairing(relayURL: HermexPushPlugin.defaultRelayURL, installKey: PushHost.installKey,
+                                               previewKey: PushHost.previewKey), for: server)
         registrar.clearActions()
         return registrar
     }
@@ -1599,7 +1572,7 @@ import XCTest
             server: server, connection: connection,
             registrar: registrar,
             notifications: notifications,
-            dashboard: { BotDashboardClient(http: HermesConnection(connection: $0, configuration: PushHTTPFixture.configuration())) },
+            dashboard: { BotDashboardClient(http: HermesConnection(connection: $0, configuration: PushHost.configuration())) },
             connectionID: { stillConnected() ? connection.id : nil },
             testSender: testSender,
             retryDelays: [.zero, .zero, .zero],
@@ -1687,7 +1660,7 @@ private final class FakeNotificationPermission: ResponseCompletionNotificationSc
     func authorizationStatus() async -> UNAuthorizationStatus { status }
 
     func requestAuthorization() async -> Bool {
-        hostCallsBeforeRequest.append(PushHTTPFixture.calls.count)
+        hostCallsBeforeRequest.append(PushHost.calls.count)
         await onRequest?()
         if status == .notDetermined { status = grants ? .authorized : .denied }
         return status == .authorized
@@ -1696,77 +1669,43 @@ private final class FakeNotificationPermission: ResponseCompletionNotificationSc
     func schedule(_ request: ResponseCompletionNotificationRequest) async {}
 }
 
-private final class PushHTTPFixture: URLProtocol {
-    static let dropped = -1
+private enum PushHost {
+    static let dropped = HermesHostFixture.Reply.fail(URLError(.networkConnectionLost))
     static let installKey = String(repeating: "0123456789abcdef", count: 4)
     static let previewKey = Data(repeating: 7, count: 32).base64EncodedString()
-    nonisolated(unsafe) static var handler: ((URLRequest) -> (Int, BotJSON)?)?
-    nonisolated(unsafe) static var holdResponse: ((PushHTTPFixture) -> Bool)?
+    nonisolated(unsafe) static var handler: ((URLRequest) -> HermesHostFixture.Reply?)?
+    nonisolated(unsafe) static var parking: String?
     nonisolated(unsafe) static var isSetUp = false
     nonisolated(unsafe) static var isUnreachable = false
-    private nonisolated(unsafe) static var recorded: [(call: String, body: BotJSON)] = []
-    private static let lock = NSLock()
+    private nonisolated(unsafe) static var cleared = 0
 
     static func configuration() -> URLSessionConfiguration {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [PushHTTPFixture.self]
-        return configuration
+        HermesHostFixture.configuration { request in
+            if isUnreachable { return .fail(URLError(.cannotConnectToHost)) }
+            let path = request.url?.path
+            if path == "/api/gateway/restart" { isSetUp = true }
+            let reply = handler?(request)
+            return path == parking ? .park : reply ?? success(for: path)
+        }
     }
 
-    static var calls: [String] { lock.withLock { recorded.map(\.call) } }
-    static func body(of call: String) -> BotJSON { lock.withLock { recorded.first { $0.call == call }?.body ?? .null } }
-    static func clearCalls() { lock.withLock { recorded = [] } }
-    static func reset() { handler = nil; holdResponse = nil; isSetUp = false; isUnreachable = false; clearCalls() }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        let url = request.url!
-        let call = "\(request.httpMethod ?? "GET") \(url.absoluteString)"
-        var data = request.httpBody
-        if data == nil, let stream = request.httpBodyStream {
-            stream.open()
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            var body = Data()
-            while stream.hasBytesAvailable {
-                let read = stream.read(&buffer, maxLength: buffer.count)
-                if read <= 0 { break }
-                body.append(buffer, count: read)
-            }
-            stream.close()
-            data = body
-        }
-        let decoded = data.flatMap { try? JSONDecoder().decode(BotJSON.self, from: $0) } ?? .null
-        Self.lock.withLock { Self.recorded.append((call, decoded)) }
-        if Self.isUnreachable {
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-            return
-        }
-        if url.path == "/api/gateway/restart" { Self.isSetUp = true }
-        let (status, value) = Self.handler?(request) ?? Self.success(for: url)
-        if Self.holdResponse?(self) == true { return }
-        respond(status: status, value: value)
+    private static var recorded: [(call: String, request: URLRequest)] {
+        HermesHostFixture.requests.dropFirst(cleared).map { ("\($0.httpMethod ?? "GET") \($0.url!.absoluteString)", $0) }
+    }
+    static var calls: [String] { recorded.map(\.call) }
+    static func body(of call: String) -> BotJSON {
+        recorded.first { $0.call == call }.flatMap { apiTestBodyData(from: $0.request) }
+            .flatMap { try? JSONDecoder().decode(BotJSON.self, from: $0) } ?? .null
+    }
+    static func clearCalls() { cleared = HermesHostFixture.requests.count }
+    static func reset() {
+        HermesHostFixture.reset()
+        handler = nil; parking = nil; isSetUp = false; isUnreachable = false; cleared = 0
     }
 
-    func respond(status: Int, value: BotJSON) {
-        let url = request.url!
-        if status == Self.dropped {
-            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
-            return
-        }
-        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
-                                       headerFields: ["Content-Type": "application/json"])!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: (try? JSONEncoder().encode(value)) ?? Data())
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
-
-    static let pluginNotFound: (Int, BotJSON) = (404, .object(["detail": .string("Plugin not found")]))
-    static let notMounted: (Int, BotJSON) = (404, .object(["detail": .string("No such API endpoint: /api/plugins/hermex-push/pairing")]))
-    static let headless: (Int, BotJSON) = (404, .object(["error": .string(
+    static let pluginNotFound = HermesHostFixture.Reply.json(404, .object(["detail": .string("Plugin not found")]))
+    static let notMounted = HermesHostFixture.Reply.json(404, .object(["detail": .string("No such API endpoint: /api/plugins/hermex-push/pairing")]))
+    static let headless = HermesHostFixture.Reply.json(404, .object(["error": .string(
         "Headless backend (hermes serve): web UI disabled — use `hermes dashboard` for the browser UI.")]))
 
     static func pairingBody(version: String?) -> BotJSON {
@@ -1784,20 +1723,12 @@ private final class PushHTTPFixture: URLProtocol {
         ])])
     }
 
-    private static func success(for url: URL) -> (Int, BotJSON) {
-        switch url.path {
-        case "/api/status":
-            return (200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")]),
-                                  "version": .string("0.21.3"), "install_id": .string("fixture-install")]))
-        case "/api/auth/me": return (200, .object(["provider": .string("basic")]))
+    private static func success(for path: String?) -> HermesHostFixture.Reply? {
+        switch path {
         case "/api/plugins/hermex-push/capabilities":
-            return (200, .object(["routes": .array([.string("GET /capabilities"), .string("GET /pairing"), .string("POST /restart")])]))
-        case "/api/plugins/hermex-push/pairing":
-            guard isSetUp else { return pluginNotFound }
-            return (200, .object(["relay_url": .string(HermexPushPlugin.defaultRelayURL.absoluteString),
-                                  "install_key": .string(installKey), "preview_key": .string(previewKey),
-                                  "platform": .string("hermex"), "payload_version": .number(1)]))
-        default: return (200, .object(["result": .string("ok")]))
+            return .json(200, .object(["routes": .array([.string("GET /capabilities"), .string("GET /pairing"), .string("POST /restart")])]))
+        case "/api/plugins/hermex-push/pairing": return isSetUp ? .json(200, pairingBody(version: nil)) : pluginNotFound
+        default: return nil
         }
     }
 }

@@ -92,7 +92,7 @@ import XCTest
         let wire = SettingsWire(); let settings = BotChatControls()
         await settings.connect(context(), wire: wire)
         let action = try XCTUnwrap(settings.prepare(.model(next)))
-        wire.beforeDispatch = { settings.disconnect() }
+        wire.beforeDispatch = { _ in settings.disconnect() }
         await settings.apply(action)
         XCTAssertTrue(wire.writes.isEmpty)
         XCTAssertNil(settings.confirmation)
@@ -152,28 +152,21 @@ import XCTest
     }
 }
 
-@MainActor private final class SettingsWire: BotTransport {
-    var replayEpoch: String? = "epoch"
-    var onEvent: ((BotJSON) -> Void)?
-    var onDisconnect: ((Error) -> Void)?
+@MainActor private final class SettingsWire: BotTestWire {
     var active = "model-a"
     var response = modelReply()
     var failure: Error?
     var catalogFailure: Error?
-    var beforeDispatch: (() -> Void)?
     var afterDispatch: (() async -> Void)?
     var writes: [(String, [String: BotJSON])] = []
-    var unavailableMethods: Set<String> = []
-    func connect() async throws {}
-    func close() {}
-    func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
+    override func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
         let method = call.method, params = try call.params()
         if method == "model.options" {
             if let catalogFailure { throw catalogFailure }
             var fields = Self.catalog.fields!; fields["model"] = .string(active)
             return .object(fields)
         }
-        beforeDispatch?(); try validateDispatch?()
+        beforeDispatch?(method); try validateDispatch?()
         writes.append((method, params))
         await afterDispatch?()
         if case BotSettingFailure.rejected(-32601, _)? = failure { unavailableMethods.insert(method) }
