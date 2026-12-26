@@ -76,13 +76,21 @@ jobs:
           fi
 
   test:
-    name: Build and Test
+    name: Build and Test (${{ matrix.arm }} ${{ matrix.rep }})
     needs: changes
     if: needs.changes.outputs.run_ios == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
+    # TRIAL ONLY, never merge.
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        rep: [1, 2, 3]
+        arm: [baseline, overlap]
 
     env:
+      TRIAL_ARM: ${{ matrix.arm }}
       PROJECT_PATH: HermesMobile.xcodeproj
       SCHEME: HermesMobile
       DERIVED_DATA_PATH: DerivedData
@@ -142,6 +150,10 @@ jobs:
               output.write(f"udid={udid}\n")
           PYTHON
 
+      - name: Sample CPU (trial)
+        run: |
+          nohup top -l 0 -s 10 -n 4 -o cpu -stats command,cpu > "${CI_LOG_DIR}/cpu.log" 2>&1 < /dev/null &
+
       - name: Build for testing
         id: build
         timeout-minutes: 20
@@ -159,6 +171,7 @@ jobs:
           # boot waits for the asset catalog. If it never starts or fails, the
           # test step boots the simulator itself.
           boot_after_asset_catalog() {
+            if [[ "${TRIAL_ARM}" != overlap ]]; then cat > /dev/null; return; fi
             awk -v log_path="${CI_LOG_DIR}/early-boot.log" '
               /^CompileAssetCatalogVariant / { compiling = 1 }
               compiling && !booted && /com\.apple\.actool\.compilation-results/ {
@@ -210,13 +223,19 @@ jobs:
           TEST_OUTCOME: ${{ steps.tests.outcome }}
         run: python3 ci/report_test_results.py
 
+      - name: Print samples (trial)
+        if: ${{ !cancelled() }}
+        run: |
+          grep -vE '^(SharedLibs|MemRegions|VM:|Networks|Disks|$)' "${CI_LOG_DIR}/cpu.log" | sed 's/^/TRIAL /'
+          tail -n 5 "${CI_LOG_DIR}"/early-boot.log "${CI_LOG_DIR}"/boot-1.log || true
+
       - name: Upload test results on failure
         if: failure()
         timeout-minutes: 5
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: test-results
+          name: test-results-${{ matrix.arm }}-${{ matrix.rep }}
           path: |
             ${{ env.RESULT_BUNDLE_PATH }}
             ${{ env.CI_LOG_DIR }}
