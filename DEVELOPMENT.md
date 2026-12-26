@@ -123,11 +123,34 @@ Use the repository runner for local tests, including when XcodeBuildMCP is
 available. It builds a signed Debug app once and runs XCTest serially on the
 assigned simulator (once, or up to N times with `--repeat N`). Separate worktrees can test concurrently on separate devices.
 
-Choose the session's simulator once (`hermex-flow` owns its device pool). The
-main checkout normally uses **iPhone 17e**. Resolve its UDID with
-`xcrun simctl list devices available`; names shared by multiple iOS runtimes
-are ambiguous, so pass the UDID. The runner never chooses another device or
-creates one, and refuses to boot a fifth simulator.
+Give each checkout its own simulator. If you were assigned a UDID, use it.
+Otherwise claim one:
+
+```zsh
+scripts/test-sim --assign   # prints only the UDID on stdout
+```
+
+It picks an idle iPhone on iOS 27.3, or on the newest other runtime when no
+27.3 one is free or installed. It skips booted devices, iPhone Duo, renamed
+devices, and any device another checkout has claimed. If nothing is free, it
+stops; it never boots or creates a device.
+
+Running tests on an explicit UDID claims that device too, whatever its model and
+even if another checkout had claimed it but isn't using it. Each checkout holds
+one claim: its latest standard iPhone, or its latest other device if it has used
+no such iPhone. Asking again returns that device. A claim ends two hours after
+the checkout last used the simulator, or when the checkout is deleted, so ask
+again when you come back to a task.
+
+The claim covers `scripts/test-sim` and hermex-flow's `run-sim.sh`. Other tools
+ignore it, so pass them the UDID, never a name: the same name exists on several
+runtimes. The runner rejects an ambiguous name, uses only the device you pass,
+and refuses to boot a fifth simulator.
+
+Run at most three builds or test runs at once, at most two of them cold builds,
+with one simulator per active test lane. These are guidelines for whoever starts
+the lanes; the runner enforces only the four-simulator boot limit and, on a Mac
+with 16 GB or less, one build at a time.
 
 A run that boots its simulator shuts it down again once the tests finish, pass
 or fail, so a session's device doesn't keep holding gigabytes of memory after
@@ -358,10 +381,15 @@ xcodebuildmcp simulator list --enabled
 ```
 
 ```zsh
-xcodebuildmcp simulator build-and-run --output jsonl
+xcodebuildmcp simulator build-and-run --simulator-id <simulator-udid> --output jsonl
 ```
 
-Update `.xcodebuildmcp/config.yaml` only when a new simulator should become the shared repo default.
+In an XcodeBuildMCP session, call `session_set_defaults` with `simulatorId` set to
+your assigned UDID before the first build. The `simulatorName` in
+`.xcodebuildmcp/config.yaml` is only a fallback: every checkout shares it, and
+XcodeBuildMCP takes the first device with that name on any runtime. Never commit a
+UDID there. Change the name only when a new simulator should become the shared
+repo default.
 
 ### Signing a simulator in
 
@@ -475,10 +503,8 @@ xcrun simctl list devices available
 Build for an available iPhone simulator:
 
 ```zsh
-xcodebuild -project HermesMobile.xcodeproj -scheme HermesMobile -destination 'platform=iOS Simulator,name=iPhone 17' build
+xcodebuild -project HermesMobile.xcodeproj -scheme HermesMobile -destination 'platform=iOS Simulator,id=<simulator-udid>' build
 ```
-
-If `iPhone 17` is not installed, choose a nearby available iPhone simulator.
 
 ## TestFlight
 

@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -42,6 +43,11 @@ BUILD_DONE_MARKER = "PruneExplicitPrecompiledModules"
 # whole --test-timeout. XCTest rounds allowances up to whole minutes.
 TEST_ALLOWANCE = 180
 KEEP_RUNS = 10
+# iOS 27.2 simulators hung before connecting in 14% of runs on a booted device,
+# iOS 27.3 ones in none (Dec 2026). CI pins its own runtime.
+PREFERRED_RUNTIME = "com.apple.CoreSimulator.SimRuntime.iOS-27-3"
+# A checkout that has not touched its simulator for this long gives it up.
+CLAIM_SECONDS = 2 * 3600
 
 
 def prune_runs(runs, keep=KEEP_RUNS, current=None):
@@ -158,6 +164,55 @@ def select_device(entries, requested):
             else "No available iOS simulator matches " + requested
         )
     return matches[0]
+
+
+def claimed_checkout(lock_path):
+    """The checkout that last used or was assigned this simulator, while that is
+    recent and the checkout still exists. test-sim and hermex-flow's run-sim.sh
+    both leave "PID n: checkout (device)" in the lock file, so a run on an
+    explicit UDID claims it too."""
+    try:
+        if time.time() - lock_path.stat().st_mtime > CLAIM_SECONDS:
+            return None
+        match = re.match(r"PID \d+: (.+) \(.*\)$", lock_path.read_text().strip())
+    except FileNotFoundError:
+        return None
+    return Path(match[1]) if match and Path(match[1]).is_dir() else None
+
+
+def assign(entries, root, locks_dir, owner):
+    """Claim one idle stock iPhone for this checkout, or return the one it has."""
+    def runtime_rank(device):
+        version = [int(part) for part in re.findall(r"\d+", device["runtime"].rpartition(".")[2])]
+        return device["runtime"] == PREFERRED_RUNTIME, version
+
+    def is_stock_iphone(device):
+        # Renamed devices were set up for something else, and iPhone Duo has its own layout.
+        model = device.get("deviceTypeIdentifier", "").rpartition(".")[2]
+        return (model.startswith("iPhone-") and model != "iPhone-Duo"
+                and device["name"].replace(" ", "-") == model)
+
+    def lock_path(device):
+        return locks_dir / (device["udid"] + ".lock")
+
+    with lock(locks_dir / "assign.lock", owner, 30):
+        available = [d for d in entries if d.get("isAvailable") and ".iOS-" in d["runtime"]]
+        # Each checkout holds one device: its latest stock iPhone, so that a one-off
+        # iPad or iPhone Duo run doesn't replace it, else the latest device it used.
+        claimed = [d for d in available if lock_path(d).exists()]
+        claimed.sort(key=lambda d: (is_stock_iphone(d), lock_path(d).stat().st_mtime))
+        held = {claimed_checkout(lock_path(d)): d for d in claimed}
+        held.pop(None, None)
+        if root in held:
+            os.utime(lock_path(held[root]))
+            return held[root]
+        reserved = {d["udid"] for d in held.values()}
+        for device in sorted(filter(is_stock_iphone, available), key=runtime_rank, reverse=True):
+            if device["state"] != "Shutdown" or device["udid"] in reserved:
+                continue
+            with suppress(RunnerError), lock(lock_path(device), owner):
+                return device
+    raise RunnerError("Every stock iPhone simulator is booted or claimed by another checkout.")
 
 
 def boot(device, run_dir, locks_dir, owner, lock_fds, timeout):
@@ -330,7 +385,10 @@ def positive(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("device", help="assigned simulator UDID or unique name")
+    parser.add_argument("device", nargs="?", help="assigned simulator UDID or unique name")
+    parser.add_argument("--assign", action="store_true",
+                        help="print the UDID of an idle iPhone simulator claimed for this checkout, "
+                             "iOS 27.3 first, and run nothing")
     parser.add_argument("--only", action="append", default=[], metavar="TEST",
                         help="XCTest identifier, e.g. HermesMobileTests/BotLiveActivityTests; repeatable")
     parser.add_argument("--repeat", type=positive, metavar="N",
@@ -344,7 +402,21 @@ def main():
     parser.add_argument("--test-timeout", type=positive, default=1800,
                         help="seconds for build and tests together (default: 1800)")
     args = parser.parse_args()
+    if args.assign and sys.argv[1:] != ["--assign"] or not (args.assign or args.device):
+        parser.error("pass a simulator UDID, or --assign alone to get one")
     root = Path(__file__).resolve().parent.parent
+    locks_dir = Path.home() / "Library/Caches/HermexSimulatorLocks"
+    owner = "PID {}: {} ({})".format(os.getpid(), root, args.device or "--assign")
+    if args.assign:
+        try:
+            with tempfile.TemporaryDirectory() as listing:
+                device = assign(devices(Path(listing)), root, locks_dir, owner)
+        except (RunnerError, subprocess.TimeoutExpired, OSError, ValueError) as error:
+            print("STOP: " + str(error), file=sys.stderr)
+            return 2
+        print("Assigned: {name} ({runtime})".format(**device), file=sys.stderr)
+        print(device["udid"])
+        return 0
     key = hashlib.sha256(str(root).encode()).hexdigest()[:16]
     cache = Path.home() / "Library/Developer/Xcode/DerivedData" / ("hermex-tests-" + key)
     cache.mkdir(parents=True, exist_ok=True)
@@ -354,15 +426,18 @@ def main():
     # XcodeBuildMCP builds here too (.xcodebuildmcp/config.yaml), so the final app
     # launch reuses this signed Debug build instead of compiling a second copy.
     build_dir = root / BUILD_DIR
-    locks_dir = Path.home() / "Library/Caches/HermexSimulatorLocks"
-    owner = "PID {}: {} ({})".format(os.getpid(), root, args.device)
     print("Checkout: {}\nLogs: {}".format(root, run_dir), flush=True)
     try:
         with ExitStack() as stack:
             work_fd = stack.enter_context(lock(locks_dir / (key + ".lock"), owner))
             stack.callback(prune_runs, runs, KEEP_RUNS, run_dir)
             device = select_device(devices(run_dir, (work_fd,)), args.device)
-            sim_fd = stack.enter_context(lock(locks_dir / (device["udid"] + ".lock"), owner))
+            sim_lock = locks_dir / (device["udid"] + ".lock")
+            # claimed_checkout reads this back, so name the device by UDID: names can hold parentheses.
+            sim_fd = stack.enter_context(
+                lock(sim_lock, "PID {}: {} ({})".format(os.getpid(), root, device["udid"])))
+            # The claim lasts from the end of the run, not its start.
+            stack.callback(os.utime, sim_lock)
             lock_fds = (work_fd, sim_fd)
             small = host_memory() <= SMALL_HOST_BYTES
             if small:
