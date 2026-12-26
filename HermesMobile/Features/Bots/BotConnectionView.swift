@@ -581,7 +581,7 @@ extension BotHostStatus {
 
         If no address works, ask which private network or existing HTTPS proxy I use. Check existing routes and WebSocket forwarding. Explain any HTTP risks. Verify sign-in locally before proposing network access. Ask for approval before making changes or restarting services. Never disable sign-in, enable Funnel, open router ports or expose password-only access publicly.
 
-        Give me the exact address, sign-in method and any remaining checks. For Cloudflare Access, tell me to enter CF-Access-Client-Id and CF-Access-Client-Secret privately under Connection Headers. A service-token-only gate requires Hermes password sign-in. Never request or print passwords, tokens, one-use links or configuration contents.
+        Give me the exact address, sign-in method and any remaining checks. For password sign-in, include the username and explain where to find or set the password privately. For Cloudflare Access, tell me to enter CF-Access-Client-Id and CF-Access-Client-Secret privately under Connection Headers. A service-token-only gate requires Hermes password sign-in. Never request or print passwords, tokens, one-use links or configuration contents.
         """
     }
 }

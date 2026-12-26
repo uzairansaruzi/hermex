@@ -47,7 +47,7 @@ Do not use Cloudflare. Optimize for Tailscale on iOS and iPadOS.
 
         \(instructions)
 
-        Verify /api/status locally and at the phone address where reachable. Confirm auth_required is true and a usable sign-in method is available. Give me the exact address to enter in Hermex, the sign-in method and any steps left on my phone. For a service-token gate, tell me to enter the token privately in Connection Options and test from Hermex. Browser sign-in cannot send service-token headers, so it requires interactive access through the gate. If the gate accepts only tokens, check for Hermes password sign-in. Without a service-token gate, have me check the sign-in page in Safari. Do not claim phone access is working until I verify it.
+        Verify /api/status locally and at the phone address where reachable. Confirm auth_required is true and a usable sign-in method is available. Give me the exact address to enter in Hermex, the sign-in method and any steps left on my phone. For password sign-in, include the username and explain where to find or set the password privately. For a service-token gate, tell me to enter the token privately in Connection Options and test from Hermex. Browser sign-in cannot send service-token headers, so it requires interactive access through the gate. If the gate accepts only tokens, check for Hermes password sign-in. Without a service-token gate, have me check the sign-in page in Safari. Do not claim phone access is working until I verify it.
         """
     }
 }
@@ -92,7 +92,9 @@ enum OnboardingSetupPrompt: Hashable {
             OnboardingFlowPolicy.webappPrompt(
                 "Help me connect Hermex to the Hermes Webapp over Tailscale Serve. Check existing routes first.",
                 instructions: """
-                Check Tailscale on this computer, including `tailscale serve status` and `tailscale funnel status`. Keep the Webapp on loopback. If the HTTPS root on port 443 is taken, reuse it only if it already serves this Webapp, otherwise stop and explain. Explain certificate transparency before enabling HTTPS. Only if free, use `tailscale serve --bg <port>` with the actual Webapp port. Set webapp.public_url to the exact HTTPS origin. Agree on rollback before publishing. If verification fails, restore the prior public URL and remove only the route created during this setup.
+                Check `tailscale serve status`, `tailscale funnel status`, webapp.public_url and existing HTTPS proxies before making changes. Prefer a working private HTTPS address that already reaches this Webapp. Never replace a configured public URL. If it differs from the intended Tailscale origin, or if another client depends on a route or bind that would change, stop and explain the conflict.
+
+                Keep the Webapp on loopback. Reuse the HTTPS root on port 443 only if it already serves this Webapp. If occupied by anything else, stop. Before publishing, explain certificate transparency and agree on rollback. Only if free, use `tailscale serve --bg <port>` with the actual Webapp port. If webapp.public_url is unset, set it to the exact HTTPS origin. Verify the new address and every existing address in use. If verification fails, undo only the changes made during this setup and recheck the original addresses.
                 """
             )
         case .wifi:
