@@ -9,38 +9,25 @@ final class MarkdownMathRendererTests: XCTestCase {
     func testMathFreeTextIsPreservedAcrossFormattingAndLayout() {
         for input in ["", "a", "\n\n", "**Bold** and `code`", "中文 العربية 👨‍👩‍👧‍👦 e\u{301}",
                       String(repeating: "A normal response.\n", count: 1_000)] {
-            XCTAssertEqual(MarkdownMathFormatter.replacingInlineMath(in: input), input)
+            XCTAssertEqual(MarkdownMathFormatter.inlineMathImages(in: input), input)
             XCTAssertEqual(MarkdownMathSegmenter.segments(in: input), [.markdown(input)])
             XCTAssertEqual(MarkdownMathLayoutCache.uncachedLayout(for: input), .plain(input))
         }
     }
 
-    func testLiteralCommandsPreserveCasePrefixesAndUnicodeSuffixes() {
-        XCTAssertEqual(
-            MarkdownMathFormatter.replacingKnownCommands(
-                in: #"\leftarrow \left x \right \Rightarrow \top \to \leq \le \neq \ne \varepsilon \epsilon"#
-            ),
-            "←  x  ⇒ ⊤ → ≤ ≤ ≠ ≠ ε ε"
-        )
-        XCTAssertEqual(
-            MarkdownMathFormatter.replacingKnownCommands(in: "\\alpha\u{301} \\Alpha \\unknown"),
-            "α\u{301} \\Alpha \\unknown"
-        )
-    }
-
     func testCurrencyAmountsOnOneLineNeverPairIntoMath() {
         let amounts = "Then it's clean: **$250** — 5 visits deep, all after the fact. He's owed $250 whenever you pay next."
-        XCTAssertEqual(MarkdownMathFormatter.replacingInlineMath(in: amounts), amounts)
+        XCTAssertEqual(MarkdownMathFormatter.inlineMathImages(in: amounts), amounts)
         XCTAssertEqual(
-            MarkdownMathFormatter.replacingInlineMath(in: "It costs $250 and $x^2$ more."),
-            "It costs $250 and x² more."
+            MarkdownMathFormatter.inlineMathImages(in: "It costs $250 and $x^2$ more."),
+            "It costs $250 and " + MarkdownMathFormatter.inlineMathImages(in: "$x^2$") + " more."
         )
     }
 
     func testRejectedClosingDollarDoesNotPairWithALaterSpan() {
         XCTAssertEqual(
-            MarkdownMathFormatter.replacingInlineMath(in: "Loose $x^2 $ and then $y^2$ renders."),
-            "Loose $x^2 $ and then y² renders."
+            MarkdownMathFormatter.inlineMathImages(in: "Loose $x^2 $ and then $y^2$ renders."),
+            "Loose $x^2 $ and then " + MarkdownMathFormatter.inlineMathImages(in: "$y^2$") + " renders."
         )
     }
 
@@ -108,14 +95,10 @@ final class MarkdownMathRendererTests: XCTestCase {
             return nil
         }
 
-        XCTAssertEqual(mathSegments.count, 1)
-        let rendered = MarkdownMathFormatter.renderedText(for: mathSegments[0])
-        XCTAssertTrue(rendered.contains("∑"))
-        XCTAssertTrue(rendered.contains("∞"))
-        XCTAssertTrue(rendered.contains("π²"))
+        XCTAssertEqual(mathSegments, [#"\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}"#])
     }
 
-    func testBracketDisplayDelimitersSegmentAndRenderScreenshotExamples() {
+    func testBracketDisplayDelimitersSegmentAndReadScreenshotExamples() {
         let input = #"""
         Block:
 
@@ -144,16 +127,23 @@ final class MarkdownMathRendererTests: XCTestCase {
             return nil
         }
 
-        XCTAssertEqual(mathSegments.count, 3)
-        let rendered = mathSegments.map(MarkdownMathFormatter.renderedText(for:))
-        XCTAssertTrue(rendered[0].contains("∫₋∞^∞"))
-        XCTAssertTrue(rendered[0].contains("√π"))
-        XCTAssertTrue(rendered[1].contains("⎡ 1 2 ⎤"))
-        XCTAssertTrue(rendered[1].contains("det(A)=1·4-2·3=-2"))
-        XCTAssertTrue(rendered[2].contains("∇ · E = ρ/ε₀"))
-        XCTAssertTrue(rendered[2].contains("∇ × E = -∂B/∂t"))
-        XCTAssertFalse(rendered.joined().contains(#"\begin"#))
-        XCTAssertFalse(rendered.joined().contains(#"\mathbf"#))
+        XCTAssertEqual(mathSegments.map(MathLaTeX.spokenText(for:)), [
+            "∫_(−∞)^∞ e^(−x^2) dx = √π",
+            "A = [1 2; 3 4], det (A) = 1 ⋅ 4 − 2 ⋅ 3 = −2",
+            "∇ ⋅ E = ρ / ε_0; ∇ ⋅ B = 0; ∇ × E = − (𝜕B) / (𝜕t)"
+        ])
+    }
+
+    func testSpokenTextKeepsSimilarFormulasApart() {
+        for (latex, spoken) in [
+            (#"\sqrt[3]{x} \ne 3\sqrt{x}"#, "√[3]x ≠ 3 √x"),
+            (#"\sqrt{x^2} \ne \sqrt{x}^2"#, "√(x^2) ≠ (√x)^2"),
+            (#"\frac{a}{b^2} \ne \frac{a}{b}^2"#, "a / b^2 ≠ (a / b)^2"),
+            (#"x_{i^2} \ne x_i^2"#, "x_(i^2) ≠ x_i^2"),
+            (#"\overline{z} \ne z"#, "z\u{304} ≠ z")
+        ] {
+            XCTAssertEqual(MathLaTeX.spokenText(for: latex), spoken)
+        }
     }
 
     func testMarkdownCodeHighlighterLeavesHugeUnlabeledAndStreamingBlocksPlain() async {

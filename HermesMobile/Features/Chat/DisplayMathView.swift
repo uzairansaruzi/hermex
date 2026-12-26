@@ -11,8 +11,9 @@ struct DisplayMathView: View {
     @ScaledMetric(relativeTo: .body) private var mathFontSize: CGFloat = 18
 
     var body: some View {
+        let spokenText = MathLaTeX.spokenText(for: latex)
         Group {
-            if MathLaTeX.isRenderable(latex) {
+            if spokenText != nil {
                 ScrollView(.horizontal, showsIndicators: false) {
                     SwiftMathLabelView(
                         latex: latex,
@@ -27,14 +28,14 @@ struct DisplayMathView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(approximation)
+        .accessibilityLabel(spokenText ?? latex)
         .padding(.vertical, 2)
         .forcedLeftToRight()
     }
 
     private var fallback: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            Text(approximation)
+            Text(latex)
                 .font(.system(.body, design: .serif))
                 .lineSpacing(4)
                 .fixedSize(horizontal: true, vertical: true)
@@ -42,23 +43,91 @@ struct DisplayMathView: View {
                 .textSelection(.enabled)
         }
     }
-
-    private var approximation: String {
-        MarkdownMathFormatter.renderedText(for: latex)
-    }
 }
 
 enum MathLaTeX {
-    private static let renderable = MemoCache<Bool>(countLimit: 256)
+    private static let spokenTexts = MemoCache<String?>(countLimit: 256)
 
     static func isRenderable(_ latex: String) -> Bool {
-        let trimmed = latex.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
+        spokenText(for: latex) != nil
+    }
 
-        return renderable.value(for: trimmed) {
+    static func spokenText(for latex: String) -> String? {
+        let trimmed = latex.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        return spokenTexts.value(for: trimmed) {
             var error: NSError?
             let mathList = MTMathListBuilder.build(fromString: trimmed, error: &error)
-            return error == nil && mathList != nil
+            return error == nil ? mathList?.finalized.spoken : nil
+        }
+    }
+}
+
+private extension MTMathList {
+    var spoken: String {
+        atoms.map(\.spoken).joined().split(separator: " ").joined(separator: " ")
+    }
+
+    func spokenGroup(wrapsScripts: Bool = true) -> String {
+        let text = spoken
+        let isCompound = atoms.filter { $0.type != .style }.count > 1 || text.contains(" ")
+        return isCompound || wrapsScripts && atoms.contains(where: \.hasScripts) ? "(\(text))" : text
+    }
+}
+
+private extension MTMathAtom {
+    var hasScripts: Bool { subScript != nil || superScript != nil }
+
+    var spoken: String {
+        var text = switch self {
+        case let fraction as MTFraction:
+            fraction.leftDelimiter + (fraction.numerator?.spokenGroup(wrapsScripts: false) ?? "")
+                + (fraction.hasRule ? " / " : " ")
+                + (fraction.denominator?.spokenGroup(wrapsScripts: false) ?? "") + fraction.rightDelimiter
+        case let root as MTRadical:
+            "√" + (root.degree.map { "[\($0.spoken)]" } ?? "") + (root.radicand?.spokenGroup() ?? "")
+        case let table as MTMathTable:
+            table.cells.map { $0.map(\.spoken).joined(separator: " ") }.joined(separator: "; ")
+        case let inner as MTInner:
+            (inner.leftBoundary?.nucleus ?? "") + (inner.innerList?.spoken ?? "") + (inner.rightBoundary?.nucleus ?? "")
+        default:
+            (nestedList?.spokenGroup() ?? "") + ((self as? MTOverLine)?.mark ?? nucleus)
+        }
+        if type == .space { text = " " }
+        if hasScripts, type == .fraction || type == .radical { text = "(\(text))" }
+        if let subScript { text += "_" + subScript.spokenGroup() }
+        if let superScript { text += "^" + superScript.spokenGroup() }
+        return switch (self as? MTOverLine)?.atomClass ?? type {
+        case .binaryOperator, .relation, .largeOperator, .fraction, .radical, .table: " \(text) "
+        case .punctuation: text + " "
+        default: text
+        }
+    }
+
+    var nestedList: MTMathList? {
+        switch self {
+        case let atom as MTAccent: atom.innerList
+        case let atom as MTOverLine: atom.innerList
+        case let atom as MTUnderLine: atom.innerList
+        case let atom as MTMathColor: atom.innerList
+        case let atom as MTMathTextColor: atom.innerList
+        case let atom as MTMathColorbox: atom.innerList
+        case let atom as MTBoxed: atom.innerList
+        case let atom as MTEnclose: atom.innerList
+        case let atom as MTRaiseBox: atom.innerList
+        case let atom as MTMathChoice: atom.display
+        default: nil
+        }
+    }
+}
+
+private extension MTOverLine {
+    var mark: String? {
+        switch decoration {
+        case .line: "\u{304}"
+        case let .arrow(arrow): MTMathAtomFactory.atom(forLatexSymbol: String(arrow.rawValue.dropFirst()))?.nucleus
+        default: nil
         }
     }
 }

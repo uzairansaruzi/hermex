@@ -1,10 +1,6 @@
 import Foundation
 
 struct MarkdownMathFormatter {
-    static func replacingInlineMath(in markdown: String) -> String {
-        replacingInlineMath(in: markdown) { renderedText(for: $0) }
-    }
-
     static func inlineMathImages(in markdown: String) -> String {
         replacingInlineMath(in: markdown) { latex in
             guard latex.utf8.count <= 512 else { return nil }
@@ -87,91 +83,6 @@ struct MarkdownMathFormatter {
         }
 
         return result
-    }
-
-    static func renderedText(for latex: String) -> String {
-        let normalized = latex
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: #"\("#, with: "")
-            .replacingOccurrences(of: #"\)"#, with: "")
-            .replacingOccurrences(of: #"\["#, with: "")
-            .replacingOccurrences(of: #"\]"#, with: "")
-
-        var rendered = normalized
-        rendered = replacingAligned(in: rendered)
-        rendered = replacingCases(in: rendered)
-        rendered = replacingMatrices(in: rendered)
-        rendered = replacingStructuralCommands(in: rendered)
-        rendered = replacingFractions(in: rendered)
-        rendered = replacingSquareRoots(in: rendered)
-        rendered = replacingTextCommands(in: rendered)
-        rendered = replacingAccentCommands(in: rendered)
-        rendered = replacingKnownCommands(in: rendered)
-        rendered = replacingScripts(in: rendered)
-        rendered = replacingEscapedSpacing(in: rendered)
-        rendered = rendered
-            .replacingOccurrences(of: #"\\"#, with: "\n")
-            .replacingOccurrences(of: #"\,"#, with: " ")
-            .replacingOccurrences(of: #"\;"#, with: " ")
-            .replacingOccurrences(of: #"\ "#, with: " ")
-            .replacingOccurrences(of: "{", with: "")
-            .replacingOccurrences(of: "}", with: "")
-
-        return normalizedWhitespace(in: rendered)
-    }
-
-    static func group(
-        in characters: [Character],
-        from startIndex: Int
-    ) -> (value: String, endIndex: Int)? {
-        guard startIndex < characters.count, characters[startIndex] == "{" else { return nil }
-
-        var depth = 0
-        var index = startIndex
-        while index < characters.count {
-            if characters[index] == "{", !MarkdownMathProtection.isEscaped(characters, at: index) {
-                depth += 1
-            } else if characters[index] == "}", !MarkdownMathProtection.isEscaped(characters, at: index) {
-                depth -= 1
-                if depth == 0 {
-                    return (String(characters[(startIndex + 1)..<index]), index + 1)
-                }
-            }
-            index += 1
-        }
-
-        return nil
-    }
-
-    static func isSimpleMathText(_ value: String) -> Bool {
-        value.range(of: #"\s|[+\-*/=<>|·]"#, options: .regularExpression) == nil
-    }
-
-    static func matches(_ command: String, in characters: [Character], at index: Int) -> Bool {
-        let commandCharacters = Array(command)
-        guard index + commandCharacters.count <= characters.count else { return false }
-        return Array(characters[index..<(index + commandCharacters.count)]) == commandCharacters
-    }
-
-    static func normalizedWhitespace(in value: String) -> String {
-        value
-            .components(separatedBy: "\n")
-            .map { line in
-                line
-                    .replacingOccurrences(of: #"[ \t]+"#, with: " ", options: .regularExpression)
-                    .replacingOccurrences(of: #"∂\s+"#, with: "∂", options: .regularExpression)
-                    .trimmingCharacters(in: .whitespaces)
-            }
-            .joined(separator: "\n")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    static func skipSpaces(in characters: [Character], from startIndex: Int) -> Int {
-        var index = startIndex
-        while index < characters.count, characters[index].isWhitespace {
-            index += 1
-        }
-        return index
     }
 
     private static func closingInlineDelimiter(

@@ -25,10 +25,11 @@ final class MarkdownMathLayoutCacheTests: XCTestCase {
 
     func testUnclosedInlineDelimitersDoNotHideMathOnTheNextLine() {
         let partial = #"\(one \(two "#
-        XCTAssertEqual(MarkdownMathFormatter.replacingInlineMath(in: partial), partial)
-        XCTAssertEqual(MarkdownMathFormatter.replacingInlineMath(in: partial + "\n" + #"\(x^2\)"#),
-                       partial + "\nx²")
-        XCTAssertEqual(MarkdownMathFormatter.replacingInlineMath(in: partial + "$x^2$"), partial + "x²")
+        let image = MarkdownMathFormatter.inlineMathImages(in: "$x^2$")
+        XCTAssertEqual(MarkdownMathFormatter.inlineMathImages(in: partial), partial)
+        XCTAssertEqual(MarkdownMathFormatter.inlineMathImages(in: partial + "\n" + #"\(x^2\)"#),
+                       partial + "\n" + image)
+        XCTAssertEqual(MarkdownMathFormatter.inlineMathImages(in: partial + "$x^2$"), partial + image)
     }
 
     func testUncachedLayoutDoesNotPopulateTheCache() {
